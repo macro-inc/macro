@@ -147,7 +147,9 @@ async fn test_labels_by_message_ids(pool: Pool<Postgres>) -> anyhow::Result<()> 
     let repo = EmailPgRepo::new(pool);
 
     let msg1 = Uuid::parse_str("ee000001-0000-0000-0000-000000000001")?;
-    let labels = repo.labels_by_message_ids(&[msg1]).await?;
+    let labels = repo
+        .labels_by_message_ids(&[msg1], Some(&inbox_owner(&repo.pool).await))
+        .await?;
 
     let msg1_labels = labels.get(&msg1).expect("msg1 should have labels");
     assert_eq!(msg1_labels.len(), 2, "msg1 has INBOX and IMPORTANT");
@@ -168,7 +170,9 @@ async fn test_labels_by_message_ids_multiple_messages(pool: Pool<Postgres>) -> a
 
     let msg1 = Uuid::parse_str("ee000001-0000-0000-0000-000000000001")?;
     let msg2 = Uuid::parse_str("ee000002-0000-0000-0000-000000000002")?;
-    let labels = repo.labels_by_message_ids(&[msg1, msg2]).await?;
+    let labels = repo
+        .labels_by_message_ids(&[msg1, msg2], Some(&inbox_owner(&repo.pool).await))
+        .await?;
 
     assert_eq!(labels.len(), 2, "Both messages should have labels");
 
@@ -193,7 +197,9 @@ async fn test_labels_by_message_ids_no_labels(pool: Pool<Postgres>) -> anyhow::R
 
     // msg3 has no labels
     let msg3 = Uuid::parse_str("ee000003-0000-0000-0000-000000000003")?;
-    let labels = repo.labels_by_message_ids(&[msg3]).await?;
+    let labels = repo
+        .labels_by_message_ids(&[msg3], Some(&inbox_owner(&repo.pool).await))
+        .await?;
 
     assert!(
         labels.is_empty(),
@@ -210,7 +216,9 @@ async fn test_labels_by_message_ids_no_labels(pool: Pool<Postgres>) -> anyhow::R
 async fn test_labels_by_message_ids_empty_input(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = EmailPgRepo::new(pool);
 
-    let labels = repo.labels_by_message_ids(&[]).await?;
+    let labels = repo
+        .labels_by_message_ids(&[], Some(&inbox_owner(&repo.pool).await))
+        .await?;
     assert!(labels.is_empty());
 
     Ok(())
@@ -942,6 +950,43 @@ async fn insert_draft_attachment_records_the_attachment_on_the_inboxs_draft(
     assert_eq!(staged.content_type, "application/pdf");
     assert_eq!(staged.size, 42);
     assert_eq!(staged.s3_key, format!("draft/{draft}/{id}"));
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_message"))
+)]
+async fn insert_draft_attachment_keeps_an_inline_part_inline(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    // An invitation's calendar body is staged inline with no Content-ID;
+    // delivery reads the flag back to send it as the message's calendar part.
+    use crate::domain::ports::DraftAttachmentRepo;
+    let repo = EmailPgRepo::new(pool);
+    let link = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let draft = Uuid::parse_str("ee000003-0000-0000-0000-000000000003")?;
+    let id = Uuid::parse_str("dd000010-0000-0000-0000-000000000010")?;
+
+    repo.delete_scheduled_messages_batch(&[draft], link).await?;
+    repo.insert_draft_attachment(
+        link,
+        &AttachmentDraft {
+            file_name: "invite.ics".to_owned(),
+            content_type: "text/calendar; method=REQUEST".to_owned(),
+            is_inline: true,
+            ..staged_attachment(draft, id)
+        },
+    )
+    .await?;
+
+    let drafts = repo.draft_attachments_by_message_ids(&[draft]).await?;
+    let staged = drafts[&draft]
+        .iter()
+        .find(|a| a.id == id)
+        .expect("the staged attachment is recorded");
+    assert!(staged.is_inline);
+    assert_eq!(staged.content_id, None);
     Ok(())
 }
 

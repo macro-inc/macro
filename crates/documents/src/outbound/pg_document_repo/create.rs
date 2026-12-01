@@ -12,7 +12,13 @@ use crate::domain::models::{CreateDocumentRepoArgs, DocumentError, NewDocument};
 
 /// Inserts a record into the document table
 /// Returns the document id
-#[tracing::instrument(skip(transaction), err)]
+/// The owner and name are never recorded: a user owner's id is an email,
+/// and a name is content.
+#[tracing::instrument(skip(transaction, owner, document_name), err)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a document row carries its id, owner, name, type, folder and both dates"
+)]
 pub async fn insert_document_row(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     document_id: Option<&uuid::Uuid>,
@@ -21,6 +27,7 @@ pub async fn insert_document_row(
     file_type: Option<FileType>,
     project_id: Option<&uuid::Uuid>,
     created_at: &chrono::DateTime<chrono::Utc>,
+    updated_at: &chrono::DateTime<chrono::Utc>,
 ) -> Result<uuid::Uuid, DocumentError> {
     // Generate id if one is not provided
     let id = macro_uuid::generate_uuid_v7();
@@ -30,14 +37,15 @@ pub async fn insert_document_row(
     let result = sqlx::query!(
                 r#"
                 INSERT INTO "Document" (id, owner, name, "fileType", "projectId", "createdAt", "updatedAt")
-                VALUES ($1, $2, $3, $4, $5, $6, $6)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
                 "#,
                 &document_id.to_string(),
                 owner.principal_id(),
                 document_name,
                 file_type.map(|ft| ft.as_str().to_string()),
                 project_id.map(|s| s.to_string()),
-                created_at.naive_utc()
+                created_at.naive_utc(),
+                updated_at.naive_utc()
             )
             .execute(transaction.as_mut())
             .await;
@@ -200,7 +208,8 @@ pub async fn set_share_permission(
 }
 
 /// Records the document's last access, and `history_user`'s history when set.
-#[tracing::instrument(skip(transaction), err)]
+/// The user is never recorded: their id is an email.
+#[tracing::instrument(skip(transaction, history_user), fields(has_history_user = history_user.is_some()), err)]
 pub async fn insert_history(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     document_id: &uuid::Uuid,
@@ -348,11 +357,55 @@ pub async fn link_document_email(
     Ok(())
 }
 
+/// Links an email attachment to an existing document only while that document
+/// is outside the Trash, and returns whether it did. The key-share lock waits
+/// for a trash in progress: the released-attachment drain holds `FOR UPDATE` on
+/// the documents it trashes, so one it trashed after a reuse lookup is never
+/// linked, and one linked first is seen as relinked and kept.
+pub async fn link_live_document_email(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    document_id: &str,
+    email_attachment_id: uuid::Uuid,
+) -> Result<bool, sqlx::Error> {
+    let live = sqlx::query_scalar!(
+        r#"
+        SELECT 1 AS "live!"
+        FROM "Document"
+        WHERE id = $1 AND "deletedAt" IS NULL
+        FOR KEY SHARE
+        "#,
+        document_id,
+    )
+    .fetch_optional(transaction.as_mut())
+    .await?;
+    if live.is_none() {
+        return Ok(false);
+    }
+
+    link_document_email(transaction, document_id, email_attachment_id).await?;
+    Ok(true)
+}
+
+/// Maps a failed [`link_document_email`]. An attachment row deleted before the
+/// link commits, e.g. by its message's delete cascade, is not found rather
+/// than an internal error.
+pub fn email_link_error(error: sqlx::Error) -> DocumentError {
+    match &error {
+        sqlx::Error::Database(db_err)
+            if db_err.is_foreign_key_violation()
+                && db_err.constraint() == Some("document_email_email_attachment_id_fkey") =>
+        {
+            DocumentError::EmailAttachmentNotFound
+        }
+        _ => error.into(),
+    }
+}
+
 /// Serializes first-time creates of the same `(owner, sha)` email document.
 ///
 /// Callers should try unlocked reuse first. This lock is only needed when a
 /// concurrent import might insert the first document for this key.
-#[tracing::instrument(skip(transaction), err)]
+#[tracing::instrument(skip(transaction))]
 pub async fn reuse_email_document(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     owner: &str,
@@ -373,8 +426,9 @@ pub async fn reuse_email_document(
         return Ok(Some(document_id));
     }
 
-    if let Some(document_id) = find_live_email_document_id_by_sha(transaction, owner, sha).await? {
-        link_document_email(transaction, &document_id, email_attachment_id).await?;
+    if let Some(document_id) = find_live_email_document_id_by_sha(transaction, owner, sha).await?
+        && link_live_document_email(transaction, &document_id, email_attachment_id).await?
+    {
         return Ok(Some(document_id));
     }
 
@@ -402,6 +456,7 @@ pub async fn insert_new_document<B: BotFacts>(
         team_id,
         share_with_team,
         created_at: provided_created_at,
+        updated_at: provided_updated_at,
         sub_type: requested_sub_type,
         skip_history,
         initial_link_share: _,
@@ -409,6 +464,7 @@ pub async fn insert_new_document<B: BotFacts>(
 
     let now = chrono::Utc::now();
     let created_at = provided_created_at.as_ref().unwrap_or(&now);
+    let updated_at = provided_updated_at.as_ref().unwrap_or(created_at);
 
     let project_name: Option<String> = if let Some(ref proj_id) = project_id {
         sqlx::query_scalar!(
@@ -429,6 +485,7 @@ pub async fn insert_new_document<B: BotFacts>(
         file_type,
         project_id.as_ref(),
         created_at,
+        updated_at,
     )
     .await?;
 
@@ -457,6 +514,16 @@ pub async fn insert_new_document<B: BotFacts>(
         )
         .await
         .map_err(|error| DocumentError::Internal(error.into()))?;
+
+    if let Some(project_id) = project_id.as_ref() {
+        entity_access_db_utils::project_grants::refuse_filing(
+            transaction,
+            &document_id,
+            model_entity::EntityType::Document,
+            project_id,
+        )
+        .await?;
+    }
 
     if share_with_team {
         let document_id_string = document_id.to_string();

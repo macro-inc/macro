@@ -147,7 +147,7 @@ fn said(entries: &[HistoryEntry]) -> Vec<String> {
         .filter_map(|entry| match entry {
             HistoryEntry::User { prompt, .. } => Some(prompt.text.clone()),
             HistoryEntry::Summary(text) => Some(format!("[{text}]")),
-            HistoryEntry::Assistant(_) => None,
+            HistoryEntry::Assistant(_) | HistoryEntry::GeminiReplay(_) => None,
         })
         .collect()
 }
@@ -157,7 +157,9 @@ fn said(entries: &[HistoryEntry]) -> Vec<String> {
 fn shown(entries: &[HistoryEntry]) -> Vec<String> {
     entries
         .iter()
+        .filter(|entry| !matches!(entry, HistoryEntry::GeminiReplay(_)))
         .map(|entry| match entry {
+            HistoryEntry::GeminiReplay(_) => unreachable!(),
             HistoryEntry::User { prompt, .. } => prompt.text.clone(),
             HistoryEntry::Summary(text) => format!("[{text}]"),
             HistoryEntry::Assistant(parts) => {
@@ -251,7 +253,7 @@ fn a_logged_turn_replays_as_the_history_the_live_agent_recorded() {
 }
 
 #[test]
-fn mcp_calls_replay_their_canonical_names_instead_of_display_titles() {
+fn mcp_calls_replay_as_the_mcp_calls_the_live_agent_recorded() {
     let input = serde_json::json!({"query": "standup"});
     let output = serde_json::json!({"hits": 1});
     let history = replay_history(vec![
@@ -280,8 +282,10 @@ fn mcp_calls_replay_their_canonical_names_instead_of_display_titles() {
     assert_eq!(
         parts,
         &[
-            AssistantMessagePart::ToolCall {
-                name: "mcp__slack__search".to_owned(),
+            AssistantMessagePart::McpToolCall {
+                name: "search".to_owned(),
+                service: "slack".to_owned(),
+                display_name: Some("Search Slack".to_owned()),
                 json: input,
                 id: "call-1".to_owned(),
             },
@@ -594,6 +598,85 @@ fn only_confirmed_effort_replays_and_removal_resets_it() {
     assert_eq!(replay_reasoning_effort(&frames), ReasoningEffort::Default);
 }
 
+/// A call streamed as the model wrote it replays as the finished call: the
+/// peeks at its arguments are presentation, and the update that started it
+/// carries the arguments the model actually sent.
+#[test]
+fn a_streamed_call_replays_with_its_finished_arguments() {
+    let history = replay_history(vec![
+        prompt_frame("find the roadmap"),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("call-1", "NameSearch").status(ToolCallStatus::Pending),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new().raw_input(serde_json::json!({"query": "road"})),
+        ))),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::InProgress)
+                .raw_input(serde_json::json!({"query": "roadmap"})),
+        ))),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(serde_json::json!({"hits": 1})),
+        ))),
+    ]);
+
+    let [HistoryEntry::User { .. }, HistoryEntry::Assistant(parts)] = history.as_slice() else {
+        panic!("one turn should replay, got {history:#?}");
+    };
+    assert_eq!(
+        parts.as_slice(),
+        [
+            AssistantMessagePart::ToolCall {
+                name: "NameSearch".to_owned(),
+                json: serde_json::json!({"query": "roadmap"}),
+                id: "call-1".to_owned(),
+            },
+            AssistantMessagePart::ToolCallResponseJson {
+                name: "NameSearch".to_owned(),
+                json: serde_json::json!({"hits": 1}),
+                id: "call-1".to_owned(),
+            },
+        ]
+    );
+}
+
+/// A call the turn stopped in the middle of writing never ran, and the live
+/// agent never put it in the history; replay leaves it out too.
+#[test]
+fn a_call_stopped_while_being_written_does_not_replay() {
+    let history = replay_history(vec![
+        prompt_frame("write it up"),
+        update_frame(message_chunk("On it.")),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("call-1", "CreateDocument").status(ToolCallStatus::Pending),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new().raw_input(serde_json::json!({"title": "Plan"})),
+        ))),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new().status(ToolCallStatus::Failed),
+        ))),
+    ]);
+
+    let [HistoryEntry::User { .. }, HistoryEntry::Assistant(parts)] = history.as_slice() else {
+        panic!("one turn should replay, got {history:#?}");
+    };
+    assert_eq!(
+        parts.as_slice(),
+        [AssistantMessagePart::Text {
+            text: "On it.".to_owned()
+        }]
+    );
+}
+
 #[test]
 fn speed_replays_only_from_confirmed_configuration() {
     use agent::ModelSpeed;
@@ -612,4 +695,188 @@ fn speed_replays_only_from_confirmed_configuration() {
     frames.push(config_frame("model", "other-model"));
     frames.push(config_response(serde_json::json!({"configOptions":[]})));
     assert_eq!(replay_speed(&frames), ModelSpeed::Standard);
+}
+
+#[test]
+fn streamed_mcp_call_replays_its_tool_name_metadata_instead_of_its_label() {
+    let history = replay_history(vec![
+        prompt_frame("find a file"),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("call-1", "Search files")
+                .status(ToolCallStatus::Pending)
+                .meta(serde_json::Map::from_iter([(
+                    "macro".to_owned(),
+                    serde_json::json!({"toolName": "mcp__files__search"}),
+                )])),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::InProgress)
+                .raw_input(serde_json::json!({"query":"plan"})),
+        ))),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-1",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(serde_json::json!({})),
+        ))),
+    ]);
+    let [HistoryEntry::User { .. }, HistoryEntry::Assistant(parts)] = history.as_slice() else {
+        panic!("one turn should replay");
+    };
+    assert!(
+        matches!(&parts[0], AssistantMessagePart::McpToolCall { name, service, display_name, json, .. } if name == "search" && service == "files" && display_name.as_deref() == Some("Search files") && json == &serde_json::json!({"query":"plan"}))
+    );
+    assert!(
+        matches!(&parts[1], AssistantMessagePart::ToolCallResponseJson { name, .. } if name == "mcp__files__search")
+    );
+}
+
+/// Cards presented before they carried `_meta.macro.presented` are in old
+/// logs as they were written: a view or review card under its `view_` or
+/// `review_` id, opened in progress and completed by the service. The agent
+/// never saw them, so a session holding one must still rebuild as it runs.
+#[test]
+fn cards_presented_before_the_marker_are_left_out_of_the_conversation() {
+    let code = serde_json::json!({"code": "execution.views.present(view)"});
+    let result = serde_json::json!({"status": "succeeded"});
+    let history = replay_history(vec![
+        prompt_frame("show me the cards"),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("call-code", "mcp__macro_internal__ExecuteCode")
+                .status(ToolCallStatus::InProgress)
+                .raw_input(code.clone())
+                .meta(serde_json::Map::from_iter([(
+                    "macro".to_owned(),
+                    serde_json::json!({"toolName": "mcp__macro_internal__ExecuteCode"}),
+                )])),
+        )),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("view_01", "mcp__macro_internal__PresentView")
+                .status(ToolCallStatus::InProgress)
+                .raw_input(serde_json::json!({"view": {"widgets": []}})),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "view_01",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(serde_json::json!({"view": {"widgets": []}})),
+        ))),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("review_02", "mcp__macro_internal__PresentReview")
+                .status(ToolCallStatus::InProgress)
+                .raw_input(serde_json::json!({"reviewId": "02"})),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "review_02",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(
+                    serde_json::json!({"reviewId": "02", "message": "Presented to the user"}),
+                ),
+        ))),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-code",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(result.clone()),
+        ))),
+        answer("show me the cards", "end_turn"),
+    ]);
+
+    let [HistoryEntry::User { .. }, HistoryEntry::Assistant(parts)] = history.as_slice() else {
+        panic!("one tool turn should replay, got {history:#?}");
+    };
+    assert_eq!(
+        parts,
+        &[
+            AssistantMessagePart::McpToolCall {
+                name: "ExecuteCode".to_owned(),
+                service: "macro_internal".to_owned(),
+                display_name: None,
+                json: code,
+                id: "call-code".to_owned(),
+            },
+            AssistantMessagePart::ToolCallResponseJson {
+                name: "mcp__macro_internal__ExecuteCode".to_owned(),
+                json: result,
+                id: "call-code".to_owned(),
+            },
+        ]
+    );
+}
+
+/// Only the presented shape is left out: a call the model made keeps its
+/// place even under a presentation's name, since its id is the model's.
+#[test]
+fn a_call_named_like_a_presentation_with_the_models_id_still_replays() {
+    let input = serde_json::json!({"view": {"widgets": []}});
+    let history = replay_history(vec![
+        prompt_frame("present it"),
+        update_frame(SessionUpdate::ToolCall(
+            AcpToolCall::new("call-7", "mcp__macro_internal__PresentView")
+                .status(ToolCallStatus::InProgress)
+                .raw_input(input.clone()),
+        )),
+        update_frame(SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+            "call-7",
+            ToolCallUpdateFields::new()
+                .status(ToolCallStatus::Completed)
+                .raw_output(serde_json::json!({})),
+        ))),
+        answer("present it", "end_turn"),
+    ]);
+
+    let [HistoryEntry::User { .. }, HistoryEntry::Assistant(parts)] = history.as_slice() else {
+        panic!("one tool turn should replay, got {history:#?}");
+    };
+    assert!(
+        parts.iter().any(|part| matches!(
+            part,
+            AssistantMessagePart::McpToolCall { id, .. } if id == "call-7"
+        )),
+        "the model's own call replays: {parts:#?}"
+    );
+}
+
+#[test]
+fn gemini_cold_replay_joins_only_the_completed_prompt() {
+    let metadata: agent::GeminiReplay = serde_json::from_value(serde_json::json!({
+        "model": "google/gemini-4-hydrogen",
+        "responses": [{"digest": vec![0; 32], "parts": [
+            {"Text": {"bytes": 6, "signature": "cHJpdmF0ZQ=="}}
+        ]}]
+    }))
+    .unwrap();
+    let completed = turn("completed", "answer");
+    let requests = replay_request_ids(&completed);
+    assert_eq!(requests.len(), 1);
+    let sides = HashMap::from([(requests[0].clone(), metadata)]);
+    let recovered = replay_history_with_gemini(completed.clone(), sides.clone());
+    assert!(matches!(
+        recovered.as_slice(),
+        [
+            HistoryEntry::User { .. },
+            HistoryEntry::Assistant(_),
+            HistoryEntry::GeminiReplay(_)
+        ]
+    ));
+    let absent = replay_history(completed.clone());
+    assert!(
+        !absent
+            .iter()
+            .any(|item| matches!(item, HistoryEntry::GeminiReplay(_)))
+    );
+    let mut cancelled = completed.clone();
+    cancelled[2] = answer("completed", "cancelled");
+    let recovered = replay_history_with_gemini(cancelled, sides);
+    assert!(
+        !recovered
+            .iter()
+            .any(|item| matches!(item, HistoryEntry::GeminiReplay(_)))
+    );
+    let mut duplicated = completed.clone();
+    duplicated.extend(completed);
+    assert!(replay_request_ids(&duplicated).is_empty());
 }

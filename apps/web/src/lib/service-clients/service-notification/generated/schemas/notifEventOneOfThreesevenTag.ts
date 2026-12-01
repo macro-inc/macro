@@ -10,5 +10,5 @@ export type NotifEventOneOfThreesevenTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfThreesevenTag = {
-  calendar_event_reminder: 'calendar_event_reminder',
+  reminder: 'reminder',
 } as const;

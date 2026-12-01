@@ -5,6 +5,7 @@ import {
   calendarViewTargetForEntity,
   getChannelEntityTarget,
   getDocumentCommentTarget,
+  getProjectDiscussionId,
 } from '@app/features/next-soup/utils';
 import { getChannelParams } from '@block-channel/utils/link';
 import type {
@@ -23,6 +24,7 @@ import type {
   DocumentEntity,
   ForeignEntity,
 } from '@entity';
+import type { WithNotification } from '@entity/types/notification';
 import { untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
 
@@ -54,6 +56,7 @@ type ForeignPreviewSelection = Pick<
 /** Selections that render inline through a block. */
 export type PreviewPanelSelection =
   | IdOnlyPreviewSelection
+  | WithNotification<{ type: 'initiative'; id: string }>
   | DocumentPreviewSelection
   | ForeignPreviewSelection
   | ChannelPreviewSelection;
@@ -67,6 +70,8 @@ export type PreviewBlockTarget = {
   blockId: string;
   aliasContext: BlockAliasContext | undefined;
   params?: BlockComponentProps[BlockName];
+  /** Name shown until the block's own data names it. */
+  fallbackName?: string;
 };
 
 const documentCommentParams = (document: DocumentPreviewSelection) =>
@@ -105,6 +110,18 @@ export function previewBlockTarget(
         };
       }
     )
+    .with({ type: 'initiative' }, (project) => {
+      const discussionId = untrack(() => getProjectDiscussionId(project));
+      return {
+        blockType: 'initiative',
+        blockId: project.id,
+        aliasContext: undefined,
+        params: {
+          section: 'overview',
+          ...(discussionId ? { discussionId } : {}),
+        },
+      };
+    })
     .with({ type: 'foreign' }, (foreignEntity) => ({
       blockType:
         USE_MACRO_PR_SUMMARY_BLOCK &&

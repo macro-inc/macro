@@ -6,17 +6,45 @@ Opening **Reviews** from the mobile dock or its **More** drawer starts on **Pull
 requests** (the **All** scope). Explicit review-tab links keep their selected
 scope; desktop's default scope remains **Involves me**.
 
+The sidebar **Labels** section lists GitHub labels, not Macro tags. Keep this
+section separate from Macro tag lists. GitHub labels are also available in
+**Filter pull requests → Label** on desktop and **Open pull request filters →
+Label** on phones.
+
+For now, PR mentions (in messages, documents and Magic Chips) and an agent
+session's PR chip open the pull request on GitHub, not this view: a new tab on
+the web, the system browser in the desktop app. Reviews still opens it here.
+
 Macro-linked GitHub pull requests open inside the Reviews shell, with a Reviews
 breadcrumb, PR title/status, linked GitHub metadata, discussion timeline, and Details/Checks
-side panel below the top bar. An open PR that is not a draft, and whose checks
-have all finished with a success, skipped, or neutral conclusion, also shows a
-**Merge** button in the top bar beside **Changes**. It opens a confirmation with the repository, PR number,
-and title, then merges on GitHub as the signed-in user through their linked account.
-GitHub's permissions and branch protections decide; a refusal appears as a toast
-with GitHub's reason, and a merge refreshes the PR status in place. Without a linked
-GitHub account the toast points to Settings. Draft PRs, PRs with no checks, and PRs
-whose checks are still running or failing have no Merge button. Merged and closed
-PRs have no Merge button. PRs are not tasks and do not appear in the Tasks list.
+side panel below the top bar. The Checks summary names failed and pending checks
+before passes (`1 failed 2 pending 26 passed`), and failed checks list first. Failed
+means the conclusions the Reviews board's Failing column counts (`failure`,
+`timed_out`, `cancelled`, `action_required`, `startup_failure`). An open PR has a split button in the top bar
+beside **Changes** (`[data-pull-request-primary-action]` names its main action).
+For a draft the main action is **Ready for review**; otherwise it is **Merge**,
+disabled (with a tooltip) until every check has finished with a success, skipped,
+or neutral conclusion, so PRs with no checks or with running or failing checks
+cannot merge from it. The chevron beside it (**More pull request actions**) offers
+**Convert to draft** (non-drafts) and **Close pull request**; there is no
+confirmation for either. **Merge** opens a confirmation with the repository, PR
+number, and title, then merges on GitHub as the signed-in user through their
+linked account. GitHub's permissions and branch protections decide every change;
+a refusal appears as a toast with GitHub's reason, and a change refreshes the PR
+status in place. Without a linked GitHub account the toast points to Settings.
+Merged and closed PRs have no split button. PRs are not tasks and do not appear
+in the Tasks list. PRs cannot be favorited.
+**Ask Macro**, before Share, opens a new agent conversation whose unsent draft
+holds the PR chip with the PR's Macro id and GitHub URL; the agent reads the diff
+through the SDK's `githubPullRequests`. On touch screens the header's actions wrap
+onto their own row below the breadcrumb when it leaves no room for them.
+The **Share** button has a **Copy Share Link** button beside it, like other
+items. The "…" menu beside the PR title (in the Reviews breadcrumb, the standalone
+`/app/pr/<id>` page, and PR previews) holds the same changes as the split button,
+with **Merge** only once its checks pass, plus **Reopen pull request** for a
+closed unmerged PR; then **Copy Link** (the Macro link), **Copy ID**, **Copy
+GitHub link**, **Open on GitHub**, and **Copy branch name** when the head branch
+is stored.
 The metadata pills beneath the PR title include linked agent sessions, using the
 agent sparkle icon. A single session shows its name; several sessions show a
 count chip opening a session list. Selecting a session opens it, with Shift-click
@@ -60,8 +88,10 @@ and **Show file tree** above the diffs, as described in
 [AI Chat](ai-chat.md#reviewing-a-linked-github-pull-request).
 Spotlighting changes hides the left pane and its top bar; **Back to the split**
 restores the prior divider position and retains the draft, diff state, and scroll.
-At host widths of 720px or less, Changes opens full-width automatically without
-that width toggle; widening restores the requested wide layout and split ratio.
+A PR split 960px or narrower (the 560px its header needs plus the pane's 400px)
+opens Changes full-width over the PR instead of as a split inside the split,
+without that width toggle; widening restores the requested wide layout and split
+ratio. Beside the PR, dragging the divider stops at 560px for the PR.
 Narrow file trees start closed. **Show file tree** opens an animated drawer over the
 diffs without resizing them, including on phones. File selection, Escape, the
 backdrop, or **Hide file tree** closes the drawer and restores focus to its opener.
@@ -80,6 +110,9 @@ Old `/app/pr/<foreignEntityId>` links redirect to Reviews. Check a copied link,
 a PR opened from a list or agent session, a second split, breadcrumb return,
 side-panel toggle, and phone layout. If no GitHub data loads, the detail shows
 an error banner with a Retry button; pressing it refetches the PR in place.
+Description screenshots hosted on GitHub (including `blob/…?raw=true` links)
+render in the body, in the browser and the desktop app; they must not show
+"This image could not be found."
 
 PR metadata changes should update an already loaded Reviews list row and the
 linked agent session's PR status without reloading the page. To verify, keep
@@ -89,3 +122,10 @@ account. In the network panel, confirm the update arrives on the Soup GraphQL
 subscription without triggering a refetch of every Soup list. Replaying an
 unchanged webhook should not produce another Soup update. The PR detail's
 separate diff and discussion requests are outside this subscription behavior.
+
+Opening a pull request from Home clears its loaded unread notifications immediately,
+including desktop previews, keyboard activation, j/k navigation, and phone taps.
+Keyboard browsing marks the row when its debounced preview actually opens;
+marking a row done also marks the next PR read when it opens. A failed read
+write restores the unread dot; opening the row again retries it. The detail
+view also marks the whole pull request read on mount, without an extra delay.

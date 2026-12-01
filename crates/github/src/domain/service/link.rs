@@ -1,11 +1,17 @@
 //! Github Link Service implemenation
 
+use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
 use chrono::Utc;
 use github_pull_requests::domain::ports::GithubPullRequestService;
+use lru::LruCache;
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
 };
+use sha2::{Digest, Sha256};
 
 use crate::domain::{
     models::{
@@ -13,8 +19,9 @@ use crate::domain::{
         GithubGrantLinkOutcome, GithubLink, GithubLinkStatus, GithubMergeMethod,
         GithubMergeOutcome, GithubMergeRejection, GithubPullRequestMergeabilityEntry,
         GithubPullRequestMergeabilityRequest, GithubPullRequestNumber, GithubPullRequestRef,
-        MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+        GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
         SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
+        SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
     },
     ports::{Auth, GithubLinkService, GithubOauth, GithubRepo},
 };
@@ -42,6 +49,48 @@ pub struct GithubLinkServiceImpl<
     auth: F,
     pull_request_service: E,
     config: super::GithubLinkConfig,
+    validated: ValidatedTokens,
+}
+
+/// How long a token GitHub accepted is handed out without asking GitHub
+/// again. Every connected-app call reads the link token, often twice; asking
+/// GitHub's `/user` each time costs ~170 ms and spends the user's GitHub
+/// rate limit. A token revoked inside the window fails at GitHub instead.
+const TOKEN_VALIDATION_WINDOW: Duration = Duration::from_secs(60);
+
+/// Bounds the remembered tokens; freshness comes from the window.
+const VALIDATED_TOKEN_CAPACITY: NonZeroUsize = NonZeroUsize::new(4096).unwrap();
+
+/// Digests of tokens GitHub accepted, with when it last did. Only accepted
+/// tokens are remembered, so a rejected one is checked on every read.
+struct ValidatedTokens {
+    window: Duration,
+    accepted: Mutex<LruCache<[u8; 32], Instant>>,
+}
+
+impl ValidatedTokens {
+    fn new() -> Self {
+        Self {
+            window: TOKEN_VALIDATION_WINDOW,
+            accepted: Mutex::new(LruCache::new(VALIDATED_TOKEN_CAPACITY)),
+        }
+    }
+
+    fn digest(token: &str) -> [u8; 32] {
+        Sha256::digest(token.as_bytes()).into()
+    }
+
+    fn is_fresh(&self, token: &str) -> bool {
+        let mut accepted = self.accepted.lock().unwrap_or_else(PoisonError::into_inner);
+        accepted
+            .get(&Self::digest(token))
+            .is_some_and(|at| at.elapsed() < self.window)
+    }
+
+    fn accept(&self, token: &str) {
+        let mut accepted = self.accepted.lock().unwrap_or_else(PoisonError::into_inner);
+        accepted.put(Self::digest(token), Instant::now());
+    }
 }
 
 impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
@@ -61,7 +110,16 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
             auth,
             pull_request_service,
             config,
+            validated: ValidatedTokens::new(),
         }
+    }
+
+    /// Check tokens with GitHub again after `window` instead of
+    /// [`TOKEN_VALIDATION_WINDOW`].
+    #[cfg(test)]
+    pub(crate) fn with_token_validation_window(mut self, window: Duration) -> Self {
+        self.validated.window = window;
+        self
     }
 
     async fn find_user_link(
@@ -86,6 +144,15 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
         self.validated_link_access_token(&link).await
     }
 
+    /// Records on its span whether GitHub was asked (`checked`, `rejected`)
+    /// or a token it accepted within [`TOKEN_VALIDATION_WINDOW`] was reused
+    /// (`cached`). No `err`: a missing or rejected token is an expected
+    /// answer; only failed FusionAuth and GitHub calls log an error.
+    #[tracing::instrument(
+        name = "github.link_access_token",
+        skip_all,
+        fields(token_check = tracing::field::Empty)
+    )]
     async fn validated_link_access_token(
         &self,
         link: &GithubLink,
@@ -98,19 +165,34 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
                 &link.github_user_id,
             )
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?
+            .map_err(Into::into)
+            .inspect_err(|error| {
+                tracing::error!(error = ?error, "could not read the link token");
+            })?
             .ok_or(GithubError::ReauthenticationRequired)?;
+
+        let span = tracing::Span::current();
+        if self.validated.is_fresh(access_token.as_str()) {
+            span.record("token_check", "cached");
+            return Ok(access_token);
+        }
 
         let token_is_expired = self
             .oauth
             .is_access_token_expired(access_token.as_str())
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(Into::into)
+            .inspect_err(|error| {
+                tracing::error!(error = ?error, "could not check the link token with GitHub");
+            })?;
 
         if token_is_expired {
+            span.record("token_check", "rejected");
             return Err(GithubError::ReauthenticationRequired);
         }
 
+        span.record("token_check", "checked");
+        self.validated.accept(access_token.as_str());
         Ok(access_token)
     }
 
@@ -152,9 +234,10 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
         }
     }
 
-    /// The pull request as GitHub reports it after a merge or draft change,
-    /// written back to its foreign entities so the app shows the change
-    /// before the webhook arrives. Best-effort: the change already happened.
+    /// The pull request as GitHub reports it after a merge, a draft change, or
+    /// a close or reopen, written back to its foreign entities so the app
+    /// shows the change before the webhook arrives. Best-effort: the change
+    /// already happened.
     async fn refresh_changed_pull_request(
         &self,
         access_token: &GithubAccessToken,
@@ -206,7 +289,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
     fn construct_oauth_url(&self, redirect_uri: &str, state: &str) -> Result<String, GithubError> {
         self.oauth
             .construct_oauth_url(&self.config.client_id, redirect_uri, state)
-            .map_err(|e| GithubError::Internal(e.into()))
+            .map_err(Into::into)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -225,6 +308,15 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
             }
             Err(error) => Err(error),
         }
+    }
+
+    // No `err`: a missing link and an expired token are expected answers.
+    #[tracing::instrument(skip_all)]
+    async fn get_user_access_token(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+    ) -> Result<GithubAccessToken, GithubError> {
+        self.validated_access_token(macro_user_id).await
     }
 
     #[tracing::instrument(skip(self, pull_requests), err)]
@@ -298,7 +390,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                 merge_method,
             )
             .await
-            .map_err(|error| GithubError::Internal(error.into()))?;
+            .map_err(Into::into)?;
 
         let merge = match outcome {
             GithubMergeOutcome::Merged(merge) => merge,
@@ -336,7 +428,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                 request.draft,
             )
             .await
-            .map_err(|error| GithubError::Internal(error.into()))?;
+            .map_err(Into::into)?;
 
         let draft = match outcome {
             GithubDraftOutcome::Changed { draft } => draft,
@@ -351,6 +443,43 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
 
         Ok(SetGithubPullRequestDraftResponse {
             draft,
+            pull_request,
+        })
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn set_pull_request_state(
+        &self,
+        macro_user_id: &MacroUserId<Lowercase<'static>>,
+        request: SetGithubPullRequestStateRequest,
+    ) -> Result<SetGithubPullRequestStateResponse, GithubError> {
+        let access_token = self.validated_access_token(macro_user_id).await?;
+
+        let outcome = self
+            .oauth
+            .set_pull_request_state(
+                access_token.as_str(),
+                &request.owner,
+                &request.repo,
+                request.number,
+                request.state,
+            )
+            .await
+            .map_err(Into::into)?;
+
+        let state = match outcome {
+            GithubStateOutcome::Changed { state } => state,
+            GithubStateOutcome::Rejected { rejection, message } => {
+                return Err(GithubError::PullRequestUpdateRejected { rejection, message });
+            }
+        };
+
+        let pull_request = self
+            .refresh_changed_pull_request(&access_token, request.to_reference())
+            .await;
+
+        Ok(SetGithubPullRequestStateResponse {
+            state,
             pull_request,
         })
     }
@@ -373,7 +502,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         self.oauth
             .get_pull_request_mergeability(access_token.as_str(), &pull_requests)
             .await
-            .map_err(|error| GithubError::Internal(error.into()))
+            .map_err(Into::into)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -425,7 +554,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
             self.auth
                 .delete_user_link(&link, &self.config.idp_id)
                 .await
-                .map_err(|e| GithubError::Internal(e.into()))?;
+                .map_err(Into::into)?;
         }
 
         // Delete from repo
@@ -455,13 +584,13 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                 code,
             )
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(Into::into)?;
 
         let user_info = self
             .oauth
             .get_user_info(&tokens.access_token)
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(Into::into)?;
 
         tracing::trace!(github_user_id = user_info.id, "got github user identity");
 
@@ -504,7 +633,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                         &tokens.access_token,
                     )
                     .await
-                    .map_err(|e| GithubError::Internal(e.into()))?;
+                    .map_err(Into::into)?;
                 if result == GithubGrantLinkOutcome::IdentityMissing {
                     // OAuth verified this GitHub account; migrate every sharer
                     // only after storing the grant on the current identity.
@@ -518,7 +647,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                             &tokens.access_token,
                         )
                         .await
-                        .map_err(|e| GithubError::Internal(e.into()))?;
+                        .map_err(Into::into)?;
                     if result == GithubGrantLinkOutcome::IdentityMissing {
                         return Err(GithubError::ReauthenticationRequired);
                     }
@@ -552,7 +681,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                         &tokens.access_token,
                     )
                     .await
-                    .map_err(|e| GithubError::Internal(e.into()))?;
+                    .map_err(Into::into)?;
 
                 if result == GithubGrantLinkOutcome::IdentityMissing {
                     return Err(GithubError::ReauthenticationRequired);

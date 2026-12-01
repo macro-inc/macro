@@ -97,6 +97,9 @@
           "403": {
             "description": "Team membership required for team scope"
           },
+          "409": {
+            "description": "The name belongs to a built-in property. The body names that property."
+          },
           "500": {
             "description": "Internal server error"
           }
@@ -1177,6 +1180,7 @@
         "enum": [
           "BOOLEAN",
           "DATE",
+          "DATE_RANGE",
           "NUMBER",
           "STRING",
           "SELECT_NUMBER",
@@ -1185,6 +1189,21 @@
           "ENTITY",
           "LINK"
         ]
+      },
+      "DateRange": {
+        "type": "object",
+        "description": "A span of time from `start` to `end`, both included. The end is never\nbefore the start: a range that would end earlier does not deserialize.",
+        "required": ["start", "end"],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "EnsureTagSetRequest": {
         "type": "object",
@@ -1506,6 +1525,17 @@
               "type": {
                 "type": "string",
                 "enum": ["date"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A span from a start date-time to an end one.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["date_range"]
               }
             }
           },
@@ -1950,6 +1980,7 @@
           "CHANNEL",
           "CHAT",
           "COMPANY",
+          "CONTACT",
           "DATABASE_ROW",
           "DOCUMENT",
           "INITIATIVE",
@@ -2023,9 +2054,13 @@
           },
           {
             "type": "object",
-            "description": "Date/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}",
+            "description": "Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set",
             "required": ["value", "type"],
             "properties": {
+              "has_time": {
+                "type": "boolean",
+                "description": "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+              },
               "type": {
                 "type": "string",
                 "enum": ["Date"]
@@ -2033,7 +2068,22 @@
               "value": {
                 "type": "string",
                 "format": "date-time",
-                "description": "Date/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}"
+                "description": "Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["DateRange"]
+              },
+              "value": {
+                "$ref": "#/components/schemas/DateRange",
+                "description": "Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}"
               }
             }
           },
@@ -2159,9 +2209,12 @@
           },
           {
             "type": "object",
-            "description": "Date and time value",
+            "description": "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone.",
             "required": ["value", "type"],
             "properties": {
+              "has_time": {
+                "type": "boolean"
+              },
               "type": {
                 "type": "string",
                 "enum": ["date"]
@@ -2169,6 +2222,20 @@
               "value": {
                 "type": "string",
                 "format": "date-time"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Date range value",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["date_range"]
+              },
+              "value": {
+                "$ref": "#/components/schemas/DateRange"
               }
             }
           },

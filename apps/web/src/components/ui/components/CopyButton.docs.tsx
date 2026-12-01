@@ -7,13 +7,13 @@ import { CopyButton } from './CopyButton';
 function VariantsDemo() {
   return (
     <div class="flex flex-wrap items-center gap-3">
-      <For each={['ghost', 'outline', 'strong'] as const}>
+      <For each={['ghost', 'outline', 'secondary'] as const}>
         {(variant) => (
           <CopyButton
             variant={variant}
             onClick={() => navigator.clipboard.writeText('Copied from Macro')}
+            icon={<CopyIcon class="size-4" />}
           >
-            <CopyIcon />
             Copy {variant}
           </CopyButton>
         )}
@@ -30,12 +30,13 @@ function SizesDemo() {
       <For each={['sm', 'md', 'lg', 'icon-md'] as const}>
         {(size) => (
           <CopyButton
+            aria-label="Copy example"
+            tooltip="Copy example"
             size={size}
-            variant="outline"
-            label="Copy example"
+            variant="secondary"
             onClick={() => navigator.clipboard.writeText('Copied from Macro')}
+            icon={<CopyIcon class="size-4" />}
           >
-            <CopyIcon />
             {size !== 'icon-md' && 'Copy'}
           </CopyButton>
         )}
@@ -49,9 +50,9 @@ export default defineDoc({
   name: 'CopyButton',
   category: 'Actions',
   description:
-    'A normal Button that fades its first icon to a solid green check-circle after its onClick handler succeeds. Return the copy promise; return false or reject on failure. Text-only buttons keep their content unchanged.',
+    'A normal Button with an explicit icon slot that blurs and fades to a green check after its onClick handler succeeds. Return the copy promise; return false or reject on failure. Feedback resets after the last successful copy; text-only buttons keep their content unchanged. CopyFeedback is exported from the same module for custom copy controls.',
   status: 'stable',
-  exports: ['CopyButton'],
+  exports: ['CopyButton', 'CopyFeedback'],
   import: "import { CopyButton } from '@ui';",
   demos: [
     {

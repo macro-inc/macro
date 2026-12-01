@@ -1,7 +1,8 @@
 import {
   clearPendingConnectApp,
   requestConnectApp,
-} from '@core/pipedream/pendingConnect';
+} from '@core/connectors/pendingConnect';
+import type { Connector, ConnectorStatus } from '@queries/connectors';
 import type { ImportState } from '@queries/import';
 import {
   cleanup,
@@ -16,11 +17,15 @@ import { IntegrationsView } from './integrations-view';
 import { useConnectionsView } from './view-state';
 
 const mocks = vi.hoisted(() => ({
-  connected: false,
+  connectors: [] as Connector[],
   connect: vi.fn(),
+  readConnectors: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
   discover: vi.fn(),
   importChannels: vi.fn(),
   failure: vi.fn(),
+  granolaConnected: false,
 }));
 const [state, setState] = createSignal<ImportState>({ runs: [], entities: [] });
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'me' }));
@@ -31,45 +36,88 @@ vi.mock('@queries/team/teams', () => ({
   }),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
-  toast: { failure: mocks.failure },
+  toast: { failure: mocks.failure, success: vi.fn() },
 }));
 // The real import module loads websocket infrastructure during initialization.
 vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
+  // Modules the view pulls in register their handlers at import time.
+  ws: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
 }));
-vi.mock('@queries/pipedream-connectors', () => ({
-  connectPipedreamApp: mocks.connect,
-}));
-vi.mock('./use-connections-model', () => ({
-  useConnectionsModel: () => ({
-    model: () => ({}),
+// The server's list; everything else in the view reads it through the hook.
+vi.mock('@queries/connectors', () => ({
+  GITHUB_CONNECTOR_KEY: 'app/github',
+  appConnectorKey: (slug: string) => `app/${slug}`,
+  connectConnector: mocks.connect,
+  readConnectors: mocks.readConnectors,
+  useConnectors: () => ({
+    list: () => mocks.connectors,
     ready: () => true,
     error: () => false,
-    partialError: () => false,
     retry: vi.fn(),
   }),
+  useConnectorCatalogIconsQuery: () => ({ isPending: true, data: undefined }),
+  createConnectorCatalogSearch: () => ({
+    search: () => '',
+    searchInput: () => '',
+    onSearchInput: vi.fn(),
+    entries: () => [],
+    query: { isFetching: false },
+  }),
+  useUpdateConnectorMutation: () => ({
+    mutate: mocks.update,
+    isPending: false,
+  }),
+  useRemoveConnectorMutation: () => ({
+    mutate: mocks.remove,
+    isPending: false,
+  }),
 }));
-vi.mock('./model', () => ({
-  capabilitiesFor: () =>
-    mocks.connected ? [{ mechanism: 'pipedream', status: 'connected' }] : [],
+vi.mock('./add-custom-mcp-dialog', () => ({ AddCustomMcpDialog: () => null }));
+// Stand-ins for rows whose real sources read account, team and email queries.
+vi.mock('./integration-items', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./integration-items')>();
+  const item = (name: string, Actions: () => JSX.Element) => ({
+    id: name,
+    name,
+    icon: null,
+    description: `${name} description`,
+    categories: ['Agent tools'],
+    get status() {
+      return name === 'Granola' && mocks.granolaConnected
+        ? ('connected' as const)
+        : ('available' as const);
+    },
+    Actions,
+  });
+  return {
+    ...actual,
+    useEmailItems: () => () => [],
+    useGithubItem: () => item('GitHub', () => null),
+    useGranolaItem: () => item('Granola', () => null),
+    useAgentProviderItem: (_model: unknown, provider: 'slack' | 'linear') =>
+      item(provider === 'slack' ? 'Slack' : provider, () => {
+        const view = useConnectionsView();
+        return (
+          <button onClick={() => view.openProvider(provider)}>
+            Manage {provider}
+          </button>
+        );
+      }),
+  };
+});
+vi.mock('./catalog-rows', () => ({
+  CatalogRows: () => <p>Integration catalog</p>,
 }));
-vi.mock('./ConnectedView', () => ({
-  ConnectedView: () => {
+vi.mock('./ai-provider', () => ({
+  AiProviderPage: (props: { provider: string }) => {
     const view = useConnectionsView();
     return (
-      <button onClick={() => view.openProvider('slack')}>
-        Installed Slack
-      </button>
+      <>
+        <h1>{props.provider} agent tools</h1>
+        <button onClick={view.closeProvider}>Back to integrations</button>
+      </>
     );
-  },
-}));
-vi.mock('./DiscoverView', () => ({
-  DiscoverView: () => <p>Integration catalog</p>,
-}));
-vi.mock('./PipedreamAiProvider', () => ({
-  PipedreamAiProvider: () => {
-    const view = useConnectionsView();
-    return <button onClick={view.closeProvider}>Back to integrations</button>;
   },
 }));
 vi.mock('@queries/import', async (importOriginal) => ({
@@ -118,12 +166,52 @@ vi.mock('../primitives', () => ({
   SettingsCard: (props: { children: JSX.Element }) => (
     <div>{props.children}</div>
   ),
+  IntegrationRow: (props: {
+    title: JSX.Element;
+    description?: JSX.Element;
+    children?: JSX.Element;
+  }) => (
+    <div>
+      <span>{props.title}</span>
+      <span>{props.description}</span>
+      {props.children}
+    </div>
+  ),
 }));
+
+function connector(
+  target: Connector['target'],
+  name: string,
+  status: ConnectorStatus = 'connected',
+  overrides: Partial<Connector> = {}
+): Connector {
+  return {
+    key:
+      target.type === 'app'
+        ? `app/${target.slug}`
+        : `server/${btoa(target.url).replace(/=+$/, '')}`,
+    target,
+    name,
+    status,
+    connectable: true,
+    mcp: true,
+    api: false,
+    importAvailable: false,
+    ...overrides,
+  };
+}
+
+const CUSTOM_SERVER = connector(
+  { type: 'server', url: 'https://tools.example.com/mcp' },
+  'Team tools'
+);
 
 beforeEach(() => {
   vi.clearAllMocks();
   clearPendingConnectApp();
-  mocks.connected = false;
+  mocks.connectors = [];
+  mocks.readConnectors.mockResolvedValue([]);
+  mocks.granolaConnected = false;
   setState({ runs: [], entities: [] });
 });
 afterEach(cleanup);
@@ -131,7 +219,11 @@ afterEach(cleanup);
 function startImport() {
   requestConnectApp('slack', 'import-slack-channels');
   render(() => (
-    <IntegrationsView onOpenMacroMcp={() => {}} onOpenLocalAgents={() => {}} />
+    <IntegrationsView
+      onOpenEmailSettings={() => {}}
+      onOpenMacroMcp={() => {}}
+      onOpenLocalAgents={() => {}}
+    />
   ));
 }
 
@@ -155,7 +247,7 @@ function provideChannels() {
 
 describe('Slack channel import handoff', () => {
   it('reuses a connection, discovers channels and imports only the selected channels', async () => {
-    mocks.connected = true;
+    mocks.connectors = [connector({ type: 'app', slug: 'slack' }, 'Slack')];
     startImport();
     await screen.findByText('Import channels without history');
     expect(mocks.connect).not.toHaveBeenCalled();
@@ -183,8 +275,7 @@ describe('Slack channel import handoff', () => {
     startImport();
     await screen.findByRole('button', { name: 'Connecting Slack…' });
     expect(mocks.connect).toHaveBeenCalledExactlyOnceWith({
-      appSlug: 'slack_v2',
-      serverName: 'Slack',
+      key: 'app/slack',
     });
     expect(mocks.discover).not.toHaveBeenCalled();
     authorize('connected');
@@ -211,20 +302,72 @@ describe('Slack channel import handoff', () => {
     requestConnectApp('linear');
     render(() => (
       <IntegrationsView
+        onOpenEmailSettings={() => {}}
         onOpenMacroMcp={() => {}}
         onOpenLocalAgents={() => {}}
       />
     ));
     await waitFor(() =>
-      expect(mocks.connect).toHaveBeenCalledWith({ appSlug: 'linear' })
+      expect(mocks.connect).toHaveBeenCalledWith({ key: 'app/linear' })
     );
     expect(mocks.discover).not.toHaveBeenCalled();
   });
 });
 
+describe('GitHub connect requests', () => {
+  function requestGithub() {
+    requestConnectApp('github');
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+        onOpenLocalAgents={() => {}}
+      />
+    ));
+  }
+
+  it.each(['connected', 'disabled'] as const)(
+    'shows GitHub agent tools instead of relinking a %s account',
+    async (status) => {
+      mocks.readConnectors.mockResolvedValueOnce([
+        connector({ type: 'app', slug: 'github' }, 'GitHub', status),
+      ]);
+      requestGithub();
+      await screen.findByText('github agent tools');
+      expect(mocks.connect).not.toHaveBeenCalled();
+    }
+  );
+
+  it('links an unlinked or expired account', async () => {
+    mocks.readConnectors.mockResolvedValueOnce([
+      connector({ type: 'app', slug: 'github' }, 'GitHub', 'needsReauth'),
+    ]);
+    mocks.connect.mockResolvedValueOnce('closed');
+    requestGithub();
+    await waitFor(() =>
+      expect(mocks.connect).toHaveBeenCalledWith({ key: 'app/github' })
+    );
+    expect(screen.queryByText('github agent tools')).toBeNull();
+  });
+
+  it('links when the connector list cannot be read', async () => {
+    mocks.readConnectors.mockRejectedValueOnce(new Error('offline'));
+    mocks.connect.mockResolvedValueOnce('closed');
+    requestGithub();
+    await waitFor(() =>
+      expect(mocks.connect).toHaveBeenCalledWith({ key: 'app/github' })
+    );
+  });
+});
+
 describe('unified Integrations page', () => {
   it('hides local harness setup when no allowed entry point is supplied', () => {
-    render(() => <IntegrationsView onOpenMacroMcp={() => {}} />);
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
     expect(
       screen.queryByRole('button', { name: 'Set up local agents' })
     ).toBeNull();
@@ -238,6 +381,7 @@ describe('unified Integrations page', () => {
     const onOpenLocalAgents = vi.fn();
     render(() => (
       <IntegrationsView
+        onOpenEmailSettings={() => {}}
         onOpenMacroMcp={onOpenMacroMcp}
         onOpenLocalAgents={onOpenLocalAgents}
       />
@@ -252,30 +396,186 @@ describe('unified Integrations page', () => {
     );
     expect(onOpenLocalAgents).toHaveBeenCalledOnce();
   });
-  it('shows installed tools and the catalog together and restores both after provider details', () => {
+  it('lists custom servers first, then connected integrations, the rest and the catalog', () => {
+    mocks.granolaConnected = true;
+    mocks.connectors = [
+      connector({ type: 'app', slug: 'posthog' }, 'PostHog'),
+      CUSTOM_SERVER,
+    ];
     render(() => (
-      <IntegrationsView onOpenMacroMcp={() => {}} onOpenLocalAgents={() => {}}>
-        <p>Personal accounts</p>
-      </IntegrationsView>
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
     ));
-    expect(screen.getByRole('heading', { name: 'Integrations' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Installed' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Discover' })).toBeNull();
-    expect(
-      screen.getByRole('region', { name: 'Available integrations' })
-    ).toBeTruthy();
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.querySelector('span.font-medium')?.textContent);
+    expect(names.slice(0, 3)).toEqual(['Team tools', 'Granola', 'PostHog']);
+    expect(names).toContain('GitHub');
     expect(screen.getByText('Integration catalog')).toBeTruthy();
-    expect(screen.getByText('Personal accounts')).toBeTruthy();
-    expect(screen.queryByRole('tab')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Installed Slack' }));
+  });
+
+  it('lists native Linear and Notion connections as servers, with the server status', () => {
+    mocks.connectors = [
+      connector(
+        { type: 'server', url: 'https://mcp.linear.app/mcp' },
+        'My issues',
+        'needsReauth'
+      ),
+      connector(
+        { type: 'server', url: 'https://mcp.notion.com/mcp' },
+        'Notion',
+        'connected'
+      ),
+      connector({ type: 'app', slug: 'stripe' }, 'Stripe', 'notConnected'),
+    ];
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    const rows = screen.getAllByRole('row').slice(1);
+    const row = (name: string) => {
+      const found = rows.find((item) => item.textContent?.includes(name));
+      if (!found) throw new Error(`no row for ${name}`);
+      return found;
+    };
+    expect(row('My issues').textContent).toContain('mcp.linear.app/mcp');
+    expect(row('My issues').textContent).toContain('Custom MCP');
+    expect(row('My issues').textContent).toContain('Sign in required');
+    expect(row('Notion').textContent).toContain('Custom MCP');
+    // A held connection that no longer counts says so.
+    expect(row('Stripe').textContent).toContain('Not connected');
+  });
+
+  it('signs in to a server that is not connected from its row, by the key the server gave', async () => {
+    const linear = connector(
+      { type: 'server', url: 'https://mcp.linear.app/mcp' },
+      'My issues',
+      'notConnected'
+    );
+    mocks.connectors = [linear];
+    mocks.connect.mockResolvedValueOnce('closed');
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign in to My issues' })
+    );
+    await waitFor(() =>
+      expect(mocks.connect).toHaveBeenCalledWith({
+        key: linear.key,
+        container: undefined,
+      })
+    );
+  });
+
+  it('keeps sign-in in the menu of a connected server', async () => {
+    // A server can count as connected without a sign-in, so one that needs
+    // OAuth must still be signable from its row.
+    const tools = connector(
+      { type: 'server', url: 'https://tools.example.com/mcp' },
+      'Team tools',
+      'connected'
+    );
+    mocks.connectors = [tools];
+    mocks.connect.mockResolvedValueOnce('closed');
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    expect(
+      screen.queryByRole('button', { name: 'Sign in to Team tools' })
+    ).toBeNull();
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    const signIn = await screen.findByRole('menuitem', { name: 'Sign in' });
+    fireEvent.keyDown(signIn, { key: 'Enter' });
+    await waitFor(() =>
+      expect(mocks.connect).toHaveBeenCalledWith({
+        key: tools.key,
+        container: undefined,
+      })
+    );
+  });
+
+  it('offers Sign in on a server whose grant is dead', () => {
+    mocks.connectors = [
+      connector(
+        { type: 'server', url: 'https://tools.example.com/mcp' },
+        'Team tools',
+        'needsReauth'
+      ),
+    ];
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    expect(
+      screen.getByRole('button', { name: 'Sign in to Team tools' })
+    ).toBeTruthy();
+  });
+
+  it('shows an app with a row of its own only once', () => {
+    mocks.granolaConnected = true;
+    mocks.connectors = [
+      connector({ type: 'app', slug: 'granola' }, 'Granola'),
+      connector({ type: 'app', slug: 'hubspot' }, 'HubSpot'),
+    ];
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.querySelector('span.font-medium')?.textContent);
+    expect(names.filter((name) => name === 'Granola')).toHaveLength(1);
+    expect(names).toContain('HubSpot');
+  });
+
+  it('filters every row by search', () => {
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    fireEvent.input(
+      screen.getByRole('searchbox', { name: 'Search integrations' }),
+      { target: { value: 'granola' } }
+    );
+    expect(screen.getByText('Granola')).toBeTruthy();
+    expect(screen.queryByText('GitHub')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Set up Macro in AI apps' })
+    ).toBeNull();
+  });
+
+  it('returns from provider details to the list', () => {
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage slack' }));
     expect(screen.queryByText('Integration catalog')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: 'Back to integrations' })
     );
     expect(screen.getByText('Integration catalog')).toBeTruthy();
-    expect(screen.getByText('Personal accounts')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Installed Slack' })
-    ).toBeTruthy();
   });
 });

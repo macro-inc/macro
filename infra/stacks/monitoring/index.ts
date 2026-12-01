@@ -1,11 +1,10 @@
 // Datadog monitors and synthetic tests.
 //
-// Every monitor in the org is declared here. See README.md before deploying —
-// the 35 monitors under `monitors/` are adopted, not created, and a program that
-// stops declaring one deletes it.
+// Every monitor in the org is declared here, and every one notifies through
+// notify.ts. See README.md before deploying — the 34 monitors under `monitors/`
+// are adopted, not created, and a program that stops declaring one deletes it.
 
 // Adopted from the Datadog UI.
-import './monitors/apm';
 import './monitors/cache';
 import './monitors/compute';
 import './monitors/dynamodb';
@@ -18,9 +17,34 @@ import './monitors/ses';
 import './synthetics';
 
 // Declared here first.
+import './goalert';
+import { agentSessionsDashboard } from './monitors/agent-sessions';
 import './monitors/ai-editing';
+import './monitors/ai-providers';
+import './monitors/calls';
+import './monitors/computer-capacity';
+import './monitors/computers';
+import './monitors/firecracker';
 import './monitors/graphql-soup';
+import './monitors/harness-presence';
+import './monitors/harness-runtimes';
+import './monitors/macrodb';
+import './monitors/oauth';
+import './monitors/outlook-sync';
+import './monitors/queues';
+import './monitors/redis';
+import './monitors/regressions';
+import './monitors/routine-suggestions';
+import './monitors/soup-sync-stream';
+import './monitors/storage-pool';
+import './monitors/stripe-inbox';
+import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
+import { searchFreshnessDashboard } from './monitors/search-freshness';
+import { webPerformanceDashboard } from './dashboards/web-performance';
 
 export const notificationRetentionDashboardUrl =
   notificationRetentionDashboard.url;
+export const webPerformanceDashboardUrl = webPerformanceDashboard.url;
+export const searchFreshnessDashboardUrl = searchFreshnessDashboard.url;
+export const agentSessionsDashboardUrl = agentSessionsDashboard.url;

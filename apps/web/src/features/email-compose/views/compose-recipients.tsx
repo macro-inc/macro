@@ -1,9 +1,9 @@
 import { EMAIL_COMPOSE_TO_INPUT_ID } from '@app/features/email-compose/core/constants';
 import type { EmailRecipient } from '@app/features/email-compose/core/email-recipient';
-import { RecipientSelector } from '@core/component/RecipientSelector';
-
+import { triggerFocusInput } from '@core/directive/focusInput';
 import { cn } from '@ui';
 import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
+import { ComposeRecipientInput } from '../components/compose-recipient-input';
 import { FromInboxSelector } from '../components/from-inbox-selector';
 import { useCompose } from '../context/compose-context';
 import type { RecipientFieldId } from '../core/email-recipient';
@@ -168,10 +168,8 @@ export function ComposeRecipients(props: {
     requestAnimationFrame(() => inputEls[field]?.focus());
   };
 
-  // Collapsing is deferred so the transient blur of tapping a suggestion
-  // (whose selection lands via a debounced onChange) doesn't fold the row
-  // mid-entry — picking a recipient cancels the pending collapse and
-  // refocuses the input for the next one.
+  // Defer collapse across the transient blur when tapping a suggestion.
+  // Picking a recipient cancels the pending collapse and refocuses the input.
   let collapseTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(collapseTimer));
 
@@ -180,11 +178,14 @@ export function ComposeRecipients(props: {
     extraFocusIn?: () => void
   ): RowFocusHandlers => ({
     onRowFocusIn: () => {
+      // A tap can focus the summary before the click that opens the editor.
+      if (showSummary(field)) return;
       clearTimeout(collapseTimer);
       setActiveField(field);
       extraFocusIn?.();
     },
     onRowFocusOut: (e) => {
+      if (activeField() !== field) return;
       const row = e.currentTarget as HTMLElement;
       if (e.relatedTarget instanceof Node && row.contains(e.relatedTarget))
         return;
@@ -200,13 +201,14 @@ export function ComposeRecipients(props: {
     inputRef?: (el: HTMLElement) => void,
     opts?: { focusOnMount?: boolean; includeSelf?: boolean; inputId?: string }
   ) => (
-    <RecipientSelector
+    <ComposeRecipientInput
       inputRef={(el) => {
         inputEls[field] = el;
         inputRef?.(el);
       }}
       inputId={opts?.inputId}
       options={ctx.recipientOptions}
+      createSource={ctx.createRecipientSource}
       selfEmail={ctx.fromAddress?.()}
       selectedOptions={ctx.recipients()[field]}
       setSelectedOptions={(next) => {
@@ -240,7 +242,10 @@ export function ComposeRecipients(props: {
         <button
           type="button"
           class="ph-no-capture w-full min-h-9 flex items-center text-base text-ink text-left"
-          onClick={() => activate(field)}
+          onClick={() => {
+            setActiveField(field);
+            triggerFocusInput(() => inputEls[field]);
+          }}
         >
           <span class="truncate">{summaryParts(field).names}</span>
           <Show when={summaryParts(field).extra > 0}>

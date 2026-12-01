@@ -1,3 +1,8 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { Telemetry } from '@macro-inc/observability';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type {
   Client,
   GraphQLRequest,
@@ -7,31 +12,59 @@ import type {
 } from '@urql/core';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
-import { createComputed, createRoot, createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createComputed, createRoot, createSignal, onCleanup } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject } from 'wonka';
+import {
+  type LiveQueryUpdate,
+  parseCacheRevision,
+} from '../../../graphql-cache/protocol';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
+const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
 const entityFilterMock = vi.hoisted(() => vi.fn());
 const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
 const REVISION_0 = '0';
 const REVISION_1 = '1';
 const REVISION_2 = '2';
-const mapGraphqlSoupItemMock = vi.hoisted(() => vi.fn((item) => item));
-const mapSoupPageToEntityListMock = vi.hoisted(() =>
+const graphqlSoupEntityMock = vi.hoisted(() => vi.fn((record) => record));
+const graphqlSoupRecordListedMock = vi.hoisted(() =>
   vi.fn(
-    (page, _options?: { showSupportedForeignEntities?: boolean }) => page.items
+    (_record: unknown, _options?: { showSupportedForeignEntities?: boolean }) =>
+      true
   )
 );
-const makeGraphqlSoupInputMock = vi.hoisted(() => vi.fn());
+const listInputMock = vi.hoisted(() => vi.fn());
+const usePendingMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@macro-inc/observability', () => ({
-  Telemetry: {
-    error: vi.fn(),
-    span: vi.fn(() => ({ setAttr: vi.fn(), end: vi.fn() })),
-  },
+// Outside a flow `usePending` records nothing; the spy shows which phases a
+// list would hold.
+vi.mock('@app/observability/flow', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePending: usePendingMock,
 }));
+
+const networkRevalidationOwners = vi.hoisted(() => [] as NetworkRevalidation[]);
+
+vi.mock(
+  '@graphql-cache/exchange/network-revalidation-exchange',
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import('@graphql-cache/exchange/network-revalidation-exchange')
+      >();
+    return {
+      ...original,
+      registerNetworkRevalidation: (
+        ...args: Parameters<typeof original.registerNetworkRevalidation>
+      ) => {
+        networkRevalidationOwners.push(args[1]);
+        return original.registerNetworkRevalidation(...args);
+      },
+    };
+  }
+);
 
 vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
   selectRecords: vi.fn((document) => ({ document })),
@@ -45,18 +78,24 @@ vi.mock('../../../graphql-cache/exchange/normalized-cache-exchange', () => ({
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: getGraphqlSoupClientMock,
+  getGraphqlSoupNetworkClient: getGraphqlSoupNetworkClientMock,
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
+  hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
+}));
+vi.mock('@service-storage/email-thread-sort', () => ({
+  emailThreadSortTs: (record: {
+    latestInboundMessageTs?: string;
+    updatedAt: string;
+  }) => record.latestInboundMessageTs ?? record.updatedAt,
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
   graphqlSoupProjectionSupported: () => true,
-  mapGraphqlSoupItem: mapGraphqlSoupItemMock,
 }));
 
-vi.mock('./ast', () => ({
-  makeGraphqlSoupInput: makeGraphqlSoupInputMock,
-}));
-
-vi.mock('../transform-utils', () => ({
-  mapApiSoupItemToEntity: vi.fn((item) => item),
-  mapSoupPageToEntityList: mapSoupPageToEntityListMock,
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: graphqlSoupEntityMock,
+  graphqlSoupRecordDisplayable: () => true,
+  graphqlSoupRecordListed: graphqlSoupRecordListedMock,
 }));
 
 vi.mock('@queries/client', async () => {
@@ -65,20 +104,61 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
+import type { CacheRevision } from '../../../graphql-cache/protocol';
+import { authKeys } from '../../auth/keys';
 import {
   delegateChannelNotificationRefresh,
   disposeChannelNotificationRefresh,
 } from '../../channel/notification-refresh';
-import { getActiveGraphqlSoupRevalidations } from './active-queries';
+import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
+import {
+  getActiveGraphqlSoupRevalidations,
+  getUnmaintainedGraphqlSoupRevalidations,
+  refreshActiveGraphqlSoupQueries,
+  registerActiveGraphqlSoupQuery,
+} from './active-queries';
+import { soupCacheTelemetry } from './cache-activity-telemetry';
 import { createSoupLiveQuery } from './create-soup-live-query';
-import { createGraphqlSoupAstItemsQuery } from './items';
+import {
+  FEED_INSERT_GRACE_MS,
+  FEED_INSERT_RETAIN_MS,
+  insertIntoMissingSoupFeeds,
+  resetSoupFeedInserts,
+} from './feed-inserts';
+import { createGraphqlSoupItemsQuery } from './items';
 import {
   createGraphqlSoupDeletion,
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
 } from './optimistic-deletions';
+import { hideGraphqlSoupEntitiesAsDone } from './optimistic-done';
+
+/**
+ * Each test names its list by a descriptor; `listInputMock` gives the
+ * first-page input the list reads for it, sorted as the descriptor names.
+ */
+function createListQuery(
+  list: () => unknown,
+  options: Parameters<typeof createGraphqlSoupItemsQuery>[1]
+) {
+  return createGraphqlSoupItemsQuery(() => {
+    const descriptor = list();
+    const initial = (
+      listInputMock(descriptor) as { initial?: SoupInitialInput } | undefined
+    )?.initial;
+    const sort = (descriptor as { sort?: FeedSort | 'name' } | undefined)?.sort;
+    return initial && sort
+      ? { ...initial, sortMethod: sortMethodOf(sort) }
+      : initial;
+  }, options);
+}
+
+function sortMethodOf(sort: FeedSort | 'name'): SoupInitialInput['sortMethod'] {
+  return sort.toUpperCase() as SoupInitialInput['sortMethod'];
+}
 
 type FakeExecution = {
   document: DocumentNode;
+  context: Partial<OperationContext>;
   variables: Record<string, unknown>;
   fail(error: CombinedError): void;
   next(
@@ -87,6 +167,7 @@ type FakeExecution = {
       source: 'live-network' | 'normalized-cache-hit' | 'affected-cache-reread';
       revision?: string;
       persistence?: Promise<string | undefined>;
+      requestedAt?: number;
     },
     error?: CombinedError
   ): void;
@@ -95,7 +176,28 @@ type FakeExecution = {
 type SoupPageFixture = {
   items: unknown[];
   next_cursor: string | null;
+  stamps?: unknown[];
 };
+
+/** A record in the fake device cache of the feed insert tests. */
+type CachedDocument = {
+  __typename:
+    | 'GraphqlSoupDocument'
+    | 'GraphqlSoupChannel'
+    | 'GraphqlSoupCalendarEvent'
+    | 'GraphqlSoupEmailThread';
+  // What the entity mapper gives the row, which the overlays key by.
+  type: 'document' | 'channel' | 'calendarEvent' | 'emailThread';
+  id: string;
+  name?: string;
+  facet?: string;
+  /** The state of the viewer's notification about it, none if deleted. */
+  notificationState?: 'UNSEEN' | 'SEEN' | 'DONE';
+  createdAt: string;
+  updatedAt: string;
+};
+
+type FeedSort = 'notified_at' | 'touched_by_me' | 'updated_at';
 
 function graphqlSoupPage(page: SoupPageFixture) {
   return {
@@ -108,12 +210,13 @@ function graphqlSoupPage(page: SoupPageFixture) {
           ...(item as object),
         })),
         nextCursor: page.next_cursor,
+        ...(page.stamps ? { stamps: page.stamps } : {}),
       },
     },
   };
 }
 
-function makeFakeClient(): {
+function makeFakeClient(onExecute?: (execution: FakeExecution) => void): {
   client: Client;
   executions: FakeExecution[];
 } {
@@ -128,8 +231,9 @@ function makeFakeClient(): {
       kind: 'query',
       context,
     } as Operation<unknown, Record<string, unknown>>;
-    executions.push({
+    const execution: FakeExecution = {
       document: _request.query,
+      context,
       variables: _request.variables,
       fail: (error) =>
         subject.next({ operation, error, stale: false, hasNext: false }),
@@ -146,7 +250,9 @@ function makeFakeClient(): {
           stale: false,
           hasNext: false,
         } as OperationResult<unknown, Record<string, unknown>>),
-    });
+    };
+    executions.push(execution);
+    onExecute?.(execution);
     return subject.source;
   };
 
@@ -168,26 +274,1483 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-describe('createGraphqlSoupAstItemsQuery', () => {
+const cacheActivity = vi.spyOn(soupCacheTelemetry, 'record');
+
+/**
+ * Waits until a local evaluation that read the cache at `revision` has
+ * published its rows. Evaluations run one at a time and record
+ * `authority-local` when they publish, so a publication after that read is
+ * the evaluation that made it, or a later one.
+ */
+async function localRowsPublishedAt(revision: string) {
+  await vi.waitFor(() => {
+    const published = cacheActivity.mock.calls.flatMap(([activity], index) =>
+      activity === 'authority-local'
+        ? [cacheActivity.mock.invocationCallOrder[index]]
+        : []
+    );
+    const read = entityFilterMock.mock.settledResults.some(
+      (result, index) =>
+        result.type === 'fulfilled' &&
+        (result.value as { revision?: string } | undefined)?.revision ===
+          revision &&
+        published.some(
+          (order) => order > entityFilterMock.mock.invocationCallOrder[index]
+        )
+    );
+    expect(read).toBe(true);
+  });
+}
+
+/** Cached Mail thread records for `readRecordsByKeys`, named by their keys. */
+function mailThreadRecords(requested: string[]) {
+  return requested.map((key) => ({
+    recordKey: key,
+    record: {
+      __typename: 'GraphqlSoupEmailThread',
+      id: key.split(':')[1],
+      name: key,
+      mailAllPreview: {
+        id: `${key}-preview`,
+        subject: key,
+        snippet: 'canonical',
+        isDraft: false,
+        senderEmail: null,
+        senderName: null,
+        senderPhotoUrl: null,
+      },
+      mailDraftPreview: null,
+      mailSentPreview: null,
+    },
+  }));
+}
+
+describe('createGraphqlSoupItemsQuery', () => {
   beforeEach(() => {
     queryClient.clear();
     vi.clearAllMocks();
-    mapSoupPageToEntityListMock.mockImplementation((page) => page.items);
+    graphqlSoupEntityMock.mockImplementation((record) => record);
+    graphqlSoupRecordListedMock.mockImplementation(() => true);
     getGraphqlSoupCacheHostMock.mockReturnValue(undefined);
-    makeGraphqlSoupInputMock.mockReturnValue({
+    listInputMock.mockReturnValue({
       initial: { limit: 50, sortMethod: 'UPDATED_AT' },
     });
+  });
+
+  it.each([true, false])(
+    'distinguishes a partial channel cache from a resolved page (online: %s)',
+    async (online) => {
+      const connection = vi
+        .spyOn(navigator, 'onLine', 'get')
+        .mockReturnValue(online);
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      entityFilterMock.mockResolvedValue({
+        kind: 'live-query',
+        revision: parseCacheRevision(REVISION_0),
+        reset: true,
+        keys: [],
+        upserts: [],
+        patches: [],
+        removed: [],
+        retainedKeys: [],
+        optimistic: false,
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_0,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      const ready = deferred<void>();
+      const { source, dispose } = createRoot((dispose) => {
+        const source = createSoupLiveQuery(
+          () => ({ sortMethod: 'UPDATED_AT', limit: 100 }),
+          () => ({ projection: 'channel-list' })
+        );
+        createComputed(() => {
+          if (source.cacheStatus() === 'ready') ready.resolve();
+        });
+        return { source, dispose };
+      });
+      try {
+        await ready.promise;
+        expect(source.data()).toEqual([]);
+        expect(source.hasPageData()).toBe(false);
+        expect(source.isLoading()).toBe(online);
+        fake.executions[0].next(
+          graphqlSoupPage({ items: [], next_cursor: null })
+        );
+        expect(source.isLoading()).toBe(false);
+        expect(source.hasPageData()).toBe(true);
+        expect(source.data()).toEqual([]);
+      } finally {
+        dispose();
+        connection.mockRestore();
+      }
+    }
+  );
+
+  it('does not use a previous-input placeholder as evidence of a current page', () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { source, dispose, setLimit } = createRoot((dispose) => {
+      const [limit, setLimit] = createSignal(1);
+      return {
+        source: createSoupLiveQuery(
+          () => ({ sortMethod: 'UPDATED_AT', limit: limit() }),
+          () => ({ keepPreviousData: true })
+        ),
+        dispose,
+        setLimit,
+      };
+    });
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: null })
+      );
+      expect(source.hasPageData()).toBe(true);
+      setLimit(2);
+      expect(source.data()?.map(({ id }) => id)).toEqual(['one']);
+      expect(source.hasPageData()).toBe(false);
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      expect(source.hasPageData()).toBe(true);
+      expect(source.data()).toEqual([]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('retains CRM dependency scope on opaque continuation pages', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createSoupLiveQuery(() => ({
+        sortMethod: 'UPDATED_AT',
+        filters: {
+          crmCompanyFilter: {
+            literal: { id: '00000000-0000-0000-0000-000000000000' },
+          },
+          crmContactFilter: { literal: { hidden: false } },
+        },
+      })),
+      dispose,
+    }));
+    try {
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+      expect(fake.executions[0].context.externalCacheWriteTypes).toEqual([
+        'GraphqlSoupCrmContact',
+      ]);
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: 'page-2' })
+      );
+      const more = query.fetchNextPage();
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      expect(fake.executions[1].variables).toMatchObject({
+        input: { continuation: { cursor: 'page-2' } },
+      });
+      expect(fake.executions[1].context.externalCacheWriteTypes).toEqual([
+        'GraphqlSoupCrmContact',
+      ]);
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await more;
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    { entityType: 'CHANNEL', typename: 'GraphqlSoupChannel' },
+    { entityType: 'DOCUMENT', typename: 'GraphqlSoupDocument' },
+  ] as const)(
+    'resolves an all-cached $entityType lookup without a network request',
+    async ({ entityType, typename }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const key = `${typename}:cached`;
+      const changes = new Set<(revision: string) => void>();
+      const evaluation = deferred<LiveQueryUpdate>();
+      entityFilterMock.mockImplementation((args) =>
+        args.liveQuery?.release
+          ? Promise.resolve({ kind: 'unsupported' })
+          : evaluation.promise
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_0,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (revision: string) => void) => {
+          changes.add(callback);
+          return () => changes.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const ready = deferred<void>();
+      const { query, dispose } = createRoot((dispose) => {
+        const query = createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({
+            enabled: true,
+            ...(entityType === 'CHANNEL'
+              ? { projection: 'channel-list' as const }
+              : {}),
+            cacheFirstEntities: [{ entityType, entityId: 'cached' }],
+          })
+        );
+        createComputed(() => {
+          if (query.cacheStatus?.() === 'ready') ready.resolve();
+        });
+        return { query, dispose };
+      });
+      try {
+        expect(query.cacheStatus?.()).toBe('loading');
+        expect(entityFilterMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            baseline: [],
+            liveQuery: expect.any(Object),
+          })
+        );
+        expect(fake.executions).toHaveLength(0);
+        evaluation.resolve({
+          kind: 'live-query',
+          revision: parseCacheRevision(REVISION_0),
+          reset: true,
+          keys: [key],
+          upserts: [
+            {
+              recordKey: key,
+              record: {
+                __typename: typename,
+                id: 'cached',
+                createdAt: '2026-01-01T00:00:00Z',
+                updatedAt: '2026-01-01T00:00:00Z',
+              },
+            },
+          ],
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        });
+        await ready.promise;
+        expect(query.data()?.entities.map(({ id }) => id)).toEqual(['cached']);
+        expect(query.cacheStatus?.()).toBe('ready');
+        expect(query.isFetching()).toBe(false);
+        expect(query.isEnabled()).toBe(true);
+        expect(fake.executions).toHaveLength(0);
+        expect(getActiveGraphqlSoupRevalidations(fake.client)).toHaveLength(1);
+        const entered = vi.fn();
+        const trace = {
+          run<T>(work: () => T): T {
+            entered();
+            return work();
+          },
+        };
+        const refresh = query.refresh(trace);
+        await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+        const parent = fake.executions[0].context[TRACE_PARENT_CONTEXT_KEY];
+        expect(parent).toBeDefined();
+        parent?.run(() => {});
+        expect(entered).toHaveBeenCalledOnce();
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [{ __typename: typename, id: 'cached' }],
+            next_cursor: null,
+          })
+        );
+        await refresh;
+        expect(fake.executions).toHaveLength(1);
+        entityFilterMock.mockResolvedValue({
+          kind: 'live-query',
+          revision: parseCacheRevision(REVISION_2),
+          reset: true,
+          keys: [],
+          upserts: [],
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        });
+        for (const changed of changes) changed(REVISION_2);
+        await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('keeps cached entities and a stable missing-ID request through pagination and retry', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const cached = {
+      __typename: 'GraphqlSoupChannel' as const,
+      id: 'cached',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const callbacks = new Set<(revision: string) => void>();
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: true,
+      currentRevision: async () => REVISION_0,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: (revision: string) => void) => {
+        callbacks.add(callback);
+        return () => callbacks.delete(callback);
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    entityFilterMock.mockImplementation(async (args) => ({
+      kind: 'live-query',
+      revision: parseCacheRevision(REVISION_1),
+      reset: true,
+      keys: [
+        'GraphqlSoupChannel:cached',
+        ...args.baseline.map(({ key }: { key: string }) => key),
+      ],
+      upserts: [{ recordKey: 'GraphqlSoupChannel:cached', record: cached }],
+      patches: [],
+      removed: [],
+      retainedKeys: args.baseline.map(({ key }: { key: string }) => key),
+      optimistic: false,
+    }));
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createSoupLiveQuery(
+        () => ({ sortMethod: 'CREATED_AT', limit: 4 }),
+        () => ({
+          cacheFirstEntities: [
+            { entityType: 'CHANNEL', entityId: 'cached' },
+            { entityType: 'DOCUMENT', entityId: 'cached' },
+            { entityType: 'CHANNEL', entityId: 'first' },
+            { entityType: 'CHANNEL', entityId: 'second' },
+          ],
+        })
+      ),
+      dispose,
+    }));
+    try {
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+      const request = fake.executions[0].variables;
+      expect(JSON.stringify(request)).not.toContain('"channelId":"cached"');
+      expect(JSON.stringify(request)).toContain('"channelId":"first"');
+      expect(JSON.stringify(request)).toContain('"channelId":"second"');
+      expect(JSON.stringify(request)).toContain('"id":"cached"');
+      const persistence = deferred<string | undefined>();
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ ...cached, id: 'first' }],
+          next_cursor: 'page-2',
+        }),
+        { source: 'live-network', persistence: persistence.promise }
+      );
+      expect(query.data()?.map((row) => row.id)).toEqual(['cached', 'first']);
+      const more = query.fetchNextPage();
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      for (const callback of callbacks) callback(REVISION_1);
+      await vi.waitFor(() => expect(query.cacheStatus()).toBe('ready'));
+      expect(fake.executions).toHaveLength(2);
+      fake.executions[1].fail(
+        new CombinedError({ networkError: new Error('page unavailable') })
+      );
+      await more;
+      expect(query.data()?.map((row) => row.id)).toEqual(['cached', 'first']);
+      expect(query.fetchError()).toBeDefined();
+
+      const retry = query.refresh();
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      expect(fake.executions[2].variables).toEqual(request);
+      fake.executions[2].next(
+        graphqlSoupPage({
+          items: [{ ...cached, id: 'first' }],
+          next_cursor: 'page-2',
+        })
+      );
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+      fake.executions[3].next(
+        graphqlSoupPage({
+          items: [
+            { ...cached, id: 'second' },
+            { ...cached, __typename: 'GraphqlSoupDocument', id: 'cached' },
+          ],
+          next_cursor: null,
+        })
+      );
+      await retry;
+      persistence.resolve(undefined);
+      expect(
+        query
+          .data()
+          ?.map((row) => `${row.__typename}:${row.id}`)
+          .sort()
+      ).toEqual([
+        'GraphqlSoupChannel:cached',
+        'GraphqlSoupChannel:first',
+        'GraphqlSoupChannel:second',
+        'GraphqlSoupDocument:cached',
+      ]);
+      expect(query.hasNextPage()).toBe(false);
+      expect(fake.executions).toHaveLength(4);
+      const deletion = createGraphqlSoupDeletion([
+        'GraphqlSoupDocument:cached',
+      ]);
+      const pending = deferred<void>();
+      const mutation = queryClient.getMutationCache().build(queryClient, {
+        mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
+        onMutate: () => ({ graphqlDeletion: deletion }),
+        mutationFn: () => pending.promise,
+        onSettled: () => deletion.release(),
+      });
+      const completion = mutation.execute(undefined);
+      try {
+        await vi.waitFor(() =>
+          expect(
+            query
+              .data()
+              ?.map((row) => `${row.__typename}:${row.id}`)
+              .sort()
+          ).toEqual([
+            'GraphqlSoupChannel:cached',
+            'GraphqlSoupChannel:first',
+            'GraphqlSoupChannel:second',
+          ])
+        );
+      } finally {
+        pending.resolve();
+        await completion;
+      }
+      expect(query.data()).toHaveLength(4);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps missing-record hydration stable when its predicate fails after a page', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const changes = new Set<(revision: string) => void>();
+    const cached = { __typename: 'GraphqlSoupChannel' as const, id: 'cached' };
+    entityFilterMock.mockResolvedValue({
+      kind: 'live-query',
+      revision: parseCacheRevision(REVISION_1),
+      reset: true,
+      keys: ['GraphqlSoupChannel:cached'],
+      upserts: [{ recordKey: 'GraphqlSoupChannel:cached', record: cached }],
+      patches: [],
+      removed: [],
+      retainedKeys: [],
+      optimistic: false,
+    });
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: true,
+      currentRevision: async () => REVISION_1,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: (revision: string) => void) => {
+        changes.add(callback);
+        return () => changes.delete(callback);
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createSoupLiveQuery(
+        () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
+        () => ({
+          cacheFirstEntities: [
+            { entityType: 'CHANNEL', entityId: 'cached' },
+            { entityType: 'CHANNEL', entityId: 'missing' },
+          ],
+        })
+      ),
+      dispose,
+    }));
+    try {
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+      expect(JSON.stringify(fake.executions[0].variables)).not.toContain(
+        '"channelId":"cached"'
+      );
+      entityFilterMock.mockRejectedValue(new Error('predicate unavailable'));
+      for (const changed of changes) changed(REVISION_1);
+      await vi.waitFor(() => expect(query.cacheStatus()).toBe('error'));
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ ...cached, id: 'missing' }],
+          next_cursor: null,
+        })
+      );
+      await vi.waitFor(() => expect(query.isFetching()).toBe(false));
+      expect(query.data()?.map((row) => row.id)).toEqual(['cached', 'missing']);
+      expect(fake.executions).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each(['channel-list', undefined] as const)(
+    'falls back to missing-record hydration when cache revisions trail writes (projection: %s)',
+    async (projection) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const changes = new Set<(revision: string) => void>();
+      const reads: ReturnType<typeof deferred<LiveQueryUpdate>>[] = [];
+      const stale: LiveQueryUpdate = {
+        kind: 'live-query',
+        revision: parseCacheRevision(REVISION_1),
+        reset: true,
+        keys: [],
+        upserts: [],
+        patches: [],
+        removed: [],
+        retainedKeys: [],
+        optimistic: false,
+      };
+      entityFilterMock.mockImplementation((args) => {
+        if (!args.liveQuery || args.liveQuery.release)
+          return Promise.resolve({ kind: 'unsupported' });
+        const read = deferred<LiveQueryUpdate>();
+        reads.push(read);
+        return read.promise;
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (revision: string) => void) => {
+          changes.add(callback);
+          return () => changes.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { query, dispose } = createRoot((dispose) => ({
+        query: createSoupLiveQuery(
+          () => ({ sortMethod: 'CREATED_AT', limit: 1 }),
+          () => ({
+            projection,
+            cacheFirstEntities: [
+              { entityType: 'CHANNEL', entityId: 'missing' },
+            ],
+          })
+        ),
+        dispose,
+      }));
+      try {
+        expect(reads).toHaveLength(1);
+        for (const changed of changes) changed(REVISION_2);
+        for (let index = 0; index < 3; index++) {
+          reads[index].resolve(stale);
+          await Promise.resolve();
+        }
+        await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+        expect(query.cacheStatus()).toBe('error');
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [{ __typename: 'GraphqlSoupChannel', id: 'missing' }],
+            next_cursor: null,
+          })
+        );
+        expect(query.data()?.map((row) => row.id)).toEqual(['missing']);
+        expect(query.isFetching()).toBe(false);
+      } finally {
+        dispose();
+        for (const read of reads) read.resolve(stale);
+      }
+    }
+  );
+
+  it.each([
+    { entityType: 'DOCUMENT', typename: 'GraphqlSoupDocument' },
+    { entityType: 'PROJECT', typename: 'GraphqlSoupProject' },
+  ] as const)(
+    'does not refetch 100 warm $entityType favorites after a predicate failure',
+    async ({ entityType, typename }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const changes = new Set<(revision: string) => void>();
+      let fails = false;
+      entityFilterMock.mockImplementation((args) => {
+        if (args.liveQuery?.release)
+          return Promise.resolve({ kind: 'unsupported' });
+        if (fails) return Promise.reject(new Error('predicate unavailable'));
+        const id =
+          args.filters.documentFilter?.literal?.id ??
+          args.filters.projectFilter?.literal?.projectIdSelf;
+        const record = { __typename: typename, id };
+        return Promise.resolve({
+          kind: 'live-query',
+          revision: parseCacheRevision(REVISION_1),
+          reset: true,
+          keys: [`${typename}:${id}`],
+          upserts: [{ recordKey: `${typename}:${id}`, record }],
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        });
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (revision: string) => void) => {
+          changes.add(callback);
+          return () => changes.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { queries, dispose } = createRoot((dispose) => ({
+        queries: Array.from({ length: 100 }, (_, index) => {
+          const id = `favorite-${index}`;
+          return createSoupLiveQuery(
+            () => ({
+              sortMethod: 'UPDATED_AT',
+              limit: 1,
+              filters:
+                entityType === 'DOCUMENT'
+                  ? { documentFilter: { literal: { id } } }
+                  : { projectFilter: { literal: { projectIdSelf: id } } },
+            }),
+            () => ({ cacheFirstEntities: [{ entityType, entityId: id }] })
+          );
+        }),
+        dispose,
+      }));
+      try {
+        await vi.waitFor(() =>
+          expect(
+            queries.every((query) => query.cacheStatus() === 'ready')
+          ).toBe(true)
+        );
+        expect(fake.executions).toHaveLength(0);
+        fails = true;
+        for (const changed of changes) changed(REVISION_2);
+        await vi.waitFor(() =>
+          expect(
+            queries.every((query) => query.cacheStatus() === 'error')
+          ).toBe(true)
+        );
+        expect(fake.executions).toHaveLength(0);
+        for (const [index, query] of queries.entries()) {
+          expect(query.data()?.map((record) => record.id)).toEqual([
+            `favorite-${index}`,
+          ]);
+        }
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([
+    {
+      entityType: 'CHANNEL',
+      typename: 'GraphqlSoupChannel',
+      projection: 'channel-list',
+    },
+    {
+      entityType: 'DOCUMENT',
+      typename: 'GraphqlSoupDocument',
+      projection: undefined,
+    },
+  ] as const)(
+    'retains warm $entityType rows on predicate failure and accepts recovered membership',
+    async ({ entityType, typename, projection }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const changes = new Set<(revision: string) => void>();
+      let fails = false;
+      let removed = false;
+      entityFilterMock.mockImplementation((args) => {
+        if (args.liveQuery?.release)
+          return Promise.resolve({ kind: 'unsupported' });
+        if (fails) return Promise.reject(new Error('predicate unavailable'));
+        return Promise.resolve({
+          kind: 'live-query',
+          revision: parseCacheRevision(removed ? REVISION_2 : REVISION_1),
+          reset: true,
+          keys: removed ? [] : [`${typename}:cached`],
+          upserts: removed
+            ? []
+            : [
+                {
+                  recordKey: `${typename}:cached`,
+                  record: { __typename: typename, id: 'cached' },
+                },
+              ],
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        });
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (revision: string) => void) => {
+          changes.add(callback);
+          return () => changes.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { query, dispose } = createRoot((dispose) => ({
+        query: createSoupLiveQuery(
+          () => ({ sortMethod: 'CREATED_AT', limit: 1 }),
+          () => ({
+            projection,
+            cacheFirstEntities: [{ entityType, entityId: 'cached' }],
+          })
+        ),
+        dispose,
+      }));
+      try {
+        await vi.waitFor(() => expect(query.cacheStatus()).toBe('ready'));
+        expect(query.data()?.map((row) => row.id)).toEqual(['cached']);
+        expect(fake.executions).toHaveLength(0);
+
+        fails = true;
+        for (const changed of changes) changed(REVISION_2);
+        await vi.waitFor(() => expect(query.cacheStatus()).toBe('error'));
+        expect(query.data()?.map((row) => row.id)).toEqual(['cached']);
+        expect(query.isFetching()).toBe(false);
+        expect(fake.executions).toHaveLength(0);
+
+        fails = false;
+        removed = true;
+        for (const changed of changes) changed(REVISION_2);
+        await vi.waitFor(() => expect(query.cacheStatus()).toBe('ready'));
+        expect(query.data()).toEqual([]);
+        // The now-missing identity uses the ordinary one-time hydration path.
+        expect(fake.executions).toHaveLength(1);
+        fake.executions[0].next(
+          graphqlSoupPage({ items: [], next_cursor: null }),
+          { source: 'live-network', revision: REVISION_2 }
+        );
+        await vi.waitFor(() => expect(query.isFetching()).toBe(false));
+        expect(query.data()).toEqual([]);
+        for (const changed of changes) changed(REVISION_2);
+        await vi.waitFor(() => expect(query.cacheStatus()).toBe('ready'));
+        expect(fake.executions).toHaveLength(1);
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('restarts missing-ID hydration after a cache generation changes', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const cached = {
+      __typename: 'GraphqlSoupChannel' as const,
+      id: 'cached',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    let hasCachedRow = true;
+    const generations = new Set<() => void>();
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'live-query',
+      revision: parseCacheRevision(REVISION_0),
+      reset: true,
+      keys: hasCachedRow ? ['GraphqlSoupChannel:cached'] : [],
+      upserts: hasCachedRow
+        ? [{ recordKey: 'GraphqlSoupChannel:cached', record: cached }]
+        : [],
+      patches: [],
+      removed: [],
+      retainedKeys: [],
+      optimistic: false,
+    }));
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: true,
+      currentRevision: async () => REVISION_0,
+      entityFilter: entityFilterMock,
+      onCacheChanged: () => () => {},
+      onCacheGenerationChanged: (callback: () => void) => {
+        generations.add(callback);
+        return () => generations.delete(callback);
+      },
+    });
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createSoupLiveQuery(
+        () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
+        () => ({
+          projection: 'channel-list',
+          cacheFirstEntities: [
+            { entityType: 'CHANNEL', entityId: 'cached' },
+            { entityType: 'CHANNEL', entityId: 'missing' },
+          ],
+        })
+      ),
+      dispose,
+    }));
+    try {
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+      hasCachedRow = false;
+      for (const changed of generations) changed();
+      await vi.waitFor(() => expect(query.cacheStatus()).toBe('ready'));
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      expect(JSON.stringify(fake.executions[1].variables)).toContain(
+        '"channelId":"cached"'
+      );
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ ...cached, id: 'stale' }],
+          next_cursor: null,
+        })
+      );
+      expect(query.data()?.some((row) => row.id === 'stale')).not.toBe(true);
+      fake.executions[1].next(
+        graphqlSoupPage({
+          items: [cached, { ...cached, id: 'missing' }],
+          next_cursor: null,
+        })
+      );
+      expect(query.data()?.map((row) => row.id)).toEqual(['cached', 'missing']);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('fetches uncached channels without repeating a successful omission', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createSoupLiveQuery(
+        () => ({ sortMethod: 'CREATED_AT', limit: 1 }),
+        () => ({
+          projection: 'channel-list',
+          cacheFirstEntities: [{ entityType: 'CHANNEL', entityId: 'missing' }],
+        })
+      ),
+      dispose,
+    }));
+    try {
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      expect(query.data()).toEqual([]);
+      expect(query.isFetching()).toBe(false);
+      expect(fake.executions).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    { name: 'current host', supported: true, includesInvite: true },
+    { name: 'older host omits row', supported: false, includesInvite: false },
+    {
+      name: 'older host omits preview',
+      supported: false,
+      includesInvite: true,
+    },
+  ])(
+    'keeps server mail during incomplete cache refreshes ($name)',
+    async ({ supported, includesInvite }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      listInputMock.mockReturnValue({
+        initial: { emailView: 'INBOX', sortMethod: 'UPDATED_AT', limit: 20 },
+      });
+      let revision = REVISION_1;
+      let archived = false;
+      let hydrated = false;
+      let changed: (revision: string) => void = () => {};
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        currentRevision: async () => revision,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: typeof changed) => {
+          changed = callback;
+          return () => {};
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const normalKey = 'GraphqlSoupEmailThread:normal';
+      const inviteKey = 'GraphqlSoupEmailThread:invite';
+      entityFilterMock.mockImplementation(async () => ({
+        kind: 'mail-page',
+        revision,
+        keys:
+          includesInvite && !archived ? [inviteKey, normalKey] : [normalKey],
+        ...(supported ? { retainedKeys: archived ? [] : [inviteKey] } : {}),
+        sortTimestamps: ['2026-01-02T00:00:00Z', '2026-01-01T00:00:00Z'],
+        nextCursor: null,
+        optimistic: false,
+      }));
+      readRecordsByKeysMock.mockImplementation(async () => ({
+        revision,
+        records: mailThreadRecords([normalKey, inviteKey]).map((row) => ({
+          ...row,
+          record: {
+            ...row.record,
+            emailName: 'Preview from another tab',
+            ...(!hydrated && row.recordKey === inviteKey
+              ? { mailAllPreview: null }
+              : {}),
+          },
+        })),
+      }));
+      const { query, dispose } = createRoot((dispose) => ({
+        dispose,
+        query: createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: true })
+        ),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: ['invite', 'normal'].map((id) => ({
+              __typename: 'GraphqlSoupEmailThread',
+              id,
+              emailName:
+                id === 'invite' ? 'Calendar invitation' : 'Ordinary email',
+              latestInboundMessageTs: '2026-01-02T00:00:00Z',
+            })),
+            next_cursor: null,
+          })
+        );
+        await vi.waitFor(() => expect(query.data()?.entities).toHaveLength(2));
+        revision = REVISION_2;
+        changed(revision);
+        await vi.waitFor(() =>
+          expect(entityFilterMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+              baseline: expect.arrayContaining([
+                { key: inviteKey, sortTimestamp: '2026-01-02T00:00:00Z' },
+              ]),
+            })
+          )
+        );
+        if (includesInvite)
+          await vi.waitFor(() => expect(query.data()?.cachedMail).toBe(true));
+        else
+          await vi.waitFor(() =>
+            expect(query.cacheMaintained?.()).not.toBe(true)
+          );
+        expect(query.data()?.entities.map((row) => row.id)).toEqual([
+          'invite',
+          'normal',
+        ]);
+        expect(query.data()?.entities[0]).toMatchObject({
+          emailName: 'Calendar invitation',
+        });
+        expect(query.cacheMaintained?.()).toBe(false);
+        expect(
+          getActiveGraphqlSoupRevalidations(undefined, {
+            unmaintainedOnly: true,
+          })
+        ).not.toHaveLength(0);
+        if (supported) {
+          archived = true;
+          revision = '3';
+          changed(revision);
+          await vi.waitFor(() =>
+            expect(query.data()?.entities.map((row) => row.id)).toEqual([
+              'normal',
+            ])
+          );
+        } else if (includesInvite) {
+          hydrated = true;
+          revision = '3';
+          changed(revision);
+          await vi.waitFor(() =>
+            expect(query.data()?.entities[0]).toMatchObject({
+              emailName: inviteKey,
+            })
+          );
+        }
+        if (!supported) {
+          expect(query.cacheMaintained?.()).toBe(false);
+          archived = true;
+          revision = '4';
+          changed(revision);
+          const refresh = query.refresh();
+          fake.executions.at(-1)!.next(
+            graphqlSoupPage({
+              items: [{ __typename: 'GraphqlSoupEmailThread', id: 'normal' }],
+              next_cursor: null,
+            }),
+            { source: 'live-network', revision }
+          );
+          await refresh;
+          expect(query.data()?.entities.map((row) => row.id)).toEqual([
+            'normal',
+          ]);
+        }
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('keeps retained previews while read state changes before and after settlement', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = '1';
+    let changed: (revision: string) => void = () => {};
+    let isRead = false;
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof changed) => {
+        changed = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = 'GraphqlSoupEmailThread:invite';
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'mail-page',
+      revision,
+      keys: [key],
+      retainedKeys: [key],
+      sortTimestamps: ['2026-01-01T00:00:00Z'],
+      nextCursor: null,
+      optimistic: revision === '2',
+    }));
+    readRecordsByKeysMock.mockImplementation(async () => ({
+      revision,
+      records: [
+        {
+          recordKey: key,
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'invite',
+            isRead,
+            inboxVisible: true,
+            isSignal: false,
+            emailName: 'Another view',
+            mailAllPreview: null,
+          },
+        },
+      ],
+    }));
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 20,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [
+            {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'invite',
+              isRead: false,
+              inboxVisible: true,
+              emailName: 'Invitation',
+            },
+          ],
+          next_cursor: null,
+        })
+      );
+      revision = '2';
+      isRead = true;
+      changed(revision);
+      await vi.waitFor(() =>
+        expect(source.data()?.[0]).toMatchObject({
+          isRead: true,
+          emailName: 'Invitation',
+        })
+      );
+      expect(source.cacheMaintained()).toBe(false);
+      revision = '3';
+      changed(revision);
+      await localRowsPublishedAt('3');
+      expect(source.data()?.[0]).toMatchObject({
+        isRead: true,
+        emailName: 'Invitation',
+      });
+      isRead = false;
+      revision = '4';
+      changed(revision);
+      await vi.waitFor(() =>
+        expect(source.data()?.[0]).toMatchObject({
+          isRead: false,
+          emailName: 'Invitation',
+        })
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it('merges retained rows across a Mail cursor before publishing the next page', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = '1';
+    let changed: (revision: string) => void = () => {};
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof changed) => {
+        changed = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = (id: string) => `GraphqlSoupEmailThread:${id}`;
+    entityFilterMock.mockImplementation(async ({ mail }) => ({
+      kind: 'mail-page',
+      revision,
+      keys: (mail.through === 'end'
+        ? ['first', 'second', 'retained']
+        : mail.cursor
+          ? ['second']
+          : ['first', 'retained']
+      ).map(key),
+      retainedKeys: mail.cursor ? [] : [key('retained')],
+      sortTimestamps:
+        mail.through === 'end'
+          ? [
+              '2026-01-03T00:00:00Z',
+              '2026-01-02T00:00:00Z',
+              '2026-01-01T00:00:00Z',
+            ]
+          : mail.cursor
+            ? ['2026-01-02T00:00:00Z']
+            : ['2026-01-03T00:00:00Z', '2026-01-01T00:00:00Z'],
+      endCursor: mail.cursor || mail.through === 'end' ? 'end' : 'first',
+      nextCursor: mail.cursor || mail.through === 'end' ? null : 'next',
+      optimistic: false,
+    }));
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, keys) => ({
+        revision,
+        records: mailThreadRecords(keys),
+      })
+    );
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 1,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [
+            {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'retained',
+              emailName: 'Invitation',
+            },
+          ],
+          next_cursor: null,
+        })
+      );
+      revision = '2';
+      changed(revision);
+      await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
+      expect(source.data()?.map((row) => row.id)).toEqual([
+        'first',
+        'retained',
+      ]);
+      await source.fetchNextPage();
+      expect(source.data()?.map((row) => row.id)).toEqual([
+        'first',
+        'second',
+        'retained',
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('discards a local Mail projection when the server baseline exceeds its bound', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = '1';
+    let changed: (revision: string) => void = () => {};
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof changed) => {
+        changed = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = 'GraphqlSoupEmailThread:one';
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'mail-page',
+      revision,
+      keys: [key],
+      retainedKeys: [],
+      sortTimestamps: ['2026-01-01T00:00:00Z'],
+      nextCursor: null,
+      endCursor: 'previous-depth',
+      optimistic: false,
+    }));
+    readRecordsByKeysMock.mockImplementation(async () => ({
+      revision,
+      records: mailThreadRecords([key]),
+    }));
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 20,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id: 'one' }],
+          next_cursor: null,
+        })
+      );
+      revision = '2';
+      changed(revision);
+      await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
+      const refresh = source.refresh();
+      const items = Array.from({ length: 5001 }, (_, i) => ({
+        __typename: 'GraphqlSoupEmailThread',
+        id: i === 0 ? 'one' : String(i),
+        emailName: 'Fresh server row',
+      }));
+      fake.executions
+        .at(-1)!
+        .next(graphqlSoupPage({ items, next_cursor: null }), {
+          source: 'live-network',
+          revision: '3',
+        });
+      await refresh;
+      revision = '4';
+      changed(revision);
+      await vi.waitFor(() => expect(source.cachedMail()).toBe(false));
+      expect(source.cacheMaintained()).toBe(false);
+      expect(source.data()?.[0]).toMatchObject({
+        emailName: 'Fresh server row',
+      });
+      entityFilterMock.mockClear();
+      source.resetToInitialPage();
+      fake.executions.at(-1)!.next(
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id: 'one' }],
+          next_cursor: null,
+        }),
+        { source: 'normalized-cache-hit', revision }
+      );
+      await vi.waitFor(() => expect(entityFilterMock).toHaveBeenCalled());
+      expect(entityFilterMock.mock.calls[0][0].mail.through).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
+  it('reconciles late server rows even when the local list is already longer', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = '1';
+    let changed: (revision: string) => void = () => {};
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof changed) => {
+        changed = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = (id: string) => `GraphqlSoupEmailThread:${id}`;
+    entityFilterMock.mockImplementation(async ({ baseline }) => {
+      const ids = baseline?.some(
+        (entry: { key: string }) => entry.key === key('late')
+      )
+        ? ['late', 'one', 'two']
+        : ['one', 'two'];
+      return {
+        kind: 'mail-page',
+        revision,
+        keys: ids.map(key),
+        retainedKeys: [],
+        sortTimestamps: ids.map(() => '2026-01-01T00:00:00Z'),
+        nextCursor: null,
+        optimistic: false,
+      };
+    });
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, keys) => ({
+        revision,
+        records: mailThreadRecords(keys),
+      })
+    );
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 20,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id: 'one' }],
+          next_cursor: null,
+        })
+      );
+      revision = '2';
+      changed(revision);
+      await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id: 'late' }],
+          next_cursor: null,
+        }),
+        { source: 'normalized-cache-hit', revision }
+      );
+      await vi.waitFor(() =>
+        expect(source.data()?.map((row) => row.id)).toEqual([
+          'late',
+          'one',
+          'two',
+        ])
+      );
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null }),
+        { source: 'normalized-cache-hit', revision }
+      );
+      await vi.waitFor(() =>
+        expect(source.data()?.map((row) => row.id)).toEqual(['one', 'two'])
+      );
+      expect(source.cacheMaintained()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps recovery refreshes enabled when server evidence arrives during pagination', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = '1';
+    let changed: (revision: string) => void = () => {};
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: typeof changed) => {
+        changed = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = (id: string) => `GraphqlSoupEmailThread:${id}`;
+    const merged = {
+      kind: 'mail-page' as const,
+      revision: '2',
+      keys: ['first', 'second', 'retained'].map(key),
+      retainedKeys: [key('retained')],
+      sortTimestamps: [
+        '2026-01-03T00:00:00Z',
+        '2026-01-02T00:00:00Z',
+        '2026-01-01T00:00:00Z',
+      ],
+      nextCursor: null,
+      endCursor: 'end',
+      optimistic: false,
+    };
+    const evaluation = deferred<typeof merged>();
+    let paging = false;
+    entityFilterMock.mockImplementation(async ({ mail, baseline }) => {
+      if (mail.cursor) {
+        paging = true;
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: ['first', 'retained'].map((id) => ({
+              __typename: 'GraphqlSoupEmailThread',
+              id,
+            })),
+            next_cursor: null,
+          }),
+          { source: 'normalized-cache-hit', revision }
+        );
+        return {
+          ...merged,
+          keys: [key('second')],
+          retainedKeys: [],
+          sortTimestamps: [merged.sortTimestamps[1]],
+        };
+      }
+      if (mail.through === 'end') return merged;
+      if (
+        paging &&
+        baseline.some((entry: { key: string }) => entry.key === key('retained'))
+      ) {
+        return evaluation.promise;
+      }
+      return {
+        ...merged,
+        revision,
+        keys: [key('first')],
+        retainedKeys: [],
+        sortTimestamps: [merged.sortTimestamps[0]],
+        endCursor: 'first',
+        nextCursor: 'next',
+      };
+    });
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, keys: string[]) => ({
+        revision,
+        records: mailThreadRecords(
+          keys.filter((key) => !key.endsWith(':retained'))
+        ),
+      })
+    );
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 1,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id: 'first' }],
+          next_cursor: null,
+        })
+      );
+      revision = '2';
+      changed(revision);
+      await vi.waitFor(() => expect(source.cacheMaintained()).toBe(true));
+      await source.fetchNextPage();
+      expect(source.data()?.map((row) => row.id)).toEqual([
+        'first',
+        'second',
+        'retained',
+      ]);
+      expect(source.cacheMaintained()).toBe(false);
+      expect(
+        getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true })
+      ).not.toHaveLength(0);
+    } finally {
+      evaluation.resolve(merged);
+      dispose();
+    }
   });
 
   it("hands the query's email view to the item mapper", async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    makeGraphqlSoupInputMock.mockReturnValue({
+    listInputMock.mockReturnValue({
       initial: { limit: 50, sortMethod: 'UPDATED_AT', emailView: 'INBOX' },
     });
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
+      query: createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       ),
@@ -202,10 +1765,152 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
         'invite',
       ]);
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledWith(
+      expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'invite' }),
-        { emailView: 'INBOX' }
+        { emailView: 'INBOX', includeHidden: true }
       );
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    [undefined, true],
+    ['SPAM', false],
+    ['TRASH', false],
+  ] as const)(
+    'lists %s mail from server pages, evaluating locally: %s',
+    async (emailView, evaluatesLocally) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      listInputMock.mockReturnValue({
+        initial: { limit: 50, sortMethod: 'UPDATED_AT', emailView },
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockResolvedValue({
+        kind: 'live-query',
+        revision: parseCacheRevision(REVISION_1),
+        reset: true,
+        keys: [],
+        upserts: [],
+        patches: [],
+        removed: [],
+        retainedKeys: [],
+        optimistic: false,
+      });
+      const { query, dispose } = createRoot((dispose) => ({
+        dispose,
+        query: createListQuery(
+          () => ({ params: {}, body: {} }) as never,
+          () => ({ enabled: true })
+        ),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [{ __typename: 'GraphqlSoupEmailThread', id: 'folder' }],
+            next_cursor: null,
+          }),
+          { source: 'live-network', revision: REVISION_1 }
+        );
+        await vi.waitFor(() =>
+          expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+            'folder',
+          ])
+        );
+        if (evaluatesLocally) {
+          await vi.waitFor(() => expect(entityFilterMock).toHaveBeenCalled());
+        } else {
+          await Promise.resolve();
+          await Promise.resolve();
+          expect(entityFilterMock).not.toHaveBeenCalled();
+        }
+        expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'folder' }),
+          { emailView, includeHidden: true }
+        );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('reports a first-page read a pagination reset stopped before it was sent', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createSoupLiveQuery(() => ({
+        sortMethod: 'UPDATED_AT',
+        sortDirection: 'DESC',
+        emailView: 'ALL',
+        limit: 2,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: null })
+      );
+      // A read the first-page read waits behind; the reset stops both.
+      fireAndForget(query.refresh(), 'items-test');
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      const trace = { run: <T>(operation: () => T): T => operation() };
+      const firstPage = query.refreshFirstPage(trace);
+      const outcome = expect(firstPage).rejects.toThrow(
+        'first page read stopped before it was sent'
+      );
+
+      query.resetToInitialPage();
+      await outcome;
+      expect(fake.executions).toHaveLength(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('reports a stopped first-page read though an earlier refresh read a later page meanwhile', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createSoupLiveQuery(() => ({
+        sortMethod: 'UPDATED_AT',
+        sortDirection: 'DESC',
+        emailView: 'ALL',
+        limit: 2,
+      })),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: 'next' })
+      );
+      const more = query.fetchNextPage();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [{ id: 'two' }], next_cursor: null })
+      );
+      await more;
+      fireAndForget(query.refresh(), 'items-test');
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      const trace = { run: <T>(operation: () => T): T => operation() };
+      const firstPage = query.refreshFirstPage(trace);
+      const outcome = expect(firstPage).rejects.toThrow(
+        'first page read stopped before it was sent'
+      );
+
+      // The refresh's first page still ends where it did, so it reads the
+      // second page again before the reset stops the read waiting on it.
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [{ id: 'one' }], next_cursor: 'next' })
+      );
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+      query.resetToInitialPage();
+      await outcome;
     } finally {
       dispose();
     }
@@ -269,7 +1974,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       );
       await refresh;
       expect(query.data()?.map((row) => row.id)).toEqual(['fresh']);
-      expect(mapGraphqlSoupItemMock).not.toHaveBeenCalled();
+      expect(graphqlSoupEntityMock).not.toHaveBeenCalled();
     } finally {
       dispose();
     }
@@ -361,10 +2066,81 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         await vi.waitFor(() =>
           expect(query.data()?.[0]).toMatchObject({ documentName: 'After' })
         );
-        expect(query.data()?.[0]).toBe(row);
-        expect(query.data()).toBe(rows);
+        // The changed row is a new object; the one it replaced is unchanged.
+        expect(query.data()?.[0]).not.toBe(row);
+        expect(row).toMatchObject({ documentName: 'Before' });
+        expect(query.data()).not.toBe(rows);
         expect(readRecordsByKeysMock).not.toHaveBeenCalled();
         expect(fake.executions).toHaveLength(1);
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([
+    { localReconciliation: undefined, maintained: true },
+    { localReconciliation: 'without-email' as const, maintained: false },
+  ])(
+    'reports a live list cache-maintained only once its query is ready ($localReconciliation)',
+    async ({ localReconciliation, maintained }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const record = {
+        __typename: 'GraphqlSoupDocument',
+        id: 'one',
+        documentName: 'Doc',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      };
+      const key = 'GraphqlSoupDocument:one';
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      const firstEvaluation = deferred<unknown>();
+      entityFilterMock.mockImplementation(async (args) =>
+        args.liveQuery?.release
+          ? { kind: 'unsupported' }
+          : firstEvaluation.promise
+      );
+      const { query, dispose } = createRoot((dispose) => ({
+        dispose,
+        query: createSoupLiveQuery(
+          () => ({ filters: {}, sortMethod: 'UPDATED_AT', limit: 50 }),
+          () => ({ localReconciliation })
+        ),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({ items: [record], next_cursor: null }),
+          { source: 'live-network', revision: REVISION_1 }
+        );
+        await vi.waitFor(() =>
+          expect(entityFilterMock).toHaveBeenCalledWith(
+            expect.objectContaining({ liveQuery: expect.anything() })
+          )
+        );
+        // Still loading, the list shows the server page: writes read it again.
+        expect(query.cacheMaintained?.()).toBe(false);
+        firstEvaluation.resolve({
+          kind: 'live-query',
+          revision: REVISION_1,
+          reset: true,
+          keys: [key],
+          upserts: [{ recordKey: key, record }],
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        });
+        // A folder list keeps its email rows from the server.
+        await vi.waitFor(() =>
+          expect(query.cacheMaintained?.()).toBe(maintained)
+        );
       } finally {
         dispose();
       }
@@ -408,8 +2184,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }));
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -485,7 +2261,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     );
     const state = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
+      query: createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       ),
@@ -520,6 +2296,89 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it.each([
+    [20, 'next', true],
+    [3, 'next', false],
+    [3, null, true],
+    [2, 'next', true],
+  ])(
+    'with a limit of %i and next cursor %s, a contact window that dropped a same-email contact is maintained: %s',
+    async (limit, nextCursor, maintained) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const contact = (id: string, contactEmail: string) => ({
+        __typename: 'GraphqlSoupCrmContact',
+        id,
+        contactEmail,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        firstInteraction: '2026-01-01T00:00:00Z',
+        lastInteraction: '2026-01-01T00:00:00Z',
+        hidden: false,
+      });
+      const records = [
+        contact('kept', 'same@example.com'),
+        contact('hidden', 'Same@Example.com'),
+        contact('other', 'other@example.com'),
+      ];
+      const keys = records.map(
+        (record) => `GraphqlSoupCrmContact:${record.id}`
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockImplementation(async (args) =>
+        args.liveQuery?.release
+          ? { kind: 'unsupported' }
+          : {
+              kind: 'live-query',
+              revision: REVISION_1,
+              reset: !args.liveQuery?.since,
+              ...(!args.liveQuery?.since ? { keys } : {}),
+              upserts: args.liveQuery?.since
+                ? []
+                : records.map((record, index) => ({
+                    recordKey: keys[index],
+                    record,
+                  })),
+              patches: [],
+              removed: [],
+              retainedKeys: [],
+              optimistic: false,
+            }
+      );
+      const { source, dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(() => ({
+          sortMethod: 'UPDATED_AT',
+          limit,
+        })),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items: [records[0]],
+            next_cursor: nextCursor,
+          }),
+          { source: 'normalized-cache-hit', revision: REVISION_1 }
+        );
+        await vi.waitFor(() =>
+          expect(source.data()?.map((row) => row.id)).toEqual(['kept', 'other'])
+        );
+        // The live window, not the server page, lists `other`.
+        await vi.waitFor(() =>
+          expect(source.cacheMaintained()).toBe(maintained)
+        );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
   describe('cached response errors before local reconciliation', () => {
     function fixture() {
       const fake = makeFakeClient();
@@ -537,12 +2396,12 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       });
       entityFilterMock.mockReturnValue(local.promise);
       const [limit, setLimit] = createSignal(50);
-      makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+      listInputMock.mockImplementation(({ cursor }) =>
         cursor ? { continuation: { cursor } } : { initial: { limit: limit() } }
       );
       const root = createRoot((dispose) => ({
         dispose,
-        query: createGraphqlSoupAstItemsQuery(
+        query: createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({
             enabled: true,
@@ -586,6 +2445,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           f.fake.executions[0].fail(f.error);
           expect(f.query.data()?.entities).toHaveLength(empty ? 0 : 1);
           expect(f.query.error()).toBeUndefined();
+          expect(f.query.fetchError?.()).toBe(f.error);
         } finally {
           f.dispose();
         }
@@ -682,7 +2542,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         projectFilter: { literal: { projectId: folder() } },
         emailFilter: { tree: { literal: { projectId: folder() } } },
       });
-      makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+      listInputMock.mockImplementation(({ cursor }) =>
         cursor
           ? { continuation: { cursor } }
           : {
@@ -719,7 +2579,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }));
       const { query, dispose } = createRoot((dispose) => ({
         dispose,
-        query: createGraphqlSoupAstItemsQuery(
+        query: createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true, localReconciliation: 'without-email' })
         ),
@@ -856,7 +2716,9 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       'requires visible local rows before suppressing loading/errors unless server data exists: %s',
       async (hasServerData) => {
         const f = fixture();
-        const deletion = createGraphqlSoupDeletion(['cached-document']);
+        const deletion = createGraphqlSoupDeletion([
+          'GraphqlSoupDocument:cached-document',
+        ]);
         const pending = deferred<void>();
         const mutation = queryClient.getMutationCache().build(queryClient, {
           mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
@@ -908,7 +2770,9 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
     it('keeps a partial projection usable when only some cached rows are pending deletion', async () => {
       const f = fixture([item('deleted'), item('visible')]);
-      const deletion = createGraphqlSoupDeletion(['deleted']);
+      const deletion = createGraphqlSoupDeletion([
+        'GraphqlSoupDocument:deleted',
+      ]);
       const pending = deferred<void>();
       const mutation = queryClient.getMutationCache().build(queryClient, {
         mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
@@ -963,7 +2827,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
   it('uses the channel list projection for initial pages, pagination, refresh and reconciliation', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+    listInputMock.mockImplementation(({ cursor }) =>
       cursor
         ? { continuation: { cursor } }
         : { initial: { limit: 50, sortMethod: 'UPDATED_AT' } }
@@ -987,7 +2851,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     });
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
+      query: createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true, projection: 'channel-list' })
       ),
@@ -1038,6 +2902,331 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it('reads preview lists without notifications on every page and refresh', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    listInputMock.mockImplementation(({ cursor }) =>
+      cursor
+        ? { continuation: { cursor } }
+        : { initial: { limit: 500, sortMethod: 'UPDATED_AT' } }
+    );
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createListQuery(
+        () => ({ params: {}, body: {} }),
+        () => ({ enabled: true, projection: 'preview' })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: 'next' })
+      );
+      const more = query.fetchNextPage();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await more;
+      for (const entry of getActiveGraphqlSoupRevalidations()) {
+        expect(print(entry.document)).toContain('query SoupPreviewPage');
+      }
+      const refresh = query.refresh();
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await refresh;
+      for (const execution of fake.executions) {
+        expect(print(execution.document)).toContain('query SoupPreviewPage');
+        expect(print(execution.document)).not.toContain('notifications');
+      }
+    } finally {
+      dispose();
+    }
+  });
+
+  it('reads Spam and Trash pages with their folder row on every page', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    listInputMock.mockImplementation(({ cursor }) =>
+      cursor
+        ? { continuation: { cursor, emailView: 'SPAM' } }
+        : {
+            initial: { limit: 50, sortMethod: 'UPDATED_AT', emailView: 'SPAM' },
+          }
+    );
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createListQuery(
+        () => ({ params: {}, body: {} }),
+        () => ({ enabled: true, projection: 'mail-folder' })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: 'next' })
+      );
+      const more = query.fetchNextPage();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await more;
+      // The folder row is keyed by the page's list, apart from shared fields,
+      // and a continuation page shares its first page's key.
+      const pageKeys = new Set<unknown>();
+      for (const entry of getActiveGraphqlSoupRevalidations()) {
+        expect(print(entry.document)).toContain('query MailFolderSoup');
+        pageKeys.add(entry.variables?.page);
+      }
+      for (const execution of fake.executions) {
+        expect(print(execution.document)).toContain('query MailFolderSoup');
+        expect(print(execution.document)).toContain('pagePreview(page: $page)');
+        pageKeys.add(execution.variables.page);
+      }
+      expect([...pageKeys]).toEqual([expect.stringMatching(/^SPAM:/)]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keys a filtered Trash folder row apart from the whole Trash', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const pageKey = (filters: object | undefined) => {
+      listInputMock.mockImplementation(() => ({
+        initial: {
+          limit: 50,
+          sortMethod: 'UPDATED_AT',
+          emailView: 'TRASH',
+          filters,
+        },
+      }));
+      const dispose = createRoot((dispose) => {
+        createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: true, projection: 'mail-folder' })
+        );
+        return dispose;
+      });
+      const key = fake.executions.at(-1)?.variables.page;
+      dispose();
+      return key;
+    };
+    const whole = pageKey(undefined);
+    const alias = pageKey({
+      emailFilter: { tree: { literal: { recipient: 'alias@example.com' } } },
+    });
+    expect(whole).toMatch(/^TRASH:/);
+    expect(alias).toMatch(/^TRASH:/);
+    expect(alias).not.toBe(whole);
+  });
+
+  it('reads a list the network answered within its staleTime from the cache', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    listInputMock.mockReturnValue({
+      initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+    });
+    const mount = (staleTime?: number) =>
+      createRoot((dispose) => {
+        createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: true, staleTime })
+        );
+        return dispose;
+      });
+    const policies = () =>
+      fake.executions.map((execution) => execution.context.requestPolicy);
+    try {
+      // Nothing answered yet: fetch.
+      mount(60_000)();
+      expect(policies()).toEqual(['cache-and-network']);
+      const first = mount(60_000);
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      first();
+      // Answered a moment ago: the cached page, no fetch.
+      mount(60_000)();
+      // A reader without a staleTime still fetches.
+      mount()();
+      vi.setSystemTime(new Date('2026-11-24T12:01:01Z'));
+      // Older than its staleTime: fetch again.
+      mount(60_000)();
+      expect(policies()).toEqual([
+        'cache-and-network',
+        'cache-and-network',
+        'cache-first',
+        'cache-and-network',
+        'cache-and-network',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['a refresh after a write', () => refreshActiveGraphqlSoupQueries()],
+    [
+      'a write revalidating the unmaintained lists',
+      () => getUnmaintainedGraphqlSoupRevalidations(),
+    ],
+  ])(
+    'reads a list from the network again after %s, within its staleTime',
+    async (_write, write) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      listInputMock.mockReturnValue({
+        initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+      });
+      const mount = () =>
+        createRoot((dispose) => {
+          createListQuery(
+            () => ({ params: {}, body: {} }),
+            () => ({ enabled: true, staleTime: 60_000 })
+          );
+          return dispose;
+        });
+      const policies = () =>
+        fake.executions.map((execution) => execution.context.requestPolicy);
+      try {
+        const first = mount();
+        fake.executions[0].next(
+          graphqlSoupPage({ items: [], next_cursor: null })
+        );
+        first();
+        // Unmounted, so the write reaches no reader of this list.
+        await write();
+        mount()();
+        expect(policies()).toEqual(['cache-and-network', 'cache-and-network']);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('reads a list again after a write even while an earlier read of it is in flight', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    listInputMock.mockReturnValue({
+      initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+    });
+    networkRevalidationOwners.length = 0;
+    const dispose = createRoot((dispose) => {
+      const query = createListQuery(
+        () => ({ params: {}, body: {} }),
+        () => ({ enabled: true })
+      );
+      onCleanup(
+        registerActiveGraphqlSoupQuery({
+          isEnabled: query.isEnabled,
+          refresh: query.refresh,
+        })
+      );
+      return dispose;
+    });
+    const policies = () =>
+      fake.executions.map((execution) => execution.context.requestPolicy);
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      // The exchange's read for an earlier write, still running after the
+      // exchange gave up on it.
+      const owner = networkRevalidationOwners.at(-1);
+      if (!owner) throw new Error('the list registered no network owner');
+      const earlier = owner.revalidate({ run: (work) => work() });
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      const refresh = refreshActiveGraphqlSoupQueries();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await earlier;
+      // It may have read before the write: the refresh reads again.
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await refresh;
+      expect(policies()).toEqual([
+        'cache-and-network',
+        'network-only',
+        'network-only',
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('decides whether its answer is fresh when a disabled list is enabled', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    listInputMock.mockReturnValue({
+      initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+    });
+    const policies = () =>
+      fake.executions.map((execution) => execution.context.requestPolicy);
+    try {
+      const first = createRoot((dispose) => {
+        createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: true, staleTime: 60_000 })
+        );
+        return dispose;
+      });
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      first();
+      // Mounted while the answer is fresh, but not reading yet.
+      const [enabled, setEnabled] = createSignal(false);
+      const dispose = createRoot((dispose) => {
+        createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: enabled(), staleTime: 60_000 })
+        );
+        return dispose;
+      });
+      // A write while it waits: the cached page may be older than the server.
+      await refreshActiveGraphqlSoupQueries();
+      setEnabled(true);
+      expect(policies()).toEqual(['cache-and-network', 'cache-and-network']);
+      // Its own answer is fresh now, but a list that reads the network keeps
+      // that policy, and so the pages it loaded.
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      setEnabled(false);
+      setEnabled(true);
+      expect(policies()).not.toContain('cache-first');
+      dispose();
+      // A list that took its cached page keeps that policy too, through a
+      // write while disabled: changing it would drop the pages it loaded.
+      const [reading, setReading] = createSignal(true);
+      const cached = createRoot((dispose) => {
+        createListQuery(
+          () => ({ params: {}, body: {} }),
+          () => ({ enabled: reading(), staleTime: 60_000 })
+        );
+        return dispose;
+      });
+      const before = policies().length;
+      setReading(false);
+      await refreshActiveGraphqlSoupQueries();
+      setReading(true);
+      expect(new Set(policies().slice(before))).toEqual(
+        new Set(['cache-first'])
+      );
+      cached();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps loaded channel pages registered for retry after a transient refresh failure', async () => {
     vi.useFakeTimers();
     const visibility = vi
@@ -1045,16 +3234,26 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       .mockReturnValue(false);
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+    listInputMock.mockImplementation(({ cursor }) =>
       cursor ? { continuation: { cursor } } : { initial: { limit: 50 } }
     );
-    const { query, dispose } = createRoot((dispose) => ({
-      dispose,
-      query: createGraphqlSoupAstItemsQuery(
+    const { query, dispose } = createRoot((dispose) => {
+      const query = createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true, projection: 'channel-list' })
-      ),
-    }));
+      );
+      registerChannelNotificationRefresh(() => ({
+        client: fake.client,
+        queries: query.revalidationQueries?.() ?? [],
+        reader: {
+          enabled: query.isEnabled(),
+          fetching: query.isFetching(),
+          filtered: true,
+          notificationIds: [],
+        },
+      }));
+      return { query, dispose };
+    });
     const error = new CombinedError({ networkError: new Error('offline') });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const pageData = graphqlSoupPage({ items: [], next_cursor: null });
@@ -1108,13 +3307,13 @@ describe('createGraphqlSoupAstItemsQuery', () => {
   it('registers enabled flat pages for durable replay and drops reset or unmounted pages', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+    listInputMock.mockImplementation(({ cursor }) =>
       cursor ? { continuation: { cursor } } : { initial: { limit: 50 } }
     );
     const [enabled, setEnabled] = createSignal(true);
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     const dispose = createRoot((dispose) => {
-      query = createGraphqlSoupAstItemsQuery(
+      query = createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: enabled() })
       );
@@ -1145,6 +3344,1147 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     expect(getActiveGraphqlSoupRevalidations()).toEqual([]);
   });
 
+  describe('feed inserts', () => {
+    const NIL_ID = '00000000-0000-0000-0000-000000000000';
+    const ACTIVE = {
+      or: {
+        left: { literal: { notificationState: 'UNSEEN' } },
+        right: { literal: { notificationState: 'SEEN' } },
+      },
+    };
+    const ACTIVE_DOCUMENTS = { documentFilter: ACTIVE };
+    // Home's Signal tab: a Mail view whose filters name kinds the cache
+    // cannot evaluate beside the ones it can.
+    const HOME_FILTERS = {
+      calendarEventFilter: ACTIVE,
+      documentFilter: ACTIVE,
+      initiativeFilter: ACTIVE,
+      emailFilter: { tree: { literal: { inboxVisible: true } } },
+      channelFilter: ACTIVE,
+      callFilter: { literal: { callId: NIL_ID } },
+    };
+    const row = (
+      id: string,
+      fields: Partial<CachedDocument> = {}
+    ): CachedDocument => ({
+      __typename: 'GraphqlSoupDocument',
+      type: 'document',
+      id,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      ...fields,
+    });
+    const keyOf = (id: string) => `GraphqlSoupDocument:${id}`;
+    const settle = async () => {
+      for (let turn = 0; turn < 5; turn += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    // The device cache. Like the engine, it evaluates no initiative filter,
+    // and a calendar event or email filter only where it excludes them (the
+    // engine evaluates neither kind; the real rules are pinned in
+    // `soup_filter_cache_adapter`). A record matches a list when its kind's
+    // filter is not the excluding one, it has the facet the list's filters
+    // name, and its notification is in a state they name, when they name any.
+    function deviceCache() {
+      const records = new Map<string, CachedDocument>();
+      const listeners = new Set<(revision: CacheRevision) => void>();
+      let revision = 0;
+      let readsHeld: Promise<void> | undefined;
+      const generationListeners = new Set<() => void>();
+      let filtersHeld: Promise<void> | undefined;
+      let filtersFail = false;
+      const current = () => parseCacheRevision(String(revision));
+      const excludes = (expr: unknown) =>
+        JSON.stringify(expr ?? null).includes(NIL_ID);
+      const supported = (filters: Record<string, unknown>) =>
+        filters.initiativeFilter === undefined &&
+        (filters.calendarEventFilter === undefined ||
+          excludes(filters.calendarEventFilter)) &&
+        (filters.emailFilter === undefined || excludes(filters.emailFilter));
+      const PARTITIONS = {
+        GraphqlSoupDocument: 'documentFilter',
+        GraphqlSoupChannel: 'channelFilter',
+        GraphqlSoupCalendarEvent: 'calendarEventFilter',
+        GraphqlSoupEmailThread: 'emailFilter',
+      } as const;
+      const matches = (
+        filters: Record<string, unknown>,
+        record: CachedDocument
+      ) => {
+        const partition = filters[PARTITIONS[record.__typename]];
+        if (excludes(partition)) return false;
+        const states = [
+          ...JSON.stringify(partition ?? null).matchAll(
+            /"notificationState":"(\w+)"/g
+          ),
+        ].map(([, state]) => state);
+        if (
+          states.length > 0 &&
+          !states.includes(record.notificationState ?? 'NONE')
+        )
+          return false;
+        if (record.__typename !== 'GraphqlSoupDocument') return true;
+        const literal = (
+          filters as {
+            documentFilter?: { literal?: { facet?: string } };
+          }
+        ).documentFilter?.literal;
+        return literal?.facet === undefined || literal.facet === record.facet;
+      };
+      entityFilterMock.mockImplementation(
+        async (args: {
+          filters: Record<string, unknown>;
+          baseline?: { key: string }[];
+        }) => {
+          await filtersHeld;
+          if (filtersFail) throw new Error('cache read failed');
+          if (!supported(args.filters)) return { kind: 'unsupported' };
+          if (!args.baseline)
+            return {
+              kind: 'complete',
+              revision: current(),
+              keys: [],
+              optimistic: false,
+            };
+          const keys = args.baseline.flatMap(({ key }) => {
+            const record = records.get(key);
+            return record && matches(args.filters, record) ? [key] : [];
+          });
+          return {
+            kind: 'live-query',
+            revision: current(),
+            reset: true,
+            keys,
+            upserts: keys.map((key) => ({
+              recordKey: key,
+              record: { ...records.get(key) },
+            })),
+            patches: [],
+            removed: [],
+            retainedKeys: [],
+            optimistic: false,
+          };
+        }
+      );
+      readRecordsByKeysMock.mockImplementation(
+        async (_host: unknown, _selection: unknown, keys: string[]) => {
+          await readsHeld;
+          return {
+            revision: current(),
+            records: keys.flatMap((key) => {
+              const record = records.get(key);
+              return record ? [{ recordKey: key, record }] : [];
+            }),
+          };
+        }
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => current(),
+        entityFilter: entityFilterMock,
+        onCacheChanged: (listener: (revision: CacheRevision) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        onCacheGenerationChanged: (listener: () => void) => {
+          generationListeners.add(listener);
+          return () => generationListeners.delete(listener);
+        },
+      });
+      const changed = () => {
+        revision += 1;
+        for (const listener of [...listeners]) listener(current());
+      };
+      return {
+        put: (record: CachedDocument) => {
+          records.set(`${record.__typename}:${record.id}`, record);
+          changed();
+        },
+        remove: (id: string) => {
+          records.delete(keyOf(id));
+          changed();
+        },
+        holdReads: () => {
+          const held = deferred<void>();
+          readsHeld = held.promise;
+          return () => {
+            readsHeld = undefined;
+            held.resolve();
+          };
+        },
+        // A new cache generation, whose reads wait until released.
+        newGeneration: () => {
+          const held = deferred<void>();
+          filtersHeld = held.promise;
+          for (const listener of [...generationListeners]) listener();
+          return () => {
+            filtersHeld = undefined;
+            held.resolve();
+          };
+        },
+        // Later filter reads fail, as a refresh can.
+        failFilters: () => {
+          filtersFail = true;
+          changed();
+        },
+      };
+    }
+
+    function mountFeed(
+      sort: FeedSort | 'name',
+      options: {
+        filters?: unknown;
+        /** Filters read reactively, for a list whose input changes. */
+        filtersOf?: () => unknown;
+        /** Show the previous input's rows while a new input loads. */
+        keepPreviousData?: boolean;
+        emailView?: string;
+        insertFilter?: (item: unknown) => boolean;
+      } = {}
+    ) {
+      // A server-sorted input keeps the list's own rows off the local
+      // predicate, so only its inserted rows read the device cache.
+      listInputMock.mockImplementation(() => ({
+        initial: {
+          limit: 50,
+          sortMethod: 'NOTIFIED_AT',
+          filters: options.filtersOf ? options.filtersOf() : options.filters,
+          emailView: options.emailView,
+        },
+      }));
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const { query, dispose } = createRoot((dispose) => {
+        const query = createListQuery(
+          () => ({ sort: sort }),
+          () => ({
+            enabled: true,
+            insertFilter: options.insertFilter,
+            keepPreviousData: options.keepPreviousData,
+          })
+        );
+        // Registered as `useSoupItemsQuery` registers a flat list.
+        onCleanup(
+          registerActiveGraphqlSoupQuery({
+            isEnabled: () => true,
+            refresh: query.refresh,
+            input: () => ({
+              initial: {
+                sortMethod: sortMethodOf(sort),
+              },
+            }),
+            holds: query.holds,
+            insertTarget: query.insertTarget,
+            takesInserts: query.takesInserts,
+          })
+        );
+        return { query, dispose };
+      });
+      return {
+        query,
+        dispose,
+        fake,
+        ids: () => query.data()?.entities.map((entity) => entity.id),
+        names: () =>
+          query
+            .data()
+            ?.entities.map((entity) => (entity as { name?: string }).name),
+        firstPage: (items: unknown[]) =>
+          fake.executions[0].next(
+            graphqlSoupPage({ items, next_cursor: null })
+          ),
+      };
+    }
+
+    afterEach(() => {
+      resetSoupFeedInserts();
+      vi.useRealTimers();
+      // `clearAllMocks` keeps implementations; later tests set their own.
+      entityFilterMock.mockReset();
+      readRecordsByKeysMock.mockReset();
+    });
+
+    it.each(['notified_at', 'touched_by_me'] as const)(
+      'shows a row inserted into the %s feed after mount on top until a page lists it',
+      async (sort) => {
+        const cache = deviceCache();
+        cache.put(row('inserted'));
+        cache.put(row('refused'));
+        const feed = mountFeed(sort, {
+          insertFilter: (item) => (item as { id?: string }).id !== 'refused',
+        });
+        try {
+          feed.firstPage([{ id: 'listed' }]);
+          expect(feed.ids()).toEqual(['listed']);
+
+          await insertIntoMissingSoupFeeds('document', 'inserted', sort);
+          await insertIntoMissingSoupFeeds('document', 'refused', sort);
+          await vi.waitFor(() =>
+            expect(feed.ids()).toEqual(['inserted', 'listed'])
+          );
+          expect(feed.query.holds?.(keyOf('inserted'))).toBe(true);
+          expect(feed.query.holds?.(keyOf('refused'))).toBe(false);
+          expect(feed.fake.executions).toHaveLength(1);
+
+          const refresh = feed.query.refresh();
+          await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+          feed.fake.executions[1].next(
+            graphqlSoupPage({
+              items: [{ id: 'listed' }, { id: 'inserted' }],
+              next_cursor: null,
+            })
+          );
+          await refresh;
+          expect(feed.ids()).toEqual(['listed', 'inserted']);
+        } finally {
+          feed.dispose();
+        }
+      }
+    );
+
+    it('takes no inserted rows on lists with other sorts', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const notified = mountFeed('notified_at');
+      // A server-sorted list outside the feed; a locally sorted one reads the cache.
+      const recent = mountFeed('name');
+      try {
+        notified.firstPage([]);
+        recent.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(notified.ids()).toEqual(['inserted']));
+        expect(recent.ids()).toEqual(['listed']);
+      } finally {
+        notified.dispose();
+        recent.dispose();
+      }
+    });
+
+    it('shows the documents and channels notified into a Home list, reading nothing for kinds it cannot show', async () => {
+      const cache = deviceCache();
+      // Each is notified, so Home's notification-state filters keep it.
+      const unseen = { notificationState: 'UNSEEN' } as const;
+      cache.put(row('doc', unseen));
+      cache.put(
+        row('chan', {
+          __typename: 'GraphqlSoupChannel',
+          type: 'channel',
+          ...unseen,
+        })
+      );
+      cache.put(
+        row('event', {
+          __typename: 'GraphqlSoupCalendarEvent',
+          type: 'calendarEvent',
+        })
+      );
+      cache.put(
+        row('thread', {
+          __typename: 'GraphqlSoupEmailThread',
+          type: 'emailThread',
+        })
+      );
+      const feed = mountFeed('notified_at', {
+        filters: HOME_FILTERS,
+        emailView: 'INBOX',
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await insertIntoMissingSoupFeeds('channel', 'chan', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['chan', 'doc', 'listed'])
+        );
+
+        // The cache cannot evaluate this list's calendar events, and Mail's
+        // own window decides its threads: no list could show them.
+        readRecordsByKeysMock.mockClear();
+        await insertIntoMissingSoupFeeds(
+          'calendarEvent',
+          'event',
+          'notified_at'
+        );
+        await insertIntoMissingSoupFeeds(
+          'emailThread',
+          'thread',
+          'notified_at'
+        );
+        await settle();
+        expect(readRecordsByKeysMock).not.toHaveBeenCalled();
+        expect(feed.ids()).toEqual(['chan', 'doc', 'listed']);
+        expect(feed.fake.executions).toHaveLength(1);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('takes no insert of a kind the list excludes', async () => {
+      const cache = deviceCache();
+      cache.put(row('doc'));
+      const feed = mountFeed('notified_at', {
+        filters: { documentFilter: { literal: { id: NIL_ID } } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await settle();
+        expect(readRecordsByKeysMock).not.toHaveBeenCalled();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('reads inserted rows in no loading phase, and none for a list without a feed', async () => {
+      const cache = deviceCache();
+      cache.put(row('doc', { notificationState: 'UNSEEN' }));
+      usePendingMock.mockClear();
+      const plain = mountFeed('updated_at');
+      const feed = mountFeed('notified_at', { filters: ACTIVE_DOCUMENTS });
+      const cachePhases = () =>
+        usePendingMock.mock.calls.filter(([name]) => name === 'soup.cache');
+      try {
+        // Each list times its own cached rows, and nothing else.
+        expect(cachePhases()).toHaveLength(2);
+        feed.firstPage([{ id: 'listed' }]);
+        const before = usePendingMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['doc', 'listed']));
+        // An inserted row is no part of how its list loads.
+        expect(usePendingMock.mock.calls.slice(before)).toEqual([]);
+      } finally {
+        plain.dispose();
+        feed.dispose();
+      }
+    });
+
+    it('shows a rename made after the insert', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted', { name: 'Draft' }));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(feed.names()).toEqual(['Draft']));
+
+        cache.put(row('inserted', { name: 'Final' }));
+        await vi.waitFor(() => expect(feed.names()).toEqual(['Final']));
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('shows no inserted row from the cache generation before a new one answers', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        const release = cache.newGeneration();
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        release();
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps an inserted row on screen when a cache refresh fails', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+        const reads = entityFilterMock.mock.calls.length;
+
+        cache.failFilters();
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await entityFilterMock.mock.results.at(-1)?.value.catch(() => {});
+        await settle();
+        expect(feed.ids()).toEqual(['inserted', 'listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    /** Hold the device cache's live reads until the returned release. */
+    function holdLiveReads(): () => void {
+      const gate = deferred<void>();
+      const base = entityFilterMock.getMockImplementation();
+      entityFilterMock.mockImplementation(async (args: never) => {
+        await gate.promise;
+        return base?.(args);
+      });
+      return () => gate.resolve();
+    }
+
+    it('keeps a shown inserted row while a second insert of its kind loads', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+
+        const release = holdLiveReads();
+        const reads = entityFilterMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await settle();
+        expect(feed.ids()).toEqual(['first', 'listed']);
+        release();
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('hides earlier-generation rows when a new generation lands while new keys load', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+
+        const releaseReads = holdLiveReads();
+        const reads = entityFilterMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await settle();
+        const releaseGeneration = cache.newGeneration();
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+        releaseGeneration();
+        releaseReads();
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps a shown inserted row when the first read of a new key set fails', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+        const base = entityFilterMock.getMockImplementation();
+        let failNext = true;
+        entityFilterMock.mockImplementation(async (args: never) => {
+          if (failNext) {
+            failNext = false;
+            throw new Error('cache read failed');
+          }
+          return base?.(args);
+        });
+        const reads = entityFilterMock.mock.calls.length;
+
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await entityFilterMock.mock.results.at(-1)?.value.catch(() => {});
+        await settle();
+        expect(feed.ids()).toEqual(['first', 'listed']);
+
+        // The next cache change reads the new key set again.
+        cache.put(row('unrelated'));
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('reads nothing for a repeat of a row the list shows only as an insert before its page', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted', { notifications: [{ id: 'n-1' }] } as never));
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        // The new input's first page has not arrived.
+        setTab('open');
+        await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+        await insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at',
+          {
+            notificationId: 'n-1',
+          }
+        );
+        await settle();
+        // The list holds its own insert while the page it waits for loads.
+        expect(feed.query.holds?.(keyOf('inserted'))).toBe(true);
+        const reads = readRecordsByKeysMock.mock.calls.length;
+
+        await insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at',
+          {
+            notificationId: 'n-2',
+          }
+        );
+        await settle();
+        expect(readRecordsByKeysMock.mock.calls.length).toBe(reads);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps a row deleted after the insert gone once its deletion settles', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      const deletion = createGraphqlSoupDeletion([keyOf('inserted')]);
+      const pending = deferred<void>();
+      const mutation = queryClient.getMutationCache().build(queryClient, {
+        mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
+        onMutate: () => ({ graphqlDeletion: deletion }),
+        mutationFn: () => pending.promise,
+        onSettled: () => deletion.release(),
+      });
+      let completion: Promise<void> | undefined;
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        completion = mutation.execute(undefined);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        cache.remove('inserted');
+        await settle();
+        pending.resolve();
+        await completion;
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        pending.resolve();
+        await completion;
+        deletion.release();
+        feed.dispose();
+      }
+    });
+
+    it('keeps a row marked done after the insert gone once Done settles', async () => {
+      queryClient.setQueryData(authKeys.userInfo.queryKey, {
+        userId: 'viewer',
+        authenticated: true,
+      });
+      const cache = deviceCache();
+      // A list of active items: Done drops a row from it.
+      cache.put(row('inserted', { notificationState: 'UNSEEN' }));
+      const feed = mountFeed('notified_at', {
+        filters: { documentFilter: ACTIVE },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        const overlay = hideGraphqlSoupEntitiesAsDone({
+          entityIds: ['inserted'],
+          notificationIds: [],
+        });
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        cache.put(row('inserted', { notificationState: 'DONE' }));
+        await settle();
+        overlay.release();
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    // The server's notified sort lists an entity while the viewer holds a
+    // notification about it that is not deleted, in any state. The cache
+    // evaluates a list's notification-state filter but not the sort, so a
+    // notification marked done elsewhere drops the row only from a list
+    // whose filters name the states, and a deleted one (a
+    // `GraphqlCacheDeletion` of the notification, the entity's record
+    // staying) leaves the row, like the rows the list's pages listed, until
+    // the list's next page.
+    it.each([
+      {
+        list: 'names no notification state',
+        filters: undefined,
+        afterDone: ['inserted', 'listed'],
+        afterDelete: ['inserted', 'listed'],
+      },
+      {
+        list: 'shows active notifications',
+        filters: { documentFilter: ACTIVE },
+        afterDone: ['listed'],
+        afterDelete: ['listed'],
+      },
+    ])(
+      'follows its notification as the server does, in a notified list that $list',
+      async ({ filters, afterDone, afterDelete }) => {
+        const cache = deviceCache();
+        cache.put(row('inserted', { notificationState: 'UNSEEN' }));
+        const feed = mountFeed('notified_at', { filters });
+        try {
+          feed.firstPage([{ id: 'listed' }]);
+          await insertIntoMissingSoupFeeds(
+            'document',
+            'inserted',
+            'notified_at'
+          );
+          await vi.waitFor(() =>
+            expect(feed.ids()).toEqual(['inserted', 'listed'])
+          );
+
+          cache.put(row('inserted', { notificationState: 'SEEN' }));
+          await settle();
+          expect(feed.ids()).toEqual(['inserted', 'listed']);
+
+          cache.put(row('inserted', { notificationState: 'DONE' }));
+          await settle();
+          expect(feed.ids()).toEqual(afterDone);
+
+          cache.put(row('inserted'));
+          await settle();
+          expect(feed.ids()).toEqual(afterDelete);
+          expect(feed.fake.executions).toHaveLength(1);
+        } finally {
+          feed.dispose();
+        }
+      }
+    );
+
+    it('shows no inserted row outside the list facet', async () => {
+      const cache = deviceCache();
+      cache.put(row('inside', { facet: 'work' }));
+      cache.put(row('outside', { facet: 'personal' }));
+      const feed = mountFeed('notified_at', {
+        filters: { documentFilter: { literal: { facet: 'work' } } },
+      });
+      try {
+        feed.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inside', 'notified_at');
+        await insertIntoMissingSoupFeeds('document', 'outside', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['inside']));
+        await settle();
+        expect(feed.ids()).toEqual(['inside']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('shows an insert only in the lists mounted when it arrived', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const early = mountFeed('notified_at');
+      let late: ReturnType<typeof mountFeed> | undefined;
+      try {
+        early.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(early.ids()).toEqual(['inserted']));
+
+        late = mountFeed('notified_at');
+        late.firstPage([{ id: 'listed' }]);
+        await settle();
+        expect(late.ids()).toEqual(['listed']);
+      } finally {
+        early.dispose();
+        late?.dispose();
+      }
+    });
+
+    // The list's next first page from the server, requested at `requestedAt`.
+    const nextPage = async (
+      feed: ReturnType<typeof mountFeed>,
+      requestedAt: number,
+      items: unknown[] = []
+    ) => {
+      const index = feed.fake.executions.length;
+      const refresh = feed.query.refresh();
+      await vi.waitFor(() =>
+        expect(feed.fake.executions).toHaveLength(index + 1)
+      );
+      feed.fake.executions[index].next(
+        graphqlSoupPage({ items, next_cursor: null }),
+        { source: 'live-network', revision: REVISION_1, requestedAt }
+      );
+      await refresh;
+    };
+
+    /** Point spans of feed inserts, by name. */
+    function recordPointSpans() {
+      const spans: { name: string; attrs: Record<string, unknown> }[] = [];
+      const span = vi.spyOn(Telemetry, 'span').mockImplementation(((
+        name: string,
+        ...rest: unknown[]
+      ) => {
+        const attrs: Record<string, unknown> = {};
+        const recorded = {
+          setAttr: (key: string, value: unknown) => {
+            attrs[key] = value;
+          },
+          error: () => {},
+          end: () => {},
+        };
+        const operation = rest.find((arg) => typeof arg === 'function') as
+          | ((span: unknown) => unknown)
+          | undefined;
+        if (operation) return Promise.resolve(operation(recorded));
+        if (name.startsWith('soup.feed_insert')) spans.push({ name, attrs });
+        return recorded;
+      }) as never);
+      return { spans, restore: () => span.mockRestore() };
+    }
+
+    it('keeps an inserted row through pages that could predate it, then follows a later page', async () => {
+      vi.useFakeTimers({
+        shouldAdvanceTime: true,
+        toFake: ['setTimeout', 'clearTimeout', 'Date'],
+      });
+      const telemetry = recordPointSpans();
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      // Longer than a list waits for its next page.
+      const pageWaitMs = 10 * 60 * 1000;
+      const early = mountFeed('notified_at');
+      let late: ReturnType<typeof mountFeed> | undefined;
+      try {
+        early.firstPage([]);
+        const beforeInsert = Date.now();
+        vi.advanceTimersByTime(1);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(early.ids()).toEqual(['inserted']));
+        const insertedAt = Date.now();
+
+        // A page requested before the insert (a list's load-time read) says
+        // nothing of the row, nor does one requested soon after it, which a
+        // replica can answer before it has the notification (a revalidation
+        // as the page loads).
+        await nextPage(early, beforeInsert);
+        await nextPage(early, insertedAt + 1);
+        await nextPage(early, insertedAt + FEED_INSERT_GRACE_MS - 1_000);
+        // Nor does time alone.
+        vi.advanceTimersByTime(pageWaitMs);
+        await Promise.resolve();
+        expect(early.ids()).toEqual(['inserted']);
+        expect(telemetry.spans).toEqual([]);
+
+        // A repeat notification reaches a list mounted since.
+        late = mountFeed('notified_at');
+        late.firstPage([]);
+        const beforeRepeat = Date.now();
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(late?.ids()).toEqual(['inserted']));
+
+        // A page requested once the grace has passed that lacks the row
+        // takes it out of that list alone, and says so.
+        await nextPage(early, Date.now());
+        await vi.waitFor(() => expect(early.ids()).toEqual([]));
+        expect(late.ids()).toEqual(['inserted']);
+        expect(telemetry.spans).toEqual([
+          {
+            name: 'soup.feed_insert.unlisted',
+            attrs: expect.objectContaining({
+              'soup.feed': 'notified_at',
+              'soup.entity_key': expect.stringContaining('inserted'),
+            }),
+          },
+        ]);
+
+        // A page the late list requested before the repeat reached it, though
+        // past the grace of the first insert, predates the row for it.
+        await nextPage(late, beforeRepeat - 1);
+        expect(late.ids()).toEqual(['inserted']);
+
+        // The repeat kept the first time, so the safety bound still ends it.
+        vi.advanceTimersByTime(FEED_INSERT_RETAIN_MS - pageWaitMs);
+        await vi.waitFor(() => expect(late?.ids()).toEqual([]));
+      } finally {
+        telemetry.restore();
+        early.dispose();
+        late?.dispose();
+      }
+    });
+
+    it('ends an insert at once for a list whose page lists the row', async () => {
+      const telemetry = recordPointSpans();
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([]);
+        const beforeInsert = Date.now() - 1;
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['inserted']));
+
+        // Even a page requested before the insert lists the row from then.
+        await nextPage(feed, beforeInsert, [
+          { id: 'listed' },
+          { id: 'inserted' },
+        ]);
+        expect(feed.ids()).toEqual(['listed', 'inserted']);
+        // The page decides from then on: one that no longer lists the row
+        // shows it nowhere, inside the grace or not.
+        await nextPage(feed, beforeInsert, [{ id: 'listed' }]);
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+        expect(telemetry.spans).toEqual([]);
+      } finally {
+        telemetry.restore();
+        feed.dispose();
+      }
+    });
+
+    it('shows a notified row when the cache fails its first answer about the list', async () => {
+      // A cache busy as the page loads (a fresh profile's backfill) can time
+      // out the first question about a list's filters for a kind.
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      entityFilterMock.mockImplementationOnce(async () => {
+        throw new Error('cache request timed out');
+      });
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('moves a repeat notification row to the top of the rows inserted before it, reading nothing', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      const readsOfFirst = () =>
+        readRecordsByKeysMock.mock.calls.filter(
+          ([, , keys]) =>
+            keys.length === 1 && keys[0] === 'GraphqlSoupDocument:first'
+        ).length;
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
+        expect(readsOfFirst()).toBe(1);
+
+        // Every list already shows the row, as an insert.
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['first', 'second', 'listed'])
+        );
+        expect(readsOfFirst()).toBe(1);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('holds no row of the previous input while the new one loads', async () => {
+      deviceCache();
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        keepPreviousData: true,
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        expect(feed.query.holds?.(keyOf('listed'))).toBe(true);
+
+        // A notification for the row now must reach the new input.
+        setTab('open');
+        await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+        expect(feed.ids()).toEqual(['listed']);
+        expect(feed.query.holds?.(keyOf('listed'))).toBe(false);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps an insert to the list input it reached, as a tab or location switches', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      // Two inputs whose filters both show the rows, as two Home tabs can.
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      // The page each input fetches next, in order.
+      let answered = 0;
+      const answer = async (requestedAt: number) => {
+        await vi.waitFor(() =>
+          expect(feed.fake.executions.length).toBeGreaterThan(answered)
+        );
+        feed.fake.executions[answered].next(
+          graphqlSoupPage({ items: [], next_cursor: null }),
+          { source: 'live-network', revision: REVISION_1, requestedAt }
+        );
+        answered += 1;
+      };
+      try {
+        await answer(Date.now());
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first']));
+        const insertedAt = Date.now();
+
+        // The other tab never had the row inserted, and its page, however
+        // late, ends nothing for the first.
+        setTab('open');
+        await answer(insertedAt + FEED_INSERT_GRACE_MS);
+        await settle();
+        expect(feed.ids()).toEqual([]);
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['second']));
+
+        // Back on the first tab, its insert shows until a page of its own
+        // decides, and the other tab's does not.
+        setTab('all');
+        await answer(insertedAt + 1);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first']));
+        await settle();
+        expect(feed.ids()).toEqual(['first']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('adds nothing for a read that a session reset overtook', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        const release = cache.holdReads();
+        const reads = readRecordsByKeysMock.mock.calls.length;
+        const insert = insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at'
+        );
+        // The reset lands while the row read is running.
+        await vi.waitFor(() =>
+          expect(readRecordsByKeysMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        resetSoupFeedInserts();
+        release();
+        await insert;
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+  });
+
+  it('maps each record with its own page stamp', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createListQuery(
+        () => ({ sort: 'notified_at' }),
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ id: 'stamped' }, { id: 'unstamped' }],
+          stamps: [
+            {
+              entityTypename: 'GraphqlSoupDocument',
+              entityId: 'stamped',
+              touchedAt: null,
+              notifiedAt: '2026-09-10T00:00:00Z',
+            },
+            // Same id, another type: a different item, never this one.
+            {
+              entityTypename: 'GraphqlSoupChat',
+              entityId: 'unstamped',
+              touchedAt: '2026-09-09T00:00:00Z',
+              notifiedAt: '2026-09-09T00:00:00Z',
+            },
+          ],
+          next_cursor: null,
+        })
+      );
+      expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+        'stamped',
+        'unstamped',
+      ]);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'stamped' }),
+        expect.objectContaining({
+          stamps: expect.objectContaining({
+            touchedAt: null,
+            notifiedAt: '2026-09-10T00:00:00Z',
+          }),
+        })
+      );
+      expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'unstamped' }),
+        expect.not.objectContaining({ stamps: expect.anything() })
+      );
+    } finally {
+      dispose();
+    }
+  });
+
   it.each([
     { sort: 'touched_by_me', field: 'touchedAt' },
     { sort: 'notified_at', field: 'notifiedAt' },
@@ -1154,13 +4494,13 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     async ({ sort, field }) => {
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
-      mapSoupPageToEntityListMock.mockImplementation((page) =>
-        page.items.filter((item: { id: string }) => item.id === 'visible')
+      graphqlSoupRecordListedMock.mockImplementation(
+        (record) => (record as { id: string }).id === 'visible'
       );
       const { query, dispose } = createRoot((dispose) => ({
         dispose,
-        query: createGraphqlSoupAstItemsQuery(
-          () => ({ params: { sort_method: sort }, body: {} }),
+        query: createListQuery(
+          () => ({ sort: sort }),
           () => ({ enabled: true })
         ),
       }));
@@ -1207,8 +4547,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -1229,7 +4569,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const mutation = queryClient.getMutationCache().build(queryClient, {
         mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
         onMutate: () => ({
-          graphqlDeletion: createGraphqlSoupDeletion(['a', 'b']),
+          graphqlDeletion: createGraphqlSoupDeletion([
+            'GraphqlSoupDocument:a',
+            'GraphqlSoupDocument:b',
+          ]),
         }),
         onSettled: (_data, _error, _vars, context) =>
           context?.graphqlDeletion.release(),
@@ -1265,8 +4608,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -1313,8 +4656,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     const [enabled, setEnabled] = createSignal(true);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: enabled() })
       ),
     }));
@@ -1322,7 +4665,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       fake.executions[0].next(
         graphqlSoupPage({ items: [{ id: 'retained' }], next_cursor: null })
       );
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(1);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledTimes(1);
       const entities = query.data()?.entities;
 
       setEnabled(false);
@@ -1332,23 +4675,23 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       query.resetToInitialPage();
 
       expect(query.data()?.entities).toBe(entities);
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(1);
-      expect(mapSoupPageToEntityListMock).toHaveBeenCalledTimes(1);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledTimes(1);
+      expect(graphqlSoupRecordListedMock).toHaveBeenCalledTimes(1);
     } finally {
       dispose();
     }
   });
 
   it('keeps raw wire payloads outside deep store reconciliation', () => {
-    mapSoupPageToEntityListMock.mockImplementation((page) =>
-      page.items.map((item: { id: string }) => ({ id: item.id }))
-    );
+    graphqlSoupEntityMock.mockImplementation((record: { id: string }) => ({
+      id: record.id,
+    }));
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -1372,15 +4715,15 @@ describe('createGraphqlSoupAstItemsQuery', () => {
   });
 
   it('updates mapped entities reactively without mutating raw wire records', () => {
-    mapSoupPageToEntityListMock.mockImplementation((page) =>
-      page.items.map((item: object) => ({ ...item }))
-    );
+    graphqlSoupEntityMock.mockImplementation((record: object) => ({
+      ...record,
+    }));
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const names: Array<string | undefined> = [];
     const { query, dispose } = createRoot((dispose) => {
-      const query = createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+      const query = createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       );
       createComputed(() => names.push(query.data()?.entities[0]?.name));
@@ -1411,17 +4754,14 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
-  it('reprojects retained pages when projection inputs change', () => {
+  it('reprojects retained pages when display options change', () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    const [sort, setSort] = createSignal<'notified_at' | 'updated_at'>(
-      'updated_at'
-    );
     const [showForeign, setShowForeign] = createSignal(false);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: sort() }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'notified_at' }),
         () => ({ enabled: true, showSupportedForeignEntities: showForeign() })
       ),
     }));
@@ -1433,19 +4773,14 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         })
       );
       expect(query.data()?.oldestFetchedTimestamp).toBe(
-        Date.parse('2026-01-01T00:00:00Z')
-      );
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(1);
-
-      setSort('notified_at');
-      expect(query.data()?.oldestFetchedTimestamp).toBe(
         Date.parse('2025-01-01T00:00:00Z')
       );
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(2);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledTimes(1);
 
       setShowForeign(true);
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(3);
-      expect(mapSoupPageToEntityListMock).toHaveBeenLastCalledWith(
+      expect(graphqlSoupEntityMock).toHaveBeenCalledTimes(2);
+      expect(fake.executions).toHaveLength(1);
+      expect(graphqlSoupRecordListedMock).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.objectContaining({ showSupportedForeignEntities: true })
       );
@@ -1463,8 +4798,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
       createRoot((dispose) => {
-        const query = createGraphqlSoupAstItemsQuery(
-          () => ({ params: { sort_method: 'notified_at' }, body: {} }),
+        const query = createListQuery(
+          () => ({ sort: 'notified_at' }),
           () => ({ enabled: true })
         );
         fake.executions[0].next(
@@ -1485,11 +4820,11 @@ describe('createGraphqlSoupAstItemsQuery', () => {
   it('retains fetched coverage when display filtering hides every row', () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    mapSoupPageToEntityListMock.mockReturnValue([]);
+    graphqlSoupRecordListedMock.mockReturnValue(false);
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'notified_at' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'notified_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -1536,15 +4871,15 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             id: 'cached',
             type: 'document',
             name: 'Cached',
-            touchedAt: '2025-01-01T00:00:00Z',
+            updatedAt: '2025-01-01T00:00:00Z',
           },
         },
       ],
     });
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'touched_by_me' }, body: {} }),
+      query: createListQuery(
+        () => ({ sort: 'updated_at' }),
         () => ({ enabled: true })
       ),
     }));
@@ -1560,7 +4895,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
               id: 'fetched',
               type: 'document',
               name: 'Fetched',
-              touchedAt: '2026-09-08T00:00:00Z',
+              updatedAt: '2026-09-08T00:00:00Z',
             },
           ],
           next_cursor: 'next-page',
@@ -1593,11 +4928,12 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       onCacheChanged: () => () => {},
       onCacheGenerationChanged: () => () => {},
     });
-    makeGraphqlSoupInputMock.mockReturnValue({
+    listInputMock.mockReturnValue({
       initial: { emailView: 'ALL', sortMethod: 'UPDATED_AT', limit: 20 },
     });
     entityFilterMock.mockResolvedValue({
       kind: 'mail-page',
+      retainedKeys: [],
       revision: REVISION_2,
       keys: [],
       sortTimestamps: [],
@@ -1610,7 +4946,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     });
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
+      query: createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true })
       ),
@@ -1657,7 +4993,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }));
     const { query, dispose } = createRoot((dispose) => ({
       dispose,
-      query: createGraphqlSoupAstItemsQuery(
+      query: createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true })
       ),
@@ -1728,6 +5064,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const index = args.filters.emailFilter ? 2 : args.mail.cursor ? 1 : 0;
       return {
         kind: 'mail-page',
+        retainedKeys: [],
         revision: REVISION_0,
         keys: [keys[index]],
         sortTimestamps: [ts],
@@ -1760,7 +5097,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       })
     );
     let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     let change!: () => void;
     createRoot((d) => {
       dispose = d;
@@ -1781,8 +5118,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             filters: { emailFilter: { tree: { literal: { read: true } } } },
           },
         });
-      makeGraphqlSoupInputMock.mockImplementation(() => input());
-      query = createGraphqlSoupAstItemsQuery(
+      listInputMock.mockImplementation(() => input());
+      query = createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       );
@@ -1822,6 +5159,460 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     }
   });
 
+  it('keeps the server page fetched behind a local Mail list out of its loading and error state', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => REVISION_0,
+      entityFilter: entityFilterMock,
+      onCacheChanged: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+    });
+    entityFilterMock.mockImplementation(async (args) => ({
+      kind: 'mail-page',
+      retainedKeys: [],
+      revision: REVISION_0,
+      keys: [`GraphqlSoupEmailThread:${args.mail.cursor ? 'two' : 'one'}`],
+      sortTimestamps: ['2025-01-01T00:00:00.000001Z'],
+      nextCursor: args.mail.cursor ? null : 'local-next',
+      // Only the first page shows a pending write.
+      optimistic: !args.mail.cursor,
+    }));
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, requested) => ({
+        revision: REVISION_0,
+        records: requested.map((key: string) => ({
+          recordKey: key,
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: key.split(':')[1],
+            name: key,
+            mailAllPreview: {
+              id: `${key}-preview`,
+              subject: key,
+              snippet: 'canonical',
+              isDraft: false,
+              senderEmail: null,
+              senderName: null,
+              senderPhotoUrl: null,
+            },
+            mailDraftPreview: null,
+            mailSentPreview: null,
+          },
+        })),
+      })
+    );
+    let dispose!: () => void;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+    createRoot((d) => {
+      dispose = d;
+      listInputMock.mockReturnValue({
+        initial: { emailView: 'ALL', sortMethod: 'UPDATED_AT', limit: 1 },
+      });
+      query = createListQuery(
+        () => ({ params: {}, body: {} }) as never,
+        () => ({ enabled: true })
+      );
+    });
+    try {
+      await vi.waitFor(() => expect(query.data()?.cachedMail).toBe(true));
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: 'server-cursor' }),
+        { source: 'normalized-cache-hit', revision: REVISION_0 }
+      );
+      await query.fetchNextPage();
+      expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+        'one',
+        'two',
+      ]);
+      // The server page behind the list is requested but not waited on.
+      expect(fake.executions).toHaveLength(2);
+      expect(query.isFetchingNextPage()).toBe(false);
+      fake.executions[1].fail(
+        new CombinedError({ networkError: new Error('offline') })
+      );
+      expect(query.error()).toBeUndefined();
+      expect(query.data()?.entities).toHaveLength(2);
+      // The write still pending on the first page keeps the local list up.
+      expect(query.data()?.cachedMail).toBe(true);
+    } finally {
+      dispose();
+      online.mockRestore();
+    }
+  });
+
+  it('keeps fetching server pages behind a local Mail list until they are as deep', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => REVISION_0,
+      entityFilter: entityFilterMock,
+      onCacheChanged: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+    });
+    const all = ['one', 'two', 'three', 'four'].map(
+      (id) => `GraphqlSoupEmailThread:${id}`
+    );
+    entityFilterMock.mockImplementation(
+      async (args: {
+        limit: number;
+        mail: { cursor?: string; through?: string };
+      }) => {
+        const start = args.mail.cursor ? all.indexOf(args.mail.cursor) + 1 : 0;
+        const end = args.mail.through
+          ? Math.max(all.indexOf(args.mail.through) + 1, args.limit)
+          : start + args.limit;
+        const keys = all.slice(start, end);
+        return {
+          kind: 'mail-page',
+          retainedKeys: [],
+          revision: REVISION_0,
+          keys,
+          sortTimestamps: keys.map(() => '2025-01-01T00:00:00.000001Z'),
+          nextCursor: start + keys.length < all.length ? keys.at(-1) : null,
+          endCursor: keys.at(-1) ?? null,
+          optimistic: false,
+        };
+      }
+    );
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, requested: string[]) => ({
+        revision: REVISION_0,
+        records: mailThreadRecords(requested),
+      })
+    );
+    let dispose!: () => void;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+    createRoot((d) => {
+      dispose = d;
+      listInputMock.mockReturnValue({
+        initial: { emailView: 'ALL', sortMethod: 'UPDATED_AT', limit: 1 },
+      });
+      query = createListQuery(
+        () => ({ params: {}, body: {} }) as never,
+        () => ({ enabled: true })
+      );
+    });
+    const serverPage = (id: string, next: string | null) =>
+      graphqlSoupPage({
+        items: [{ __typename: 'GraphqlSoupEmailThread', id }],
+        next_cursor: next,
+      });
+    const ids = () => query.data()?.entities.map((entity) => entity.id);
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      await vi.waitFor(() => expect(query.data()?.cachedMail).toBe(true));
+      fake.executions[0].next(serverPage('one', 's1'), {
+        source: 'normalized-cache-hit',
+        revision: REVISION_0,
+      });
+      // Two local pages while the first server page behind them is in flight.
+      await query.fetchNextPage();
+      await query.fetchNextPage();
+      expect(ids()).toEqual(['one', 'two', 'three']);
+      expect(fake.executions).toHaveLength(2);
+      fake.executions[1].next(serverPage('two', 's2'), {
+        source: 'normalized-cache-hit',
+        revision: REVISION_0,
+      });
+      // The server pages catch up with the third local row, then stop.
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      expect(fake.executions[2].variables).toMatchObject({
+        input: { continuation: { cursor: 's2' } },
+      });
+      fake.executions[2].next(serverPage('three', 's3'), {
+        source: 'normalized-cache-hit',
+        revision: REVISION_0,
+      });
+      await tick();
+      expect(fake.executions).toHaveLength(3);
+
+      // A reset while a server page is in flight ends the catch-up: nothing
+      // fetches the pages it dropped again.
+      await query.fetchNextPage();
+      expect(fake.executions).toHaveLength(4);
+      query.resetToInitialPage();
+      await vi.waitFor(() => expect(ids()).toEqual(['one']));
+      fake.executions[3].next(serverPage('four', null), {
+        source: 'normalized-cache-hit',
+        revision: REVISION_0,
+      });
+      await tick();
+      expect(fake.executions).toHaveLength(4);
+      expect(ids()).toEqual(['one']);
+    } finally {
+      dispose();
+      online.mockRestore();
+    }
+  });
+
+  it('stays cache-maintained across a stale retry and stops on an engine handoff', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = REVISION_0;
+    let notifyGeneration: () => void = () => undefined;
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: () => () => undefined,
+      onCacheGenerationChanged: (callback: () => void) => {
+        notifyGeneration = callback;
+        return () => undefined;
+      },
+    });
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'mail-page',
+      retainedKeys: [],
+      revision,
+      keys: ['GraphqlSoupEmailThread:a'],
+      sortTimestamps: ['2025-01-01T00:00:00.000001Z'],
+      nextCursor: null,
+      optimistic: false,
+    }));
+    // The first read races a write: its records come from a newer revision.
+    let reads = 0;
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, requested: string[]) => {
+        reads += 1;
+        if (reads === 1) revision = REVISION_1;
+        return {
+          revision,
+          records: requested.map((key) => ({
+            recordKey: key,
+            record: {
+              __typename: 'GraphqlSoupEmailThread',
+              id: key.split(':')[1],
+              name: key,
+              mailAllPreview: {
+                id: `${key}-preview`,
+                subject: key,
+                snippet: 'canonical',
+                isDraft: false,
+                senderEmail: null,
+                senderName: null,
+                senderPhotoUrl: null,
+              },
+              mailDraftPreview: null,
+              mailSentPreview: null,
+            },
+          })),
+        };
+      }
+    );
+    let dispose!: () => void;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+    createRoot((d) => {
+      dispose = d;
+      listInputMock.mockReturnValue({
+        initial: { emailView: 'INBOX', sortMethod: 'UPDATED_AT', limit: 2 },
+      });
+      query = createListQuery(
+        () => ({ params: {}, body: {} }) as never,
+        () => ({ enabled: true })
+      );
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(query.data()?.entities.map(({ id }) => id)).toEqual(['a'])
+      );
+      expect(reads).toBeGreaterThan(1);
+      // The retry succeeded, so cache writes keep this page current.
+      expect(query.cacheMaintained?.()).toBe(true);
+
+      // A new engine generation has not evaluated the page yet.
+      entityFilterMock.mockImplementation(() => new Promise(() => {}));
+      notifyGeneration();
+      expect(query.cacheMaintained?.()).toBe(false);
+    } finally {
+      dispose();
+      online.mockRestore();
+    }
+  });
+
+  it('keeps a paged Mail list ending at the same row when mail arrives above it', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let revision = REVISION_0;
+    let notifyCacheChanged: (revision: string) => void = () => undefined;
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => revision,
+      entityFilter: entityFilterMock,
+      onCacheChanged: (callback: (revision: string) => void) => {
+        notifyCacheChanged = callback;
+        return () => undefined;
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const key = (id: string) => `GraphqlSoupEmailThread:${id}`;
+    let all = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(key);
+    let generation = 'first';
+    // Like the engine's, a position names a row of one engine generation and
+    // outlives writes.
+    const row = (position: string) => {
+      const [positionGeneration, rowKey] = position.split('|');
+      return positionGeneration === generation ? rowKey : undefined;
+    };
+    entityFilterMock.mockImplementation(
+      async (args: {
+        limit: number;
+        mail: { cursor?: string; through?: string };
+      }) => {
+        const position = args.mail.cursor ?? args.mail.through;
+        const rowKey = position === undefined ? undefined : row(position);
+        if (position !== undefined && rowKey === undefined)
+          return { kind: 'stale-cursor', revision };
+        const index = rowKey === undefined ? -1 : all.indexOf(rowKey);
+        const start = args.mail.cursor ? index + 1 : 0;
+        const end = args.mail.through
+          ? Math.max(index + 1, args.limit)
+          : start + args.limit;
+        const keys = all.slice(start, end);
+        const last = keys.length ? `${generation}|${keys.at(-1)}` : null;
+        return {
+          kind: 'mail-page',
+          retainedKeys: [],
+          revision,
+          keys,
+          sortTimestamps: keys.map(() => '2025-01-01T00:00:00.000001Z'),
+          nextCursor: start + keys.length < all.length ? last : null,
+          endCursor: last,
+          optimistic: false,
+        };
+      }
+    );
+    readRecordsByKeysMock.mockImplementation(
+      async (_host, _selection, requested: string[]) => ({
+        revision,
+        records: mailThreadRecords(requested),
+      })
+    );
+    let dispose!: () => void;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+    createRoot((d) => {
+      dispose = d;
+      listInputMock.mockReturnValue({
+        initial: {
+          emailView: 'INBOX',
+          sortMethod: 'UPDATED_AT',
+          limit: 2,
+          filters: {},
+        },
+      });
+      query = createListQuery(
+        () => ({ params: {}, body: {} }) as never,
+        () => ({ enabled: true })
+      );
+    });
+    const ids = () => query.data()?.entities.map((entity) => entity.id);
+    try {
+      await vi.waitFor(() => expect(ids()).toEqual(['a', 'b']));
+      // The first evaluation's edge does not keep it from counting as current.
+      expect(query.cacheMaintained?.()).toBe(true);
+      await query.fetchNextPage();
+      expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+
+      // New mail lands above the list: it re-reads through its last row,
+      // which a row count would have pushed off the bottom.
+      all = [key('z'), ...all];
+      revision = REVISION_1;
+      notifyCacheChanged(REVISION_1);
+      await vi.waitFor(() => expect(ids()).toEqual(['z', 'a', 'b', 'c', 'd']));
+      expect(entityFilterMock.mock.calls.at(-1)?.[0]).toMatchObject({
+        limit: 2,
+        mail: { view: 'INBOX', through: `first|${key('d')}` },
+      });
+
+      // The next page continues after the same row, with no re-read.
+      const requestsBeforePage = entityFilterMock.mock.calls.length;
+      await query.fetchNextPage();
+      expect(ids()).toEqual(['z', 'a', 'b', 'c', 'd', 'e', 'f']);
+      expect(entityFilterMock.mock.calls.length - requestsBeforePage).toBe(1);
+
+      // A write racing the next page: the list is read again through the
+      // page's last row at the new revision.
+      revision = REVISION_2;
+      await query.fetchNextPage();
+      await vi.waitFor(() =>
+        expect(ids()).toEqual(['z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+      );
+      expect(entityFilterMock.mock.calls.at(-1)?.[0]).toMatchObject({
+        mail: { through: `first|${key('h')}` },
+      });
+
+      // Resetting to the first page forgets the edge.
+      query.resetToInitialPage();
+      await vi.waitFor(() => expect(ids()).toEqual(['z', 'a']));
+      expect(entityFilterMock.mock.calls.at(-1)?.[0].mail).toEqual({
+        view: 'INBOX',
+      });
+
+      // A Load More still reading its records when the list resets does not
+      // bring the old depth back.
+      const pageRecords = deferred<{
+        revision: string;
+        records: ReturnType<typeof mailThreadRecords>;
+      }>();
+      let pageKeys: string[] = [];
+      readRecordsByKeysMock.mockImplementationOnce(
+        (_host, _selection, requested: string[]) => {
+          pageKeys = requested;
+          return pageRecords.promise;
+        }
+      );
+      const loading = query.fetchNextPage();
+      await vi.waitFor(() => expect(pageKeys).not.toHaveLength(0));
+      query.resetToInitialPage();
+      await vi.waitFor(() => expect(ids()).toEqual(['z', 'a']));
+      pageRecords.resolve({ revision, records: mailThreadRecords(pageKeys) });
+      await loading;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(ids()).toEqual(['z', 'a']);
+      expect(entityFilterMock.mock.calls.at(-1)?.[0].mail).toEqual({
+        view: 'INBOX',
+      });
+
+      // A replaced engine no longer knows the position: read from the top.
+      generation = 'second';
+      revision = '3';
+      const requestsBeforeReplacement = entityFilterMock.mock.calls.length;
+      notifyCacheChanged('3');
+      await vi.waitFor(() =>
+        expect(
+          entityFilterMock.mock.calls
+            .slice(requestsBeforeReplacement)
+            .map(([args]) => [args.limit, args.mail])
+        ).toEqual([
+          [2, { view: 'INBOX', through: `first|${key('a')}` }],
+          [2, { view: 'INBOX' }],
+        ])
+      );
+      await localRowsPublishedAt('3');
+      expect(ids()).toEqual(['z', 'a']);
+
+      // Load More from a replaced engine restarts at the first page.
+      generation = 'third';
+      const requestsBeforeRestart = entityFilterMock.mock.calls.length;
+      await query.fetchNextPage();
+      await vi.waitFor(() => expect(ids()).toEqual(['z', 'a']));
+      expect(
+        entityFilterMock.mock.calls
+          .slice(requestsBeforeRestart)
+          .map(([args]) => args.mail)
+      ).toEqual([
+        { view: 'INBOX', cursor: `second|${key('a')}` },
+        { view: 'INBOX', through: `second|${key('a')}` },
+        { view: 'INBOX' },
+      ]);
+    } finally {
+      dispose();
+      online.mockRestore();
+    }
+  });
+
   it.each([
     { mail: true, kind: 'mail-page' },
     { mail: true, kind: 'incomplete' },
@@ -1840,7 +5631,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         onCacheChanged: () => () => {},
         onCacheGenerationChanged: () => () => {},
       });
-      makeGraphqlSoupInputMock.mockReturnValue({
+      listInputMock.mockReturnValue({
         initial: {
           ...(mail ? { emailView: 'ALL' } : {}),
           sortMethod: 'UPDATED_AT',
@@ -1861,10 +5652,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         records: [],
       });
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -1878,6 +5669,9 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         if (kind === 'mail-page' || kind === 'reconciled') {
           await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
           expect(query.data()?.cachedMail).toBe(mail);
+          // A local Mail page that evaluates keeps itself current: writes
+          // that update the cache need not read it again.
+          if (mail) expect(query.cacheMaintained?.()).toBe(true);
           if (!mail)
             expect(entityFilterMock.mock.calls.at(-1)?.[0].baseline).toEqual(
               []
@@ -1904,6 +5698,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         } else {
           expect(query.data()?.cachedMail).not.toBe(true);
           expect(query.error()).toBe(offlineError);
+          // An incomplete or unsupported page still needs the server.
+          if (mail) expect(query.cacheMaintained?.()).toBe(false);
         }
       } finally {
         dispose();
@@ -1926,7 +5722,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         onCacheChanged: () => () => {},
         onCacheGenerationChanged: () => () => {},
       });
-      makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+      listInputMock.mockImplementation(({ cursor }) =>
         cursor
           ? { continuation: { cursor } }
           : {
@@ -1935,6 +5731,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       );
       entityFilterMock.mockResolvedValue({
         kind: 'mail-page',
+        retainedKeys: [],
         revision: REVISION_0,
         keys: [],
         sortTimestamps: [],
@@ -1946,10 +5743,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         records: [],
       });
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -2011,13 +5808,17 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
       let revision = REVISION_0;
+      let changed: (revision: string) => void = () => {};
       getGraphqlSoupCacheHostMock.mockReturnValue({
         currentRevision: async () => revision,
         entityFilter: entityFilterMock,
-        onCacheChanged: () => () => {},
+        onCacheChanged: (callback: typeof changed) => {
+          changed = callback;
+          return () => {};
+        },
         onCacheGenerationChanged: () => () => {},
       });
-      makeGraphqlSoupInputMock.mockReturnValue({
+      listInputMock.mockReturnValue({
         initial: { emailView, sortMethod: 'UPDATED_AT', limit: 20 },
       });
       const preview = {
@@ -2031,6 +5832,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       };
       entityFilterMock.mockImplementation(async () => ({
         kind: 'mail-page',
+        retainedKeys: [],
         revision,
         keys: ['GraphqlSoupEmailThread:local-draft'],
         sortTimestamps: ['2026-09-28T12:00:00Z'],
@@ -2053,10 +5855,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         ],
       }));
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -2086,13 +5888,23 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           'local-draft',
         ]);
         write.resolve(revision);
-        await vi.waitFor(() => expect(query.localRevision?.()).toBe(revision));
+        await localRowsPublishedAt(revision);
         await vi.waitFor(() =>
           expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
             'local-draft',
           ])
         );
         expect(query.data()?.cachedMail).toBe(true);
+
+        entityFilterMock.mockRejectedValueOnce(
+          new Error('temporary cache read failure')
+        );
+        revision = REVISION_2;
+        changed(revision);
+        await vi.waitFor(() => expect(query.cacheMaintained?.()).toBe(false));
+        expect(query.data()?.entities.map((row) => row.id)).toEqual([
+          'local-draft',
+        ]);
 
         // Once the write settles, the fresh server page takes over even if
         // an old local row remains. Pending preservation must not retain ghosts.
@@ -2125,10 +5937,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       onCacheChanged: () => () => undefined,
       onCacheGenerationChanged: () => () => undefined,
     });
-    makeGraphqlSoupInputMock.mockReturnValue({ initial: { limit: 50 } });
+    listInputMock.mockReturnValue({ initial: { limit: 50 } });
 
     createRoot((dispose) => {
-      createGraphqlSoupAstItemsQuery(
+      createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       );
@@ -2138,6 +5950,146 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       dispose();
     });
   });
+
+  it.each([
+    { result: 'emails', optimistic: false },
+    { result: 'empty', optimistic: false },
+    { result: 'network error', optimistic: false },
+    { result: 'emails', optimistic: true },
+  ] as const)(
+    'keeps a cold empty Mail result loading until $result (optimistic: $optimistic)',
+    async ({ result, optimistic }) => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      const fake = makeFakeClient();
+      let revision = REVISION_0;
+      let keys: string[] = [];
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        currentRevision: async () => revision,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockImplementation(async () => ({
+        kind: 'mail-page',
+        revision,
+        keys,
+        retainedKeys: [],
+        sortTimestamps: keys.map(() => '2026-01-01T00:00:00Z'),
+        nextCursor: null,
+        endCursor: null,
+        optimistic,
+      }));
+      readRecordsByKeysMock.mockImplementation(async () => ({
+        revision,
+        records: mailThreadRecords(keys),
+      }));
+      const { source, dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(() => ({
+          emailView: 'INBOX',
+          sortMethod: 'UPDATED_AT',
+          filters: {
+            emailFilter: { tree: { literal: { importance: false } } },
+          },
+          limit: 20,
+        })),
+      }));
+      try {
+        await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
+        expect(source.data()).toEqual([]);
+        expect(source.isFetching()).toBe(true);
+        expect(source.isLoading()).toBe(true);
+        if (result === 'network error') {
+          fake.executions[0].fail(
+            new CombinedError({ networkError: new Error('API disconnected') })
+          );
+          expect(source.isLoading()).toBe(false);
+          expect(source.data()).toEqual([]);
+          expect(source.error()).toBeUndefined();
+          return;
+        }
+        revision = REVISION_1;
+        keys = result === 'emails' ? ['GraphqlSoupEmailThread:noise'] : [];
+        fake.executions[0].next(
+          graphqlSoupPage({
+            items:
+              result === 'emails'
+                ? [{ __typename: 'GraphqlSoupEmailThread', id: 'noise' }]
+                : [],
+            next_cursor: null,
+          })
+        );
+        expect(source.isLoading()).toBe(false);
+        await vi.waitFor(() =>
+          expect(source.data()?.map((record) => record.id)).toEqual(
+            result === 'emails' ? ['noise'] : []
+          )
+        );
+        if (result === 'empty') {
+          const refresh = source.refresh();
+          expect(source.isFetching()).toBe(true);
+          expect(source.isLoading()).toBe(false);
+          fake.executions
+            .at(-1)!
+            .next(graphqlSoupPage({ items: [], next_cursor: null }));
+          await refresh;
+          expect(source.isLoading()).toBe(false);
+        }
+      } finally {
+        dispose();
+        online.mockRestore();
+      }
+    }
+  );
+
+  it.each(['offline', 'cache-only'] as const)(
+    'does not wait for HTTP when an empty Mail result is %s',
+    async (mode) => {
+      const online = vi
+        .spyOn(navigator, 'onLine', 'get')
+        .mockReturnValue(mode !== 'offline');
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        currentRevision: async () => REVISION_0,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      entityFilterMock.mockResolvedValue({
+        kind: 'mail-page',
+        revision: REVISION_0,
+        keys: [],
+        retainedKeys: [],
+        sortTimestamps: [],
+        nextCursor: null,
+        endCursor: null,
+        optimistic: false,
+      });
+      readRecordsByKeysMock.mockResolvedValue({
+        revision: REVISION_0,
+        records: [],
+      });
+      const { source, dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(
+          () => ({ emailView: 'INBOX', sortMethod: 'UPDATED_AT', limit: 20 }),
+          () => ({
+            networkPaused: mode === 'cache-only',
+          })
+        ),
+      }));
+      try {
+        await vi.waitFor(() => expect(source.cachedMail()).toBe(true));
+        expect(source.data()).toEqual([]);
+        expect(source.isLoading()).toBe(false);
+      } finally {
+        dispose();
+        online.mockRestore();
+      }
+    }
+  );
 
   it('shows current-query local data without a tab placeholder while the network continues', async () => {
     const fake = makeFakeClient();
@@ -2167,7 +6119,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
     await new Promise<void>((resolve, reject) => {
       createRoot((dispose) => {
-        const query = createGraphqlSoupAstItemsQuery(
+        const query = createListQuery(
           () => ({ params: {}, body: {} }) as never,
           () => ({ enabled: true })
         );
@@ -2249,7 +6201,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
     await new Promise<void>((resolve, reject) => {
       createRoot((dispose) => {
-        const query = createGraphqlSoupAstItemsQuery(
+        const query = createListQuery(
           () => ({ params: {}, body: {} }) as never,
           () => ({ enabled: true })
         );
@@ -2323,7 +6275,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           },
         ],
       }));
-      makeGraphqlSoupInputMock.mockImplementation(({ params, cursor }) =>
+      listInputMock.mockImplementation(({ params, cursor }) =>
         cursor
           ? { continuation: { cursor } }
           : {
@@ -2336,7 +6288,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       );
       const root = createRoot((dispose) => {
         const [sort, setSort] = createSignal<'asc' | 'desc'>('desc');
-        const query = createGraphqlSoupAstItemsQuery(
+        const query = createListQuery(
           () => ({ params: { sort_direction: sort() }, body: {} }),
           () => ({ enabled: true })
         );
@@ -2613,10 +6565,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     );
 
     let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     createRoot((rootDispose) => {
       dispose = rootDispose;
-      query = createGraphqlSoupAstItemsQuery(
+      query = createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       );
@@ -2694,6 +6646,76 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     dispose();
   });
 
+  it('skips local evaluation on cache changes while hidden and catches up once', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let currentRevision = REVISION_1;
+    let notifyCacheChanged!: (revision: string) => void;
+    let notifyGenerationChanged!: () => void;
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      currentRevision: async () => currentRevision,
+      onCacheChanged: (callback: (revision: string) => void) => {
+        notifyCacheChanged = callback;
+        return () => undefined;
+      },
+      onCacheGenerationChanged: (callback: () => void) => {
+        notifyGenerationChanged = callback;
+        return () => undefined;
+      },
+      entityFilter: entityFilterMock,
+    });
+    entityFilterMock.mockImplementation(async () => ({
+      kind: 'reconciled',
+      retainedKeys: [],
+      revision: currentRevision,
+      keys: [],
+      optimistic: false,
+    }));
+    readRecordsByKeysMock.mockImplementation(async () => ({
+      revision: currentRevision,
+      records: [],
+    }));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    let dispose!: () => void;
+    createRoot((rootDispose) => {
+      dispose = rootDispose;
+      createListQuery(
+        () => ({ params: {}, body: {} }) as never,
+        () => ({ enabled: true })
+      );
+    });
+    try {
+      fake.executions[0]?.next(
+        graphqlSoupPage({
+          items: [{ id: 'item-0', type: 'document', name: 'Network item' }],
+          next_cursor: null,
+        }),
+        { source: 'live-network', revision: REVISION_1 }
+      );
+      await Promise.resolve();
+      entityFilterMock.mockClear();
+
+      visibility.mockReturnValue('hidden');
+      currentRevision = REVISION_2;
+      notifyCacheChanged(REVISION_2);
+      currentRevision = '3';
+      notifyCacheChanged('3');
+      notifyGenerationChanged();
+      currentRevision = '4';
+      notifyCacheChanged('4');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(entityFilterMock).not.toHaveBeenCalled();
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(entityFilterMock).toHaveBeenCalledTimes(1));
+    } finally {
+      dispose();
+      visibility.mockRestore();
+    }
+  });
+
   it('merges baseline survivors with candidates without resetting server pagination', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
@@ -2708,7 +6730,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       },
       onCacheGenerationChanged: () => () => {},
     });
-    makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+    listInputMock.mockImplementation(({ cursor }) =>
       cursor
         ? { continuation: { cursor } }
         : { initial: { sortMethod: 'UPDATED_AT', limit: 2 } }
@@ -2737,10 +6759,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       ],
     }));
     let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     createRoot((stop) => {
       dispose = stop;
-      query = createGraphqlSoupAstItemsQuery(
+      query = createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true })
       );
@@ -2832,7 +6854,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         },
         onCacheGenerationChanged: () => () => {},
       });
-      makeGraphqlSoupInputMock.mockImplementation(({ cursor }) =>
+      listInputMock.mockImplementation(({ cursor }) =>
         cursor
           ? { continuation: { cursor } }
           : { initial: { sortMethod: 'UPDATED_AT', limit: 2 } }
@@ -2866,10 +6888,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         ],
       }));
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -2974,7 +6996,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       },
     });
     const [scope, setScope] = createSignal('one');
-    makeGraphqlSoupInputMock.mockImplementation(({ body }) => ({
+    listInputMock.mockImplementation(({ body }) => ({
       initial: { sortMethod: 'UPDATED_AT', filters: body, limit: 100 },
     }));
     entityFilterMock.mockImplementation(async () => ({
@@ -2989,10 +7011,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       records: [],
     }));
     let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     createRoot((stop) => {
       dispose = stop;
-      query = createGraphqlSoupAstItemsQuery(
+      query = createListQuery(
         () => ({ params: {}, body: { scope: scope() } }) as never,
         () => ({ enabled: true })
       );
@@ -3051,10 +7073,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       });
       entityFilterMock.mockImplementation(async () => ({ kind, revision }));
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -3109,10 +7131,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       })
     );
     let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
     createRoot((stop) => {
       dispose = stop;
-      query = createGraphqlSoupAstItemsQuery(
+      query = createListQuery(
         () => ({ params: {}, body: {} }),
         () => ({ enabled: true })
       );
@@ -3176,7 +7198,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         ],
       }));
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       const displays: Array<{
         names: string[] | undefined;
         loading: boolean;
@@ -3184,7 +7206,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }> = [];
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: {} }),
           () => ({ enabled: true })
         );
@@ -3280,7 +7302,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         },
       });
       const [scope, setScope] = createSignal('one');
-      makeGraphqlSoupInputMock.mockImplementation(({ body }) => ({
+      listInputMock.mockImplementation(({ body }) => ({
         initial: { sortMethod: 'UPDATED_AT', filters: body, limit: 100 },
       }));
       entityFilterMock.mockResolvedValue({
@@ -3300,10 +7322,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         ],
       });
       let dispose!: () => void;
-      let query!: ReturnType<typeof createGraphqlSoupAstItemsQuery>;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((stop) => {
         dispose = stop;
-        query = createGraphqlSoupAstItemsQuery(
+        query = createListQuery(
           () => ({ params: {}, body: { scope: scope() } }) as never,
           () => ({ enabled: true })
         );
@@ -3338,14 +7360,14 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
 
     createRoot((dispose) => {
-      const query = createGraphqlSoupAstItemsQuery(
+      const query = createListQuery(
         () => ({ params: {}, body: {} }) as never,
         () => ({ enabled: true })
       );
 
       expect(fake.executions).toHaveLength(1);
       fake.executions[0]?.next(graphqlSoupPage(firstPage));
-      expect(mapGraphqlSoupItemMock).toHaveBeenCalledTimes(1);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledTimes(1);
 
       const initial = query.data();
       const initialEntity = initial?.entities[0];
@@ -3366,5 +7388,262 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
       dispose();
     });
+  });
+
+  it.each([
+    { host: 'without row shapes', shaped: false },
+    { host: 'that shapes rows', shaped: true },
+  ])(
+    'projects channel-list rows from a host $host without Solid store nodes and updates on patches',
+    async ({ shaped }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const changes = new Set<(revision: string) => void>();
+      const rawParticipants = Array.from({ length: 10 }, (_, index) => ({
+        userId: `user-${index}`,
+        role: 'MEMBER',
+      }));
+      // The selected record, or the row a shaping host sends for it.
+      const rawRecord = shaped
+        ? {
+            __typename: 'GraphqlSoupChannel' as const,
+            id: 'chan-1',
+            name: 'Before',
+            channelType: 'public',
+            ownerId: 'user-0',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            participantIds: rawParticipants.map((p) => p.userId),
+            isParticipant: true,
+            frecencyScore: 0,
+          }
+        : {
+            __typename: 'GraphqlSoupChannel' as const,
+            id: 'chan-1',
+            channelName: 'Before',
+            channelType: 'PUBLIC',
+            ownerId: 'user-0',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            participants: rawParticipants,
+          };
+      const requests: unknown[] = [];
+      let callCount = 0;
+      entityFilterMock.mockImplementation(async (args) => {
+        if (args.liveQuery?.release) return { kind: 'unsupported' };
+        callCount += 1;
+        requests.push(args.liveQuery?.row);
+        if (callCount === 1) {
+          return {
+            kind: 'live-query',
+            revision: parseCacheRevision(REVISION_1),
+            reset: true,
+            keys: ['GraphqlSoupChannel:chan-1'],
+            upserts: [
+              { recordKey: 'GraphqlSoupChannel:chan-1', record: rawRecord },
+            ],
+            patches: [],
+            removed: [],
+            retainedKeys: [],
+            optimistic: false,
+            ...(args.liveQuery?.row ? { row: args.liveQuery.row } : {}),
+          };
+        }
+        return {
+          kind: 'live-query',
+          revision: parseCacheRevision(REVISION_2),
+          reset: false,
+          upserts: [],
+          patches: [
+            {
+              recordKey: 'GraphqlSoupChannel:chan-1',
+              fields: [
+                { path: [shaped ? 'name' : 'channelName'], value: 'After' },
+              ],
+              identity: { mutationUuid: null, pending: false },
+            },
+          ],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+          ...(args.liveQuery?.row ? { row: args.liveQuery.row } : {}),
+        };
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        ...(shaped ? { liveQueryRows: true } : {}),
+        currentRevision: async () => REVISION_1,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (revision: string) => void) => {
+          changes.add(callback);
+          return () => changes.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const ready = deferred<void>();
+      const patched = deferred<void>();
+      const { query, dispose } = createRoot((dispose) => {
+        const query = createListQuery(
+          () => ({ sort: 'updated_at' }) as never,
+          () => ({
+            enabled: true,
+            projection: 'channel-list',
+            cacheFirstEntities: [{ entityType: 'CHANNEL', entityId: 'chan-1' }],
+          })
+        );
+        createComputed(() => {
+          if (query.cacheStatus?.() === 'ready') ready.resolve();
+          if (query.data()?.entities[0]?.name === 'After') patched.resolve();
+        });
+        return { query, dispose };
+      });
+      try {
+        await ready.promise;
+        expect(query.data()?.entities[0]?.name).toBe('Before');
+        expect(query.data()?.entitiesById).toBeUndefined();
+        // Walking `participants` during projection must not allocate Solid store
+        // proxy/signal symbols on nested array elements.
+        expect(Object.getOwnPropertySymbols(rawParticipants[0])).toEqual([]);
+
+        for (const changed of changes) changed(REVISION_2);
+        await patched.promise;
+        expect(query.data()?.entities[0]?.name).toBe('After');
+        expect(Object.getOwnPropertySymbols(rawParticipants[0])).toEqual([]);
+        expect(query.data()?.entities[0]).toMatchObject({
+          type: 'channel',
+          id: 'chan-1',
+          participantIds: rawParticipants.map((p) => p.userId),
+        });
+        // Only a host that shapes rows is asked for them.
+        expect(requests).toEqual(
+          shaped ? ['channel-list', 'channel-list'] : [undefined, undefined]
+        );
+        // The row is never a Solid store proxy, so readers compare it by identity.
+        expect(Object.getOwnPropertySymbols(query.data()!.entities[0])).toEqual(
+          []
+        );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('fences a same-host cache generation reset while disabled and resyncs revision on re-enable', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let currentRev = '5';
+    let onGeneration: (() => void) | undefined;
+    let currentRevCalls = 0;
+    const revSynced = deferred<void>();
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: false,
+      currentRevision: async () => {
+        currentRevCalls += 1;
+        if (currentRevCalls >= 2) revSynced.resolve();
+        return currentRev;
+      },
+      entityFilter: vi.fn(async () => ({
+        kind: 'reconciled',
+        revision: parseCacheRevision(currentRev),
+        keys: [],
+        retainedKeys: [],
+        optimistic: false,
+      })),
+      onCacheChanged: () => () => {},
+      onCacheGenerationChanged: (cb: () => void) => {
+        onGeneration = cb;
+        return () => {
+          onGeneration = undefined;
+        };
+      },
+    });
+    const [enabled, setEnabled] = createSignal(true);
+    const { source, dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(
+        () => ({ sortMethod: 'UPDATED_AT', limit: 20 }),
+        () => ({ enabled: enabled() })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'before-reset' }], next_cursor: null }),
+        { source: 'live-network', revision: '5' }
+      );
+      expect(source.hasPageData()).toBe(true);
+      const scopeBefore = source.queryScope();
+
+      setEnabled(false);
+      // A same-host generation reset arrives while disabled.
+      currentRev = '0';
+      onGeneration?.();
+      expect(source.hasPageData()).toBe(false);
+      expect(source.queryScope()).not.toBe(scopeBefore);
+
+      setEnabled(true);
+      await revSynced.promise;
+      expect(currentRevCalls).toBe(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('ignores out-of-order currentRevision reads after disable and re-enable', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const staleRead = deferred<string>();
+    const freshRead = deferred<string>();
+    const entityFilter = vi.fn(async () => ({
+      kind: 'reconciled' as const,
+      revision: parseCacheRevision('5'),
+      keys: [],
+      retainedKeys: [],
+      optimistic: false,
+    }));
+    const currentRevision = vi
+      .fn<() => Promise<string>>()
+      .mockImplementationOnce(() => staleRead.promise)
+      .mockImplementationOnce(() => freshRead.promise);
+    getGraphqlSoupCacheHostMock.mockReturnValue({
+      liveQueries: false,
+      currentRevision,
+      entityFilter,
+      onCacheChanged: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+    });
+    const [enabled, setEnabled] = createSignal(true);
+    const { dispose } = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(
+        () => ({ sortMethod: 'UPDATED_AT', limit: 20 }),
+        () => ({ enabled: enabled() })
+      ),
+    }));
+    try {
+      expect(currentRevision).toHaveBeenCalledTimes(1);
+      // Disable and re-enable before the initial currentRevision read settles.
+      setEnabled(false);
+      setEnabled(true);
+      expect(currentRevision).toHaveBeenCalledTimes(2);
+
+      // Network page arrives at revision 5 and the newer read resolves first.
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [{ id: 'fresh' }], next_cursor: null }),
+        { source: 'live-network', revision: '5' }
+      );
+      freshRead.resolve('5');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(entityFilter).not.toHaveBeenCalled();
+
+      // The earlier slow read settles with revision 1 and must not rewind the
+      // current revision behind the authoritative network revision.
+      staleRead.resolve('1');
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(entityFilter).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
   });
 });

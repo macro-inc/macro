@@ -36,6 +36,8 @@ import { SchedulingDrawerHeader } from './scheduling-drawer-header';
 export function BookingCard(props: {
   booking: Booking;
   timeZone: string;
+  /** A 12-hour (`true`) or 24-hour (`false`) clock; the locale's when unset. */
+  hour12?: boolean;
   canManageBookings: boolean;
   currentUserId: string;
   busyId: string;
@@ -106,7 +108,7 @@ export function BookingCard(props: {
         60000
     );
   const time = createMemo(() =>
-    bookingTimeRangeDisplay(props.booking, props.timeZone)
+    bookingTimeRangeDisplay(props.booking, props.timeZone, props.hour12)
   );
   const date = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(undefined, {
@@ -195,16 +197,18 @@ export function BookingCard(props: {
                   <Check class="size-4" /> Confirm
                 </Item>
               </Show>
-              <Item
-                class={menu.context ? MENU_ITEM_CLASS : undefined}
-                disabled={!!props.busyId}
-                onSelect={() => {
-                  if (!props.busyId && manageable())
-                    props.onManage(props.booking.id);
-                }}
-              >
-                <Calendar class="size-4" /> Reschedule
-              </Item>
+              <Show when={props.booking.status !== 'failed'}>
+                <Item
+                  class={menu.context ? MENU_ITEM_CLASS : undefined}
+                  disabled={!!props.busyId}
+                  onSelect={() => {
+                    if (!props.busyId && manageable())
+                      props.onManage(props.booking.id);
+                  }}
+                >
+                  <Calendar class="size-4" /> Reschedule
+                </Item>
+              </Show>
             </Show>
             <Item
               class={cn(menu.context && MENU_ITEM_CLASS, 'text-failure')}
@@ -371,11 +375,14 @@ export function BookingCard(props: {
           <div class="col-start-1 col-end-3 row-start-3 flex min-w-0 items-center justify-end gap-2 self-start @min-[42rem]/bookings:col-start-3 @min-[42rem]/bookings:col-end-4 @min-[42rem]/bookings:row-start-2">
             <Dropdown>
               <Dropdown.Trigger
+                aria-label={`Options for ${props.booking.name}`}
+                tooltip={{
+                  content: `Options for ${props.booking.name}`,
+                  disabled: true,
+                }}
                 variant="ghost"
                 size="icon-md"
-                label={`Options for ${props.booking.name}`}
                 class="touch:hidden"
-                tooltipDisabled
               >
                 <Dots class="size-4" />
               </Dropdown.Trigger>
@@ -392,10 +399,7 @@ export function BookingCard(props: {
                   href={url()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  class={buttonClasses({
-                    variant: 'outline',
-                    size: 'md',
-                  })}
+                  class={buttonClasses({ variant: 'secondary', size: 'md' })}
                 >
                   <External aria-hidden="true" class="size-3.5" />
                   Join meeting
@@ -408,7 +412,7 @@ export function BookingCard(props: {
               }
             >
               <Button
-                variant="strong"
+                variant="secondary"
                 size="md"
                 disabled={!!props.busyId}
                 onClick={() => props.onApprove(props.booking.id)}

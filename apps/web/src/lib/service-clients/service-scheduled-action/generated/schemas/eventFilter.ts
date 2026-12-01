@@ -6,12 +6,22 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventFilterCondition } from './eventFilterCondition';
+import type { EventFilterGithub } from './eventFilterGithub';
 import type { EventFilterIds } from './eventFilterIds';
+import type { EventFilterInboxes } from './eventFilterInboxes';
+import type { EventFilterLabels } from './eventFilterLabels';
+import type { EventFilterMatch } from './eventFilterMatch';
+import type { EventFilterProperty } from './eventFilterProperty';
 import type { EventName } from './eventName';
 
 /**
  * An event name AND an entity ID must match within the same filter. A
 condition further requires the event's content to answer it with yes.
+
+`github` comes from outside Macro and carries its payload: it stands
+alone in its filter, takes no ids, and may require
+exact payload values with `match`. A `github` filter narrows deliveries
+with its `github` selector.
  */
 export interface EventFilter {
   /**
@@ -21,5 +31,16 @@ invoice?". The routine runs only when the answer is yes.
    */
   condition?: EventFilterCondition;
   events: EventName[];
+  github?: EventFilterGithub;
   ids?: EventFilterIds;
+  /** The inboxes (email link ids) whose new or labeled mail starts the
+routine. Absent: every inbox the owner reads, their own and those
+delegated to them. */
+  inboxes?: EventFilterInboxes;
+  /** Email labels, one of which the thread must gain: their row ids. Any
+label when absent. Only for `email.labeled`. */
+  labels?: EventFilterLabels;
+  /** Exact tests on the payload, all of which must pass. */
+  match?: EventFilterMatch;
+  property?: EventFilterProperty;
 }

@@ -9,7 +9,6 @@ mod handle_pr;
 mod notify_pr;
 mod notify_pr_activity;
 mod notify_pr_checks;
-mod realtime;
 
 use crate::domain::{
     models::{
@@ -17,18 +16,18 @@ use crate::domain::{
         GithubInstallationAccessToken, GithubInstallationSetupAction, GithubKey,
         GithubPullRequestDetails, GithubPullRequestLabel, GithubPullRequestReview,
         GithubPullRequestReviewState, GithubPullRequestStatus, GithubPullRequestUser,
-        GithubWebhookEventType, InstallationState, MacroTaskId, ResolvedTeamTaskReference,
-        TeamTaskReference, ValidatedGithubWebhookEvent, latest_reviews, sign_installation_state,
-        verify_installation_state,
+        GithubWebhookEventType, GithubWebhookReceived, InstallationState, MacroTaskId,
+        ResolvedTeamTaskReference, TeamTaskReference, ValidatedGithubWebhookEvent, latest_reviews,
+        sign_installation_state, verify_installation_state,
     },
-    ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo, GithubSyncService},
+    ports::{
+        GithubSyncClient, GithubSyncRealtime, GithubSyncRepo, GithubSyncService,
+        GithubWebhookPublisher,
+    },
 };
 use documents::domain::{models::DocumentError, ports::DocumentService};
 use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
-use foreign_entity::domain::models::SourceId;
-use github_pull_requests::domain::{
-    models::UpsertGithubPullRequest, ports::GithubPullRequestService,
-};
+use github_pull_requests::domain::ports::GithubPullRequestService;
 use hmac::{Hmac, Mac};
 use macro_env_var::maybe_env_vars;
 use notification::domain::service::NotificationIngress;
@@ -38,6 +37,8 @@ use std::{
     sync::Arc,
 };
 use subtle::ConstantTimeEq;
+
+use super::pull_request_records::{PullRequestForeignEntityUpsert, store_pull_request_records};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -78,6 +79,7 @@ pub struct GithubSyncServiceImpl<
     realtime: P,
     repo: R,
     pub(crate) client: C,
+    webhook_publisher: Option<Arc<dyn GithubWebhookPublisher>>,
 }
 
 impl<
@@ -107,7 +109,32 @@ impl<
             realtime,
             repo,
             client,
+            webhook_publisher: None,
         }
+    }
+
+    /// Publish every verified delivery for other domains, such as routines.
+    pub fn with_webhook_publisher(mut self, publisher: impl GithubWebhookPublisher) -> Self {
+        self.webhook_publisher = Some(Arc::new(publisher));
+        self
+    }
+
+    async fn publish_webhook_event(
+        &self,
+        webhook_event: &ValidatedGithubWebhookEvent,
+    ) -> Result<(), GithubError> {
+        let Some(publisher) = &self.webhook_publisher else {
+            return Ok(());
+        };
+        let Some(delivery) = GithubWebhookReceived::from_delivery(
+            webhook_event.delivery_id.clone(),
+            webhook_event.event_type.clone(),
+            &webhook_event.payload,
+        ) else {
+            tracing::debug!("skipping publication of a delivery without an installation");
+            return Ok(());
+        };
+        publisher.publish_received(delivery).await
     }
 }
 
@@ -127,21 +154,6 @@ struct ResolvedTasks {
     task_links: Vec<String>,
     /// Task IDs that were validated as actual task documents.
     validated_task_ids: Vec<MacroTaskId>,
-}
-
-/// Result of creating or refreshing one source-scoped PR foreign entity row.
-#[derive(Debug, Clone)]
-struct PullRequestForeignEntityUpsert {
-    /// The installation source this foreign entity is scoped to.
-    source: GithubAppInstallationSource,
-    /// The internal source-specific foreign entity row ID.
-    foreign_entity_id: uuid::Uuid,
-    /// The previously persisted normalized PR status for this source, when known.
-    previous_status: Option<GithubPullRequestStatus>,
-    /// The newly persisted normalized PR status for this source, when known.
-    status: Option<GithubPullRequestStatus>,
-    /// Stable numeric GitHub user IDs for PR participants after metadata merge.
-    participant_github_user_ids: Vec<String>,
 }
 
 impl<
@@ -560,9 +572,15 @@ impl<
         };
 
         if stored_for_sources.is_empty() {
-            tracing::trace!(
+            tracing::warn!(
                 installation_id,
-                "no GitHub App installation sources found for PR foreign entity upsert"
+                repository_id = event
+                    .payload
+                    .get("repository")
+                    .and_then(|repository| repository.get("id"))
+                    .and_then(|value| value.as_u64()),
+                pull_number = event.pull_number(),
+                "no Macro team or user is associated with this GitHub App installation, so this event does not store its pull request"
             );
             return None;
         }
@@ -590,47 +608,14 @@ impl<
         pull_request: EnrichedGithubPullRequest,
         stored_for_sources: &[GithubAppInstallationSource],
     ) -> Vec<PullRequestForeignEntityUpsert> {
-        let mut upserts = Vec::new();
-        let mut seen_sources = HashSet::new();
-        for source in stored_for_sources {
-            let stored_for = SourceId::new(source.source_id(), source.source_type());
-            if !seen_sources.insert(stored_for.clone()) {
-                continue;
-            }
-
-            let upserted = match self
-                .pull_request_service
-                .upsert_pull_request(UpsertGithubPullRequest {
-                    pull_request: pull_request.clone(),
-                    stored_for,
-                })
-                .await
-            {
-                Ok(upserted) => upserted,
-                Err(error) => {
-                    tracing::error!(
-                        error=?error,
-                        source_id=%source.source_id(),
-                        source_type=%source.source_type(),
-                        "failed to store PR foreign entity"
-                    );
-                    continue;
-                }
-            };
-
-            self.publish_pull_request(source, &upserted.foreign_entity)
-                .await;
-
-            upserts.push(PullRequestForeignEntityUpsert {
-                source: source.clone(),
-                foreign_entity_id: upserted.foreign_entity.id,
-                previous_status: upserted.previous_status,
-                status: pull_request.status,
-                participant_github_user_ids: upserted.participant_github_user_ids,
-            });
-        }
-
-        upserts
+        store_pull_request_records(
+            &self.repo,
+            self.pull_request_service.as_ref(),
+            &self.realtime,
+            pull_request,
+            stored_for_sources,
+        )
+        .await
     }
 
     /// Extract both legacy `MACRO-{short_uuid}` IDs and team-scoped
@@ -828,10 +813,27 @@ impl<
             .ok();
     }
 
-    /// Update task statuses for all resolved task doc IDs.
-    #[tracing::instrument(skip(self, doc_ids))]
-    async fn update_task_statuses(&self, doc_ids: &[String], status: &str) {
-        tracing::trace!(doc_count = doc_ids.len(), status, "updating task statuses");
+    /// Update task statuses for all resolved task doc IDs, crediting the Macro
+    /// user linked to the webhook sender (for a merge, the person who merged).
+    #[tracing::instrument(skip(self, event, doc_ids))]
+    async fn update_task_statuses(
+        &self,
+        event: &ValidatedGithubWebhookEvent,
+        doc_ids: &[String],
+        status: &str,
+    ) {
+        if doc_ids.is_empty() {
+            return;
+        }
+        let credited_user = self.notification_sender(event).await.sender_id;
+        let source = event.task_status_source();
+        tracing::trace!(
+            doc_count = doc_ids.len(),
+            status,
+            linked_user = credited_user.is_some(),
+            has_source = source.is_some(),
+            "updating task statuses"
+        );
 
         for doc_id in doc_ids {
             tracing::trace!(doc_id, status, "updating task status");
@@ -844,7 +846,7 @@ impl<
             );
 
             self.document_service
-                .update_task_status(entity_access, status)
+                .update_task_status(entity_access, credited_user.clone(), source.clone(), status)
                 .await
                 .inspect_err(|e| {
                     tracing::error!(
@@ -904,7 +906,9 @@ impl<
         let action = webhook_event.action();
         tracing::info!(event_type=?event_type, action, "processing github webhook event");
 
-        match event_type {
+        // Routines subscribe to every delivery, so sync failing must not keep
+        // one from being published.
+        let synced = match event_type {
             GithubWebhookEventType::Unknown(ref name) => {
                 tracing::debug!(event_type=%name, "skipping unknown event type");
                 Ok(())
@@ -993,7 +997,9 @@ impl<
                     Ok(())
                 }
             },
-        }
+        };
+        let published = self.publish_webhook_event(webhook_event).await;
+        synced.and(published)
     }
 
     #[tracing::instrument(skip(self), fields(macro_user_id = %macro_user_id), err)]

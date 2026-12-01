@@ -18,6 +18,7 @@ import {
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import {
   AVAILABILITY_RANGE_OPTIONS,
+  AVAILABILITY_TIME_BOUNDS,
   type AvailabilityRangeKey,
   formatAvailabilityText,
 } from './availability';
@@ -25,34 +26,17 @@ import {
   getPersistedCalendarTimeFormat,
   useAvailabilitySettings,
 } from './settings';
+import { availabilityTimeOptions } from './time-options';
 import { useAvailabilityRanges } from './use-availability-ranges';
 
-interface TimeOption {
-  value: string;
-  label: string;
-}
-
-const timeLabelFormatter = new Intl.DateTimeFormat(undefined, {
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-/** Half-hour choices between two local hours (inclusive). */
-function timeOptions(fromHour: number, toHour: number): TimeOption[] {
-  const options: TimeOption[] = [];
-  for (let minutes = fromHour * 60; minutes <= toHour * 60; minutes += 30) {
-    const hour = Math.floor(minutes / 60);
-    const minute = minutes % 60;
-    options.push({
-      value: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-      label: timeLabelFormatter.format(new Date(2000, 0, 1, hour, minute)),
-    });
-  }
-  return options;
-}
-
-const START_TIME_OPTIONS = timeOptions(6, 12);
-const END_TIME_OPTIONS = timeOptions(12, 22);
+const START_TIME_OPTIONS = availabilityTimeOptions(
+  AVAILABILITY_TIME_BOUNDS.start.min / 60,
+  AVAILABILITY_TIME_BOUNDS.start.max / 60
+);
+const END_TIME_OPTIONS = availabilityTimeOptions(
+  AVAILABILITY_TIME_BOUNDS.end.min / 60,
+  AVAILABILITY_TIME_BOUNDS.end.max / 60
+);
 
 /** Managed availability settings and click-to-copy ranges. */
 export function CopyAvailabilityDialog(props: ManagedDialogProps) {
@@ -126,9 +110,10 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
           <ActionDialogShell.Header class="flex items-start justify-between gap-3">
             <ActionDialogShell.Title>Copy availability</ActionDialogShell.Title>
             <Button
+              aria-label="Close availability dialog"
+              tooltip="Close availability dialog"
               variant="ghost"
               size="icon-sm"
-              label="Close availability dialog"
               onClick={() => props.onOpenChange(false)}
             >
               <XIcon class="size-4" />
@@ -195,7 +180,11 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
               class="flex w-full items-center justify-between gap-2 text-sm text-ink-muted"
             >
               Could not load availability.
-              <Button variant="outline" size="sm" onClick={availability.retry}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={availability.retry}
+              >
                 Retry
               </Button>
             </div>
@@ -225,7 +214,7 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                   tabIndex={unavailable() ? 0 : undefined}
                 >
                   <Button
-                    variant="strong"
+                    variant="secondary"
                     size="md"
                     class={cn(
                       'w-full px-2 disabled:cursor-not-allowed disabled:opacity-50',

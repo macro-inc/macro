@@ -9,7 +9,6 @@ import {
   isSoupRowVisible,
   type SoupGroup,
   type SoupRow,
-  sortItems,
   tagFacetReady,
   useSearchContext,
 } from '@app/features/soup';
@@ -20,38 +19,61 @@ import {
   getTaskReferencedEntityIds,
   isTaskEntity,
   type TaskEntityWithProperties,
+  taskCustomPropertyReferences,
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
-import { TASK_SORT_DEFINITIONS } from '../constants';
+import { sortTasks } from '../constants';
+import {
+  type DateBucketBoundaries,
+  TASK_DUE_DATE_BUCKETS,
+  TASK_START_DATE_BUCKETS,
+  taskDueDatePredicate,
+  taskStartDatePredicate,
+} from '../core/task-due-date';
+import { isProjectTab } from '../core/task-navigation';
 import type { TaskFacetContext } from '../filters/task-facets';
 import {
   type TaskViewContext,
   taskMatchesView,
 } from '../filters/task-predicates';
+import { createDateBucketBoundariesSignal } from '../primitives/create-date-bucket-boundaries';
 import type {
   TaskCrmScope,
   TaskReferenceScope,
   TasksViewState,
 } from '../types';
-import { createAutomaticTaskPagination } from './automatic-task-pagination';
 import { createScopedTaskSearch } from './scoped-task-search';
-import { buildTaskQuery } from './task-query';
+import {
+  type BuildTaskQueryOptions,
+  buildFlatTaskSoupInput,
+  buildTaskSoupInput,
+} from './task-query';
 import { buildTaskSearchRequest } from './task-search';
 
 export type TasksDataSourceInput = Pick<
   TasksViewState,
-  'tab' | 'search' | 'groupBy' | 'sort' | 'facets'
+  | 'tab'
+  | 'search'
+  | 'groupBy'
+  | 'sort'
+  | 'facets'
+  | 'dueDate'
+  | 'startDate'
+  | 'savedViewActive'
 >;
 
 export type UseTasksDataSourceOptions = {
   userId: Accessor<string | undefined>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
+  /** Saved definitions supply stable tag bindings and viewer-relative people. */
+  facetContext?: Accessor<TaskFacetContext>;
   isGroupExpanded: (groupId: string) => boolean;
   /** Only tasks whose property references this entity. */
   reference?: Accessor<TaskReferenceScope>;
@@ -62,17 +84,16 @@ export type UseTasksDataSourceOptions = {
   crm?: Accessor<TaskCrmScope>;
   enabled?: Accessor<boolean>;
   networkPaused?: Accessor<boolean>;
-  /** Project lists drain all cursors instead of requiring per-group Load More. */
-  loadAll?: boolean;
   board?: Accessor<boolean>;
+  calendar?: Accessor<DateBucketBoundaries>;
 };
 
 export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;
 
 export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   loadMoreGroup: (groupId: string) => Promise<void>;
-  paginationError?: Accessor<unknown>;
-  retryPagination?: () => void;
+  /** Whether text search reruns the list's sorted query; service search keeps its own order. */
+  sortsSearchResults: boolean;
   /** Uncollapsed rows for alternative layouts; the query owner is shared. */
   boardRows?: Accessor<TasksDataSourceItem[]>;
   boardSearching?: Accessor<boolean>;
@@ -99,16 +120,60 @@ function referencesEntity(
 
 /**
  * Whether a task known only locally (an optimistic insert) is associated with
- * the record through its own property. Mention and contact-company matches
- * are known only to the server and arrive with the next fetch.
+ * the record through its own property: the built-in Companies or Contacts
+ * property, or a custom entity property that references the record, as the
+ * server matches them. Mention and contact-company matches are known only to
+ * the server and arrive with the next fetch.
  */
 function namesCrmRecord(task: TaskEntityWithProperties, crm: TaskCrmScope) {
-  return getTaskReferencedEntityIds(
+  if (crm.type === 'activity') return false;
+
+  const company = crm.type === 'company';
+  const builtIn = company
+    ? SYSTEM_PROPERTY_IDS.COMPANIES
+    : SYSTEM_PROPERTY_IDS.CONTACTS;
+  if (getTaskReferencedEntityIds(task, builtIn).includes(crm.id)) return true;
+
+  return taskCustomPropertyReferences(
     task,
-    crm.type === 'company'
-      ? SYSTEM_PROPERTY_IDS.COMPANIES
-      : SYSTEM_PROPERTY_IDS.CONTACTS
-  ).includes(crm.id);
+    company ? 'COMPANY' : 'CONTACT',
+    crm.id
+  );
+}
+
+/** A plain copy of the view's facet store, safe to keep in cached options. */
+function copyFacets(
+  facets: TaskViewContext['facets']
+): TaskViewContext['facets'] {
+  return Object.fromEntries(
+    Object.entries(facets).map(([facet, values]) => [facet, [...values]])
+  );
+}
+
+/** Admits an optimistic row only where this scoped view shows it. */
+function taskInsertFilter(
+  context: TaskViewContext,
+  reference: TaskReferenceScope | undefined,
+  crm: TaskCrmScope | undefined
+): SoupEntityFilter {
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!reference || referencesEntity(entity, reference)) &&
+    (!crm || namesCrmRecord(entity, crm));
+}
+
+function dateGroupLabel(
+  groupBy: TasksViewState['groupBy'],
+  key: string
+): string | undefined {
+  const buckets =
+    groupBy === 'due_date'
+      ? TASK_DUE_DATE_BUCKETS
+      : groupBy === 'start_date'
+        ? TASK_START_DATE_BUCKETS
+        : undefined;
+  return buckets?.find((bucket) => bucket.id === key)?.label;
 }
 
 /** Query, service search, and row assembly owned by the production Tasks view. */
@@ -117,19 +182,28 @@ export function useTasksDataSource(
   options: UseTasksDataSourceOptions
 ): TasksDataSource {
   const notificationSource = useGlobalNotificationSource();
+  const calendar = options.calendar ?? createDateBucketBoundariesSignal();
+  const dueDate = () => taskDueDatePredicate(state.dueDate, calendar());
+  const startDate = () => taskStartDatePredicate(state.startDate, calendar());
   const attachNotifications = (entity: TaskEntityWithProperties) =>
     withEntityNotifications(entity, notificationSource);
 
   const facetContext = createMemo(
-    (): TaskFacetContext => createTagFacetContext(options.tagSets())
+    (): TaskFacetContext =>
+      options.facetContext?.() ?? {
+        ...createTagFacetContext(options.tagSets()),
+        viewerId: options.userId(),
+      }
   );
   const facetOptionsReady = () =>
     (options.enabled?.() ?? true) &&
-    state.tab !== 'projects' &&
-    tagFacetReady(state.facets, options.tagSetsReady());
+    !isProjectTab(state.tab) &&
+    (state.savedViewActive
+      ? Boolean(options.userId())
+      : tagFacetReady(state.facets, options.tagSetsReady()));
 
-  const queryArgsFor = (nameContains?: string) =>
-    buildTaskQuery({
+  const queryOptionsFor = (nameContains?: string) =>
+    ({
       tab: state.tab,
       userId: options.userId(),
       facets: state.facets,
@@ -140,38 +214,38 @@ export function useTasksDataSource(
       crm: options.crm?.(),
       nameContains,
       board: options.board?.(),
-    });
-  const queryArgs = () => queryArgsFor();
+      dueDate: dueDate(),
+      startDate: startDate(),
+      calendar: calendar(),
+      searching: !!state.search.trim(),
+    }) satisfies BuildTaskQueryOptions;
+  const queryInput = () => buildTaskSoupInput(queryOptionsFor());
 
   const scoped = Boolean(options.reference || options.crm);
-  const query = useSoupAstItemsQuery(queryArgs, () => ({
-    enabled: facetOptionsReady(),
-    networkPaused: options.networkPaused?.(),
-    keepPreviousData: scoped,
-    // Scoped lists admit optimistic rows only where this view shows them.
-    meta: scoped
-      ? {
-          insertFilter: (item) => {
-            const entity = mapApiSoupItemToEntity(item);
-            const reference = options.reference?.();
-            const crm = options.crm?.();
-            return (
-              isTaskEntity(entity) &&
-              taskMatchesView(entity, viewContext()) &&
-              (!reference || referencesEntity(entity, reference)) &&
-              (!crm || namesCrmRecord(entity, crm))
-            );
-          },
-        }
-      : undefined,
-  }));
-
   const viewContext = (): TaskViewContext => ({
     tab: state.tab,
     userId: options.userId(),
     facets: state.facets,
     facetContext: facetContext(),
+    dueDate: dueDate(),
+    startDate: startDate(),
   });
+
+  const query = useSoupItemsQuery(queryInput, () => ({
+    enabled: facetOptionsReady(),
+    networkPaused: options.networkPaused?.(),
+    keepPreviousData: scoped,
+    onBeforeGraphqlRefresh: () => groupedQueries.resetToInitialPage(),
+    meta: scoped
+      ? {
+          insertFilter: taskInsertFilter(
+            { ...viewContext(), facets: copyFacets(state.facets) },
+            options.reference?.(),
+            options.crm?.()
+          ),
+        }
+      : undefined,
+  }));
 
   const transformEntities = (entities: EntityData[]) => {
     const selected: TaskEntityWithProperties[] = [];
@@ -186,19 +260,39 @@ export function useTasksDataSource(
     }
     return selected;
   };
+  const definitions = useListPropertiesQuery(
+    () => ({ scope: 'system', includeOptions: true }),
+    () =>
+      facetOptionsReady() && ['status', 'priority'].includes(state.sort[0]?.id)
+  );
+  const propertyDefinitions = createMemo(
+    () =>
+      new Map(
+        ((definitions.isSuccess && definitions.data) || []).map((item) => {
+          const definition = 'definition' in item ? item.definition : item;
+          const options =
+            'property_options' in item ? item.property_options : [];
+          return [
+            definition.id,
+            toPropertyDefinitionDomain(definition, options),
+          ];
+        })
+      )
+  );
 
   const baseTasks = createMemo<TaskEntityWithProperties[]>((previous) => {
     if (query.isLoading) return previous;
     if (query.isPlaceholderData && previous.length > 0) return previous;
-
-    return sortItems(
+    return sortTasks(
       transformEntities(query.data?.entities ?? []),
       state.sort,
-      TASK_SORT_DEFINITIONS
+      propertyDefinitions()
     );
   }, []);
 
-  const { entityPool } = useSearchContext();
+  const entityPool = useSearchContext().entityPool(
+    () => !options.crm && Boolean(state.search.trim())
+  );
   const localPool = createMemo(() => {
     if (!state.search.trim()) return [];
     const pool = entityPool();
@@ -215,7 +309,8 @@ export function useTasksDataSource(
   const search = options.crm
     ? createScopedTaskSearch({
         text: () => state.search,
-        args: queryArgsFor,
+        input: (nameContains) =>
+          buildFlatTaskSoupInput(queryOptionsFor(nameContains)),
         enabled: facetOptionsReady,
       })
     : createSearchState({
@@ -232,6 +327,8 @@ export function useTasksDataSource(
             facets: state.facets,
             facetContext: facetContext(),
             reference: options.reference?.(),
+            dueDate: dueDate(),
+            startDate: startDate(),
           }),
       });
 
@@ -243,14 +340,10 @@ export function useTasksDataSource(
       }
 
       const groups = query.data?.groups;
-      const items = query.data?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items };
+      const entitiesById = query.data?.entitiesById;
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById };
     }),
-    groupByField: () => queryArgs().groupBy,
-    soupParams: () => queryArgs().params,
-    soupBody: () => queryArgs().body,
-    transport: () => query.transport,
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),
     }),
@@ -258,56 +351,6 @@ export function useTasksDataSource(
 
   const groupQueryFor = (groupKey: string) =>
     groupedQueries.map().get(groupKey);
-
-  const automatic = createAutomaticTaskPagination({
-    enabled: () =>
-      Boolean(options.loadAll) &&
-      facetOptionsReady() &&
-      !options.networkPaused?.(),
-    scope: () =>
-      JSON.stringify([
-        queryArgs(),
-        state.search,
-        options.userId(),
-        options.enabled?.(),
-      ]),
-    sources: () => {
-      if (search.isSearching()) {
-        return [
-          {
-            id: 'search',
-            hasMore: search.hasNextPage(),
-            pending: search.isFetching(),
-            load: async () => {
-              await search.fetchNextPage();
-            },
-            error: search.error,
-          },
-        ];
-      }
-      if (query.isPending || query.isPlaceholderData) return [];
-      return [
-        {
-          id: 'list',
-          hasMore: query.hasNextPage,
-          pending: query.isFetching,
-          load: async () => {
-            await query.fetchNextPage();
-          },
-          error: () => query.error,
-        },
-        ...[...groupedQueries.map().values()].map((group) => ({
-          id: `group:${group.key}`,
-          hasMore: group.hasNextPage(),
-          pending: group.isFetchingNextPage(),
-          load: async () => {
-            await group.fetchNextPage();
-          },
-          error: group.error,
-        })),
-      ];
-    },
-  });
 
   const continuations: TaskGroupContinuationReader = {
     entities: (groupKey) =>
@@ -367,19 +410,19 @@ export function useTasksDataSource(
               (!reference || referencesEntity(task, reference)) &&
               taskMatchesView(task, viewContext())
           );
-        const entities = sortItems(
+        const entities = sortTasks(
           deduplicateSoupEntities([...initialTasks, ...continuationTasks]),
           state.sort,
-          TASK_SORT_DEFINITIONS
+          propertyDefinitions()
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,
-          label: group.label,
+          label: dateGroupLabel(state.groupBy, group.key) ?? group.label,
           entities,
           count: group.totalCount,
         };
 
-        if (!options.loadAll && continuations.hasMore(group.key)) {
+        if (continuations.hasMore(group.key)) {
           taskGroup.loadMore = {
             scopeId: `tasks:${group.key}`,
             isLoading: continuations.isLoading(group.key),
@@ -427,7 +470,6 @@ export function useTasksDataSource(
   };
 
   const hasMore = () => {
-    if (options.loadAll) return false;
     if (usesServiceSearch()) return search.hasNextPage();
     return query.hasNextPage;
   };
@@ -450,7 +492,6 @@ export function useTasksDataSource(
       await search.refetch();
       return;
     }
-    if (query.transport !== 'graphql') groupedQueries.resetToInitialPage();
     await query.refresh();
   };
 
@@ -496,7 +537,6 @@ export function useTasksDataSource(
     loadMoreGroup: continuations.loadMore,
     loadMore,
     refresh,
-    paginationError: automatic.error,
-    retryPagination: automatic.retry,
+    sortsSearchResults: Boolean(options.crm),
   } satisfies TasksDataSource;
 }

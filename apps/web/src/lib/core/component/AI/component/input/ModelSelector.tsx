@@ -32,12 +32,11 @@ const ALL_AVAILABLE: ModelOption[] = PAID_MODELS.map((id) => ({
 const MODEL_DESCRIPTION: Record<TModel, string> = {
   [Model.sonnet55]: 'Everyday writing, coding, and questions',
   [Model.opus55]: 'Complex tasks and deeper analysis',
-  [Model.haiku45]: 'Quick answers and lighter tasks',
+  [Model.haiku55]: 'Quick answers and lighter tasks',
   [Model.gpt6Astra]: 'Frontier reasoning for the hardest problems',
-  [Model.gpt61Sol]: 'Balanced reasoning, coding, and speed',
-  [Model.gpt56]: 'Reasoning, writing, and problem solving',
-  [Model.gpt56Mini]: 'Fast help with everyday tasks',
-  [Model.gemini38Flash]: 'Fast answers over data and documents',
+  [Model.gpt62Sol]: 'Balanced reasoning, coding, and speed',
+  [Model.gpt6Luna]: 'Fast help with everyday tasks',
+  [Model.gemini4Hydrogen]: 'Fast answers over data and documents',
 };
 
 const isModel = (id: string): id is TModel =>
@@ -72,7 +71,7 @@ export function ModelSelector(props: ModelSelectorProps) {
       placement="top-end"
       triggerClass={cn(
         'h-8 w-auto gap-1.5 border-0 px-2 text-sm text-ink-subtle hover:bg-hover',
-        'not-touch:h-[33.75px] not-touch:text-base not-touch:gap-[5.625px] not-touch:px-[7.5px] not-touch:[&_svg]:size-[15px] not-touch:light-mode:text-composer-placeholder not-touch:light-mode:font-normal',
+        'not-touch:h-[33.75px] not-touch:text-base not-touch:gap-[5.625px] not-touch:px-[7.5px] not-touch:light-mode:text-composer-placeholder not-touch:light-mode:font-normal',
         props.compact && 'not-touch:p-[3.75px]',
         isMobile() &&
           'touch:min-h-11 touch:min-w-11 justify-center rounded-full',

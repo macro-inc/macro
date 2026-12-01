@@ -22,10 +22,13 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   remove: vi.fn(),
   check: vi.fn(),
+  takeCancellationReceipt: vi.fn(),
   publish: vi.fn(),
   status: vi.fn(),
   save: vi.fn(),
+  track: vi.fn(),
 }));
+vi.mock('@app/lib/analytics', () => ({ analytics: { track: mocks.track } }));
 vi.mock('@service-storage/email-send', () => ({
   readEmailSendStatus: mocks.status,
 }));
@@ -48,6 +51,7 @@ vi.mock('./local-drafts', () => ({
     restoreSend: mocks.claim,
     removeSend: mocks.remove,
     requestSendCheck: mocks.check,
+    takeCancellationReceipt: mocks.takeCancellationReceipt,
   },
 }));
 vi.mock('./draft-queue', () => ({ saveEmailDraftQueued: mocks.save }));
@@ -84,6 +88,7 @@ beforeEach(() => {
   mocks.capture.mockResolvedValue(undefined);
   mocks.persist.mockImplementation(async (row) => row);
   mocks.claim.mockResolvedValue(undefined);
+  mocks.takeCancellationReceipt.mockResolvedValue(false);
   mocks.restore.mockImplementation(async (row) => ({
     ...row,
     restorationVersion: {
@@ -117,6 +122,31 @@ it('persists approval without contacting the network or normalized cache', async
   });
   expect(mocks.status).not.toHaveBeenCalled();
   expect(result.persistence).toBe('queued');
+});
+it('counts each accepted send once for product analytics', async () => {
+  await sendEmailQueued(args());
+  await sendEmailQueued({
+    ...args(),
+    draft: {
+      ...draft,
+      draftId: '00000000-0000-4000-8000-000000000004',
+      replyingToId: '00000000-0000-4000-8000-000000000005',
+    },
+  });
+  expect(mocks.track.mock.calls).toEqual([
+    ['email_message_sent', { isReply: false }],
+    ['email_message_sent', { isReply: true }],
+  ]);
+});
+it('does not count a send the queue refused', async () => {
+  mocks.persist.mockRejectedValueOnce(
+    new DOMException('Full', 'QuotaExceededError')
+  );
+  await expect(sendEmailQueued(args())).rejects.toThrow('Full');
+  await sendEmailQueued(args());
+  mocks.read.mockResolvedValue([mocks.persist.mock.lastCall?.[0]]);
+  await expect(sendEmailQueued(args())).rejects.toThrow('already queued');
+  expect(mocks.track).toHaveBeenCalledOnce();
 });
 it('freezes the exact input before any asynchronous storage read', async () => {
   const pending = Promise.withResolvers<EmailSendIntent[]>();
@@ -283,6 +313,67 @@ it('keeps scheduled cancellation pending until authoritative confirmation', asyn
     await cancellation;
     expect(completed).toBe(true);
     expect(mocks.claim).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('confirms Undo from the receipt after recovery removes the send', async () => {
+  vi.useFakeTimers();
+  try {
+    await sendEmailQueued(args());
+    const row = { ...persisted(), accountId: 'owner', submissionStarted: true };
+    mocks.takeCancellationReceipt.mockResolvedValueOnce(true);
+
+    const confirmed = expect(
+      cancelEmailSendAndConfirm(row)
+    ).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(250);
+    await confirmed;
+
+    expect(mocks.takeCancellationReceipt).toHaveBeenCalledWith(
+      { accountId: 'owner', epoch: 'session' },
+      row.uuid
+    );
+    expect(mocks.status).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('checks the service when a missing send has no cancellation receipt', async () => {
+  vi.useFakeTimers();
+  try {
+    await sendEmailQueued(args());
+    const row = { ...persisted(), submissionStarted: true };
+    mocks.status.mockRejectedValueOnce(new Error('Status unavailable'));
+    const refused = expect(cancelEmailSendAndConfirm(row)).rejects.toThrow(
+      'Status unavailable'
+    );
+    await vi.advanceTimersByTimeAsync(250);
+    await refused;
+    expect(mocks.status).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('can confirm with the service when local storage cannot consume a receipt', async () => {
+  vi.useFakeTimers();
+  try {
+    await sendEmailQueued(args());
+    const row = { ...persisted(), submissionStarted: true };
+    mocks.takeCancellationReceipt.mockRejectedValueOnce(
+      new Error('Journal unavailable')
+    );
+    mocks.status.mockResolvedValueOnce({ status: 'CANCELLED' });
+
+    const confirmed = expect(
+      cancelEmailSendAndConfirm(row)
+    ).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(250);
+    await confirmed;
+    expect(mocks.status).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }

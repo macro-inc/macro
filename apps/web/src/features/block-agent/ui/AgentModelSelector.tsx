@@ -14,15 +14,14 @@ import {
   ModelCatalogPicker,
   type ModelRowProps,
 } from '@core/component/AI/component/input/ModelCatalogPicker';
-import { modelLabel } from '@core/component/AI/constant/model-label';
+import {
+  catalogModelLabel,
+  modelLabel,
+} from '@core/component/AI/constant/model-label';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ModelOption } from '@service-agent-fold/generated/types';
 import { type Component, createMemo, Show } from 'solid-js';
 import { withoutRedundantGroups } from './model-groups';
-
-/** Compact ghost pill — the same trigger for every session composer. */
-const PILL_TRIGGER_CLASS =
-  'h-6 w-auto max-w-[9rem] min-w-0 justify-start gap-1 rounded-full border-transparent bg-ink/5 px-2 text-left text-sm text-ink-subtle hover:bg-ink/10 touch:h-8 touch:max-w-[60vw] touch:gap-1.5 touch:rounded-lg touch:bg-transparent touch:px-1.5 touch:hover:bg-hover';
 
 export interface AgentModelSelectorProps {
   /** Current model id, when the fold has learned it. */
@@ -47,18 +46,15 @@ export function AgentModelSelector(props: AgentModelSelectorProps) {
   const shown = () => props.changingTo ?? props.model;
   const label = () =>
     [
-      modelLabel(
-        shown() ?? undefined,
-        props.options.find((option) => option.id === shown())?.name
-      ),
-      props.effortLabel,
+      catalogModelLabel(shown() ?? undefined, props.options),
+      isTouchDevice() ? props.effortLabel : undefined,
     ]
       .filter(Boolean)
       .join(' · ');
   const options = createMemo(() =>
     withoutRedundantGroups(props.options).map((option) => ({
       id: option.id,
-      label: modelLabel(option.id, option.name),
+      label: modelLabel(option.id, option.name, option.description),
       description: option.description ?? undefined,
       group: option.group ?? undefined,
     }))
@@ -79,7 +75,8 @@ export function AgentModelSelector(props: AgentModelSelectorProps) {
         pending={isTouchDevice() && props.changingTo !== undefined}
         ariaLabel="Agent model"
         emptyMessage="Waiting for the agent to report its models."
-        triggerClass={PILL_TRIGGER_CLASS}
+        triggerClass="w-auto max-w-[9rem] min-w-0 justify-start gap-1 rounded-full border-transparent bg-ink/5 px-2 text-left text-sm text-ink-subtle hover:bg-ink/10 touch:max-w-[60vw] touch:gap-1.5 touch:rounded-lg touch:bg-transparent touch:px-1.5 touch:hover:bg-hover"
+        triggerSize="md"
         contentClass="overflow-hidden"
         placement="top-start"
       />

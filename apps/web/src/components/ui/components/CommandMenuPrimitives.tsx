@@ -87,7 +87,7 @@ export function createCommandListController<T>(options: {
     if (items.length === 0) return false;
 
     setSelectedIndex(
-      (previous) => (previous - 1 + items.length) % items.length,
+      (previous) => (Math.max(previous, 0) - 1 + items.length) % items.length,
       { scrollIntoView: true }
     );
     return true;
@@ -254,10 +254,34 @@ export function CommandMenuList<T>(props: {
   );
 }
 
-export function CommandMenuSearchInput(
-  props: JSX.InputHTMLAttributes<HTMLInputElement>
+type CommandInputProps = JSX.InputHTMLAttributes<HTMLInputElement> & {
+  as?: 'input';
+};
+type CommandTextareaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  as: 'textarea';
+};
+
+export const CommandMenuSearchInput: {
+  (props: CommandInputProps): JSX.Element;
+  (props: CommandTextareaProps): JSX.Element;
+} = function CommandMenuSearchInput(
+  props: CommandInputProps | CommandTextareaProps
 ) {
-  const [local, rest] = splitProps(props, ['class']);
+  if (props.as === 'textarea') {
+    const [local, rest] = splitProps(props, ['as', 'class']);
+    return (
+      <textarea
+        rows={1}
+        class={cn(
+          'min-w-0 flex-1 py-0.5 bg-transparent border-0 outline-none focus:outline-none ring-0 focus:ring-0 text-ink-muted placeholder:text-ink-placeholder',
+          'field-sizing-content max-h-80 resize-none',
+          local.class
+        )}
+        {...rest}
+      />
+    );
+  }
+  const [local, rest] = splitProps(props, ['as', 'class']);
 
   return (
     <input
@@ -268,7 +292,7 @@ export function CommandMenuSearchInput(
       {...rest}
     />
   );
-}
+};
 
 export function CommandMenuListItem(
   props: ParentProps<{
@@ -292,6 +316,7 @@ export function CommandMenuListItem(
       aria-selected={props['aria-selected']}
       disabled={props.as === 'div' ? undefined : props.disabled}
       aria-disabled={props.disabled || undefined}
+      data-press-surface={props.disabled ? undefined : ''}
       class={cn(
         'rounded-md group w-full flex items-center h-10 px-2 gap-2 text-sm font-semibold relative scroll-m-1 text-left disabled:opacity-50 disabled:pointer-events-none',
         props.disabled && 'opacity-50 pointer-events-none',

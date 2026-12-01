@@ -15,7 +15,7 @@ pub(super) async fn create_project<B: BotFacts>(
     let row = sqlx::query!(
         r#"
         INSERT INTO "Project" (name, "userId", "parentId", "createdAt", "updatedAt")
-        VALUES ($1, $2, $3, NOW(), NOW())
+        VALUES ($1, $2, $3, NOW(), COALESCE($4::timestamp, NOW()::timestamp))
         RETURNING
             id,
             name,
@@ -28,6 +28,7 @@ pub(super) async fn create_project<B: BotFacts>(
         args.name,
         args.owner.principal_id(),
         args.parent_id,
+        args.updated_at.map(|updated_at| updated_at.naive_utc()),
     )
     .fetch_one(transaction.as_mut())
     .await?;
@@ -67,6 +68,15 @@ pub(super) async fn create_project<B: BotFacts>(
         args.owner.clone(),
     )
     .await?;
+    if let Ok(project_id) = uuid::Uuid::parse_str(&project.id) {
+        entity_access_db_utils::project_grants::refuse_filing_in(
+            transaction,
+            &project_id,
+            model_entity::EntityType::Project,
+            args.parent_id.as_deref(),
+        )
+        .await?;
+    }
 
     Ok(project)
 }

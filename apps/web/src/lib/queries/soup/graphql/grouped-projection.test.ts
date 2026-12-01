@@ -1,6 +1,9 @@
 import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { LiveQuery } from '../../../graphql-cache/exchange/live-query';
+import {
+  LiveQuery,
+  querySnapshot,
+} from '../../../graphql-cache/exchange/live-query';
 import { applyQueryPatches } from '../../../graphql-cache/exchange/query-patches';
 import type { GroupSoupQuery } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
@@ -17,16 +20,18 @@ const mapItem = vi.hoisted(() =>
       .join(','),
   }))
 );
-vi.mock('../../../service-clients/service-storage/graphql-soup', () => ({
-  mapGraphqlSoupItem: mapItem,
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: mapItem,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => (a: { key: string }, b: { key: string }) =>
     a.key.localeCompare(b.key),
-  resolveGroupMetaForKey: (_field: unknown, key: string) => ({ label: key }),
+  // Project keys are initiative ids the client cannot name itself.
+  resolveGroupMetaForKey: (field: { type: string }, key: string) =>
+    field.type === 'project' ? undefined : { label: key },
 }));
 
 import { createGraphqlGroupedSoupProjection } from './grouped-projection';
@@ -39,6 +44,7 @@ function row(
 > {
   return {
     __typename: 'GraphqlSoupDocument',
+    appearance: null,
     id: String(id),
     entityType: 'DOCUMENT',
     displayName: String(id),
@@ -82,11 +88,20 @@ function page(count: number): GroupSoupQuery {
         bins: [
           {
             key: 'a',
+            displayOrder: null,
+            label: null,
             totalCount: count,
             nextCursor: null,
             items: Array.from({ length: count }, (_, id) => row(id)),
           },
-          { key: 'b', totalCount: 0, nextCursor: null, items: [] },
+          {
+            key: 'b',
+            displayOrder: null,
+            label: null,
+            totalCount: 0,
+            nextCursor: null,
+            items: [],
+          },
         ],
       },
     },
@@ -101,7 +116,7 @@ describe('grouped Soup projections', () => {
         const initial = page(1000);
         const view = new LiveQuery(initial);
         const projected = createGraphqlGroupedSoupProjection(
-          () => view.data as GroupSoupQuery,
+          () => querySnapshot(view.data) as GroupSoupQuery,
           () => ({ type: 'property', propertyDefinitionId: 'status' }),
           () => ({})
         );
@@ -194,6 +209,28 @@ describe('grouped Soup projections', () => {
         expect(projected()).toBeUndefined();
         setSource(page(1));
         expect(projected()!.entities.map(({ id }) => id)).toEqual(['0']);
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  it('labels a project group with the server name and falls back to its key', () => {
+    createRoot((dispose) => {
+      try {
+        const source = page(1);
+        source.user.groupSoup.bins[0].label = 'Project One';
+        const projected = createGraphqlGroupedSoupProjection(
+          () => source,
+          () => ({ type: 'project' }),
+          () => ({})
+        );
+        expect(
+          projected()!.groups?.map((group) => [group.key, group.label])
+        ).toEqual([
+          ['a', 'Project One'],
+          ['b', 'b'],
+        ]);
       } finally {
         dispose();
       }

@@ -305,3 +305,108 @@ async fn send_does_not_follow_a_redirect_and_repeat_submission() {
         .unwrap_err();
     assert_eq!(error.status().unwrap().as_u16(), 307);
 }
+
+#[tokio::test]
+async fn get_raw_message_decodes_base64url_mime() {
+    let server = MockServer::start().await;
+    let mime = b"Subject: hi\r\n\r\nbody with ? and /";
+    Mock::given(method("GET"))
+        .and(path("/users/me/messages/message-1"))
+        .and(query_param("format", "raw"))
+        .and(header("authorization", "Bearer token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "message-1",
+            "raw": URL_SAFE_NO_PAD.encode(mime)
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let raw = get_raw_message(&client(&server), "token", "message-1")
+        .await
+        .expect("raw message should decode");
+
+    assert_eq!(raw.as_deref(), Some(&mime[..]));
+}
+
+#[tokio::test]
+async fn get_raw_message_maps_not_found_to_none() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/users/me/messages/missing"))
+        .respond_with(ResponseTemplate::new(StatusCode::NOT_FOUND.as_u16()))
+        .mount(&server)
+        .await;
+
+    let raw = get_raw_message(&client(&server), "token", "missing")
+        .await
+        .expect("not found should not be an error");
+
+    assert!(raw.is_none());
+}
+
+#[tokio::test]
+async fn list_messages_since_asks_for_one_dated_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/users/me/messages"))
+        .and(query_param("q", "after:1699999999"))
+        .and(query_param("labelIds", "INBOX"))
+        .and(query_param("maxResults", "3"))
+        .and(query_param("pageToken", "page-2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "messages": [{ "id": "message-2" }, { "id": "message-3" }],
+            "nextPageToken": "page-3"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let page = list_messages_since(
+        &client(&server),
+        "token",
+        3,
+        &["INBOX"],
+        1_700_000_000,
+        Some("page-2"),
+    )
+    .await
+    .unwrap();
+
+    let ids: Vec<String> = page
+        .messages
+        .unwrap_or_default()
+        .into_iter()
+        .map(|message| message.id)
+        .collect();
+    assert_eq!(ids, vec!["message-2", "message-3"]);
+    assert_eq!(page.next_page_token.as_deref(), Some("page-3"));
+}
+
+#[tokio::test]
+async fn list_messages_since_reads_an_empty_last_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/users/me/messages"))
+        .and(query_param("maxResults", "500"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "resultSizeEstimate": 0
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let page = list_messages_since(
+        &client(&server),
+        "token",
+        900,
+        &["INBOX"],
+        1_700_000_000,
+        None,
+    )
+    .await
+    .unwrap();
+
+    assert!(page.messages.is_none());
+    assert!(page.next_page_token.is_none());
+}

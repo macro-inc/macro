@@ -1,18 +1,20 @@
 import {
+  addCompanyDomainHandler,
   createCompanyHandler,
   createContactHandler,
   getCompanyHandler,
   listCompaniesHandler,
+  mergeRecordsHandler,
+  previewMergeHandler,
+  removeCompanyDomainHandler,
 } from '@app/features/crm/crm-tool-renderers';
 import { pipelineToolHandlers } from '@app/features/crm/pipeline-tool-renderers';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableDatabases } from '@core/constant/featureFlags';
 import {
   deserializeToolCall,
   deserializeToolResponse,
   type ToolName,
 } from '@service-cognition/generated/tools/tool';
-import { createMemo, Show } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
   createAgentSessionHandler,
@@ -76,7 +78,11 @@ import {
   renameChannelHandler,
   shareWithChannelHandler,
 } from './ChannelMutations';
-import { describeCodeToolsHandler, executeCodeHandler } from './CodeMode';
+import {
+  describeCodeToolsHandler,
+  executeCodeHandler,
+  readCodeDocsHandler,
+} from './CodeMode';
 import {
   dispatchCodingAgentHandler,
   listCodingAgentsHandler,
@@ -90,15 +96,12 @@ import {
   readDiscussionHandler,
   resolveCommentHandler,
 } from './Comments';
+import { connectMcpServerHandler } from './ConnectMcpServer';
 import { createDocumentHandler } from './CreateDocument';
 import { createProjectHandler } from './CreateProject';
 import { createSkillHandler } from './CreateSkill';
 import { createTagHandler } from './CreateTag';
-import {
-  DatabaseToolPlaceholder,
-  isToolShown,
-  lazyDatabaseToolHandlers,
-} from './DatabaseToolHandlers';
+import { lazyDatabaseToolHandlers } from './DatabaseToolHandlers';
 import { deleteTagHandler } from './DeleteTag';
 import { readDesignHandler } from './Design';
 import {
@@ -106,7 +109,6 @@ import {
   readPhotoshopDocumentHandler,
 } from './DesignDocument';
 import { discoverConnectorsHandler } from './DiscoverConnectors';
-import { displayResultsHandler } from './DisplayResults';
 import { editDocumentHandler } from './EditDocument';
 import { editTagHandler } from './EditTag';
 import {
@@ -121,6 +123,9 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromAsanaHandler,
+  importFromClickupHandler,
+  importFromHubspotHandler,
   importFromJiraHandler,
   importFromLinearHandler,
   importFromNotionHandler,
@@ -129,12 +134,18 @@ import {
 } from './ImportTools';
 import { initiativeToolHandlers } from './Initiatives';
 import { LegacyGeneratedImage } from './LegacyGeneratedImage';
+import { listAgentUpdatesHandler } from './ListAgentUpdates';
 import { listEntitiesHandler } from './ListEntities';
 import { listInboxesHandler } from './ListInboxes';
 import { listLabelsHandler } from './ListLabels';
 import { listTagsHandler } from './ListTags';
 import { listTeamMembersHandler } from './ListTeamMembers';
 import { loadToolsHandler } from './LoadTools';
+import {
+  getUserActivityHandler,
+  readMemoryHandler,
+  updateMemoryHandler,
+} from './Memory';
 import { moveToProjectHandler } from './MoveToProject';
 import {
   listNotificationsHandler,
@@ -191,6 +202,7 @@ import {
 import { subagentHandler } from './Subagent';
 import { getTeamAvailabilityHandler } from './TeamAvailability';
 import { textEditorCodeExecutionHandler } from './TextEditorCodeExecution';
+import { timeTrackingHandlers } from './TimeTracking';
 import {
   type RenderContext,
   type ToolEnding,
@@ -210,10 +222,13 @@ import {
 
 const toolHandlers: ToolHandlerMap<RenderContext> = {
   ...initiativeToolHandlers,
+  ...timeTrackingHandlers,
   ExecuteCode: executeCodeHandler,
   DescribeCodeTools: describeCodeToolsHandler,
+  ReadCodeDocs: readCodeDocsHandler,
   DispatchCodingAgent: dispatchCodingAgentHandler,
   ListCodingAgents: listCodingAgentsHandler,
+  ListAgentUpdates: listAgentUpdatesHandler,
   ReadSpreadsheet: readSpreadsheetHandler,
   CalculateSpreadsheet: calculateSpreadsheetHandler,
   EditSpreadsheet: editSpreadsheetHandler,
@@ -262,10 +277,18 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportFromNotion: importFromNotionHandler,
   ImportFromLinear: importFromLinearHandler,
   ImportFromJira: importFromJiraHandler,
+  ImportFromAsana: importFromAsanaHandler,
+  ImportFromHubspot: importFromHubspotHandler,
+  ImportFromClickup: importFromClickupHandler,
   ImportNotionPage: importNotionPageHandler,
+  ConnectMcpServer: connectMcpServerHandler,
   GetCompany: getCompanyHandler,
   CreateCompany: createCompanyHandler,
   CreateContact: createContactHandler,
+  AddCompanyDomain: addCompanyDomainHandler,
+  RemoveCompanyDomain: removeCompanyDomainHandler,
+  PreviewMerge: previewMergeHandler,
+  MergeRecords: mergeRecordsHandler,
   GetEntityProperties: getEntityPropertiesHandler,
   ListCompanies: listCompaniesHandler,
   ...pipelineToolHandlers,
@@ -295,7 +318,6 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   RenameItem: renameItemHandler,
   UpdateSharing: updateSharingHandler,
   BashCodeExecution: bashCodeExecutionHandler,
-  DisplayResults: displayResultsHandler,
   DiscoverConnectors: discoverConnectorsHandler,
   ContentSearch: contentSearchHandler,
   CreateDocument: createDocumentHandler,
@@ -344,6 +366,9 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   SearchSkills: searchSkillsHandler,
   SearchTools: searchToolsHandler,
   SelfKnowledge: selfKnowledgeHandler,
+  ReadMemory: readMemoryHandler,
+  UpdateMemory: updateMemoryHandler,
+  GetUserActivity: getUserActivityHandler,
   SendChannelMessage: sendChannelMessageHandler,
   ShareWithChannel: shareWithChannelHandler,
   SendConfirmedEmail: sendConfirmedEmailHandler,
@@ -391,7 +416,6 @@ export function hasToolRenderer(name: string): boolean {
 }
 
 export function RenderTool(props: ToolProps) {
-  const databasesEnabled = useFeatureFlag(enableDatabases);
   const maybeTool = deserializeToolCall({
     id: props.tool_id,
     json: props.json,
@@ -471,24 +495,19 @@ export function RenderTool(props: ToolProps) {
           return undefined;
         }}
       >
-        <Show
-          when={isToolShown(tool.name, databasesEnabled().enabled)}
-          fallback={<DatabaseToolPlaceholder />}
-        >
-          <Dynamic
-            component={handler.render}
-            {...context}
-            response={response()}
-            renderContext={{
-              isStreaming: props.renderContext.renderContext.isStreaming,
-              grouped: props.renderContext.renderContext.grouped,
-              running:
-                !props.isComplete &&
-                props.renderContext.renderContext.isStreaming,
-              followedBy: props.renderContext.renderContext.followedBy,
-            }}
-          />
-        </Show>
+        <Dynamic
+          component={handler.render}
+          {...context}
+          response={response()}
+          renderContext={{
+            isStreaming: props.renderContext.renderContext.isStreaming,
+            grouped: props.renderContext.renderContext.grouped,
+            running:
+              !props.isComplete &&
+              props.renderContext.renderContext.isStreaming,
+            followedBy: props.renderContext.renderContext.followedBy,
+          }}
+        />
       </ToolErrorContext.Provider>
     </LegacyGeneratedImage>
   );

@@ -1,9 +1,5 @@
+import { t } from '@app/lib/i18n';
 import { DEV_MODE_ENV } from '@core/constant/featureFlags';
-import {
-  getDeletedItems,
-  invalidateDeletedItems,
-  setDeletedItems,
-} from '@queries/storage/deleted';
 import type { ItemType } from '@service-storage/client';
 import type { Item } from '@service-storage/generated/schemas/item';
 import {
@@ -12,15 +8,12 @@ import {
 } from '@solid-primitives/rootless';
 import { ToastType, toast } from '../Toast/Toast';
 import {
-  bulkCopy as bulkCopyOp,
   bulkDelete as bulkDeleteOp,
-  bulkMoveToFolder as bulkMoveToFolderOp,
   bulkPermanentlyDelete as bulkPermanentlyDeleteOp,
   bulkRevertDelete as bulkRevertDeleteOp,
   copyItem as copyItemOp,
   deleteItem as deleteItemOp,
   getItemAccessLevel as getItemAccessLevelOp,
-  moveToFolder as moveToFolderOp,
   permanentlyDelete as permanentlyDeleteOp,
   revertDelete as revertDeleteOp,
 } from './itemOperations';
@@ -42,55 +35,18 @@ export const useItemOperations = createSingletonRoot(() => {
     }
   );
 
-  const moveToFolder = createCallback(
-    async (args: {
-      itemType: ItemType;
-      id: string;
-      itemName: string;
-      folderId: string;
-      folderName: string;
-    }) => {
-      const success = await moveToFolderOp(args);
-      if (success) {
-        toast.success(`${args.itemName} moved to ${args.folderName}`);
-      } else {
-        toast.failure('Unable to move item');
-      }
-      return success;
-    }
-  );
-
-  const bulkMoveToFolder = createCallback(
-    async (items: Item[], folderId: string, folderName: string) => {
-      const result = await toast.promise(bulkMoveToFolderOp(items, folderId), {
-        loading: `Moving ${items.length} ${items.length === 1 ? 'item' : 'items'}...`,
-        success: ({ failedItems }) => {
-          if (failedItems.length > 0) {
-            return `Failed to move ${failedItems.length} ${failedItems.length === 1 ? 'item' : 'items'}`;
-          }
-          return `Successfully moved ${items.length} ${items.length === 1 ? 'item' : 'items'} to ${folderName}`;
-        },
-        error: (error) =>
-          `Failed to move items: ${error.message || 'Unknown error'}`,
-        toastTypeDeterminer: (result) =>
-          result.failedItems.length > 0 ? ToastType.FAILURE : ToastType.SUCCESS,
-      });
-      return result;
-    }
-  );
-
   const copyItem = createCallback(
-    async (args: {
-      itemType: Exclude<ItemType, 'project'>;
-      id: string;
-      name: string;
-    }) => {
+    async (args: { itemType: ItemType; id: string; name: string }) => {
       const id = await copyItemOp(args);
       const success = id !== null;
       if (success) {
         toast.success(`${args.name} copied`);
+      } else if (args.itemType === 'project') {
+        toast.failure(t('entityActions.toastDuplicateFolderFailed'), {
+          subtext: t('entityActions.folderDuplicateLimitHint'),
+        });
       } else {
-        toast.failure('Unable to copy item');
+        toast.failure(t('entityActions.toastCopyFailed', { count: 1 }));
       }
       return id;
     }
@@ -108,23 +64,6 @@ export const useItemOperations = createSingletonRoot(() => {
       },
       error: (error) =>
         `Failed to delete items: ${error.message || 'Unknown error'}`,
-      toastTypeDeterminer: (result) =>
-        result.failedItems.length > 0 ? ToastType.FAILURE : ToastType.SUCCESS,
-    });
-    return result;
-  });
-
-  const bulkCopy = createCallback(async (items: Item[]) => {
-    const result = await toast.promise(bulkCopyOp(items), {
-      loading: `Copying ${items.length} ${items.length === 1 ? 'item' : 'items'}...`,
-      success: ({ failedItems }) => {
-        if (failedItems.length > 0) {
-          return `Failed to copy ${failedItems.length} ${failedItems.length === 1 ? 'item' : 'items'}`;
-        }
-        return `Successfully copied ${items.length} ${items.length === 1 ? 'item' : 'items'}`;
-      },
-      error: (error) =>
-        `Failed to copy items: ${error.message || 'Unknown error'}`,
       toastTypeDeterminer: (result) =>
         result.failedItems.length > 0 ? ToastType.FAILURE : ToastType.SUCCESS,
     });
@@ -168,22 +107,6 @@ export const useItemOperations = createSingletonRoot(() => {
         result.failedItems.length > 0 ? ToastType.FAILURE : ToastType.SUCCESS,
     });
 
-    // If items have failed to permanently delete, we can't just refetch resources, because items delete so slowly everything that had been successfully deleted will reappear.
-    // So we need to undo our optimistic removal here.
-    if (result.failedItems.length > 0) {
-      await invalidateDeletedItems();
-      const deletedItems = getDeletedItems();
-      setDeletedItems(() => ({
-        items: deletedItems.filter((item) => {
-          return (
-            result.failedItems.some(
-              (failedItem) => failedItem.id === item.id
-            ) || !items.some((argItem) => argItem.id === item.id)
-          );
-        }),
-      }));
-    }
-
     return result;
   });
 
@@ -206,11 +129,8 @@ export const useItemOperations = createSingletonRoot(() => {
 
   return {
     deleteItem,
-    moveToFolder,
     copyItem,
     bulkDelete,
-    bulkCopy,
-    bulkMoveToFolder,
     getItemAccessLevel,
     revertDelete,
     permanentlyDelete,

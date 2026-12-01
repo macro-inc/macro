@@ -1,12 +1,42 @@
-import { createRoutesManifest, type SplitRoutes } from '@app/lib/split-router';
+import { CALENDAR_PREFERENCES_KEY } from '@app/features/calendar/calendar-preferences';
+import {
+  createMemoryPaneStore,
+  createRoutesManifest,
+  createSolidRouterHistory,
+  createSplitRouter,
+  decodePane,
+  parseLocation,
+  type SplitRoutes,
+} from '@app/lib/split-router';
+import { createFakeSolidRouter } from '@app/lib/split-router/tests/fake-solid-router';
+import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
 import {
   appRoute,
+  baseRoute,
+  calendarSearchRoute,
+  calendarSettingsRoute,
+  calendarSplitRoute,
+  driveFolderDocumentRoute,
+  driveFolderRoute,
+  driveRootDocumentRoute,
+  driveSplitRoute,
+  driveTabDocumentRoute,
+  driveTabRoute,
+  homeCalendarRoute,
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
+  notificationsRoute,
 } from '@app/routes/routes';
-import { describe, expect, it, vi } from 'vitest';
-import { resolveContentLocation, upgradeLegacyPath } from './legacy-route';
+import { createRoot } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAppSplitRouterMiddleware } from './app-middleware';
+import {
+  resolveContentLocation,
+  splitContentFromLocation,
+  upgradeLegacyPath,
+} from './legacy-route';
+import { createMacroMentionLinkResolver } from './mention-links';
 
 vi.mock('@components/app/split-layout/componentRegistry', () => ({
   resolveComponent: vi.fn(() => ({ type: 'mock-component' })),
@@ -22,20 +52,314 @@ vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
 }));
 
-const routes = createRoutesManifest({
+const definitions = {
   definitions: [
+    baseRoute,
     {
       ...appRoute,
-      children: [homeSplitRoute, legacyContentRoute, notFoundRoute],
+      children: [
+        { ...homeSplitRoute, children: [homeCalendarRoute] },
+        calendarSplitRoute,
+        calendarSearchRoute,
+        calendarSettingsRoute,
+        {
+          ...driveSplitRoute,
+          children: [
+            driveRootDocumentRoute,
+            { ...driveFolderRoute, children: [driveFolderDocumentRoute] },
+            { ...driveTabRoute, children: [driveTabDocumentRoute] },
+          ],
+        },
+        legacyContentRoute,
+        notificationsRoute,
+        notFoundRoute,
+      ],
     },
   ],
-  defaultRoute: () => ({ matches: [{ id: 'view-home', params: {} }] }),
-} satisfies SplitRoutes);
+  defaultRoute: () => ({ matches: [{ id: baseRoute.id, params: {} }] }),
+} satisfies SplitRoutes;
+const routes = createRoutesManifest(definitions);
+
+let cleanup: (() => void) | undefined;
+
+function openApp(url: string, touch = false) {
+  const solid = createFakeSolidRouter(url);
+  return createRoot((dispose) => {
+    const router = createSplitRouter({
+      routes: definitions,
+      history: (manifest) =>
+        createSolidRouterHistory({
+          location: solid.location,
+          navigate: solid.navigate,
+          base: '/app',
+          transformPath: (path) => upgradeLegacyPath(manifest, path),
+        }),
+      paneStore: createMemoryPaneStore(),
+      policy: createTestPolicy().policy,
+      middleware: createAppSplitRouterMiddleware({
+        isTouchDevice: () => touch,
+      }),
+    });
+    cleanup = () => {
+      router.dispose();
+      dispose();
+    };
+    return { solid, router };
+  });
+}
+
+afterEach(() => {
+  cleanup?.();
+  cleanup = undefined;
+  localStorage.clear();
+  vi.useRealTimers();
+});
 
 describe('upgradeLegacyPath', () => {
   it('sends the retired Getting Started path to Home', () => {
     expect(upgradeLegacyPath(routes, '/getting-started')).toBe('/home');
   });
+
+  it('sends the retired New Home path to Notifications', () => {
+    expect(upgradeLegacyPath(routes, '/new-home')).toBe('/notifications');
+  });
+
+  it('leaves a path named like an object property to Not Found', () => {
+    expect(upgradeLegacyPath(routes, '/constructor')).toBe('/constructor');
+  });
+});
+
+describe('legacy link mentions', () => {
+  const resolveMention = createMacroMentionLinkResolver(routes);
+  const projectId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a776';
+  const appUrl = (path: string) => `${window.location.origin}/app${path}`;
+
+  it.each([
+    `/component/initiative-view~${projectId}~overview?referral_code=abc`,
+    `/component/initiative-view~${projectId}~tasks`,
+    `/home/~/component/initiative-view~${projectId}~overview`,
+  ])('pastes a shared project link %s as a project mention', (path) => {
+    expect(resolveMention(appUrl(path))).toEqual({
+      id: projectId,
+      block: 'initiative',
+      params: {},
+    });
+  });
+
+  it('keeps the table and view of a database link opened in the app', () => {
+    const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
+    expect(
+      resolveMention(
+        appUrl(`/database/${databaseId}?tableId=table-1&viewId=view-1`)
+      )
+    ).toEqual({
+      id: databaseId,
+      block: 'database',
+      params: { tableId: 'table-1', viewId: 'view-1' },
+    });
+  });
+
+  it('keeps the row of a database row link opened in the app', () => {
+    const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
+    expect(
+      resolveMention(
+        appUrl(`/database/${databaseId}?tableId=table-1&rowId=row-1`)
+      )
+    ).toEqual({
+      id: databaseId,
+      block: 'database',
+      params: { tableId: 'table-1', rowId: 'row-1' },
+    });
+  });
+
+  it('opens a shared project link in Tasks', () => {
+    const middleware = createAppSplitRouterMiddleware({
+      isTouchDevice: () => false,
+    });
+    const results = middleware.map((handler) => {
+      const result = handler({
+        routes,
+        from: undefined,
+        to: {
+          id: 'entry',
+          location: { route: decodePane(routes, ['initiative', projectId])! },
+        },
+        path: '',
+        cause: 'navigate',
+        signal: new AbortController().signal,
+        redirect: (path) => ({ type: 'redirect', to: path }),
+        cancel: () => ({ type: 'cancel' }),
+      });
+      if (result instanceof Promise) throw new Error('Unexpected async');
+      return result;
+    });
+    const redirect = results.find((result) => result !== undefined);
+    if (redirect?.type !== 'redirect') throw new Error('Expected a redirect');
+    expect(new URL(redirect.to, window.location.origin).pathname).toBe(
+      `/tasks/projects/${projectId}/overview`
+    );
+  });
+
+  it('pastes a legacy block pane as a mention of its block', () => {
+    expect(resolveMention(appUrl(`/home/~/md/${projectId}`))).toEqual({
+      id: projectId,
+      block: 'md',
+      params: {},
+    });
+  });
+
+  it.each([
+    '/component/initiative-view~not-a-uuid~overview',
+    `/component/initiative-view~${projectId}~overview~${projectId}`,
+    '/component/settings',
+    '/md/not-a-uuid',
+  ])('leaves %s as a link', (path) => {
+    expect(resolveMention(appUrl(path))).toBeUndefined();
+  });
+});
+
+describe('opening an app URL', () => {
+  it.each([calendarSettingsRoute, calendarSearchRoute])(
+    'keeps $id as a native view and returns to the calendar on Back',
+    async (destination) => {
+      vi.useFakeTimers();
+      const { solid, router } = openApp('/app/calendar/month', true);
+      await router.settled();
+      const pane = router.panes()[0]!;
+
+      await router.navigatePane(pane, { route: destination });
+      vi.runAllTimers();
+      const settings = router.entry(pane)!;
+      // The split panel resolves every committed route through this adapter.
+      // An unrecognized settings route throws and makes the panel restore Calendar.
+      expect(splitContentFromLocation(settings.location)).toEqual({
+        type: 'component',
+        id:
+          destination === calendarSearchRoute
+            ? 'calendar-search'
+            : 'calendar-settings',
+      });
+      expect(solid.landed()).toBe(`/app/${destination.path}`);
+      expect(
+        resolveContentLocation(
+          routes,
+          splitContentFromLocation(settings.location)
+        )
+      ).toEqual(settings.location);
+
+      await router.navigatePane(pane, -1);
+      vi.runAllTimers();
+      expect(solid.landed()).toBe('/app/calendar/month');
+      expect(router.entry(pane)?.location.route.matches.at(-1)?.id).toBe(
+        calendarSplitRoute.id
+      );
+    }
+  );
+
+  it.each([calendarSettingsRoute, calendarSearchRoute])(
+    'opens the $id deep link without treating it as a period',
+    async (destination) => {
+      const { solid, router } = openApp(`/app/${destination.path}`, true);
+      await router.settled();
+      const entry = router.entry(router.panes()[0]!)!;
+      expect(entry.location.route.matches.at(-1)?.id).toBe(destination.id);
+      expect(splitContentFromLocation(entry.location)).toEqual({
+        type: 'component',
+        id:
+          destination === calendarSearchRoute
+            ? 'calendar-search'
+            : 'calendar-settings',
+      });
+      expect(solid.landed()).toBe(`/app/${destination.path}`);
+    }
+  );
+  it.each([
+    '/drive/md/document',
+    '/drive/recent/pdf/document',
+    '/drive/folder/folder/md/document',
+  ])('keeps the touch Drive preview in its workspace: %s', async (path) => {
+    vi.useFakeTimers();
+    const { router, solid } = openApp('/app/drive', true);
+    await router.settled();
+    const pane = router.panes()[0]!;
+
+    await router.navigatePane(pane, path, {
+      state: [{ type: 'document', id: 'document' }],
+    });
+    vi.runAllTimers();
+
+    expect(solid.landed()).toBe(`/app${path}`);
+    expect(router.panes()).toEqual([pane]);
+    expect(router.entry(pane)?.state).toEqual([
+      { type: 'document', id: 'document' },
+    ]);
+    expect(
+      router
+        .entry(pane)
+        ?.location.route.matches.some((match) => match.id === 'drive')
+    ).toBe(true);
+  });
+
+  it('opens a bare Calendar path at the preferred period with its event', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(
+      CALENDAR_PREFERENCES_KEY,
+      JSON.stringify({ periodView: 'dayGridMonth' })
+    );
+    const { solid, router } = openApp('/app/calendar?eventId=event-1');
+    await router.settled();
+    vi.runAllTimers();
+
+    expect(parseLocation(solid.landed()).path).toBe('/app/calendar/month');
+    const entry = router.entry(router.panes()[0]!);
+    expect(entry?.location.route.matches.at(-1)).toEqual({
+      id: calendarSplitRoute.id,
+      params: { period: 'dayGridMonth' },
+    });
+    expect(entry?.location.search).toEqual({
+      calendar: { eventId: ['event-1'] },
+    });
+  });
+
+  it('opens a database link on the table and view it names', async () => {
+    const { router } = openApp(
+      '/app/database/database-1?tableId=table-1&viewId=view-1'
+    );
+    await router.settled();
+
+    const entry = router.entry(router.panes()[0]!);
+    expect(entry?.location.route.matches.at(-1)).toEqual({
+      id: legacyContentRoute.id,
+      params: { type: 'database', id: 'database-1' },
+    });
+    expect(entry?.location.search).toEqual({
+      'database-detail': { tableId: ['table-1'], viewId: ['view-1'] },
+    });
+  });
+
+  it('opens a database row link at the row it names', async () => {
+    const { router } = openApp(
+      '/app/database/database-1?tableId=table-1&rowId=row-1'
+    );
+    await router.settled();
+
+    const entry = router.entry(router.panes()[0]!);
+    expect(entry?.location.search).toEqual({
+      'database-detail': { tableId: ['table-1'], rowId: ['row-1'] },
+    });
+  });
+
+  it.each(['/app/calendar/week', '/app/home/calendar/day'])(
+    'keeps %s',
+    async (url) => {
+      vi.useFakeTimers();
+      const { solid, router } = openApp(url);
+      await router.settled();
+      vi.runAllTimers();
+
+      expect(solid.landed()).toBe(url);
+    }
+  );
 });
 
 describe('resolveContentLocation', () => {

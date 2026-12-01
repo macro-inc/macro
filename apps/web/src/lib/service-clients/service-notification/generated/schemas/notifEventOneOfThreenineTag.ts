@@ -10,5 +10,5 @@ export type NotifEventOneOfThreenineTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfThreenineTag = {
-  ai_response: 'ai_response',
+  external_chat_message: 'external_chat_message',
 } as const;

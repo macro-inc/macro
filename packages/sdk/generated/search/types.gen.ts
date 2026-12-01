@@ -24,7 +24,7 @@ export type AgentSessionFilters = {
      */
     include?: boolean;
     /**
-     * Filter by session owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by session owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include every
      * owner.
      */
@@ -81,6 +81,11 @@ export type AgentSessionSearchResult = {
 };
 
 /**
+ * A kind of attachment a thread's messages carry, by MIME type.
+ */
+export type AttachmentKind = 'pdf' | 'image' | 'document';
+
+/**
  * Filters for canonical calendar-event entities.
  */
 export type CalendarEventFilters = {
@@ -119,15 +124,33 @@ export type CalendarEventFilters = {
  */
 export type CalendarEventMetadata = {
     /**
+     * Display name of the calendar holding this copy. Absent on an event
+     * shared with the user, which is on none of their calendars.
+     */
+    calendarName?: string | null;
+    /**
      * Direct conference join URL when known.
      */
     conferenceUrl?: string | null;
+    /**
+     * Whether a calendar holding this copy is on the user's schedule. The
+     * user can see calendars that are not theirs, such as a colleague's: a
+     * row without this, and that they do not attend, says what that calendar
+     * shows, not where the user is.
+     */
+    contributesToAvailability?: boolean | null;
     createdAt: string;
     /**
      * Free-text description, when the event carries one. May contain HTML from
      * the source; clients render a plain-text preview.
      */
     description?: string | null;
+    /**
+     * The connected inbox syncing that calendar. It stays the user's own
+     * address on a colleague's calendar, so it never says whose calendar it
+     * is.
+     */
+    inbox?: string | null;
     /**
      * Whether the canonical source prohibits mutation.
      */
@@ -139,6 +162,7 @@ export type CalendarEventMetadata = {
     isRecurring: boolean;
     occurrence?: null | CalendarEventSearchOccurrence;
     organizer?: null | CalendarEventOrganizer;
+    role?: null | CalendarEventSearchRole;
     /**
      * Canonical status (`confirmed`, `tentative`, `cancelled`).
      */
@@ -151,8 +175,10 @@ export type CalendarEventMetadata = {
 };
 
 /**
- * The event's organizer — its creator, in Google's model. Either field can be
- * absent when the source does not name it.
+ * The organizer the provider names on the event. Either field can be absent
+ * when the source does not name it. On a read-only Outlook calendar, such as
+ * its holidays, Microsoft names the mailbox owner on every event, so this
+ * does not say the user organized anything: `role` does.
  */
 export type CalendarEventOrganizer = {
     /**
@@ -218,6 +244,11 @@ export type CalendarEventSearchResult = {
      */
     score?: number | null;
 };
+
+/**
+ * What the user is on one copy of an event, through the inbox holding it.
+ */
+export type CalendarEventSearchRole = 'organizer' | 'guest';
 
 /**
  * Which calendar events a unified search covers.
@@ -358,7 +389,10 @@ export type ChannelFilters = {
     /**
      * Filter by whether the requesting user is an active participant of the channel.
      * Presence of this filter also widens the candidate set to team channels of the
-     * user's teams that they have not joined, so `false` matches those channels.
+     * user's teams that they have not joined, so `false` matches those channels,
+     * and, when the filter admits only channels it names by id, to public
+     * channels too. Soup listings apply the filter and its widening; channel
+     * search (`/search`) reads only the channels the user joined and ignores it.
      * None to ignore (participant channels only, today's default).
      */
     is_participant?: boolean | null;
@@ -399,6 +433,12 @@ export type ChannelMessageSearchResponseItem = {
      * The id of the channel the message belongs to
      */
     channel_id: string;
+    /**
+     * The channel's name as the viewer sees it: a DM or an unnamed private
+     * channel is named after its other participants. None if the channel
+     * could not be read.
+     */
+    channel_name?: string | null;
     /**
      * The type of channel
      */
@@ -658,9 +698,9 @@ export type ChatFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by chat owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by chat owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -869,7 +909,16 @@ export type CrmCompanySearchResponseItem = {
 /**
  * Data type for property values, determining storage and validation.
  */
-export type DataType = 'BOOLEAN' | 'DATE' | 'NUMBER' | 'STRING' | 'SELECT_NUMBER' | 'SELECT_STRING' | 'TAG' | 'ENTITY' | 'LINK';
+export type DataType = 'BOOLEAN' | 'DATE' | 'DATE_RANGE' | 'NUMBER' | 'STRING' | 'SELECT_NUMBER' | 'SELECT_STRING' | 'TAG' | 'ENTITY' | 'LINK';
+
+/**
+ * A span of time from `start` to `end`, both included. The end is never
+ * before the start: a range that would end earlier does not deserialize.
+ */
+export type DateRange = {
+    end: string;
+    start: string;
+};
 
 /**
  * The document filters used to filter down what documents you search over.
@@ -896,9 +945,9 @@ export type DocumentFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by document owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by document owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -1045,6 +1094,11 @@ export type DocumentSubType = 'task' | 'snippet' | 'skill' | 'initiative_descrip
  */
 export type EmailFilters = {
     /**
+     * Only threads with at least one attachment of one of these kinds, by
+     * MIME type, on any of their messages. Empty applies no constraint.
+     */
+    attachments?: Array<AttachmentKind>;
+    /**
      * Email BCC addresses to filter by. Examples: ['user@example.com']. Empty if not filtering by BCC.
      */
     bcc?: Array<string>;
@@ -1064,7 +1118,8 @@ export type EmailFilters = {
      * fully-qualified addresses. Each address is authorized against
      * `crm_contacts` + `crm_companies` (contact must not be hidden, company
      * must not be hidden, `email_sync` must be true).
-     * Mutually exclusive with `crm_domains`.
+     * Mutually exclusive with `crm_domains`. Listing email only: search
+     * rejects a request that sets it with a 400.
      */
     crm_addresses?: Array<string>;
     /**
@@ -1073,9 +1128,16 @@ export type EmailFilters = {
      * domains (in any of sender/cc/bcc/recipient). Each domain is authorized
      * against `crm_domains` + `crm_companies` (must exist for the caller's
      * team, company must not be hidden, `email_sync` must be true).
-     * Mutually exclusive with `crm_addresses`.
+     * Mutually exclusive with `crm_addresses`. Listing email only: search
+     * rejects a request that sets it with a 400.
      */
     crm_domains?: Array<string>;
+    /**
+     * Filter by whether the thread is done: true for threads out of the
+     * inbox (archived), false for threads still in it. This is the mailbox
+     * state the Email view's Done filter uses, independent of notifications.
+     */
+    done?: boolean | null;
     /**
      * Email thread IDs to filter by. Examples: ['thread-uuid-1']. Empty to search all threads.
      */
@@ -1085,6 +1147,20 @@ export type EmailFilters = {
      * Note: SPAM and TRASH emails are not indexed in OpenSearch, so they are already excluded by default.
      */
     exclude_labels?: Array<string>;
+    /**
+     * Leave out the threads in these mailbox views. Search only.
+     */
+    exclude_views?: Array<EmailSearchView>;
+    /**
+     * True for the caller's favorite threads only, false to leave them out.
+     * Search only.
+     */
+    favorite?: boolean | null;
+    /**
+     * True for threads with an attachment on any message, false for threads
+     * with none. Search only.
+     */
+    has_attachment?: boolean | null;
     /**
      * Filter by email importance. None to not filter. True to show only important emails
      * (drafts, personal, sent, or uncategorized). False to show only unimportant emails
@@ -1101,6 +1177,14 @@ export type EmailFilters = {
      */
     is_read?: boolean | null;
     /**
+     * Tags or labels each thread must carry, or must not, by name, as typing
+     * `label:` or `in:<name>` into the search does. A name matches the
+     * caller's tags with that label and the labels with that name in the
+     * caller's inboxes, ignoring case; a name that is neither matches
+     * nothing. Search only.
+     */
+    label_names?: Array<EmailLabelMatch>;
+    /**
      * Restrict to specific inboxes by email_links.id. Empty means "any inbox the
      * caller can access" (soup expands to the full set at the router edge).
      */
@@ -1110,7 +1194,14 @@ export type EmailFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * A list of project ids to search within. Empty to ignore project filtering.
+     * Drive folder (project) ids to search within: threads filed in any of
+     * these folders. Besides the caller's own threads, it reaches every
+     * thread in a folder shared with the caller, whoever's inbox holds it,
+     * as the folder's list does. Search takes at most 50 folders and
+     * rejects more with a 400, and matches the query against at most 10,000
+     * of their threads in all; threads past that are not searched, unless
+     * `email_thread_ids` names them, and at most 10,000 named threads are
+     * searched in all. Empty to ignore project filtering.
      */
     project_ids?: Array<string>;
     /**
@@ -1122,10 +1213,43 @@ export type EmailFilters = {
      */
     senders?: Array<string>;
     /**
+     * Only messages sent at or after this instant. Mail with no sent time
+     * never matches. Search only.
+     */
+    sent_after?: string | null;
+    /**
+     * Only messages sent before this instant. Mail with no sent time never
+     * matches. Search only.
+     */
+    sent_before?: string | null;
+    /**
      * Controls whether shared email threads are included in results.
      * Defaults to "exclude" (only the user's own threads).
      */
     shared?: SharedEmailFilter;
+    /**
+     * Words or phrases each message must contain, or must not, in one part
+     * of it, as typing `subject:`, `from:`, `to:`, `cc:`, `bcc:` or a minus
+     * into the search does. Search only.
+     */
+    text_matches?: Array<EmailTextMatch>;
+    view?: null | EmailSearchView;
+};
+
+/**
+ * A tag or provider label that an email thread must, or must not, carry,
+ * named by its label.
+ */
+export type EmailLabelMatch = {
+    /**
+     * Leave out the threads that carry it instead.
+     */
+    exclude?: boolean;
+    /**
+     * The label of one of the caller's tags, or the name of a label in one
+     * of the caller's inboxes, ignoring case.
+     */
+    name: string;
 };
 
 /**
@@ -1220,6 +1344,12 @@ export type EmailSearchResponseItem = {
  */
 export type EmailSearchResponseItemWithMetadata = EmailSearchResponseItem & {
     created_at: string;
+    /**
+     * Whether the thread holds mail the user received, not only mail they
+     * sent or drafted. A thread without any was never in the inbox, so it is
+     * not archived when it is out of the inbox.
+     */
+    has_received_mail?: boolean;
     inbox_visible: boolean;
     is_draft: boolean;
     is_important: boolean;
@@ -1283,6 +1413,35 @@ export type EmailSearchResult = {
      */
     sent_at?: string | null;
 };
+
+/**
+ * A mailbox view the Email list scopes a search to, as its tabs do.
+ */
+export type EmailSearchView = 'sent' | 'drafts' | 'calendar';
+
+/**
+ * A word or phrase that must, or must not, appear in one part of a message.
+ */
+export type EmailTextMatch = {
+    /**
+     * Leave out the messages that match instead.
+     */
+    exclude?: boolean;
+    /**
+     * The part of the message matched.
+     */
+    part: EmailTextPart;
+    /**
+     * One word, matched as a search word is (a prefix unless the search is
+     * exact), or several words, matched as an adjacent phrase.
+     */
+    text: string;
+};
+
+/**
+ * The part of an email message a search condition matches.
+ */
+export type EmailTextPart = 'any' | 'subject' | 'from' | 'to' | 'cc' | 'bcc';
 
 /**
  * Empty response is required due to custom fetch forcing `response.json()`
@@ -1470,7 +1629,8 @@ export type InitiativeFilters = {
     /**
      * Opt this query into initiatives at all. Initiatives are off by
      * default — see [`crate::ast::initiative::InitiativeLiteral::Include`].
-     * Asking for specific `initiative_ids` or `owners` also opts in.
+     * Asking for specific `initiative_ids`, `owners` or `notification_filters`
+     * also opts in.
      */
     include?: boolean;
     /**
@@ -1482,9 +1642,13 @@ export type InitiativeFilters = {
      */
     name?: string | null;
     /**
-     * Filter by initiative owner principal — a user ('macro|user1@user.com'), a bot
-     * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include every
-     * owner.
+     * Filter by initiative notification state.
+     */
+    notification_filters?: NotificationFilters;
+    /**
+     * Filter by initiative owner principal — a user ('macro|user@example.com'), a
+     * bot ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include
+     * every owner.
      */
     owners?: Array<string>;
 };
@@ -1524,9 +1688,9 @@ export type ProjectFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by project owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by project owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -1622,6 +1786,20 @@ export type ProjectSearchResult = {
 };
 
 /**
+ * UTC timestamp interval. Lower bounds are inclusive; upper bounds are exclusive.
+ */
+export type PropertyDateFilterRange = {
+    /**
+     * Exclusive UTC upper bound, omitted for an open end.
+     */
+    end?: string | null;
+    /**
+     * Inclusive UTC lower bound, omitted for an open start.
+     */
+    start?: string | null;
+};
+
+/**
  * Property definition model (service representation).
  */
 export type PropertyDefinition = {
@@ -1653,6 +1831,7 @@ export type PropertyDefinition = {
  * Multiple filters are AND'd together.
  */
 export type PropertyFilter = {
+    date_range?: null | PropertyDateFilterRange;
     /**
      * Entity reference IDs to match. Multiple values are OR'd together.
      */
@@ -1662,6 +1841,10 @@ export type PropertyFilter = {
      * When None, matches across all entity types.
      */
     entity_type?: string | null;
+    /**
+     * Flat Soup/search presence filter: true expands to an open date range, false to its negation.
+     */
+    has_date?: boolean | null;
     /**
      * Select option UUIDs to match. Multiple values are OR'd together.
      */
@@ -1716,12 +1899,23 @@ export type PropertyValue = {
      */
     value: string;
 } | {
+    /**
+     * True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone.
+     */
+    has_time?: boolean;
     type: 'Date';
     /**
-     * Date/timestamp value
-     * Serializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}
+     * Date value, with or without a time of day
+     * Serializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set
      */
     value: string;
+} | {
+    type: 'DateRange';
+    /**
+     * Date range value
+     * Serializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}
+     */
+    value: DateRange;
 } | {
     type: 'SelectOption';
     /**
@@ -2432,6 +2626,11 @@ export type TaskFilters = {
     include_cbm_atm_nc?: boolean | null;
 };
 
+/**
+ * How a query of several terms matches document content.
+ */
+export type TermMatching = 'all' | 'dynamic';
+
 export type UnifiedSearchRequest = {
     /**
      * Which calendar events to search. Defaults to `own`: events on the
@@ -2457,13 +2656,64 @@ export type UnifiedSearchRequest = {
      */
     match_type: MatchType;
     /**
-     * The search query string. Must be at least 3 characters.
+     * The search query string. Must not be empty; one character is enough.
+     * It reads operators that choose what to search, each narrowing the
+     * search to the kinds it applies to: `type:` `doc`, `task`, `email`,
+     * `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
+     * `documents` and `mail` too), or a file type narrowing to documents of
+     * it (`pdf`, `md`, `docx`, `canvas`, `spreadsheet`, `code`, `image`,
+     * `video`, `snippet`, `skill`, `other`); `status:` a task's
+     * (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`,
+     * or the shown name, `"in progress"`, and `done`, `todo`, `open`) or a
+     * call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
+     * `medium`, `high`, `urgent`); `assignee:` and `author:` (who created a
+     * task) `me` or an address; `tag:` a tag name; `inbox:` an inbox
+     * address; `in:#` a channel name; and in a search that reaches
+     * channels or calls, `in:` a channel name without the `#` (that channel
+     * and the Mail label of the name) and `from:` `me` or an address: who
+     * sent it, the channel messages and call segments of that person and
+     * mail from them (`from:me` is mail from any of the caller's own
+     * inboxes). `OR` (in any case) between two of the same operator joins
+     * them (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a
+     * OR tag:b tag:c` finds items tagged c and either a or b), except
+     * `type:`, `status:` and `priority:`, whose repeated values are
+     * alternatives. A value with a space is quoted (`tag:"team offsite"`).
+     * Two `from:` beside a `type:` naming calls, and a file type beside a
+     * `type:` of tasks, snippets or skills without `type:doc` (which keeps
+     * every document), are refused with a 400. A minus before a word or
+     * quoted phrase (`-draft`, `-"team lunch"`) leaves out every
+     * item that word would match as a search term, in each kind the search
+     * reaches (mail holding it in any part); a minus inside a word
+     * (`e-mail`) or doubled (`--force`) is part of the word. Only a search
+     * of email alone runs on operators or minus words with no word beside
+     * them; any other is refused with a 400.
+     * When the search reaches email it also reads Gmail's operators:
+     * `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
+     * `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,
+     * `favorites`) or a tag or label name, `label:`, `is:unread`, `is:read`,
+     * `is:starred`, `is:shared`, `has:attachment`, `after:`/`before:` a day
+     * (`2017/06/01`), `newer_than:`/`older_than:` a span (`3d`, `2w`, `1m`,
+     * `1y`), and a minus before an operator to leave matching mail out. A
+     * query that types one of these Gmail operators searches email only.
      */
     query: string;
     /**
      * Fields to search on (Name, Content, NameContent). Defaults to Content
      */
     search_on?: SearchOn;
+    /**
+     * How a query of several terms matches document content. Defaults to
+     * `all`, the strict AND that AI tools and the SDK rely on; the web
+     * app's Search view asks for `dynamic`.
+     */
+    term_matching?: TermMatching;
+    /**
+     * The IANA time zone (such as `America/New_York`) the query's typed
+     * dates are read in: `after:2017/06/01` starts at that day's midnight
+     * there, and `newer_than:1m` counts a month back on its calendar.
+     * Defaults to UTC.
+     */
+    time_zone?: string | null;
 };
 
 export type UnifiedSearchResponse = {
@@ -2471,6 +2721,7 @@ export type UnifiedSearchResponse = {
      * The next cursor to use for paginating results
      */
     next_cursor?: string | null;
+    query_filters?: null | EmailFilters;
     /**
      * The search results
      */
@@ -2518,6 +2769,10 @@ export type UnifiedSearchData = {
 export type UnifiedSearchErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
+    /**
+     * The caller's other searches kept every slot of its lane busy for 20 seconds, or the account's user API keys used their shared search allowance (200 at once, then one a second); retry after `Retry-After` seconds.
+     */
+    429: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -2548,6 +2803,10 @@ export type SimpleUnifiedSearchData = {
 export type SimpleUnifiedSearchErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
+    /**
+     * The caller's other searches kept every slot of its lane busy for 20 seconds, or the account's user API keys used their shared search allowance (200 at once, then one a second); retry after `Retry-After` seconds.
+     */
+    429: ErrorResponse;
     500: ErrorResponse;
 };
 

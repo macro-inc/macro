@@ -12,17 +12,26 @@
 //!
 //! Unlike App Store review, a Play production release cannot be withdrawn
 //! once submitted: if the stale bundle was already promoted, the comment
-//! says so loudly and the follow-up should ship as soon as possible. The
-//! iOS counterpart is [`super::ios_release_drift`].
+//! says so loudly and the follow-up should ship as soon as possible. This
+//! job runs the PR's code, so it cannot ask Play; it reads the
+//! `android-play/release` commit status [`super::android_play_publish`] sets
+//! around the promotion, after waiting for publish runs in progress. The
+//! production status remains unknown when the prior native tree cannot be
+//! verified, a promotion may have happened (pending or failed), or the
+//! lookup fails.
+//! The iOS counterpart is [`super::ios_release_drift`].
 
+use gh_workflow::expr::typed::{
+    Bool, Expr, Flag, Json, StepHandle, StepOutput, Str, always, github,
+};
 use gh_workflow::{
-    Event, Expression, Job, Level, Permissions, PullRequest, PullRequestType, Run, Step, Use,
-    Workflow,
+    Event, Job, Level, Permissions, PullRequest, PullRequestType, Run, Step, Use, Workflow,
 };
 
 use crate::workflows::{runners, steps};
 
-const CHANGED: &str = "steps.detect.outputs.changed == 'true'";
+#[cfg(test)]
+mod test;
 
 /// Build the workflow.
 pub fn android_release_drift() -> Workflow {
@@ -35,44 +44,78 @@ pub fn android_release_drift() -> Workflow {
 fn drift_job() -> Job {
     Job::default()
         .name("Android Release Drift")
-        .cond(Expression::new(
-            "contains(github.event.pull_request.labels.*.name, 'android-update') && \
-             github.event.pull_request.head.repo.full_name == github.repository",
-        ))
+        .cond(
+            github()
+                .event::<Json>("pull_request.labels.*.name")
+                .contains("android-update")
+                .and(
+                    github()
+                        .event::<Str>("pull_request.head.repo.full_name")
+                        .eq(github().repository()),
+                ),
+        )
         .runs_on(runners::Runner::TinyNoCache.to_string())
-        .timeout_minutes(15u32)
+        // Cancelling release runs waits up to 3 minutes, publish runs in
+        // progress up to 10.
+        .timeout_minutes(20u32)
         .permissions(
             Permissions::default()
                 .actions(Level::Write)
                 .contents(Level::Read)
-                .id_token(Level::Write)
-                .pull_requests(Level::Write),
+                .pull_requests(Level::Write)
+                .statuses(Level::Read),
         )
-        .add_env(("GH_TOKEN", "${{ github.token }}"))
-        .add_env(("GH_REPO", "${{ github.repository }}"))
-        .add_env(("PR_NUMBER", "${{ github.event.pull_request.number }}"))
+        .add_env(("GH_TOKEN", github().token()))
+        .add_env(("GH_REPO", github().repository()))
+        .add_env(("PR_NUMBER", github().event::<Str>("pull_request.number")))
         .add_step(steps::checkout(false, false))
         .add_step(setup_bun())
         .add_step(detect())
         .add_step(cancel_release_runs())
-        .add_step(play_auth())
         .add_step(play_status())
         .add_step(remove_label())
         .add_step(comment())
 }
 
-fn changed() -> Expression {
-    Expression::new(CHANGED)
+struct DetectOutputs {
+    /// Whether this push changed the Android native code.
+    changed: StepOutput<Flag>,
+    /// The version code of the bundle released before this push, if any.
+    version_code: StepOutput<Str>,
+}
+
+/// The [`detect`] step.
+const DETECT: StepHandle<DetectOutputs> = StepHandle::new(
+    "detect",
+    DetectOutputs {
+        changed: StepOutput::new("detect", "changed"),
+        version_code: StepOutput::new("detect", "version_code"),
+    },
+);
+
+struct PlayStatusOutputs {
+    /// Whether that bundle reached production; unset when that's unknown.
+    promoted: StepOutput<Flag>,
+}
+
+/// The [`play_status`] step.
+const PLAY_STATUS: StepHandle<PlayStatusOutputs> = StepHandle::new(
+    "status",
+    PlayStatusOutputs {
+        promoted: StepOutput::new("status", "promoted"),
+    },
+);
+
+fn changed() -> Expr<Bool> {
+    DETECT.outputs.changed.read().is_set()
+}
+
+fn version_code() -> Expr<Str> {
+    DETECT.outputs.version_code.read()
 }
 
 fn setup_bun() -> Step<Use> {
-    Step::new("Setup Bun")
-        .uses(
-            "oven-sh",
-            "setup-bun",
-            "0c5077e51419868618aeaa5fe8019c62421857d6",
-        ) // v2.2.0
-        .add_with(("bun-version", "1.3.13"))
+    steps::setup_bun_pinned()
 }
 
 fn detect() -> Step<Run> {
@@ -81,11 +124,11 @@ fn detect() -> Step<Run> {
             include_str!("scripts/android_git_fetch.sh"),
             include_str!("scripts/android_release_drift.sh")
         ))
-        .id("detect")
+        .id(DETECT.id())
         .shell("bash")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
-        .add_env(("BEFORE_SHA", "${{ github.event.before }}"))
-        .add_env(("AFTER_SHA", "${{ github.event.after }}"))
+        .add_env(("BEFORE_SHA", github().event::<Str>("before")))
+        .add_env(("AFTER_SHA", github().event::<Str>("after")))
 }
 
 fn cancel_release_runs() -> Step<Run> {
@@ -116,59 +159,28 @@ fn cancel_release_runs() -> Step<Run> {
         "#})
         .if_condition(changed())
         .shell("bash")
-        .add_env(("HEAD_REF", "${{ github.event.pull_request.head.ref }}"))
-}
-
-fn play_auth() -> Step<Use> {
-    Step::new("Authenticate to Google Play")
-        .uses(
-            "google-github-actions",
-            "auth",
-            "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093",
-        ) // v3
-        .id("auth")
-        .if_condition(Expression::new(format!(
-            "{CHANGED} && steps.detect.outputs.version_code != ''"
-        )))
-        .add_with((
-            "workload_identity_provider",
-            "${{ vars.GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER }}",
-        ))
-        .add_with(("service_account", "${{ vars.GOOGLE_PLAY_SERVICE_ACCOUNT }}"))
-        .add_with(("token_format", "access_token"))
-        .add_with((
-            "access_token_scopes",
-            "https://www.googleapis.com/auth/androidpublisher",
-        ))
-        .add_with(("create_credentials_file", false))
-        .add_with(("export_environment_variables", false))
+        .add_env(("HEAD_REF", github().event::<Str>("pull_request.head.ref")))
 }
 
 /// Was the stale bundle already promoted to production (in review or
 /// published)? Nothing can withdraw it then.
 fn play_status() -> Step<Run> {
-    Step::new("Check whether the stale version code is already on Play")
-        .run(indoc::indoc! {r#"
-            set -euo pipefail
-            bun scripts/android-play-status.mjs --version-code "$VERSION_CODE" || true
-        "#})
-        .id("status")
-        .if_condition(Expression::new(format!(
-            "{CHANGED} && steps.detect.outputs.version_code != ''"
-        )))
-        .shell("bash")
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
-        .add_env(("VERSION_CODE", "${{ steps.detect.outputs.version_code }}"))
-        .add_env((
-            "GOOGLE_PLAY_ACCESS_TOKEN",
-            "${{ steps.auth.outputs.access_token }}",
+    Step::new("Check whether the stale version code was submitted to production")
+        .run(concat!(
+            include_str!("scripts/android_play_statuses.sh"),
+            include_str!("scripts/android_release_drift_promoted.sh")
         ))
+        .id(PLAY_STATUS.id())
+        .if_condition(changed().and(version_code().ne("")))
+        .shell("bash")
+        .add_env(("BEFORE_SHA", github().event::<Str>("before")))
+        .add_env(("VERSION_CODE", version_code()))
 }
 
-/// `always()`: even if the Play check failed, the label must come off and
+/// `always()`: even if the status check failed, the label must come off and
 /// someone must be told.
-fn after_detect() -> Expression {
-    Expression::new(format!("always() && {CHANGED}"))
+fn after_detect() -> Expr<Bool> {
+    always().and(changed())
 }
 
 fn remove_label() -> Step<Run> {
@@ -185,13 +197,15 @@ fn comment() -> Step<Run> {
             bump='cd apps/web && just android-bump'
             if [[ "$PROMOTED" == "true" ]]; then
               body="🚨 Android native changes were pushed to this PR after version code ${VERSION_CODE} had already been promoted to Google Play production, so that bundle is (or is about to be) live with native code this PR no longer matches. A Play release cannot be withdrawn: bump (\`${bump}\`), commit, re-add the \`android-update\` label, and ship the follow-up as soon as possible. The label was removed."
+            elif [[ "$PROMOTED" == "false" ]]; then
+              body="🤖 Android native code changed after this PR's Play release started. Android Play Publish did not submit version code ${VERSION_CODE} to production. The \`android-update\` label was removed; any bundle on the internal track remains there for testers. Once in-progress release runs have stopped and the PR is ready again, bump (\`${bump}\`), commit, push, and re-add \`android-update\`."
             else
-              body="🤖 Android native code changed after this PR's Play release started, so the release was stopped: any in-progress build was cancelled and the \`android-update\` label removed. If a bundle already reached the internal track it stays there (internal testers only). When the PR is ready again, bump (\`${bump}\`), commit, push, and re-add \`android-update\`."
+              body="⚠️ Android native code changed or could not be compared with this PR's prior release, and whether that release was submitted to Google Play production could not be determined. The prior bundle may already be in review or live. The \`android-update\` label was removed. Check the production track in Play Console, and treat the prior release as potentially live until you have."
             fi
             gh pr comment "$PR_NUMBER" --repo "$GH_REPO" --body "$body"
         "#})
         .if_condition(after_detect())
         .shell("bash")
-        .add_env(("PROMOTED", "${{ steps.status.outputs.promoted }}"))
-        .add_env(("VERSION_CODE", "${{ steps.detect.outputs.version_code }}"))
+        .add_env(("PROMOTED", PLAY_STATUS.outputs.promoted.read()))
+        .add_env(("VERSION_CODE", version_code()))
 }

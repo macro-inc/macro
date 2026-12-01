@@ -27,6 +27,7 @@ export function toViewColumn(column: FormColumn): DatabaseViewColumn {
       ...base,
       dataType: 'NUMBER',
       isMultiSelect: false,
+      percentage: column.percentage,
     }))
     .with({ type: 'boolean' }, () => ({
       ...base,
@@ -36,6 +37,11 @@ export function toViewColumn(column: FormColumn): DatabaseViewColumn {
     .with({ type: 'date' }, () => ({
       ...base,
       dataType: 'DATE',
+      isMultiSelect: false,
+    }))
+    .with({ type: 'date_range' }, () => ({
+      ...base,
+      dataType: 'DATE_RANGE',
       isMultiSelect: false,
     }))
     .with({ type: 'link' }, () => ({

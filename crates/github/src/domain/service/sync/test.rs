@@ -43,6 +43,7 @@ use model::document::{DocumentBasic, DocumentMetadata};
 use model_entity::Entity;
 use model_owner::CreationPrincipal;
 use models_permissions::share_permission::access_level::AccessLevel;
+use models_properties::service::property_change_source::{GithubAccount, PropertyChangeSource};
 use notification::domain::{
     models::{Notification, NotificationResult, SendNotificationRequest},
     service::{NotificationIngress, SendNotificationError},
@@ -91,6 +92,8 @@ sNRx7TF4iOEBkdJgBUoY4X/rZ+51FQOrdZGqeWo+8TjBhMQN7b4=
 #[derive(Debug, Clone)]
 struct TaskStatusCall {
     entity_id: String,
+    credited_user: Option<MacroUserIdStr<'static>>,
+    source: Option<PropertyChangeSource>,
     status: String,
 }
 
@@ -111,6 +114,7 @@ impl StubDocumentService {
 
     fn task_metadata(document_id: &str) -> DocumentMetadata {
         DocumentMetadata {
+            appearance: None,
             document_id: document_id.to_string(),
             document_version_id: 1,
             owner: "macro|test@example.com".to_string().try_into().unwrap(),
@@ -133,6 +137,17 @@ impl StubDocumentService {
 }
 
 impl DocumentService for StubDocumentService {
+    async fn set_appearance(
+        &self,
+        _receipt: entity_access::domain::models::EntityAccessReceipt<
+            models_permissions::share_permission::access_level::EditAccessLevel,
+        >,
+        appearance: model_entity::EntityAppearance,
+    ) -> Result<model_entity::EntityAppearance, DocumentError> {
+        appearance.validate().map_err(DocumentError::BadRequest)?;
+        Ok(appearance)
+    }
+
     async fn internal_get_basic_document(
         &self,
         _document_id: &str,
@@ -259,10 +274,14 @@ impl DocumentService for StubDocumentService {
     async fn update_task_status(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
+        credited_user: Option<MacroUserIdStr<'static>>,
+        source: Option<PropertyChangeSource>,
         status: &str,
     ) -> Result<(), DocumentError> {
         self.task_status_calls.lock().unwrap().push(TaskStatusCall {
             entity_id: receipt.entity().entity_id.clone(),
+            credited_user,
+            source,
             status: status.to_string(),
         });
         Ok(())
@@ -327,6 +346,34 @@ impl DocumentService for StubDocumentService {
         _reason: documents::domain::events::InteractionReason,
     ) -> anyhow::Result<()> {
         unimplemented!()
+    }
+
+    async fn set_skill_description(
+        &self,
+        _entity_access_receipt: entity_access::domain::models::EntityAccessReceipt<
+            models_permissions::share_permission::access_level::EditAccessLevel,
+        >,
+        _description: documents::domain::skill_description::SkillDescription,
+    ) -> Result<(), documents::domain::models::DocumentError> {
+        panic!("unexpected set_skill_description call")
+    }
+
+    async fn describe_new_skill(
+        &self,
+        _document_id: &str,
+        _description: documents::domain::skill_description::SkillDescription,
+    ) -> Result<(), documents::domain::models::DocumentError> {
+        Ok(())
+    }
+
+    async fn skill_descriptions(
+        &self,
+        _document_ids: &[String],
+    ) -> Result<
+        std::collections::HashMap<String, documents::domain::skill_description::SkillDescription>,
+        documents::domain::models::DocumentError,
+    > {
+        Ok(std::collections::HashMap::new())
     }
 }
 
@@ -1308,6 +1355,12 @@ fn make_sync_service_with_repo_and_notification_ingress(
 }
 
 fn make_sync_service_with_doc_service() -> (TestGithubSyncService, Arc<StubDocumentService>) {
+    make_sync_service_with_repo_and_doc_service(StubSyncRepo::new())
+}
+
+fn make_sync_service_with_repo_and_doc_service(
+    repo: StubSyncRepo,
+) -> (TestGithubSyncService, Arc<StubDocumentService>) {
     let doc_service = Arc::new(StubDocumentService::new());
     let foreign_entity_service = StubForeignEntityService::new();
 
@@ -1324,7 +1377,7 @@ fn make_sync_service_with_doc_service() -> (TestGithubSyncService, Arc<StubDocum
         doc_service.clone(),
         pull_request_service(&foreign_entity_service),
         StubNotificationIngress::new(),
-        StubSyncRepo::new(),
+        repo,
         StubSyncClient::new(),
         StubRealtime::default(),
     );
@@ -1963,6 +2016,7 @@ async fn issue_comment_with_task_id() {
                 "number": 99,
                 "title": "some issue",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -1982,6 +2036,75 @@ async fn issue_comment_with_task_id() {
     let comments = service.client.pr_comments();
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].pull_number, 99);
+}
+
+fn task_mention_issue_comment(on_pull_request: bool) -> ValidatedGithubWebhookEvent {
+    let mut issue = serde_json::json!({
+        "number": 99,
+        "title": "some issue",
+        "body": null,
+        "state": "open"
+    });
+    if on_pull_request {
+        issue["pull_request"] =
+            serde_json::json!({ "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" });
+    }
+    ValidatedGithubWebhookEvent::new(
+        "issue_comment".to_string(),
+        serde_json::json!({
+            "action": "created",
+            "issue": issue,
+            "comment": { "body": "relates to MACRO-2BuyvtY3aeEvHx4uG8iD51" },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 }
+        }),
+    )
+}
+
+#[tokio::test]
+async fn issue_comment_on_plain_issue_links_no_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(false))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert!(tracked.is_empty());
+    assert!(service.client.pr_comments().is_empty());
+    assert!(doc_service.task_status_calls().is_empty());
+}
+
+#[tokio::test]
+async fn issue_comment_on_pull_request_links_task() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+
+    service
+        .process_webhook_event(&task_mention_issue_comment(true))
+        .await
+        .unwrap();
+
+    let tracked = service
+        .repo
+        .get_task_ids(GithubKey::new("my-org", "my-repo", 99))
+        .await
+        .unwrap();
+    assert_eq!(
+        tracked,
+        vec![MacroTaskId::from_uuid(
+            &uuid::Uuid::parse_str(KNOWN_TASK_UUID).unwrap()
+        )]
+    );
+    assert_eq!(service.client.pr_comments().len(), 1);
+    assert_eq!(doc_service.task_status_calls().len(), 1);
 }
 
 #[tokio::test]
@@ -2073,6 +2196,11 @@ async fn pull_request_review_comment_with_task_id() {
         "pull_request_review_comment".to_string(),
         serde_json::json!({
             "action": "created",
+            "pull_request": {
+                "title": "some PR",
+                "body": null,
+                "head": { "ref": "main" }
+            },
             "comment": {
                 "body": "This line is related to MACRO-abc123"
             }
@@ -2159,6 +2287,7 @@ async fn issue_comment_duplicate_task_id_skipped() {
                 "number": 99,
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2189,6 +2318,7 @@ async fn issue_comment_new_task_id_not_skipped() {
             "issue": {
                 "title": "fixes MACRO-abc123",
                 "body": null,
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2314,6 +2444,120 @@ async fn pr_merged_sets_task_status_completed() {
 }
 
 #[tokio::test]
+async fn pr_merged_credits_the_linked_macro_user_who_merged() {
+    let (service, doc_service) = make_sync_service_with_repo_and_doc_service(
+        StubSyncRepo::new().with_github_link("333", "macro|merger@example.com"),
+    );
+    let event = ValidatedGithubWebhookEvent::new(
+        "pull_request".to_string(),
+        serde_json::json!({
+            "action": "closed",
+            "pull_request": {
+                "number": 42,
+                "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
+                "body": null,
+                "head": { "ref": "feature/some-branch" },
+                "merged": true
+            },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 },
+            "sender": { "login": "monalisa", "id": 333 }
+        }),
+    );
+
+    service.process_webhook_event(&event).await.unwrap();
+
+    let status_calls = doc_service.task_status_calls();
+    assert_eq!(status_calls.len(), 1);
+    assert_eq!(status_calls[0].status, "Completed");
+    assert_eq!(
+        status_calls[0]
+            .credited_user
+            .as_ref()
+            .map(ToString::to_string),
+        Some("macro|merger@example.com".to_string())
+    );
+}
+
+#[tokio::test]
+async fn pr_merged_by_an_unlinked_github_account_is_not_credited() {
+    let (service, doc_service) = make_sync_service_with_repo_and_doc_service(
+        StubSyncRepo::new().with_github_link("333", "macro|merger@example.com"),
+    );
+    let event = ValidatedGithubWebhookEvent::new(
+        "pull_request".to_string(),
+        serde_json::json!({
+            "action": "closed",
+            "pull_request": {
+                "number": 42,
+                "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
+                "body": null,
+                "head": { "ref": "feature/some-branch" },
+                "merged": true
+            },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 },
+            "sender": { "login": "someone-else", "id": 444 }
+        }),
+    );
+
+    service.process_webhook_event(&event).await.unwrap();
+
+    let status_calls = doc_service.task_status_calls();
+    assert_eq!(status_calls.len(), 1);
+    assert_eq!(status_calls[0].status, "Completed");
+    assert!(status_calls[0].credited_user.is_none());
+}
+
+#[tokio::test]
+async fn pr_merged_by_an_unlinked_account_records_who_merged() {
+    let (service, doc_service) = make_sync_service_with_doc_service();
+    let event = ValidatedGithubWebhookEvent::new(
+        "pull_request".to_string(),
+        serde_json::json!({
+            "action": "closed",
+            "pull_request": {
+                "number": 42,
+                "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
+                "body": null,
+                "head": { "ref": "feature/some-branch" },
+                "merged": true,
+                "html_url": "https://github.com/my-org/my-repo/pull/42",
+                "merged_by": { "login": "someone-else", "id": 444 }
+            },
+            "repository": {
+                "name": "my-repo",
+                "owner": { "login": "my-org" }
+            },
+            "installation": { "id": 12345 },
+            "sender": { "login": "someone-else", "id": 444 }
+        }),
+    );
+
+    service.process_webhook_event(&event).await.unwrap();
+
+    let status_calls = doc_service.task_status_calls();
+    assert_eq!(status_calls.len(), 1);
+    assert!(status_calls[0].credited_user.is_none());
+    assert_eq!(
+        status_calls[0].source,
+        Some(PropertyChangeSource::GithubPullRequest {
+            url: "https://github.com/my-org/my-repo/pull/42".to_string(),
+            account: GithubAccount {
+                id: "444".to_string(),
+                login: "someone-else".to_string(),
+            },
+        })
+    );
+}
+
+#[tokio::test]
 async fn pr_closed_without_merge_sets_task_status_todo() {
     let (service, doc_service) = make_sync_service_with_doc_service();
     let event = ValidatedGithubWebhookEvent::new(
@@ -2407,6 +2651,7 @@ async fn issue_comment_on_open_pr_sets_task_status_in_review() {
                 "title": "some issue",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -2440,6 +2685,7 @@ async fn issue_comment_on_closed_pr_does_not_update_task_status() {
                 "title": "some issue",
                 "body": null,
                 "state": "closed",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -4159,6 +4405,7 @@ async fn comment_deduplicates_against_repo() {
                 "title": "fixes MACRO-2BuyvtY3aeEvHx4uG8iD51",
                 "body": null,
                 "state": "open",
+                "pull_request": { "url": "https://api.github.com/repos/my-org/my-repo/pulls/99" },
                 "head": { "ref": "main" }
             },
             "comment": {
@@ -6050,3 +6297,5 @@ async fn realtime_delivery_failure_keeps_the_saved_mapping() {
     assert_eq!(upserts.len(), 1);
     assert_eq!(service.foreign_entity_service.foreign_entities().len(), 1);
 }
+
+mod webhooks;

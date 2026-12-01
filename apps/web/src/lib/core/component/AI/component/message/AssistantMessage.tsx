@@ -15,14 +15,17 @@ import type { ChatMessageWithAttachments } from '@service-cognition/generated/sc
 import { createCallback } from '@solid-primitives/rootless';
 import { Button } from '@ui';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
-import { AssistantMessageParts } from './AssistantMessageParts';
+import {
+  AssistantMessageParts,
+  onlyToolLookups,
+} from './AssistantMessageParts';
 
-function messageContentIsEmpty(content: ChatMessageContent) {
-  if (typeof content === 'string' || Array.isArray(content)) {
-    return content.length === 0;
-  } else {
-    return false;
+export function messageContentIsEmpty(content: ChatMessageContent) {
+  if (typeof content === 'string') return content.length === 0;
+  if (Array.isArray(content)) {
+    return content.length === 0 || onlyToolLookups(content);
   }
+  return false;
 }
 
 function extractMessageText(content: ChatMessageContent) {
@@ -178,7 +181,6 @@ export function AssistantMessage(props: {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  noTouchResize
                   class="p-1 text-ink-extra-muted hover:text-ink-muted"
                   tooltip={
                     isLoading()
@@ -197,15 +199,16 @@ export function AssistantMessage(props: {
                 >
                   <Show
                     when={!isLoading()}
-                    fallback={<LoadingIcon class="animate-spin" />}
+                    fallback={
+                      <LoadingIcon class="animate-spin size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+                    }
                   >
-                    <WideFileMd />
+                    <WideFileMd class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
                   </Show>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  noTouchResize
                   class="p-1 text-ink-extra-muted hover:text-ink-muted"
                   tooltip={
                     copied()
@@ -214,8 +217,13 @@ export function AssistantMessage(props: {
                   }
                   onClick={handleCopy}
                 >
-                  <Show when={!copied()} fallback={<CheckIcon />}>
-                    <ClipboardIcon />
+                  <Show
+                    when={!copied()}
+                    fallback={
+                      <CheckIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+                    }
+                  >
+                    <ClipboardIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
                   </Show>
                 </Button>
                 <Show when={props.ttft && ENABLE_TTFT}>

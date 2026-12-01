@@ -1,7 +1,9 @@
 //! Calendar business policy.
 
+use std::collections::HashMap;
+
 use chrono::Utc;
-use futures::future::{Either, select};
+use futures::future::{BoxFuture, Either, select};
 use rootcause::Report;
 use uuid::Uuid;
 
@@ -9,20 +11,27 @@ use crate::domain::events::{CalendarEventMetadata, CalendarMacroEvent, CalendarT
 use macro_event_broker::MacroEventBroker;
 
 use super::{
-    ics::{CalendarEventIcs, render_event_ics},
+    ics::{
+        CalendarEventExportAccess, CalendarEventForward, CalendarEventForwardKind,
+        CalendarEventIcs, IcsParticipant, IcsPurpose, render_event_ics,
+    },
+    labels::{CalendarLabels, EventLabels},
     models::{
         ActorInboxes, AppliedGoogleGrant, CalendarBackfillClaim,
         CalendarBackfillFailureDisposition, CalendarBackfillFailureOutcome, CalendarBackfillJobKey,
-        CalendarEventUpsert, CalendarGrantIntent, CalendarOccurrenceCursor,
-        GoogleBackfillRunReport, GoogleCalendarSyncSnapshot, GoogleScopeSet, OccurrenceRange,
+        CalendarEventUpsert, CalendarGrantIntent, CalendarOccurrenceCursor, CalendarSyncFailure,
+        CalendarSyncHealth, GoogleBackfillRunReport, GoogleCalendarSyncSnapshot, GoogleScopeSet,
+        OccurrenceRange,
     },
     ports::{
-        CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
-        CalendarEventWriteOutcome, CalendarOccurrenceService, CalendarProviderError,
-        CalendarProviderErrorKind, CalendarReauthNotifier, CalendarRepository,
-        GoogleCalendarProvider, GoogleCalendarSyncRepository, GoogleEventSyncContext,
-        RetiredCalendarEvent,
+        CalendarBackfillRepository, CalendarEventChange, CalendarEventForwardSource,
+        CalendarEventLabelReader, CalendarEventWrite, CalendarEventWriteOutcome,
+        CalendarOccurrenceService, CalendarProviderError, CalendarProviderErrorKind,
+        CalendarReauthNotifier, CalendarRepository, CalendarSyncHealthReader,
+        CalendarTimeZoneService, GoogleCalendarProvider, GoogleCalendarSyncRepository,
+        GoogleEventSyncContext, RetiredCalendarEvent,
     },
+    time_zone::{ResolvedTimeZone, TimeZoneSettings, TimeZoneSettingsChange, TimeZoneSource},
 };
 
 /// Domain validation failures.
@@ -119,6 +128,40 @@ where
         Ok(rows)
     }
 
+    /// Label events for a reader outside the calendar: one read of the
+    /// requester's calendars and inboxes, whatever the number of events.
+    #[tracing::instrument(
+        name = "calendar.event_labels",
+        skip(self, requester_id, event_ids),
+        fields(event_count = event_ids.len()),
+        err
+    )]
+    pub async fn event_labels(
+        &self,
+        requester_id: &str,
+        event_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, EventLabels>, Report> {
+        if event_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // One read at a time: search runs this on every keystroke with calendar
+        // hits, and a burst of searches must not fan out across the read pool.
+        let copies = self.repository.event_copies(event_ids).await?;
+        let calendars = CalendarLabels::from_calendars(
+            self.repository.list_visible_calendars(requester_id).await?,
+        );
+        let viewer = ActorInboxes::from_owned(self.repository.owned_inboxes(requester_id).await?);
+        Ok(copies
+            .into_iter()
+            .map(|copy| {
+                (
+                    copy.event_id,
+                    EventLabels::of(copy, viewer.as_ref(), &calendars),
+                )
+            })
+            .collect())
+    }
+
     /// Query teammates' out-of-office occurrences in a bounded viewport.
     ///
     /// Busy-only sharers' occurrences carry no title; only explicit detail
@@ -201,10 +244,49 @@ where
         Ok(previews)
     }
 
-    /// The IANA time zone of the requester's primary calendar.
-    #[tracing::instrument(skip(self, requester_id), err)]
-    pub async fn primary_time_zone(&self, requester_id: &str) -> Result<Option<String>, Report> {
-        self.repository.primary_time_zone(requester_id).await
+    /// The requester's time zone: the default they chose in calendar
+    /// settings, else their primary calendar's.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn time_zone(&self, requester_id: &str) -> Result<Option<ResolvedTimeZone>, Report> {
+        let resolved = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .resolve();
+        record_time_zone_source(resolved);
+        Ok(resolved)
+    }
+
+    /// The requester's zone and prompt switch, as calendar settings show them.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn time_zone_settings(&self, requester_id: &str) -> Result<TimeZoneSettings, Report> {
+        let settings = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .settings();
+        record_time_zone_source(settings.time_zone);
+        Ok(settings)
+    }
+
+    /// Store the requester's time zone settings and return them as they now
+    /// read. Macro's own value: no provider calendar changes zone.
+    #[tracing::instrument(skip(self, requester_id), fields(source = tracing::field::Empty), err)]
+    pub async fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> Result<TimeZoneSettings, Report> {
+        self.repository
+            .set_time_zone_settings(requester_id, change)
+            .await?;
+        let settings = self
+            .repository
+            .time_zone_facts(requester_id)
+            .await?
+            .settings();
+        record_time_zone_source(settings.time_zone);
+        Ok(settings)
     }
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
@@ -232,8 +314,71 @@ where
     ) -> Result<Option<CalendarEventIcs>, Report> {
         let event = self.repository.event_export(requester_id, event_id).await?;
         Ok(event.map(|event| CalendarEventIcs {
-            document: render_event_ics(&event),
+            document: render_event_ics(&event, IcsPurpose::Share),
             title: event.title,
+        }))
+    }
+
+    /// What a forward of the requester's own copy of an event to `invitees`
+    /// sends, and that copy's inbox, which sends it. The copy decides the
+    /// kind ([`ForwardedCopy::outside_organizer`]): an invitation naming
+    /// `invitees` when its organizer is outside Google, else the
+    /// shared-event file. Both carry the copy's join link. `None` unless
+    /// `event_id` is a live copy held through one of the requester's own
+    /// inboxes: a channel share or a delegated inbox's copy has no inbox of
+    /// theirs to send from.
+    ///
+    /// [`ForwardedCopy::outside_organizer`]: super::ics::ForwardedCopy::outside_organizer
+    #[tracing::instrument(
+        skip(self, requester_id, invitees),
+        fields(invitee_count = invitees.len(), kind = tracing::field::Empty),
+        err
+    )]
+    pub async fn event_forward(
+        &self,
+        requester_id: &str,
+        event_id: Uuid,
+        invitees: &[IcsParticipant],
+    ) -> Result<Option<CalendarEventForward>, Report> {
+        let copies = self
+            .repository
+            .meeting_copies(requester_id, event_id)
+            .await?;
+        let Some(copy) = copies.into_iter().find(|copy| copy.event_id == event_id) else {
+            return Ok(None);
+        };
+        let Some(event) = self
+            .repository
+            .event_export(requester_id, event_id)
+            .await?
+            .filter(|event| event.access == CalendarEventExportAccess::OwnCopy)
+        else {
+            return Ok(None);
+        };
+        let Some(forwarded) = self
+            .repository
+            .forwarded_copy(requester_id, event_id)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let kind = match forwarded.outside_organizer(&event) {
+            Some(organizer) => CalendarEventForwardKind::Invitation { organizer },
+            None => CalendarEventForwardKind::EventFile,
+        };
+        tracing::Span::current().record("kind", kind.as_str());
+        let purpose = IcsPurpose::Forward {
+            join_link: forwarded.join_link.as_ref(),
+            invitees: matches!(kind, CalendarEventForwardKind::Invitation { .. })
+                .then_some(invitees),
+        };
+        Ok(Some(CalendarEventForward {
+            ics: CalendarEventIcs {
+                document: render_event_ics(&event, purpose),
+                title: event.title,
+            },
+            inbox: copy.inbox,
+            kind,
         }))
     }
 
@@ -257,6 +402,33 @@ where
             .schedule_google_sync_for_link(email_link_id)
             .await?;
         Ok(true)
+    }
+}
+
+impl<R> CalendarEventForwardSource for CalendarService<R>
+where
+    R: CalendarRepository,
+{
+    fn event_forward(
+        &self,
+        requester_id: &str,
+        event_id: Uuid,
+        invitees: &[IcsParticipant],
+    ) -> impl Future<Output = Result<Option<CalendarEventForward>, Report>> + Send {
+        CalendarService::event_forward(self, requester_id, event_id, invitees)
+    }
+}
+
+impl<R> CalendarEventLabelReader for CalendarService<R>
+where
+    R: CalendarRepository,
+{
+    fn event_labels<'a>(
+        &'a self,
+        requester_id: &'a str,
+        event_ids: &'a [Uuid],
+    ) -> BoxFuture<'a, Result<HashMap<Uuid, EventLabels>, Report>> {
+        Box::pin(CalendarService::event_labels(self, requester_id, event_ids))
     }
 }
 
@@ -306,11 +478,11 @@ where
         CalendarService::list_team_out_of_office(self, requester_id, range, limit)
     }
 
-    fn primary_time_zone(
+    fn time_zone(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send {
-        CalendarService::primary_time_zone(self, requester_id)
+    ) -> impl Future<Output = Result<Option<ResolvedTimeZone>, Report>> + Send {
+        CalendarService::time_zone(self, requester_id)
     }
 
     fn meeting_copies(
@@ -327,6 +499,45 @@ where
         event_id: Uuid,
     ) -> impl Future<Output = Result<Option<CalendarEventIcs>, Report>> + Send {
         CalendarService::event_ics(self, requester_id, event_id)
+    }
+}
+
+impl<R> CalendarTimeZoneService for CalendarService<R>
+where
+    R: CalendarRepository,
+{
+    fn time_zone_settings(
+        &self,
+        requester_id: &str,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send {
+        CalendarService::time_zone_settings(self, requester_id)
+    }
+
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send {
+        CalendarService::set_time_zone_settings(self, requester_id, change)
+    }
+}
+
+fn record_time_zone_source(resolved: Option<ResolvedTimeZone>) {
+    let source = match resolved.map(|resolved| resolved.source) {
+        Some(TimeZoneSource::Setting) => "setting",
+        Some(TimeZoneSource::PrimaryCalendar) => "primary_calendar",
+        None => "none",
+    };
+    tracing::Span::current().record("source", source);
+}
+
+impl<R> CalendarSyncHealthReader for CalendarService<R>
+where
+    R: CalendarSyncHealthReader,
+{
+    #[tracing::instrument(skip(self, requester_id), err)]
+    async fn calendar_sync_health(&self, requester_id: &str) -> Result<CalendarSyncHealth, Report> {
+        self.repository.calendar_sync_health(requester_id).await
     }
 }
 
@@ -372,6 +583,15 @@ where
     pub async fn reap_once(&self, now: chrono::DateTime<Utc>) -> Result<usize, Report> {
         self.repository
             .reap_wedged_google_syncs(now - WEDGED_SYNC_STALL_THRESHOLD)
+            .await
+    }
+
+    /// Turn calendar off for Google accounts whose grant lacks the calendar
+    /// capability, so their stale copy stops reading as current.
+    #[tracing::instrument(skip(self), err)]
+    pub async fn disable_without_capability_once(&self) -> Result<usize, Report> {
+        self.repository
+            .disable_google_accounts_without_calendar_capability()
             .await
     }
 }
@@ -440,6 +660,29 @@ pub enum GoogleCalendarBackfillRunError {
     Retryable(String),
 }
 
+/// How far one delivery of a Google account round got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoogleBackfillOutcome {
+    /// Every calendar synced this round.
+    Complete,
+    /// Macro's per-inbox request limit stopped the round. The calendars it
+    /// synced keep their progress, and the next delivery, after
+    /// `retry_after`, resumes with the ones it did not reach.
+    Deferred {
+        /// When the inbox's request window admits calls again.
+        retry_after: std::time::Duration,
+    },
+}
+
+/// The wait before resuming a deferred round when the gate names none, as
+/// the Outlook sync waits.
+const DEFERRAL: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The longest a deferred round waits. Its job waits pending behind a hidden
+/// delivery, so this stays well inside [`WEDGED_SYNC_STALL_THRESHOLD`], past
+/// which the reaper would republish it as dead-lettered.
+const MAX_DEFERRAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
 /// Application service that owns Google backfill claim, lease, and terminal policy.
 pub struct GoogleCalendarBackfillCoordinator<R, G, L, B> {
     repository: R,
@@ -478,7 +721,9 @@ where
     ///
     /// `report` accumulates durable progress and remains meaningful on
     /// failure: per-calendar commits that landed before the error survive
-    /// the retry, so callers should act on the report either way.
+    /// the retry, so callers should act on the report either way. A round
+    /// Macro's per-inbox request limit stopped releases its lease and
+    /// returns [`GoogleBackfillOutcome::Deferred`] for a later delivery.
     #[tracing::instrument(skip(self, owner_id, access_token, range, report), fields(job_id = %key.job_id), err)]
     pub async fn run(
         &self,
@@ -487,8 +732,8 @@ where
         access_token: &str,
         range: OccurrenceRange,
         report: &mut GoogleBackfillRunReport,
-    ) -> Result<(), GoogleCalendarBackfillRunError> {
-        let (lease_token, account_id) = match self
+    ) -> Result<GoogleBackfillOutcome, GoogleCalendarBackfillRunError> {
+        let (lease_token, account_id, round_started_at) = match self
             .lifecycle
             .claim_google_backfill(key)
             .await
@@ -497,8 +742,9 @@ where
             CalendarBackfillClaim::Claimed {
                 lease_token,
                 account_id,
-            } => (lease_token, account_id),
-            CalendarBackfillClaim::Complete => return Ok(()),
+                round_started_at,
+            } => (lease_token, account_id, round_started_at),
+            CalendarBackfillClaim::Complete => return Ok(GoogleBackfillOutcome::Complete),
             CalendarBackfillClaim::Busy => return Err(GoogleCalendarBackfillRunError::Busy),
             CalendarBackfillClaim::Failed => {
                 return Err(GoogleCalendarBackfillRunError::AlreadyFailed);
@@ -534,6 +780,7 @@ where
             key,
             lease_token,
             account_id,
+            round_started_at,
             owner_id,
             access_token,
             range,
@@ -552,12 +799,19 @@ where
         };
 
         match result {
-            Ok(()) => {
+            Ok(GoogleBackfillOutcome::Complete) => {
                 self.lifecycle
                     .complete_google_backfill(key, lease_token)
                     .await
                     .map_err(|_| GoogleCalendarBackfillRunError::LeaseLost)?;
-                Ok(())
+                Ok(GoogleBackfillOutcome::Complete)
+            }
+            Ok(deferred @ GoogleBackfillOutcome::Deferred { .. }) => {
+                self.lifecycle
+                    .defer_google_backfill(key, lease_token)
+                    .await
+                    .map_err(|_| GoogleCalendarBackfillRunError::LeaseLost)?;
+                Ok(deferred)
             }
             Err(error) => {
                 let provider_error = error
@@ -573,7 +827,8 @@ where
                     ) => CalendarBackfillFailureDisposition::Permanent,
                     Some(
                         CalendarProviderErrorKind::Transient
-                        | CalendarProviderErrorKind::SyncTokenExpired,
+                        | CalendarProviderErrorKind::SyncTokenExpired
+                        | CalendarProviderErrorKind::Deferred,
                     )
                     | None => CalendarBackfillFailureDisposition::Retry,
                 };
@@ -764,35 +1019,65 @@ where
     /// caller observes durable partial progress even when a later calendar
     /// fails the run: those commits survive the retry, whose quiet re-run
     /// would never report them again.
+    ///
+    /// Macro's per-inbox request gate refuses every call once the inbox's
+    /// window is spent, so the first refusal ends the walk and defers the
+    /// round. A later delivery of the same round (`round_started_at`) skips
+    /// the calendars it already synced, so an inbox with more calendars than
+    /// one window admits still reaches all of them.
     #[allow(clippy::too_many_arguments)]
-    #[tracing::instrument(skip(self, owner_id, access_token, range, report), err)]
+    #[tracing::instrument(
+        skip(self, owner_id, access_token, range, report),
+        fields(
+            calendars = tracing::field::Empty,
+            calendars_reached = tracing::field::Empty,
+            resumed_from = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+            retry_after_s = tracing::field::Empty,
+            deferred_until = tracing::field::Empty,
+        ),
+        err
+    )]
     pub async fn backfill(
         &self,
         key: CalendarBackfillJobKey,
         lease_token: Uuid,
         account_id: Uuid,
+        round_started_at: chrono::DateTime<Utc>,
         owner_id: &str,
         access_token: &str,
         range: OccurrenceRange,
         report: &mut GoogleBackfillRunReport,
-    ) -> Result<(), Report> {
+    ) -> Result<GoogleBackfillOutcome, Report> {
         if !range.is_valid_for_backfill() {
             return Err(rootcause::report!(CalendarValidationError::InvalidRange).into());
         }
-        let calendars = self
+        let calendars = match self
             .provider
             .list_calendars(access_token, key.email_link_id)
             .await
-            .map_err(|error| -> Report { rootcause::report!(error).into() })?;
-        let mut calendar_ids = Vec::with_capacity(calendars.len());
+        {
+            Ok(calendars) => calendars,
+            Err(error) if error.kind() == CalendarProviderErrorKind::Deferred => {
+                return Ok(defer_round(&error, None));
+            }
+            Err(error) => return Err(rootcause::report!(error).into()),
+        };
+        let mut walk = Walk {
+            calendars: calendars.len(),
+            reached: 0,
+            resumed_from: 0,
+        };
+        let mut calendar_ids = Vec::with_capacity(walk.calendars);
         // One calendar's provider failure is recorded and skipped rather than
         // failing the account. The run fails only when no calendar is healthy,
         // so the coordinator can still classify a wholesale outage.
         let mut any_calendar_healthy = false;
-        let mut isolated_failures: Vec<(Uuid, String)> = Vec::new();
+        let mut isolated_failures: Vec<(Uuid, CalendarSyncFailure, String)> = Vec::new();
         let mut last_isolated_error: Option<CalendarProviderError> = None;
 
-        for provider_calendar in calendars {
+        for (reached, provider_calendar) in calendars.into_iter().enumerate() {
+            walk.reached = reached;
             let provider_calendar_id = provider_calendar.provider_calendar_id.clone();
             let watch_provider_calendar_id = provider_calendar.provider_calendar_id.clone();
             let observed_access_role = provider_calendar.access_role.clone();
@@ -807,11 +1092,17 @@ where
             let calendar_id = stored_calendar.id;
             report.team_ooo_changed |= stored_calendar.team_ooo_changed;
             calendar_ids.push(calendar_id);
-            if super::models::is_system_calendar(&provider_calendar_id)
+            let synced_this_round = stored_calendar
+                .synced_at
+                .is_some_and(|synced_at| synced_at >= round_started_at);
+            let system_calendar_current = super::models::is_system_calendar(&provider_calendar_id)
                 && stored_calendar.synced_at.is_some_and(|synced_at| {
                     synced_at > Utc::now() - super::models::SYSTEM_CALENDAR_SYNC_INTERVAL
-                })
-            {
+                });
+            if synced_this_round {
+                walk.resumed_from += 1;
+            }
+            if synced_this_round || system_calendar_current {
                 any_calendar_healthy = true;
                 continue;
             }
@@ -867,12 +1158,37 @@ where
                     if error.kind() == CalendarProviderErrorKind::ReauthRequired {
                         return Err(rootcause::report!(error).into());
                     }
+                    // The gate refuses every call until the window frees, so
+                    // the calendars after this one would only meet it again.
+                    // They stay due, unfailed, and so does this one; the
+                    // calendar list is not reconciled from a partial walk.
+                    // Calendars that failed earlier in the walk did fail, so
+                    // they are recorded now rather than when the round ends.
+                    if error.kind() == CalendarProviderErrorKind::Deferred {
+                        for (calendar_id, kind, message) in isolated_failures {
+                            self.repository
+                                .record_google_calendar_sync_error(
+                                    key,
+                                    lease_token,
+                                    account_id,
+                                    calendar_id,
+                                    kind,
+                                    &message,
+                                )
+                                .await?;
+                        }
+                        return Ok(defer_round(&error, Some(&walk)));
+                    }
                     tracing::warn!(
                         error=?error,
                         calendar_id=%calendar_id,
                         "isolating a failed Google Calendar and continuing the account sync"
                     );
-                    isolated_failures.push((calendar_id, error.message().to_owned()));
+                    isolated_failures.push((
+                        calendar_id,
+                        error.kind().into(),
+                        error.message().to_owned(),
+                    ));
                     report.team_ooo_changed = true;
                     // A retryable failure outranks a permanent one so a total
                     // failure still surfaces as retryable.
@@ -902,6 +1218,9 @@ where
                     .await?;
                 self.publish_write_outcome(&outcome);
                 report.team_ooo_changed |= outcome.team_ooo_changed;
+                if outcome.change != CalendarEventChange::Unchanged {
+                    report.events_changed += 1;
+                }
                 report.aligned_copies.extend(outcome.aligned_copies);
                 calendar_count += 1;
             }
@@ -932,7 +1251,7 @@ where
             // gone once the commit lands, so nothing downstream can rediscover
             // it by re-reading Postgres.
             report.events_retired += retired.len();
-            report.team_ooo_changed |= !retired.is_empty() || cancellation_count > 0;
+            report.team_ooo_changed |= retired.iter().any(|event| event.team_ooo_changed);
             self.publish_retirements(retired);
             // Tombstones only apply inside the snapshot commit, so they
             // count once it succeeds.
@@ -950,6 +1269,7 @@ where
                     .watch_calendar(
                         access_token,
                         key.email_link_id,
+                        calendar_id,
                         &watch_provider_calendar_id,
                         channel_id,
                         watch,
@@ -1005,21 +1325,38 @@ where
 
         // No calendar is healthy: a wholesale outage the coordinator classifies
         // for retry. The account-level failure carries it, so no calendar is
-        // badged for it.
+        // badged for it, except one that failed for good: its calendar records
+        // that, since the account's retry would read as transient.
         if !any_calendar_healthy && let Some(error) = last_isolated_error {
+            for (calendar_id, kind, message) in isolated_failures {
+                if kind == CalendarSyncFailure::Transient {
+                    continue;
+                }
+                self.repository
+                    .record_google_calendar_sync_error(
+                        key,
+                        lease_token,
+                        account_id,
+                        calendar_id,
+                        kind,
+                        &message,
+                    )
+                    .await?;
+            }
             return Err(rootcause::report!(error).into());
         }
 
         // Record each isolated failure for the settings badge, leaving the
         // calendar's sync state untouched so the next poll retries it. This
         // write must succeed before the account can report healthy coverage.
-        for (calendar_id, message) in isolated_failures {
+        for (calendar_id, kind, message) in isolated_failures {
             self.repository
                 .record_google_calendar_sync_error(
                     key,
                     lease_token,
                     account_id,
                     calendar_id,
+                    kind,
                     &message,
                 )
                 .await?;
@@ -1032,11 +1369,64 @@ where
             .reconcile_google_calendar_list(key, lease_token, account_id, calendar_ids)
             .await?;
         report.events_retired += retired.len();
-        report.team_ooo_changed |= !retired.is_empty();
+        report.team_ooo_changed |= retired.iter().any(|event| event.team_ooo_changed);
         self.publish_retirements(retired);
 
-        Ok(())
+        walk.reached = walk.calendars;
+        walk.record(&tracing::Span::current());
+        tracing::Span::current().record("outcome", "complete");
+        Ok(GoogleBackfillOutcome::Complete)
     }
+}
+
+/// How far one delivery's walk of the calendar list got.
+struct Walk {
+    /// Calendars the provider listed.
+    calendars: usize,
+    /// Calendars the walk got to before it ended, the one refused excluded.
+    reached: usize,
+    /// Calendars earlier deliveries of this round synced, which this one
+    /// skipped; zero on a round's first delivery.
+    resumed_from: usize,
+}
+
+impl Walk {
+    fn record(&self, span: &tracing::Span) {
+        span.record("calendars", self.calendars);
+        span.record("calendars_reached", self.reached);
+        span.record("resumed_from", self.resumed_from);
+    }
+}
+
+/// End a round at Macro's per-inbox request limit, recording how far its walk
+/// got (`None` when the calendar list itself was refused) and when the next
+/// delivery may resume it.
+fn defer_round(error: &CalendarProviderError, walk: Option<&Walk>) -> GoogleBackfillOutcome {
+    let retry_after = error
+        .retry_after()
+        .unwrap_or(DEFERRAL)
+        .clamp(std::time::Duration::from_secs(1), MAX_DEFERRAL);
+    let deferred_until = chrono::TimeDelta::from_std(retry_after)
+        .ok()
+        .map(|delay| (Utc::now() + delay).to_rfc3339());
+    let span = tracing::Span::current();
+    if let Some(walk) = walk {
+        walk.record(&span);
+    }
+    span.record("outcome", "deferred");
+    span.record("retry_after_s", retry_after.as_secs());
+    if let Some(deferred_until) = &deferred_until {
+        span.record("deferred_until", deferred_until.as_str());
+    }
+    tracing::info!(
+        calendars = walk.map(|walk| walk.calendars),
+        calendars_reached = walk.map(|walk| walk.reached),
+        resumed_from = walk.map(|walk| walk.resumed_from),
+        retry_after_s = retry_after.as_secs(),
+        deferred_until,
+        "deferring a Google Calendar account round at the inbox's request limit"
+    );
+    GoogleBackfillOutcome::Deferred { retry_after }
 }
 
 fn validate_upsert(upsert: &CalendarEventUpsert) -> Result<(), Report> {

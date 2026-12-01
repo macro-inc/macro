@@ -1,46 +1,40 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { CombinedError } from '@urql/core';
-import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  graphql: true,
-  archive: vi.fn(),
+  client: undefined as unknown,
   mutation: vi.fn(),
-  refresh: vi.fn(),
   reminders: vi.fn(),
   revalidations: vi.fn(() => [] as unknown[]),
+  refresh: vi.fn(async () => {}),
 }));
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: {},
-  isFeatureEnabled: () => mocks.graphql,
-}));
-vi.mock('@service-email/client', () => ({
-  emailClient: { flagArchived: mocks.archive },
-}));
+vi.mock('@service-email/client', () => ({ emailClient: {} }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ mutation: mocks.mutation }),
+  getGraphqlSoupClient: () => mocks.client ?? { mutation: mocks.mutation },
 }));
 vi.mock('../reminders/email-collection', () => ({
   invalidateEmailReminderCollection: mocks.reminders,
 }));
 vi.mock('../soup/graphql/active-queries', () => ({
+  getUnmaintainedGraphqlSoupRevalidations: mocks.revalidations,
   refreshActiveGraphqlSoupQueries: mocks.refresh,
-  getActiveGraphqlSoupRevalidations: mocks.revalidations,
 }));
 
 import { predictOptimisticMutation } from '@graphql-cache/exchange/optimistic-resolvers';
 import {
   SetEmailThreadArchivedDocument,
+  SetEmailThreadsArchivedDocument,
   SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
 import { soupOptimisticResolvers } from '../optimistic-resolvers';
-import { archiveEmailThread } from './integration';
+import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
+import { archiveEmailThread, archiveEmailThreads } from './integration';
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.graphql = true;
-  mocks.refresh.mockResolvedValue(undefined);
+  mocks.client = undefined;
   mocks.revalidations.mockReturnValue([]);
 });
 
@@ -66,7 +60,7 @@ describe('GraphQL email archive writes', () => {
           };
         },
       });
-      const result = archiveEmailThread({ id: 'thread', value }, 'secondary');
+      const result = archiveEmailThread({ id: 'thread', value });
       expect(mocks.mutation).toHaveBeenCalledWith(
         SetEmailThreadArchivedDocument,
         { input: { threadId: 'thread', archived: value } },
@@ -85,17 +79,95 @@ describe('GraphQL email archive writes', () => {
           inboxVisible: !value,
         },
       });
-      expect(mocks.archive).not.toHaveBeenCalled();
-      expect(mocks.refresh).not.toHaveBeenCalled();
       expect(mocks.reminders).not.toHaveBeenCalled();
       finish();
       await expect(result).resolves.toBe('committed');
       expect(mocks.reminders).toHaveBeenCalledOnce();
-      expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
-        target: { kind: 'email-archive', threadId: 'thread' },
-      });
+      // The cached record carries the change to every list the cache
+      // maintains; only the others are read again, by the exchange.
+      expect(mocks.revalidations).toHaveBeenCalledOnce();
     }
   );
+
+  it('reads a mounted list once after the write without the normalized cache', async () => {
+    const server = createRevalidatingClient(() => ({
+      setEmailThreadArchived: {
+        __typename: 'GraphqlSoupEmailThread',
+        id: 'thread',
+        inboxVisible: false,
+      },
+    }));
+    mocks.client = server.client;
+    const list = await server.mount(SoupDocument, {
+      input: { initial: { limit: 50 } },
+    });
+    try {
+      await expect(
+        archiveEmailThread({ id: 'thread', value: true })
+      ).resolves.toBe('committed');
+      // The client's exchange read the list before the write settled; nothing
+      // reads it a second time.
+      expect(server.reads('Soup')).toBe(2);
+    } finally {
+      list.unsubscribe();
+    }
+  });
+
+  it('recovers mounted lists after a committed archive whose cache write failed', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          setEmailThreadsArchived: {
+            threads: [
+              {
+                __typename: 'GraphqlSoupEmailThread',
+                id: 'thread',
+                inboxVisible: false,
+              },
+            ],
+            failedThreadIds: [],
+          },
+        },
+        extensions: {
+          __macroNormalizedCache: {
+            source: 'live-network',
+            cacheEffectsApplied: false,
+          },
+        },
+      }),
+    });
+    await expect(archiveEmailThreads(['thread'], true)).resolves.toEqual([
+      { status: 'fulfilled', value: 'committed' },
+    ]);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.mutation).toHaveBeenCalledOnce();
+  });
+
+  it('does not recover an old archive in the replacement session', async () => {
+    const response = {
+      data: {
+        setEmailThreadsArchived: {
+          threads: [],
+          failedThreadIds: [],
+        },
+      },
+      extensions: {
+        __macroNormalizedCache: {
+          source: 'live-network',
+          cacheEffectsApplied: false,
+        },
+      },
+    };
+    const network = Promise.withResolvers<typeof response>();
+    mocks.mutation.mockReturnValue({ toPromise: () => network.promise });
+    const archived = archiveEmailThreads(['thread'], true);
+    await cacheSessionGeneration.transition(async () => {});
+    network.resolve(response);
+    await expect(archived).resolves.toEqual([
+      { status: 'fulfilled', value: 'committed' },
+    ]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
 
   it('gives Done, Undo and Redo distinct ordered mutation intents', async () => {
     mocks.mutation.mockReturnValue({
@@ -121,14 +193,11 @@ describe('GraphQL email archive writes', () => {
     ).toBe(true);
   });
 
-  it('preserves replay revalidations, including continuation pages, without refetching queued writes', async () => {
-    const variables = [
-      { input: { initial: { limit: 100 } } },
-      { input: { continuation: { cursor: 'next' } } },
+  it('queues an offline write that reads only unmaintained lists on replay', async () => {
+    const unmaintained = [
+      { document: SoupDocument, variables: { input: { initial: {} } } },
     ];
-    mocks.revalidations.mockReturnValue(
-      variables.map((variables) => ({ document: SoupDocument, variables }))
-    );
+    mocks.revalidations.mockReturnValue(unmaintained);
     mocks.mutation.mockReturnValue({
       toPromise: async () => ({
         extensions: {
@@ -142,15 +211,12 @@ describe('GraphQL email archive writes', () => {
     await expect(
       archiveEmailThread({ id: 'thread', value: true })
     ).resolves.toBe('queued');
+    // Replay commits the record; only lists the cache does not maintain are
+    // read again, even after a reload.
+    expect(mocks.revalidations).toHaveBeenCalled();
     expect(
       mocks.mutation.mock.calls[0][2].optimisticMutation.revalidations
-    ).toEqual(
-      variables.map((variables) => ({
-        document: SoupDocument,
-        variables,
-      }))
-    );
-    expect(mocks.refresh).not.toHaveBeenCalled();
+    ).toEqual(unmaintained);
     expect(mocks.reminders).not.toHaveBeenCalled();
   });
 
@@ -172,35 +238,149 @@ describe('GraphQL email archive writes', () => {
       await expect(
         archiveEmailThread({ id: 'thread', value: true })
       ).rejects.toThrow();
-      expect(mocks.refresh).not.toHaveBeenCalled();
       expect(mocks.reminders).not.toHaveBeenCalled();
-      expect(mocks.archive).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('bulk email archive writes', () => {
+  it('archives every selected thread with one GraphQL mutation and rejects only the threads the server names', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          setEmailThreadsArchived: {
+            // A committed thread the server could not reload is absent, not failed.
+            threads: [
+              {
+                __typename: 'GraphqlSoupEmailThread',
+                id: 'skipped',
+                inboxVisible: true,
+              },
+            ],
+            failedThreadIds: ['skipped'],
+          },
+        },
+      }),
+    });
+    const results = await archiveEmailThreads(
+      ['archived', 'skipped', 'unreloaded'],
+      true
+    );
+    expect(mocks.mutation).toHaveBeenCalledExactlyOnceWith(
+      SetEmailThreadsArchivedDocument,
+      {
+        input: {
+          threadIds: ['archived', 'skipped', 'unreloaded'],
+          archived: true,
+        },
+      },
+      expect.objectContaining({ optimisticMutation: { revalidations: [] } })
+    );
+    expect(
+      predictOptimisticMutation(
+        soupOptimisticResolvers,
+        SetEmailThreadsArchivedDocument,
+        { input: { threadIds: ['archived', 'skipped'], archived: true } }
+      )?.response
+    ).toEqual({
+      setEmailThreadsArchived: {
+        threads: [
+          {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'archived',
+            inboxVisible: false,
+          },
+          {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'skipped',
+            inboxVisible: false,
+          },
+        ],
+      },
+    });
+    expect(results[0]).toEqual({ status: 'fulfilled', value: 'committed' });
+    expect(results[1].status).toBe('rejected');
+    expect(results[2]).toEqual({ status: 'fulfilled', value: 'committed' });
+    expect(mocks.reminders).toHaveBeenCalledOnce();
+  });
+
+  it.each([50, 100])(
+    'reads a mounted list once per request after archiving %i threads without the normalized cache',
+    async (count) => {
+      const server = createRevalidatingClient(() => ({
+        setEmailThreadsArchived: { threads: [], failedThreadIds: [] },
+      }));
+      mocks.client = server.client;
+      const list = await server.mount(SoupDocument, {
+        input: { initial: { limit: 50 } },
+      });
+      try {
+        const ids = Array.from({ length: count }, (_, i) => `thread-${i}`);
+        const results = await archiveEmailThreads(ids, true);
+        expect(results.every((result) => result.status === 'fulfilled')).toBe(
+          true
+        );
+        // One request of up to 100 threads, one read of the list after it,
+        // however many threads changed.
+        expect(server.reads('Soup')).toBe(2);
+      } finally {
+        list.unsubscribe();
+      }
     }
   );
 
-  it.each([true, false])(
-    'keeps archive=%s on REST when GraphQL is disabled',
-    async (value) => {
-      mocks.graphql = false;
-      mocks.archive.mockResolvedValue(ok(undefined));
-      await expect(
-        archiveEmailThread({ id: 'thread', value }, 'secondary')
-      ).resolves.toBe('committed');
-      expect(mocks.archive).toHaveBeenCalledWith(
-        { id: 'thread', value },
-        'secondary'
-      );
-      expect(mocks.mutation).not.toHaveBeenCalled();
-      expect(mocks.refresh).not.toHaveBeenCalled();
-      expect(mocks.reminders).toHaveBeenCalledOnce();
-    }
-  );
+  it('settles every thread as queued when the GraphQL write is queued', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        extensions: {
+          normalizedCacheMutationDisposition: {
+            kind: 'queued',
+            transactionId: 'tx',
+          },
+        },
+      }),
+    });
+    await expect(archiveEmailThreads(['a', 'b'], false)).resolves.toEqual([
+      { status: 'fulfilled', value: 'queued' },
+      { status: 'fulfilled', value: 'queued' },
+    ]);
+    expect(mocks.reminders).not.toHaveBeenCalled();
+  });
 
-  it('preserves REST failure behavior', async () => {
-    mocks.graphql = false;
-    mocks.archive.mockResolvedValue(err(new Error('archive failed')));
-    await expect(
-      archiveEmailThread({ id: 'thread', value: true })
-    ).rejects.toThrow();
+  it('rejects every thread of a failed request without throwing', async () => {
+    const error = new CombinedError({ graphQLErrors: ['not authorized'] });
+    mocks.mutation.mockReturnValue({ toPromise: async () => ({ error }) });
+    const results = await archiveEmailThreads(['a', 'b'], true);
+    expect(results.map((result) => result.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(mocks.reminders).not.toHaveBeenCalled();
+  });
+
+  it('sends at most 100 threads per request', async () => {
+    const ids = Array.from({ length: 101 }, (_, index) => `thread-${index}`);
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          setEmailThreadsArchived: {
+            threads: [],
+            failedThreadIds: ['thread-0'],
+          },
+        },
+      }),
+    });
+    const results = await archiveEmailThreads(ids, true);
+    expect(mocks.mutation.mock.calls.map(([, variables]) => variables)).toEqual(
+      [
+        { input: { threadIds: ids.slice(0, 100), archived: true } },
+        { input: { threadIds: ids.slice(100), archived: true } },
+      ]
+    );
+    expect(results[0].status).toBe('rejected');
+    expect(results.slice(1)).toEqual(
+      ids.slice(1).map(() => ({ status: 'fulfilled', value: 'committed' }))
+    );
+    expect(mocks.reminders).toHaveBeenCalledOnce();
   });
 });

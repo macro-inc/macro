@@ -14,11 +14,24 @@ import { soupOptimisticResolvers } from './optimistic-resolvers';
 // New documents must choose a strategy. Exceptions describe a real server-owned
 // outcome; adding an empty optimistic response does not satisfy this gate.
 const policies = {
+  CreateSavedView:
+    'authoritative: server owns sharing; revalidate the loaded cursor chain',
+  UpdateSavedView:
+    'authoritative: revision and sharing need server confirmation',
+  DeleteSavedView:
+    'authoritative: revision-checked deletion and collection revalidation',
+  ReorderSavedViews:
+    'authoritative: per-viewer order; revalidate the ordered cursor chain',
+  SavedViewAppearanceCacheWrite:
+    'custom: cache-only identity patch; appearance writer owns rollback',
   MarkEmailThreadSeen: 'resolver',
   MarkEmailThreadUnread: 'resolver',
   SetEmailThreadArchived: 'resolver',
+  SetEmailThreadFolderStates: 'resolver',
+  SetEmailThreadsArchived: 'resolver',
   UpdateNotifications: 'resolver',
   RenameEntities: 'resolver',
+  SetEntityAppearance: 'resolver',
   UpdateInitiative: 'resolver',
   DeleteEntityProperty: 'resolver',
   SaveEmailDraft: 'custom: draft identity and thread links',
@@ -30,11 +43,23 @@ const policies = {
   ReorderFavorites: 'custom: ordered favorite links',
   SetEntityProperty: 'custom: assignment identity and parent links',
   UpdateEntityPropertyOptions: 'custom: ordered option deltas',
+  UpdateSoupEntityPropertyOptions:
+    'authoritative: durable option additions settle with the full parent row',
   CreateCalendarEvent: 'custom: client event identity and occurrences',
+  CreateCrmCompany: 'custom: durable command with a server-assigned record ID',
+  CreateCrmContact: 'custom: durable command with a server-assigned record ID',
+  RenameCrmCompany: 'custom: durable company name change and Soup effects',
+  EditCrmCompanyDomain:
+    'custom: durable domain change and company Soup effects',
+  CommitCrmMerge:
+    'custom: durable reviewed merge, source tombstones and survivor',
+  InsertCrmPipelineRows:
+    'custom: bounded import with durable client-minted row IDs',
   UpdateCalendarEvent: 'custom: event and occurrence edits',
   DeleteCalendarEvent: 'custom: event and occurrence removal',
   RespondToCalendarEvent: 'custom: attendee response',
   InviteCalendarEventGuests: 'custom: added attendees',
+  SetCalendarColor: "custom: the calendar's own color on its record",
   MarkWorkFeedItemsDone:
     'custom: feed rows stay hidden until the server removes them',
   CreateInitiative: 'authoritative: server assigns the project ID',
@@ -54,8 +79,19 @@ const policies = {
     'authoritative: exact affected notification IDs required for undo',
   UndoWorkFeedItemsDone:
     'authoritative: the server returns the restored feed entries',
-  MoveEntities:
-    'authoritative: destination authorization and membership refresh',
+  MarkNotificationInboxRowsDone:
+    'custom: inbox rows stay hidden until the server removes them',
+  ClearNotificationInbox:
+    'custom: rows the stored clear covers stay hidden while the server works through it',
+  UndoNotificationInboxClear:
+    'custom: cleared rows show again at once; the server restores each state',
+  MarkNotificationInboxNotificationDone:
+    'custom: the notification stays hidden until the server returns its row',
+  UndoNotificationInboxRowsDone:
+    'authoritative: the server returns the restored inbox entries',
+  MarkNotificationInboxRowsSeen:
+    'custom: inbox rows read as seen until the server returns their entries',
+  MoveEntities: 'resolver',
   UpdateEntitySharePolicies:
     'authoritative: permission changes require server confirmation',
   TrashEntities:
@@ -65,7 +101,30 @@ const policies = {
   DeleteEntitiesPermanently:
     'authoritative: irreversible deletion requires server confirmation',
   DuplicateEntities: 'authoritative: server assigns the copy identity',
+  UpdatePropertyOption: 'resolver',
+  DeletePropertyOption: 'resolver',
+  DeletePropertyDefinition: 'resolver',
+  AddPropertyOption:
+    'custom: client option identity and catalog list links; resolves on commit',
+  CreatePropertyDefinition:
+    'authoritative: server orders definitions by collated name; lists refresh after success',
+  EnsureTagSet:
+    'authoritative: server provisions the tag definition; tag sets refresh when it is new',
+  PromoteTag:
+    'authoritative: name conflicts are found by the server; catalog refreshes after success',
+  MergeTag:
+    'authoritative: server retags entities and removes the label; catalog refreshes after success',
   SetEntityFavorite: 'inactive: UI uses SetFavorite',
+  LogTime:
+    'custom: client entry id, the task entry list link, and Time logged on the task',
+  UpdateTimeEntry:
+    'custom: whole-entry edit queued per entry, and Time logged on the task',
+  DeleteTimeEntry: 'custom: entry list removal and Time logged on the task',
+  StartTimer:
+    'authoritative: the server clock starts it and may stop and save another timer',
+  StopTimer:
+    'authoritative: the server clock decides the length, and a long timer needs a choice',
+  DiscardTimer: 'authoritative: the server confirms which timer it removed',
 } satisfies Record<
   string,
   | 'resolver'

@@ -1,10 +1,23 @@
 import {
+  isPeopleContextUpdate,
+  isPeopleReferenceRequest,
+  isPeopleScope,
+  isPeopleSearch,
+  isPeopleSqlRequest,
+} from '../people/protocol';
+import {
+  isContactReconcile,
+  isContactSnapshotRequest,
+} from '../people/sync-protocol';
+import {
   type CachePush,
   type CacheRequest,
   type CacheResponse,
+  CHANNEL_LIST_ROW_NAME,
   isCachePush,
   isCacheResponse,
   isCacheRevision,
+  isStorageGeneration,
   isValidCacheSearchBucket,
   isValidCacheSearchCursor,
   isValidCacheSearchLimit,
@@ -14,16 +27,30 @@ import {
   isValidCalendarCommitArgs,
   isValidCalendarRangeArgs,
   isValidNormalizedRecordKey,
+  isValidSyncStartArgs,
   isWorkerMessage,
+  MAX_MAIL_THROUGH_ROWS,
   MAX_RECONCILIATION_BASELINE,
   MAX_RECORD_SELECTION_PAGE_SIZE,
   type WorkerMessage,
 } from '../protocol';
+import {
+  CACHE_UNAVAILABLE_REASONS,
+  type CacheUnavailableReason,
+} from '../telemetry';
 
 export { isCachePush, isCacheResponse, isWorkerMessage };
 
+function isPeopleTraceparent(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (typeof value === 'string' &&
+      /^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/.test(value))
+  );
+}
+
 /** Version of the topology envelope and routed cache RPC surface. */
-export const CACHE_COORDINATOR_PROTOCOL_VERSION = 10 as const;
+export const CACHE_COORDINATOR_PROTOCOL_VERSION = 19 as const;
 /**
  * Startup phases in order. The engine may touch storage only in
  * `opening-database`, which begins once it holds the database owner lock. It
@@ -54,6 +81,9 @@ export type EngineOpenOutcome =
   | 'reset-incompatible'
   | 'reset-corrupt'
   | 'reset-storage-uncertain';
+/** `preserved`: every mutation queued before an engine opened is still queued
+ * under its own ID, even if that engine's storage was reset. */
+export type CacheQueueState = 'preserved' | 'reset';
 export type EngineFatalCode = 'storage-reset-required' | 'runtime-failure';
 /** `storage-busy`: another context kept the database files open through the
  * engine's bounded wait. An open changed nothing; a wipe may have removed one
@@ -81,12 +111,20 @@ export type TabToCoordinatorEnvelope =
       /** When the page's app build was made, in ms since the epoch; 0 if
        * unstamped. A newer build takes the database over from an older one. */
       buildTime: number;
+      /** Of the coordinator name the page connected to; 0 if absent. */
+      generation?: number;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
       kind: 'cache-request';
       tabId: string;
       request: CacheRequest;
+    }
+  | {
+      /** Asks for a `pong`, to tell a lost connection from a slow engine. */
+      coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
+      kind: 'ping';
+      tabId: string;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -134,6 +172,11 @@ export type CoordinatorToTabEnvelope =
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
       kind: 'registered';
       tabId: string;
+      /** Another visible tab's engine is starting or running as this tab
+       * joins, so this tab is not about to own the cache. */
+      ownerElsewhere?: true;
+      /** Held for the coordinator's life: free means it is gone. */
+      coordinatorLockName?: string;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -177,6 +220,7 @@ export type CoordinatorToTabEnvelope =
       ownerEpoch: OwnerEpoch;
       /** Whether this engine reopened durable data or created/reset it. */
       openOutcome: EngineOpenOutcome;
+      queue: CacheQueueState;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -185,15 +229,21 @@ export type CoordinatorToTabEnvelope =
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
-      kind: 'terminal-error';
-      error: string;
-      storageUntouched?: true;
+      kind: 'pong';
     }
   | {
-      /** Another context holds the database; stop using the cache until reload. */
+      /** The coordinator dropped this page; it may register again. */
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
+      kind: 'connection-closed';
+      reason: string;
+    }
+  | {
+      coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
+      /** Nothing can open the database for now; requests are refused until an
+       * engine does. */
       kind: 'cache-unavailable';
       reason: string;
+      unavailableReason: CacheUnavailableReason;
     }
   | {
       /** A newer app build took the database over. The page stops using the
@@ -282,8 +332,11 @@ export type EngineToCoordinatorEnvelope =
       ownerEpoch: OwnerEpoch;
       ownerLockName: string;
       ownerLockHeld: true;
+      /** The engine's own client in the browser's list of locks. */
+      ownerLockClientId?: string;
       databaseActionProof: DatabaseActionProof;
       openOutcome: EngineOpenOutcome;
+      queue: CacheQueueState;
     }
   | {
       coordinatorVersion: typeof CACHE_COORDINATOR_PROTOCOL_VERSION;
@@ -414,6 +467,9 @@ const isEngineOpenOutcome = (value: unknown): value is EngineOpenOutcome =>
     'reset-storage-uncertain',
   ].includes(value);
 
+const isCacheQueueState = (value: unknown): value is CacheQueueState =>
+  value === 'preserved' || value === 'reset';
+
 const isEngineFatalCode = (value: unknown): value is EngineFatalCode =>
   value === 'storage-reset-required' || value === 'runtime-failure';
 
@@ -494,7 +550,38 @@ const commonRequest = (record: UnknownRecord): boolean =>
 /** Strictly validates a cache RPC request nested in a coordinator envelope. */
 export function isCacheRequest(value: unknown): value is CacheRequest {
   if (!isRecord(value) || !commonRequest(value)) return false;
+  if (Object.hasOwn(value, 'generation')) {
+    const { generation, ...request } = value;
+    return (
+      (generation === undefined ||
+        (typeof generation === 'string' &&
+          /^[0-9a-f-]{36}$/.test(generation))) &&
+      isCacheRequest(request)
+    );
+  }
   switch (value.kind) {
+    case 'current-authority':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'identity', 'traceparent']) &&
+        isPeopleTraceparent(value.traceparent) &&
+        isNonEmptyString(value.identity)
+      );
+    case 'transition-authority':
+      return (
+        hasOnlyKeys(value, [
+          'id',
+          'kind',
+          'identity',
+          'expected',
+          'policy',
+          'traceparent',
+        ]) &&
+        isPeopleTraceparent(value.traceparent) &&
+        isNonEmptyString(value.identity) &&
+        isNonEmptyString(value.policy) &&
+        typeof value.expected === 'string' &&
+        /^[0-9a-f-]{36}$/.test(value.expected)
+      );
     case 'init':
       return (
         hasOnlyKeys(value, ['id', 'kind', 'scope', 'hotCapacity']) &&
@@ -554,7 +641,19 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       );
     case 'hydrate':
       return (
+        (value.hydrationScope === undefined ||
+          (isRecord(value.hydrationScope) &&
+            hasOnlyKeys(value.hydrationScope, [
+              'storageGeneration',
+              'identity',
+              'contactFence',
+            ]) &&
+            isNonEmptyString(value.hydrationScope.identity) &&
+            isStorageGeneration(value.hydrationScope.storageGeneration) &&
+            (value.hydrationScope.contactFence == null ||
+              isStorageGeneration(value.hydrationScope.contactFence)))) &&
         hasOnlyKeys(value, [
+          'hydrationScope',
           'id',
           'kind',
           'query',
@@ -716,12 +815,56 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'document',
           'fragmentName',
           'keys',
+          'priority',
         ]) &&
+        (value.priority === undefined || value.priority === 'typed-search') &&
         isString(value.document) &&
         isString(value.fragmentName) &&
         Array.isArray(value.keys) &&
         value.keys.length <= MAX_RECORD_SELECTION_PAGE_SIZE &&
         value.keys.every(isValidNormalizedRecordKey)
+      );
+    case 'contact-snapshot':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'traceparent']) &&
+        isContactSnapshotRequest(value.request) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'contact-reconcile':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'traceparent']) &&
+        isContactReconcile(value.request) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'people-sql':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'traceparent']) &&
+        isPeopleSqlRequest(value.request) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'people-references':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'traceparent']) &&
+        isPeopleReferenceRequest(value.request) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'people-context':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'scope', 'traceparent']) &&
+        isPeopleScope(value.scope) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'people-update':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'update', 'traceparent']) &&
+        isPeopleContextUpdate(value.update) &&
+        isPeopleTraceparent(value.traceparent)
+      );
+    case 'people-search':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'traceparent']) &&
+        isPeopleSearch(value.request) &&
+        isPeopleTraceparent(value.traceparent)
       );
     case 'search':
       return (
@@ -730,9 +873,18 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       );
     case 'entity-filter': {
       const request = value.request;
+      // A Mail read through a position takes `limit` as its fewest rows.
+      const through =
+        isRecord(request) && isRecord(request.mail)
+          ? request.mail.through
+          : undefined;
       return (
-        hasOnlyKeys(value, ['id', 'kind', 'request']) &&
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'priority']) &&
         isRecord(request) &&
+        // A live query registers a view, so it never runs ahead of the fences.
+        (value.priority === undefined ||
+          (value.priority === 'typed-search' &&
+            request.liveQuery === undefined)) &&
         hasOnlyKeys(request, [
           'filters',
           'sortMethod',
@@ -747,7 +899,11 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           request.sortMethod as string
         ) &&
         (request.sortDirection === 'ASC' || request.sortDirection === 'DESC') &&
-        isValidCacheSearchLimit(request.limit) &&
+        (through === undefined
+          ? isValidCacheSearchLimit(request.limit)
+          : Number.isSafeInteger(request.limit) &&
+            (request.limit as number) >= 1 &&
+            (request.limit as number) <= MAX_MAIL_THROUGH_ROWS) &&
         (request.liveQuery === undefined ||
           (isRecord(request.liveQuery) &&
             hasOnlyKeys(request.liveQuery, [
@@ -756,6 +912,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               'fragmentName',
               'since',
               'release',
+              'row',
             ]) &&
             typeof request.liveQuery.id === 'string' &&
             request.liveQuery.id.length > 0 &&
@@ -768,16 +925,23 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               isCacheRevision(request.liveQuery.since)) &&
             (request.liveQuery.release === undefined ||
               typeof request.liveQuery.release === 'boolean') &&
+            (request.liveQuery.row === undefined ||
+              request.liveQuery.row === CHANNEL_LIST_ROW_NAME) &&
             request.mail === undefined &&
             request.baseline !== undefined)) &&
         (request.mail === undefined ||
           (isRecord(request.mail) &&
-            hasOnlyKeys(request.mail, ['view', 'cursor']) &&
+            hasOnlyKeys(request.mail, ['view', 'cursor', 'through']) &&
             ['ALL', 'INBOX', 'DRAFTS', 'SENT'].includes(
               request.mail.view as string
             ) &&
-            request.limit < 500 &&
-            request.baseline === undefined &&
+            (through === undefined
+              ? (request.limit as number) < 500
+              : request.mail.cursor === undefined &&
+                typeof through === 'string' &&
+                through.length <= 4096) &&
+            (request.baseline === undefined ||
+              request.mail.cursor === undefined) &&
             (request.mail.cursor === undefined ||
               (typeof request.mail.cursor === 'string' &&
                 request.mail.cursor.length <= 4096)))) &&
@@ -832,11 +996,22 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       return hasOnlyKeys(value, ['id', 'kind', 'opId']) && isString(value.opId);
     case 'invalidate':
     case 'delete-records':
+    case 'sync-fence':
       return (
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
       return hasOnlyKeys(value, ['id', 'kind']);
+    case 'sync-stop':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'run']) &&
+        isOptionalPositiveInteger(value.run)
+      );
+    case 'sync-start':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'args']) &&
+        isValidSyncStartArgs(value.args)
+      );
     default:
       return false;
   }
@@ -882,12 +1057,15 @@ export function validateTabToCoordinatorEnvelope(
           'visible',
           'hotCapacity',
           'buildTime',
+          'generation',
         ]) &&
         isNonEmptyString(value.scope) &&
         isNonEmptyString(value.livenessLockName) &&
         typeof value.visible === 'boolean' &&
         isOptionalPositiveInteger(value.hotCapacity) &&
-        isSafeNonNegativeInteger(value.buildTime)
+        isSafeNonNegativeInteger(value.buildTime) &&
+        (value.generation === undefined ||
+          isSafeNonNegativeInteger(value.generation))
       ) {
         return pass(value as TabToCoordinatorEnvelope);
       }
@@ -963,6 +1141,11 @@ export function validateTabToCoordinatorEnvelope(
         return pass(value as TabToCoordinatorEnvelope);
       }
       break;
+    case 'ping':
+      if (hasOnlyKeys(value, ['coordinatorVersion', 'kind', 'tabId'])) {
+        return pass(value as TabToCoordinatorEnvelope);
+      }
+      break;
     case 'disconnect-tab':
       if (
         hasOnlyKeys(value, ['coordinatorVersion', 'kind', 'tabId', 'reason']) &&
@@ -1005,8 +1188,17 @@ export function validateCoordinatorToTabEnvelope(
   switch (value.kind) {
     case 'registered':
       if (
-        hasOnlyKeys(value, ['coordinatorVersion', 'kind', 'tabId']) &&
-        isNonEmptyString(value.tabId)
+        hasOnlyKeys(value, [
+          'coordinatorVersion',
+          'kind',
+          'tabId',
+          'ownerElsewhere',
+          'coordinatorLockName',
+        ]) &&
+        isNonEmptyString(value.tabId) &&
+        (value.ownerElsewhere === undefined || value.ownerElsewhere === true) &&
+        (value.coordinatorLockName === undefined ||
+          isNonEmptyString(value.coordinatorLockName))
       ) {
         return pass(value as CoordinatorToTabEnvelope);
       }
@@ -1096,26 +1288,14 @@ export function validateCoordinatorToTabEnvelope(
           'kind',
           'ownerEpoch',
           'openOutcome',
+          'queue',
         ]) &&
         isPositiveInteger(value.ownerEpoch) &&
-        isEngineOpenOutcome(value.openOutcome)
+        isEngineOpenOutcome(value.openOutcome) &&
+        isCacheQueueState(value.queue)
       ) {
         return pass(value as CoordinatorToTabEnvelope);
       }
-      break;
-    case 'terminal-error':
-      if (
-        hasOnlyKeys(value, [
-          'coordinatorVersion',
-          'kind',
-          'error',
-          'storageUntouched',
-        ]) &&
-        isNonEmptyString(value.error) &&
-        (value.storageUntouched === undefined ||
-          value.storageUntouched === true)
-      )
-        return pass(value as CoordinatorToTabEnvelope);
       break;
     case 'protocol-error':
       if (
@@ -1126,6 +1306,27 @@ export function validateCoordinatorToTabEnvelope(
       }
       break;
     case 'cache-unavailable':
+      if (
+        hasOnlyKeys(value, [
+          'coordinatorVersion',
+          'kind',
+          'reason',
+          'unavailableReason',
+        ]) &&
+        isNonEmptyString(value.reason) &&
+        CACHE_UNAVAILABLE_REASONS.includes(
+          value.unavailableReason as CacheUnavailableReason
+        )
+      ) {
+        return pass(value as CoordinatorToTabEnvelope);
+      }
+      break;
+    case 'pong':
+      if (hasOnlyKeys(value, ['coordinatorVersion', 'kind'])) {
+        return pass(value as CoordinatorToTabEnvelope);
+      }
+      break;
+    case 'connection-closed':
     case 'cache-superseded':
       if (
         hasOnlyKeys(value, ['coordinatorVersion', 'kind', 'reason']) &&
@@ -1293,15 +1494,20 @@ export function validateEngineToCoordinatorEnvelope(
           'ownerEpoch',
           'ownerLockName',
           'ownerLockHeld',
+          'ownerLockClientId',
           'databaseActionProof',
           'openOutcome',
+          'queue',
         ]) &&
         isNonEmptyString(value.tabId) &&
         isPositiveInteger(value.ownerEpoch) &&
         isNonEmptyString(value.ownerLockName) &&
         value.ownerLockHeld === true &&
+        (value.ownerLockClientId === undefined ||
+          isNonEmptyString(value.ownerLockClientId)) &&
         isDatabaseActionProof(value.databaseActionProof) &&
-        isEngineOpenOutcome(value.openOutcome)
+        isEngineOpenOutcome(value.openOutcome) &&
+        isCacheQueueState(value.queue)
       ) {
         return pass(value as EngineToCoordinatorEnvelope);
       }
@@ -1415,6 +1621,54 @@ const TAB_LIVENESS_LOCK_PREFIX = 'graphql-cache-tab:';
 export const tabLivenessLockName = (scope: string, tabId: string): string =>
   `${TAB_LIVENESS_LOCK_PREFIX}${scope}:${tabId}`;
 
+/**
+ * Which coordinator a page connects to. The pages of one build share one, under
+ * generation 0, unless its name stops answering: then they move to a new
+ * generation, which is a new SharedWorker name.
+ */
+export type CoordinatorIdentity = {
+  scope: string;
+  buildTime: number;
+  generation: number;
+};
+
+const coordinatorBuildName = ({
+  scope,
+  buildTime,
+}: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>): string =>
+  `graphql-cache-coordinator:${scope}:${buildTime}`;
+
+export const coordinatorWorkerName = (identity: CoordinatorIdentity): string =>
+  identity.generation === 0
+    ? coordinatorBuildName(identity)
+    : `${coordinatorBuildName(identity)}:${identity.generation}`;
+
+/** Each coordinator has its own, so one that is gone never shares a name with
+ * the one that replaced it. */
+export const coordinatorLivenessLockName = (
+  identity: CoordinatorIdentity,
+  coordinatorId: string
+): string =>
+  `${coordinatorBuildName(identity)}:${identity.generation}:${coordinatorId}`;
+
+/** The generation of the coordinator that `lockName` is the liveness lock of,
+ * if it is one of this scope and build. */
+export function generationFromCoordinatorLockName(
+  build: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>,
+  lockName: string
+): number | undefined {
+  const prefix = `${coordinatorBuildName(build)}:`;
+  if (!lockName.startsWith(prefix)) return;
+  const generation = /^(\d+):./.exec(lockName.slice(prefix.length))?.[1];
+  return generation === undefined ? undefined : Number(generation);
+}
+
+/** Held by the page that is starting a new generation, so that the others wait
+ * for it and join. */
+export const newCoordinatorLockName = (
+  build: Pick<CoordinatorIdentity, 'scope' | 'buildTime'>
+): string => `${coordinatorBuildName(build)}:new`;
+
 /** The tab id in a liveness lock name for `scope`, if it is one. */
 export function tabIdFromLivenessLockName(
   scope: string,
@@ -1435,7 +1689,7 @@ export function tabIdFromLivenessLockName(
 export const CACHE_STORAGE_VERSION = {
   schemaCompatibilityEpoch: 4,
   formatVersion: 4,
-  storageSchemaVersion: 11,
+  storageSchemaVersion: 14,
 } as const;
 
 /**

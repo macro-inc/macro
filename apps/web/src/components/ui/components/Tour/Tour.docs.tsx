@@ -56,7 +56,7 @@ function PopoverDemo() {
   const [open, setOpen] = createSignal(false);
   return (
     <div class="flex items-center gap-2">
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         Start tour
       </Button>
       <Button variant="ghost" ref={tourTarget(DEMO.search)}>
@@ -98,7 +98,7 @@ function EntryDemo() {
   const [shown, setShown] = createSignal(false);
   return (
     <div class="flex items-center gap-2">
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         Start tour
       </Button>
       <Button
@@ -152,6 +152,7 @@ export default defineDoc({
     'Composable product tours. Features declare named targets with `defineTourTargets` and attach them with `tourTarget`; a tour lists steps that point at them.',
   status: 'beta',
   exports: ['Tour', 'defineTourTargets', 'tourTarget', 'useTour'],
+  propTypes: ['TourRootProps'],
   import:
     "import { defineTourTargets, Tour, tourTarget } from '@ui/components/Tour';",
   guidelines: {

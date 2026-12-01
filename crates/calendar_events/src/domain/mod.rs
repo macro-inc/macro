@@ -4,6 +4,8 @@ pub mod invitations;
 
 /// The clicker's owned inboxes.
 pub mod acting;
+/// A person's own color for a calendar.
+pub mod calendar_color;
 /// What a viewer may do with an event, following Google's guest permissions.
 pub mod capabilities;
 /// The per-email-link calendar change log.
@@ -17,15 +19,14 @@ pub mod events;
 pub mod ics;
 /// Asking to join a calendar event shared with a channel.
 pub mod join_requests;
+/// What says whose calendar an event is on, and what the user is there.
+pub mod labels;
 /// Macro meeting links carried by calendar events.
 pub mod meeting_links;
 /// Domain models.
 pub mod models;
 /// User-initiated calendar mutation policy.
 pub mod mutations;
-/// Markdown documents linked to a meeting occurrence.
-#[cfg(feature = "notes")]
-pub mod notes;
 /// Domain ports.
 pub mod ports;
 /// Calendar reminder dispatch policy.
@@ -45,3 +46,5 @@ pub mod outlook;
 pub mod team;
 /// Coverage-aware personal availability from authorized team sources.
 pub mod team_availability;
+/// A person's time zone: their own setting, else their primary calendar's.
+pub mod time_zone;

@@ -1,4 +1,5 @@
 import { displaySubject } from '@app/features/email-compose/core/subject-text';
+import { channelListName } from '@channel/group-chat-name';
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { unifiedListMarkdownTheme } from '@core/component/LexicalMarkdown/theme';
 import { blockNameToDefaultFile } from '@core/constant/allBlocks';
@@ -17,8 +18,10 @@ function extractRawTitle(entity: EntityData): JSX.Element {
     )
     .with({ type: 'initiative' }, (e) => e.name || 'Untitled project')
     .with({ type: 'project' }, (e) => e.name)
-    .with({ type: 'channel' }, (e) => e.name)
-    .with({ type: 'channel_message' }, (e) => e.channelName)
+    .with({ type: 'channel' }, (e) => channelListName(e))
+    .with({ type: 'channel_message' }, (e) =>
+      channelListName({ name: e.channelName, channelType: e.channelType })
+    )
     .with({ type: 'channel_thread' }, (e) => e.name)
     .with({ type: 'email' }, (e) => displaySubject(e.name))
     .with({ type: 'agent_session' }, (e) => e.name || 'Agent session')
@@ -51,6 +54,8 @@ function extractRawTitle(entity: EntityData): JSX.Element {
       { type: 'form' },
       (entity) => entity.name || blockNameToDefaultFile('form')
     )
+    .with({ type: 'harness' }, (entity) => entity.name)
+    .with({ type: 'team' }, (entity) => entity.name)
     .exhaustive(() => 'Untitled');
 }
 
@@ -59,6 +64,9 @@ function extractSearchHighlight(entity: EntityData): string | undefined {
   return entity.search.nameHighlight ?? undefined;
 }
 
+/** A search result's highlighted name is inert like its snippet: a highlight
+ * splits a URL in the name, so a live link there would open only its first
+ * part. */
 export function EntityTitle(props: { entity: EntityData }) {
   const titleData = () => {
     const searchHighlight = extractSearchHighlight(props.entity);
@@ -81,6 +89,7 @@ export function EntityTitle(props: { entity: EntityData }) {
       fallback={<span class="truncate">{titleData().text}</span>}
     >
       <StaticMarkdown
+        inert
         markdown={titleData().text as string}
         theme={unifiedListMarkdownTheme}
         singleLine={true}

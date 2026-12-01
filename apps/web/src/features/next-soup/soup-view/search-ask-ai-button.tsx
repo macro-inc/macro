@@ -31,7 +31,7 @@ export function SearchAskAiButton() {
   };
 
   const askAiHotkey = registerHotkey({
-    hotkey: 'tab',
+    hotkey: 'cmd+enter',
     hotkeyToken: TOKENS.soup.askAi,
     scopeId: panel.splitHotkeyScope,
     description: 'Ask AI',
@@ -47,7 +47,6 @@ export function SearchAskAiButton() {
     <Button
       variant="ghost"
       size="md"
-      depth={2}
       tooltip="Ask AI"
       class="shrink-0"
       disabled={isAsking()}

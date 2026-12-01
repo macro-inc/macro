@@ -2,11 +2,13 @@
  * The reviewer's state for a changeset: collapsed diffs, the file the tree
  * last pointed at, and the notes queued for the agent.
  *
- * Collapsed diffs belong to one capture: a new changeset expands them.
+ * Collapsed diffs belong to one capture: a new changeset restores size-based defaults.
  * Notes outlive captures, since they are the reviewer's words,
  * and are only cleared by sending or deleting them.
  */
 
+import { defaultCollapsedPaths } from '@app/components/diff-view/model/collapse';
+import type { LineRange } from '@app/components/diff-view/model/lines';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import type { Changeset } from '../core/changeset';
 import {
@@ -28,8 +30,13 @@ export type ReviewController = {
 
   /** The file the tree last selected; the stack scrolls to it. */
   active: Accessor<string | undefined>;
-  /** Select a file: it uncollapses and becomes the scroll target. */
-  activate: (path: string) => void;
+  /**
+   * Select a file: it uncollapses and becomes the scroll target. With `lines`
+   * (a code link's), those lines light up and scroll into view.
+   */
+  activate: (path: string, lines?: LineRange) => void;
+  /** The lines the last activation pointed at, until another one. */
+  pointed: Accessor<LineRange | undefined>;
 
   notes: Accessor<ReviewNote[]>;
   queued: Accessor<ReviewNote[]>;
@@ -126,6 +133,7 @@ export function createReviewState(options: {
     storage: options.storage,
   });
   const [active, setActive] = createSignal<string | undefined>();
+  const [pointed, setPointed] = createSignal<LineRange | undefined>();
   const [draft, setDraft] = createSignal<NoteDraft | undefined>();
 
   const changesetId = () => options.changeset()?.id;
@@ -133,12 +141,14 @@ export function createReviewState(options: {
     () => options.changeset()?.files.map((file) => file.path) ?? []
   );
 
-  // Collapsed files from an older capture read as empty; the next write
-  // re-keys the stored state to the current capture.
+  // A fresh capture uses size-based defaults; saved choices for the same
+  // capture take precedence. The next write re-keys the stored state.
   const collapsed = createMemo(() => {
     const current = stored();
     return new Set(
-      current.changesetId === changesetId() ? current.collapsed : []
+      current.changesetId === changesetId()
+        ? current.collapsed
+        : defaultCollapsedPaths(options.changeset()?.files ?? [])
     );
   });
   const writeCollapsed = (update: (paths: string[]) => string[]) =>
@@ -161,14 +171,16 @@ export function createReviewState(options: {
     anyExpanded,
 
     active,
-    activate: (path) => {
+    activate: (path, lines) => {
       if (collapsed().has(path)) {
         writeCollapsed((paths) => paths.filter((item) => item !== path));
       }
+      setPointed(lines?.path === path ? lines : undefined);
       // Re-selecting the same file must still scroll, so clear first.
       setActive(undefined);
       setActive(path);
     },
+    pointed,
 
     notes,
     queued: () => queuedNotes(notes()),

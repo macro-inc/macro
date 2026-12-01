@@ -52,7 +52,6 @@ pub async fn insert_message_label(
 }
 
 /// Inserts a label for multiple messages at once
-#[tracing::instrument(skip(executor), err)]
 pub async fn insert_message_labels_batch<'e, E>(
     executor: E,
     message_ids: &Vec<Uuid>,
@@ -62,14 +61,6 @@ pub async fn insert_message_labels_batch<'e, E>(
 where
     E: Executor<'e, Database = Postgres>,
 {
-    if message_ids.is_empty() {
-        return Ok(0);
-    }
-
-    if provider_label_id.is_empty() {
-        anyhow::bail!("Provider label ID cannot be empty");
-    }
-
     let result = sqlx::query!(
         r#"
         INSERT INTO email_message_labels (message_id, label_id)
@@ -99,22 +90,10 @@ where
 /// Inserts or updates labels for a user.
 /// Labels are shared across messages, so this should be done separately from inserting message_labels
 /// to avoid deadlock issues.
-#[tracing::instrument(skip(pool, service_labels), fields(label_count = service_labels.len()), err)]
 pub async fn insert_or_update_labels(
     pool: &PgPool,
-    mut service_labels: Vec<service::label::Label>,
+    service_labels: Vec<service::label::Label>,
 ) -> anyhow::Result<()> {
-    if service_labels.is_empty() {
-        return Ok(());
-    }
-
-    // need to generate before conversion
-    for service_label in service_labels.iter_mut() {
-        if service_label.id.is_none() {
-            service_label.id = Some(macro_uuid::generate_uuid_v7());
-        }
-    }
-
     let db_labels: Vec<db::label::Label> = service_labels.into_iter().map(Into::into).collect();
 
     // Extract data for batch insert
@@ -258,15 +237,17 @@ pub async fn insert_label(
     Ok(populated_service_label)
 }
 
-/// inserts the labels of an email into the database in a batch
+/// inserts the labels of an email into the database in a batch. Labels in
+/// `pending_provider_label_ids` keep their current state on the message.
 pub async fn insert_message_labels(
     tx: &mut sqlx::PgConnection,
     link_id: Uuid,
     message_id: Uuid,
     provider_label_ids: &[String],
     delete_old: bool,
+    pending_provider_label_ids: &[String],
 ) -> anyhow::Result<()> {
-    if provider_label_ids.is_empty() {
+    if provider_label_ids.is_empty() && !delete_old {
         return Ok(());
     }
 
@@ -308,7 +289,11 @@ pub async fn insert_message_labels(
         );
     }
 
-    let label_db_ids: Vec<Uuid> = label_mappings.iter().map(|m| m.id).collect();
+    let label_db_ids: Vec<Uuid> = label_mappings
+        .iter()
+        .filter(|m| !pending_provider_label_ids.contains(&m.provider_label_id))
+        .map(|m| m.id)
+        .collect();
 
     // with delete_old, records that don't match the ones to insert are removed in case we are
     // doing an upsert and some of the old ones got removed. An unchanged set deletes and inserts
@@ -320,6 +305,10 @@ pub async fn insert_message_labels(
             WHERE $3::bool
               AND message_id = $1::uuid
               AND label_id NOT IN (SELECT UNNEST($2::uuid[]))
+              AND label_id NOT IN (
+                  SELECT id FROM email_labels
+                  WHERE link_id = $4 AND provider_label_id = ANY($5::text[])
+              )
         )
         INSERT INTO email_message_labels (message_id, label_id)
         SELECT $1, label_id FROM UNNEST($2::uuid[]) AS t(label_id)
@@ -327,7 +316,9 @@ pub async fn insert_message_labels(
         "#,
         message_id,
         &label_db_ids,
-        delete_old
+        delete_old,
+        link_id,
+        pending_provider_label_ids
     )
     .execute(&mut *tx)
     .await?;

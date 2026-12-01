@@ -56,6 +56,41 @@ impl TurnEngine for CancelledEngine {
     }
 }
 
+/// A turn whose model spoke, thought, then called a tool the loop refused.
+struct UnknownToolEngine;
+
+impl TurnEngine for UnknownToolEngine {
+    fn supported_models(&self) -> &[&str] {
+        crate::testing::TEST_MODELS
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(3);
+        tokio::spawn(async move {
+            let _ = parts
+                .send(Ok(StreamPart::Content(
+                    "I'm checking your access on that project.".into(),
+                )))
+                .await;
+            let _ = parts
+                .send(Ok(StreamPart::Thinking("Read the project next.".into())))
+                .await;
+            let unknown = PromptError::UnknownToolCall {
+                tool_name: "ReadInitiative".to_owned(),
+                available_tools: vec!["LoadTools".to_owned()],
+                allowed_tools: vec!["LoadTools".to_owned()],
+                chat_history: Box::default(),
+            };
+            let error = agent::AgentError::Streaming(StreamingError::Prompt(Box::new(unknown)));
+            let _ = parts.send(Err(error)).await;
+        });
+        receiver
+    }
+}
+
 /// Drive the served agent as a scripted ACP client: initialize, open a
 /// session, then hand the connection to `scenario`.
 async fn with_agent<Engine, Out>(
@@ -142,6 +177,9 @@ async fn record<Engine: TurnEngine, Out>(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -156,6 +194,7 @@ async fn record<Engine: TurnEngine, Out>(
         mcp: Arc::new(crate::domain::mcp::NoMcpServers),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
         client_renders_forms: AtomicBool::new(false),
         enable_dev_commands: true,
     });
@@ -634,7 +673,7 @@ async fn new_session_advertises_the_engine_supported_models() {
         vec![
             ("anthropic/claude-sonnet-5-5", "anthropic/claude-sonnet-5-5"),
             ("other-model", "other-model"),
-            (chat::domain::models::FREE_MODEL, "Gemini 3.8 Flash")
+            (chat::domain::models::FREE_MODEL, "Gemini 4 Hydrogen")
         ]
     );
 
@@ -781,20 +820,14 @@ async fn a_prompt_streams_updates_and_ends_the_turn() {
 
 /// Every tool call is stamped with the tool's name under `_meta.macro`, the
 /// way Claude Code stamps `_meta.claudeCode.toolName`: an MCP tool as
-/// `mcp__<server>__<tool>`, a delegation flagged `subagent`.
+/// `mcp__<server>__<tool>`.
 #[tokio::test]
-async fn tool_calls_are_stamped_with_their_names_and_subagent_flag() {
+async fn tool_calls_are_stamped_with_their_names() {
     let engine = Arc::new(ScriptedEngine::new(vec![
         StreamPart::ToolCall(agent::ToolCall {
             id: "call-1".into(),
             name: "ReadContent".into(),
             json: serde_json::json!({"documentId": "d"}),
-            mcp: None,
-        }),
-        StreamPart::ToolCall(agent::ToolCall {
-            id: "call-2".into(),
-            name: "Subagent".into(),
-            json: serde_json::json!({"task": "count the beans"}),
             mcp: None,
         }),
         StreamPart::ToolCall(agent::ToolCall {
@@ -831,8 +864,225 @@ async fn tool_calls_are_stamped_with_their_names_and_subagent_flag() {
         metas,
         vec![
             serde_json::json!({"macro": {"toolName": "ReadContent"}}),
-            serde_json::json!({"macro": {"toolName": "Subagent", "subagent": true}}),
             serde_json::json!({"macro": {"toolName": "mcp__slack__search"}}),
+        ]
+    );
+}
+
+/// The tool frames of a turn, one line each: what a reader of the log sees
+/// happen to its calls.
+fn tool_frames(notifications: &[SessionNotification]) -> Vec<String> {
+    let status = |status: Option<ToolCallStatus>| {
+        status.map_or_else(
+            || "-".to_owned(),
+            |status| {
+                serde_json::to_value(status)
+                    .expect("a status serializes")
+                    .to_string()
+            },
+        )
+    };
+    let input = |input: Option<&serde_json::Value>| {
+        input.map_or_else(|| "-".to_owned(), serde_json::Value::to_string)
+    };
+    notifications
+        .iter()
+        .filter_map(|notification| match &notification.update {
+            SessionUpdate::ToolCall(call) => Some(format!(
+                "open {} {} {} {}",
+                call.tool_call_id.0,
+                call.title,
+                status(Some(call.status)),
+                input(call.raw_input.as_ref())
+            )),
+            SessionUpdate::ToolCallUpdate(update) => Some(format!(
+                "update {} {} {}",
+                update.tool_call_id.0,
+                status(update.fields.status),
+                input(update.fields.raw_input.as_ref())
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A call the model is still writing opens `pending` at once, is peeked at
+/// as its arguments stream - at most once per window, so a burst of
+/// fragments is one peek - and starts under the same id once finished.
+#[tokio::test]
+async fn a_streamed_tool_call_opens_pending_and_is_peeked_at_while_written() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-1".into(),
+            name: "NameSearch".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCallArgs {
+            id: "call-1".into(),
+            delta: "{\"query\":\"road".into(),
+        },
+        StreamPart::ToolCallArgs {
+            id: "call-1".into(),
+            delta: "map\"}".into(),
+        },
+        StreamPart::ToolCall(agent::ToolCall {
+            id: "call-1".into(),
+            name: "NameSearch".into(),
+            json: serde_json::json!({"query": "roadmap"}),
+            mcp: None,
+        }),
+        StreamPart::ToolResponse(agent::ToolResponse::Json {
+            id: "call-1".into(),
+            json: serde_json::json!({"hits": 1}),
+            name: "NameSearch".into(),
+        }),
+    ]));
+
+    let (notifications, _, _) = with_agent(Arc::clone(&engine), async |connection, session| {
+        connection
+            .send_request(text_prompt(&session, "find the roadmap"))
+            .block_task()
+            .await
+            .expect("the prompt should complete")
+    })
+    .await;
+
+    assert_eq!(
+        tool_frames(&notifications),
+        vec![
+            r#"open call-1 NameSearch "pending" -"#,
+            r#"update call-1 - {"query":"road"}"#,
+            r#"update call-1 "in_progress" {"query":"roadmap"}"#,
+            r#"update call-1 "completed" -"#,
+        ]
+    );
+    let open = notifications
+        .iter()
+        .find_map(|notification| match &notification.update {
+            SessionUpdate::ToolCall(call) => Some(call),
+            _ => None,
+        })
+        .expect("the call opened");
+    assert_eq!(
+        open.meta.clone().map(serde_json::Value::Object),
+        Some(serde_json::json!({"macro": {"toolName": "NameSearch"}})),
+        "the fold reads the tool's name from the opening frame"
+    );
+}
+
+/// A call the loop dropped - its reply was retried - closes failed the
+/// moment it is dropped, saying why, not when the turn ends.
+#[tokio::test]
+async fn a_dropped_call_closes_when_dropped() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-1".into(),
+            name: "NameSearch".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCallArgs {
+            id: "call-1".into(),
+            delta: "{\"query\":\"road".into(),
+        },
+        StreamPart::ToolCallDropped {
+            id: "call-1".into(),
+        },
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-2".into(),
+            name: "NameSearch".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCall(agent::ToolCall {
+            id: "call-2".into(),
+            name: "NameSearch".into(),
+            json: serde_json::json!({"query": "roadmap"}),
+            mcp: None,
+        }),
+        StreamPart::ToolResponse(agent::ToolResponse::Json {
+            id: "call-2".into(),
+            json: serde_json::json!({"hits": 1}),
+            name: "NameSearch".into(),
+        }),
+    ]));
+
+    let (notifications, _, _) = with_agent(Arc::clone(&engine), async |connection, session| {
+        connection
+            .send_request(text_prompt(&session, "find the roadmap"))
+            .block_task()
+            .await
+            .expect("the prompt should complete")
+    })
+    .await;
+
+    assert_eq!(
+        tool_frames(&notifications),
+        vec![
+            r#"open call-1 NameSearch "pending" -"#,
+            r#"update call-1 - {"query":"road"}"#,
+            r#"update call-1 "failed" -"#,
+            r#"open call-2 NameSearch "pending" -"#,
+            r#"update call-2 "in_progress" {"query":"roadmap"}"#,
+            r#"update call-2 "completed" -"#,
+        ]
+    );
+    let reason = notifications
+        .iter()
+        .find_map(|notification| match &notification.update {
+            SessionUpdate::ToolCallUpdate(update)
+                if update.fields.status == Some(ToolCallStatus::Failed) =>
+            {
+                update.fields.raw_output.clone()
+            }
+            _ => None,
+        })
+        .expect("the dropped call says why");
+    assert_eq!(reason, serde_json::json!({ "error": DROPPED_TOOL_CALL }));
+}
+
+/// A turn that ends while the model is still writing a call closes the
+/// call's row as failed, and the call - which never ran - stays out of the
+/// history the next turn is built from.
+#[tokio::test]
+async fn a_call_the_turn_ends_while_writing_closes_and_stays_out_of_history() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::Content("On it.".into()),
+        StreamPart::ToolCallStarted(agent::ToolCallStart {
+            id: "call-1".into(),
+            name: "CreateDocument".into(),
+            mcp: None,
+        }),
+        StreamPart::ToolCallArgs {
+            id: "call-1".into(),
+            delta: "{\"title\":\"Pl".into(),
+        },
+    ]));
+
+    let (notifications, _, _) = with_agent(Arc::clone(&engine), async |connection, session| {
+        for prompt in ["write it up", "again"] {
+            connection
+                .send_request(text_prompt(&session, prompt))
+                .block_task()
+                .await
+                .expect("the prompt should complete");
+        }
+    })
+    .await;
+
+    let frames = tool_frames(&notifications);
+    assert_eq!(
+        frames[..3],
+        [
+            r#"open call-1 CreateDocument "pending" -"#.to_owned(),
+            r#"update call-1 - {"title":"Pl"}"#.to_owned(),
+            r#"update call-1 "failed" -"#.to_owned(),
+        ]
+    );
+    assert_eq!(
+        engine.requests()[1].messages,
+        vec![
+            "write it up".to_owned(),
+            "On it.".to_owned(),
+            "again".to_owned()
         ]
     );
 }
@@ -1555,6 +1805,30 @@ async fn engine_cancellation_is_not_rendered_as_an_error_message() {
     );
 }
 
+/// A failed turn's reply is what a channel thread posts, so it says the turn
+/// failed in words; the raw error is the prompt's.
+#[tokio::test]
+async fn a_failed_turn_says_so_without_the_raw_error() {
+    let (notifications, _config_options, response) =
+        with_agent(Arc::new(UnknownToolEngine), async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "link these tasks"))
+                .block_task()
+                .await
+        })
+        .await;
+
+    assert_eq!(
+        spoken(&notifications),
+        format!("I'm checking your access on that project.\n\n{TURN_FAILED_REPLY}")
+    );
+    let error = response.expect_err("the turn failed");
+    assert!(
+        format!("{error:?}").contains("UnknownToolCall"),
+        "{error:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_prompt_for_an_unknown_session_is_refused() {
     let engine = Arc::new(ScriptedEngine::new(vec![]));
@@ -1665,6 +1939,9 @@ async fn serve_with_mcp(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -1680,6 +1957,7 @@ async fn serve_with_mcp(
         mcp,
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
         client_renders_forms: AtomicBool::new(false),
     });
     let (client_channel, agent_channel) = AcpChannel::duplex();
@@ -1722,6 +2000,9 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -1737,6 +2018,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         mcp: Arc::new(Arc::clone(&spy)),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
         client_renders_forms: AtomicBool::new(false),
     });
     let (client_channel, agent_channel) = AcpChannel::duplex();
@@ -1812,6 +2094,9 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -1827,6 +2112,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         mcp: Arc::new(Arc::clone(&connector)),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
         client_renders_forms: AtomicBool::new(false),
     });
     let (client_channel, agent_channel) = AcpChannel::duplex();
@@ -1917,6 +2203,9 @@ where
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
@@ -1932,6 +2221,7 @@ where
         mcp: Arc::new(crate::domain::mcp::NoMcpServers),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
         enable_dev_commands,
     });
 
@@ -2397,6 +2687,59 @@ async fn a_user_tool_review_is_a_tool_scoped_form_elicitation_naming_the_tool() 
     );
 }
 
+/// A model call that fails quoting what it was sent.
+struct QuotingFailureEngine;
+
+impl TurnEngine for QuotingFailureEngine {
+    fn supported_models(&self) -> &[&str] {
+        crate::testing::TEST_MODELS
+    }
+
+    fn run_turn(
+        &self,
+        _request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        let (parts, receiver) = tokio::sync::mpsc::channel(1);
+        parts
+            .try_send(Err(agent::AgentError::Other(anyhow::anyhow!(
+                "upstream refused: the private supplier list"
+            ))))
+            .unwrap();
+        receiver
+    }
+}
+
+/// A turn whose prompt withholds its content fails with only the kind of
+/// failure: the ACP SDK logs the error, and the turn's span records it.
+#[tokio::test]
+async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
+    for withheld in [false, true] {
+        let (notifications, _config_options, response) = with_agent(
+            Arc::new(QuotingFailureEngine),
+            async |connection, session| {
+                let mut prompt = text_prompt(&session, "draft");
+                if withheld {
+                    let mut meta = serde_json::Map::new();
+                    meta.insert(
+                        agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META.to_owned(),
+                        serde_json::Value::Bool(true),
+                    );
+                    prompt = prompt.meta(meta);
+                }
+                connection.send_request(prompt).block_task().await
+            },
+        )
+        .await;
+
+        let error = format!("{:?}", response.expect_err("the turn fails"));
+        assert_eq!(error.contains("private supplier"), !withheld, "{error}");
+        if withheld {
+            assert!(error.contains(WITHHELD_TURN_FAILURE), "{error}");
+        }
+        assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
+    }
+}
+
 /// The timeout still guards a turn that is silent with nothing asked, and
 /// the turn it stops failed: nobody pressed Stop.
 #[tokio::test(start_paused = true)]
@@ -2416,11 +2759,7 @@ async fn a_silent_turn_with_no_question_out_is_stopped_by_the_idle_timeout() {
             || format!("{error:?}").contains("produced nothing"),
         "got {error:?}"
     );
-    assert!(
-        spoken(&notifications).contains("produced nothing"),
-        "got {:?}",
-        spoken(&notifications)
-    );
+    assert_eq!(spoken(&notifications), TURN_FAILED_REPLY);
 }
 
 /// An engine whose turn waits on a person for twice the idle timeout - the
@@ -2562,6 +2901,146 @@ async fn effort_is_validated_and_model_changes_return_complete_options() {
         );
     })
     .await;
+}
+
+#[tokio::test]
+async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
+    use crate::domain::model_access::ModelAccess;
+
+    struct CatalogEngine(ScriptedEngine, Vec<&'static str>);
+
+    impl TurnEngine for CatalogEngine {
+        fn supported_models(&self) -> &[&str] {
+            &self.1
+        }
+
+        fn run_turn(
+            &self,
+            request: TurnRequest,
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+            self.0.run_turn(request)
+        }
+    }
+
+    for (enabled, plan) in [
+        (false, ModelAccess::Paid),
+        (true, ModelAccess::Free),
+        (true, ModelAccess::Paid),
+    ] {
+        let engine = Arc::new(CatalogEngine(
+            ScriptedEngine::new(vec![StreamPart::Content("ok".into())]),
+            crate::domain::models::advertised_models(if enabled {
+                &[agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON]
+            } else {
+                &[]
+            }),
+        ));
+        let allowed = enabled && plan == ModelAccess::Paid;
+        let access = Arc::new(crate::testing::TestModelAccess::new(plan));
+        let (_, config, ()) = with_model_access(
+            engine.clone(),
+            Arc::new(DisabledAiAdmissionService),
+            access.clone(),
+            async |connection, session, state| {
+                let summary_cancel = CancellationToken::new();
+                let (_running_summary, settled) = tokio::sync::watch::channel(());
+                state
+                    .store
+                    .get_mut(&state.session_id)
+                    .unwrap()
+                    .summarizing
+                    .pending = Some(crate::domain::session::PendingSummary {
+                    cancel: summary_cancel.clone(),
+                    settled,
+                });
+                let selection = connection
+                    .send_request(SetSessionConfigOptionRequest::new(
+                        session.clone(),
+                        MODEL_CONFIG_ID,
+                        SessionConfigValueId::new(agent::GEMINI_4_NEON),
+                    ))
+                    .block_task()
+                    .await;
+                assert_eq!(selection.is_ok(), allowed);
+                // Compaction runs on Gemini like any other model.
+                assert!(!summary_cancel.is_cancelled());
+                if allowed {
+                    state
+                        .store
+                        .get_mut(&state.session_id)
+                        .unwrap()
+                        .history
+                        .push(HistoryEntry::Summary("A prior Hydrogen summary".to_owned()));
+                    // Compacted history replays unsigned instead of refusing.
+                    prompt(&connection, &session, "prior compacted history").await;
+                    let request = &engine.0.requests()[0];
+                    assert_eq!(request.model, agent::GEMINI_4_NEON);
+                    assert!(request.gemini);
+                    // A turn whose engine never captured replay state still
+                    // stands; the next turn replays it unsigned.
+                    prompt(&connection, &session, "response missing its capture").await;
+                    assert_eq!(engine.0.requests().len(), 2);
+                } else {
+                    // A cold attach can restore a previously selected model.
+                    state.store.get_mut(&state.session_id).unwrap().model =
+                        agent::GEMINI_4_NEON.to_owned();
+                }
+                let result = connection
+                    .send_request(text_prompt(&session, "refused unless paid"))
+                    .block_task()
+                    .await;
+                assert_eq!(result.is_ok(), allowed);
+                assert_eq!(engine.0.requests().len(), 3 * usize::from(allowed));
+                if allowed {
+                    *access.result.lock().unwrap() = Ok(ModelAccess::Free);
+                    let resumed = connection
+                        .send_request(ResumeSessionRequest::new(session.clone(), "/"))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    let selection = agent_fold::domain::model_selection::model_selection(
+                        resumed.config_options.as_deref().unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(selection.current, agent::GEMINI_4_NEON);
+                    assert_eq!(selection.options.len(), 1);
+                    assert_eq!(selection.options[0].id, chat::domain::models::FREE_MODEL);
+                    let refused = connection
+                        .send_request(text_prompt(&session, "after downgrade"))
+                        .block_task()
+                        .await;
+                    assert!(refused.is_err());
+                    assert_eq!(engine.0.requests().len(), 3);
+
+                    connection
+                        .send_request(SetSessionConfigOptionRequest::new(
+                            session.clone(),
+                            MODEL_CONFIG_ID,
+                            SessionConfigValueId::new(chat::domain::models::FREE_MODEL),
+                        ))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    prompt(&connection, &session, "explicitly changed").await;
+                    let changed = &engine.0.requests()[3];
+                    assert_eq!(changed.model, chat::domain::models::FREE_MODEL);
+                    // The free model is Gemini too, so it gets replay history.
+                    assert_eq!(
+                        changed.gemini,
+                        agent::is_gemini_model(chat::domain::models::FREE_MODEL)
+                    );
+                }
+            },
+        )
+        .await;
+        let options = agent_fold::domain::model_selection::model_selection(&config).unwrap();
+        for id in [agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON] {
+            assert_eq!(
+                options.options.iter().any(|option| option.id == id),
+                allowed
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -2835,4 +3314,123 @@ fn a_turn_that_ends_on_a_tool_call_has_not_replied() {
 
     output.observe(&StreamPart::Content("Found it.".to_owned()));
     assert!(output.replied);
+}
+
+#[test]
+fn a_program_that_failed_counts_as_a_failed_tool_call() {
+    let mut output = TurnOutput::default();
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Json {
+        id: "call-1".to_owned(),
+        name: "ExecuteCode".to_owned(),
+        json: serde_json::json!({"executionId": "e1", "status": "failed", "error": "boom"}),
+    }));
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Json {
+        id: "call-2".to_owned(),
+        name: "ExecuteCode".to_owned(),
+        json: serde_json::json!({"executionId": "e2", "status": "succeeded", "result": 1}),
+    }));
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Err {
+        id: "call-3".to_owned(),
+        name: "ContentSearch".to_owned(),
+        description: "search failed".to_owned(),
+    }));
+    // Another tool's result that merely says `failed` is not a failed call.
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Json {
+        id: "call-4".to_owned(),
+        name: "ReadRoutine".to_owned(),
+        json: serde_json::json!({"status": "failed"}),
+    }));
+
+    assert_eq!(output.code_executions, 2);
+    assert_eq!(output.code_failures, 1);
+    assert_eq!(output.tool_failures, 2);
+}
+
+#[test]
+fn a_program_run_through_the_internal_mcp_server_is_counted() {
+    let mut output = TurnOutput::default();
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Json {
+        id: "call-1".to_owned(),
+        name: "mcp__macro_internal__ExecuteCode".to_owned(),
+        json: serde_json::json!({"executionId": "e1", "status": "failed", "error": "boom"}),
+    }));
+    output.observe(&StreamPart::ToolResponse(ToolResponse::Err {
+        id: "call-2".to_owned(),
+        name: "mcp__macro_internal__ExecuteCode".to_owned(),
+        description: "timed out".to_owned(),
+    }));
+
+    assert_eq!(output.code_executions, 2);
+    assert_eq!(output.code_failures, 2);
+    assert_eq!(output.tool_failures, 2);
+}
+
+/// A connect that left out the code-mode tools (here: no tools at all) is
+/// retried before each turn instead of failing every turn of the session.
+#[tokio::test]
+async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
+    let spy = Arc::new(SpyConnector {
+        asked: std::sync::Mutex::new(Vec::new()),
+    });
+    let store = Arc::new(SessionStore::new());
+    let session_id = AgentSessionId::new();
+    store.insert(
+        session_id,
+        crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
+    );
+    let state = Arc::new(AgentState {
+        gemini_replays: None,
+        feature: ai_usage::AiFeature::AgentSession,
+        delivery: crate::domain::engine::ReplyDelivery::Streamed,
+        session_id,
+        owner: model_owner::Owner::User(
+            MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
+        ),
+        engine: Arc::new(ScriptedEngine::new(Vec::new())),
+        admission: Arc::new(DisabledAiAdmissionService),
+        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        model_access: Arc::new(crate::testing::TestModelAccess::paid()),
+        store,
+        active_cancel: std::sync::Mutex::new(Vec::new()),
+        turn_lock: tokio::sync::Mutex::new(()),
+        enable_dev_commands: false,
+        mcp: Arc::new(Arc::clone(&spy)),
+        mcp_tools: std::sync::Mutex::new(None),
+        mcp_connect: std::sync::Mutex::new(None),
+        mcp_servers: std::sync::Mutex::new(Vec::new()),
+        client_renders_forms: AtomicBool::new(false),
+    });
+    let (client_channel, agent_channel) = AcpChannel::duplex();
+    let agent = tokio::spawn(serve(state, agent_channel));
+
+    Client
+        .builder()
+        .connect_with(
+            client_channel,
+            async move |connection: ConnectionTo<Agent>| {
+                connection
+                    .send_request(InitializeRequest::new(ProtocolVersion::V1))
+                    .block_task()
+                    .await?;
+                let opened = connection
+                    .send_request(NewSessionRequest::new("/").mcp_servers(test_mcp_servers()))
+                    .block_task()
+                    .await?;
+                for _ in 0..2 {
+                    connection
+                        .send_request(text_prompt(&opened.session_id, "hi"))
+                        .block_task()
+                        .await?;
+                }
+                Ok(())
+            },
+        )
+        .await
+        .expect("the scripted client should run clean");
+    agent.abort();
+
+    // session/new's connect, then one redial before each of the two turns.
+    let asked = spy.asked.lock().expect("asked lock");
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|servers| servers == &["linear", "notion"]));
 }

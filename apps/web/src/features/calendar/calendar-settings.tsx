@@ -1,22 +1,27 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
-import { enableMultiInbox } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
 import { calendarConsentScopes } from '@core/email-link/consent';
 import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  useAvailabilityCalendarsQuery,
+  useSetAvailabilityCalendarMutation,
+} from '@queries/calendar/availability';
 import { useEmailLinksQuery } from '@queries/email/link';
-import { createSignal, Suspense } from 'solid-js';
+import { createMemo, createSignal, Suspense } from 'solid-js';
 import { CalendarTeamSettings } from '../calendar-team/calendar-team';
+import { CalendarTimeZoneSettings } from '../calendar-time-zone/time-zone-settings';
 import { SettingsPage } from '../settings/primitives';
 import {
   type ConnectedCalendarAccount,
   ConnectedCalendars,
 } from './components/connected-calendars';
+import { NextMeetingCountdownSetting } from './components/next-meeting-countdown-setting';
 import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from './components/TurnOffCalendarDialog';
+import { useSetCalendarColor } from './hooks/use-calendar-color';
 import { useCalendarSources } from './hooks/use-calendar-sources';
 import { groupCalendarSourcesByAccount } from './utils/calendar-source-groups';
 import { useCalendarPreferences } from './utils/preferences';
@@ -25,9 +30,20 @@ function CalendarSettingsContent() {
   const links = useEmailLinksQuery();
   const { sources, calendarsQuery } = useCalendarSources();
   const userId = useUserId();
-  const multiInbox = useFeatureFlag(enableMultiInbox);
   const startAddInbox = useAddInboxFlow();
   const [preferences, setPreferences] = useCalendarPreferences();
+  const availability = useAvailabilityCalendarsQuery(userId);
+  const setAvailability = useSetAvailabilityCalendarMutation();
+  const setCalendarColor = useSetCalendarColor();
+  const countsAsBusy = createMemo(
+    () =>
+      new Map(
+        (availability.data?.calendars ?? []).map((calendar) => [
+          calendar.calendarId,
+          calendar.contributesToAvailability,
+        ])
+      )
+  );
   const [connecting, setConnecting] = createSignal(false);
   const [disconnect, setDisconnect] =
     createSignal<TurnOffCalendarTarget | null>(null);
@@ -95,10 +111,7 @@ function CalendarSettingsContent() {
         loading={links.isPending || calendarsQuery.isPending}
         error={links.isError || calendarsQuery.isError}
         connecting={connecting()}
-        canConnect={
-          links.isSuccess &&
-          (!accounts().some((a) => a.canManage) || multiInbox().enabled)
-        }
+        canConnect={links.isSuccess}
         onRetry={() => {
           fireAndForget(links.refetch(), 'calendar-settings');
           fireAndForget(calendarsQuery.refetch(), 'calendar-settings');
@@ -123,11 +136,30 @@ function CalendarSettingsContent() {
           setPreferences('hiddenSourceIds', [...hidden]);
         }}
         accountColor={(id) => preferences.accountColors[id]}
-        sourceColor={(id) => preferences.sourceColors[id]}
         onAccountColor={(id, color) =>
           setPreferences('accountColors', id, color)
         }
-        onSourceColor={(id, color) => setPreferences('sourceColors', id, color)}
+        onSourceColor={setCalendarColor}
+        countsAsBusy={(id) => countsAsBusy().get(id)}
+        onCountsAsBusyChange={(id, counts) => {
+          const user = userId();
+          if (!user) return;
+          setAvailability.mutate(
+            {
+              userId: user,
+              calendarIds: [id],
+              contributesToAvailability: counts,
+            },
+            {
+              onError: () =>
+                toast.failure('Could not save which calendars make you busy'),
+            }
+          );
+        }}
+        busyError={availability.isError && availability.data === undefined}
+        onBusyRetry={() =>
+          fireAndForget(availability.refetch(), 'calendar-settings')
+        }
       />
       <TurnOffCalendarDialog
         target={disconnect()}
@@ -153,9 +185,11 @@ export function CalendarSettings() {
   return (
     <SettingsPage
       title="Calendar"
-      description="Manage your connected accounts, calendar visibility, and colors."
+      description="Manage your connected accounts, calendar visibility, colors, and which calendars make you busy."
     >
       <CalendarConnectionSettings />
+      <CalendarTimeZoneSettings />
+      <NextMeetingCountdownSetting />
       <CalendarTeamSettings />
     </SettingsPage>
   );

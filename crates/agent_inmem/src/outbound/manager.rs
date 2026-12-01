@@ -15,14 +15,19 @@ use agent_runtime_protocol::domain::connection::{RuntimeConnection, ServerChanne
 use agent_runtime_protocol::domain::schema::v0::SystemEvent;
 use agent_session::domain::model::AgentSessionId;
 use ai_billing::domain::{AiAdmissionService, DisabledAiAdmissionService};
+use chat::domain::models::current_model;
 use dashmap::DashMap;
 use model_owner::Owner;
 
 use crate::domain::agent::{AgentState, serve};
-use crate::domain::engine::{AgentIdentity, TurnEngine};
+use crate::domain::engine::{AgentIdentity, ReplyDelivery, TurnEngine};
+use crate::domain::gemini_replay::GeminiReplayStore;
 use crate::domain::mcp::DynMcpToolConnector;
-use crate::domain::replay::{FrameSource, replay_history, replay_reasoning_effort, replay_speed};
-use crate::domain::session::{SessionState, SessionStore, Summarizing};
+use crate::domain::replay::{
+    FrameSource, replay_history_with_gemini, replay_reasoning_effort, replay_request_ids,
+    replay_speed,
+};
+use crate::domain::session::{HistoryEntry, SessionState, SessionStore, Summarizing};
 
 #[cfg(test)]
 mod test;
@@ -34,6 +39,11 @@ pub struct SessionFacts {
     pub id: AgentSessionId,
     /// The session's owner; turns act on their behalf.
     pub owner: Owner,
+    /// Whether the session's turns are billed to its owner, stamped on the
+    /// session row by whoever opened it.
+    pub billing: agent_session::domain::model::SessionBilling,
+    /// How the session's replies reach their reader.
+    pub delivery: ReplyDelivery,
     /// Model id stamped on the session row.
     pub model: String,
     /// The bot's display name and `@` handle, folded into every turn's
@@ -73,6 +83,7 @@ pub struct InMemAgentManager {
     agent_keys: Arc<dyn AgentKeys>,
     model_access: Arc<dyn crate::domain::model_access::InMemModelAccess>,
     frames: Arc<dyn FrameSource>,
+    gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     mcp: Arc<dyn DynMcpToolConnector>,
     enable_dev_commands: bool,
     store: Arc<SessionStore>,
@@ -100,6 +111,7 @@ impl InMemAgentManager {
             admission: Arc::new(DisabledAiAdmissionService),
             agent_keys: Arc::new(NoAgentKeys),
             frames,
+            gemini_replays: None,
             mcp,
             enable_dev_commands: false,
             store: Arc::new(SessionStore::new()),
@@ -122,6 +134,57 @@ impl InMemAgentManager {
     pub fn with_agent_keys(mut self, agent_keys: Arc<dyn AgentKeys>) -> Self {
         self.agent_keys = agent_keys;
         self
+    }
+
+    /// Store Gemini replay state privately alongside the session log.
+    #[must_use]
+    pub fn with_gemini_replays(mut self, replays: Arc<dyn GeminiReplayStore>) -> Self {
+        self.gemini_replays = Some(replays);
+        self
+    }
+
+    async fn rebuild(
+        &self,
+        facts: &SessionFacts,
+    ) -> agent_session::domain::error::Result<SessionState> {
+        let frames = self.frames.frames(facts.id).await?;
+        // Any model may have been Gemini for some turn: Auto picks per turn.
+        let replays = if let Some(store) = self.gemini_replays.as_ref() {
+            let request_ids = replay_request_ids(&frames);
+            store
+                .load(facts.id, &facts.owner, &request_ids)
+                .await
+                .unwrap_or_else(|_| {
+                    // The history replays unsigned.
+                    tracing::warn!(
+                        agent_session_id = %facts.id,
+                        gemini.replay.fallback = "load_failed",
+                        "Could not read private Gemini replay state"
+                    );
+                    Default::default()
+                })
+        } else {
+            Default::default()
+        };
+        Ok(rebuilt_state(facts, frames, replays))
+    }
+
+    /// How many sessions' conversations this process holds.
+    #[must_use]
+    pub fn conversations(&self) -> usize {
+        self.store.len()
+    }
+
+    /// Whether this process holds `session`'s conversation.
+    #[must_use]
+    pub fn holds(&self, session: AgentSessionId) -> bool {
+        self.store.contains_key(&session)
+    }
+
+    /// How many sessions have a running agent task in this process.
+    #[must_use]
+    pub fn live_agents(&self) -> usize {
+        self.live.len()
     }
 
     /// The egress token `attach` was handed for `session`, if this process
@@ -157,31 +220,8 @@ impl InMemAgentManager {
         if !self.store.contains_key(&facts.id) {
             // Loaded before taking the entry so the read never blocks the
             // map; `or_insert_with` still wins any race to create it.
-            let frames = self.frames.frames(facts.id).await?;
-            let restored_effort = replay_reasoning_effort(&frames);
-            let reasoning_effort =
-                if agent::ReasoningEffort::supported(&facts.model).contains(&restored_effort) {
-                    restored_effort
-                } else {
-                    agent::ReasoningEffort::default()
-                };
-            let restored_speed = replay_speed(&frames);
-            let speed = if restored_speed.supported(&facts.model) {
-                restored_speed
-            } else {
-                agent::ModelSpeed::Standard
-            };
-            let history = replay_history(frames);
-            self.store.entry(facts.id).or_insert_with(|| SessionState {
-                acp_session_id: facts.acp_session_id.clone(),
-                model: facts.model.clone(),
-                reasoning_effort,
-                speed,
-                identity: facts.identity.clone(),
-                instructions: facts.instructions.clone(),
-                history,
-                summarizing: Summarizing::default(),
-            });
+            let rebuilt = self.rebuild(&facts).await?;
+            self.store.entry(facts.id).or_insert(rebuilt);
         }
 
         // Do not replace a runtime or cache a credential until its history is
@@ -199,16 +239,20 @@ impl InMemAgentManager {
         let state = Arc::new(AgentState {
             session_id: facts.id,
             owner: facts.owner,
+            feature: crate::domain::admission::session_feature(facts.billing),
+            delivery: facts.delivery,
             engine: Arc::clone(&self.engine),
             admission: Arc::clone(&self.admission),
             agent_keys: Arc::clone(&self.agent_keys),
             model_access: Arc::clone(&self.model_access),
+            gemini_replays: self.gemini_replays.clone(),
             store: Arc::clone(&self.store),
             active_cancel: std::sync::Mutex::new(Vec::new()),
             turn_lock: tokio::sync::Mutex::new(()),
             mcp: Arc::clone(&self.mcp),
             mcp_tools: std::sync::Mutex::new(None),
             mcp_connect: std::sync::Mutex::new(None),
+            mcp_servers: std::sync::Mutex::new(Vec::new()),
             client_renders_forms: AtomicBool::new(false),
             enable_dev_commands: self.enable_dev_commands,
         });
@@ -233,8 +277,49 @@ impl InMemAgentManager {
         Ok(server_half)
     }
 
-    /// End the session for good: kill its agent task, drop its conversation,
-    /// and close the MCP sessions its token was holding open.
+    /// Whether a cold [`Self::attach`] from the log would give `facts`'s
+    /// agent exactly the state it runs on now, so that dropping it with
+    /// [`Self::teardown`] changes nothing the model sees. A session this
+    /// process holds nothing for answers yes.
+    ///
+    /// Compared as the model reads it: reasoning parts are dropped before a
+    /// turn's messages are built, so they are left out on both sides. Summary
+    /// state is not in the log at all, so a summary in flight, one that
+    /// failed, or images already described keep the session here.
+    pub async fn rebuilds_identically(
+        &self,
+        facts: &SessionFacts,
+    ) -> agent_session::domain::error::Result<bool> {
+        match self.store.get(&facts.id) {
+            None => return Ok(true),
+            Some(live) => {
+                let summarizing = &live.summarizing;
+                if summarizing.pending.is_some()
+                    || summarizing.failed_at.is_some()
+                    || !summarizing.descriptions.is_empty()
+                {
+                    return Ok(false);
+                }
+            }
+        }
+
+        let rebuilt = self.rebuild(facts).await?;
+        let Some(live) = self.store.get(&facts.id) else {
+            return Ok(true);
+        };
+        Ok(live.acp_session_id == rebuilt.acp_session_id
+            && live.model == rebuilt.model
+            && live.reasoning_effort == rebuilt.reasoning_effort
+            && live.speed == rebuilt.speed
+            && live.identity == rebuilt.identity
+            && live.instructions == rebuilt.instructions
+            && model_history(&live.history) == model_history(&rebuilt.history))
+    }
+
+    /// Drop everything this process holds for the session: kill its agent
+    /// task, drop its conversation, and close the MCP sessions its token was
+    /// holding open. Used on delete, and by the harness's idle release; a
+    /// later [`Self::attach`] rebuilds the conversation from the log.
     pub fn teardown(&self, session: AgentSessionId) {
         self.live.remove(&session);
         self.store.remove(&session);
@@ -242,4 +327,66 @@ impl InMemAgentManager {
             self.mcp.release_dyn(&token);
         }
     }
+}
+
+/// The state a cold attach builds for `facts` from its logged `frames`.
+fn rebuilt_state(
+    facts: &SessionFacts,
+    frames: Vec<agent_session::domain::model::Message>,
+    replays: std::collections::HashMap<
+        agent_client_protocol::schema::v1::RequestId,
+        agent::GeminiReplay,
+    >,
+) -> SessionState {
+    // The session resumes on this model, so its settings carry over to it.
+    let model = current_model(&facts.model);
+    let restored_effort = replay_reasoning_effort(&frames);
+    let reasoning_effort = if agent::ReasoningEffort::supported(model).contains(&restored_effort) {
+        restored_effort
+    } else {
+        agent::ReasoningEffort::default()
+    };
+    let restored_speed = replay_speed(&frames);
+    let speed = if restored_speed.supported(model) {
+        restored_speed
+    } else {
+        agent::ModelSpeed::Standard
+    };
+    SessionState {
+        acp_session_id: facts.acp_session_id.clone(),
+        model: facts.model.clone(),
+        reasoning_effort,
+        speed,
+        identity: facts.identity.clone(),
+        instructions: facts.instructions.clone(),
+        history: replay_history_with_gemini(frames, replays),
+        summarizing: Summarizing::default(),
+    }
+}
+
+/// `history` as a turn's model messages are built from it: without reasoning
+/// parts, with the text parts that leaves next to each other read as one, and
+/// without assistant entries that held nothing else.
+fn model_history(history: &[HistoryEntry]) -> Vec<HistoryEntry> {
+    history
+        .iter()
+        .filter_map(|entry| match entry {
+            HistoryEntry::Assistant(parts) => {
+                let parts = agent::merge_consecutive_parts(
+                    parts
+                        .iter()
+                        .filter(|part| {
+                            !matches!(part, agent::types::AssistantMessagePart::Thinking { .. })
+                        })
+                        .cloned()
+                        .collect(),
+                );
+                (!parts.is_empty()).then_some(HistoryEntry::Assistant(parts))
+            }
+            // Replay state builds no model message, and state pruned since
+            // the turn ran only makes it replay unsigned.
+            HistoryEntry::GeminiReplay(_) => None,
+            other => Some(other.clone()),
+        })
+        .collect()
 }

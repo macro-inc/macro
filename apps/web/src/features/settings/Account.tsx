@@ -1,6 +1,6 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AccountDeletionReason } from '@app/lib/analytics/app-events';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { usePending } from '@app/observability/flow';
 import { useHasPaidAccess } from '@core/auth';
 import { useLogout } from '@core/auth/logout';
 import { toast } from '@core/component/Toast/Toast';
@@ -9,16 +9,11 @@ import {
   blockNameToFileExtensions,
   blockNameToMimeTypes,
 } from '@core/constant/allBlocks';
-import {
-  disableAutoUpdateUi,
-  ENABLE_PROFILE_PICTURES,
-  enableAutoUpdateUiOverride,
-} from '@core/constant/featureFlags';
+import { ENABLE_PROFILE_PICTURES } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { staticFileIdEndpoint } from '@core/constant/servers';
 import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { useEmail, useUserId } from '@core/context/user';
-import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import {
   type ProfilePictureItem,
   useProfilePictureUrl,
@@ -34,23 +29,15 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import IconUpload from '@icon/system/regular/upload-simple.svg?component-solid';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import {
-  type BundleUpdateStatus,
-  nativeUpdateDescription,
-  useTauri,
-} from '@macro/tauri';
 import { useAiBillingSummaryQuery } from '@queries/auth';
 import {
   invalidateOwnUserName,
   useOwnUserName,
 } from '@queries/auth/user-name-self';
 import { authServiceClient } from '@service-auth/client';
-import { invoke } from '@tauri-apps/api/core';
 import { Button, Dialog, Dropdown, HoldButton, Panel, Tooltip } from '@ui';
 import {
   createEffect,
-  createMemo,
-  createResource,
   createSignal,
   For,
   type JSX,
@@ -84,7 +71,8 @@ async function uploadProfilePicture(
   file: File
 ): Promise<{ id: string; url: string } | void> {
   if (file.size > MAX_PROFILE_PICTURE_SIZE) {
-    return toast.failure('Image size too large');
+    toast.failure('Image size too large');
+    return;
   }
 
   try {
@@ -92,11 +80,13 @@ async function uploadProfilePicture(
     const url = staticFileIdEndpoint(id);
     const response = await authServiceClient.putProfilePicture({ url });
     if (response.isErr()) {
-      return toast.failure('Failed to upload profile picture');
+      toast.failure('Failed to upload profile picture');
+      return;
     }
     return { id, url };
   } catch (_error) {
-    return toast.failure('Failed to upload profile picture');
+    toast.failure('Failed to upload profile picture');
+    return;
   }
 }
 
@@ -111,33 +101,6 @@ async function removeProfilePicture(): Promise<boolean> {
   } catch (_error) {
     toast.failure('Failed to remove profile picture');
     return false;
-  }
-}
-
-function formatBundleUpdateStatus(status: BundleUpdateStatus): string {
-  switch (status.status) {
-    case 'Idle':
-      return 'Idle';
-    case 'CheckingForUpdate':
-      return 'Checking for update...';
-    case 'UpdateFound':
-      return `Update available: v${status.data.version}`;
-    case 'NoUpdateNeeded':
-      return 'Up to date';
-    case 'WaitingForWifi':
-      return 'Waiting for Wi-Fi to download';
-    case 'Downloading':
-      return `Downloading: ${Math.round(status.data.progress)}%`;
-    case 'Unzipping':
-      return `Installing: ${Math.round(status.data.progress)}%`;
-    case 'ClearRequired':
-      return 'Cached update revoked';
-    case 'NativeUpdateRequired':
-      return 'App update required';
-    case 'Completed':
-      return 'Update ready';
-    case 'Error':
-      return 'An error occurred when checking for updates';
   }
 }
 
@@ -295,15 +258,13 @@ function ProfilePictureRow(props: { userId: string }) {
             <div class="pt-3 justify-end items-center gap-3 inline-flex">
               <Button
                 variant="ghost"
-                depth={3}
                 disabled={isRemoving()}
                 onClick={() => setShowRemoveConfirmModal(false)}
               >
                 Cancel
               </Button>
               <Button
-                variant="strong"
-                depth={3}
+                variant="secondary"
                 disabled={isRemoving()}
                 onClick={handleRemove}
               >
@@ -321,6 +282,7 @@ function AccountPlanCard() {
   const { openSettings } = useSettingsState();
   const hasPaid = useHasPaidAccess();
   const summary = useAiBillingSummaryQuery();
+  usePending('settings.plan', () => summary.isLoading);
   // Wait for the summary before falling back to the license, so a Max plan
   // doesn't flash as Pro while it loads.
   const tier = () =>
@@ -343,10 +305,6 @@ export function Account() {
   const userId = useUserId();
   const logout = useLogout();
   const isSettingsTabAvailable = useSettingsTabAvailable();
-  const disableAutoUpdateUIFlag = useFeatureFlag(disableAutoUpdateUi);
-  const autoUpdateUIEnabled = createMemo(
-    () => enableAutoUpdateUiOverride ?? !disableAutoUpdateUIFlag().enabled
-  );
   const [showDeleteModal, setShowDeleteModal] = createSignal<boolean>(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] =
     createSignal<boolean>(false);
@@ -484,12 +442,6 @@ export function Account() {
               placeholder="Enter Last Name"
             />
           </Row>
-
-          <NativeUpdateRow />
-          <Show when={autoUpdateUIEnabled()}>
-            <BundleVersionRow />
-            <BundleUpdateRow />
-          </Show>
         </SettingsCard>
       </SettingsSection>
 
@@ -503,12 +455,7 @@ export function Account() {
           label="Log out"
           description="Sign out of Macro on this device."
         >
-          <Button
-            variant="outline"
-            size="sm"
-            depth={3}
-            onClick={() => logout()}
-          >
+          <Button variant="secondary" size="sm" onClick={() => logout()}>
             <SignOutIcon class="size-4" />
             Log out
           </Button>
@@ -525,7 +472,6 @@ export function Account() {
         <Button
           variant="danger"
           size="sm"
-          depth={3}
           onClick={() => {
             resetDeleteFlow();
             setShowDeleteModal(true);
@@ -616,7 +562,6 @@ export function Account() {
             <div class="pt-3 justify-end items-center gap-3 inline-flex">
               <Button
                 variant="ghost"
-                depth={3}
                 onClick={() => {
                   setShowDeleteModal(false);
                   resetDeleteFlow();
@@ -625,8 +570,7 @@ export function Account() {
                 Cancel
               </Button>
               <Button
-                variant="strong"
-                depth={3}
+                variant="secondary"
                 onClick={() => {
                   setShowDeleteConfirmModal(true);
                   setShowDeleteModal(false);
@@ -663,7 +607,6 @@ export function Account() {
             <div class="pt-3 justify-end items-center gap-3 inline-flex">
               <Button
                 variant="ghost"
-                depth={3}
                 disabled={isDeleting()}
                 onClick={() => {
                   setShowDeleteConfirmModal(false);
@@ -674,7 +617,6 @@ export function Account() {
               </Button>
               <HoldButton
                 variant="danger"
-                depth={3}
                 duration={DELETE_HOLD_MS}
                 disabled={isDeleting()}
                 onConfirm={deleteAccountHandler}
@@ -821,111 +763,5 @@ function NameInput(props: {
         </Transition>
       </div>
     </div>
-  );
-}
-
-function bundleUpdateAction(
-  status: BundleUpdateStatus
-): { label: string; action: () => void } | null {
-  const grantBundleUpdate = () =>
-    invoke('grant_bundle_update', { approved: true }).catch(console.error);
-  const checkForUpdate = () => invoke('check_for_update').catch(console.error);
-  const performUpdate = () => invoke('perform_update').catch(console.error);
-
-  switch (status.status) {
-    case 'Idle':
-      return { label: 'Check for Update', action: checkForUpdate };
-    case 'Error':
-      return { label: 'Retry', action: checkForUpdate };
-    case 'UpdateFound':
-      return { label: 'Download', action: grantBundleUpdate };
-    case 'WaitingForWifi':
-      return { label: 'Download anyway', action: grantBundleUpdate };
-    case 'ClearRequired':
-      return { label: 'Reload', action: performUpdate };
-    case 'Completed':
-      return { label: 'Update', action: performUpdate };
-    default:
-      return null;
-  }
-}
-
-type BundleDebugInfo = {
-  bundleBuild: number;
-  source: 'embedded' | 'ota';
-  nativeBuild: number;
-};
-
-function BundleVersionRow() {
-  if (!isNativeMobilePlatform()) return null;
-  const [bundleDebugInfo] = createResource(() =>
-    invoke<BundleDebugInfo>('get_bundle_debug_info').catch((error) => {
-      console.error('[bundle-update] get_bundle_debug_info failed', error);
-      return null;
-    })
-  );
-
-  return (
-    <Show when={bundleDebugInfo()}>
-      {(info) => (
-        <>
-          <Row label="Version">
-            {info().bundleBuild} ({info().source === 'embedded' ? 'app' : 'ota'}
-            ) - {info().nativeBuild}
-          </Row>
-        </>
-      )}
-    </Show>
-  );
-}
-
-function BundleUpdateRow() {
-  if (!isNativeMobilePlatform()) return null;
-  const tauri = useTauri();
-  const status = (): BundleUpdateStatus =>
-    tauri?.bundleUpdateStatus() ?? { status: 'Idle' };
-  const action = () => bundleUpdateAction(status());
-  return (
-    <Row label="App Update">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span class="text-sm text-ink-muted">
-          {formatBundleUpdateStatus(status())}
-        </span>
-        <Show when={action()}>
-          {(a) => (
-            <Button variant="accent" size="sm" depth={3} onClick={a().action}>
-              {a().label}
-            </Button>
-          )}
-        </Show>
-      </div>
-    </Row>
-  );
-}
-
-function NativeUpdateRow() {
-  const tauri = useTauri();
-  return (
-    <Show when={tauri && tauri.nativeUpdateStatus().status !== 'Disabled'}>
-      <Row label="Desktop app update">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span class="text-sm text-ink-muted">
-            {tauri && nativeUpdateDescription(tauri.nativeUpdateStatus())}
-          </span>
-          <Show when={tauri?.nativeUpdateStatus().status === 'Ready'}>
-            <Button
-              variant="accent"
-              size="sm"
-              depth={3}
-              onClick={() =>
-                fireAndForget(tauri?.restartNativeUpdate(), 'native-updates')
-              }
-            >
-              Restart to update
-            </Button>
-          </Show>
-        </div>
-      </Row>
-    </Show>
   );
 }

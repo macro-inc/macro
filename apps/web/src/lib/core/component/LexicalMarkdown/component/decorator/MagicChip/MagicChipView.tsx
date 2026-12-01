@@ -167,16 +167,14 @@ export const MagicChipView: Component<{
     >
       <Card
         depth={2}
-        variant={props.inDocument ? 'filled' : 'ghost'}
+        variant="raised"
         contentEditable={false}
         data-magic-chip-card
         aria-label={`${props.header?.agent ?? 'Agent'} session`}
         aria-busy={props.loading}
         class={cn(
-          '@container h-22 min-h-22 w-full min-w-0 shrink-0 overflow-hidden rounded-2xl border border-edge p-3 text-ink',
-          props.inDocument &&
-            props.selected &&
-            'border-[color-mix(in_oklch,var(--color-edge)_80%,var(--color-ink))] ring-2 ring-edge-muted'
+          '@container h-22 min-h-22 w-full min-w-0 shrink-0 overflow-hidden p-3',
+          props.inDocument && props.selected && 'outline-4 outline-edge'
         )}
       >
         <div class="flex h-6 min-w-0 items-center gap-2">
@@ -200,7 +198,6 @@ export const MagicChipView: Component<{
             <Button
               variant="ghost"
               size="icon-sm"
-              noTouchResize
               aria-label="Collapse to mention"
               on:click={(event) => {
                 event.preventDefault();
@@ -208,13 +205,12 @@ export const MagicChipView: Component<{
                 props.onCollapse?.();
               }}
             >
-              <ArrowsIn />
+              <ArrowsIn class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
             </Button>
           </Show>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
-            noTouchResize
             class="aspect-square bg-transparent p-0 font-normal @[600px]:aspect-auto @[600px]:px-2"
             aria-label="Open session"
             disabled={props.loading || !props.onOpen}

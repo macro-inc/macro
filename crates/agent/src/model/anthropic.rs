@@ -28,6 +28,24 @@ const TOOL_REFERENCE_MODELS: &[&str] = &[
     "claude-sonnet-5-5",
 ];
 
+/// Haiku models that think adaptively and reject manual `budget_tokens`
+/// thinking (https://platform.claude.com/docs/en/about-claude/models/overview,
+/// 2026-11-24). Older Haiku models take only the manual form.
+const ADAPTIVE_HAIKU_MODELS: &[&str] = &["claude-haiku-5-5"];
+
+/// Model id prefixes whose Messages API output cap is 32K (Opus 4 / 4.1).
+const OUTPUT_32K_PREFIXES: &[&str] = &["claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-2"];
+
+/// Model id prefixes whose Messages API output cap is 64K. Every other Claude
+/// model (Opus and Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos) allows 128K.
+const OUTPUT_64K_PREFIXES: &[&str] = &[
+    "claude-haiku-4-5",
+    "claude-opus-4-5",
+    "claude-sonnet-4-0",
+    "claude-sonnet-4-2",
+    "claude-sonnet-4-5",
+];
+
 /// A Claude model bound to the native Anthropic client that serves it.
 ///
 /// Carries the parsed [`Model`] id and a shared client. Which provider an id
@@ -47,6 +65,20 @@ impl<'a, H: HttpClientExt + Clone + Default + 'static> AnthropicModel<'a, H> {
     /// The routed id this model was bound to.
     pub fn model(&self) -> &Model<'a> {
         &self.model
+    }
+
+    /// The most output tokens one response may generate. Anthropic requires
+    /// `max_tokens` and rejects a value above the model's cap, so a turn that
+    /// sets no limit of its own asks for the whole cap.
+    pub(crate) fn max_output_tokens(&self) -> u64 {
+        let name = self.model.name();
+        if OUTPUT_32K_PREFIXES.iter().any(|p| name.starts_with(p)) {
+            32_000
+        } else if OUTPUT_64K_PREFIXES.iter().any(|p| name.starts_with(p)) {
+            64_000
+        } else {
+            128_000
+        }
     }
 
     /// Whether this model loads deferred tools through `tool_reference`.
@@ -70,9 +102,10 @@ impl<'a, H: HttpClientExt + Clone + Default + 'static> AnthropicModel<'a, H> {
     /// Best-effort extended-thinking config for the configured model, flattened
     /// into the request body by rig, or `None` if the model doesn't support it.
     ///
-    /// - Opus / Fable / Mythos / Sonnet: `adaptive` (the model chooses when to
-    ///   think; avoids the `budget_tokens < max_tokens` constraint).
-    /// - Haiku: no adaptive support, so `enabled` + `budget_tokens`.
+    /// - Opus / Fable / Mythos / Sonnet / Haiku 5.5: `adaptive` (the model
+    ///   chooses when to think; avoids the `budget_tokens < max_tokens`
+    ///   constraint). Haiku 5.5 rejects manual `budget_tokens` thinking.
+    /// - Older Haiku: no adaptive support, so `enabled` + `budget_tokens`.
     ///
     /// `temperature` is never set: it is rejected on Opus 4.7+ and constrained
     /// to 1 with extended thinking elsewhere, so we let the API default apply.
@@ -86,6 +119,7 @@ impl<'a, H: HttpClientExt + Clone + Default + 'static> AnthropicModel<'a, H> {
             || model.contains("fable")
             || model.contains("mythos")
             || model.contains("sonnet")
+            || ADAPTIVE_HAIKU_MODELS.contains(&model.as_str())
         {
             serde_json::json!({
                 "thinking": { "type": "adaptive", "display": "summarized" }
@@ -247,6 +281,7 @@ impl<M> LaidOutModel<M> {
         &self,
         mut request: CompletionRequest,
     ) -> Result<CompletionRequest, CompletionError> {
+        replay_provider_ids(&mut request.chat_history);
         let history: Vec<Message> = request.chat_history.iter().cloned().collect();
         let mut layout = PromptLayout::default();
         if self.layout.shared_system {
@@ -294,6 +329,41 @@ impl<M> LaidOutModel<M> {
         request.additional_params =
             (!params.is_empty()).then_some(serde_json::Value::Object(params));
         Ok(request)
+    }
+}
+
+/// Sends each replayed tool call and result under the id the model first saw.
+///
+/// A persisted call is replayed with an `fc_`-prefixed item id, which OpenAI
+/// requires, and the id it was recorded under as its `call_id`, which
+/// Anthropic ignores. That recorded id is the call's `toolu_…` id (see
+/// [`crate::hook::StreamBridge`]), so sending it as the id makes a replayed
+/// history repeat the live requests byte for byte, and the prompt cache
+/// matches past the first tool call. Calls made this turn carry no `call_id`
+/// and keep their id.
+fn replay_provider_ids(history: &mut rig_core::OneOrMany<Message>) {
+    for message in history.iter_mut() {
+        match message {
+            Message::Assistant { content, .. } => {
+                for content in content.iter_mut() {
+                    if let AssistantContent::ToolCall(call) = content
+                        && let Some(call_id) = &call.call_id
+                    {
+                        call.id = call_id.clone();
+                    }
+                }
+            }
+            Message::User { content } => {
+                for content in content.iter_mut() {
+                    if let UserContent::ToolResult(result) = content
+                        && let Some(call_id) = &result.call_id
+                    {
+                        result.id = call_id.clone();
+                    }
+                }
+            }
+            Message::System { .. } => {}
+        }
     }
 }
 

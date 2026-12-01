@@ -2,17 +2,16 @@ import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { createAiDocument } from '@app/features/block-ai/queries/create-ai';
 import { createFigDocument } from '@app/features/block-fig/queries/create-fig';
 import { createPsdDocument } from '@app/features/block-psd/queries/create-psd';
-import { useSpreadsheetAccess } from '@app/features/block-spreadsheet/primitives/use-spreadsheet-access';
 import { createSpreadsheetDocument } from '@app/features/block-spreadsheet/queries/create-spreadsheet';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
-import type { BlockTool } from '@components/app/ResponsiveBlockToolbar';
+import { t } from '@app/lib/i18n';
+import type { BlockTool } from '@components/app/block-tool';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { toast } from '@core/component/Toast/Toast';
 import {
   enableAiEditor,
-  enableChatV3Agents,
   enableFigViewer,
   enablePsdEditor,
   isFeatureEnabled,
@@ -21,7 +20,6 @@ import { pressedKeys } from '@core/hotkey/state';
 import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
 import {
   createCanvasFile,
-  createChat,
   createMarkdownFile,
   createTask,
 } from '@core/util/create';
@@ -39,19 +37,29 @@ type MenuItemProps = {
   action: () => void | Promise<void>;
 };
 
-type CreateBlockSpec = {
+type CreateSpecBase = {
   label: string;
   blockName: BlockName | BlockAlias;
   hotkeyToken: HotkeyToken;
   icon: Component;
+};
+
+type CreateBlockSpec = CreateSpecBase & {
   loading?: boolean;
   createFn: (projectId: string) => Promise<string>;
   params?: ObjectLike;
 };
 
-const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
+/** Opens a new agent conversation that mentions the folder. */
+type AgentCreateSpec = CreateSpecBase;
+
+type CreateSpec = CreateBlockSpec | AgentCreateSpec;
+
+const BLOCK_CREATE_SPECS: CreateSpec[] = [
   {
-    label: 'Spreadsheet',
+    get label() {
+      return t('create.spreadsheetLabel');
+    },
     blockName: 'spreadsheet',
     hotkeyToken: TOKENS.create.spreadsheet,
     icon: () => (
@@ -66,12 +74,14 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
     loading: true,
     createFn: async (projectId) => {
       const documentId = await createSpreadsheetDocument({ projectId });
-      if (!documentId) throw new Error('Failed to create spreadsheet');
+      if (!documentId) throw new Error(t('create.failedToCreateSpreadsheet'));
       return documentId;
     },
   },
   {
-    label: 'Note',
+    get label() {
+      return t('create.noteLabel');
+    },
     blockName: 'md' as BlockName,
     hotkeyToken: TOKENS.create.note,
     icon: () => (
@@ -86,13 +96,15 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
         content: '',
         projectId,
       });
-      if (!result) throw new Error('Failed to create markdown file');
+      if (!result) throw new Error(t('create.failedToCreateMarkdownFile'));
       return result;
     },
     params: { fromScratch: true },
   },
   {
-    label: 'Task',
+    get label() {
+      return t('create.taskLabel');
+    },
     blockName: 'task' as BlockAlias,
     hotkeyToken: TOKENS.create.task,
     icon: () => (
@@ -116,12 +128,14 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
           },
         ],
       });
-      if (!result) throw new Error('Failed to create task');
+      if (!result) throw new Error(t('create.failedToCreateTask'));
       return result;
     },
   },
   {
-    label: 'AI',
+    get label() {
+      return t('create.aiChatLabel');
+    },
     blockName: 'chat' as BlockName,
     hotkeyToken: TOKENS.create.chat,
     icon: () => (
@@ -129,17 +143,11 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
         <EntityIcon targetType="chat" size="shrinkFill" theme="monochrome" />
       </div>
     ),
-    createFn: async (projectId) => {
-      const result = await createChat({ projectId });
-      if ('error' in result) {
-        console.error(result.error);
-        throw new Error('Failed to create chat');
-      }
-      return result.chatId;
-    },
   },
   {
-    label: 'Canvas',
+    get label() {
+      return t('create.canvasLabel');
+    },
     blockName: 'canvas' as BlockName,
     hotkeyToken: TOKENS.create.canvas,
     icon: () => (
@@ -155,13 +163,15 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
       });
       if ('error' in result) {
         console.error(result.error);
-        throw new Error('Failed to create canvas');
+        throw new Error(t('create.failedToCreateCanvas'));
       }
       return result.documentId;
     },
   },
   {
-    label: 'Photoshop file',
+    get label() {
+      return t('create.photoshopLabel');
+    },
     blockName: 'psd' as BlockName,
     hotkeyToken: TOKENS.create.photoshop,
     icon: () => (
@@ -172,12 +182,14 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
     loading: true,
     createFn: async (projectId) => {
       const id = await createPsdDocument({ projectId, source: 'project' });
-      if (!id) throw new Error('Failed to create Photoshop file');
+      if (!id) throw new Error(t('create.failedToCreatePhotoshopFile'));
       return id;
     },
   },
   {
-    label: 'Design',
+    get label() {
+      return t('create.designLabel');
+    },
     blockName: 'fig' as BlockName,
     hotkeyToken: TOKENS.create.design,
     icon: () => (
@@ -188,12 +200,14 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
     loading: true,
     createFn: async (projectId) => {
       const id = await createFigDocument({ projectId, source: 'project' });
-      if (!id) throw new Error('Failed to create design');
+      if (!id) throw new Error(t('create.failedToCreateDesign'));
       return id;
     },
   },
   {
-    label: 'Illustrator file',
+    get label() {
+      return t('create.illustratorLabel');
+    },
     blockName: 'ai' as BlockName,
     hotkeyToken: TOKENS.create.illustration,
     icon: () => (
@@ -204,12 +218,14 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
     loading: true,
     createFn: async (projectId) => {
       const id = await createAiDocument({ projectId, source: 'project' });
-      if (!id) throw new Error('Failed to create Illustrator file');
+      if (!id) throw new Error(t('create.failedToCreateIllustratorFile'));
       return id;
     },
   },
   {
-    label: 'Folder',
+    get label() {
+      return t('create.folderLabel');
+    },
     blockName: 'project' as BlockName,
     hotkeyToken: TOKENS.create.project,
     icon: () => (
@@ -222,7 +238,7 @@ const BLOCK_CREATE_SPECS: CreateBlockSpec[] = [
         name: 'New Project',
         parentId: projectId,
       });
-      if (!result) throw new Error('Failed to create folder');
+      if (!result) throw new Error(t('create.failedToCreateFolder'));
       return result;
     },
   },
@@ -288,6 +304,33 @@ function makeCreateBlock({
   };
 }
 
+function runCreateSpec(
+  spec: CreateSpec,
+  project: { id: string; name: string },
+  createBlock: ReturnType<typeof makeCreateBlock>
+) {
+  if (!('createFn' in spec)) {
+    fireAndForget(
+      openChatWithAgent({
+        type: 'project',
+        id: project.id,
+        name: project.name,
+      }),
+      'project-create'
+    );
+    return;
+  }
+  fireAndForget(
+    createBlock({
+      blockName: spec.blockName,
+      loading: spec.loading,
+      createFn: () => spec.createFn(project.id),
+      params: spec.params,
+    }),
+    'project-create'
+  );
+}
+
 function ProjectCreateDialog(props: {
   open: boolean;
   onClose: () => void;
@@ -296,9 +339,7 @@ function ProjectCreateDialog(props: {
 }) {
   const { replaceSplit, insertSplit } = useSplitLayout();
   const createBlock = makeCreateBlock({ replaceSplit, insertSplit });
-  const spreadsheetAccess = useSpreadsheetAccess();
-  const offered = (spec: CreateBlockSpec) => {
-    if (spec.blockName === 'spreadsheet') return spreadsheetAccess();
+  const offered = (spec: CreateSpec) => {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
@@ -311,7 +352,7 @@ function ProjectCreateDialog(props: {
         <div class="*:max-h-[75vh]">
           <div class="p-2">
             <Dialog.Title class="text-base font-semibold text-ink pb-3">
-              Create in {props.name}
+              {t('create.createInName', { name: props.name })}
             </Dialog.Title>
             <For each={BLOCK_CREATE_SPECS.filter(offered)}>
               {(spec) => (
@@ -319,28 +360,10 @@ function ProjectCreateDialog(props: {
                   class="flex items-center gap-2 py-1 text-sm hover:bg-hover w-full text-left min-h-11"
                   onClick={() => {
                     props.onClose();
-                    if (
-                      spec.blockName === 'chat' &&
-                      isFeatureEnabled(enableChatV3Agents)
-                    ) {
-                      fireAndForget(
-                        openChatWithAgent({
-                          type: 'project',
-                          id: props.projectId,
-                          name: props.name,
-                        }),
-                        'project-create'
-                      );
-                      return;
-                    }
-                    fireAndForget(
-                      createBlock({
-                        blockName: spec.blockName,
-                        loading: spec.loading,
-                        createFn: () => spec.createFn(props.projectId),
-                        params: spec.params,
-                      }),
-                      'project-create'
+                    runCreateSpec(
+                      spec,
+                      { id: props.projectId, name: props.name },
+                      createBlock
                     );
                   }}
                 >
@@ -372,9 +395,7 @@ function MenuItem(props: MenuItemProps) {
 function MenuContent(props: { projectId: string; name: string }) {
   const { replaceSplit, insertSplit } = useSplitLayout();
   const createBlock = makeCreateBlock({ replaceSplit, insertSplit });
-  const spreadsheetAccess = useSpreadsheetAccess();
-  const offered = (spec: CreateBlockSpec) => {
-    if (spec.blockName === 'spreadsheet') return spreadsheetAccess();
+  const offered = (spec: CreateSpec) => {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
@@ -385,25 +406,12 @@ function MenuContent(props: { projectId: string; name: string }) {
     BLOCK_CREATE_SPECS.filter(offered).map((spec) => ({
       label: spec.label,
       Icon: spec.icon,
-      action: () => {
-        if (spec.blockName === 'chat' && isFeatureEnabled(enableChatV3Agents)) {
-          fireAndForget(
-            openChatWithAgent({
-              type: 'project',
-              id: props.projectId,
-              name: props.name,
-            }),
-            'project-create'
-          );
-          return;
-        }
-        return createBlock({
-          blockName: spec.blockName,
-          loading: spec.loading,
-          createFn: () => spec.createFn(props.projectId),
-          params: spec.params,
-        });
-      },
+      action: () =>
+        runCreateSpec(
+          spec,
+          { id: props.projectId, name: props.name },
+          createBlock
+        ),
     }));
 
   return (
@@ -424,7 +432,7 @@ export function useProjectCreateTools(
 
   const tools: BlockTool[] = [
     {
-      label: 'Create',
+      label: () => t('create.create'),
       icon: PlusIcon,
       // Using a setTimeout here so that the synthetic click event after the touch doesn't instantly select an item
       action: () => setTimeout(() => setOpen(true), 0),
@@ -452,7 +460,7 @@ export function ProjectCreateMenu(props: { id: string; name: string }) {
         as={ViewCreateButton}
         presentation="toolbar"
         menu
-        aria-label="Create in folder"
+        aria-label={t('create.createInFolder')}
       />
       <MenuContent projectId={props.id} name={props.name} />
     </Dropdown>

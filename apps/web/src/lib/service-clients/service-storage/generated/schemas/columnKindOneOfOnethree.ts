@@ -7,10 +7,8 @@
 import type { ColumnKindOneOfOnethreeType } from './columnKindOneOfOnethreeType';
 
 /**
- * Numeric options.
+ * A URL.
  */
 export type ColumnKindOneOfOnethree = {
-  /** Whether a cell holds several options. */
-  multi: boolean;
   type: ColumnKindOneOfOnethreeType;
 };

@@ -27,7 +27,6 @@ import {
 } from '../notification-resolvers';
 import { createNotificationSource } from '../notification-source';
 import type { UnifiedNotification } from '../types';
-import { createMockWebsocket } from '../utils/mock-websocket';
 import {
   PlatformNotificationProvider,
   type PlatformNotificationState,
@@ -242,7 +241,7 @@ function PermissionButton(props: { platformNotif: any }) {
           when={props.platformNotif.permission() === 'granted'}
           fallback={
             <Button
-              variant="accent"
+              variant="primary"
               onClick={() => props.platformNotif.requestPermission()}
             >
               Enable Browser Notifications
@@ -293,7 +292,7 @@ function CustomBuilder(props: {
 
         <div class="pt-4 border-t border-edge-muted">
           <Button
-            variant="accent"
+            variant="primary"
             onClick={() => props.onTest(props.customNotification)}
           >
             🔔 Test Browser Notification
@@ -370,7 +369,7 @@ function NotificationDetail(props: {
             </p>
           </div>
           <Button
-            variant="accent"
+            variant="primary"
             onClick={() => props.onTest(props.notification)}
           >
             🔔 Test Notification
@@ -500,7 +499,6 @@ function EmptyState(props: { title: string; description: string }) {
 }
 
 function PlaygroundContent() {
-  const { ws } = createMockWebsocket();
   const platformNotif = usePlatformNotificationState();
   const [markdown, setMarkdown] = createSignal(PLAYGROUND_INITIAL_VALUE);
   const markdownEditor = createConfiguredChannelMarkdownEditor({
@@ -511,7 +509,7 @@ function PlaygroundContent() {
   });
   markdownEditor.buildHandle();
 
-  const notificationSource = createNotificationSource(ws);
+  const notificationSource = createNotificationSource();
 
   const allNotifications = createMemo(() => notificationSource.notifications());
   const notificationsByType = createMemo(() =>

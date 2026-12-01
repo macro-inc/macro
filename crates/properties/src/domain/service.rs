@@ -18,6 +18,7 @@ use models_properties::api::{
     AddPropertyOptionRequest, CreatePropertyDefinitionRequest, UpdatePropertyOptionRequest,
 };
 use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
+use models_properties::service::property_change_source::PropertyChangeSource;
 use models_properties::service::property_definition::PropertyDefinition;
 use models_properties::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use models_properties::service::property_option::PropertyOption;
@@ -84,6 +85,16 @@ pub trait PropertiesService: Send + Sync + 'static {
         access: &EditReceipt,
         property_definition_id: Uuid,
         value: Option<SetPropertyValue>,
+    ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
+
+    /// [`Self::set_entity_property`] that records the outside event behind the
+    /// change on the published `entity_property.updated`.
+    fn set_entity_property_with_source(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
     /// Append the project's agent assignees to a newly added task, preserving
@@ -233,6 +244,18 @@ pub trait PropertiesService: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
         team: Option<&TeamReceipt>,
         property_definition_id: Uuid,
+        request: &AddPropertyOptionRequest,
+    ) -> impl Future<Output = Result<PropertyOption, PropertiesErr>> + Send;
+
+    /// Add an option under an id the client minted, so a retried request
+    /// answers with the option the first attempt created instead of adding
+    /// another. An id held by any other option is refused.
+    fn add_property_option_with_id(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+        property_definition_id: Uuid,
+        option_id: Uuid,
         request: &AddPropertyOptionRequest,
     ) -> impl Future<Output = Result<PropertyOption, PropertiesErr>> + Send;
 

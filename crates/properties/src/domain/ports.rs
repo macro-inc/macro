@@ -22,7 +22,8 @@ use models_properties::{DataType, EntityPropertyReference, EntityReference, Enti
 use uuid::Uuid;
 
 use super::model::{
-    EditReceipt, EntityPropertiesKey, EntityPropertyInfo, EntityPropertyMutationSnapshot,
+    CreatePropertyDefinitionOutcome, CreatePropertyOptionWithIdOutcome, EditReceipt,
+    EntityPropertiesKey, EntityPropertyInfo, EntityPropertyMutationSnapshot,
     EntityPropertyOptionSelection, EntityPropertyOptionUpdate, GetOrCreatePropertyOptionResult,
     GetOrCreateTagDefinitionResult, PropertyDefinitionOwner, PropertyOptionReplaceOutcome,
     PropertyOptionReplacePlan, TagPromotionOutcome, TagRemapOutcome, TaskAssignedNotification,
@@ -91,7 +92,7 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         is_multi_select: bool,
         specific_entity_type: Option<EntityType>,
         options: Vec<PropertyOption>,
-    ) -> impl Future<Output = Result<PropertyDefinition, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<CreatePropertyDefinitionOutcome, Self::Err>> + Send;
 
     /// Create a definition owned by a database, outside the shared user/team namespace.
     /// The calling database domain service owns authorization and column-type policy.
@@ -168,6 +169,17 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         color: Option<String>,
     ) -> impl Future<Output = Result<PropertyOption, Self::Err>> + Send;
 
+    /// Create a property option under an id the caller minted. Writes nothing
+    /// when a row already has that id or the definition already has the value.
+    fn create_property_option_with_id(
+        &self,
+        option_id: Uuid,
+        property_definition_id: Uuid,
+        display_order: i32,
+        value: PropertyOptionValue,
+        color: Option<String>,
+    ) -> impl Future<Output = Result<CreatePropertyOptionWithIdOutcome, Self::Err>> + Send;
+
     /// Resolve by exact value, inserting if absent. Concurrent calls return the
     /// same option; an existing option's color and display order are preserved.
     fn get_or_create_property_option(
@@ -199,13 +211,13 @@ pub trait PropertiesRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<PropertyOptionReplaceOutcome, Self::Err>> + Send;
 
     /// Delete a property option and strip its id from every entity value that
-    /// references it, atomically. Returns `true` if the option was deleted,
-    /// `false` if it didn't exist.
+    /// references it, atomically. Returns `None` if the option didn't exist,
+    /// otherwise one post-commit snapshot per entity value it was stripped from.
     fn delete_property_option(
         &self,
         property_definition_id: Uuid,
         option_id: Uuid,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<Vec<EntityPropertyMutationSnapshot>>, Self::Err>> + Send;
 
     /// Get the single tag definition owned by the given owner, if it exists.
     // Explicit lifetime required by mockall's automock expansion.

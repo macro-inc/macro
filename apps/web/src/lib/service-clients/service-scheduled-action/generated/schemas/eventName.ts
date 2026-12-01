@@ -21,7 +21,10 @@ export const EventName = {
   taskstatus_changed: 'task.status_changed',
   taskpriority_changed: 'task.priority_changed',
   taskproperty_changed: 'task.property_changed',
+  taskdue: 'task.due',
+  taskstarting: 'task.starting',
   emailmessage_received: 'email.message_received',
+  emaillabeled: 'email.labeled',
   channelcreated: 'channel.created',
   channelmessage_posted: 'channel.message_posted',
   channelmentioned: 'channel.mentioned',
@@ -29,4 +32,5 @@ export const EventName = {
   channelmessage_attachment_created: 'channel.message_attachment_created',
   callstarted: 'call.started',
   callended: 'call.ended',
+  github: 'github',
 } as const;

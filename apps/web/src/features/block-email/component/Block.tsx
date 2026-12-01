@@ -1,6 +1,7 @@
 import { displaySubject } from '@app/features/email-compose/core/subject-text';
 import { createEmailThreadSource } from '@app/features/email-thread/queries/thread-source';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { usePending } from '@app/observability/flow';
 import { ContentLoading } from '@components/app/ContentLoading';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useBlockId } from '@core/block';
@@ -23,6 +24,19 @@ export default function BlockEmail() {
   const threadQuery = useThreadQuery(threadId, () => ({
     enabled: !!threadId(),
   }));
+  const phaseAttributes = { 'email.thread_id': threadId() };
+  usePending(
+    'email.thread.identity',
+    () => threadQuery.isResolvingIdentity,
+    phaseAttributes
+  );
+  // The thread phase covers the lookup too, so the view's flow stays open
+  // from the lookup's answer to the thread request it starts.
+  usePending(
+    'email.thread',
+    () => threadQuery.isResolvingIdentity || threadQuery.isLoading,
+    phaseAttributes
+  );
   const source = createEmailThreadSource(threadId, threadQuery);
   const threadData = source.thread;
 
@@ -79,8 +93,7 @@ export default function BlockEmail() {
             result={threadLoadResult}
             notificationSource={notificationSource}
             threadId={threadId()}
-            linkId={threadData()?.link_id}
-            debounceTime={100}
+            isLocalDraft={source.isLocalDraft()}
             onRetry={() => fireAndForget(threadQuery.refetch(), 'email-thread')}
           >
             <Show when={threadId()}>
@@ -90,7 +103,6 @@ export default function BlockEmail() {
                     title={title()}
                     threadId={id}
                     source={source}
-                    threadTransport={() => threadQuery.transport}
                   />
                 </Suspense>
               )}

@@ -10,5 +10,5 @@ export type NotifEventOneOfSixoneTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfSixoneTag = {
-  calendar_event_join_request: 'calendar_event_join_request',
+  agent_session_mentioned: 'agent_session_mentioned',
 } as const;

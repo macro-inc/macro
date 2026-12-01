@@ -56,6 +56,7 @@ const ANA: RowId = RowId::from_uuid(Uuid::from_u128(0x01990000_0000_7000_8000_00
 /// the catalog from a database's detail.
 fn crm() -> Catalog {
     Catalog {
+        scope: None,
         tables: vec![
             Table {
                 id: DEALS,
@@ -397,7 +398,8 @@ fn an_insert_of_two_rows_is_one_op() {
                                 value: CellValue::Options(vec![OptionRef::Label("Won".into())]),
                             },
                         ],
-                    ]
+                    ],
+                    ids: None,
                 },
             }],
         })

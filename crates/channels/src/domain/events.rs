@@ -1,7 +1,10 @@
 //! Domain events emitted by channel mutation workflows.
 
-use crate::domain::models::{
-    ChannelMetadata, ChannelParticipant, ChannelType, EntityMention, MutatedMessage, Sender,
+use crate::domain::{
+    access_requests::ChannelAccessRequest,
+    models::{
+        ChannelMetadata, ChannelParticipant, ChannelType, EntityMention, MutatedMessage, Sender,
+    },
 };
 use channel_sender::ChannelSender;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -56,6 +59,9 @@ pub enum ChannelEvent {
         channel_id: Uuid,
         /// Actor that deleted the channel.
         actor: ChannelSender<'static>,
+        /// Active participants just before the delete, whose access to the
+        /// channel ended with it.
+        participant_user_ids: Vec<MacroUserIdStr<'static>>,
     },
     /// A message was posted.
     MessagePosted {
@@ -113,7 +119,20 @@ pub enum ChannelEvent {
         /// Active participants after the join.
         active_participant_user_ids: Vec<MacroUserIdStr<'static>>,
     },
-    /// Channel metadata was updated (rename).
+    /// Team auto-join added members to a channel: someone joined a team with
+    /// auto-join channels, or a channel turned auto-join on. It only updates
+    /// contacts; nobody is notified and nothing reaches the event broker.
+    MembersAutoJoined {
+        /// Channel the members were added to.
+        channel_id: Uuid,
+        /// Members the auto-join added or reactivated.
+        added_user_ids: Vec<MacroUserIdStr<'static>>,
+        /// Active participants after the auto-join.
+        active_participant_user_ids: Vec<MacroUserIdStr<'static>>,
+    },
+    /// Channel settings were patched: a rename, a conversion to or from a team
+    /// channel, or an auto-join change. `channel_name` equals `previous_name`
+    /// when the name did not change.
     ChannelUpdated {
         /// Updated channel id.
         channel_id: Uuid,
@@ -121,7 +140,7 @@ pub enum ChannelEvent {
         actor: MacroUserIdStr<'static>,
         /// Stored channel name before the update.
         previous_name: Option<String>,
-        /// New channel name.
+        /// Stored channel name after the update.
         channel_name: Option<String>,
     },
     /// Participants were removed from a channel (admin removal or self-leave).
@@ -135,6 +154,24 @@ pub enum ChannelEvent {
         actor: MacroUserIdStr<'static>,
         /// Users removed by this mutation.
         removed_user_ids: Vec<MacroUserIdStr<'static>>,
+    },
+    /// Someone outside a channel asked to join it.
+    AccessRequested {
+        /// The new attempt.
+        request: ChannelAccessRequest,
+        /// The requester's profile name, if they have one, for the timeline.
+        requester_name: Option<String>,
+        /// Active participants, any of whom may answer it.
+        participant_user_ids: Vec<MacroUserIdStr<'static>>,
+        /// Resolved channel metadata for notification copy.
+        metadata: ChannelMetadata,
+    },
+    /// A request to join was approved, denied, or withdrawn.
+    AccessRequestResolved {
+        /// The attempt after resolution.
+        request: ChannelAccessRequest,
+        /// Active participants, whose notifications about it are now done.
+        participant_user_ids: Vec<MacroUserIdStr<'static>>,
     },
     /// A generic entity mention (e.g. a doc mentioning another entity) was recorded.
     EntityMentionCreated {

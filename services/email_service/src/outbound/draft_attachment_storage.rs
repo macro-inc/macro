@@ -40,6 +40,9 @@ impl DraftAttachmentStorage for DraftAttachmentS3 {
                 &attachment.content_type,
             )
             .await
+            // A local stack signs for its storage's in-network name; the
+            // browser uploads through the stack's public endpoint.
+            .map(|url| macro_aws_config::transform_aws_url(&url))
             .map_err(|_| AttachmentError::Infrastructure)
     }
 }
@@ -59,5 +62,19 @@ impl email::domain::draft_transfer::DraftTransferFiles for DraftAttachmentS3 {
             .put(&self.bucket, key, bytes)
             .await
             .map_err(email::domain::models::EmailErr::RepoErr)
+    }
+}
+
+/// Stores a file the email domain produced itself, such as a forwarded
+/// event's iCalendar file, as draft transfers store copied attachments: the
+/// draft attachment row carries its type.
+impl email::domain::ports::DraftAttachmentStorage for DraftAttachmentS3 {
+    async fn put_attachment(
+        &self,
+        key: &str,
+        _content_type: &str,
+        bytes: &[u8],
+    ) -> anyhow::Result<()> {
+        self.s3.put(&self.bucket, key, bytes).await
     }
 }

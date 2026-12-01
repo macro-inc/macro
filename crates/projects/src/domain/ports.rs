@@ -8,6 +8,7 @@ use std::future::Future;
 use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
 };
+use entity_mutation::EntityMutationErrorCode;
 use macro_user_id::user_id::MacroUserIdStr;
 use model::document::ContentType;
 use model::folder::{UploadFolderRequest, UploadFolderResponseData, UploadFolderWithIdsResponse};
@@ -18,10 +19,11 @@ use model::project::{
     BasicProject, PendingProject, Project, ProjectPreview, ProjectPreviewV2,
     ProjectWithUploadRequest,
 };
+use model_entity::Entity;
 use model_owner::{CreationPrincipal, Owner};
 use models_bulk_upload::{
     BulkUploadRequest, BulkUploadRequestDocuments, UploadExtractFolderRequest,
-    UploadExtractFolderResponseData,
+    UploadExtractFolderResponseData, UploadExtractStatusResponseData,
 };
 use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::TeamShareFacts;
@@ -31,7 +33,7 @@ use uuid::Uuid;
 
 use super::models::{
     CreateProjectArgs, EditProjectArgs, MarkedUploadedTree, MutatedProject, ProjectError,
-    PurgedProjectTree, RevertDeleteResult, SoftDeleteResult, UploadFolderRepoArgs,
+    ProjectTree, PurgedProjectTree, RevertDeleteResult, SoftDeleteResult, UploadFolderRepoArgs,
 };
 
 /// Repository for reading project data from persistent storage.
@@ -82,11 +84,28 @@ pub trait ProjectRepo: Send + Sync + 'static {
         project_id: &str,
     ) -> impl Future<Output = Result<Vec<Item>, Self::Err>> + Send;
 
+    /// Get the live folders below a project and the live documents and chats
+    /// filed in it or them. Returns at most `limit` folders and at most
+    /// `limit` items, so a caller detects an oversized tree by asking for
+    /// one more than it accepts.
+    fn get_project_tree(
+        &self,
+        project_id: &str,
+        limit: usize,
+    ) -> impl Future<Output = Result<ProjectTree, Self::Err>> + Send;
+
     /// Get the project's share permission configuration.
     fn get_project_share_permission(
         &self,
         project_id: &str,
     ) -> impl Future<Output = Result<SharePermissionV2, Self::Err>> + Send;
+
+    /// Whether a folder or an ancestor has an explicit grant beyond `owner`.
+    fn folder_has_explicit_grant(
+        &self,
+        project_id: Uuid,
+        owner: &model_owner::Owner,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Load the canonical team-share facts (persisted owner, owner's team,
     /// current explicit grant, revision) the owner policy authorizes against.
@@ -94,6 +113,13 @@ pub trait ProjectRepo: Send + Sync + 'static {
         &self,
         project_id: &str,
     ) -> impl Future<Output = Result<TeamShareFacts, ProjectError>> + Send;
+
+    /// Whether this team's explicit direct folder grant is already Edit.
+    fn folder_has_team_edit_grant(
+        &self,
+        project_id: uuid::Uuid,
+        team_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Get previews for the supplied project identifiers.
     fn batch_get_project_preview(
@@ -189,6 +215,12 @@ pub trait BulkUploadRequestPort: Send + Sync + 'static {
         &self,
         upload_request_id: &str,
     ) -> impl Future<Output = anyhow::Result<BulkUploadRequestDocuments>> + Send;
+
+    /// Find a bulk-upload request, or `None` when none has this id.
+    fn find_bulk_upload_request(
+        &self,
+        upload_request_id: &str,
+    ) -> impl Future<Output = anyhow::Result<Option<BulkUploadRequest>>> + Send;
 }
 
 /// Port for generating project-upload destinations.
@@ -246,6 +278,52 @@ pub trait ProjectSearchIndexer: Send + Sync + 'static {
         &self,
         documents: Vec<(String, String)>,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+/// Port for the items other domains file in folders but do not trash with
+/// them (databases and forms). The composition root implements it over the
+/// owning domains, so the projects domain never depends on their crates.
+pub trait FiledItemsUnfiler: Send + Sync + 'static {
+    /// Return the items filed directly in any of `project_ids` to the root,
+    /// without the grants those folders passed down.
+    fn unfile_from_projects(
+        &self,
+        project_ids: Vec<String>,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+/// What a folder duplication needs from other domains, acting as the user who
+/// duplicates the folder.
+///
+/// The composition root implements it over `entity_access` and the owning
+/// domains' duplicate and move capabilities, so the projects domain never
+/// depends on the documents or chat crates.
+pub trait ProjectContentCopier: Send + Sync {
+    /// The user's view receipt for `entity`, or `None` when they cannot view
+    /// it or it no longer exists.
+    fn view_receipt(
+        &self,
+        entity: &Entity<'static>,
+    ) -> impl Future<
+        Output = Result<Option<EntityAccessReceipt<ViewAccessLevel>>, EntityMutationErrorCode>,
+    > + Send;
+
+    /// Whether the user may add items to the project.
+    fn can_add_to_project(
+        &self,
+        project_id: &str,
+    ) -> impl Future<Output = Result<bool, EntityMutationErrorCode>> + Send;
+
+    /// Duplicate the document or chat `receipt` covers, as the user, and file
+    /// the copy in `project_id`, returning the copy. `name` is the source's
+    /// name, kept on the copy where its domain allows a chosen name. On
+    /// failure nothing this call created remains.
+    fn copy_into_project(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        name: String,
+        project_id: &str,
+    ) -> impl Future<Output = Result<Entity<'static>, EntityMutationErrorCode>> + Send;
 }
 
 /// Unwired upload-URL port for hosts that expose project operations without
@@ -311,6 +389,13 @@ impl BulkUploadRequestPort for UnavailableBulkUploadRequestPort {
     ) -> anyhow::Result<BulkUploadRequestDocuments> {
         anyhow::bail!("bulk-upload requests are not available in this host")
     }
+
+    async fn find_bulk_upload_request(
+        &self,
+        _upload_request_id: &str,
+    ) -> anyhow::Result<Option<BulkUploadRequest>> {
+        anyhow::bail!("bulk-upload requests are not available in this host")
+    }
 }
 
 /// Unwired content-hash counter for hosts that expose project operations
@@ -339,6 +424,15 @@ impl ProjectSearchIndexer for UnavailableProjectSearchIndexer {
         _documents: Vec<(String, String)>,
     ) -> anyhow::Result<()> {
         anyhow::bail!("project search indexing is not available in this host")
+    }
+}
+
+/// Unfiler for hosts that never trash folders; it fails if one tries.
+pub struct UnavailableFiledItemsUnfiler;
+
+impl FiledItemsUnfiler for UnavailableFiledItemsUnfiler {
+    async fn unfile_from_projects(&self, _project_ids: Vec<String>) -> anyhow::Result<()> {
+        anyhow::bail!("unfiling folder contents is not available in this host")
     }
 }
 
@@ -376,11 +470,32 @@ pub trait ProjectService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Vec<ItemWithUserAccessLevel>, ProjectError>> + Send;
 
+    /// Get the live folders, documents, and chats below a project, at most
+    /// `limit` folders and `limit` items (see [`ProjectRepo::get_project_tree`]).
+    /// The receipt covers the project; callers check each entry themselves.
+    fn get_project_tree(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        limit: usize,
+    ) -> impl Future<Output = Result<ProjectTree, ProjectError>> + Send;
+
     /// Get project share permissions for an owner.
     fn get_project_permissions(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
     ) -> impl Future<Output = Result<SharePermissionV2, ProjectError>> + Send;
+
+    /// Check the explicit grants a new child would inherit, excluding owner grants.
+    fn folder_has_explicit_grant(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> impl Future<Output = Result<bool, ProjectError>> + Send;
+
+    /// Whether the actual owner's current team already has a direct Edit grant.
+    fn folder_has_team_edit_grant(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> impl Future<Output = Result<bool, ProjectError>> + Send;
 
     /// Get the caller's access level from a validated receipt.
     fn get_project_access_level(
@@ -394,6 +509,18 @@ pub trait ProjectService: Send + Sync + 'static {
         &self,
         principal: &CreationPrincipal,
         args: CreateProjectRequest,
+    ) -> impl Future<Output = Result<Project, ProjectError>> + Send;
+
+    /// Create a project that takes its last-edit time from what is put in
+    /// it: it starts never edited and does not mark its parent updated, and
+    /// documents created in it with their own dates date it and the projects
+    /// above it. For importers, so a copied tree keeps its source's dates.
+    /// `initial_link_share` overrides entity/team defaults when supplied.
+    fn create_project_dated_by_contents(
+        &self,
+        principal: &CreationPrincipal,
+        args: CreateProjectRequest,
+        initial_link_share: models_permissions::share_permission::InitialLinkShare,
     ) -> impl Future<Output = Result<Project, ProjectError>> + Send;
 
     /// Edit project metadata and sharing settings.
@@ -441,6 +568,13 @@ pub trait ProjectService: Send + Sync + 'static {
         args: UploadExtractFolderRequest,
     ) -> impl Future<Output = Result<UploadExtractFolderResponseData, ProjectError>> + Send;
 
+    /// Where the caller's own archive extraction request stands.
+    fn get_upload_extract_status(
+        &self,
+        actor: MacroUserIdStr<'static>,
+        upload_request_id: &str,
+    ) -> impl Future<Output = Result<UploadExtractStatusResponseData, ProjectError>> + Send;
+
     /// Finalize the uploaded state of a project tree.
     fn mark_projects_uploaded(
         &self,
@@ -459,4 +593,10 @@ pub trait ProjectService: Send + Sync + 'static {
         &self,
         project_id: &str,
     ) -> impl Future<Output = Result<BasicProject, ProjectError>> + Send;
+}
+
+/// Physical folder lifecycle facts for trusted backend hosts; grants no access.
+pub trait ProjectLifecycleReads: Send + Sync + 'static {
+    /// True only for an existing folder outside trash, independent of a viewer.
+    fn project_is_live(&self, id: uuid::Uuid) -> impl Future<Output = anyhow::Result<bool>> + Send;
 }

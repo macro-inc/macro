@@ -1,7 +1,57 @@
+import type {
+  TaskTemplateEditorDraft,
+  TaskTemplateSelection,
+} from '@app/features/task-composer/core/template-selection';
+import type { TaskTemplateContents } from '@app/features/task-templates/core/template';
+import { makePersistedState } from '@app/lib/persistence';
 import type { PropertyApiValues } from '@property/types';
 import type { SerializedEditorState } from 'lexical';
+import { createSignal } from 'solid-js';
+import { z } from 'zod';
+import { taskComposerDraftSchema } from './taskComposerDraftSchema';
+
+const storedDraftSchema = taskComposerDraftSchema.extend({
+  timestamp: z.number(),
+});
 
 const STORAGE_KEY = 'task-composer-draft';
+
+/** Recovered submissions keep their sharing choice separate from new-task defaults. */
+export function createTaskComposerSharing(
+  recoveredShare?: boolean,
+  options?: { initialValue?: boolean; canPersist?: () => boolean }
+) {
+  if (recoveredShare !== undefined) return createSignal(recoveredShare);
+  return makePersistedState(createSignal(true), {
+    storages: {
+      restore: () => {
+        if (options?.initialValue !== undefined) return options.initialValue;
+        const stored = localStorage.getItem('task-composer-share-with-team');
+        return stored === 'true'
+          ? true
+          : stored === 'false'
+            ? false
+            : undefined;
+      },
+      write: (value) => {
+        if (options?.canPersist?.() === false) return;
+        localStorage.setItem('task-composer-share-with-team', String(value));
+      },
+    },
+  });
+}
+
+/** Whether tasks link back into the document they were composed from. */
+export function createTaskComposerLinkInSource() {
+  return makePersistedState(createSignal(false), {
+    storages: {
+      restore: () =>
+        localStorage.getItem('task-composer-link-in-source') === 'true',
+      write: (value) =>
+        localStorage.setItem('task-composer-link-in-source', String(value)),
+    },
+  });
+}
 
 /** Context drafts use their own key; the global composer retains its original key. */
 export function taskComposerContextStorage(
@@ -25,6 +75,12 @@ export type TaskComposerDraftStorage = {
 
 export interface TaskComposerDraft {
   title: string;
+  shareWithTeam?: boolean;
+  templateSelection?: TaskTemplateSelection;
+  /** Template mode never overwrites the underlying task fields. */
+  templateEditor?: TaskTemplateEditorDraft;
+  /** Last programmatically applied property and description state. */
+  templateBaseline?: TaskTemplateContents;
   /** Serialized Lexical editor state (lossless — preserves images, dimensions, etc.) */
   editorState?: SerializedEditorState;
   /** Markdown text fallback (used by older drafts and for the createTask API) */
@@ -40,7 +96,7 @@ export interface TaskComposerDraft {
 export function saveTaskComposerDraft(
   draft: Omit<TaskComposerDraft, 'timestamp'>,
   storage?: TaskComposerDraftStorage
-): void {
+): boolean {
   try {
     const draftWithTimestamp: TaskComposerDraft = {
       ...draft,
@@ -50,8 +106,10 @@ export function saveTaskComposerDraft(
       storage?.storageKey ?? STORAGE_KEY,
       JSON.stringify(draftWithTimestamp)
     );
+    return true;
   } catch (error) {
     console.warn('Failed to save task composer draft:', error);
+    return false;
   }
 }
 
@@ -65,7 +123,7 @@ export function loadTaskComposerDraft(
     const stored = localStorage.getItem(storage?.storageKey ?? STORAGE_KEY);
     if (!stored) return null;
 
-    const draft: TaskComposerDraft = JSON.parse(stored);
+    const draft = storedDraftSchema.parse(JSON.parse(stored));
     const expiryMs =
       storage?.expiryMs === undefined ? EXPIRY_TIME_MS : storage.expiryMs;
     const elapsed = Date.now() - draft.timestamp;
@@ -76,34 +134,12 @@ export function loadTaskComposerDraft(
       return null;
     }
 
-    draft.propertyValues = rehydratePropertyValues(draft.propertyValues);
     return draft;
   } catch (error) {
     console.warn('Failed to load task composer draft:', error);
     clearTaskComposerDraft(storage);
     return null;
   }
-}
-
-// JSON.stringify serializes Date as an ISO string, and JSON.parse won't turn
-// it back into a Date. propertyApiValuesToNormalized requires `value instanceof
-// Date`, so without this step DATE properties round-trip as EMPTY.
-function rehydratePropertyValues(
-  values: Record<string, PropertyApiValues>
-): Record<string, PropertyApiValues> {
-  const result: Record<string, PropertyApiValues> = {};
-  for (const [key, value] of Object.entries(values)) {
-    if (value.valueType === 'DATE') {
-      const raw = (value as { value: unknown }).value;
-      result[key] = {
-        valueType: 'DATE',
-        value: typeof raw === 'string' ? new Date(raw) : (raw as Date | null),
-      };
-    } else {
-      result[key] = value;
-    }
-  }
-  return result;
 }
 
 /**

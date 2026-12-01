@@ -4,18 +4,13 @@ import { toast } from '@core/component/Toast/Toast';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
-import { Telemetry } from '@macro-inc/observability';
+import { thrownResultErrorHasCode } from '@core/util/result';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   messageReferencesCrmRecord,
   refreshCrmAssociatedSoupQueries,
 } from '@queries/soup/crm-association';
-import {
-  bumpSoupEntityTouchedAt,
-  invalidateSoupEntity,
-  optimisticUpdateSoupItemUpdatedAt,
-  refetchSoupEntity,
-  type SoupTransaction,
-} from '@queries/soup/normalized-cache';
+import { bumpSoupEntityTouchedAt } from '@queries/soup/normalized-cache';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import type { MessageAttachment } from '@service-storage/generated/schemas/messageAttachment';
 import type { NewAttachment } from '@service-storage/generated/schemas/newAttachment';
@@ -401,17 +396,19 @@ export function newMessageId(): string {
 }
 
 type SendMessageParams = {
+  parentSpan?: TraceContext;
   parent: MessageParent;
   message: PostMessage;
   optimisticAttachments?: readonly OptimisticPostMessageAttachment[];
   /** From `newMessageId`; the message's final id, not a placeholder. */
   optimisticId: string;
   senderId: string;
+  /** Called once the optimistic message is in the timeline. */
+  onOptimisticInsert?: () => void;
 };
 
 type SendMessageContext = {
   insert: InsertMessageContext | undefined;
-  updatedAt: SoupTransaction | undefined;
 };
 
 /**
@@ -432,11 +429,22 @@ export function useSendMessageMutation(
     mutationFn: async (vars: SendMessageParams) => {
       // The server keeps optimisticId as the message id, so the optimistic
       // message never changes id; it is also the nonce the server echoes.
-      return entityMessagesClient.post(vars.parent, {
-        ...vars.message,
-        id: vars.optimisticId,
-        nonce: vars.optimisticId,
-      });
+      const parent = vars.parentSpan ?? Telemetry.captureContext();
+      try {
+        return await parent.run(() =>
+          entityMessagesClient.post(vars.parent, {
+            ...vars.message,
+            id: vars.optimisticId,
+            nonce: vars.optimisticId,
+          })
+        );
+      } catch (error) {
+        // A resend after a lost response finds its id already stored.
+        if (!thrownResultErrorHasCode(error, 'CONFLICT')) throw error;
+        return parent.run(() =>
+          entityMessagesClient.get(vars.parent, vars.optimisticId)
+        );
+      }
     },
     ...withCallbacks<
       EntityMessage,
@@ -457,16 +465,9 @@ export function useSendMessageMutation(
             optimisticAttachments: vars.optimisticAttachments,
             ...vars.message,
           });
-          const updatedAt =
-            vars.parent.type === 'channel'
-              ? optimisticUpdateSoupItemUpdatedAt(
-                  vars.parent.id,
-                  'channel',
-                  new Date().toISOString()
-                )
-              : undefined;
+          vars.onOptimisticInsert?.();
 
-          return { insert, updatedAt };
+          return { insert };
         },
         onSuccess(data, variables, context) {
           const threadId = data.thread_id ?? undefined;
@@ -494,19 +495,9 @@ export function useSendMessageMutation(
 
           // Sending is a `messaged` activity server-side; stamp the touch now
           // so the Recent order moves the channel up without waiting on the
-          // activity consumer, which the refetch below can outrun.
+          // activity consumer.
           if (variables.parent.type === 'channel')
             bumpSoupEntityTouchedAt(variables.parent.id);
-
-          // The sender does not receive the notification that normally refreshes
-          // this soup entity. Refresh root messages here so the channel moves to
-          // its updated position in soup lists.
-          if (threadId === undefined && variables.parent.type === 'channel') {
-            refetchSoupEntity(variables.parent.id, 'channel').catch((error) =>
-              Telemetry.error(error, { surface: 'messages' })
-            );
-            invalidateSoupEntity(variables.parent.id);
-          }
 
           // CRM record lists include messages that mention or attach the record.
           if (messageReferencesCrmRecord(variables.message))
@@ -526,7 +517,6 @@ export function useSendMessageMutation(
           if (context?.insert) {
             rollbackInsertChannelMessage(vars.parent, context.insert);
           }
-          context?.updatedAt?.rollback();
         },
         onSettled: (data, _error, variables) => {
           softInvalidateTargetCaches(
@@ -541,7 +531,8 @@ export function useSendMessageMutation(
           );
         },
       },
-      callbacks
+      callbacks,
+      (variables) => variables.parentSpan
     ),
   }));
 }

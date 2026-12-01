@@ -1,18 +1,20 @@
 //! Gmail message capability implementation.
 
+use std::collections::HashMap;
+
 use base64::{
     Engine as _,
     engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
 };
-use models_email::email::service::message::Message;
 use models_email::email::service::thread::ThreadSummary;
 use models_email::gmail::MessagePart;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AccessToken, CalendarPart, EmailApiError, MessageWithCalendarParts, ThreadListPage,
+    AccessToken, CalendarPart, EmailApiError, MessageIdPage, MessageWithCalendarParts,
+    ThreadListPage,
 };
-use crate::domain::ports::{MailboxCalendarClient, MailboxMessageClient};
+use crate::domain::ports::{MailboxCalendarClient, MailboxMessageClient, MailboxRawMessageClient};
 
 use super::convert::{map_message_resource_to_service, map_thread_resource_to_service};
 use super::{GmailApiClientRepository, map_gmail_error};
@@ -33,6 +35,20 @@ impl MailboxCalendarClient for GmailApiClientRepository {
         };
 
         collect_calendar_parts(&message.payload)
+    }
+}
+
+impl MailboxRawMessageClient for GmailApiClientRepository {
+    async fn get_raw_message(
+        &self,
+        access_token: &AccessToken,
+        provider_message_id: &str,
+    ) -> Result<Vec<u8>, EmailApiError> {
+        self.client
+            .get_raw_message(access_token.expose_secret(), provider_message_id)
+            .await
+            .map_err(map_gmail_error)?
+            .ok_or(EmailApiError::NotFound)
     }
 }
 
@@ -119,6 +135,36 @@ impl MailboxMessageClient for GmailApiClientRepository {
             .map_err(map_gmail_error)
     }
 
+    async fn list_messages_since(
+        &self,
+        access_token: &AccessToken,
+        max_results: u32,
+        label_ids: &[&str],
+        since: chrono::DateTime<chrono::Utc>,
+        page_token: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        let page = self
+            .client
+            .list_messages_since(
+                access_token.expose_secret(),
+                max_results,
+                label_ids,
+                since.timestamp(),
+                page_token,
+            )
+            .await
+            .map_err(map_gmail_error)?;
+        Ok(MessageIdPage {
+            ids: page
+                .messages
+                .unwrap_or_default()
+                .into_iter()
+                .map(|message| message.id)
+                .collect(),
+            next_page_token: page.next_page_token.filter(|token| !token.is_empty()),
+        })
+    }
+
     async fn get_message_ids_for_thread(
         &self,
         access_token: &AccessToken,
@@ -135,13 +181,36 @@ impl MailboxMessageClient for GmailApiClientRepository {
         access_token: &AccessToken,
         link_id: Uuid,
         provider_thread_id: &str,
-    ) -> Result<Vec<Message>, EmailApiError> {
+    ) -> Result<Vec<MessageWithCalendarParts>, EmailApiError> {
         let resource = self
             .client
             .get_thread(access_token.expose_secret(), provider_thread_id)
             .await
             .map_err(map_gmail_error)?;
-        Ok(map_thread_resource_to_service(resource, link_id)?.messages)
+        // Collect calendar parts from the wire messages before conversion
+        // consumes them, so a thread read needs no messages.get per message.
+        let mut calendar_parts = resource
+            .messages
+            .iter()
+            .map(|message| {
+                Ok((
+                    message.id.clone(),
+                    collect_calendar_parts(&message.payload)?,
+                ))
+            })
+            .collect::<Result<HashMap<_, _>, EmailApiError>>()?;
+        Ok(map_thread_resource_to_service(resource, link_id)?
+            .messages
+            .into_iter()
+            .map(|message| MessageWithCalendarParts {
+                calendar_parts: message
+                    .provider_id
+                    .as_ref()
+                    .and_then(|id| calendar_parts.remove(id))
+                    .unwrap_or_default(),
+                message,
+            })
+            .collect())
     }
 
     async fn list_threads(
@@ -185,6 +254,24 @@ impl MailboxMessageClient for GmailApiClientRepository {
             .modify_message_labels(
                 access_token.expose_secret(),
                 provider_message_id,
+                label_ids_to_add,
+                label_ids_to_remove,
+            )
+            .await
+            .map_err(map_gmail_error)
+    }
+
+    async fn batch_modify_message_labels(
+        &self,
+        access_token: &AccessToken,
+        provider_message_ids: &[String],
+        label_ids_to_add: &[String],
+        label_ids_to_remove: &[String],
+    ) -> Result<(), EmailApiError> {
+        self.client
+            .batch_modify_message_labels(
+                access_token.expose_secret(),
+                provider_message_ids,
                 label_ids_to_add,
                 label_ids_to_remove,
             )

@@ -72,6 +72,7 @@ export function DocumentMentionPill(props: {
       <EntityIcon targetType={targetType()} size="xs" />
       <span class="truncate min-w-0">{documentName()}</span>
       <Button
+        variant="ghost"
         class="absolute -top-1.5 -right-1.5 size-5 bg-surface border border-edge-muted/50 p-0 place-items-center hidden group-hover:grid hover:bg-accent! hover:text-surface!"
         tooltip="Mark as done"
         onClick={(e) => {
@@ -250,7 +251,10 @@ export function NotificationContent(props: NotificationContentProps) {
                   }
                 >
                   {(trimmedContent) => (
+                    // A preview: its links and mentions are inert, so pressing
+                    // them presses the notification's row.
                     <StaticMarkdown
+                      inert
                       markdown={trimmedContent()}
                       theme={unifiedListMarkdownTheme}
                       singleLine={props.singleLine ?? true}

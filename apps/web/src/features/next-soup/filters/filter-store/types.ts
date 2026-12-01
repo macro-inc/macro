@@ -95,13 +95,19 @@ export type ScalarFieldFilters = {
   chatDone?: boolean;
   folderSeen?: boolean;
   folderDone?: boolean;
+  initiativeSeen?: boolean;
+  initiativeDone?: boolean;
   foreignEntitySeen?: boolean;
   foreignEntityDone?: boolean;
   foreignEntityIncludesMe?: boolean;
   callStatus?: CallStatus;
   callAttended?: boolean;
   crmCompanyHidden?: boolean;
+  /** Text a CRM company's name or a domain contains, applied by the server in the list's sort. */
+  crmCompanySearch?: string;
   crmContactHidden?: boolean;
+  /** Owning teams, applied by the server before contact deduplication and paging. */
+  crmContactTeamId?: string[];
   /** Literal text matched against a CRM contact's name or email. */
   crmContactSearch?: string;
   calendarEventSeen?: boolean;

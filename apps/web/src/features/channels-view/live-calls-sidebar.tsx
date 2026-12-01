@@ -1,44 +1,120 @@
+import {
+  dismissIncomingCallEverywhere,
+  useVisibleIncomingCalls,
+} from '@app/features/block-call/sidebar/incoming-calls';
+import { t } from '@app/lib/i18n';
+import { useCallContextOptional } from '@channel/Call/CallContext';
 import { getMeetingPath, getMeetingShareToken } from '@channel/Call/call-link';
+import { openChannelCallTab } from '@channel/Call/open-channel-call-tab';
 import { DebugSuspense } from '@channel/DebugSuspense';
+import { toast } from '@core/component/Toast/Toast';
+import { ENABLE_CALLS } from '@core/constant/featureFlags';
+import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { idToDisplayName } from '@core/user/util';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { useActiveCallsQuery } from '@queries/call/call';
 import { useNavigate } from '@solidjs/router';
 import { Show } from 'solid-js';
-import { LiveCallsSidebar } from '../meetings/components/live-calls-sidebar';
+import { match } from 'ts-pattern';
+import {
+  type LiveCallRow,
+  LiveCallsSidebar,
+} from '../meetings/components/live-calls-sidebar';
 import { useActiveQuickCallsSource } from '../meetings/queries/active-quick-calls';
-import { useQuickCallsFlag } from '../meetings/use-quick-calls-flag';
 
-function ChannelsLiveCalls() {
+type ChatLiveCall = LiveCallRow &
+  ({ kind: 'channel'; channelId: string } | { kind: 'quick'; url: string });
+
+async function selectChannelCall(call: {
+  id: string;
+  channelId: string;
+  joined: boolean;
+}) {
+  if (call.joined) return openChannelCallTab(call.channelId);
+  try {
+    await openChannelCallTab(call.channelId, { callId: call.id });
+  } catch (error) {
+    console.error('Failed to open call', error);
+    toast.failure(t('calls.openFailed'));
+  }
+}
+
+function ChatLiveCalls() {
   const userId = useUserId();
-  const source = useActiveQuickCallsSource(userId);
   const navigate = useNavigate();
-  const calls = () =>
-    source.calls().map((call) => ({
-      id: call.id,
-      url: call.url,
-      label: `Call with ${
-        (call.createdBy && idToDisplayName(call.createdBy)) || 'someone'
-      }`,
-    }));
+  const callCtx = useCallContextOptional();
+  const directory = useChannelDirectory();
+  const channelCalls = useActiveCallsQuery();
+  const incomingCalls = useVisibleIncomingCalls();
+  const quickCalls = useActiveQuickCallsSource(() => userId());
+
+  const joinedCallId = () =>
+    callCtx?.isInCall() ? callCtx.activeCallId() : null;
+
+  const calls = (): ChatLiveCall[] => {
+    const quick = quickCalls.calls();
+    const quickCallIds = new Set(quick.map((call) => call.callId));
+    const ringingCallIds = new Set(incomingCalls().map((call) => call.callId));
+
+    // A quick call is backed by a channel call; list it once, as the meeting.
+    const channelRows = (channelCalls.data ?? []).flatMap(
+      (call): ChatLiveCall[] => {
+        if (quickCallIds.has(call.callId)) return [];
+        const lookup = directory.lookup(call.channelId);
+        if (lookup.status !== 'loaded') return [];
+        const channel = lookup.channel;
+        return [
+          {
+            kind: 'channel',
+            id: call.callId,
+            channelId: call.channelId,
+            label: channel.name ?? 'Channel call',
+            joined: joinedCallId() === call.callId,
+            ringing: ringingCallIds.has(call.callId),
+          },
+        ];
+      }
+    );
+    const quickRows = quick.map(
+      (call): ChatLiveCall => ({
+        kind: 'quick',
+        id: call.id,
+        url: call.url,
+        label: `Call with ${
+          (call.createdBy && idToDisplayName(call.createdBy)) || 'someone'
+        }`,
+        joined: !!call.callId && joinedCallId() === call.callId,
+      })
+    );
+    return [...channelRows, ...quickRows];
+  };
 
   return (
     <LiveCallsSidebar
       calls={calls()}
-      onJoin={(call) => {
-        const token = getMeetingShareToken(call.url);
-        if (token) navigate(getMeetingPath(token));
-      }}
+      onSelect={(call) =>
+        match(call)
+          .with({ kind: 'channel' }, (channelCall) =>
+            fireAndForget(selectChannelCall(channelCall), 'channel-call')
+          )
+          .with({ kind: 'quick' }, (quickCall) => {
+            const token = getMeetingShareToken(quickCall.url);
+            if (token) navigate(getMeetingPath(token));
+          })
+          .exhaustive()
+      }
+      onDismiss={(call) => dismissIncomingCallEverywhere(call.id, userId())}
     />
   );
 }
 
-/** Active quick calls belong to the Chat workspace, outside its conversation tree. */
+/** Live calls belong to the Chat workspace, outside its conversation tree. */
 export function ChannelsLiveCallsSidebar() {
-  const flag = useQuickCallsFlag();
   return (
-    <Show when={!flag().loading && flag().enabled}>
+    <Show when={ENABLE_CALLS}>
       <DebugSuspense name="ChannelsView.live-calls">
-        <ChannelsLiveCalls />
+        <ChatLiveCalls />
       </DebugSuspense>
     </Show>
   );

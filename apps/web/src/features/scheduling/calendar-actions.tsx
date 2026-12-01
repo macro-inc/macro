@@ -1,18 +1,14 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { useNavigate } from '@app/lib/split-router';
 import { bookingLinksRoute } from '@app/routes/routes';
-import { toast } from '@core/component/Toast/Toast';
-import { enableCalendarScheduling } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { getWebOrigin } from '@core/util/webOrigin';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { Dropdown } from '@ui';
 import { For, Show, Suspense } from 'solid-js';
+import { copyBookingLink } from './booking-link';
 import type { EventType } from './core/types';
 import { useSchedulingProfileWithAutoSetupQuery } from './queries/source';
 
@@ -42,20 +38,15 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
       return;
     }
 
-    const slug = event?.slug;
-    const url = slug
-      ? `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}/${encodeURIComponent(slug)}`
-      : `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}`;
-
-    if (await writeClipboardData({ 'text/plain': url }))
-      toast.success('Booking link copied');
-    else toast.failure('Could not copy booking link');
+    await copyBookingLink(profile, event?.slug);
   };
 
   return (
     <Dropdown placement={props.sidebar ? 'bottom-start' : 'bottom-end'}>
       <Dropdown.Trigger
-        variant={props.compact ? 'outline' : 'ghost'}
+        aria-label="Booking links"
+        tooltip="Booking links"
+        variant={props.compact ? 'secondary' : 'ghost'}
         size={props.sidebar || props.compact ? 'md' : 'lg'}
         class={
           props.sidebar
@@ -64,14 +55,13 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
               ? 'shrink-0 px-2 text-sm'
               : 'shrink-0 px-2 text-sm lg:px-3'
         }
-        label="Booking links"
       >
         <Show
           when={props.sidebar}
           fallback={<LinkIcon class="size-5 mobile:size-6 lg:size-4" />}
         >
           <ViewSidebar.Icon>
-            <LinkIcon />
+            <LinkIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
           </ViewSidebar.Icon>
         </Show>
         <span
@@ -127,10 +117,8 @@ export function CalendarSchedulingActions(props: {
   compact?: boolean;
 }) {
   return (
-    <ShowFeatureFlag flag={enableCalendarScheduling}>
-      <Suspense>
-        <Actions sidebar={props.sidebar} compact={props.compact} />
-      </Suspense>
-    </ShowFeatureFlag>
+    <Suspense>
+      <Actions sidebar={props.sidebar} compact={props.compact} />
+    </Suspense>
   );
 }

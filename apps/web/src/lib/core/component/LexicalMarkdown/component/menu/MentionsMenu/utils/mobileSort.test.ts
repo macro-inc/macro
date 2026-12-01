@@ -110,6 +110,32 @@ function dateItem(id: string, displayText: string): DateMentionItem {
 }
 
 describe('sortMobileMentions', () => {
+  test('keeps unpinned user candidates in their People order', () => {
+    const now = new Date();
+    const ann = userItem('macro|ann@example.com', 'Ann', now);
+    const ben = userItem('macro|ben@example.com', 'Ben', now);
+    const cal = userItem(
+      'macro|cal@example.com',
+      'Cal',
+      new Date(now.getTime() - 10 * HOUR)
+    );
+    const agent = userItem('bot|agent', 'Agent', now);
+
+    const result = sortMobileMentions(
+      [agent, cal, ben, ann],
+      '',
+      [ann, ben, cal, agent],
+      true
+    );
+
+    expect(result.map((item) => item.id)).toEqual([
+      ann.id,
+      ben.id,
+      cal.id,
+      agent.id,
+    ]);
+  });
+
   test('boosts users above an equally-fresh doc when no query is present', () => {
     const now = new Date();
     const user = userItem('u1', 'Alice', now);
@@ -208,14 +234,14 @@ describe('sortMobileMentions', () => {
     expect(result[0].id).toBe('d1');
   });
 
-  test('groups appear when matched by query but stay below users with stronger boost', () => {
+  test('an exact group alias beats a partial user-name match', () => {
     const now = new Date();
     const here = groupItem('here');
     const user = userItem('u1', 'here-user', now);
 
     const result = sortMobileMentions([here, user], 'here');
 
-    expect(result.indexOf(user)).toBeLessThan(result.indexOf(here));
+    expect(result.indexOf(here)).toBeLessThan(result.indexOf(user));
   });
 
   test('items with no timestamp (groups, dates) sink without a query', () => {

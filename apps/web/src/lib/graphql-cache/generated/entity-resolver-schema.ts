@@ -2,6 +2,20 @@
 
 export const entityResolverSchema = {
   CompleteMutationRoot: {
+    addPropertyOption: {
+      targets: ['GraphqlPropertyOption'],
+      argumentPaths: [
+        ['input', 'id'],
+        ['input', 'propertyDefinitionId'],
+      ],
+    },
+    createSavedView: {
+      targets: ['GraphqlSavedView'],
+      argumentPaths: [
+        ['input', 'id'],
+        ['input', 'sharedTeamId'],
+      ],
+    },
     markEmailThreadSeen: {
       targets: ['GraphqlSoupEmailThread'],
       argumentPaths: [['input', 'threadId']],
@@ -17,6 +31,10 @@ export const entityResolverSchema = {
     resolveEmailMessageOperation: {
       targets: ['GraphqlSoupEmailThread'],
       argumentPaths: [['input', 'messageId']],
+    },
+    setCalendarColor: {
+      targets: ['GraphqlCalendar'],
+      argumentPaths: [['input', 'calendarId']],
     },
     setEmailThreadArchived: {
       targets: ['GraphqlSoupEmailThread'],
@@ -45,6 +63,20 @@ export const entityResolverSchema = {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
     },
+    updatePropertyOption: {
+      targets: ['GraphqlPropertyOption'],
+      argumentPaths: [
+        ['input', 'optionId'],
+        ['input', 'propertyDefinitionId'],
+      ],
+    },
+    updateSavedView: {
+      targets: ['GraphqlSavedView'],
+      argumentPaths: [
+        ['input', 'id'],
+        ['input', 'sharing', 'teamId'],
+      ],
+    },
   },
   GraphqlUser: {
     agentSession: {
@@ -58,6 +90,10 @@ export const entityResolverSchema = {
     initiative: {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
+    },
+    savedView: {
+      targets: ['GraphqlSavedView'],
+      argumentPaths: [['id']],
     },
     soupEntity: {
       targets: [
@@ -73,19 +109,28 @@ export const entityResolverSchema = {
         'GraphqlSoupDocument',
         'GraphqlSoupEmailThread',
         'GraphqlSoupForeignEntity',
+        'GraphqlSoupHarness',
         'GraphqlSoupInitiative',
         'GraphqlSoupProject',
         'GraphqlSoupReminder',
+        'GraphqlSoupTeam',
       ],
       argumentPaths: [['input', 'entityId']],
+    },
+    visibleInitiative: {
+      targets: ['GraphqlSoupInitiative'],
+      argumentPaths: [['initiativeId']],
     },
   },
 } as const;
 
 export type GeneratedEntityResolverSchema = typeof entityResolverSchema;
 export type GeneratedEntityResolverTarget =
+  | 'GraphqlCalendar'
   | 'GraphqlChannelActivity'
   | 'GraphqlProperty'
+  | 'GraphqlPropertyOption'
+  | 'GraphqlSavedView'
   | 'GraphqlSoupAgentSession'
   | 'GraphqlSoupCalendarEvent'
   | 'GraphqlSoupCall'
@@ -98,16 +143,24 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupDocument'
   | 'GraphqlSoupEmailThread'
   | 'GraphqlSoupForeignEntity'
+  | 'GraphqlSoupHarness'
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'
-  | 'GraphqlSoupReminder';
+  | 'GraphqlSoupReminder'
+  | 'GraphqlSoupTeam';
 export type GeneratedEntityResolverArgumentPath =
+  | readonly ['id']
   | readonly ['initiativeId']
+  | readonly ['input', 'calendarId']
   | readonly ['input', 'channelId']
   | readonly ['input', 'entityId']
+  | readonly ['input', 'id']
   | readonly ['input', 'labelId']
   | readonly ['input', 'messageId']
+  | readonly ['input', 'optionId']
   | readonly ['input', 'propertyDefinitionId']
+  | readonly ['input', 'sharedTeamId']
+  | readonly ['input', 'sharing', 'teamId']
   | readonly ['input', 'threadId']
   | readonly ['input', 'value', 'entityReference', 'specificMessageId']
   | readonly ['input', 'value', 'selectOption']

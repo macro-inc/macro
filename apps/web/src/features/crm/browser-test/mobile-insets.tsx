@@ -38,6 +38,7 @@ function Fixture() {
         <Match when={surface === 'crm' || surface === 'reviews'}>
           <ViewShell.Header>
             <CrmMobileTabs
+              canAccess
               active={tab()}
               pipelines={[{ id: 'sales', name: 'Sales' }]}
               lists={[]}
@@ -52,11 +53,11 @@ function Fixture() {
           <SidePanel.Root defaultOpen={false}>
             <ViewBreadcrumbs.Root value="project" onChange={() => {}}>
               <EntityDetailTopBar
-                navigation={
+                navigation={() => (
                   <Button onClick={() => setSection('tasks')}>
                     Project tasks
                   </Button>
-                }
+                )}
               />
             </ViewBreadcrumbs.Root>
           </SidePanel.Root>

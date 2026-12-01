@@ -6,6 +6,7 @@ import {
   type EditorThemeClasses,
   type LexicalEditor,
   type LexicalNode,
+  type LexicalUpdateJSON,
   type NodeKey,
   type SerializedLexicalNode,
   type Spread,
@@ -116,6 +117,17 @@ export class UserMentionNode extends DecoratorNode<
     return node;
   }
 
+  updateFromJSON(
+    serializedNode: LexicalUpdateJSON<SerializedUserMentionNode>
+  ): this {
+    const self = super.updateFromJSON(serializedNode);
+    // The viewer's directory lookup writes its own display name.
+    self.__userId = serializedNode.userId;
+    self.__email = serializedNode.email;
+    self.__mentionUuid = serializedNode.mentionUuid ?? undefined;
+    return self;
+  }
+
   exportJSON(): SerializedUserMentionNode {
     return {
       ...super.exportJSON(),
@@ -190,12 +202,12 @@ export class UserMentionNode extends DecoratorNode<
     for (const [k, v] of Object.entries(this.getDataAttrs())) {
       element.setAttribute(k, v.toString());
     }
-    element.textContent = this.__displayName;
+    element.textContent = this.getTextContent();
     return { element };
   }
 
   getTextContent(): string {
-    return this.__displayName;
+    return this.__displayName ? `@${this.__displayName}` : '';
   }
 
   getSearchText(): string {

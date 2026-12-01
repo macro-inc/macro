@@ -1,15 +1,16 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  enableGraphqlSoup,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import { isWithNotification } from '@entity/types/notification';
 import {
   notificationIsRead,
   toNotificationEntity,
 } from '@entity/utils/notification';
-import type { NotificationSource, UnifiedNotification } from '@notifications';
+import {
+  type NotificationSource,
+  shownUnseenNotificationIds,
+  type UnifiedNotification,
+} from '@notifications';
 import { compositeEntity } from '@notifications/types';
 import {
   type NotificationEntityRef,
@@ -25,10 +26,10 @@ type MakeMarkNotificationsReadOptions = {
 /**
  * Marks the unread notifications attached to Soup entities as read.
  *
- * With GraphQL Soup enabled, mutate by entity so correctness does not depend
- * on either the row edge or the bounded global notification window. The
- * legacy transport still snapshots IDs from the row edge first, then falls
- * back to the global source.
+ * Mutates by entity so correctness does not depend on either the row edge or
+ * the bounded global notification window. Entities without a notification
+ * entity ref snapshot IDs from the row edge first, then fall back to the
+ * global source.
  */
 export const makeMarkNotificationsReadAction = (
   options: MakeMarkNotificationsReadOptions
@@ -60,13 +61,20 @@ export const makeMarkNotificationsReadAction = (
   const execute = async (entities: EntityData[]) => {
     const notificationsById = new Map<string, UnifiedNotification>();
     const entityRefs: NotificationEntityRef[] = [];
-    const useEntityMutations = isFeatureEnabled(enableGraphqlSoup);
+    const expectedNotificationIds: string[] = [];
     let targetCount = 0;
 
     for (const entity of entities) {
       const entityRef = toNotificationEntityRef(entity);
-      if (useEntityMutations && entityRef) {
+      if (entityRef) {
         entityRefs.push(entityRef);
+        expectedNotificationIds.push(
+          ...shownUnseenNotificationIds(
+            options.notificationSource(),
+            toNotificationEntity(entity),
+            isWithNotification(entity) ? entity.notifications?.() : undefined
+          )
+        );
         targetCount += 1;
         continue;
       }
@@ -89,6 +97,7 @@ export const makeMarkNotificationsReadAction = (
           ? updateNotificationsForEntities({
               entities: entityRefs,
               operation: 'MARK_SEEN',
+              expectedNotificationIds,
             })
           : Promise.resolve(),
         notifications.length > 0
@@ -96,14 +105,14 @@ export const makeMarkNotificationsReadAction = (
           : Promise.resolve(),
       ]);
     } catch {
-      toast.failure('Failed to mark as read');
+      toast.failure(t('entityActions.toastMarkReadFailed'));
       return;
     }
 
     toast.success(
       targetCount > 1
-        ? `Marked ${targetCount} items as read`
-        : 'Marked as read',
+        ? t('entityActions.toastMarkedReadCount', { count: targetCount })
+        : t('entityActions.toastMarkedRead'),
       { duration: 3_000, stack: true, hideOnMobile: true }
     );
   };

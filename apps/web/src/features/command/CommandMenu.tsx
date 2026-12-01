@@ -1,18 +1,20 @@
 import { isListViewID } from '@app/constants/list-views';
-import { openChatWithMessage } from '@app/features/chat/ChatWithAgentButton';
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
-import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
-import { getSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
+import {
+  beginInteraction,
+  TraceFlow,
+  usePending,
+} from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { toast } from '@core/component/Toast/Toast';
-import { itemToBlockName } from '@core/constant/allBlocks';
 import {
-  enableProjects,
-  USE_MACRO_PR_SUMMARY_BLOCK,
-} from '@core/constant/featureFlags';
+  canOpenInNewTab,
+  openInNewTab,
+} from '@components/app/tab-layout/open-in-new-tab';
+import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
+import { useUserId } from '@core/context/user';
 import { getActiveCommandsFromScope } from '@core/hotkey/getCommands';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import {
@@ -23,18 +25,17 @@ import {
 import { TOKENS } from '@core/hotkey/tokens';
 import type { HotkeyCommand, RegisterHotkeyReturn } from '@core/hotkey/types';
 import { runCommand } from '@core/hotkey/utils';
-import { debouncedDependent } from '@core/util/debounce';
+import { flushableDebouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { openExternalUrl } from '@core/util/url';
+import { lazyNamed } from '@core/util/lazyNamed';
+import { createSelectionAnchor } from '@core/util/selection-anchor';
 import { type EntityData, isGithubPrEntity } from '@entity';
 import { EntitySelectionBadge } from '@entity/components/EntitySelectionBadge';
 import Macro from '@icon/macro-logo.svg';
 import ArrowLeft from '@icon/system/regular/arrow-left.svg';
-import { useGetOrCreateDirectMessageMutation } from '@queries/channel/get-or-create-dm';
 import { useDatabaseDiscoverySync } from '@queries/storage/databases';
 import {
   Badge,
-  CommandMenuEmptyState,
   CommandMenuHotkeyHint,
   CommandMenuSearchInput,
   CommandMenuShell,
@@ -47,20 +48,24 @@ import {
 import {
   createEffect,
   createMemo,
-  createSelector,
   createSignal,
   For,
+  type JSX,
   Match,
   on,
   onCleanup,
   onMount,
   Show,
+  Suspense,
   Switch,
 } from 'solid-js';
-import { type VirtualizerHandle, VList } from 'virtua/solid';
-import { projectRouteId } from '../projects/core/route';
-import { CommandItem } from './CommandItem';
-import { getCategorySearchFilters } from './category-search-filters';
+import type { InputLayoutParts } from '../universal-input/context/capabilities';
+import { useUniversalInputEnabled } from '../universal-input/use-universal-input';
+import { actOnCurrentSelection } from './act-on-current-selection';
+import { commandSearchResultKey } from './contact-items';
+import { defaultCommandResultIndex } from './core/default-result-index';
+import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
+import { createCommandResultOpener } from './open-command-result';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter } from './types';
@@ -71,26 +76,65 @@ import {
   isEntityItem,
   isSearchItem,
   isUserItem,
-  type PaginationControls,
   useCommandItems,
 } from './useCommandItems';
+import { CommandResults } from './views/command-results';
 
 const CATEGORIES: { id: CategoryFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'commands', label: 'Command' },
-  { id: 'chats', label: 'Agents' },
-  { id: 'documents', label: 'Files' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'channels', label: 'Channels' },
-  { id: 'dms', label: 'People' },
+  {
+    id: 'all',
+    get label() {
+      return t('commandMenu.categoryAll');
+    },
+  },
+  {
+    id: 'commands',
+    get label() {
+      return t('commandMenu.categoryCommands');
+    },
+  },
+  {
+    id: 'chats',
+    get label() {
+      return t('commandMenu.categoryAgents');
+    },
+  },
+  {
+    id: 'documents',
+    get label() {
+      return t('commandMenu.categoryFiles');
+    },
+  },
+  {
+    id: 'tasks',
+    get label() {
+      return t('commandMenu.categoryTasks');
+    },
+  },
+  {
+    id: 'projects',
+    get label() {
+      return t('commandMenu.categoryProjects');
+    },
+  },
+  {
+    id: 'channels',
+    get label() {
+      return t('commandMenu.categoryChannels');
+    },
+  },
+  {
+    id: 'dms',
+    get label() {
+      return t('commandMenu.categoryPeople');
+    },
+  },
 ];
 
-const VIRTUAL_ITEM_HEIGHT = 40; // tailwind h-10
-const LIST_PADDING = 16; // p-2 = 8px top + 8px bottom
-const MAX_LIST_HEIGHT = VIRTUAL_ITEM_HEIGHT * 8 + LIST_PADDING;
-const LOAD_MORE_THRESHOLD = VIRTUAL_ITEM_HEIGHT * 3;
-const EMPTY_STATE_HEIGHT = VIRTUAL_ITEM_HEIGHT * 1.5 + LIST_PADDING;
+const CommandUniversalInput = lazyNamed(
+  () => import('../universal-input/universal-input'),
+  'CommandUniversalInput'
+);
 
 export function CommandMenu() {
   const splitManager = globalSplitManager();
@@ -99,6 +143,7 @@ export function CommandMenu() {
     : () => true; // assume list mode
 
   let suppressCloseAutoFocus = false;
+  let wasOpen = false;
 
   createEffect(() => {
     const open = CommandState.isOpen();
@@ -107,16 +152,27 @@ export function CommandMenu() {
     }
     if (open) {
       CommandState.onMenuOpen();
-      suppressCloseAutoFocus = false;
+      if (!wasOpen) {
+        suppressCloseAutoFocus = false;
+        CommandState.setFocusDestinationOnClose(false);
+      }
     } else {
       CommandState.onMenuClose();
     }
+    wasOpen = open;
   });
 
   const handleSelect = (item: CommandMenuItem) => {
+    CommandState.setFocusDestinationOnClose(
+      isEntityItem(item) &&
+        (item.bucket === 'initiative' ||
+          (item.data.type !== 'foreign' &&
+            (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
+    );
     if (
       isSearchItem(item) ||
       isAskAiItem(item) ||
+      isUserItem(item) ||
       item.kind === 'new-project' ||
       (isCommandItem(item) &&
         item.data.hotkeyToken === TOKENS.global.createCommand)
@@ -126,27 +182,38 @@ export function CommandMenu() {
 
   return (
     <Dialog
+      class="[&>[data-command-menu]>[data-layer]>[data-surface]]:border-0! [&>[data-command-menu]>[data-layer]>[data-surface]]:bg-transparent [&>[data-command-menu]>[data-layer]>[data-surface]]:rounded-[24px]"
       onOpenChange={CommandState.setIsOpen}
       onCloseAutoFocus={(e) => {
-        if (suppressCloseAutoFocus) {
+        if (suppressCloseAutoFocus || CommandState.focusDestinationOnClose()) {
           e.preventDefault();
           suppressCloseAutoFocus = false;
+        }
+        if (CommandState.focusDestinationOnClose()) {
+          globalSplitManager()?.returnFocus();
+          CommandState.setFocusDestinationOnClose(false);
         }
       }}
       open={CommandState.isOpen()}
     >
-      <CommandMenuInner
-        depth={2}
-        onSelect={handleSelect}
-        onHint={() => {
-          suppressCloseAutoFocus = true;
-        }}
-      />
+      <TraceFlow
+        name="quick_access.results"
+        key={CommandState.query}
+        attributes={{ 'search.query_length': CommandState.query().length }}
+      >
+        <CommandMenuInner
+          depth={2}
+          onSelect={handleSelect}
+          onHint={() => {
+            suppressCloseAutoFocus = true;
+          }}
+        />
+      </TraceFlow>
     </Dialog>
   );
 }
 
-export function CommandMenuInner(props: {
+type CommandMenuInnerProps = {
   /** Override items source with custom data (e.g. sandbox entities for tutorial) */
   items?: () => CommandMenuItem[];
   /** Called when the user selects an item from the menu */
@@ -163,28 +230,236 @@ export function CommandMenuInner(props: {
   class?: string;
   /** Optional depth for the Panel wrapper. */
   depth?: 0 | 1 | 2 | 3 | 4;
-}) {
+};
+
+export function CommandMenuInner(props: CommandMenuInnerProps) {
+  const universalInputEnabled = useUniversalInputEnabled();
+  const [expanded, setExpanded] = createSignal(false);
+  let selection = { start: 0, end: 0 };
+  let typing = false;
+  let composing = false;
+  let input: HTMLTextAreaElement | undefined;
+  let ready = false;
+  let disposed = false;
+  let loading: Promise<unknown> | undefined;
+  const eligible = () =>
+    universalInputEnabled() &&
+    !props.items &&
+    !props.disableDefaultAction &&
+    !CommandState.isInCommandScope() &&
+    !CommandState.isEntityActionMode();
+  const promote = () => {
+    if (
+      !disposed &&
+      ready &&
+      !typing &&
+      !composing &&
+      input?.isConnected &&
+      eligible() &&
+      shouldUseUniversalInputForSearch(input.value, expanded())
+    )
+      setExpanded(true);
+  };
+  const prepareComposer = async () => {
+    try {
+      loading ??= CommandUniversalInput.preload();
+      await loading;
+      ready = true;
+      promote();
+    } catch {
+      loading = undefined;
+    }
+  };
+  const updateQuery = (element: HTMLTextAreaElement, isComposing: boolean) => {
+    input = element;
+    composing = isComposing;
+    selection = {
+      start: element.selectionStart ?? element.value.length,
+      end: element.selectionEnd ?? element.value.length,
+    };
+    CommandState.setQuery(element.value);
+    if (
+      !composing &&
+      eligible() &&
+      shouldUseUniversalInputForSearch(element.value, expanded())
+    ) {
+      if (ready) promote();
+      else fireAndForget(prepareComposer(), 'command-menu');
+    }
+  };
+  createEffect(
+    on(CommandState.isOpen, (open) => {
+      if (!open) setExpanded(false);
+    })
+  );
+  onMount(() => {
+    if (eligible()) fireAndForget(prepareComposer(), 'command-menu');
+  });
+  onCleanup(() => {
+    disposed = true;
+  });
+  const finish = () => {
+    props.onHint?.();
+    CommandState.close();
+  };
+  const searchMenu = () => (
+    <CommandSearchMenu
+      {...props}
+      onQueryInput={updateQuery}
+      onQueryKeyDown={() => {
+        typing = true;
+      }}
+      onQueryKeyUp={(element, isComposing) => {
+        typing = false;
+        updateQuery(element, isComposing);
+      }}
+    />
+  );
+  return (
+    <div class="contents" data-command-menu>
+      <Show when={expanded() && eligible()} fallback={searchMenu()}>
+        <CommandComposerMenu {...props}>
+          <Suspense
+            fallback={<p class="text-sm text-ink-muted">Opening composer…</p>}
+          >
+            <CommandUniversalInput
+              text={CommandState.query()}
+              selection={selection}
+              layout={CommandComposerLayout}
+              onTextChange={(text) => {
+                CommandState.setQuery(text.trim() ? text : '');
+                if (!text.trim()) setExpanded(false);
+              }}
+              onComplete={finish}
+              onNavigate={finish}
+            />
+          </Suspense>
+        </CommandComposerMenu>
+      </Show>
+    </div>
+  );
+}
+
+function CommandComposerMenu(
+  props: CommandMenuInnerProps & { children: JSX.Element }
+) {
+  const [attachHotkeys, scopeId] = useHotkeyDOMScope('command-composer');
+  registerHotkey({
+    scopeId,
+    hotkey: 'escape',
+    description: 'Close command menu',
+    runWithInputFocused: true,
+    hide: true,
+    keyDownHandler: (event) => {
+      if (event?.isComposing) return false;
+      CommandState.close();
+      return true;
+    },
+  });
+  return (
+    <CommandMenuShell
+      ref={attachHotkeys}
+      depth={props.depth}
+      class={props.class}
+    >
+      {props.children}
+    </CommandMenuShell>
+  );
+}
+
+function CommandMenuLogo() {
+  const [multiline, setMultiline] = createSignal(false);
+  let logo: HTMLSpanElement | undefined;
+  onMount(() => {
+    const icon = logo;
+    const header = icon?.parentElement;
+    const input = header?.querySelector<HTMLElement>(
+      '[data-universal-input], textarea'
+    );
+    if (!input || !icon || !header) return;
+    const measure = () => {
+      // Measure at the width of the single-line layout even while the logo is
+      // hidden, so revealing it cannot wrap the text and toggle it off again.
+      const maxWidth = input.style.maxWidth;
+      if (multiline()) {
+        const gap = Number.parseFloat(getComputedStyle(header).columnGap);
+        const logoWidth = Number.parseFloat(getComputedStyle(icon).width);
+        input.style.maxWidth = `${input.getBoundingClientRect().width - logoWidth - gap}px`;
+      }
+      const style = getComputedStyle(input.firstElementChild ?? input);
+      const lineHeight =
+        Number.parseFloat(style.lineHeight) ||
+        Number.parseFloat(style.fontSize) * 1.5;
+      const padding = getComputedStyle(input);
+      const textHeight =
+        input.scrollHeight -
+        Number.parseFloat(padding.paddingTop) -
+        Number.parseFloat(padding.paddingBottom);
+      const next = input.childElementCount > 1 || textHeight > lineHeight * 1.5;
+      input.style.maxWidth = maxWidth;
+      setMultiline(next);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(input);
+    input.addEventListener('input', measure);
+    measure();
+    onCleanup(() => {
+      observer.disconnect();
+      input.removeEventListener('input', measure);
+    });
+  });
+  return (
+    <span
+      ref={logo}
+      data-testid="command-input-logo"
+      aria-hidden="true"
+      class="flex size-5 shrink-0 items-center justify-center text-accent"
+      classList={{ hidden: multiline() }}
+    >
+      <Macro class="size-3" />
+    </span>
+  );
+}
+
+function CommandComposerLayout(props: InputLayoutParts) {
+  return (
+    <>
+      <CommandMenuShell.Header>
+        <CommandMenuLogo />
+        {props.editor}
+      </CommandMenuShell.Header>
+      <CommandMenuShell.Body class="space-y-3 p-4" scroll>
+        {props.fields}
+        {props.result}
+      </CommandMenuShell.Body>
+    </>
+  );
+}
+
+function CommandSearchMenu(
+  props: CommandMenuInnerProps & {
+    onQueryInput: (input: HTMLTextAreaElement, composing: boolean) => void;
+    onQueryKeyDown: () => void;
+    onQueryKeyUp: (input: HTMLTextAreaElement, composing: boolean) => void;
+  }
+) {
   const [commandMenuRef, setCommandMenuRef] = createSignal<HTMLDivElement>();
+  let searchInput: HTMLTextAreaElement | undefined;
 
   const analytics = useAnalytics();
-  const projectsFlag = useFeatureFlag(enableProjects);
-  const categories = () =>
-    CATEGORIES.filter(
-      (item) => item.id !== 'projects' || projectsFlag().enabled
-    );
-  const categoryFilter = () =>
-    CommandState.categoryFilter() === 'projects' && !projectsFlag().enabled
-      ? 'all'
-      : CommandState.categoryFilter();
+  const categories = () => CATEGORIES;
+  const categoryFilter = () => CommandState.categoryFilter();
 
-  const { openWithSplit, popoverSplit } = useSplitLayout();
-
+  const { popoverSplit } = useSplitLayout();
   const canOpenInNewSplit = () =>
     globalSplitManager()?.canAppendSplit() ?? false;
 
   const [attachHotkeys, hotkeyScope] = useHotkeyDOMScope('command-menu');
 
-  const query = debouncedDependent(CommandState.query, 60);
+  const [query, flushQuery] = flushableDebouncedDependent(
+    CommandState.query,
+    60
+  );
 
   useDatabaseDiscoverySync(() => !props.items && CommandState.isOpen());
 
@@ -198,6 +473,26 @@ export function CommandMenuInner(props: {
   const pagination = defaultCommandItems?.pagination;
   const isLoadingEntities = () =>
     defaultCommandItems?.isLoadingEntities() ?? false;
+  const isSettling = () => defaultCommandItems?.isSettling() ?? false;
+  usePending('quick_access.sources', isSettling);
+  usePending('quick_access.debounce', () => query() !== CommandState.query());
+  const trackInput = (
+    event: InputEvent & { currentTarget: HTMLTextAreaElement }
+  ) => {
+    const interaction = beginInteraction('quick_access.input', {
+      event,
+      attributes: { 'search.query_length': event.currentTarget.value.length },
+      onFinish: (span) =>
+        span.setAttr('search.result_count', filteredItems().length),
+    });
+    try {
+      interaction.span.run(() =>
+        props.onQueryInput(event.currentTarget, event.isComposing)
+      );
+    } finally {
+      interaction.end();
+    }
+  };
   const listController = createCommandListController({
     items: filteredItems,
     selectedIndex: CommandState.selectedIndex,
@@ -212,30 +507,44 @@ export function CommandMenuInner(props: {
     }
   });
 
+  const viewerId = useUserId();
+  const selectionScope = createMemo(() => `${categoryFilter()}\n${query()}`);
+  const anchor = createSelectionAnchor({
+    items: filteredItems,
+    key: (item) => commandSearchResultKey(item, viewerId()),
+    scope: selectionScope,
+    selectedIndex: CommandState.selectedIndex,
+    setSelectedIndex: (index) =>
+      listController.setSelectedIndex(index, { scrollIntoView: true }),
+  });
+  const selectFromPointer = (index: number) => {
+    listController.setSelectedIndexFromPointer(index);
+    anchor.hold();
+  };
+
   // Skip past the search row only onto a real result — when the query has
   // no results the rows below are fallbacks (ask AI), and the search row
   // should stay the default.
-  const resultFollowsSearchRow = () => {
-    const items = filteredItems();
-    return Boolean(
-      items[0] && isSearchItem(items[0]) && items[1] && !isAskAiItem(items[1])
-    );
-  };
+  const resultFollowsSearchRow = () =>
+    defaultCommandResultIndex(filteredItems()) === 1;
   createEffect(
     on([query, categoryFilter], () => {
       listController.setSelectedIndex(resultFollowsSearchRow() ? 1 : 0);
     })
   );
   // Results fetched from the server (CRM contacts outside the cache, projects)
-  // can appear after the query changes; the first one takes the default
-  // selection the search row held until then.
+  // can appear after the query changes and reorder the rows: the default
+  // selection follows them between the search row and the first result, until
+  // the person picks a row themselves.
   createEffect(
     on(
       resultFollowsSearchRow,
-      (hasResult, hadResult) => {
-        if (hasResult && !hadResult && CommandState.selectedIndex() === 0) {
-          listController.setSelectedIndex(1);
-        }
+      (hasResult) => {
+        if (anchor.holding()) return;
+
+        const selected = CommandState.selectedIndex();
+        if (hasResult && selected === 0) listController.setSelectedIndex(1);
+        if (!hasResult && selected === 1) listController.setSelectedIndex(0);
       },
       { defer: true }
     )
@@ -270,10 +579,14 @@ export function CommandMenuInner(props: {
   };
   const selectedIsEntity = () => {
     const item = selectedItem();
-    return (
-      item &&
-      (isEntityItem(item) || isUserItem(item) || item.kind === 'initiative')
-    );
+    return item && (isEntityItem(item) || isUserItem(item));
+  };
+  /** Entities Cmd+K opens in a split, so they can open in a new tab too. */
+  const selectedOpensInSplit = () => {
+    const item = selectedItem();
+    if (!item || !isEntityItem(item)) return false;
+    if (isGithubPrEntity(item.data)) return USE_MACRO_PR_SUMMARY_BLOCK;
+    return item.data.type !== 'foreign';
   };
   const selectedIsSearch = () => {
     const item = selectedItem();
@@ -284,37 +597,10 @@ export function CommandMenuInner(props: {
     return item && isAskAiItem(item);
   };
 
-  const getOrCreateDirectMessage = useGetOrCreateDirectMessageMutation();
-  // A person without a conversation yet: open one, as the user card does.
-  const openDirectMessage = async (
-    recipientId: string,
-    openInNewSplit: boolean
-  ) => {
-    try {
-      const { channel_id } = await getOrCreateDirectMessage.mutateAsync({
-        recipient_id: recipientId,
-      });
-      openWithSplit(
-        { type: 'channel', id: channel_id },
-        {
-          referredFrom: 'kommand-menu',
-          preferNewSplit: openInNewSplit,
-          reopen: 'latest',
-        }
-      );
-    } catch {
-      toast.failure('Unable to open conversation. Please try again.');
-    }
-  };
+  const openResult = createCommandResultOpener();
 
   function handleItemAction(item: CommandMenuItem, openInNewSplit = false) {
     if (!item) return;
-    if (
-      (item.kind === 'new-project' || item.kind === 'initiative') &&
-      !projectsFlag().enabled
-    )
-      return;
-
     props.onSelect?.(item);
     if (props.disableDefaultAction) {
       // Close like a normal selection, just without navigating/running.
@@ -378,131 +664,7 @@ export function CommandMenuInner(props: {
       return;
     }
 
-    if (item.kind === 'initiative') {
-      openWithSplit(
-        {
-          type: 'component',
-          id: projectRouteId({ id: item.id, section: 'overview' }),
-        },
-        { preferNewSplit: openInNewSplit }
-      );
-      CommandState.close();
-      CommandState.setQuery('');
-      return;
-    }
-
-    // Handle entity items (documents, channels, chats, etc.)
-    if (isEntityItem(item)) {
-      if (isGithubPrEntity(item.data)) {
-        if (USE_MACRO_PR_SUMMARY_BLOCK) {
-          const result = openWithSplit(
-            { type: 'pr', id: item.data.id },
-            {
-              referredFrom: 'kommand-menu',
-              preferNewSplit: openInNewSplit,
-            }
-          );
-          if (
-            result.status === 'reused' &&
-            result.owner !== result.sourceOwner
-          ) {
-            toast.alert('Content already open');
-          }
-        } else {
-          openExternalUrl(item.data.metadata.url);
-        }
-        CommandState.close();
-        CommandState.setQuery('');
-        return;
-      }
-
-      if (item.data.type !== 'foreign') {
-        const blockName = itemToBlockName(item.data);
-        if (blockName) {
-          const result = openWithSplit(
-            { type: blockName, id: item.id },
-            {
-              referredFrom: 'kommand-menu',
-              preferNewSplit: openInNewSplit,
-              reopen: blockName === 'channel' ? 'latest' : undefined,
-            }
-          );
-          if (
-            result.status === 'reused' &&
-            result.owner !== result.sourceOwner
-          ) {
-            toast.alert('Content already open');
-          }
-        }
-      }
-      CommandState.close();
-      CommandState.setQuery('');
-      return;
-    }
-
-    if (isUserItem(item)) {
-      fireAndForget(openDirectMessage(item.id, openInNewSplit), 'command-menu');
-      CommandState.close();
-      CommandState.setQuery('');
-      return;
-    }
-
-    if (isAskAiItem(item)) {
-      // Opens a new agent session and sends the query when ready.
-      fireAndForget(openChatWithMessage(item.query), 'command-menu');
-      CommandState.close();
-      CommandState.setQuery('');
-      return;
-    }
-
-    if (isSearchItem(item)) {
-      // Fall back to the search preset (not `{}`) so uncategorized searches
-      // keep the search view's baseline exclusions (foreign entities, CRM).
-      const preset = getViewPreset('search');
-      const overrides = getCategorySearchFilters(item.category);
-      const filters = overrides?.filters ?? preset?.filters ?? {};
-      const clientFilters =
-        overrides?.clientFilters ?? preset?.clientFilters ?? {};
-      const splitManager = globalSplitManager();
-      const active = splitManager?.activeSplit();
-      const activeContent = active?.content();
-      const activeIsSearch =
-        activeContent?.type === 'component' && activeContent.id === 'search';
-
-      if (!openInNewSplit && activeIsSearch && active) {
-        const controller = getSearchSplit(active.id);
-        if (controller) {
-          controller.applyOverrides({
-            query: item.query,
-            filters,
-            clientFilters,
-          });
-          active.activate();
-          CommandState.close();
-          CommandState.setQuery('');
-          return;
-        }
-      }
-
-      openWithSplit(
-        {
-          type: 'component',
-          id: 'search',
-          // Opening search into an existing split otherwise drops these params
-          // and the field mounts empty. Entry state still wins on back/forward.
-          preserveParams: true,
-          params: {
-            initialQuery: item.query,
-            initialFilters: filters,
-            initialClientFilters: clientFilters,
-          },
-        },
-        {
-          referredFrom: 'kommand-menu',
-          preferNewSplit: openInNewSplit,
-          allowDuplicate: true,
-        }
-      );
+    if (openResult(item, openInNewSplit)) {
       CommandState.close();
       CommandState.setQuery('');
       return;
@@ -515,7 +677,7 @@ export function CommandMenuInner(props: {
   const navDownHotkey = registerHotkey({
     hotkey: ['arrowdown', 'ctrl+j'],
     scopeId: hotkeyScope,
-    description: 'Move selection down',
+    description: () => t('commandMenu.moveSelectionDown'),
     keyDownHandler: () => {
       const items = filteredItems();
       if (items.length === 0) return false;
@@ -527,7 +689,9 @@ export function CommandMenuInner(props: {
           fireAndForget(pagination?.loadMore(), 'command-menu');
         return true;
       }
-      return listController.selectNext();
+      const moved = listController.selectNext();
+      anchor.hold();
+      return moved;
     },
     runWithInputFocused: true,
     hide: true,
@@ -536,42 +700,58 @@ export function CommandMenuInner(props: {
   const navUpHotkey = registerHotkey({
     hotkey: ['arrowup', 'ctrl+k'],
     scopeId: hotkeyScope,
-    description: 'Move selection up',
+    description: () => t('commandMenu.moveSelectionUp'),
     keyDownHandler: () => {
       const items = filteredItems();
       if (items.length === 0) return false;
-      return listController.selectPrevious();
+      const moved = listController.selectPrevious();
+      anchor.hold();
+      return moved;
     },
     runWithInputFocused: true,
     hide: true,
   });
 
+  // The list trails the typed text by the query debounce. Enter brings it up
+  // to date first, then acts at once: a deferred action would be lost if the
+  // person kept typing.
+  const actOnSelected = (act: (item: CommandMenuItem) => void) =>
+    actOnCurrentSelection({ flushQuery, selectedItem, act });
+
   const confirmHotkey = registerHotkey({
     hotkey: 'enter',
     scopeId: hotkeyScope,
-    description: 'Select item',
-    keyDownHandler: () => {
-      const item = selectedItem();
-      if (item) {
-        handleItemAction(item, false);
-        return true;
-      }
-      return false;
+    description: () => t('commandMenu.selectItem'),
+    keyDownHandler: (event) => {
+      if (event?.isComposing || event?.shiftKey) return false;
+      return actOnSelected((item) => handleItemAction(item, false));
     },
     runWithInputFocused: true,
   });
 
+  // Universal Input mounts its own menu and scope, so there Shift+Enter
+  // stays a newline in its editor.
   const confirmSplitHotkey = registerHotkey({
     hotkey: 'shift+enter',
     scopeId: hotkeyScope,
-    description: 'Open in new split',
-    keyDownHandler: () => {
-      const item = selectedItem();
-      if (item) {
-        handleItemAction(item, true);
-        return true;
-      }
-      return false;
+    description: () => t('commandMenu.openInNewSplit'),
+    keyDownHandler: (event) => {
+      if (event?.isComposing) return false;
+      return actOnSelected((item) => handleItemAction(item, true));
+    },
+    runWithInputFocused: true,
+  });
+
+  const confirmTabHotkey = registerHotkey({
+    hotkey: 'cmd+enter',
+    scopeId: hotkeyScope,
+    description: () => t('commandMenu.openInNewTab'),
+    condition: () => canOpenInNewTab() && selectedOpensInSplit(),
+    keyDownHandler: (event) => {
+      if (event?.isComposing) return false;
+      return actOnSelected((item) =>
+        openInNewTab(() => handleItemAction(item, false))
+      );
     },
     runWithInputFocused: true,
   });
@@ -579,7 +759,7 @@ export function CommandMenuInner(props: {
   const escapeHotkey = registerHotkey({
     hotkey: 'escape',
     scopeId: hotkeyScope,
-    description: 'Close command menu',
+    description: () => t('commandMenu.closeCommandMenu'),
     keyDownHandler: () => {
       // If in command scope, go back to main menu
       if (CommandState.commandScopeCommands().length > 0) {
@@ -600,7 +780,7 @@ export function CommandMenuInner(props: {
   const backspaceHotkey = registerHotkey({
     hotkey: 'backspace',
     scopeId: hotkeyScope,
-    description: 'Go back',
+    description: () => t('commandMenu.goBack'),
     keyDownHandler: () => {
       // Only handle if query is empty
       if (CommandState.query() !== '') {
@@ -623,7 +803,7 @@ export function CommandMenuInner(props: {
   const tabHotkey = registerHotkey({
     hotkey: 'tab',
     scopeId: hotkeyScope,
-    description: 'Next category',
+    description: () => t('commandMenu.nextCategory'),
     keyDownHandler: () => {
       const currentIndex = categories().findIndex(
         (c) => c.id === categoryFilter()
@@ -639,7 +819,7 @@ export function CommandMenuInner(props: {
   registerHotkey({
     hotkey: 'shift+tab',
     scopeId: hotkeyScope,
-    description: 'Previous category',
+    description: () => t('commandMenu.previousCategory'),
     keyDownHandler: () => {
       const currentIndex = categories().findIndex(
         (c) => c.id === categoryFilter()
@@ -658,6 +838,8 @@ export function CommandMenuInner(props: {
     if (element) {
       attachHotkeys(element);
     }
+    // Returning from the composer mounts a new input in an already-open dialog.
+    searchInput?.focus();
   });
 
   const runHint = () => {
@@ -700,15 +882,6 @@ export function CommandMenuInner(props: {
     setActiveScope(hotkeyScope);
   };
 
-  const resultsHeight = () => {
-    const count = filteredItems().length;
-    if (count === 0) return EMPTY_STATE_HEIGHT;
-    return Math.min(
-      MAX_LIST_HEIGHT,
-      count * VIRTUAL_ITEM_HEIGHT + LIST_PADDING
-    );
-  };
-
   const categoryTabs = () =>
     categories().map((c) => ({
       value: c.id,
@@ -722,30 +895,40 @@ export function CommandMenuInner(props: {
       depth={props.depth}
     >
       <CommandMenuShell.Header>
-        <Show
-          when={isInCommandScope()}
-          fallback={
-            <span class="flex size-5 shrink-0 items-center justify-center text-accent">
-              <Macro class="size-3" />
-            </span>
-          }
-        >
+        <Show when={isInCommandScope()} fallback={<CommandMenuLogo />}>
           <button
             class="flex size-5 shrink-0 items-center justify-center text-ink-muted hover:text-ink transition-colors"
             onClick={handleBack}
-            title="Back (Esc)"
+            title={t('commandMenu.backWithEsc')}
           >
             <ArrowLeft class="size-3" />
           </button>
         </Show>
         <CommandMenuSearchInput
-          type="text"
+          ref={(element) => {
+            searchInput = element;
+          }}
+          as="textarea"
           placeholder={
             CommandState.commandScopePlaceholder() ??
-            (isEntityActionMode() ? 'Search actions...' : 'Search...')
+            (isEntityActionMode()
+              ? t('commandMenu.searchActionsPlaceholder')
+              : t('commandMenu.searchPlaceholder'))
           }
           value={CommandState.query()}
-          onInput={(e) => CommandState.setQuery(e.currentTarget.value)}
+          onInput={trackInput}
+          onCompositionEnd={(e) => props.onQueryInput(e.currentTarget, false)}
+          // One line: Enter and Shift+Enter act on the rows, even when there
+          // are none, and never add a line to the search.
+          onBeforeInput={(e) => {
+            if (
+              e.inputType === 'insertLineBreak' ||
+              e.inputType === 'insertParagraph'
+            )
+              e.preventDefault();
+          }}
+          onKeyDown={props.onQueryKeyDown}
+          onKeyUp={(e) => props.onQueryKeyUp(e.currentTarget, e.isComposing)}
           autofocus
         />
       </CommandMenuShell.Header>
@@ -797,30 +980,16 @@ export function CommandMenuInner(props: {
       </Show>
 
       <CommandMenuShell.Body>
-        <div
-          class="overflow-hidden transition-[height] duration-60 ease-out p-2"
-          style={{ height: `${resultsHeight()}px` }}
-        >
-          <Show
-            when={filteredItems().length > 0}
-            fallback={
-              <CommandMenuEmptyState>
-                <Show when={!isLoadingEntities()}>No results found</Show>
-              </CommandMenuEmptyState>
-            }
-          >
-            <VirtualizedCommandList
-              items={filteredItems()}
-              selectedIndex={CommandState.selectedIndex()}
-              onSelect={(item, openInNewSplit) =>
-                handleItemAction(item, openInNewSplit)
-              }
-              onItemMouseMove={listController.setSelectedIndexFromPointer}
-              scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
-              pagination={pagination}
-            />
-          </Show>
-        </div>
+        <CommandResults
+          items={filteredItems()}
+          selectedIndex={CommandState.selectedIndex()}
+          onSelect={handleItemAction}
+          onItemMouseMove={selectFromPointer}
+          scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
+          pagination={pagination}
+          loading={isLoadingEntities()}
+          searching={defaultCommandItems?.isSearchingEntities() ?? false}
+        />
       </CommandMenuShell.Body>
 
       <CommandMenuShell.Footer class="bg-transparent">
@@ -833,48 +1002,83 @@ export function CommandMenuInner(props: {
               <Hotkey shortcut={navDownHotkey.hotkey()} class="space-x-1" />
             </div>
           </div>
-          Navigate
+          {t('commandMenu.navigate')}
         </span>
 
         <Switch>
           <Match when={isInCommandScope()}>
-            <HotkeyHint command={confirmHotkey} label="Run action" />
-            <HotkeyHint command={backspaceHotkey} label="Back" />
+            <HotkeyHint
+              command={confirmHotkey}
+              label={t('commandMenu.hintRunAction')}
+            />
+            <HotkeyHint
+              command={backspaceHotkey}
+              label={t('commandMenu.hintBack')}
+            />
           </Match>
           <Match when={selectedIsCommand() || isEntityActionMode()}>
-            <HotkeyHint command={confirmHotkey} label="Run action" />
+            <HotkeyHint
+              command={confirmHotkey}
+              label={t('commandMenu.hintRunAction')}
+            />
           </Match>
           <Match when={selectedIsSearch()}>
-            <HotkeyHint command={confirmHotkey} label="Search" />
+            <HotkeyHint
+              command={confirmHotkey}
+              label={t('commandMenu.hintSearch')}
+            />
             <Show when={canOpenInNewSplit()}>
               <HotkeyHint
                 command={confirmSplitHotkey}
-                label="Search in new split"
+                label={t('commandMenu.hintSearchInNewSplit')}
               />
             </Show>
           </Match>
           <Match when={selectedIsAskAi()}>
-            <HotkeyHint command={confirmHotkey} label="Ask AI" />
+            <HotkeyHint
+              command={confirmHotkey}
+              label={t('commandMenu.hintAskAi')}
+            />
           </Match>
           <Match when={selectedIsEntity()}>
-            <HotkeyHint command={confirmHotkey} label="Open" />
+            <HotkeyHint
+              command={confirmHotkey}
+              label={t('commandMenu.hintOpen')}
+            />
             <Show when={canOpenInNewSplit()}>
               <HotkeyHint
                 command={confirmSplitHotkey}
-                label="Open in new split"
+                label={t('commandMenu.openInNewSplit')}
+              />
+            </Show>
+            <Show when={canOpenInNewTab() && selectedOpensInSplit()}>
+              <HotkeyHint
+                command={confirmTabHotkey}
+                label={t('commandMenu.openInNewTab')}
               />
             </Show>
           </Match>
         </Switch>
 
         <Show when={!isInCommandScope() && !isEntityActionMode()}>
-          <HotkeyHint command={tabHotkey} label="Category" />
+          <HotkeyHint
+            command={tabHotkey}
+            label={t('commandMenu.hintCategory')}
+          />
         </Show>
         <Show
           when={isInCommandScope()}
-          fallback={<HotkeyHint command={escapeHotkey} label="Close" />}
+          fallback={
+            <HotkeyHint
+              command={escapeHotkey}
+              label={t('commandMenu.hintClose')}
+            />
+          }
         >
-          <HotkeyHint command={escapeHotkey} label="Back" />
+          <HotkeyHint
+            command={escapeHotkey}
+            label={t('commandMenu.hintBack')}
+          />
         </Show>
       </CommandMenuShell.Footer>
     </CommandMenuShell>
@@ -892,84 +1096,11 @@ function EntityActionPreview(props: { entities: EntityData[] }) {
         {(entity) => <EntitySelectionBadge entity={entity} />}
       </For>
       <Show when={remainingCount() > 0}>
-        <Badge size="sm">+{remainingCount()} more</Badge>
+        <Badge size="sm">
+          {t('commandMenu.moreCount', { count: remainingCount() })}
+        </Badge>
       </Show>
     </>
-  );
-}
-
-/** Virtualized command list component */
-function VirtualizedCommandList(props: {
-  items: CommandMenuItem[];
-  selectedIndex: number;
-  onSelect: (item: CommandMenuItem, openInNewSplit: boolean) => void;
-  onItemMouseMove: (index: number) => void;
-  scrollSelectedIntoView: boolean;
-  pagination?: PaginationControls;
-}) {
-  let virtualizerHandle: VirtualizerHandle | undefined;
-
-  const loadMoreNearEnd = () => {
-    const pagination = props.pagination;
-    if (
-      !virtualizerHandle ||
-      !pagination?.hasMore() ||
-      pagination.isLoadingMore()
-    )
-      return;
-    const remaining =
-      virtualizerHandle.scrollSize -
-      virtualizerHandle.scrollOffset -
-      virtualizerHandle.viewportSize;
-    if (remaining <= LOAD_MORE_THRESHOLD)
-      fireAndForget(pagination.loadMore(), 'command-menu');
-  };
-
-  createEffect(() => {
-    const index = props.selectedIndex;
-    if (
-      !props.scrollSelectedIntoView ||
-      index < 0 ||
-      index >= props.items.length ||
-      !virtualizerHandle
-    ) {
-      return;
-    }
-    // Skip when all items fit: scrolling would be a no-op at the final
-    // container size, but during the height transition the container is
-    // briefly clipped and scrollToIndex shifts scrollTop, hiding the search
-    // row across category switches.
-    if (props.items.length * VIRTUAL_ITEM_HEIGHT <= MAX_LIST_HEIGHT) {
-      return;
-    }
-    virtualizerHandle.scrollToIndex(index, { align: 'nearest' });
-  });
-
-  const selector = createSelector(
-    () => props.selectedIndex,
-    (ndx, selected) => ndx === selected
-  );
-
-  return (
-    <VList
-      ref={(handle) => {
-        virtualizerHandle = handle;
-      }}
-      data={props.items}
-      style={{ height: '100%' }}
-      class="scrollbar-hidden"
-      onScroll={loadMoreNearEnd}
-    >
-      {(item, index) => (
-        <CommandItem
-          item={item}
-          index={index()}
-          selected={selector(index())}
-          onSelect={props.onSelect}
-          onMouseMove={props.onItemMouseMove}
-        />
-      )}
-    </VList>
   );
 }
 

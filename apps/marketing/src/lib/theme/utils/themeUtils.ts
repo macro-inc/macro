@@ -1,15 +1,11 @@
-import { batch, createEffect, on } from 'solid-js';
+import { batch } from 'solid-js';
 import { DEFAULT_DARK_THEME } from '../constants/themeConstants';
 import { themeReactive } from '../signals/themeReactive';
 import {
   currentThemeId,
-  darkModeTheme,
-  lightModeTheme,
   setCurrentThemeId,
   setIsThemeSaved,
   setUserThemes,
-  systemMode,
-  themeShouldMatchSystem,
   themes,
   userThemes,
 } from '../signals/themeSignals';
@@ -19,22 +15,6 @@ export function exportTheme() {
   let id = currentThemeId();
   let theme = JSON.stringify(themes().find((t) => t.id === id));
   navigator.clipboard.writeText(theme);
-}
-
-export function systemThemeEffect() {
-  createEffect(
-    on(
-      [themeShouldMatchSystem, systemMode, darkModeTheme, lightModeTheme],
-      () => {
-        if (themeShouldMatchSystem()) {
-          applyTheme(
-            systemMode() === 'dark' ? darkModeTheme() : lightModeTheme()
-          );
-        }
-      },
-      { defer: true }
-    )
-  );
 }
 
 export function applyTheme(id: string): void {

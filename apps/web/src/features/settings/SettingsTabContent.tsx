@@ -6,6 +6,7 @@ import { CalendarSettings } from '../calendar/calendar-settings';
 import { CrmSettings as Crm } from '../crm/crm-settings';
 import { Usage } from '../usage/usage';
 import { Account } from './Account';
+import { AccountManagers } from './AccountManagers';
 import { Admin } from './Admin';
 import { Agent } from './Agent';
 import { AgentSettings } from './AgentSettings';
@@ -13,15 +14,14 @@ import { ApiKeys } from './ApiKeys';
 import { Appearance } from './Appearance';
 import { Billing } from './Billing';
 import { Bots } from './Bots';
-import { DesktopApp } from './DesktopApp';
+import { Downloads } from './Downloads';
 import { EmailSettings } from './email-settings';
 import { IntegrationsPage } from './IntegrationsPage';
-import { MobileApp } from './MobileApp';
+import { NativeApp } from './NativeApp';
 import { Notifications } from './Notifications';
 import { Shortcuts } from './Shortcuts';
 import { Tags } from './Tags';
 import { TeamPage } from './Team';
-import { TeamConnections } from './TeamConnections';
 import { TeamGeneral } from './TeamGeneral';
 import { TeamMembers } from './TeamMembers';
 
@@ -30,8 +30,14 @@ const RoutineSettings = lazyNamed(
   'RoutineSettings'
 );
 
-/** Shared forms for desktop panels and mobile sheet detail pages. */
-export function SettingsTabContent(props: { tab: SettingsTab }) {
+/**
+ * Shared forms for desktop panels and mobile sheet detail pages. `phone` is
+ * set by the phone settings sheet, for settings phones leave out.
+ */
+export function SettingsTabContent(props: {
+  tab: SettingsTab;
+  phone?: boolean;
+}) {
   const isAvailable = useSettingsTabAvailable();
   const isCurrentTab = (tab: SettingsTab) =>
     props.tab === tab && isAvailable(tab);
@@ -47,13 +53,16 @@ export function SettingsTabContent(props: { tab: SettingsTab }) {
         <Account />
       </Show>
       <Show when={isCurrentTab('Email')}>
-        <EmailSettings />
+        <EmailSettings displayOptions={!props.phone} />
       </Show>
       <Show when={isCurrentTab('Calendar')}>
         <CalendarSettings />
       </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />
+      </Show>
+      <Show when={isCurrentTab('Account Managers')}>
+        <AccountManagers />
       </Show>
       <Show when={isCurrentTab('Notifications')}>
         <Notifications />
@@ -76,9 +85,6 @@ export function SettingsTabContent(props: { tab: SettingsTab }) {
       <Show when={isCurrentTab('Team Members')}>
         <TeamPage>{(team) => <TeamMembers team={team} />}</TeamPage>
       </Show>
-      <Show when={isCurrentTab('Team Connections')}>
-        <TeamPage>{(team) => <TeamConnections team={team} />}</TeamPage>
-      </Show>
       <Show when={isCurrentTab('Tags')}>
         <Tags />
       </Show>
@@ -88,11 +94,11 @@ export function SettingsTabContent(props: { tab: SettingsTab }) {
       <Show when={isCurrentTab('Connected')}>
         <IntegrationsPage />
       </Show>
-      <Show when={isCurrentTab('Desktop App')}>
-        <DesktopApp />
+      <Show when={isCurrentTab('Downloads')}>
+        <Downloads />
       </Show>
-      <Show when={isCurrentTab('Mobile App')}>
-        <MobileApp />
+      <Show when={isCurrentTab('Native App')}>
+        <NativeApp />
       </Show>
       <Show when={isCurrentTab('Agent')}>
         <Agent />

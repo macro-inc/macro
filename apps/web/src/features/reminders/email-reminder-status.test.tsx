@@ -8,9 +8,6 @@ const mocks = vi.hoisted(() => ({
   makeAction: vi.fn(),
   activeCommand: vi.fn(),
 }));
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: true }),
-}));
 vi.mock('@queries/reminders/email-followup', () => ({
   useEmailFollowupQuery: () => ({ isSuccess: true, data: null }),
 }));
@@ -22,8 +19,8 @@ vi.mock('@core/hotkey/utils', () => ({
   runCommand: vi.fn(),
 }));
 vi.mock('@ui', () => ({
-  Button: (props: { label: string; onClick: () => void }) => (
-    <button onClick={props.onClick}>{props.label}</button>
+  Button: (props: { 'aria-label': string; onClick: () => void }) => (
+    <button onClick={props.onClick}>{props['aria-label']}</button>
   ),
 }));
 afterEach(cleanup);

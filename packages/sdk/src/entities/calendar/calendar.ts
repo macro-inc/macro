@@ -11,7 +11,13 @@ import { MacroEntity } from '../entity';
  * handle loads its detail by listing the caller's calendars and matching on id.
  */
 export class Calendar extends MacroEntity<VisibleCalendar> {
-  /** Set whether this calendar contributes to the caller's availability. */
+  /**
+   * Set whether this calendar contributes to the caller's availability.
+   *
+   * @write
+   * @openworld
+   * @idempotent
+   */
   async setContributesToAvailability(
     contributesToAvailability: boolean,
   ): Promise<void> {
@@ -19,6 +25,23 @@ export class Calendar extends MacroEntity<VisibleCalendar> {
       c.calendar.setAvailabilityCalendar({
         path: { calendar_id: this.id },
         body: { contributesToAvailability },
+      }),
+    );
+  }
+
+  /**
+   * Set the caller's own color for this calendar as `#rrggbb`, or pass
+   * `undefined` to show the provider's color again. Only Macro shows it; the
+   * provider keeps its own.
+   *
+   * @write
+   * @idempotent
+   */
+  async setColor(color: string | undefined): Promise<void> {
+    await this.mutate((c) =>
+      c.calendar.setCalendarColor({
+        path: { calendar_id: this.id },
+        body: { color: color ?? null },
       }),
     );
   }
@@ -43,19 +66,28 @@ export class Calendar extends MacroEntity<VisibleCalendar> {
     );
   }
 
-  /** Provider display name. */
+  /** Provider display name. Often says whose calendar it is: Google names a
+   * person's primary calendar after them or their address. */
   readonly name = this.field('name');
 
-  /** Connected inbox address that syncs this calendar. */
+  /** Connected inbox address that syncs this calendar. It stays the user's
+   * own address on a calendar someone else shared with them. */
   readonly emailAddress = this.field('emailAddress');
 
-  /** Whether this is its account's primary calendar. */
+  /** Whether this is its account's primary calendar. The user's other
+   * calendars are not primary either, so false does not mean it isn't theirs. */
   readonly isPrimary = this.field('isPrimary');
 
-  /** Whether the grant can create and modify events on this calendar. */
+  /** Whether the grant can create and modify events on this calendar. People
+   * can hold that on someone else's calendar, so it does not mean it is theirs. */
   readonly isWritable = this.field('isWritable');
 
-  /** Whether this is a subscribed system calendar (holidays, birthdays). */
+  /** Whether this calendar counts toward the caller's busy time: their Busy
+   * switch in Settings → Calendar, on for every calendar until they turn it
+   * off. Booking links, team availability and agents all read it. */
+  readonly contributesToAvailability = this.field('contributesToAvailability');
+
+  /** Whether the account subscribes to this calendar as a feed (Google's holidays and birthdays, or one added by URL or from the web). */
   readonly isSubscription = this.field('isSubscription');
 
   /** Provider color, when set. */

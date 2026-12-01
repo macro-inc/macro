@@ -1,13 +1,17 @@
-//! Canonical email facts and revision-bound pagination over synchronized Mail.
+//! Canonical email facts and keyset pagination over synchronized Mail.
 use super::*;
+use crate::parsed_document::parsed_document;
+use cache_core::store::DurableRead;
 use cache_core::{
     engine::{Engine, EngineError},
-    normalize::normalize,
+    normalize::{RecordUpdates, normalize},
+    predicate::reconciliation::PredicateBaselineEntry,
     predicate::{PredicateIndexStorage, ProjectionState},
     store::Storage,
     value::{CacheValue, EntityKey, Record},
 };
 use item_filter_index::mail as vocabulary;
+use item_filter_index::mail::AttachmentKind;
 use predicate_index::{ExactFact, IntegerFact};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -17,10 +21,13 @@ use soup_filter_projection::{
 };
 use std::borrow::Cow;
 
+pub(crate) mod reconciliation;
+mod retention;
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod test;
 
-const TYPE: &str = "GraphqlSoupEmailThread";
+pub(super) const TYPE: &str = "GraphqlSoupEmailThread";
 const EXACT_ATTRIBUTES: &[&str] = &[
     "id",
     "mail-link-id",
@@ -34,9 +41,13 @@ const EXACT_ATTRIBUTES: &[&str] = &[
     "mail-all-message",
     "mail-draft-message",
     "mail-sent-message",
+    "mail-label-id",
+    vocabulary::ATTACHMENT_ATTRIBUTE,
 ];
 const SORT_ATTRIBUTES: &[&str] = &["mail-all-ts", "mail-inbox-ts", "mail-sent-ts"];
-const FIELDS: &[&str] = &[
+/// The fields of a thread record its projection reads, which decide which
+/// facts a patch of a thread update rewrites.
+pub(super) const FIELDS: &[&str] = &[
     "linkId",
     "ownerId",
     "isRead",
@@ -50,6 +61,57 @@ const FIELDS: &[&str] = &[
     "mailDraftPreview",
     "mailSentPreview",
 ];
+
+/// Every field of a thread record its projection reads: [`FIELDS`], and the
+/// labels and attachments a response need not select to be a whole row.
+pub(super) const INPUTS: &[&str] = &[
+    "linkId",
+    "ownerId",
+    "isRead",
+    "inboxVisible",
+    "isSignal",
+    "cacheProjection",
+    "latestInboundMessageTs",
+    "reminderReturnedAt",
+    "updatedAt",
+    "mailAllPreview",
+    "mailDraftPreview",
+    "mailSentPreview",
+    "labels",
+    "attachments",
+];
+const _: () = assert!(INPUTS.len() == FIELDS.len() + 2);
+
+/// The attachment records a thread's attachment facts come from.
+pub(super) const ATTACHMENT_TYPE: &str = "GraphqlSoupEmailAttachment";
+/// The fields of an attachment record the thread's projection reads.
+pub(super) const ATTACHMENT_INPUTS: &[&str] = &["mimeType"];
+
+/// Which of [`FIELDS`] an update carries, one bit each.
+struct ChangedFields(u16);
+const _: () = assert!(FIELDS.len() <= u16::BITS as usize);
+
+impl ChangedFields {
+    fn of(update: &Record) -> Self {
+        Self(
+            FIELDS
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| update.fields.contains_key(**field))
+                .fold(0, |bits, (index, _)| bits | 1 << index),
+        )
+    }
+
+    /// Whether the update carries `field`, one of [`FIELDS`].
+    fn contains(&self, field: &str) -> bool {
+        debug_assert!(FIELDS.contains(&field), "{field} is not a watched field");
+        FIELDS
+            .iter()
+            .position(|watched| *watched == field)
+            .is_some_and(|index| self.0 & 1 << index != 0)
+    }
+}
+
 fn error(e: impl std::fmt::Display) -> SoupFilterCacheAdapterError {
     SoupFilterCacheAdapterError(e.to_string())
 }
@@ -98,6 +160,82 @@ fn uuid_fact(attribute: &str, value: &str) -> Option<ExactFact> {
         value: ExactValue::new(uuid::Uuid::parse_str(value).ok()?.as_bytes()).ok()?,
     })
 }
+/// The ids of the labels a thread carries, as its reader may see them: the
+/// server sends only the labels of inboxes the reader owns or manages, plus
+/// Gmail's system labels. A thread read without its labels has none here:
+/// every document that writes a whole thread row selects them (the shared
+/// `SoupItemPreviewFields`, which the thread page and draft saves spread too).
+fn label_ids(record: &Record) -> Option<Vec<uuid::Uuid>> {
+    let Some(CacheValue::List(labels)) = record.fields.get("labels") else {
+        return Some(Vec::new());
+    };
+    labels
+        .iter()
+        .map(|value| match value {
+            CacheValue::Ref(key) => {
+                uuid::Uuid::parse_str(key.as_ref().strip_prefix("GraphqlSoupEmailLabel:")?).ok()
+            }
+            _ => None,
+        })
+        .collect()
+}
+/// The attachment records a thread's `attachments` field names. A thread
+/// read without its attachments names none: every document that writes a
+/// whole thread row selects them, as it does its labels.
+fn attachment_keys(record: &Record) -> Vec<EntityKey<'static>> {
+    let Some(CacheValue::List(attachments)) = record.fields.get("attachments") else {
+        return Vec::new();
+    };
+    attachments
+        .iter()
+        .filter_map(|value| match value {
+            CacheValue::Ref(key) => Some(key.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The kinds of a thread's attachments, from the attachment records `lookup`
+/// finds. One the cache holds no MIME type for has no kind, as one with a
+/// NULL type has none on the server.
+fn attachment_kinds<'a>(
+    record: &Record,
+    lookup: impl Fn(&EntityKey<'static>) -> Option<&'a Record>,
+) -> Vec<AttachmentKind> {
+    let keys = attachment_keys(record);
+    vocabulary::attachment_kinds(
+        keys.iter()
+            .filter_map(|key| string(lookup(key)?, "mimeType")),
+    )
+}
+
+/// Whether an attachment record holds the field its kind is read from.
+fn has_mime_type(record: &Record) -> bool {
+    record.fields.contains_key("mimeType")
+}
+
+/// The attachment records `threads` name that `known` lacks with a MIME
+/// type, each once: the ones to read from storage.
+fn unknown_attachments<'a>(
+    threads: impl Iterator<Item = &'a Record>,
+    known: &RecordUpdates,
+) -> Vec<EntityKey<'static>> {
+    threads
+        .flat_map(attachment_keys)
+        .filter(|key| !known.get(key).is_some_and(has_mime_type))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// `keys` with the records storage returned for them, leaving out the absent.
+fn found(keys: Vec<EntityKey<'static>>, records: Vec<Option<Record>>) -> RecordUpdates {
+    keys.into_iter()
+        .zip(records)
+        .filter_map(|(key, record)| Some((key, record?)))
+        .collect()
+}
+
 fn preview_ref(record: &Record, field: &str) -> Option<Option<uuid::Uuid>> {
     match record.fields.get(field)? {
         CacheValue::Null => Some(None),
@@ -120,17 +258,22 @@ fn verified_supplement(
         .then_some(supplement))
 }
 
-fn project(key: RecordKey, record: &Record) -> Option<IndexDocument> {
+fn project(
+    key: RecordKey,
+    record: &Record,
+    attachments: &[AttachmentKind],
+) -> Option<IndexDocument> {
     let encoded = opaque_string(record, "cacheProjection")?;
     let supplement = verified_supplement(&key, &encoded).ok()??;
     let cache_facts = supplement.mail_facts()?;
-    project_with_facts(key, record, cache_facts)
+    project_with_facts(key, record, cache_facts, attachments)
 }
 
 fn project_with_facts(
     key: RecordKey,
     record: &Record,
     cache_facts: &MailCacheProjectionFacts,
+    attachments: &[AttachmentKind],
 ) -> Option<IndexDocument> {
     let id = key.as_str().strip_prefix(&format!("{TYPE}:"))?;
     let owner = string(record, "ownerId")?;
@@ -153,9 +296,6 @@ fn project_with_facts(
     let all = preview_ref(record, "mailAllPreview")?;
     let draft = preview_ref(record, "mailDraftPreview")?;
     let sent = preview_ref(record, "mailSentPreview")?;
-    if all.is_none() && (draft.is_some() || sent.is_some()) {
-        return None;
-    }
     facts.push(boolean_fact(all.is_some(), "mail-has-message")?);
     for (attribute, id) in [
         ("mail-all-message", all),
@@ -165,6 +305,15 @@ fn project_with_facts(
         if let Some(id) = id {
             facts.push(uuid_fact(attribute, &id.to_string())?);
         }
+    }
+    for label in label_ids(record)? {
+        facts.push(uuid_fact("mail-label-id", &label.to_string())?);
+    }
+    for kind in attachments {
+        facts.push(ExactFact {
+            attribute: vocabulary::token(vocabulary::ATTACHMENT_ATTRIBUTE),
+            value: vocabulary::attachment_value(*kind),
+        });
     }
     let updated = timestamp(record, "updatedAt")??;
     let all = cache_facts.latest_non_spam_message_ts().unwrap_or(updated);
@@ -184,14 +333,21 @@ fn project_with_facts(
             value: outbound,
         });
     }
-    Some(IndexDocument {
+    let mut document = IndexDocument {
         record_key: key,
         profile: vocabulary::profile(),
         partition: vocabulary::partition(),
         exact_facts: facts,
         integer_facts: times.clone(),
         sort_facts: times,
-    })
+    };
+    // The Inbox and Important views' sort keys, only on threads they can show.
+    for derivation in item_filter_index::SORT_FACT_DERIVATIONS {
+        if let Some(fact) = derivation.derive(&document) {
+            document.sort_facts.push(fact);
+        }
+    }
+    Some(document)
 }
 
 /// Compact contribution fields needed by the shared Mail projection adapter.
@@ -243,7 +399,7 @@ pub async fn draft_optimistic_updates<S: Storage>(
     };
     let key = EntityKey::entity(TYPE, &[id]);
     let record_key = RecordKey::new(key.to_string()).map_err(error)?;
-    let parsed = Document::parse(query).map_err(error)?;
+    let parsed = parsed_document(query).map_err(error)?;
     let op = parsed.operation(operation).map_err(error)?;
     let records = normalize(schema, op, variables, data).map_err(error)?;
     let Some(record) = records.get(&key).filter(|record| {
@@ -303,7 +459,23 @@ pub async fn draft_optimistic_updates<S: Storage>(
             .any(|facts| facts.has_calendar_attachment),
         shared,
     );
-    Ok(project_with_facts(record_key, record, &facts)
+    let unknown = unknown_attachments(std::iter::once(record), &records);
+    let stored = if unknown.is_empty() {
+        RecordUpdates::new()
+    } else {
+        let stored = storage
+            .get_batch(&unknown)
+            .await
+            .map_err(ProjectionError::Storage)?;
+        found(unknown, stored)
+    };
+    let kinds = attachment_kinds(record, |key| {
+        records
+            .get(key)
+            .filter(|record| has_mime_type(record))
+            .or_else(|| stored.get(key))
+    });
+    Ok(project_with_facts(record_key, record, &facts, &kinds)
         .map(OptimisticProjectionMutation::Replace)
         .into_iter()
         .collect())
@@ -323,7 +495,7 @@ pub enum ProjectionError<S: std::error::Error + 'static> {
 /// Compose full canonical snapshots, or bounded patches preserving completeness.
 /// Canonical preview edges are independent of the source query's view/filter.
 /// A missing v2 field cannot borrow completeness from an older projection.
-pub async fn projection_updates<S: Storage>(
+pub async fn projection_updates<S: PredicateIndexStorage>(
     schema: &cache_core::meta::Schema,
     storage: &S,
     query: &str,
@@ -338,7 +510,7 @@ pub async fn projection_updates<S: Storage>(
 /// will reset cache identity. Complete incoming snapshots remain projectable;
 /// partial incoming rows remain incomplete instead of borrowing old metadata.
 /// The cache engine, not this adapter, performs the actual identity reset.
-pub async fn projection_updates_for_write<S: Storage>(
+pub async fn projection_updates_for_write<S: PredicateIndexStorage>(
     schema: &cache_core::meta::Schema,
     storage: &S,
     query: &str,
@@ -347,6 +519,18 @@ pub async fn projection_updates_for_write<S: Storage>(
     data: &Value,
     reuse_stored_identity: bool,
 ) -> Result<Vec<ProjectionMutation>, ProjectionError<S::Error>> {
+    let response = WriteResponse::new(schema, query, operation, variables, data);
+    projection_updates_for_response(storage, &response, reuse_stored_identity).await
+}
+
+/// [`projection_updates_for_write`] over a response the other passes share.
+pub async fn projection_updates_for_response<S: DurableRead>(
+    storage: &S,
+    response: &WriteResponse<'_>,
+    reuse_stored_identity: bool,
+) -> Result<Vec<ProjectionMutation>, ProjectionError<S::Error>> {
+    let (operation, variables, data) =
+        (response.operation(), response.variables(), response.data());
     // A revalidation of an absent/inaccessible thread must also revoke its
     // local membership. This includes retrying an already-committed delete,
     // whose idempotent response can no longer identify the removed thread.
@@ -371,17 +555,19 @@ pub async fn projection_updates_for_write<S: Storage>(
             RecordKey::new(format!("{TYPE}:{id}")).map_err(error)?,
         )]);
     }
-    let parsed = Document::parse(query).map_err(error)?;
-    let op = parsed.operation(operation).map_err(error)?;
-    let updates = normalize(schema, op, variables, data)
-        .map_err(error)?
-        .into_iter()
+    let prefix = format!("{TYPE}:");
+    let records = response.updates()?;
+    let updates = records
+        .iter()
         .filter(|(key, record)| {
-            key.as_ref().starts_with(&format!("{TYPE}:"))
-                && FIELDS
-                    .iter()
-                    .any(|field| record.fields.contains_key(*field))
+            key.as_ref().starts_with(&prefix)
+                && (record.fields.contains_key("labels")
+                    || record.fields.contains_key("attachments")
+                    || FIELDS
+                        .iter()
+                        .any(|field| record.fields.contains_key(*field)))
         })
+        .map(|(key, record)| (key.clone(), record.clone()))
         .collect::<Vec<_>>();
     if updates.is_empty() {
         return Ok(vec![]);
@@ -392,30 +578,85 @@ pub async fn projection_updates_for_write<S: Storage>(
         .collect::<Vec<_>>();
     let bases = if reuse_stored_identity {
         storage
-            .get_batch(&keys)
+            .read_records(&keys)
             .await
             .map_err(ProjectionError::Storage)?
     } else {
         vec![None; keys.len()]
     };
-    Ok(updates
+    let updates = updates
         .into_iter()
         .zip(bases)
-        .filter_map(|((key, update), base)| {
-            let key = RecordKey::new(key.to_string()).ok()?;
+        .map(|((key, update), base)| {
             let full = FIELDS
                 .iter()
                 .all(|field| update.fields.contains_key(*field));
-            let changed = update.fields.keys().cloned().collect::<HashSet<_>>();
+            let changed = ChangedFields::of(&update);
+            // Not one of FIELDS: a response need not select a thread's labels
+            // or attachments to be a full row, and a stored row keeps the
+            // labels and attachments it has.
+            let labels_changed = update.fields.contains_key("labels");
+            let attachments_changed = update.fields.contains_key("attachments");
             let mut merged = base.unwrap_or_default();
             merged.merge(update);
+            ThreadUpdate {
+                key,
+                full,
+                changed,
+                labels_changed,
+                attachments_changed,
+                merged,
+            }
+        })
+        .collect::<Vec<_>>();
+    // A whole row, or one whose attachments changed, rewrites its attachment
+    // facts from the attachment records this response holds, or else storage.
+    let unknown = unknown_attachments(
+        updates
+            .iter()
+            .filter(|update| update.full || update.attachments_changed)
+            .map(|update| &update.merged),
+        records,
+    );
+    let stored = if reuse_stored_identity && !unknown.is_empty() {
+        let stored = storage
+            .read_records(&unknown)
+            .await
+            .map_err(ProjectionError::Storage)?;
+        found(unknown, stored)
+    } else {
+        RecordUpdates::new()
+    };
+    let lookup = |key: &EntityKey<'static>| {
+        records
+            .get(key)
+            .filter(|record| has_mime_type(record))
+            .or_else(|| stored.get(key))
+    };
+    Ok(updates
+        .into_iter()
+        .filter_map(|update| {
+            let ThreadUpdate {
+                key,
+                full,
+                changed,
+                labels_changed,
+                attachments_changed,
+                merged,
+            } = update;
+            let key = RecordKey::new(key.to_string()).ok()?;
+            let kinds = if full || attachments_changed {
+                attachment_kinds(&merged, lookup)
+            } else {
+                Vec::new()
+            };
             let incomplete = || ProjectionMutation::MarkIncomplete {
                 record_key: key.clone(),
                 profile: vocabulary::profile(),
                 partition: vocabulary::partition(),
                 kind: ProjectionIncompleteKind::Missing,
             };
-            let Some(document) = project(key.clone(), &merged) else {
+            let Some(document) = project(key.clone(), &merged, &kinds) else {
                 return Some(incomplete());
             };
             if full {
@@ -457,6 +698,8 @@ pub async fn projection_updates_for_write<S: Storage>(
                 "mail-inbox" => changed.contains("inboxVisible"),
                 "mail-signal" => changed.contains("isSignal"),
                 "mail-has-message" => changed.contains("mailAllPreview"),
+                "mail-label-id" => labels_changed,
+                vocabulary::ATTACHMENT_ATTRIBUTE => attachments_changed,
                 "mail-all-ts" => {
                     changed.contains("cacheProjection") || changed.contains("updatedAt")
                 }
@@ -504,6 +747,17 @@ pub async fn projection_updates_for_write<S: Storage>(
             })
         })
         .collect())
+}
+
+/// One thread record a write updates, merged over the stored row.
+struct ThreadUpdate {
+    key: EntityKey<'static>,
+    /// Whether the update carries every one of [`FIELDS`].
+    full: bool,
+    changed: ChangedFields,
+    labels_changed: bool,
+    attachments_changed: bool,
+    merged: Record,
 }
 
 /// Email optimism patches only a known authoritative base; it cannot prove
@@ -636,18 +890,25 @@ pub fn new_generation() -> String {
 pub struct PageRequest {
     /// ALL, INBOX, DRAFTS or SENT.
     pub view: String,
-    /// Opaque revision/query-bound local continuation.
+    /// Opaque query-bound local continuation.
     pub cursor: Option<String>,
+    /// A page's `end_cursor`: read from the top through that row, and at
+    /// least `limit` rows (up to 5,000), so a list re-read after writes ends
+    /// where it did.
+    pub through: Option<String>,
 }
+/// A row position, valid across writes for one engine generation and query.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Cursor {
     generation: String,
-    revision: String,
     query: String,
     key: RecordKey,
     value: i64,
 }
+
+/// Rows past this read through a position are left to the next page.
+const MAX_THROUGH_ROWS: usize = 5_000;
 
 /// Local Mail results are complete only over known cached projections, not the mailbox.
 #[derive(Serialize)]
@@ -663,10 +924,14 @@ pub enum PageResult {
         revision: String,
         /// Normalized matching email keys.
         keys: Vec<String>,
+        /// Server-confirmed rows retained while their local projection is unknown.
+        retained_keys: Vec<String>,
         /// View-correct display timestamps, aligned with keys.
         sort_timestamps: Vec<String>,
-        /// Query/revision-bound local continuation.
+        /// Query-bound local continuation.
         next_cursor: Option<String>,
+        /// Position of the last row, to read through it again after writes.
+        end_cursor: Option<String>,
         /// Whether queued optimistic work contributes to this page.
         optimistic: bool,
     },
@@ -677,7 +942,7 @@ pub enum PageResult {
         /// Revision whose catalog is unavailable.
         revision: String,
     },
-    /// Generation, revision or query changed. Restart at page one.
+    /// Generation or query changed. Restart at page one.
     StaleCursor {
         /// Current revision to restart from.
         revision: String,
@@ -714,11 +979,13 @@ pub async fn page<S: PredicateIndexStorage>(
         limit,
         request,
         false,
+        &[],
     )
     .await
 }
 
 /// Evaluate Mail using complete property-aware projections.
+#[expect(clippy::too_many_arguments, reason = "shared host page boundary")]
 pub async fn page_current<S: PredicateIndexStorage>(
     engine: &mut Engine<S>,
     generation: &str,
@@ -727,6 +994,7 @@ pub async fn page_current<S: PredicateIndexStorage>(
     direction: &str,
     limit: u16,
     request: PageRequest,
+    baseline: &[PredicateBaselineEntry],
 ) -> Result<PageResult, PageError<S::Error>> {
     page_impl(
         engine,
@@ -737,6 +1005,7 @@ pub async fn page_current<S: PredicateIndexStorage>(
         limit,
         request,
         true,
+        baseline,
     )
     .await
 }
@@ -754,14 +1023,28 @@ async fn page_impl<S: PredicateIndexStorage>(
     limit: u16,
     request: PageRequest,
     current: bool,
+    baseline: &[PredicateBaselineEntry],
 ) -> Result<PageResult, PageError<S::Error>> {
     let revision = engine.current_revision().to_string();
-    if limit == 0 || limit >= predicate_index::MAX_QUERY_LIMIT {
+    // A read through a position takes `limit` as its fewest rows and pages
+    // the index at its own size.
+    let page_size = if request.through.is_some() {
+        predicate_index::MAX_QUERY_LIMIT - 1
+    } else {
+        limit
+    };
+    if limit == 0 || page_size >= predicate_index::MAX_QUERY_LIMIT {
         return Err(error(format!(
             "Mail page limit must be 1..{}",
             predicate_index::MAX_QUERY_LIMIT - 1
         ))
         .into());
+    }
+    if baseline.len() > cache_core::predicate::reconciliation::MAX_RECONCILIATION_BASELINE {
+        return Err(error("Mail reconciliation baseline is too large").into());
+    }
+    if !baseline.is_empty() && request.cursor.is_some() {
+        return Err(error("Mail continuation pages do not accept a server baseline").into());
     }
     let Some(viewer) = engine.current_identity().await? else {
         return Ok(PageResult::Incomplete { revision });
@@ -811,7 +1094,7 @@ async fn page_impl<S: PredicateIndexStorage>(
         SoupFlatRequest {
             sort,
             direction,
-            limit: limit + 1,
+            limit: page_size + 1,
             has_cursor: false,
         },
         &request.view,
@@ -819,64 +1102,76 @@ async fn page_impl<S: PredicateIndexStorage>(
         &viewer,
     )
     .map_err(error)?;
-    let LocalCompileOutcome::Supported(mut query) = outcome else {
+    let LocalCompileOutcome::Supported(query) = outcome else {
         return Ok(PageResult::Unsupported);
     };
+    // A local answer would leave out the threads without facts the query
+    // reads, or whose shadows storage doubts them of: the server answers it.
+    if crate::awaits_backfill(engine.storage(), &query)
+        || !crate::doubted_shadows(engine.storage(), &query)
+            .map_err(EngineError::Storage)?
+            .keys
+            .is_empty()
+    {
+        return Ok(PageResult::Unsupported);
+    }
+    // Positions name rows of this query whatever page size reads them.
     let fingerprint = uuid::Uuid::new_v5(
         &uuid::Uuid::NAMESPACE_OID,
-        serde_json::to_string(&query).map_err(error)?.as_bytes(),
+        serde_json::to_string(&query.with_limit(1).map_err(error)?)
+            .map_err(error)?
+            .as_bytes(),
     )
     .to_string();
-    if let Some(cursor) = request.cursor {
+    // A position stays valid across writes: rows that moved past it since are
+    // read again by the caller's next evaluation of the rows above it.
+    let decode = |cursor: &str| {
         if cursor.len() > 4096 {
-            return Err(error("oversized Mail cursor").into());
+            return Err(error("oversized Mail cursor"));
         }
-        let cursor: Cursor = serde_json::from_str(&cursor).map_err(error)?;
-        if cursor.generation != generation
-            || cursor.revision != revision
-            || cursor.query != fingerprint
-        {
-            return Ok(PageResult::StaleCursor { revision });
+        let cursor: Cursor = serde_json::from_str(cursor).map_err(error)?;
+        Ok((cursor.generation == generation && cursor.query == fingerprint).then_some(cursor))
+    };
+    let window = match (request.cursor, request.through) {
+        (Some(_), Some(_)) => {
+            return Err(error("a Mail page takes a cursor or a through position, not both").into());
         }
-        query = query.after(cursor.value, cursor.key).map_err(error)?;
-    }
-    // Unknown rows never become fabricated matches; the UI labels this cached mail.
-    let result = engine.reconcile_predicate_index(&query, &[]).await?;
-    let mut keys = result.value.keys;
-    let more = keys.len() > usize::from(limit);
-    keys.truncate(usize::from(limit));
-    let bases = engine
-        .storage()
-        .load_projection_states(&keys)
-        .await
-        .map_err(EngineError::Storage)?;
-    let shadows = engine
-        .storage()
-        .load_optimistic_projections(&keys)
-        .await
-        .map_err(EngineError::Storage)?;
-    let values = bases
-        .iter()
-        .zip(&shadows)
-        .map(|(base, shadow)| {
-            let document = match shadow.as_ref().map(|shadow| &shadow.state) {
-                Some(predicate_index::OptimisticProjectionState::Complete(doc)) => Some(doc),
-                Some(_) => None,
-                None => match base {
-                    Some(ProjectionState::Complete(doc)) => Some(doc),
-                    _ => None,
-                },
-            }
-            .ok_or_else(|| error("page has no complete sort evidence"))?;
-            document
-                .sort_facts
-                .iter()
-                .find(|fact| fact.attribute == query.as_query().sort_attribute)
-                .map(|fact| fact.value)
-                .ok_or_else(|| error("missing page sort"))
+        (Some(cursor), None) => {
+            let Some(cursor) = decode(&cursor)? else {
+                return Ok(PageResult::StaleCursor { revision });
+            };
+            let query = query.after(cursor.value, cursor.key).map_err(error)?;
+            read_page(engine, &query, limit).await?
+        }
+        (None, Some(through)) => {
+            let Some(through) = decode(&through)? else {
+                return Ok(PageResult::StaleCursor { revision });
+            };
+            let fewest = usize::from(limit).min(MAX_THROUGH_ROWS);
+            read_through(engine, &query, page_size, fewest, &through).await?
+        }
+        (None, None) => read_page(engine, &query, limit).await?,
+    };
+    let end_cursor = window
+        .keys
+        .last()
+        .zip(window.values.last())
+        .map(|(key, value)| {
+            serde_json::to_string(&Cursor {
+                generation: generation.into(),
+                query: fingerprint.clone(),
+                key: key.clone(),
+                value: *value,
+            })
+            .map_err(error)
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let sort_timestamps = values
+        .transpose()?;
+    // Keep local cursors tied to the indexed window. A retained server row can
+    // be outside it and must not cause continuation pages to skip cached mail.
+    let (window, retained_keys) =
+        retention::reconcile_window(engine, &query, window, baseline).await?;
+    let sort_timestamps = window
+        .values
         .iter()
         .map(|value| {
             chrono::DateTime::from_timestamp_micros(*value)
@@ -884,28 +1179,97 @@ async fn page_impl<S: PredicateIndexStorage>(
                 .ok_or_else(|| error("invalid page timestamp"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let next_cursor = if more {
-        Some(
-            serde_json::to_string(&Cursor {
-                generation: generation.into(),
-                revision: revision.clone(),
-                query: fingerprint,
-                key: keys.last().expect("nonempty page").clone(),
-                value: *values.last().expect("page has sort evidence"),
-            })
-            .map_err(error)?,
-        )
-    } else {
-        None
-    };
     Ok(PageResult::MailPage {
         revision,
-        keys: keys
+        keys: window
+            .keys
             .into_iter()
             .map(|key| key.as_str().to_owned())
             .collect(),
+        retained_keys,
         sort_timestamps,
-        next_cursor,
+        next_cursor: end_cursor.clone().filter(|_| window.more),
+        end_cursor,
+        optimistic: window.optimistic,
+    })
+}
+
+/// Matching rows in index order, with their sort values.
+struct Window {
+    keys: Vec<RecordKey>,
+    values: Vec<i64>,
+    /// Matching rows remain after the last one.
+    more: bool,
+    optimistic: bool,
+}
+
+/// One page of `limit` rows. `query` asks for one more, to tell whether rows remain.
+async fn read_page<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    query: &ValidatedIndexQuery,
+    limit: u16,
+) -> Result<Window, PageError<S::Error>> {
+    // Unknown rows never become fabricated matches; the UI labels this cached mail.
+    let result = engine.reconcile_predicate_index(query, &[]).await?;
+    // With no baseline every key is a candidate, carrying the sort value of
+    // its effective projection.
+    let more = result.value.keys.len() > usize::from(limit);
+    let (keys, values) = result
+        .value
+        .keys
+        .into_iter()
+        .zip(result.value.sort_values)
+        .take(usize::from(limit))
+        .unzip();
+    Ok(Window {
+        keys,
+        values,
+        more,
         optimistic: result.value.optimistic,
     })
+}
+
+/// Rows from the top through `through`, and at least `fewest` of them, in
+/// index pages of `page_size` that `query` reads. The pages are read within
+/// one engine borrow, so no write lands between them.
+async fn read_through<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    query: &ValidatedIndexQuery,
+    page_size: u16,
+    fewest: usize,
+    through: &Cursor,
+) -> Result<Window, PageError<S::Error>> {
+    let mut window = read_page(engine, query, page_size).await?;
+    let mut checked = 0;
+    loop {
+        let end = window
+            .keys
+            .iter()
+            .zip(&window.values)
+            .enumerate()
+            .skip(checked)
+            .position(|(index, (key, value))| {
+                index >= fewest && query.sorts_after((*value, key), (through.value, &through.key))
+            })
+            .map(|offset| checked + offset)
+            .or_else(|| (window.keys.len() > MAX_THROUGH_ROWS).then_some(MAX_THROUGH_ROWS));
+        if let Some(end) = end.map(|end| end.min(MAX_THROUGH_ROWS)) {
+            window.keys.truncate(end);
+            window.values.truncate(end);
+            window.more = true;
+            return Ok(window);
+        }
+        let (Some(key), Some(value), true) =
+            (window.keys.last(), window.values.last(), window.more)
+        else {
+            return Ok(window);
+        };
+        checked = window.keys.len();
+        let next = query.after(*value, key.clone()).map_err(error)?;
+        let page = read_page(engine, &next, page_size).await?;
+        window.keys.extend(page.keys);
+        window.values.extend(page.values);
+        window.more = page.more;
+        window.optimistic |= page.optimistic;
+    }
 }

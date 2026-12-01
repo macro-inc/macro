@@ -1,21 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  cacheEnabled: true,
-  refreshActiveGraphqlSoupQueries: vi.fn(async () => undefined),
   updateGraphqlNotificationsForEntities: vi.fn(async () => []),
-}));
-
-vi.mock('@queries/soup/graphql/active-queries', () => ({
-  refreshActiveGraphqlSoupQueries: mocks.refreshActiveGraphqlSoupQueries,
 }));
 
 vi.mock('@service-storage/graphql-notifications', () => ({
   updateNotificationsForEntities: mocks.updateGraphqlNotificationsForEntities,
 }));
 
-vi.mock('@service-storage/graphql-soup', () => ({
-  graphqlCacheEnabled: () => mocks.cacheEnabled,
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: vi.fn((notification) => notification),
 }));
 
@@ -48,27 +41,40 @@ describe('toNotificationEntityRef', () => {
 
 describe('updateNotificationsForEntities', () => {
   beforeEach(() => {
-    mocks.cacheEnabled = true;
     vi.clearAllMocks();
   });
 
-  it('relies on normalized cache updates when the cache is active', async () => {
-    await updateNotificationsForEntities({
-      entities: [{ type: 'channel', id: 'channel-1' }],
-      operation: 'MARK_SEEN',
-    });
+  it.each(['MARK_SEEN', 'MARK_DONE'] as const)(
+    'sends %s for modern projects without targeting legacy folders',
+    async (operation) => {
+      const initiative = toNotificationEntityRef({
+        type: 'initiative',
+        id: 'project-1',
+      });
+      const folder = toNotificationEntityRef({
+        type: 'project',
+        id: 'project-1',
+      });
+      if (!initiative || !folder) {
+        throw new Error('Both project types must support notification writes');
+      }
 
-    expect(mocks.refreshActiveGraphqlSoupQueries).not.toHaveBeenCalled();
-  });
+      await updateNotificationsForEntities({
+        entities: [initiative, folder],
+        operation,
+        expectedNotificationIds: ['notification-1'],
+      });
 
-  it('refreshes active Soup queries after an uncached write', async () => {
-    mocks.cacheEnabled = false;
-
-    await updateNotificationsForEntities({
-      entities: [{ type: 'channel', id: 'channel-1' }],
-      operation: 'MARK_SEEN',
-    });
-
-    expect(mocks.refreshActiveGraphqlSoupQueries).toHaveBeenCalledOnce();
-  });
+      expect(
+        mocks.updateGraphqlNotificationsForEntities
+      ).toHaveBeenCalledExactlyOnceWith({
+        entities: [
+          { entityType: 'INITIATIVE', entityId: 'project-1' },
+          { entityType: 'PROJECT', entityId: 'project-1' },
+        ],
+        operation,
+        expectedNotificationIds: ['notification-1'],
+      });
+    }
+  );
 });

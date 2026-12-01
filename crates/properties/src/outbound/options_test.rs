@@ -2,8 +2,9 @@
 
 use super::properties_pg_repo::PropertiesPgRepo;
 use crate::domain::model::{
-    PropertyDefinitionOwner, PropertyOptionInsert, PropertyOptionReplaceOutcome,
-    PropertyOptionReplacePlan, PropertyOptionRewrite, UpdatePropertyOptionOutcome,
+    CreatePropertyOptionWithIdOutcome, PropertyDefinitionOwner, PropertyOptionInsert,
+    PropertyOptionReplaceOutcome, PropertyOptionReplacePlan, PropertyOptionRewrite,
+    UpdatePropertyOptionOutcome,
 };
 use crate::domain::ports::PropertiesRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -231,7 +232,7 @@ async fn delete_property_option_removes_option(pool: Pool<Postgres>) -> anyhow::
     assert!(repo.get_property_option(option_id).await?.is_some());
 
     let deleted = repo.delete_property_option(property_id, option_id).await?;
-    assert!(deleted);
+    assert!(deleted.is_some());
 
     assert!(repo.get_property_option(option_id).await?.is_none());
 
@@ -248,7 +249,7 @@ async fn delete_nonexistent_property_option(pool: Pool<Postgres>) -> anyhow::Res
     let deleted = repo
         .delete_property_option(PRIORITY_PROPERTY_ID.parse().unwrap(), Uuid::nil())
         .await?;
-    assert!(!deleted);
+    assert!(deleted.is_none());
 
     Ok(())
 }
@@ -312,8 +313,35 @@ async fn delete_property_option_strips_value_references(
         .id;
 
     // Delete option D.
-    let deleted = repo.delete_property_option(property_id, opt_d).await?;
-    assert!(deleted);
+    let deleted = repo
+        .delete_property_option(property_id, opt_d)
+        .await?
+        .expect("option D exists");
+
+    // One snapshot per entity that held D (the fixture's thread1 too), so the
+    // service can publish an entity event for each; doc1 never held D.
+    let mut stripped: Vec<_> = deleted
+        .into_iter()
+        .map(|m| (m.property.entity_id, m.value, m.previous_value))
+        .collect();
+    stripped.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        stripped,
+        vec![
+            (
+                "doc_cascade".to_string(),
+                Some(PropertyValue::SelectOption(vec![opt_a, opt_b, opt_c])),
+                Some(PropertyValue::SelectOption(vec![
+                    opt_a, opt_b, opt_c, opt_d,
+                ])),
+            ),
+            (
+                "thread1".to_string(),
+                Some(PropertyValue::SelectOption(vec![])),
+                Some(PropertyValue::SelectOption(vec![opt_d])),
+            ),
+        ]
+    );
 
     // Read the raw stored value (bypassing the read-path cleaner) to prove
     // the dangling id is gone from storage, not just filtered on read.
@@ -426,7 +454,9 @@ async fn get_or_create_tag_definition_coexists_with_same_named_property(
 
     // Owner already has a non-tag property literally named "Tags".
     repo.create_property_definition(owner, "Tags", DataType::String, false, None, Vec::new())
-        .await?;
+        .await?
+        .into_created()
+        .expect("created");
 
     // Provisioning the tag set still succeeds: tag definitions are exempt from the
     // display-name uniqueness that applies to user-created properties.
@@ -488,7 +518,7 @@ async fn replace_property_options_applies_the_plan_in_one_pass(
         )
         .await?;
 
-    let PropertyOptionReplaceOutcome::Replaced(options) = outcome else {
+    let PropertyOptionReplaceOutcome::Replaced { options, .. } = outcome else {
         panic!("expected Replaced, got {outcome:?}");
     };
     let labels: Vec<(Uuid, String)> = options
@@ -554,11 +584,35 @@ async fn replace_property_options_strips_every_deleted_id(
         )
         .await?;
 
-    let PropertyOptionReplaceOutcome::Replaced(options) = outcome else {
+    let PropertyOptionReplaceOutcome::Replaced { options, mutations } = outcome else {
         panic!("expected Replaced, got {outcome:?}");
     };
     assert_eq!(options.len(), 2);
     assert!(options.iter().all(|o| o.id != medium && o.id != urgent));
+
+    // The fixture's proj1 held Medium and thread1 held Urgent.
+    let mut stripped: Vec<_> = mutations
+        .into_iter()
+        .map(|m| (m.property.entity_id, m.value))
+        .collect();
+    stripped.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        stripped,
+        vec![
+            (
+                "doc_multi_delete".to_string(),
+                Some(PropertyValue::SelectOption(vec![low])),
+            ),
+            (
+                "proj1".to_string(),
+                Some(PropertyValue::SelectOption(vec![])),
+            ),
+            (
+                "thread1".to_string(),
+                Some(PropertyValue::SelectOption(vec![])),
+            ),
+        ]
+    );
 
     let raw: serde_json::Value = sqlx::query_scalar!(
         r#"
@@ -736,4 +790,66 @@ async fn get_or_create_option_propagates_non_duplicate_errors(pool: Pool<Postgre
             .unwrap()
             .is_foreign_key_violation()
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn create_property_option_with_id_writes_once(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let definition: Uuid = PRIORITY_PROPERTY_ID.parse().unwrap();
+    let id = Uuid::from_u128(0xC1);
+
+    let created = repo
+        .create_property_option_with_id(
+            id,
+            definition,
+            9,
+            PropertyOptionValue::String("Someday".to_string()),
+            Some("#00FF00".to_string()),
+        )
+        .await?;
+    let CreatePropertyOptionWithIdOutcome::Created(created) = created else {
+        panic!("first insert writes: {created:?}");
+    };
+    assert_eq!(created.id, id);
+
+    // A second insert under the same id writes nothing, even with new values.
+    let replay = repo
+        .create_property_option_with_id(
+            id,
+            definition,
+            1,
+            PropertyOptionValue::String("Other".to_string()),
+            None,
+        )
+        .await?;
+    assert!(matches!(replay, CreatePropertyOptionWithIdOutcome::IdTaken));
+    let stored = repo.get_property_option(id).await?.expect("stored");
+    assert_eq!(
+        stored.value,
+        PropertyOptionValue::String("Someday".to_string())
+    );
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM property_options WHERE id = $1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(rows, 1);
+
+    // A value the definition already has still fails under a fresh id.
+    let duplicate = repo
+        .create_property_option_with_id(
+            Uuid::from_u128(0xC2),
+            definition,
+            4,
+            PropertyOptionValue::String("Low".to_string()),
+            None,
+        )
+        .await?;
+    assert!(matches!(
+        duplicate,
+        CreatePropertyOptionWithIdOutcome::DuplicateValue
+    ));
+    Ok(())
 }

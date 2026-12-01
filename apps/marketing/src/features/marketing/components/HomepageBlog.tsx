@@ -1,6 +1,6 @@
-import ArrowLeft from '@phosphor/arrow-left.svg';
-import ArrowRight from '@phosphor/arrow-right.svg';
-import ArticleIcon from '@phosphor/article.svg';
+import ArrowLeft from '@icon/system/regular/arrow-left.svg';
+import ArrowRight from '@icon/system/regular/arrow-right.svg';
+import ArticleIcon from '@icon/system/regular/article.svg';
 import { createSignal, For, onCleanup, onMount } from 'solid-js';
 import { homePosts } from '../../../routes/posts/homePosts';
 import { postGraphics } from '../../../routes/posts/PostGraphics';
@@ -15,7 +15,9 @@ export function HomepageBlog() {
     setAtEnd(track.scrollLeft >= track.scrollWidth - track.clientWidth - 4);
   };
   const move = (direction: number) => {
-    const cards = Array.from(track.children) as HTMLElement[];
+    const cards = Array.from(track.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement
+    );
     const first = cards[0];
     if (!first) return;
     const positions = cards.map((card) => card.offsetLeft - first.offsetLeft);

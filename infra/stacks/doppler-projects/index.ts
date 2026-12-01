@@ -8,6 +8,7 @@ const SERVICE_NAMES = [
   'calendar-service',
   'cloud-storage-service',
   'search-processing-service',
+  'search-freshness-probe',
   'unfurl-service',
   'static-file-service',
   'image-proxy-service',
@@ -20,6 +21,7 @@ const SERVICE_NAMES = [
   'preview-gateway',
   'slack-import-worker',
   'lexical-service',
+  'whatsapp-session-service',
 ];
 
 for (const service_name of SERVICE_NAMES) {

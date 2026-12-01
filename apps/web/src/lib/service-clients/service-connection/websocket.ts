@@ -1,7 +1,4 @@
 import { createBlockEffect, inBlock } from '@core/block';
-import { ENABLE_BEARER_TOKEN_AUTH } from '@core/constant/featureFlags';
-import { SERVER_HOSTS } from '@core/constant/servers';
-import { fetchToken } from '@core/util/fetchWithToken';
 import {
   ArrayQueue,
   createSocketEffect,
@@ -11,15 +8,14 @@ import {
   WebsocketBuilder,
 } from '@macro-inc/collaboration/websocket';
 import { createWebsocketStateSignal } from '@macro-inc/collaboration/websocket/solid/state-signal';
-import { getMacroApiToken } from '@service-auth/fetch';
 import { createCallback } from '@solid-primitives/rootless';
+import { createRoot } from 'solid-js';
 import { createSessionWebsocketTelemetry } from '../session-websocket-telemetry';
 import type { ToWebsocketMessage } from './generated/schemas/toWebsocketMessage';
 import { instrumentGatewaySocket } from './presence-telemetry';
+import { resolveWsUrl } from './websocket-url';
 
 export { parseWebsocketPayload } from './websocket-payload';
-
-const wsHost: string = SERVER_HOSTS['connection-gateway'];
 
 export type ConnectionGatewayWebsocket = Websocket<
   ToWebsocketMessage,
@@ -29,18 +25,11 @@ export type ConnectionGatewayWebsocket = Websocket<
 export type FromWebsocketMessage = {
   type: string;
   data: any;
+  /** W3C trace context of the request that sent the frame, when it had one. */
+  trace?: Record<string, string>;
 };
 
-async function resolveWsUrl() {
-  if (ENABLE_BEARER_TOKEN_AUTH) {
-    const apiToken = await getMacroApiToken();
-    if (!apiToken) throw new Error('No Macro API token');
-
-    return `${wsHost}?macro-api-token=${apiToken}`;
-  }
-  await fetchToken();
-  return wsHost;
-}
+const GATEWAY_MAX_BACKOFF_MS = 30_000;
 
 export const connectionGatewaySessionTelemetry =
   createSessionWebsocketTelemetry('connection-gateway', resolveWsUrl);
@@ -53,8 +42,10 @@ export const ws = new WebsocketBuilder(
     new JsonSerializer<ToWebsocketMessage, FromWebsocketMessage>()
   )
   .withBuffer(new ArrayQueue())
-  .withBackoff(new LinearBackoff(500, 500))
-  .withMaxRetries(20)
+  // Retry without a limit, at most every 30 s: a fixed retry budget ran out
+  // during outages of about two minutes and left presence and realtime
+  // events disconnected for the rest of the session.
+  .withBackoff(new LinearBackoff(500, 500, GATEWAY_MAX_BACKOFF_MS))
   .onOpen(connectionGatewaySessionTelemetry.opened)
   .onError(connectionGatewaySessionTelemetry.failed)
   .onClose((_, event) => connectionGatewaySessionTelemetry.closed(event))
@@ -88,7 +79,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', handleVisibilityChange);
 }
 
-export const state = createWebsocketStateSignal(ws);
+export const state = createRoot(() => createWebsocketStateSignal(ws));
 // TODO: add type mapping on the websocket event
 export function createConnectionBlockWebsocketEffect(
   callback: (data: FromWebsocketMessage) => void

@@ -19,7 +19,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import BoardIcon from '@icon/system/regular/kanban.svg';
 import ListIcon from '@icon/system/regular/list-bullets.svg';
 import { Accordion } from '@kobalte/core/accordion';
-import { Button } from '@ui';
+import { ButtonGroup } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { UNKNOWN_ORIGIN } from '../reviews-filter';
 import type {
@@ -189,8 +189,10 @@ export function ReviewsControls(
 
   return (
     <>
-      <HeaderActionGroup label="Review filters">
+      <HeaderActionGroup label="Review filters" size="md">
         <ListFilterDropdown
+          grouped
+          size={activeCount() ? 'md' : 'icon-md'}
           label="Filter pull requests"
           activeCount={activeCount()}
           groups={filterGroups(props)}
@@ -203,28 +205,32 @@ export function ReviewsControls(
           onClear={props.onClearFilters}
         />
       </HeaderActionGroup>
-      <HeaderActionGroup label="Review layout">
-        <Button
+      <HeaderActionGroup label="Review layout" size="md">
+        <ButtonGroup.Button
+          aria-label="List"
+          tooltip="List"
           variant="ghost"
           size="icon-md"
-          label="List"
           aria-pressed={props.layout === 'list'}
           onClick={() => props.onLayoutChange('list')}
         >
           <ListIcon class="size-4" />
-        </Button>
-        <Button
+        </ButtonGroup.Button>
+        <ButtonGroup.Button
+          aria-label="Board"
+          tooltip="Board"
           variant="ghost"
           size="icon-md"
-          label="Board"
           aria-pressed={props.layout === 'board'}
           onClick={() => props.onLayoutChange('board')}
         >
           <BoardIcon class="size-4" />
-        </Button>
+        </ButtonGroup.Button>
       </HeaderActionGroup>
-      <HeaderActionGroup label="Review view options">
+      <HeaderActionGroup label="Review view options" size="md">
         <ListSortDropdown
+          grouped
+          size="icon-md"
           label="Sort pull requests"
           value={props.sort}
           options={SORT_OPTIONS}

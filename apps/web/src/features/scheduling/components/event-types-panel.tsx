@@ -40,6 +40,8 @@ export function EventTypesPanel(props: {
   onDelete: (event: EventType) => void;
   onCopy: (event: EventType) => void;
   link: (event: EventType) => string;
+  /** Pinned above the links, such as the scheduling tutorial row. */
+  listStart?: JSX.Element;
 }) {
   const [localSearch, setSearch] = createSignal('');
   const search = () => (props.search ?? localSearch()).trim();
@@ -190,6 +192,7 @@ export function EventTypesPanel(props: {
           class="mb-3 max-w-md"
         />
       </Show>
+      {props.listStart}
       <div>
         <For
           each={filtered()}
@@ -391,12 +394,15 @@ export function EventTypesPanel(props: {
                       </Badge>
                       <Dropdown>
                         <Dropdown.Trigger
+                          aria-label={`Options for ${event.title}`}
+                          tooltip={{
+                            content: `Options for ${event.title}`,
+                            disabled: true,
+                          }}
                           variant="ghost"
                           size="icon-sm"
-                          label={`Options for ${event.title}`}
                           class="shrink-0 touch:hidden"
                           disabled={props.saving}
-                          tooltipDisabled
                         >
                           <Dots class="size-4" />
                         </Dropdown.Trigger>
@@ -427,7 +433,7 @@ export function EventTypesPanel(props: {
                         Keep
                       </Button>
                       <Button
-                        variant="outline"
+                        variant="secondary"
                         disabled={props.saving}
                         onClick={() => props.onDelete(event)}
                       >

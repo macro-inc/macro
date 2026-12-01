@@ -295,6 +295,12 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Read, select and watch audio output for the active call.",
+          "type": "string",
+          "const": "allow-audio-output",
+          "markdownDescription": "Read, select and watch audio output for the active call."
+        },
+        {
           "description": "Enables the abort_join command without any pre-configured scope.",
           "type": "string",
           "const": "allow-abort-join",
@@ -319,6 +325,18 @@
           "markdownDescription": "Denies the can_use_full_screen_intent command without any pre-configured scope."
         },
         {
+          "description": "Enables the configure_tracing command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-configure-tracing",
+          "markdownDescription": "Enables the configure_tracing command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the configure_tracing command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-configure-tracing",
+          "markdownDescription": "Denies the configure_tracing command without any pre-configured scope."
+        },
+        {
           "description": "Enables the end_active_call command without any pre-configured scope.",
           "type": "string",
           "const": "allow-end-active-call",
@@ -341,6 +359,18 @@
           "type": "string",
           "const": "deny-get-active-call-state",
           "markdownDescription": "Denies the get_active_call_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-audio-output",
+          "markdownDescription": "Enables the get_audio_output command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-audio-output",
+          "markdownDescription": "Denies the get_audio_output command without any pre-configured scope."
         },
         {
           "description": "Enables the get_pending_answered_call command without any pre-configured scope.",
@@ -379,6 +409,18 @@
           "markdownDescription": "Denies the open_full_screen_intent_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_microphone_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-microphone-settings",
+          "markdownDescription": "Enables the open_microphone_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_microphone_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-microphone-settings",
+          "markdownDescription": "Denies the open_microphone_settings command without any pre-configured scope."
+        },
+        {
           "description": "Enables the prepare_join command without any pre-configured scope.",
           "type": "string",
           "const": "allow-prepare-join",
@@ -413,6 +455,30 @@
           "type": "string",
           "const": "deny-remove-listener",
           "markdownDescription": "Denies the remove_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_microphone_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-microphone-permission",
+          "markdownDescription": "Enables the request_microphone_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_microphone_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-microphone-permission",
+          "markdownDescription": "Denies the request_microphone_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the select_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-select-audio-output",
+          "markdownDescription": "Enables the select_audio_output command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the select_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-select-audio-output",
+          "markdownDescription": "Denies the select_audio_output command without any pre-configured scope."
         },
         {
           "description": "Enables the set_call_drawer_channel_title command without any pre-configured scope.",
@@ -497,6 +563,18 @@
           "type": "string",
           "const": "deny-switch-camera",
           "markdownDescription": "Denies the switch_camera command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the watch_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-watch-audio-output",
+          "markdownDescription": "Enables the watch_audio_output command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the watch_audio_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-watch-audio-output",
+          "markdownDescription": "Denies the watch_audio_output command without any pre-configured scope."
         },
         {
           "description": "Enables the watch_call_answered command without any pre-configured scope.",

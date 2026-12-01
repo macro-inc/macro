@@ -1,13 +1,14 @@
 //! `iOS Native Check` — merge gate for PRs that change native iOS (Tauri)
-//! code, as a job of the web app PR checks so that `Web App Status Check`
-//! (the required status check) covers it without a ruleset change. Web
+//! code, as a job of the web app PR checks so that `CI gate` (the required
+//! status) covers it without a ruleset change. Web
 //! bundles ship over the air, but native changes only reach users through
 //! the App Store, so a PR whose bundle depends on new native code must not
-//! merge before that native build is actually downloadable. The gate:
+//! merge before Apple has approved that native build; the prod deploy that
+//! ships the bundle releases it (`ios-app-store.mjs publish`). The gate:
 //!
 //! 1. Detects native changes: a path filter over `apps/web/tauri/**`,
 //!    minus what never reaches the iOS binary (anything Android-only by
-//!    name, the desktop updater manifest, editor config) — the same
+//!    name, the desktop updater manifest, editor config, Markdown) — the same
 //!    exclusions as the native tree hash in `scripts/ios_native_tree.sh` —
 //!    or a bump of the client cache wasm package version
 //!    (`crates/client/cache-wasm/Cargo.toml`): the app compiles the cache
@@ -18,14 +19,14 @@
 //!    file outside it, i.e. everything.
 //! 2. Verifies the PR bumped the iOS release numbers (`just ios-bump`):
 //!    marketing version, build number, and `min-native-build.json`.
-//! 3. Asks the App Store Connect API whether exactly that version + build is
-//!    live on the App Store, built from the native tree this PR's current
-//!    merge result has (fetched through the API, so native code that landed
-//!    on main after the release also fails it, even on a re-run: the
-//!    shipped build lacks it), and fails with instructions otherwise — add the
-//!    `ios-update` label to run the `iOS App Store Release` workflow and
-//!    wait for Apple's approval; `iOS Release Watch` re-runs this job once
-//!    the release is live.
+//! 3. Asks the App Store Connect API whether Apple approved exactly that
+//!    version + build (held for release, or live), built from the native
+//!    tree this PR's current merge result has (fetched through the API, so
+//!    native code that landed on main after the release also fails it, even
+//!    on a re-run: the approved build lacks it), and fails with instructions
+//!    otherwise — add the `ios-update` label to run the `iOS App Store
+//!    Release` workflow and wait for Apple's approval; `iOS Release Watch`
+//!    re-runs this job once Apple approves.
 //!
 //! The App Store Connect key comes from Doppler (`ios-release/prd` via the
 //! `IOS_RELEASE_DOPPLER_TOKEN` secret), shared with the release workflow.
@@ -38,28 +39,74 @@
 //! stale by then. The job name must stay stable: the release workflow, the
 //! watcher and that label workflow find the job by it.
 
-use gh_workflow::{Expression, Job, Level, Permissions, Run, Step, Use};
+use gh_workflow::expr::typed::{
+    Bool, Expr, Flag, JobHandle, StepHandle, StepOutput, Str, cancelled, github, to_json,
+    whole_steps,
+};
+use gh_workflow::{Job, Level, Permissions, Run, Step, Use};
 
+use crate::workflows::actions::{ActionsGithubScript, DornyPathsFilter, OvenShSetupBun};
 use crate::workflows::{runners, vars};
 
-/// The job's id in the web app check workflow.
-pub(super) const JOB_ID: &str = "ios-native-check";
+/// The job in the web app check workflow.
+pub(super) const JOB: JobHandle<()> = JobHandle::new("ios-native-check", ());
 /// The job's display name (a check run name).
 pub(super) const JOB_NAME: &str = "iOS Native Check";
 
+struct NativeFilterOutputs {
+    /// Whether the path filter matched native iOS code.
+    ios_native: StepOutput<Flag>,
+}
+
+const NATIVE_FILTER: StepHandle<NativeFilterOutputs> = StepHandle::new(
+    "native-filter",
+    NativeFilterOutputs {
+        ios_native: StepOutput::new("native-filter", "ios_native"),
+    },
+);
+
+struct CacheWasmOutputs {
+    /// Whether the client cache wasm version moved against the base.
+    bumped: StepOutput<Flag>,
+    /// The base commit the merge result was built on.
+    base_sha: StepOutput<Str>,
+}
+
+const CACHE_WASM: StepHandle<CacheWasmOutputs> = StepHandle::new(
+    "cache-wasm",
+    CacheWasmOutputs {
+        bumped: StepOutput::new("cache-wasm", "bumped"),
+        base_sha: StepOutput::new("cache-wasm", "base_sha"),
+    },
+);
+
+struct LabelsOutputs {
+    /// Whether the PR carries the `skip-ios-update` label.
+    skip: StepOutput<Flag>,
+}
+
+const LABELS: StepHandle<LabelsOutputs> = StepHandle::new(
+    "labels",
+    LabelsOutputs {
+        skip: StepOutput::new("labels", "skip"),
+    },
+);
+
 /// Native iOS code changed: the path filter matched, or the cache wasm
 /// version moved against the base branch.
-const NATIVE_CHANGED: &str = "(steps.native-filter.outputs.ios_native == 'true' || steps.cache-wasm.outputs.bumped == 'true')";
-/// The PR opted out of the gate via the `skip-ios-update` label (as read at
-/// run time, see [`read_labels`]), and its negation. Spelled out rather than
-/// `!SKIP_LABEL`: in GitHub expressions `!` binds tighter than `==`, so
-/// `!a == 'true'` is `(!a) == 'true'`, false whatever `a` is.
-const SKIP_LABEL: &str = "steps.labels.outputs.skip == 'true'";
-const NOT_SKIPPED: &str = "steps.labels.outputs.skip != 'true'";
+fn native_changed() -> Expr<Bool> {
+    NATIVE_FILTER
+        .outputs
+        .ios_native
+        .read()
+        .is_set()
+        .or(CACHE_WASM.outputs.bumped.read().is_set())
+}
 
 pub(super) fn job() -> Job {
     Job::default()
         .name(JOB_NAME)
+        .timeout_minutes(10u32)
         .runs_on(runners::Runner::TinyNoCache.to_string())
         // Reads the PR and base branch; updates one gate-status comment on same-repo PRs.
         .permissions(
@@ -76,34 +123,27 @@ pub(super) fn job() -> Job {
         .add_step(setup_bun())
         .add_step(verify_bump())
         .add_step(fetch_credentials())
-        .add_step(require_live_version())
+        .add_step(require_approved_version())
         .add_step(skip_notice())
         .add_step(pr_comment())
 }
 
-fn gated() -> Expression {
-    Expression::new(format!("{NATIVE_CHANGED} && {NOT_SKIPPED}"))
+fn gated() -> Expr<Bool> {
+    native_changed().and(LABELS.outputs.skip.read().is_unset())
 }
 
 fn paths_filter() -> Step<Use> {
-    Step::new("Detect native iOS changes")
-        .uses(
-            "dorny",
-            "paths-filter",
-            "d1c1ffe0248fe513906c8e24db8ea791d46f8590",
-        ) // v3.0.3
-        .id("native-filter")
-        .add_with(("predicate-quantifier", "every"))
-        .add_with((
-            "filters",
-            // Mirror NATIVE_TREE_EXCLUDE in scripts/ios_native_tree.sh: paths
-            // named for another platform (android, macos, linux, windows,
-            // desktop) never reach the iOS binary. The generator rejects
-            // globs that match nothing, so only the shapes present in the
-            // tree today are listed; when a file in a new shape appears
-            // (e.g. the first windows_* module), extend this list to keep it
-            // in step with the regex.
-            indoc::indoc! {"
+    DornyPathsFilter::new(
+        "Detect native iOS changes",
+        // Mirror NATIVE_TREE_EXCLUDE in scripts/ios_native_tree.sh: paths
+        // named for another platform (android, macos, linux, windows,
+        // desktop) never reach the iOS binary; `desktop_*` stays counted
+        // because desktop_update compiles into mobile. The generator rejects
+        // globs that match nothing, so only the shapes present in the
+        // tree today are listed; when a file in a new shape appears
+        // (e.g. the first windows_* module), extend this list to keep it
+        // in step with the regex.
+        indoc::indoc! {"
                 ios_native:
                   - 'apps/web/tauri/**'
                   - '!apps/web/tauri/**/android/**'
@@ -118,17 +158,20 @@ fn paths_filter() -> Step<Use> {
                   - '!apps/web/tauri/**/*.macos.*'
                   - '!apps/web/tauri/**/linux_*'
                   - '!apps/web/tauri/**/linux_*/**'
+                  - '!apps/web/tauri/**/windows/**'
+                  - '!apps/web/tauri/**/*.windows.*'
                   - '!apps/web/tauri/**/desktop/**'
                   - '!apps/web/tauri/**/desktop-*'
                   - '!apps/web/tauri/**/desktop-*/**'
-                  - '!apps/web/tauri/**/desktop_*'
-                  - '!apps/web/tauri/**/desktop_*/**'
                   - '!apps/web/tauri/**/desktop.*'
                   - '!apps/web/tauri/desktop-release.json'
                   - '!apps/web/tauri/.helix/**'
                   - '!apps/web/tauri/**/*.md'
             "},
-        ))
+    )
+    .predicate_quantifier("every")
+    .step()
+    .id(NATIVE_FILTER.id())
 }
 
 /// Did this PR move the client cache wasm package version against its base?
@@ -156,7 +199,7 @@ fn cache_wasm_version_bump() -> Step<Run> {
               echo "bumped=false" >> "$GITHUB_OUTPUT"
             fi
         "#})
-        .id("cache-wasm")
+        .id(CACHE_WASM.id())
         .shell("bash")
 }
 
@@ -175,24 +218,23 @@ fn read_labels() -> Step<Run> {
               echo "skip=false" >> "$GITHUB_OUTPUT"
             fi
         "#})
-        .id("labels")
-        .if_condition(Expression::new(NATIVE_CHANGED))
+        .id(LABELS.id())
+        .if_condition(native_changed())
         .shell("bash")
-        .add_env(("GH_TOKEN", "${{ github.token }}"))
-        .add_env(("GH_REPO", "${{ github.repository }}"))
-        .add_env(("PR_NUMBER", "${{ github.event.pull_request.number }}"))
+        .add_env(("GH_TOKEN", github().token()))
+        .add_env(("GH_REPO", github().repository()))
+        .add_env((
+            "PR_NUMBER",
+            github().event::<Str>("pull_request.number"),
+        ))
 }
 
 fn setup_bun() -> Step<Use> {
-    Step::new("Setup Bun")
-        .uses(
-            "oven-sh",
-            "setup-bun",
-            "0c5077e51419868618aeaa5fe8019c62421857d6",
-        ) // v2.2.0
+    OvenShSetupBun::new("Setup Bun")
+        .bun_version("1.3.13")
+        .step()
         .id("bun")
         .if_condition(gated())
-        .add_with(("bun-version", "1.3.13"))
 }
 
 fn verify_bump() -> Step<Run> {
@@ -202,7 +244,7 @@ fn verify_bump() -> Step<Run> {
         .id("bump")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
         // The base the merge result was built on (fetched by the cache-wasm step).
-        .add_env(("BASE_REF", "${{ steps.cache-wasm.outputs.base_sha }}"))
+        .add_env(("BASE_REF", CACHE_WASM.outputs.base_sha.read()))
 }
 
 /// Exports `APPLE_API_KEY` / `APPLE_API_ISSUER` via `GITHUB_ENV` and writes
@@ -218,14 +260,14 @@ fn fetch_credentials() -> Step<Run> {
         .add_env(("DOPPLER_TOKEN", vars::IOS_RELEASE_DOPPLER_TOKEN))
 }
 
-/// Compares the live build's stamp against the native tree of the PR's
+/// Compares the approved build's stamp against the native tree of the PR's
 /// *current* merge result — exactly what the floor derived from this build
 /// claims ships. Asked through the API rather than taken from the checkout:
 /// a re-run (the watcher's, the label workflow's, a human's) checks out the
 /// merge commit as of the run's original event, which may predate native
 /// code landing on main.
-fn require_live_version() -> Step<Run> {
-    Step::new("Require the App Store release to be live")
+fn require_approved_version() -> Step<Run> {
+    Step::new("Require Apple's approval of the App Store release")
         .run(concat!(
             include_str!("../scripts/ios_native_tree.sh"),
             include_str!("../scripts/pr_merge_commit.sh"),
@@ -235,9 +277,9 @@ fn require_live_version() -> Step<Run> {
         .shell("bash")
         .id("live")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
-        .add_env(("GH_TOKEN", "${{ github.token }}"))
-        .add_env(("GH_REPO", "${{ github.repository }}"))
-        .add_env(("PR_NUMBER", "${{ github.event.pull_request.number }}"))
+        .add_env(("GH_TOKEN", github().token()))
+        .add_env(("GH_REPO", github().repository()))
+        .add_env(("PR_NUMBER", github().event::<Str>("pull_request.number")))
 }
 
 fn skip_notice() -> Step<Run> {
@@ -246,23 +288,22 @@ fn skip_notice() -> Step<Run> {
             "echo \"Native iOS changes detected, but the skip-ios-update label says they \
              don't break the native/web contract — skipping the App Store release gate.\"",
         )
-        .if_condition(Expression::new(format!("{NATIVE_CHANGED} && {SKIP_LABEL}")))
+        .if_condition(native_changed().and(LABELS.outputs.skip.read().is_set()))
 }
 
 /// Keep release instructions visible on the PR even when an earlier step fails.
 fn pr_comment() -> Step<Use> {
-    Step::new("Update iOS gate status on the PR")
-        .uses(
-            "actions",
-            "github-script",
-            "f28e40c7f34bde8b3046d885e986cb6290c5673b",
-        )
-        .if_condition(Expression::new(
-            "!cancelled() && github.event.pull_request.head.repo.full_name == github.repository",
-        ))
-        .add_env(("IOS_GATE_STEPS", "${{ toJSON(steps) }}"))
-        .add_with((
-            "script",
-            include_str!("../scripts/ios_native_check_comment.js"),
-        ))
+    ActionsGithubScript::new(
+        "Update iOS gate status on the PR",
+        include_str!("../scripts/ios_native_check_comment.js"),
+    )
+    .step()
+    .if_condition(
+        (!cancelled()).and(
+            github()
+                .event::<Str>("pull_request.head.repo.full_name")
+                .eq(github().repository()),
+        ),
+    )
+    .add_env(("IOS_GATE_STEPS", to_json(whole_steps())))
 }

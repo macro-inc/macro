@@ -16,6 +16,7 @@ import {
   SUPPORTED_ATTACHMENT_EXTENSIONS,
 } from '@core/component/AI/constant';
 import { useChatInputContext } from '@core/component/AI/context';
+import { createComposerItemDrop } from '@core/component/AI/primitives/create-composer-item-drop';
 import type { ToolSet } from '@core/component/AI/types';
 import { isImageAttachment } from '@core/component/AI/util/attachment';
 import { insertChatAttachmentMention } from '@core/component/AI/util/chatAttachmentMention';
@@ -26,7 +27,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { TOKENS } from '@core/hotkey/tokens';
-import { hapticImpact } from '@core/mobile/haptics';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -38,10 +38,10 @@ import { createElementSize } from '@solid-primitives/resize-observer';
 import { createCallback } from '@solid-primitives/rootless';
 import { Button, ComposerSurface, cn, SendButton as UiSendButton } from '@ui';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { speedForModel } from '../../constant/speed';
-import { fastModeEnabled } from '../../signal/speed';
+import { speedForModel, speedsForModel } from '../../constant/speed';
+import { preferredSpeed, setPreferredSpeed } from '../../signal/speed';
 import { AttachmentList } from './Attachment';
-import { SpeedToggle } from './SpeedToggle';
+import { SpeedSelector } from './SpeedSelector';
 import { useAiDataConsentGate } from './useAiDataConsent';
 
 /**
@@ -205,14 +205,13 @@ export function ChatInput(props: ChatInputComponentProps) {
       const sendInput: ChatSendInput = {
         content: markdownText(),
         model: opts?.modelOverride ?? model(),
-        speed: speedForModel(opts?.modelOverride ?? model(), fastModeEnabled()),
+        speed: speedForModel(opts?.modelOverride ?? model(), preferredSpeed()),
         attachments: attachments.attached(),
         toolset: toolsetSignal[0](),
         metaKey: opts?.metaKey,
       };
       props.editor.controls.clear();
       attachments.setAttached([]);
-      hapticImpact('light');
       props.onSend(sendInput);
     }
   );
@@ -253,6 +252,10 @@ export function ChatInput(props: ChatInputComponentProps) {
       props.onChange?.(md);
     });
 
+  const itemDrop = createComposerItemDrop({
+    editor: () => props.editor.lexical,
+    enabled: () => !generating() && !dictation.active(),
+  });
   const composerLayout = createComposerLayout(
     props.editor.buildHandle().lexical,
     {
@@ -272,26 +275,26 @@ export function ChatInput(props: ChatInputComponentProps) {
 
   const LeftButton = () => (
     <Button
+      tooltip="Attach files"
       variant="ghost"
-      size="icon-composer"
-      class="text-ink not-touch:text-composer-ink touch:size-6"
-      label="Attach files"
+      size="icon-md"
+      class="text-ink not-touch:text-composer-ink"
       aria-label="Attach files"
       onClick={() => {
         // Open synchronously from the tap so the native picker retains user activation.
         fileInputRef?.click();
       }}
     >
-      <PaperclipIcon />
+      <PaperclipIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
     </Button>
   );
 
   const StopButton = () => (
     <Button
-      variant={isTouchDevice() ? 'ghost' : 'strong'}
-      size="icon-composer"
-      label="Stop generating"
-      hotkey={TOKENS.chat.stop}
+      aria-label="Stop generating"
+      tooltip={{ content: 'Stop generating', hotkey: TOKENS.chat.stop }}
+      variant={isTouchDevice() ? 'ghost' : 'secondary'}
+      size="icon-md"
       onClick={() => props.onStop?.()}
       class={cn(
         'touch:size-7.5',
@@ -307,9 +310,7 @@ export function ChatInput(props: ChatInputComponentProps) {
   const SendButton = () => (
     <UiSendButton
       appearance="composer"
-      tooltip={'Ask AI'}
-      shortcut="enter"
-      tooltipPlacement="top"
+      tooltip={{ content: 'Ask AI', placement: 'top', shortcut: 'enter' }}
       disabled={!canSendMessage()}
       class="touch:rounded-full"
       onClick={() => sendMessage()}
@@ -328,7 +329,11 @@ export function ChatInput(props: ChatInputComponentProps) {
         onLocked={() => showPaywall(PaywallKey.O1_LIMIT)}
         compact={compactSelector()}
       />
-      <SpeedToggle model={model()} />
+      <SpeedSelector
+        offered={speedsForModel(model()).map((value) => ({ value }))}
+        value={speedForModel(model(), preferredSpeed())}
+        onChange={setPreferredSpeed}
+      />
       <DictationButton dictation={dictation} />
       <Show when={generating() && props.onStop} fallback={<SendButton />}>
         <StopButton />
@@ -376,6 +381,8 @@ export function ChatInput(props: ChatInputComponentProps) {
         }}
       />
       <ComposerSurface
+        ref={itemDrop.ref}
+        classList={{ 'outline-2 outline-accent': itemDrop.isDraggedOver() }}
         class={cn(
           'relative h-auto',
           composerLayout.isCompact() &&
@@ -448,6 +455,7 @@ export function ChatInput(props: ChatInputComponentProps) {
               </div>
             </Show>
             <div
+              data-composer-scroll
               id={CHAT_INPUT_TEXT_AREA_ID}
               class={cn(
                 'text-base text-ink touch:px-3 touch:py-2 not-touch:leading-[24.375px] not-touch:text-composer-ink',
@@ -475,6 +483,7 @@ export function ChatInput(props: ChatInputComponentProps) {
               <ComposerEditor
                 class={isCompactMobile() ? 'min-h-5' : undefined}
                 config={props.editor}
+                onConnect={itemDrop.onConnect}
                 placeholder={
                   props.placeholder ??
                   (isTouchDevice() ? 'Ask AI…' : 'Ask AI, @mention anything')

@@ -6,17 +6,25 @@ import {
 } from '@app/features/next-soup/actions';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { SoupEntityContextMenu } from '@app/features/soup';
+import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getTaskStatusOptionId, type TaskEntityWithProperties } from '@entity';
+import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PropertyValueIcon } from '@property/component/propertyValue';
+import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import type { Accessor, JSX } from 'solid-js';
 import { TASK_SORT_DEFINITIONS } from './constants';
-import { taskGanttDates } from './queries/task-gantt';
+import {
+  taskGanttDates,
+  taskGanttTimed,
+  taskGanttWholeDayEnd,
+} from './queries/task-gantt';
 import { createTaskGanttQueries } from './queries/task-gantt-queries';
 import { useTasksView } from './tasks-view-context';
 import type { TaskCreateOptions } from './types';
@@ -27,6 +35,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
   const context = useTasksView();
   const { source, state, setState, openTask } = context;
   const panel = useSplitPanelOrThrow();
+  const notificationSource = useGlobalNotificationSource();
   const layout = useSplitLayout();
   const createTask = (options?: TaskCreateOptions) =>
     layout.popoverSplit({
@@ -39,10 +48,10 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
     });
   const onCreate = () =>
     context.createTask ?? (!context.scopeKey ? createTask : undefined);
+  const startDates = useStartDateEnabled();
   const queries = createTaskGanttQueries({
     rows: source.boardRows ?? source.items,
     grouping: () => state.groupBy,
-    projectsEnabled: context.projectsEnabled,
   });
   const viewContext = () =>
     resolveEntityActionViewContext({
@@ -56,6 +65,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
     );
 
     if (opened) return;
+    markRowNotificationsSeenOnOpen(task, notificationSource);
 
     fireAndForget(
       openEntityInSplitFromUnifiedList(task, {
@@ -91,7 +101,15 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
       >
         {label}
         <Gantt.Bar
-          {...taskGanttDates(task())}
+          {...taskGanttDates(task(), startDates())}
+          timed={startDates() && taskGanttTimed(task())}
+          wholeDay={startDates() ? taskGanttWholeDayEnd(task()) : undefined}
+          regroup={startDates()}
+          onReschedule={
+            startDates() && queries.canReschedule(task().id)
+              ? (range) => queries.reschedule(task().id, range)
+              : undefined
+          }
           title={task().name}
           deadlineWarning={deadlineWarning()}
           onClick={(event) => onOpen(task(), event)}
@@ -100,7 +118,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
             optionId={getTaskStatusOptionId(task()) ?? ''}
             class="size-3.5 shrink-0"
           />
-          <span class="min-w-0 truncate">{task().name}</span>
+          <Gantt.BarTitle>{task().name}</Gantt.BarTitle>
         </Gantt.Bar>
       </SoupEntityContextMenu>
     );
@@ -109,6 +127,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
   return (
     <TaskGanttView
       ref={props.ref}
+      startDates={startDates()}
       source={source}
       groupBy={state.groupBy}
       groupMoves={{
@@ -152,6 +171,9 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
         },
       }}
       createAssigneeName={(id) => usePropertyUserDisplay(id).name}
+      createProjectName={(id) =>
+        usePropertyEntityDisplay(id, () => 'INITIATIVE').name
+      }
       isGroupExpanded={(id) => !state.collapsedGroupIds.includes(id)}
       onToggleGroup={(id) =>
         setState('collapsedGroupIds', (ids) =>

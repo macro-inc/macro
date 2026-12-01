@@ -35,8 +35,14 @@ pub struct AgentIdentity {
 
 /// Everything one conversational turn needs.
 pub struct TurnRequest {
+    /// The history as a Gemini model replays it, when the turn may run on
+    /// one. The engine uses it in place of `messages` once it has chosen a
+    /// Gemini model.
+    pub gemini: Option<crate::domain::gemini_replay::GeminiTurn>,
     /// Whether the turn answers the user or condenses their conversation.
     pub purpose: TurnPurpose,
+    /// How the session's reader receives the reply.
+    pub delivery: ReplyDelivery,
     /// The session the turn belongs to.
     pub session_id: agent_session::domain::model::AgentSessionId,
     /// Counts what the turn is waiting on a person for - a question, or a
@@ -46,6 +52,9 @@ pub struct TurnRequest {
     /// their identity and token usage is recorded against them. Both need a
     /// person, which the engine asks of this rather than assumes.
     pub owner: Owner,
+    /// What the turn's model calls, and its tools', are metered as: the
+    /// session's feature.
+    pub feature: ai_usage::AiFeature,
     /// Model id the turn runs on. Unknown ids fall back to the loop's
     /// default model rather than failing the turn.
     pub model: String,
@@ -93,6 +102,23 @@ pub enum TurnPurpose {
     /// summary, or an image read for it. No tools, no memory, no opening
     /// line, and `instructions` as its whole system prompt.
     Summary,
+}
+
+/// How the session's reader receives a reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyDelivery {
+    /// Live, as the model writes it, so a fast model's opening line shows
+    /// long before the turn's own first token.
+    Streamed,
+    /// Only once the turn has finished, as one message (a reply posted to the
+    /// thread of the message that mentioned the agent). An opening line would
+    /// arrive with the rest, so none is written.
+    Whole,
+    /// Never: the session runs out of sight (a routine draft), and only what
+    /// its tools do counts. Its turns go without an opening line, skills,
+    /// conversational guidance and every tool but code mode's, so each model
+    /// call reads a fraction of a conversation's prompt.
+    Unseen,
 }
 
 /// How many things a turn currently waits on a person for. Shared between

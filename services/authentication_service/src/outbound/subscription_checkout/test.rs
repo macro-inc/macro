@@ -1,3 +1,4 @@
+use std::str::FromStr;
 mod concurrency;
 use super::*;
 use axum::{
@@ -12,6 +13,7 @@ fn request() -> CheckoutRequest<'static> {
     CheckoutRequest {
         user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         plan: SeatPlan::Premium,
+        interval: teams::domain::model::BillingCadence::Month,
         onboarding_trial: true,
         success_url: "https://macro.com/app/onboarding?subscriptionSuccess=true".into(),
         cancel_url: "https://macro.com/app/onboarding?subscriptionCancel=true".into(),
@@ -73,6 +75,27 @@ fn trial_keeps_team_and_conversion_metadata() {
         json["subscription_data"]["metadata"]["ga_client_id"],
         "test-client"
     );
+}
+
+#[test]
+fn max_checkout_payload_has_no_trial() {
+    let mut input = request();
+    input.plan = SeatPlan::Max;
+    let params = checkout_params(
+        "cus_test".parse().unwrap(),
+        &input,
+        "price_max",
+        CheckoutTerms::Paid,
+        None,
+    );
+    let json = serde_json::to_value(params).unwrap();
+    assert_eq!(json["line_items"][0]["price"], "price_max");
+    assert!(
+        json["subscription_data"]
+            .get("trial_period_days")
+            .is_none_or(serde_json::Value::is_null)
+    );
+    assert!(json.get("metadata").is_none_or(serde_json::Value::is_null));
 }
 
 #[test]
@@ -138,8 +161,16 @@ async fn stub_gateway(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: "price_test".into(),
-            max: None,
+            premium: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_test").unwrap()),
+                ..Default::default()
+            },
+            business: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_business").unwrap()),
+                yearly: Some(stripe::PriceId::from_str("price_business_year").unwrap()),
+                legacy: Vec::new(),
+            },
+            max: Default::default(),
         },
     );
     (gateway, stub, task)
@@ -360,6 +391,24 @@ async fn history_includes_canceled_subscriptions_and_every_page() {
             .all(|request| request.contains("status=all"))
     );
     assert!(requests[1].contains("starting_after=sub_canceled"));
+}
+
+#[tokio::test]
+async fn max_trial_terms_never_reach_stripe() {
+    let (gateway, stub, task) = stub_gateway(vec![]).await;
+    let mut input = request();
+    input.plan = SeatPlan::Max;
+    let error = gateway
+        .checkout(
+            "cus_test".parse().unwrap(),
+            input,
+            CheckoutTerms::Trial,
+            None,
+        )
+        .await;
+    task.abort();
+    assert!(matches!(error, Err(StripeCheckoutError::TrialUnavailable)));
+    assert!(stub.requests.lock().unwrap().is_empty());
 }
 
 fn empty_history() -> serde_json::Value {

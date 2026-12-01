@@ -1,21 +1,11 @@
 import { setPageSeo } from '../../../app/utils/utilSeo';
-import {
-  CallFollowupDemo,
-  CallHeroDemo,
-  CallStartDemo,
-} from '../components/calls/CallStories';
 import { CallsComparison } from '../components/calls/CallsComparison';
-import { CallTeamMemoryDemo } from '../components/calls/CallTeamMemoryDemo';
-import { DemoInteractionBoundary } from '../components/DemoInteractionBoundary';
 import { FeaturePageFaq, FeaturePageSection } from '../components/FeaturePage';
 import { HomepageClosing } from '../components/HomepageClosing';
-import {
-  CallGraphic,
-  ContextGraphic,
-  LinkedWorkGraphic,
-} from '../components/product/ProductGraphics';
 import { ProductHero, ProductPage } from '../components/product/ProductPage';
 import './calls-page.css';
+import { FeaturePhoneScreens } from '../components/FeatureScreenshot';
+import { featureScreens, phoneScreens } from '../core/feature-screens';
 
 const callsFaq = [
   {
@@ -24,7 +14,7 @@ const callsFaq = [
       <>
         Start from Calls, a channel, or a direct message. You can also create a
         meeting link for an instant or scheduled call. See the{' '}
-        <a href="https://docs.macro.com/product/calls">calls guide</a>.
+        <a href="/calls#guide">calls guide</a>.
       </>
     ),
   },
@@ -34,7 +24,7 @@ const callsFaq = [
   },
   {
     q: 'Are calls recorded and transcribed?',
-    a: 'Yes. Participants see a recording and transcription notice. After the call, open its recording, transcript, and summary in Calls.',
+    a: 'Yes. Participants see a recording and transcription notice. Open the recording, transcript, and summary in Calls right after the call.',
   },
   {
     q: 'Can an agent turn a call into next steps?',
@@ -66,32 +56,10 @@ const callsFaq = [
 ];
 
 export function RouteCalls() {
-  // Repeated clicks on the same hash still need to revisit the section.
-  const revisitSection = (
-    event: MouseEvent & { currentTarget: HTMLAnchorElement }
-  ) => {
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      event.button !== 0
-    )
-      return;
-    const hash = event.currentTarget.hash;
-    if (hash !== window.location.hash) return;
-    event.preventDefault();
-    document.getElementById(hash.slice(1))?.scrollIntoView({
-      block: 'start',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
-    });
-  };
   setPageSeo({
-    title: 'Macro Calls — Turn Conversations into Tasks and Updates',
+    title: 'Macro Calls — Team-level memory',
     description:
-      'Macro records and transcribes your calls so your agents can update tasks and docs from the conversation.',
+      'Calls right in your channels. Recordings, speaker-identified transcripts, and summaries give your agents team-level memory.',
     path: '/calls',
   });
   return (
@@ -99,63 +67,39 @@ export function RouteCalls() {
       <div class="calls-page">
         <ProductHero
           cta="calls_hero_get_started"
+          tutorial="calls"
           product="Calls"
-          title={['Call from anywhere in Macro', 'with every call recorded.']}
-          description={[
-            'Macro records and transcribes your calls',
-            'so your agent can handle what comes next.',
-          ]}
+          title="Calls that feed into team memory."
+          description="Calls lets you start instant video meetings in any channel or invite external guests with recordings and transcripts."
         />
-        <DemoInteractionBoundary render={() => <CallHeroDemo />} />
-        <nav class="feature-page-jump-links" aria-label="On this page">
-          <a href="#call-start" onClick={revisitSection}>
-            <CallGraphic />
-            <span>Meet in a click</span>
-          </a>
-          <a href="#call-followup" onClick={revisitSection}>
-            <LinkedWorkGraphic />
-            <span>Act on decisions</span>
-          </a>
-          <a href="#call-default" onClick={revisitSection}>
-            <ContextGraphic />
-            <span>Catch up afterward</span>
-          </a>
-        </nav>
-        <FeaturePageSection
-          id="call-start"
-          title={[
-            'Start a call in channels, DMs,',
-            'or through meeting links.',
-          ]}
-          description="You can start calls from channels, DMs, or through meeting links. People outside of Macro can join your meeting links. Create your own booking links so people can set up times with you."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <CallStartDemo />}
-          />
-        </FeaturePageSection>
-        <FeaturePageSection
-          id="call-followup"
-          title={['Turn what was said on', 'your calls into next steps.']}
-          description="Tell your agent to turn what was said on a call into tasks, follow-up emails, and CRM updates. Your agent can read the transcript and determine who said what."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <CallFollowupDemo />}
-          />
-        </FeaturePageSection>
         <FeaturePageSection
           id="call-default"
-          title={['View call recordings', 'after they finish.']}
-          description="After calls finish, you can go back and watch the recording, review the transcript, or get a summary of what was said. Call recordings are shareable across your team."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <CallTeamMemoryDemo />}
-          />
-        </FeaturePageSection>
+          title="Team calls and private meetings."
+          description="Team-channel calls automatically share recordings, transcripts, and summaries with your team; DM and private-channel calls stay private. Adjust sharing mid-call or anytime afterward from the side panel."
+          screen={featureScreens['call-default']}
+        />
+        <FeaturePageSection
+          id="call-followup"
+          title="Macro Agents get the transcript and summary."
+          description="Every transcript is speaker-identified and paired with a company-level summary. Ask Macro Agents to turn what was decided into Macro Tasks, update Macro CRM, or draft follow-up Macro Mail."
+          screen={featureScreens['call-followup']}
+        />
+        <FeaturePageSection
+          id="call-start"
+          title="As easy as a Slack huddle."
+          description="Jump into a huddle from any Macro Chat channel or DM in one click without sending a calendar invite or meeting link."
+          screen={featureScreens['call-start']}
+        />
+        <FeaturePageSection
+          id="call-external"
+          title="External calls shared by link."
+          description="Need to meet with a customer or candidate? Send a standalone browser link like Google Meet that works with no Macro account or download."
+          screen={featureScreens['call-external']}
+        />
+        <FeaturePhoneScreens screens={phoneScreens['calls']} product="Calls" />
         <CallsComparison />
         <FeaturePageFaq
+          guide={{ href: '/calls#guide', label: 'calls' }}
           id="calls-faq-title"
           title="Questions about Macro Calls"
           items={callsFaq}

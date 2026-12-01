@@ -43,12 +43,14 @@ export function BoardLaneHeader(props: {
     props.canEdit && props.column.writable && props.option && editing
       ? { column: props.column, option: props.option, editing }
       : undefined;
+  const customOption = () =>
+    props.column.fixedOptions ? undefined : editable();
   return (
     <>
       <Show when={editable()} fallback={props.icon}>
         {(option) => <LaneColor option={option()}>{props.icon}</LaneColor>}
       </Show>
-      <Show when={editable()} fallback={props.children}>
+      <Show when={customOption()} fallback={props.children}>
         {(option) => <LaneName option={option()} />}
       </Show>
       <KanbanBoard.ColumnCount
@@ -59,18 +61,22 @@ export function BoardLaneHeader(props: {
         class="ml-auto flex shrink-0 items-center gap-0.5"
         data-kanban-no-drag
       >
-        <Show when={props.onHide || editable()}>
+        <Show when={props.onHide || customOption()}>
           <LaneMenu
             label={props.label}
-            option={editable()}
+            option={customOption()}
             onHide={props.onHide}
           />
         </Show>
         <Show when={props.onAdd}>
           <Button
+            variant="ghost"
+            aria-label={`Add record to ${props.label}`}
+            tooltip={{
+              content: `Add record to ${props.label}`,
+              disabled: true,
+            }}
             size="icon-xs"
-            label={`Add record to ${props.label}`}
-            tooltipDisabled
             title={`Add record to ${props.label}`}
             onClick={props.onAdd}
           >
@@ -189,10 +195,14 @@ function LaneColor(props: { option: EditableOption; children: JSX.Element }) {
       onOpenChange={() => setError('')}
     >
       <Popover.Trigger
+        variant="ghost"
+        aria-label={`Change ${props.option.option.label} color`}
+        tooltip={{
+          content: `Change ${props.option.option.label} color`,
+          disabled: true,
+        }}
         as={Button}
         size="icon-xs"
-        label={`Change ${props.option.option.label} color`}
-        tooltipDisabled
         data-kanban-no-drag
       >
         {props.children}

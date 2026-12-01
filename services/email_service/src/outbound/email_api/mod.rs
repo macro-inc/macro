@@ -1,12 +1,14 @@
 //! Email API infrastructure adapters.
 
+mod gmail_gate;
 mod microsoft;
-mod rate_limiter;
 mod token_source;
 
 pub use email_api_client::outbound::microsoft_gate::RedisMicrosoftRequestGate;
+#[cfg(test)]
+pub(crate) use gmail_gate::keys as gmail_gate_keys;
+pub use gmail_gate::{RateBudget, RedisGmailRequestGate};
 pub use microsoft::{MicrosoftCredentialsClient, ProviderMailboxGateway};
-pub use rate_limiter::{RateBudget, RedisProviderRateLimiter};
 pub use token_source::{EmailServiceTokenSource, StaticTokenSource};
 
 use email_api_client::GmailApiClientRepository;
@@ -16,5 +18,5 @@ use email_api_client::domain::service::EmailApiClientServiceImpl;
 pub type GmailApi = EmailApiClientServiceImpl<
     GmailApiClientRepository,
     EmailServiceTokenSource,
-    RedisProviderRateLimiter,
+    RedisGmailRequestGate,
 >;

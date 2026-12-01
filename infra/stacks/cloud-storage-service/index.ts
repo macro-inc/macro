@@ -6,6 +6,7 @@ import {
   DOCUMENT_STORAGE_GATEWAY_URL,
   getMacroApiToken,
   getMacroNotify,
+  getMcpCredentialsKey,
   getSearchEventQueue,
   getServiceUrl,
   ServiceUrl,
@@ -166,6 +167,7 @@ const gmailOpsQueueArn: pulumi.Output<string> = emailServiceStack
 const {
   notificationIngressQueueArn,
   notificationApnsVoipPlatformArn: snsApnsVoipPlatformArn,
+  notificationFcmPlatformArn: snsFcmPlatformArn,
 } = getMacroNotify();
 
 // To re-use this secret name after a destroy, you will need to delete the secret without recovery to prevent conflict:
@@ -208,7 +210,6 @@ const bulkUploadBucketName = bulkUploadStack
 
 const slackImportQueue = new SlackImportQueue(`slack-import-${stack}`, {
   stagingBucketArn: pulumi.interpolate`arn:aws:s3:::${bulkUploadBucketName}`,
-  notificationIngressQueueArn,
   tags,
 });
 
@@ -334,6 +335,11 @@ const callRecordingStack = new pulumi.StackReference('call-recording-stack', {
   name: `macro-inc/call-recording/${stack}`,
 });
 
+// The agent API and the Macro agent's connector tools build their connectors
+// from MCP_CREDENTIALS_KEY_SECRET_NAME at startup; without read access to that
+// secret the service fails to start, so the name and the grant ship together.
+const mcpCredentialsKey = getMcpCredentialsKey();
+
 const callRecordingCrudPolicyArn: pulumi.Output<string> = callRecordingStack
   .getOutput('crudPolicyArn')
   .apply((t) => t as string);
@@ -376,16 +382,22 @@ const cloudStorageService = new CloudStorageService(
       githubSyncAppPemArn,
       calWebhookSecretKeyArn,
       calEventTypeContentNamesKeyArn,
+      mcpCredentialsKey.secretArn,
     ],
     slackImportUploadPolicyArn: slackImportQueue.uploadPolicy.arn,
     callRecordingCrudPolicyArn,
-    snsPlatformArns: [snsApnsVoipPlatformArn],
+    // Native call pushes: iOS PushKit and Android FCM.
+    snsPlatformArns: [snsApnsVoipPlatformArn, snsFcmPlatformArn],
     containerEnvVars: [
       {
         name: 'GITHUB_PULL_REQUEST_PATCH_BUCKET',
         value: githubPullRequestPatchBucket.bucket,
       },
       // OpenTelemetry / Datadog tracing configuration
+      {
+        name: 'MCP_CREDENTIALS_KEY_SECRET_NAME',
+        value: mcpCredentialsKey.secretName,
+      },
       {
         name: 'DD_SERVICE',
         value: 'cloud-storage-service',

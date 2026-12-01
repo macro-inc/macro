@@ -77,7 +77,9 @@ function scenario(
       const bin = {
         key,
         items: items.slice(offset, offset + 10),
+        displayOrder: null,
         totalCount: items.length + 100,
+        label: null,
         nextCursor: `${key}:${offset + 10}`,
       };
       if (offset === 0) initial.user.groupSoup.bins.push(bin);
@@ -166,7 +168,7 @@ export function runGroupedSoupBenchmark() {
               data.snapshot.keys,
               data.snapshot.records,
               data.before
-            );
+            ).records;
           });
           return measure(() => {
             setTick((value) => value + 1);

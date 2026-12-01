@@ -22,6 +22,8 @@ export function IosPushNotificationModal() {
     <Show when={shouldShow()}>
       <Dialog
         open
+        // Dismissing records "not now"; only the user decides that.
+        keepOpenOnNavigation
         onOpenChange={(open) => {
           if (!open) settings.dismissPrompt();
         }}
@@ -45,7 +47,7 @@ export function IosPushNotificationModal() {
                   Later
                 </button>
                 <Button
-                  variant="strong"
+                  variant="secondary"
                   size="sm"
                   class="text-sm"
                   onClick={async () => {

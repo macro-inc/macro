@@ -1,7 +1,9 @@
-import { LIST_VIEW_PATHS } from '@app/constants/list-views';
+import { EXTERNAL_VIEW_PATH, LIST_VIEW_PATHS } from '@app/constants/list-views';
 import { calendarPath } from '@app/features/calendar-view/calendar-url';
+import { t } from '@app/lib/i18n';
 import type { SidebarItem } from '@components/app/app-sidebar/sidebar';
 import { TOKENS } from '@core/hotkey/tokens';
+import BellFillIcon from '@icon/system/fill/bell-fill.svg';
 import BuildingsFillIcon from '@icon/system/fill/buildings-fill.svg';
 import CalendarBlankFillIcon from '@icon/system/fill/calendar-blank-fill.svg';
 import ChatsCircleFillIcon from '@icon/system/fill/chats-circle-fill.svg';
@@ -9,9 +11,13 @@ import EnvelopeFillIcon from '@icon/system/fill/envelope-fill.svg';
 import FolderSimpleFillIcon from '@icon/system/fill/folder-simple-fill.svg';
 import GitPullRequestFillIcon from '@icon/system/fill/git-pull-request-fill.svg';
 import HouseFillIcon from '@icon/system/fill/house-fill.svg';
+import LightbulbFillIcon from '@icon/system/fill/lightbulb-fill.svg';
 import ListChecksFillIcon from '@icon/system/fill/list-checks-fill.svg';
+import LockFillIcon from '@icon/system/fill/lock-fill.svg';
 import PhoneCallFillIcon from '@icon/system/fill/phone-call-fill.svg';
+import PlugFillIcon from '@icon/system/fill/plug-fill.svg';
 import AgentFillIcon from '@icon/system/fill/sparkle-fill.svg';
+import BellIcon from '@icon/system/regular/bell.svg';
 import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CalendarCheckIcon from '@icon/system/regular/calendar-check.svg';
@@ -20,8 +26,11 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import FolderSimpleIcon from '@icon/system/regular/folder-simple.svg';
 import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import HouseIcon from '@icon/system/regular/house.svg';
+import LightbulbIcon from '@icon/system/regular/lightbulb.svg';
 import ListChecksIcon from '@icon/system/regular/list-checks.svg';
+import PasswordIcon from '@icon/system/regular/lock.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
+import PlugIcon from '@icon/system/regular/plug.svg';
 import PulseIcon from '@icon/system/regular/pulse.svg';
 import AgentIcon from '@icon/system/regular/sparkle.svg';
 import PulseFillIcon from '@phosphor-fill/pulse-fill.svg';
@@ -60,7 +69,9 @@ export type SidebarNextMenuItem = Omit<
 export const SIDEBAR_NEXT_NAV_ITEMS = [
   {
     id: 'home',
-    label: 'Home',
+    get label() {
+      return t('nav.home');
+    },
     href: LIST_VIEW_PATHS.home,
     icon: HouseIcon,
     iconActive: HouseFillIcon,
@@ -68,8 +79,30 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
     hotkeyToken: TOKENS.sidebar.goTo.home,
   },
   {
+    id: 'for-you',
+    get label() {
+      return t('nav.forYou');
+    },
+    href: '/for-you',
+    icon: LightbulbIcon,
+    iconActive: LightbulbFillIcon,
+  },
+  {
+    id: 'notifications',
+    get label() {
+      return t('nav.notifications');
+    },
+    href: '/notifications',
+    icon: BellIcon,
+    iconActive: BellFillIcon,
+    hotkey: 'i',
+    hotkeyToken: TOKENS.sidebar.goTo.notifications,
+  },
+  {
     id: 'documents',
-    label: 'Drive',
+    get label() {
+      return t('nav.drive');
+    },
     href: LIST_VIEW_PATHS.documents,
     icon: FolderSimpleIcon,
     iconActive: FolderSimpleFillIcon,
@@ -78,7 +111,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'mail',
-    label: 'Email',
+    get label() {
+      return t('nav.email');
+    },
     href: LIST_VIEW_PATHS.mail,
     icon: EnvelopeIcon,
     iconActive: EnvelopeFillIcon,
@@ -87,7 +122,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'channels',
-    label: 'Chat',
+    get label() {
+      return t('nav.chat');
+    },
     href: LIST_VIEW_PATHS.channels,
     icon: ChatsCircleIcon,
     iconActive: ChatsCircleFillIcon,
@@ -96,7 +133,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'tasks',
-    label: 'Tasks',
+    get label() {
+      return t('nav.tasks');
+    },
     href: LIST_VIEW_PATHS.tasks,
     icon: ListChecksIcon,
     iconActive: ListChecksFillIcon,
@@ -105,7 +144,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'calendar',
-    label: 'Calendar',
+    get label() {
+      return t('nav.calendar');
+    },
     href: calendarPath('timeGridWeek'),
     icon: CalendarBlankIcon,
     iconActive: CalendarBlankFillIcon,
@@ -113,8 +154,19 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
     hotkeyToken: TOKENS.sidebar.goTo.calendar,
   },
   {
+    id: 'passwords',
+    get label() {
+      return t('passwords.title');
+    },
+    href: '/passwords',
+    icon: PasswordIcon,
+    iconActive: LockFillIcon,
+  },
+  {
     id: 'agents',
-    label: 'Agents',
+    get label() {
+      return t('nav.agents');
+    },
     href: LIST_VIEW_PATHS.agents,
     icon: AgentIcon,
     iconActive: AgentFillIcon,
@@ -123,7 +175,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'companies',
-    label: 'Customers',
+    get label() {
+      return t('nav.customers');
+    },
     href: LIST_VIEW_PATHS.companies,
     icon: BuildingsIcon,
     iconActive: BuildingsFillIcon,
@@ -132,7 +186,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'calls',
-    label: 'Calls',
+    get label() {
+      return t('nav.calls');
+    },
     href: LIST_VIEW_PATHS.calls,
     icon: PhoneCallIcon,
     iconActive: PhoneCallFillIcon,
@@ -141,7 +197,9 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'reviews',
-    label: 'Reviews',
+    get label() {
+      return t('nav.reviews');
+    },
     href: '/reviews',
     icon: GitPullRequestIcon,
     iconActive: GitPullRequestFillIcon,
@@ -159,21 +217,36 @@ export const SIDEBAR_NEXT_NAV_ITEMS = [
   },
   {
     id: 'booking-links',
-    label: 'Scheduling',
+    get label() {
+      return t('nav.scheduling');
+    },
     href: '/scheduling',
     icon: CalendarCheckIcon,
     iconActive: CalendarCheckIcon,
   },
+  {
+    id: 'external',
+    get label() {
+      return t('nav.external');
+    },
+    href: EXTERNAL_VIEW_PATH,
+    icon: PlugIcon,
+    iconActive: PlugFillIcon,
+    hotkey: 'x',
+    hotkeyToken: TOKENS.sidebar.goTo.external,
+  },
 ] satisfies SidebarNextNavItem[];
 
-/** Feature flag gates for sidebar destinations. */
+/** Availability gates for sidebar destinations. */
 export type NavItemGates = {
-  showCalendar: boolean;
-  showScheduling: boolean;
+  showNotifications: boolean;
+  showForYou: boolean;
   showCustomers: boolean;
   showCalls: boolean;
   showReviews: boolean;
   showActivity: boolean;
+  showExternal: boolean;
+  showPasswords: boolean;
   /** User preferences for which items are shown and in what order. */
   prefs: SidebarPrefs;
 };
@@ -183,13 +256,31 @@ export const isNavItemAvailable = (
   item: SidebarNextNavItem,
   gates: NavItemGates
 ): boolean => {
-  if (item.id === 'calendar') return gates.showCalendar;
-  if (item.id === 'booking-links') return gates.showScheduling;
+  if (item.id === 'notifications') return gates.showNotifications;
+  if (item.id === 'for-you') return gates.showForYou;
   if (item.id === 'companies') return gates.showCustomers;
   if (item.id === 'calls') return gates.showCalls;
   if (item.id === 'reviews') return gates.showReviews;
   if (item.id === 'activity') return gates.showActivity;
+  if (item.id === 'passwords') return gates.showPasswords;
+  if (item.id === 'external') return gates.showExternal;
   return true;
+};
+
+/**
+ * Passwords joined the rail after people saved custom orders. A saved order
+ * without it places it right after Calendar, its default slot, instead of last;
+ * every other id keeps the user's order.
+ */
+const withPasswords = (order: readonly string[]): readonly string[] => {
+  if (order.includes('passwords')) return order;
+  const calendar = order.indexOf('calendar');
+  if (calendar === -1) return order;
+  return [
+    ...order.slice(0, calendar + 1),
+    'passwords',
+    ...order.slice(calendar + 1),
+  ];
 };
 
 /**
@@ -212,7 +303,14 @@ export const orderNavItems = (
     used.add('home');
   }
 
-  for (const id of order) {
+  // For you sits under Home until the person gives it a place of its own.
+  const forYou = byId.get('for-you');
+  if (forYou && !order.includes('for-you')) {
+    result.push(forYou);
+    used.add('for-you');
+  }
+
+  for (const id of withPasswords(order)) {
     if (id === 'home' || used.has(id)) continue;
     const item = byId.get(id);
     if (item) {
@@ -249,9 +347,8 @@ export const moreMenuItems = (gates: NavItemGates): SidebarNextMenuItem[] =>
 /**
  * The nav buttons currently on the outer rail.
  *
- * Gates are passed in rather than read here: both are PostHog-backed, and the
- * imperative `ENABLE_CRM()` / `ENABLE_CALENDAR_UI()` readers call
- * `isFeatureEnabled` without tracking it, so a flag that resolves after mount
+ * Gates are passed in rather than read here: they are PostHog-backed, and
+ * `isFeatureEnabled` does not track them, so a flag that resolves after mount
  * would never reach the rendered list. Callers subscribe with `useFeatureFlag`.
  */
 export const visibleNavItems = (gates: NavItemGates): SidebarNextNavItem[] =>

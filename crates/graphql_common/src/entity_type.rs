@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod test;
+
 use async_graphql::{Enum, ID, Object, SimpleObject};
 use model_entity::{Entity, EntityType};
 
@@ -32,6 +35,17 @@ pub enum GraphqlSoupEntityType {
     AgentSession,
     /// Row of a Macro database table.
     DatabaseRow,
+    /// A paired runtime, listed only by attention feeds.
+    Harness,
+    /// A team, listed only by attention feeds.
+    Team,
+    /// An entity outside Soup, such as a routine. Only the deprecated
+    /// notification `entityType` returns it; read `targetEntityType` instead.
+    /// Rejected as input.
+    #[graphql(
+        deprecation = "Only returned by the deprecated notification entityType. Remove after 2026-12-15."
+    )]
+    OutsideSoup,
 }
 
 /// Canonical entity types accepted by cross-entity APIs.
@@ -83,17 +97,20 @@ pub enum GraphqlEntityType {
     DatabaseRow,
     /// Macro Form entity (a questionnaire answered into a database table).
     Form,
+    /// Independently shared external chat.
+    #[graphql(name = "EXTERNAL_CHAT")]
+    ExternalChat,
+    /// Schema-only stub for clients released with this value before external
+    /// chats replaced WhatsApp groups. Never returned; rejected as input.
+    #[graphql(
+        deprecation = "Use EXTERNAL_CHAT. Never returned; rejected as input. Remove after 2026-11-30."
+    )]
+    WhatsappGroup,
+    /// A registered runtime.
+    Harness,
 }
 
 impl GraphqlSoupEntityType {
-    /// Construct a GraphQL Soup entity type from the canonical model type.
-    pub fn new(entity_type: EntityType) -> Self {
-        Self::try_new(entity_type).unwrap_or_else(|| {
-            tracing::error!("{entity_type:?}");
-            Self::Document
-        })
-    }
-
     /// Try to construct a GraphQL Soup entity type from the canonical model type.
     pub fn try_new(entity_type: EntityType) -> Option<Self> {
         Some(match entity_type {
@@ -111,21 +128,24 @@ impl GraphqlSoupEntityType {
             EntityType::AgentSession => Self::AgentSession,
             EntityType::Initiative => Self::Initiative,
             EntityType::DatabaseRow => Self::DatabaseRow,
+            EntityType::Harness => Self::Harness,
+            EntityType::Team => Self::Team,
             EntityType::User
             | EntityType::Reminder
-            | EntityType::Team
             | EntityType::StaticFile
             | EntityType::Skill
             | EntityType::ScheduledAction
             | EntityType::CrmPipeline
             | EntityType::Database
+            | EntityType::ExternalChat
             | EntityType::Form => return None,
         })
     }
 
     /// Convert this GraphQL Soup entity type into the canonical model type.
-    pub fn into_model(self) -> EntityType {
-        match self {
+    /// Errors for `OUTSIDE_SOUP`, which names no entity type.
+    pub fn into_model(self) -> async_graphql::Result<EntityType> {
+        Ok(match self {
             Self::Document => EntityType::Document,
             Self::Chat => EntityType::Chat,
             Self::Project => EntityType::Project,
@@ -140,7 +160,14 @@ impl GraphqlSoupEntityType {
             Self::AgentSession => EntityType::AgentSession,
             Self::Initiative => EntityType::Initiative,
             Self::DatabaseRow => EntityType::DatabaseRow,
-        }
+            Self::Harness => EntityType::Harness,
+            Self::Team => EntityType::Team,
+            Self::OutsideSoup => {
+                return Err(async_graphql::Error::new(
+                    "OUTSIDE_SOUP is not a Soup entity type",
+                ));
+            }
+        })
     }
 }
 
@@ -171,17 +198,15 @@ impl GraphqlEntityType {
             EntityType::Database => Self::Database,
             EntityType::DatabaseRow => Self::DatabaseRow,
             EntityType::Form => Self::Form,
+            EntityType::ExternalChat => Self::ExternalChat,
+            EntityType::Harness => Self::Harness,
         }
     }
 
-    /// Construct a canonical GraphQL entity type from a Soup entity type.
-    pub fn new_from_soup_entity_type(entity_type: GraphqlSoupEntityType) -> Self {
-        Self::new(entity_type.into_model())
-    }
-
     /// Convert this GraphQL entity type into the canonical model type.
-    pub fn into_model(self) -> EntityType {
-        match self {
+    /// Errors for the schema-only `WHATSAPP_GROUP` stub.
+    pub fn into_model(self) -> async_graphql::Result<EntityType> {
+        Ok(match self {
             Self::CalendarEvent => EntityType::CalendarEvent,
             Self::Document => EntityType::Document,
             Self::Chat => EntityType::Chat,
@@ -205,7 +230,14 @@ impl GraphqlEntityType {
             Self::Database => EntityType::Database,
             Self::DatabaseRow => EntityType::DatabaseRow,
             Self::Form => EntityType::Form,
-        }
+            Self::ExternalChat => EntityType::ExternalChat,
+            Self::Harness => EntityType::Harness,
+            Self::WhatsappGroup => {
+                return Err(async_graphql::Error::new(
+                    "WHATSAPP_GROUP is no longer an entity type; use EXTERNAL_CHAT",
+                ));
+            }
+        })
     }
 }
 
@@ -242,62 +274,5 @@ impl GraphqlCacheDeletion {
             graphql_type_name: graphql_type_name.into(),
             entity_id: entity_id.into(),
         }
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::*;
-
-    #[test]
-    fn scheduled_action_round_trips_through_graphql_entity_type() {
-        let graphql = GraphqlEntityType::new(EntityType::ScheduledAction);
-        assert!(matches!(graphql, GraphqlEntityType::ScheduledAction));
-        assert!(matches!(graphql.into_model(), EntityType::ScheduledAction));
-    }
-
-    #[test]
-    fn scheduled_action_is_not_a_soup_entity_type() {
-        assert!(GraphqlSoupEntityType::try_new(EntityType::ScheduledAction).is_none());
-    }
-
-    #[test]
-    fn initiative_round_trips_through_graphql_entity_type() {
-        let graphql = GraphqlEntityType::new(EntityType::Initiative);
-        assert!(matches!(graphql, GraphqlEntityType::Initiative));
-        assert!(matches!(graphql.into_model(), EntityType::Initiative));
-    }
-
-    #[test]
-    fn initiative_round_trips_through_soup_entity_type() {
-        let graphql = GraphqlSoupEntityType::try_new(EntityType::Initiative).unwrap();
-        assert!(matches!(graphql, GraphqlSoupEntityType::Initiative));
-        assert_eq!(graphql.into_model(), EntityType::Initiative);
-    }
-
-    #[test]
-    fn database_row_round_trips_through_graphql_entity_type() {
-        let graphql = GraphqlEntityType::new(EntityType::DatabaseRow);
-        assert!(matches!(graphql, GraphqlEntityType::DatabaseRow));
-        assert!(matches!(graphql.into_model(), EntityType::DatabaseRow));
-    }
-
-    #[test]
-    fn database_row_round_trips_through_soup_entity_type() {
-        let graphql = GraphqlSoupEntityType::try_new(EntityType::DatabaseRow).unwrap();
-        assert!(matches!(graphql, GraphqlSoupEntityType::DatabaseRow));
-        assert_eq!(graphql.into_model(), EntityType::DatabaseRow);
-    }
-
-    #[test]
-    fn form_round_trips_through_graphql_entity_type() {
-        let graphql = GraphqlEntityType::new(EntityType::Form);
-        assert!(matches!(graphql, GraphqlEntityType::Form));
-        assert!(matches!(graphql.into_model(), EntityType::Form));
-    }
-
-    #[test]
-    fn form_is_not_a_soup_entity_type() {
-        assert!(GraphqlSoupEntityType::try_new(EntityType::Form).is_none());
     }
 }

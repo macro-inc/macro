@@ -103,9 +103,11 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
             email_address: "user@example.com".to_owned(),
             name: "Work".to_owned(),
             color: None,
+            custom_color: None,
             is_primary: true,
             is_writable: true,
             is_subscription: false,
+            contributes_to_availability: true,
             sync_error: None,
             provider: CalendarProvider::Google,
             capabilities: CalendarCapabilities::google(),
@@ -130,7 +132,10 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
         unreachable!("not part of the calendar user fields")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
+    async fn time_zone(
+        &self,
+        _requester_id: &str,
+    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("not part of the calendar user fields")
     }
 
@@ -174,6 +179,14 @@ impl CalendarChangeQueryService for RecordingCalendarReads {
         _event_id: Uuid,
     ) -> Result<Option<calendar_events::domain::changes::CalendarEventChange>, Report> {
         Ok(None)
+    }
+
+    async fn calendar(
+        &self,
+        _viewer: &str,
+        _calendar_id: Uuid,
+    ) -> Result<Option<VisibleCalendar>, Report> {
+        unreachable!("calendar colors are not exercised here")
     }
 }
 
@@ -265,6 +278,15 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         unreachable!("only deletion is exercised")
     }
 
+    async fn set_calendar_color(
+        &self,
+        _requester_id: &str,
+        _calendar_id: Uuid,
+        _color: Option<calendar_events::domain::calendar_color::CalendarColor>,
+    ) -> Result<(), calendar_events::domain::ports::CalendarMutationError> {
+        unreachable!("calendar colors are not exercised here")
+    }
+
     async fn update_event(
         &self,
         _requester_id: &str,
@@ -350,8 +372,18 @@ impl calendar_events::domain::ports::CalendarMacroCallService for RecordingCalen
         _email_link_id: Option<Uuid>,
         _calendar_id: Option<Uuid>,
         _draft: calendar_events::domain::models::CalendarEventDraft,
-    ) -> Result<CalendarEvent, calendar_events::domain::meeting_links::CreateEventWithMacroCallError>
-    {
+    ) -> Result<CalendarEvent, calendar_events::domain::meeting_links::MacroCallEventError> {
+        unreachable!("only deletion is exercised")
+    }
+
+    async fn update_event_with_macro_call(
+        &self,
+        _requester_id: &str,
+        _event_id: uuid::Uuid,
+        _calendar_id: Option<uuid::Uuid>,
+        _patch: calendar_events::domain::models::CalendarEventPatch,
+        _scope: calendar_events::domain::ports::CalendarUpdateScope,
+    ) -> Result<CalendarEvent, calendar_events::domain::meeting_links::MacroCallEventError> {
         unreachable!("only deletion is exercised")
     }
 }

@@ -5,10 +5,13 @@
 //! publishes one coherent delta, including rollback, at the engine revision.
 
 use super::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::VecDeque, sync::Arc};
 
-const VIEW_CAPACITY: usize = 32;
+// Every tab of a browser profile shares one engine, and a channel pane alone
+// registers more than 32 views. A set of readers larger than this bound reads
+// in rotation after each write, so every read misses and rebuilds its view.
+const VIEW_CAPACITY: usize = 256;
 const JOURNAL_CAPACITY: usize = 128;
 
 pub(super) type RowDependencies = BTreeMap<EntityKey<'static>, BTreeSet<EntityKey<'static>>>;
@@ -22,12 +25,65 @@ pub struct LiveQuerySpec {
     pub baseline: Vec<PredicateBaselineEntry>,
     /// Selected fields, including nested normalized records.
     pub selection: Arc<RecordSelection>,
+    /// The row each update carries; `None` sends the selected record.
+    pub row: Option<RowShape>,
 }
+
+/// A host-defined row derived from a complete selected record.
+///
+/// The selection still decides completeness and dependencies; the shape only
+/// narrows what the view retains, diffs and sends. It must be a pure function
+/// of the record, since unchanged records are never shaped again.
+#[derive(Clone, Copy)]
+pub struct RowShape {
+    name: &'static str,
+    shape: fn(&Json) -> Json,
+}
+
+impl RowShape {
+    /// Names a shape; two shapes are the same when their names are.
+    pub const fn new(name: &'static str, shape: fn(&Json) -> Json) -> Self {
+        Self { name, shape }
+    }
+
+    /// The name a request selects this shape by.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The row for one complete selected record.
+    pub fn apply(&self, record: &Json) -> Json {
+        (self.shape)(record)
+    }
+}
+
+impl PartialEq for RowShape {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for RowShape {}
+
+impl std::fmt::Debug for RowShape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("RowShape").field(&self.name).finish()
+    }
+}
+
+/// Identity of one retained live-view specification, not a persistent cache key.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct LiveQueryRegistration(Uuid);
 
 /// Changes since the subscriber's last accepted view revision.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveQueryUpdate {
+    /// Identifies this retained specification; invalid after replacement or eviction.
+    pub registration_id: LiveQueryRegistration,
+    /// Immutable proof identity for this exact evaluated window.
+    pub observation_id: String,
     /// Exact engine revision observed by this atomic read.
     pub revision: String,
     /// The subscriber must discard previous rows (first read, eviction or gap).
@@ -35,7 +91,8 @@ pub struct LiveQueryUpdate {
     /// New display order; omitted when membership and order did not change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<PredicateRecordKey>>,
-    /// Changed or newly materialized rows. Unchanged projections are omitted.
+    /// Changed or newly materialized rows, shaped when the spec names a row
+    /// shape. Unchanged projections are omitted.
     pub upserts: Vec<SelectedRecord>,
     /// Field changes within already materialized rows, using response paths.
     pub patches: Vec<LiveRowPatch>,
@@ -131,6 +188,7 @@ pub(super) struct Changes {
 }
 
 struct View {
+    registration_id: LiveQueryRegistration,
     spec: LiveQuerySpec,
     revision: CacheRevision,
     membership: PredicateReconciliation,
@@ -255,6 +313,40 @@ impl<S: PredicateIndexStorage> Engine<S> {
             return Err(RecordSelectionError::InvalidKey.into());
         }
         self.hydrate_optimistic().await?;
+        self.read_registered_live_query(id, spec, since).await
+    }
+
+    /// Reads a retained specification without retransmitting it. A missing or
+    /// replaced registration returns None so the caller can register it again.
+    /// Lookup follows durable optimistic-state hydration and shares the read's
+    /// engine lease. A replaced or cleared specification cannot reuse this token.
+    pub async fn resume_live_query(
+        &mut self,
+        id: &str,
+        registration_id: LiveQueryRegistration,
+        since: Option<CacheRevision>,
+    ) -> Result<Option<LiveQueryUpdate>, EngineError<S::Error>> {
+        self.hydrate_optimistic().await?;
+        let Some(view) = self
+            .live_queries
+            .views
+            .peek(id)
+            .filter(|view| view.registration_id == registration_id)
+        else {
+            return Ok(None);
+        };
+        let spec = view.spec.clone();
+        self.read_registered_live_query(id, spec, since)
+            .await
+            .map(Some)
+    }
+
+    async fn read_registered_live_query(
+        &mut self,
+        id: &str,
+        spec: LiveQuerySpec,
+        since: Option<CacheRevision>,
+    ) -> Result<LiveQueryUpdate, EngineError<S::Error>> {
         let old = self
             .live_queries
             .views
@@ -279,6 +371,7 @@ impl<S: PredicateIndexStorage> Engine<S> {
                 .as_ref()
                 .is_none_or(|view| view.membership.keys != membership.keys);
         let mut view = old.unwrap_or_else(|| View {
+            registration_id: LiveQueryRegistration(Uuid::now_v7()),
             spec: spec.clone(),
             revision: self.revision,
             membership: membership.clone(),
@@ -332,7 +425,10 @@ impl<S: PredicateIndexStorage> Engine<S> {
             for key in chunk {
                 view.replace_dependencies(key, tracked.remove(key));
                 match selected.remove(key) {
-                    Some(row) => {
+                    Some(mut row) => {
+                        if let Some(shape) = spec.row {
+                            row.record = shape.apply(&row.record);
+                        }
                         if view.rows.get(key) != Some(&row) {
                             if let Some(previous) = view.rows.get(key) {
                                 let mut fields = Vec::new();
@@ -366,7 +462,12 @@ impl<S: PredicateIndexStorage> Engine<S> {
             removed.clear();
             patches.clear();
         }
+        let observation_id = self
+            .observe_live_query_window(id, &spec, &membership, &view.dependencies)
+            .await?;
         let result = LiveQueryUpdate {
+            registration_id: view.registration_id,
+            observation_id,
             revision: self.revision.to_string(),
             reset,
             keys: order_changed.then(|| membership.keys.clone()),
@@ -385,6 +486,7 @@ impl<S: PredicateIndexStorage> Engine<S> {
     /// Releases the in-memory view; persisted records and mutations are unaffected.
     pub fn release_live_query(&mut self, id: &str) {
         self.live_queries.views.pop(id);
+        self.forget_view_observation(id);
     }
 }
 

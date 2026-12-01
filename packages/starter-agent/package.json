@@ -1,0 +1,12 @@
+{
+  "name": "@macro-inc/starter-agent",
+  "private": true,
+  "teammate": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun cli.ts run",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "bun test --timeout 30000",
+    "check": "bun run typecheck && bun run test"
+  }
+}

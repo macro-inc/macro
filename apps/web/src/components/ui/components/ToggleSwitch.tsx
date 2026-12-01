@@ -1,40 +1,54 @@
-import { Switch as KobalteSwitch } from '@kobalte/core/switch';
+import type { PolymorphicProps } from '@kobalte/core/polymorphic';
+import {
+  Switch as KobalteSwitch,
+  type SwitchRootProps,
+} from '@kobalte/core/switch';
 import type { JSX } from 'solid-js';
-import { createSignal, onCleanup, Show, splitProps } from 'solid-js';
+import { Show, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 
-export type ToggleSwitchProps = {
-  onChange?: (checked: boolean) => void;
-  defaultChecked?: boolean;
+export type ToggleSwitchSize = 'compact' | 'xs' | 'sm' | 'md' | 'lg';
+export type ToggleSwitchProps = Omit<
+  PolymorphicProps<'div', SwitchRootProps<'div'>>,
+  'children'
+> & {
   labelClass?: string;
   label?: JSX.Element;
-  disabled?: boolean;
-  checked?: boolean;
-  /** Visual size. `sm` (default) is the compact toolbar size; `md` is larger,
-   *  used in settings rows. */
-  size?: 'xs' | 'sm' | 'md';
-  class?: string;
+  /** Compact toolbar sizes are xs/sm; use md in settings rows. */
+  size?: ToggleSwitchSize;
   controlClass?: string;
 };
 
 const SWITCH_SIZES = {
+  compact: {
+    control: 'h-4 w-7',
+    thumb: 'left-px top-px size-3 data-checked:translate-x-3',
+    pressed: '',
+  },
   xs: {
-    control: 'h-3.5 w-5.5',
-    thumb: 'top-0.5 left-0.5 h-2.5',
-    stretched: 'w-3 data-checked:translate-x-1.5',
-    normal: 'w-2.5 data-checked:translate-x-2',
+    control: 'h-3.5 w-7',
+    thumb: '-left-0.5 -top-px size-3.5 data-checked:translate-x-4',
+    pressed:
+      'group-active/switch:w-4 data-checked:group-active/switch:translate-x-3.5',
   },
   sm: {
-    control: 'h-4 w-6',
-    thumb: 'top-0.5 left-0.5 h-3',
-    stretched: 'w-4 data-checked:translate-x-1',
-    normal: 'w-3 data-checked:translate-x-2',
+    control: 'h-4 w-8',
+    thumb:
+      '-left-0.5 -top-px size-(--selection-thumb-size-sm) data-checked:translate-x-4.5',
+    pressed:
+      'group-active/switch:w-5 data-checked:group-active/switch:translate-x-3.5',
   },
   md: {
-    control: 'h-5 w-9',
-    thumb: 'top-0.5 left-0.5 h-4',
-    stretched: 'w-5 data-checked:translate-x-3',
-    normal: 'w-4 data-checked:translate-x-4',
+    control: 'h-5 w-10',
+    thumb: '-left-0.5 -top-px size-5 data-checked:translate-x-5.5',
+    pressed:
+      'group-active/switch:w-6 data-checked:group-active/switch:translate-x-4.5',
+  },
+  lg: {
+    control: 'h-6 w-10',
+    thumb: 'left-px top-px size-5 data-checked:translate-x-4',
+    pressed:
+      'group-active/switch:w-6 data-checked:group-active/switch:translate-x-3',
   },
 } as const;
 
@@ -63,58 +77,43 @@ export const ToggleSwitch = (props: ToggleSwitchProps): JSX.Element => {
     'size',
   ]);
   const sizing = () => SWITCH_SIZES[local.size ?? 'sm'];
-  const [isStretched, setIsStretched] = createSignal(false);
-  let stretchTimeout: ReturnType<typeof setTimeout> | undefined;
-
-  const triggerStretch = () => {
-    setIsStretched(true);
-    if (stretchTimeout) clearTimeout(stretchTimeout);
-    stretchTimeout = setTimeout(() => setIsStretched(false), 75);
-  };
-
-  const handleChange = (checked: boolean) => {
-    triggerStretch();
-    local.onChange?.(checked);
-  };
 
   // Kobalte's switch root is an inert div — only the control and the label
   // toggle. Forward clicks that land on the root itself (its padding/gap) to
   // the hidden input so the whole component is one hit target.
   const handleRootClick = (event: MouseEvent) => {
     if (event.target !== event.currentTarget) return;
-    (event.currentTarget as HTMLElement).querySelector('input')?.click();
+    const input = (event.currentTarget as HTMLElement).querySelector('input');
+    input?.focus();
+    input?.click();
   };
-
-  onCleanup(() => {
-    if (stretchTimeout) clearTimeout(stretchTimeout);
-  });
 
   return (
     <KobalteSwitch
       class={cn(
-        'relative inline-flex items-center gap-2 data-disabled:cursor-not-allowed data-disabled:opacity-50',
+        'group/switch relative inline-flex items-center gap-2 data-disabled:cursor-not-allowed data-disabled:opacity-50',
         local.class
       )}
       defaultChecked={local.defaultChecked}
-      onChange={handleChange}
+      onChange={local.onChange}
       disabled={local.disabled}
       checked={local.checked}
       onClick={handleRootClick}
       {...others}
     >
-      <KobalteSwitch.Input class="sr-only" />
+      <KobalteSwitch.Input class="peer sr-only" />
       <KobalteSwitch.Control
         class={cn(
-          'relative rounded-full bg-ink-muted/40 transition-colors duration-100 data-checked:bg-accent',
+          'relative shrink-0 rounded-full border border-border-secondary bg-border-tertiary transition-colors duration-150 ease-out data-checked:border-accent data-checked:bg-accent data-invalid:border-failure peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent motion-reduce:transition-none',
           sizing().control,
           local.controlClass
         )}
       >
         <KobalteSwitch.Thumb
           class={cn(
-            'absolute rounded-full bg-surface transition-all duration-100 ease-in-out',
+            'absolute rounded-full border border-(--selection-thumb-edge) bg-(--selection-thumb-fill) shadow-(--selection-thumb-shadow) transition-[width,translate] duration-150 ease-out motion-reduce:transition-none',
             sizing().thumb,
-            isStretched() ? sizing().stretched : sizing().normal
+            !local.disabled && !others.readOnly && sizing().pressed
           )}
         />
       </KobalteSwitch.Control>

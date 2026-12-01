@@ -14,7 +14,11 @@ import { MaybeSwipeToReplyRow } from './SwipeToReplyRow';
 
 type ChannelMessageProps = {
   renderContent?: (content: JSX.Element) => JSX.Element;
-  parent: MessageParent;
+  /**
+   * The stored conversation the message belongs to; inline editing needs
+   * it. Rows of messages stored elsewhere leave it out.
+   */
+  parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   message: MessageData;
   actions?: MessageActions;
@@ -43,26 +47,28 @@ function isEditingMessage(
 
 function MessageContentSlot(props: {
   renderContent?: (content: JSX.Element) => JSX.Element;
-  parent: MessageParent;
+  parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   class?: string;
 }) {
   const message = useMessage();
   const isEditing = () => isEditingMessage(props.messageEditor, message().id);
+  const inlineEditing = () => {
+    const parent = props.parent;
+    const messageEditor = props.messageEditor;
+    if (!isEditing() || props.inputMode === 'unified') return;
+    return parent && messageEditor ? { parent, messageEditor } : undefined;
+  };
 
   const content = (
     <Switch>
-      <Match
-        when={
-          isEditing() && props.inputMode !== 'unified' && props.messageEditor
-        }
-      >
-        {(messageEditor) => (
+      <Match when={inlineEditing()}>
+        {(editing) => (
           <MessageEditorContent
-            parent={props.parent}
+            parent={editing().parent}
             message={message()}
-            messageEditor={messageEditor()}
+            messageEditor={editing().messageEditor}
             class={props.class}
           />
         )}
@@ -119,7 +125,7 @@ function DeletedMessageLayout() {
 
 function RegularMessageLayout(props: {
   renderContent?: (content: JSX.Element) => JSX.Element;
-  parent: MessageParent;
+  parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
@@ -130,14 +136,15 @@ function RegularMessageLayout(props: {
         <Message.SenderIcon />
       </Message.Slot>
       <Message.Slot placement="header" class="flex flex-col gap-0.5 min-w-0">
-        <div class="flex items-baseline gap-1 min-w-0">
-          <Message.SenderName />
-          <Message.AgentBadge />
-          <Message.Timestamp
-            class="shrink-0"
-            format={props.parent.type === 'channel' ? 'time' : 'dateAndTime'}
-          />
-          <Message.EditedIndicator class="shrink-0" />
+        {/* In a narrow card (a document comment) the session link wraps to
+            its own line rather than running past the card's edge. */}
+        <div class="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
+          <div class="flex items-baseline gap-1 min-w-0">
+            <Message.SenderName />
+            <Message.AgentBadge />
+            <Message.Timestamp class="shrink-0" />
+            <Message.EditedIndicator class="shrink-0" />
+          </div>
           <Message.AgentSessionLink class="ml-auto" />
         </div>
         <Show when={!props.hideTriggeredBy}>
@@ -165,7 +172,7 @@ function RegularMessageLayout(props: {
 
 function GroupedMessageLayout(props: {
   renderContent?: (content: JSX.Element) => JSX.Element;
-  parent: MessageParent;
+  parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
 }) {

@@ -12,7 +12,13 @@ result = subprocess.run(
     check=True, capture_output=True, text=True,
 )
 values = json.loads(json.loads(result.stdout)['SecretString'])
-keys = ['google_client_id', 'google_client_secret', 'grafana_secret_key', 'otlp_token']
+# The Google OAuth client is Grafana's, shared with GoAlert's login. The OTLP
+# token is host Alloy's password at the observability cluster's edge.
+keys = [
+    'google_client_id', 'google_client_secret', 'otlp_token',
+    'goalert_encryption_key', 'goalert_admin_password',
+    'macro_alerts_webhook_url', 'macro_alerts_bot_token',
+]
 # Validate the entire bundle before writing any file. Token is at least 32 bytes.
 for key in keys:
     value = values.get(key)
@@ -20,16 +26,11 @@ for key in keys:
         raise SystemExit(f'Missing or invalid secret field: {key}')
     if '\n' in value or '\r' in value:
         raise SystemExit(f'Secret must be a single line: {key}')
-for key in ['grafana_secret_key', 'otlp_token']:
+for key in ['otlp_token', 'goalert_encryption_key', 'goalert_admin_password']:
     if len(values[key]) < 32:
         raise SystemExit(f'Secret too short: {key}')
-# Native remote-write uses HTTP Basic over TLS. Only the password hash reaches nginx.
-hashed = subprocess.run(
-    ['openssl', 'passwd', '-6', '-stdin'], input=values['otlp_token'] + '\n',
-    check=True, capture_output=True, text=True,
-).stdout.strip()
-values['metrics.htpasswd'] = 'metrics:' + hashed + '\n'
-keys.append('metrics.htpasswd')
+if not values['macro_alerts_webhook_url'].startswith('https://'):
+    raise SystemExit('macro_alerts_webhook_url must use HTTPS')
 directory = Path('/run/macro-observability')
 directory.mkdir(mode=0o700, exist_ok=True)
 os.chown(directory, 0, 0)

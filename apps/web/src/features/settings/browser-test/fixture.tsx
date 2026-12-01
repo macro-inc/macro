@@ -1,16 +1,20 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { ViewShell } from '@app/components/view-shell';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
+import { UserContextProvider } from '@core/context/user';
+import { authKeys } from '@queries/auth/keys';
+import { teamKeys } from '@queries/team/keys';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ToggleSwitch } from '@ui';
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
-import { themeCssVars } from '../../theme/utils/themeColorTokens';
+import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { Appearance } from '../Appearance';
-import { DesktopAppInfo } from '../components/desktop-app';
 import { SettingsSearchTarget } from '../components/settings-search-target';
 import { SettingsSidebar } from '../components/settings-sidebar';
 import { SignatureForm } from '../components/signature-form';
@@ -18,7 +22,7 @@ import {
   type SettingsSearchResult,
   searchSettings,
 } from '../core/settings-search';
-import { DesktopApp } from '../DesktopApp';
+import { Downloads } from '../Downloads';
 import { MobileSettingsSheet } from '../MobileSettingsSheet';
 import {
   SettingsButton as Button,
@@ -33,7 +37,6 @@ function Fixture() {
   const [tab, setTab] = createSignal<SettingsTab>('Email');
   const [query, setQuery] = createSignal('');
   const [selected, setSelected] = createSignal<SettingsSearchResult>();
-  const [desktop, setDesktop] = createSignal(false);
   const [dark, setDark] = createSignal(false);
   const [narrow, setNarrow] = createSignal(false);
   const [mobile, setMobile] = createSignal(false);
@@ -49,7 +52,7 @@ function Fixture() {
   };
   onMount(() => applyTheme(false));
   const groups = SETTINGS_TAB_GROUPS.filter(
-    (group) => group.label !== 'Admin'
+    (group) => !group.items.some((item) => item.tab === 'Admin')
   ).map((group) => ({
     ...group,
     items: group.items.filter((item) => !item.searchOnly),
@@ -100,14 +103,14 @@ function Fixture() {
       >
         <SettingsSection
           title="Accounts"
-          description="Connect Gmail accounts and manage their sync with Macro."
+          description="Connect email accounts and manage their sync with Macro."
         >
           <SettingsCard>
             <For each={['alex@example.com', 'alex@gmail.com']}>
               {(email) => (
                 <SettingsRow label={email} description="Up to date">
                   <Show when={email === 'alex@example.com'}>
-                    <Button variant="outline" size="md">
+                    <Button variant="secondary" size="md">
                       Enable calendar
                     </Button>
                   </Show>
@@ -119,9 +122,9 @@ function Fixture() {
             </For>
             <SettingsRow
               label="Add another inbox"
-              description="Connect more Gmail accounts."
+              description="Connect Gmail, Outlook.com, or Microsoft 365."
             >
-              <Button variant="outline" size="md">
+              <Button variant="secondary" size="md">
                 Add account
               </Button>
             </SettingsRow>
@@ -141,17 +144,7 @@ function Fixture() {
   const content = (page: SettingsTab) => (
     <Show when={page !== 'Appearance'} fallback={<Appearance />}>
       <Show when={page !== 'Shortcuts'} fallback={<Shortcuts />}>
-        <Show
-          when={page !== 'Desktop App'}
-          fallback={
-            <Show when={desktop()} fallback={<DesktopApp />}>
-              <DesktopAppInfo
-                version="2.5.0"
-                buildDate={new Date('2026-10-01T16:30:00Z')}
-              />
-            </Show>
-          }
-        >
+        <Show when={page !== 'Downloads'} fallback={<Downloads />}>
           {sampleContent(page)}
         </Show>
       </Show>
@@ -170,9 +163,6 @@ function Fixture() {
         <Button size="sm" onClick={() => applyTheme(!dark())}>
           Toggle theme
         </Button>
-        <Button size="sm" onClick={() => setDesktop(!desktop())}>
-          {desktop() ? 'Preview web app' : 'Preview desktop app'}
-        </Button>
         <Button size="sm" onClick={() => setMobile(true)}>
           Mobile settings
         </Button>
@@ -184,6 +174,7 @@ function Fixture() {
               groups={groups}
               results={results()}
               selectedResultId={selected()?.id}
+              searchable
               searchQuery={query()}
               onSearchQueryChange={setQuery}
               isItemActive={(item) => item === tab()}
@@ -279,4 +270,22 @@ function FixtureSignature(props: { email: string }) {
   );
 }
 const root = document.getElementById('root');
-if (root) render(() => <Fixture />, root);
+// Appearance's Language section reads these; the fixture has no backend.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+});
+queryClient.setQueryData(authKeys.userLanguage.queryKey, { language: null });
+queryClient.setQueryData(teamKeys.currentTeam.queryKey, null);
+if (root)
+  render(
+    () => (
+      <QueryClientProvider client={queryClient}>
+        <UserContextProvider>
+          <AnalyticsContextProvider>
+            <Fixture />
+          </AnalyticsContextProvider>
+        </UserContextProvider>
+      </QueryClientProvider>
+    ),
+    root
+  );

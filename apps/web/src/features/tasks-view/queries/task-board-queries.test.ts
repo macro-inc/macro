@@ -3,6 +3,7 @@ import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createDateBucketBoundaries } from '../core/task-due-date';
 import { boardEntity, boardProperty } from '../tests/task-board-fixture';
 import { createTaskBoardQueries } from './task-board-queries';
 
@@ -54,7 +55,6 @@ function setup(
       grouping: () => 'status',
       searching: () => false,
       userId: () => 'viewer',
-      projectsEnabled: () => true,
       ...options,
     });
   });
@@ -187,4 +187,151 @@ it('releases the property lock after a server rejects a project write', async ()
 
   await source.saveProperty('one', property, values);
   expect(fixture.save).toHaveBeenCalledTimes(2);
+});
+
+it('saves deadline moves through the shared DATE mutation and rejects mismatched buckets', async () => {
+  fixture.definitions = {
+    isSuccess: true,
+    data: [
+      boardProperty(SYSTEM_PROPERTY_IDS.DUE_DATE, null, 'DATE').definition,
+    ],
+  };
+  const calendar = createDateBucketBoundaries(
+    new Date('2026-10-21T18:00:00Z'),
+    'America/New_York'
+  );
+  const source = setup({
+    grouping: () => 'due_date',
+    calendar: () => calendar,
+  });
+  await expect(
+    source.actions.save(
+      {
+        id: 'one',
+        fromLane: 'no_due_date',
+        toLane: 'tomorrow',
+        dueDate: calendar.boundaries.today,
+      },
+      'due_date'
+    )
+  ).rejects.toThrow('outside the destination bucket');
+  expect(fixture.save).not.toHaveBeenCalled();
+  await source.actions.save(
+    {
+      id: 'one',
+      fromLane: 'no_due_date',
+      toLane: 'tomorrow',
+      dueDate: calendar.boundaries.tomorrow,
+    },
+    'due_date'
+  );
+  expect(fixture.save).toHaveBeenLastCalledWith({
+    properties: [
+      expect.objectContaining({
+        entityId: 'one',
+        entityType: 'TASK',
+        apiValues: {
+          valueType: 'DATE',
+          value: new Date('2026-10-22T04:00:00.000Z'),
+        },
+      }),
+    ],
+  });
+  await source.actions.save(
+    { id: 'one', fromLane: 'today', toLane: 'no_due_date', dueDate: null },
+    'due_date'
+  );
+  expect(fixture.save).toHaveBeenLastCalledWith({
+    properties: [
+      expect.objectContaining({
+        apiValues: { valueType: 'DATE', value: null },
+      }),
+    ],
+  });
+});
+it('keeps a due time on the new day and saves a start left after it first, to the same moment', async () => {
+  fixture.definitions = {
+    isSuccess: true,
+    data: [
+      boardProperty(SYSTEM_PROPERTY_IDS.DUE_DATE, null, 'DATE').definition,
+      boardProperty(SYSTEM_PROPERTY_IDS.START_DATE, null, 'DATE').definition,
+    ],
+  };
+  const calendar = createDateBucketBoundaries(
+    new Date('2026-10-21T18:00:00Z'),
+    'America/New_York'
+  );
+  const task = boardEntity('one', [
+    boardProperty(
+      SYSTEM_PROPERTY_IDS.START_DATE,
+      { type: 'Date', value: '2026-10-22T19:00:00Z', has_time: true },
+      'DATE'
+    ),
+    boardProperty(
+      SYSTEM_PROPERTY_IDS.DUE_DATE,
+      { type: 'Date', value: '2026-10-28T21:00:00Z', has_time: true },
+      'DATE'
+    ),
+  ]);
+  const source = setup({
+    rows: () => [createSoupEntityRow(task)],
+    grouping: () => 'due_date',
+    calendar: () => calendar,
+  });
+  await source.actions.save(
+    {
+      id: 'one',
+      fromLane: 'next_7_days',
+      toLane: 'today',
+      dueDate: calendar.boundaries.today,
+    },
+    'due_date'
+  );
+  // 5 PM on Oct 28 moved to Oct 21 is 5 PM there; the 3 PM start on Oct 22 follows it.
+  const moved = {
+    valueType: 'DATE',
+    value: new Date('2026-10-21T21:00:00Z'),
+    hasTime: true,
+  };
+  expect(fixture.save).toHaveBeenLastCalledWith({
+    properties: [
+      expect.objectContaining({
+        property: expect.objectContaining({
+          id: SYSTEM_PROPERTY_IDS.START_DATE,
+        }),
+        apiValues: moved,
+      }),
+      expect.objectContaining({
+        property: expect.objectContaining({ id: SYSTEM_PROPERTY_IDS.DUE_DATE }),
+        apiValues: moved,
+      }),
+    ],
+  });
+});
+
+it('orders project columns by name with No Project last, even from search results', () => {
+  fixture.projectQueries = [
+    { isSuccess: true, data: { id: 'zeta', name: 'Zeta', access: 'view' } },
+    { isSuccess: true, data: { id: 'alpha', name: 'Alpha', access: 'view' } },
+  ];
+  const reference = (id: string) =>
+    boardProperty(SYSTEM_PROPERTY_IDS.PROJECT, {
+      type: 'EntityReference',
+      value: [{ entity_id: id, entity_type: 'INITIATIVE' }],
+    });
+  const source = setup({
+    grouping: () => 'project',
+    searching: () => true,
+    rows: () => [
+      createSoupEntityRow(boardEntity('one', [reference('zeta')])),
+      createSoupEntityRow(boardEntity('two')),
+      createSoupEntityRow(boardEntity('three', [reference('alpha')])),
+    ],
+  });
+
+  expect(source.columns().map((column) => column.label)).toEqual([
+    'Alpha',
+    'Zeta',
+    'No Project',
+  ]);
 });

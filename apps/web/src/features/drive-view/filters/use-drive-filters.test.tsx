@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { createSignal, type ParentProps } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DriveState } from '../core/types';
 import { createDriveState } from '../primitives/drive-state';
@@ -24,14 +24,16 @@ vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
 vi.mock('@property/tags/use-tag-filter-group', () => ({
   useTagFilterGroup: () => () => ({ id: 'tags', label: 'Tags', options: [] }),
 }));
-vi.mock('@queries/contacts/contacts', () => ({ useContacts: () => () => [] }));
+vi.mock('@core/user/use-contact-filter-options', () => ({
+  useContactFilterOptions: vi.fn(),
+}));
 vi.mock('@ui', async () => ({
+  ...(await import('@ui/components/Badge')),
+  ...(await import('@ui/components/Button')),
+  ...(await import('@ui/components/ButtonGroup')),
   ...(await import('@ui/utils/classname')),
   ...(await import('@ui/components/Dropdown')),
   ...(await import('@ui/components/Layer')),
-}));
-vi.mock('@ui/components/Tooltip', () => ({
-  Tooltip: (props: ParentProps) => props.children,
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
 vi.mock('@core/mobile/inputModality', () => ({ isModality: () => false }));
@@ -70,6 +72,7 @@ it.each(['pointer', 'keyboard'])(
       facets: {},
       expandedFolderIds: [],
       favoritesOpen: true,
+      databasesOpen: true,
       rootOpen: true,
     });
     render(() => {

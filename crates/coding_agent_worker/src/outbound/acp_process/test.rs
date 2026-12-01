@@ -114,10 +114,11 @@ async fn stderr_drain_stops_after_read_error() {
     let (callback, recorded) = recording_debug_callback();
 
     let result = drain_stderr(
-        ErrorAfterData {
+        &mut ErrorAfterData {
             polls: polls.clone(),
         },
         Some(callback),
+        std::future::pending(),
     )
     .await;
 
@@ -256,8 +257,12 @@ async fn large_unterminated_stderr_is_fully_drained() {
     drop(stdin);
     drop(stdout);
 
+    let mut stderr = stderr.compat();
     let (drained, status) = tokio::time::timeout(Duration::from_secs(10), async {
-        futures::join!(drain_stderr(stderr.compat(), None), guard.wait())
+        futures::join!(
+            drain_stderr(&mut stderr, None, std::future::pending()),
+            guard.wait()
+        )
     })
     .await
     .expect("stderr drain should not block after its retained tail is full");
@@ -548,4 +553,23 @@ async fn launcher_exit_kills_descendant_before_stderr_wait() {
     );
     assert_process_exits(descendant_pid).await;
     cleanup.disarm();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_new_agent_exec_does_not_inherit_restart_descriptors() {
+    let mut child = shell(
+        "printf %s \"${MACROD_APPLY_RECEIPT_FD-unset}:${MACROD_HANDOFF_FD-unset}\"",
+        "/",
+    )
+    .envs([
+        (crate::update::APPLY_RECEIPT_FD.to_owned(), "91".to_owned()),
+        (crate::handoff::HANDOFF_ENV.to_owned(), "92".to_owned()),
+    ])
+    .spawn()
+    .unwrap();
+    let mut output = String::new();
+    use tokio::io::AsyncReadExt as _;
+    child.stdout.read_to_string(&mut output).await.unwrap();
+    assert_eq!(output, "unset:unset");
 }

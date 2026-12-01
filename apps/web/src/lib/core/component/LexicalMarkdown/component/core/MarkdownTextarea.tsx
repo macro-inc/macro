@@ -9,6 +9,7 @@ import { cn } from '@ui';
 import {
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   KEY_TAB_COMMAND,
@@ -22,6 +23,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import type { SetStoreFunction } from 'solid-js/store';
 import { FloatingMenuGroup } from '../../context/FloatingMenuContext';
@@ -57,6 +59,8 @@ import type { MentionLinkResolver } from '../../plugins/text-paste/textPastePlug
 import { createMenuOperations } from '../../shared/inlineMenu';
 import {
   editorIsEmpty,
+  editorStateAsMarkdown,
+  focusEditorFromClick,
   initializeEditorEmpty,
   setEditorStateFromHtml,
   setEditorStateFromMarkdown,
@@ -98,6 +102,8 @@ function isHistoryItem(
 }
 
 interface MarkdownTextareaProps {
+  /** Controlled Markdown. External changes update the document without echoing onChange. */
+  value?: string;
   editable: Accessor<boolean>;
   onChange?: (value: string, editor?: LexicalEditor) => void;
   initialValue?: string;
@@ -137,6 +143,12 @@ interface MarkdownTextareaProps {
    * `{ extendedInlineFormats: true }` to also offer underline/super/subscript.
    */
   floatingFormatMenu?: boolean | { extendedInlineFormats?: boolean };
+  /**
+   * Let an Escape no menu of the editor takes leave the editor, as it leaves
+   * a plain input, so a dialog around it closes. Without it the editor keeps
+   * every key to itself.
+   */
+  releaseEscape?: boolean;
 }
 
 export function MarkdownTextarea(props: MarkdownTextareaProps) {
@@ -162,6 +174,8 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
   const [markdownState, setMarkdownState] = createSignal<string>('');
 
   let didInitializeContent = false;
+  const [connected, setConnected] = createSignal(false);
+  let externalMarkdown: string | undefined;
 
   const onConnect = () => {
     if (props.focusOnMount) {
@@ -170,13 +184,19 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
       });
     }
 
-    if (props.initialHtml) {
+    if (props.value !== undefined) {
+      setEditorStateFromMarkdown(editor, props.value);
+      externalMarkdown = editorStateAsMarkdown(editor);
+    } else if (props.initialHtml) {
       setEditorStateFromHtml(editor, props.initialHtml);
     } else if (props.initialValue) {
       setEditorStateFromMarkdown(editor, props.initialValue);
     }
 
-    if (props.initialHtml || props.initialValue) {
+    if (
+      props.value === undefined &&
+      (props.initialHtml || props.initialValue)
+    ) {
       // We do this to make sure anything relying on the markdownState existing initially
       // has the content
       props.onChange?.(markdownState());
@@ -184,7 +204,18 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
 
     props.onInitialized?.(editor);
     didInitializeContent = true;
+    setConnected(true);
   };
+
+  createEffect(() => {
+    const value = props.value;
+    if (!connected() || value === undefined) return;
+    untrack(() => {
+      if (value === editorStateAsMarkdown(editor)) return;
+      setEditorStateFromMarkdown(editor, value);
+      externalMarkdown = editorStateAsMarkdown(editor);
+    });
+  });
 
   createEffect(() => {
     editor.setEditable(props.editable());
@@ -195,6 +226,9 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
       markdownState,
       () => {
         if (!didInitializeContent) return;
+        const external = markdownState() === externalMarkdown;
+        externalMarkdown = undefined;
+        if (external) return;
         props.onChange?.(markdownState(), editor);
       },
       { defer: true }
@@ -331,11 +365,22 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
     setShowPlaceholder(editorIsEmpty(editor));
   });
 
+  // The editor's menus take Escape at a higher priority while open, so one
+  // that reaches this listener closed nothing.
+  let unclaimedEscape: KeyboardEvent | null = null;
   autoRegister(
     editor.registerCommand(
       KEY_ESCAPE_COMMAND,
       (e) => (props.onEscape ? props.onEscape(e) : false),
       COMMAND_PRIORITY_CRITICAL
+    ),
+    editor.registerCommand(
+      KEY_ESCAPE_COMMAND,
+      (e) => {
+        unclaimedEscape = e;
+        return false;
+      },
+      COMMAND_PRIORITY_LOW
     ),
     editor.registerCommand(
       KEY_TAB_COMMAND,
@@ -353,6 +398,7 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
           props.class
         )}
         on:keydown={(e) => {
+          if (props.releaseEscape && e === unclaimedEscape) return;
           e.stopPropagation();
         }}
         on:click={(e) => {
@@ -363,7 +409,7 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
           )
             return;
           e.stopPropagation();
-          editor.focus();
+          focusEditorFromClick(editor);
         }}
         on:mousedown={(e) => {
           e.stopPropagation();

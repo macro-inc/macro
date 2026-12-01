@@ -64,6 +64,8 @@ pub enum MessageReferenceKind {
     StaticImage,
     /// Static video attachment.
     StaticVideo,
+    /// Static audio attachment: a recorded voice memo.
+    StaticAudio,
     /// Authored channel group; recipients are resolved separately.
     Group,
     /// A CRM company.
@@ -72,6 +74,8 @@ pub enum MessageReferenceKind {
     CrmContact,
     /// An automation reference; recognized separately from message authorization support.
     Automation,
+    /// An external chat added to Macro.
+    ExternalChat,
 }
 impl MessageReferenceKind {
     /// Normalize reference aliases from editors and Markdown extractors.
@@ -90,10 +94,12 @@ impl MessageReferenceKind {
             "project" => Self::Project,
             "static/image" => Self::StaticImage,
             "static/video" => Self::StaticVideo,
+            "static/audio" => Self::StaticAudio,
             "group" => Self::Group,
             "crm_company" => Self::CrmCompany,
             "crm_contact" => Self::CrmContact,
             "automation" => Self::Automation,
+            "external_chat" => Self::ExternalChat,
             _ => return None,
         })
     }

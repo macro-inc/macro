@@ -1,13 +1,14 @@
 use crate::domain::models::{
     Attachment, AttachmentDraft, AttachmentForwarded, Contact, ContactInfo, CreateDraftInput,
-    CreatedDraft, DeletedUserDraft, DraftDeletion, EmailErr, EmailFilter, EmailInboxDetails,
-    EmailThreadMailProjection, EmailThreadMetadata, EmailThreadPreview, EnrichedEmailThreadPreview,
-    GetEmailsRequest, Label, Link, LinkLabel, Message, MessageAttachment, MessageLabel, MessageRow,
-    MessageTimestamps, ParsedAddresses, ParsedMessage, ParsedThread, PreviewCursorQuery,
-    RecipientType, ResolvedDraftInput, ResolvedSendingInbox, SavedUserDraft, SenderPolicy,
-    SendingInboxRequest, SettledDraftIds, SimpleMessage, SimpleMessageInfo, SourcedAttachment,
-    Thread, ThreadRow, UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts,
-    UserEmailLink, UserProvider,
+    CreatedDraft, DeletedUserDraft, DraftDeletion, EmailErr, EmailFilter, EmailFilterWrite,
+    EmailInboxDetails, EmailThreadMailProjection, EmailThreadMetadata, EmailThreadPreview,
+    EnrichedEmailThreadPreview, GetEmailsRequest, Label, Link, LinkLabel, Message,
+    MessageAttachment, MessageLabel, MessageRow, MessageTimestamps, ParsedAddresses, ParsedMessage,
+    ParsedThread, PreviewCursorQuery, RecipientType, ResolvedDraftInput, ResolvedSendingInbox,
+    SavedUserDraft, SenderPolicy, SendingInboxRequest, SetThreadsArchivedResult, SettledDraftIds,
+    SimpleMessage, SimpleMessageInfo, SourcedAttachment, StagedLabelChange, Thread, ThreadRow,
+    UpdateThreadLabelsResult, UpsertEmailFilterInput, UpsertedContacts, UserEmailLink,
+    UserProvider,
 };
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -25,6 +26,10 @@ pub trait EmailMessageEnqueuer: Send + Sync + 'static {
     /// Error type for enqueue operations.
     type Err: Send;
 
+    /// Most messages one Gmail label write carries as a single provider
+    /// request; a larger write is split across several queue messages.
+    const MAX_LABEL_WRITE_MESSAGES: usize;
+
     /// Enqueue a message to be sent after an optional delay.
     fn enqueue_scheduled_message(
         &self,
@@ -34,12 +39,14 @@ pub trait EmailMessageEnqueuer: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Enqueue a batch of Gmail label modification operations to the gmail_ops worker queue.
+    /// Each operation clears its message's `pending_write_id` marker when it finishes.
     fn enqueue_gmail_ops_modify_labels_batch(
         &self,
         link_id: Uuid,
         messages: Vec<(Uuid, String)>,
         labels_to_add: Vec<String>,
         labels_to_remove: Vec<String>,
+        pending_write_id: Uuid,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Enqueue a Gmail-ops BlockSender operation for the link.
@@ -116,7 +123,7 @@ pub trait EmailRepo: Send + Sync + 'static {
         sender: &str,
         blocked: bool,
         important: Option<bool>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<(), EmailErr>> + Send;
 
     /// Revalidate actor and expected facts while committing a user-directed resolution.
     fn commit_message_resolution(
@@ -153,12 +160,19 @@ pub trait EmailRepo: Send + Sync + 'static {
         actor: MacroUserIdStr<'_>,
         action: &crate::domain::models::mailbox_action::MailboxAction,
         targets: &[crate::domain::models::mailbox_action::MailboxActionTarget],
-    ) -> impl Future<Output = Result<Uuid, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Uuid, EmailErr>> + Send;
     fn previews_for_view_cursor(
         &self,
         query: PreviewCursorQuery,
         user_id: MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<EmailThreadPreview>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<EmailThreadPreview>, EmailErr>> + Send;
+
+    /// [`Self::previews_for_view_cursor`] with where a short page goes on.
+    fn previews_page_for_view_cursor(
+        &self,
+        query: PreviewCursorQuery,
+        user_id: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<crate::domain::models::PreviewCursorPage, EmailErr>> + Send;
 
     fn attachments_by_thread_ids(
         &self,
@@ -170,9 +184,15 @@ pub trait EmailRepo: Send + Sync + 'static {
         thread_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<Contact>, Self::Err>> + Send;
 
+    /// The labels on each thread, as `reader` may see them: system labels,
+    /// which say what state a message is in, and the labels people made in
+    /// the inboxes `reader` owns or manages. Labels people make are theirs, so
+    /// no one else reading the thread gets them; `None` (a bot, a signed-out
+    /// reader or an internal caller) gets system labels alone.
     fn labels_by_thread_ids(
         &self,
         thread_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
     ) -> impl Future<Output = Result<Vec<Label>, Self::Err>> + Send;
 
     fn link_by_fusionauth_and_macro_id(
@@ -196,6 +216,16 @@ pub trait EmailRepo: Send + Sync + 'static {
         &self,
         macro_id: MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<Link>, Self::Err>> + Send;
+
+    /// Which of `ids` are among the inboxes [`Self::inboxes_for_macro_id`]
+    /// returns for `macro_id`, read by those ids alone, so the cost follows
+    /// `ids` and not how many inboxes the account reaches. The caller bounds
+    /// `ids`.
+    fn inbox_ids_among(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+        ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
 
     /// Fetch a thread by its database ID (without messages).
     fn thread_by_id(
@@ -252,10 +282,12 @@ pub trait EmailRepo: Send + Sync + 'static {
         message_ids: &[Uuid],
     ) -> impl Future<Output = Result<RecipientsByMessageId, Self::Err>> + Send;
 
-    /// Fetch labels for a set of message IDs, keyed by message ID.
+    /// Fetch labels for a set of message IDs, keyed by message ID, as `reader`
+    /// may see them (see [`Self::labels_by_thread_ids`]).
     fn labels_by_message_ids(
         &self,
         message_ids: &[Uuid],
+        reader: Option<&MacroUserIdStr<'_>>,
     ) -> impl Future<Output = Result<HashMap<Uuid, Vec<MessageLabel>>, Self::Err>> + Send;
 
     /// Fetch saved calendar invitation components, keyed by message ID.
@@ -342,6 +374,14 @@ pub trait EmailRepo: Send + Sync + 'static {
         replying_to_id: Uuid,
     ) -> impl Future<Output = Result<Option<SimpleMessageInfo>, Self::Err>> + Send;
 
+    /// Whether an authorized draft is bound and the requested handle does not name it in this inbox.
+    fn draft_bound_to_another_handle(
+        &self,
+        draft_id: Uuid,
+        link_id: Uuid,
+        client_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Delete a draft message and its thread if the thread is left empty.
     /// A surviving thread gets its denormalized metadata (inbox visibility,
     /// latest timestamps, is_signal) recomputed, since drafts count toward
@@ -360,7 +400,7 @@ pub trait EmailRepo: Send + Sync + 'static {
         actor: Option<&str>,
 
         expected_generation: i32,
-    ) -> impl Future<Output = Result<Option<DraftDeletion>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<DraftDeletion>, EmailErr>> + Send;
 
     /// Upsert contacts from the parsed addresses. Must be called outside a transaction
     /// to avoid deadlocks (contacts are shared across messages).
@@ -416,28 +456,39 @@ pub trait EmailRepo: Send + Sync + 'static {
         link_id: Uuid,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Atomically update the UNREAD label assignments and the message/thread read flags.
-    /// `message_ids` must be the messages of the already-authorized thread and inbox.
-    /// An error leaves all three representations unchanged.
-    fn set_thread_read_state(
+    /// Atomically stage a label change on an already-authorized thread for
+    /// Gmail: read which messages gain or lose the label, apply the change to
+    /// every message with the read, starred and inbox flags it drives, and
+    /// mark the changed messages that have a provider id — exactly those a
+    /// Gmail write sends — as waiting on `write_id`, so inbox sync keeps their
+    /// local state until Gmail confirms it. Label writes on one thread take
+    /// turns, so each reads the state the one before it left. `None`, with
+    /// nothing changed, when the thread has no messages.
+    fn stage_thread_label_change(
         &self,
         thread_id: Uuid,
         link_id: Uuid,
-        message_ids: &[Uuid],
-        is_read: bool,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Atomically change INBOX assignments and the thread's visibility.
-    /// The message IDs belong to the authorized thread/inbox. Visibility is
-    /// separate from `add` so an enqueue failure can restore the prior flag
-    /// while reverting only the assignments changed by that operation.
-    fn set_thread_inbox_state(
-        &self,
-        thread_id: Uuid,
-        link_id: Uuid,
-        message_ids: &[Uuid],
+        provider_label_id: &str,
         add: bool,
-        inbox_visible: bool,
+        write_id: Uuid,
+    ) -> impl Future<Output = Result<Option<StagedLabelChange>, Self::Err>> + Send;
+
+    /// Atomically undo a staged label change Gmail will never receive.
+    /// `provider_message_ids` go back to the state Gmail will end up with:
+    /// that of the newest older write still on its way, or the one before
+    /// this write; a newer write keeps its own. `local_message_ids`
+    /// (Macro-only drafts) lose the change. The thread's state is derived
+    /// again, all while holding the thread's label-write lock.
+    #[expect(clippy::too_many_arguments, reason = "the parts of one staged change")]
+    fn revert_staged_label_change(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        provider_label_id: &str,
+        add: bool,
+        write_id: Uuid,
+        provider_message_ids: &[Uuid],
+        local_message_ids: &[Uuid],
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Update the read status for a batch of messages, verified by link_id.
@@ -509,19 +560,23 @@ pub trait EmailRepo: Send + Sync + 'static {
         project_id: &str,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Upsert an email filter (by address or domain) for a link.
+    /// Upsert an email filter and report changed thread IDs after committing.
     fn upsert_email_filter(
         &self,
         link_id: Uuid,
         input: UpsertEmailFilterInput,
-    ) -> impl Future<Output = Result<EmailFilter, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<super::models::email_filter::EmailFilterChange<EmailFilter>, Self::Err>,
+    > + Send;
 
-    /// Delete an email filter by its ID, scoped to a link.
+    /// Delete a link's filter and report changed thread IDs after committing.
     fn delete_email_filter(
         &self,
         filter_id: Uuid,
         link_id: Uuid,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<super::models::email_filter::EmailFilterChange<bool>, Self::Err>,
+    > + Send;
 
     /// List all email filters for a link.
     fn list_email_filters(
@@ -541,8 +596,10 @@ pub trait EmailRepo: Send + Sync + 'static {
 }
 
 /// Read-only capability for fetching email thread previews. The composition
-/// root supplies the replica-backed service for ordinary REST/GraphQL Soup.
-/// Mutation replies reload through the primary-backed email writer instead.
+/// root supplies the replica-backed service for ordinary REST/GraphQL Soup,
+/// but CRM-scoped eligibility must read the primary so replica lag cannot
+/// retain withdrawn or excluded contributions. Mutation replies also reload
+/// through the primary-backed email writer.
 pub trait EmailPreviewServiceReadOnly: Send + Sync + 'static {
     fn get_email_thread_previews(
         &self,
@@ -574,7 +631,9 @@ pub trait EmailThreadMailProjectionService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<HashMap<Uuid, EmailThreadMailProjection>, EmailErr>> + Send;
 }
 
-/// Read-only domain service used to hydrate Soup previews of authorized threads.
+/// Read-only domain service used to hydrate Soup previews of threads looked
+/// up by id. A thread renders as All Mail shows it, or, when every message is
+/// in spam or trash, as its Spam or Trash row does.
 pub trait EmailThreadPreviewService: Send + Sync + 'static {
     /// Fetch the Soup preview of each authorized thread in one batch, as the
     /// thread's own inbox renders it. A thread without a row is absent.
@@ -583,6 +642,14 @@ pub trait EmailThreadPreviewService: Send + Sync + 'static {
         viewer: MacroUserIdStr<'static>,
         receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
     ) -> impl Future<Output = Result<Vec<EnrichedEmailThreadPreview>, EmailErr>> + Send;
+
+    /// Fetch the preview of a thread in the caller's own or delegated inboxes.
+    /// A thread outside them, or without a row, is `None`.
+    fn get_owned_email_thread_preview(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+        thread_id: Uuid,
+    ) -> impl Future<Output = Result<Option<EnrichedEmailThreadPreview>, EmailErr>> + Send;
 }
 
 /// Read-only domain service used to hydrate lightweight email content edges.
@@ -646,6 +713,14 @@ impl<T: EmailThreadPreviewService> EmailThreadPreviewService for ReadonlyEmailPr
         self.0
             .get_email_thread_previews_by_receipts(viewer, receipts)
     }
+
+    fn get_owned_email_thread_preview(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+        thread_id: Uuid,
+    ) -> impl Future<Output = Result<Option<EnrichedEmailThreadPreview>, EmailErr>> + Send {
+        self.0.get_owned_email_thread_preview(macro_id, thread_id)
+    }
 }
 
 /// User-scoped read operations consumed by email inbound adapters.
@@ -700,12 +775,14 @@ pub trait EmailService: Send + Sync + 'static {
         request: super::models::mailbox_operation::MessageResolutionRequest,
     ) -> impl Future<Output = Result<Uuid, EmailErr>> + Send;
     /// Set semantic mailbox state without requiring a provider system-label ID.
+    /// The number of the thread's messages it changed; none when they were
+    /// already in that state.
     fn change_thread_mailbox_state(
         &self,
         _macro_id: MacroUserIdStr<'static>,
         _thread_id: Uuid,
         _action: crate::domain::models::mailbox_action::MailboxAction,
-    ) -> impl Future<Output = Result<(), EmailErr>> + Send {
+    ) -> impl Future<Output = Result<usize, EmailErr>> + Send {
         async { Err(no_op_email_err()) }
     }
     /// Authorize the caller's sending inbox, resolve client handles, and enqueue
@@ -877,6 +954,20 @@ pub trait EmailService: Send + Sync + 'static {
         archived: bool,
     ) -> impl Future<Output = Result<(), EmailErr>> + Send;
 
+    /// Archive or unarchive up to [`MAX_BULK_ARCHIVE_THREADS`] caller-owned or
+    /// delegated threads, queueing one provider write per inbox. Threads that
+    /// can't change are reported in the result instead of failing the rest.
+    ///
+    /// [`MAX_BULK_ARCHIVE_THREADS`]: super::models::MAX_BULK_ARCHIVE_THREADS
+    fn set_threads_archived(
+        &self,
+        _macro_id: MacroUserIdStr<'static>,
+        _thread_ids: Vec<Uuid>,
+        _archived: bool,
+    ) -> impl Future<Output = Result<SetThreadsArchivedResult, EmailErr>> + Send {
+        async { Err(no_op_email_err()) }
+    }
+
     /// Add or remove a label from a caller-accessible thread.
     fn update_thread_labels_for_user(
         &self,
@@ -904,7 +995,7 @@ pub trait EmailService: Send + Sync + 'static {
         &self,
         link: &Link,
         input: UpsertEmailFilterInput,
-    ) -> impl Future<Output = Result<EmailFilter, EmailErr>> + Send;
+    ) -> impl Future<Output = Result<EmailFilterWrite<EmailFilter>, EmailErr>> + Send;
 
     /// Set where future mail from a sender lands for the given inbox.
     ///
@@ -923,7 +1014,7 @@ pub trait EmailService: Send + Sync + 'static {
         &self,
         link: &Link,
         filter_id: Uuid,
-    ) -> impl Future<Output = Result<bool, EmailErr>> + Send;
+    ) -> impl Future<Output = Result<EmailFilterWrite<bool>, EmailErr>> + Send;
 
     /// List all email filters for the given link.
     fn list_email_filters(
@@ -1100,6 +1191,41 @@ impl<T: EmailService> DraftSendService for T {
     }
 }
 
+/// Narrow port choosing the inbox a composed email is sent from, for use
+/// cases that need nothing else of the [`EmailService`].
+pub trait SendingInboxResolver: Send + Sync + 'static {
+    /// See [`EmailService::resolve_sending_inbox`].
+    fn resolve_sending_inbox(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+        request: SendingInboxRequest<'_>,
+    ) -> impl Future<Output = Result<ResolvedSendingInbox, EmailErr>> + Send;
+}
+
+impl<T: EmailService> SendingInboxResolver for T {
+    fn resolve_sending_inbox(
+        &self,
+        macro_id: MacroUserIdStr<'_>,
+        request: SendingInboxRequest<'_>,
+    ) -> impl Future<Output = Result<ResolvedSendingInbox, EmailErr>> + Send {
+        EmailService::resolve_sending_inbox(self, macro_id, request)
+    }
+}
+
+/// Use case: send a message carrying files the caller already holds, such
+/// as an event's iCalendar file.
+pub trait EmailFileSendService: Send + Sync + 'static {
+    /// Like [`EmailService::send_message`], with every file staged on the
+    /// message before delivery is queued. With no files it is exactly a send.
+    fn send_message_with_files(
+        &self,
+        link: &Link,
+        accessible_inboxes: &[Link],
+        input: CreateDraftInput,
+        files: Vec<SourcedAttachment>,
+    ) -> impl Future<Output = Result<CreatedDraft, EmailErr>> + Send;
+}
+
 /// Use case: send a message carrying Macro documents as attachments.
 ///
 /// Object-safe (boxed future) so a tool context can hold any implementation
@@ -1147,6 +1273,7 @@ pub struct NoOpEnqueuer;
 
 impl EmailMessageEnqueuer for NoOpEnqueuer {
     type Err = std::convert::Infallible;
+    const MAX_LABEL_WRITE_MESSAGES: usize = usize::MAX;
 
     async fn enqueue_scheduled_message(
         &self,
@@ -1163,6 +1290,7 @@ impl EmailMessageEnqueuer for NoOpEnqueuer {
         _messages: Vec<(Uuid, String)>,
         _labels_to_add: Vec<String>,
         _labels_to_remove: Vec<String>,
+        _pending_write_id: Uuid,
     ) -> Result<(), Self::Err> {
         Ok(())
     }
@@ -1380,7 +1508,7 @@ impl EmailService for NoOpEmailService {
         &self,
         _link: &Link,
         _input: UpsertEmailFilterInput,
-    ) -> Result<EmailFilter, EmailErr> {
+    ) -> Result<EmailFilterWrite<EmailFilter>, EmailErr> {
         Err(no_op_email_err())
     }
 
@@ -1394,7 +1522,11 @@ impl EmailService for NoOpEmailService {
         Err(no_op_email_err())
     }
 
-    async fn delete_email_filter(&self, _link: &Link, _filter_id: Uuid) -> Result<bool, EmailErr> {
+    async fn delete_email_filter(
+        &self,
+        _link: &Link,
+        _filter_id: Uuid,
+    ) -> Result<EmailFilterWrite<bool>, EmailErr> {
         Err(no_op_email_err())
     }
 
@@ -1428,6 +1560,14 @@ impl EmailThreadPreviewService for NoOpEmailService {
         _viewer: MacroUserIdStr<'static>,
         _receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
     ) -> Result<Vec<EnrichedEmailThreadPreview>, EmailErr> {
+        Err(no_op_email_err())
+    }
+
+    async fn get_owned_email_thread_preview(
+        &self,
+        _macro_id: MacroUserIdStr<'static>,
+        _thread_id: Uuid,
+    ) -> Result<Option<EnrichedEmailThreadPreview>, EmailErr> {
         Err(no_op_email_err())
     }
 }

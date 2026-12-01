@@ -11,6 +11,9 @@ pub enum PropertyDefinitionValidationError {
         min: usize,
         max: usize,
     },
+
+    #[error("Option values cannot be empty or whitespace")]
+    EmptyOptionValue,
 }
 
 /// Errors that can occur during property option validation
@@ -49,6 +52,12 @@ pub enum PropertyValueValidationError {
 
     #[error("Date properties cannot be multi-select")]
     DateMultiSelect,
+
+    #[error("Date range values can only be used with DateRange properties")]
+    DateRangeWrongType,
+
+    #[error("DateRange properties cannot be multi-select")]
+    DateRangeMultiSelect,
 
     #[error("Number values can only be used with Number properties")]
     NumberWrongType,

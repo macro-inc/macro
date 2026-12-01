@@ -1,15 +1,20 @@
 import { openCalendarView } from '@app/features/calendar-view/calendar-navigation';
 import { createCalendarRange } from '@app/features/calendar-view/calendar-range';
 import { crmRecordContent } from '@app/features/crm/crm-hosted-content';
+import { requestComputerSetup } from '@app/features/settings/computers/primitives/setup-request';
+import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState';
 import { analytics } from '@app/lib/analytics';
+import { paneRoute } from '@app/routes/app-route';
 import {
+  channelFallbackNameState,
   getChannelParams,
   navigateToChannelMessage,
 } from '@block-channel/utils/link';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import type {
-  OpenSplitResult,
+  EntryState,
+  SplitContent,
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
@@ -18,8 +23,8 @@ import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName, resolveBlockAlias } from '@core/constant/allBlocks';
 import {
-  enableCalendarUi,
-  enableProjects,
+  enablePasswords,
+  enableWhatsappLinked,
   isFeatureEnabled,
   USE_MACRO_PR_SUMMARY_BLOCK,
 } from '@core/constant/featureFlags';
@@ -35,13 +40,17 @@ import type { PushNotificationNavigation } from '@service-notification/generated
 import { errAsync, ResultAsync } from 'neverthrow';
 import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
+import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/project-content';
+import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
   type NotificationEntityOverride,
 } from './document-comment-location';
 import { GITHUB_EVENT_TYPES } from './github-event-types';
 import { isChannelNotification } from './notification-helpers';
+import { getNotificationChannelName } from './notification-metadata';
 import type { NotificationSource } from './notification-source';
 import { CHANNEL_EVENT_TYPES } from './notification-source';
 import {
@@ -66,16 +75,17 @@ async function goToLocationInSplit(
 }
 
 /** Opens or activates the requested content from the source split. */
-function openSplitIfNotOpen(
+type OpenOptions = {
+  newSplit?: boolean;
+  sourceHandle?: SplitHandle;
+  onApplied?: VoidFunction;
+};
+
+/** Opens `content` and returns the layout's result, for callers that act on reuse. */
+function openContentWithResult(
   layoutManager: SplitManager,
-  type: BlockName | BlockAlias | 'component',
-  id: string,
-  options: {
-    newSplit?: boolean;
-    params?: Record<string, unknown>;
-    sourceHandle?: SplitHandle;
-    onApplied?: VoidFunction;
-  } = {}
+  content: SplitContent,
+  options: OpenOptions
 ) {
   let onApplied = options.onApplied;
   const reportApplied = () => {
@@ -83,25 +93,55 @@ function openSplitIfNotOpen(
     onApplied = undefined;
     callback?.();
   };
-  const reportImmediateResult = (result: OpenSplitResult | undefined) => {
-    if (!result) return;
-    if (result.status === 'opened' || result.status === 'reused') {
-      reportApplied();
-    }
-  };
+  const result = layoutManager.openWithSplit(content, {
+    activate: true,
+    referredFrom: null,
+    preferNewSplit: options.newSplit,
+    handle: options.sourceHandle,
+    ...(options.onApplied ? { onApplied: reportApplied } : {}),
+  });
+  if (result?.status === 'opened' || result?.status === 'reused')
+    reportApplied();
+  return result;
+}
+
+function openContent(
+  layoutManager: SplitManager,
+  content: SplitContent,
+  options: OpenOptions
+): void {
+  openContentWithResult(layoutManager, content, options);
+}
+
+/** Chats open in External's main pane; the chat's route claim reuses an open one. */
+function openExternalChat(
+  layoutManager: SplitManager,
+  chatId: string,
+  options: OpenOptions
+) {
+  openContent(layoutManager, externalChatContent(chatId), options);
+}
+
+function openSplitIfNotOpen(
+  layoutManager: SplitManager,
+  type: BlockName | BlockAlias | 'component',
+  id: string,
+  options: OpenOptions & {
+    params?: Record<string, unknown>;
+    state?: EntryState;
+  } = {}
+) {
   const existing = layoutManager.getSplitByContent(type, id);
   if (existing) {
     existing.activate();
-    reportApplied();
+    options.onApplied?.();
   } else {
-    const result = layoutManager.openWithSplit(contentReference(type, id), {
-      activate: true,
-      referredFrom: null,
-      preferNewSplit: options.newSplit,
-      handle: options.sourceHandle,
-      ...(options.onApplied ? { onApplied: reportApplied } : {}),
-    });
-    reportImmediateResult(result);
+    const content = contentReference(type, id);
+    openContent(
+      layoutManager,
+      options.state ? { ...content, state: options.state } : content,
+      options
+    );
   }
   if (options.params && type !== 'component') {
     goToLocationInSplit(layoutManager, type, id, options.params).catch(
@@ -110,9 +150,178 @@ function openSplitIfNotOpen(
   }
 }
 
+/**
+ * Open a company or contact, scrolled to `commentId` in its Discussion when
+ * one is given. Desktop shows records in Customers, which takes the comment
+ * from its route.
+ */
+function openCrmRecord(
+  layoutManager: SplitManager,
+  record: { type: 'company' | 'contact'; id: string },
+  commentId: string | undefined,
+  options: OpenOptions
+) {
+  if (isTouchDevice()) {
+    openSplitIfNotOpen(layoutManager, record.type, record.id, {
+      ...options,
+      params: commentId ? { [COMMENT_LINK_PARAM]: commentId } : undefined,
+    });
+    return;
+  }
+  let pending = options.onApplied;
+  const reportApplied = () => {
+    const callback = pending;
+    pending = undefined;
+    callback?.();
+  };
+  const result = layoutManager.openWithSplit(
+    crmRecordContent(record, commentId),
+    {
+      activate: true,
+      referredFrom: null,
+      preferNewSplit: options.newSplit,
+      handle: options.sourceHandle,
+      allowDuplicate: true,
+      ...(options.onApplied ? { onApplied: reportApplied } : {}),
+    }
+  );
+  if (result.status === 'opened' || result.status === 'reused') reportApplied();
+}
+
+/** The channel message a ping is about, when it names one. */
+function pingMessage(notification: UnifiedNotification) {
+  const meta = notification.notification_metadata;
+  if (meta.tag !== 'ping' || notification.entity_type !== 'channel') return;
+  const message = meta.content.message;
+  if (!message) return;
+  return {
+    messageId: message.messageId,
+    threadId: message.threadId ?? undefined,
+  };
+}
+
+/** A ping opens the entity its sender linked. */
+function openPingLink(
+  notification: UnifiedNotification,
+  sourceHandle?: SplitHandle,
+  onApplied?: VoidFunction
+): ((layoutManager: SplitManager, newSplit?: boolean) => Promise<void>) | null {
+  const id = notification.entity_id;
+  const message = pingMessage(notification);
+  const channelName = getNotificationChannelName(notification);
+  if (message) {
+    return async (lm: SplitManager, newSplit = false) => {
+      await navigateToChannelMessage(
+        lm.getOrchestrator(),
+        id,
+        message.messageId,
+        message.threadId,
+        {
+          splitManager: lm,
+          preferNewSplit: newSplit,
+          sourceHandle,
+          fallbackName: channelName,
+          ...(onApplied ? { onApplied } : {}),
+        }
+      );
+    };
+  }
+
+  const block = match(notification.entity_type)
+    .with('chat', () => 'chat' as const)
+    .with('channel', () => 'channel' as const)
+    .with('project', () => 'project' as const)
+    .with('email_thread', () => 'email' as const)
+    .with('agent_session', () => 'agent' as const)
+    .with(
+      'document',
+      'initiative',
+      'calendar_event',
+      'crm_company',
+      'crm_contact',
+      () => undefined
+    )
+    .otherwise(() => null);
+  if (block === null) return null;
+
+  return async (lm: SplitManager, newSplit = false) => {
+    const options = { newSplit, sourceHandle, onApplied };
+    if (block) {
+      openSplitIfNotOpen(lm, block, id, {
+        ...options,
+        state: channelFallbackNameState(channelName),
+      });
+      return;
+    }
+
+    if (notification.entity_type === 'initiative') {
+      // The project's Tasks-hosted identity, so the router hands it to a
+      // split already showing the project; the legacy route id matches none.
+      openContent(lm, projectHostedContent(id, 'overview'), options);
+      return;
+    }
+
+    if (notification.entity_type === 'calendar_event') {
+      openCalendarView(
+        { eventId: id },
+        {
+          manager: lm,
+          handle: sourceHandle,
+          openInNewSplit: newSplit,
+          ...(onApplied ? { onApplied } : {}),
+        }
+      );
+      return;
+    }
+
+    if (
+      notification.entity_type === 'crm_company' ||
+      notification.entity_type === 'crm_contact'
+    ) {
+      const type =
+        notification.entity_type === 'crm_contact' ? 'contact' : 'company';
+      openCrmRecord(lm, { type, id }, undefined, options);
+      return;
+    }
+
+    // Tasks, pings and files are all documents; their block comes from the
+    // document itself, or plain document routing when it can't be loaded.
+    const metadata = await catchToResult(async () =>
+      (
+        await import('@queries/storage/document-metadata')
+      ).fetchDocumentMetadata(id)
+    );
+    if (metadata.isErr()) {
+      Telemetry.error(metadata.error, { surface: 'notification-navigation' });
+    }
+    const document = metadata.isOk() ? metadata.value : undefined;
+    openSplitIfNotOpen(
+      lm,
+      itemToBlockName({
+        type: 'document',
+        fileType: document?.fileType ?? undefined,
+        subType:
+          document?.subType && document.subType !== 'initiative_description'
+            ? { type: document.subType }
+            : undefined,
+      }),
+      id,
+      options
+    );
+  };
+}
+
 export function getChannelNotificationParams(
   notification: UnifiedNotification
 ): { messageId?: string; threadId?: string; params?: Record<string, string> } {
+  // A ping about a message points at it as a mention would.
+  const noted = pingMessage(notification);
+  if (noted) {
+    return {
+      ...noted,
+      params: getChannelParams(noted.messageId, noted.threadId),
+    };
+  }
   if (!isChannelNotification(notification)) return {};
 
   const meta = notification.notification_metadata;
@@ -155,12 +364,14 @@ async function openChannelNotification(
 ) {
   const channelId = notification.entity_id;
   const { messageId, threadId } = getChannelNotificationParams(notification);
+  const channelName = getNotificationChannelName(notification);
 
   if (!messageId) {
     openSplitIfNotOpen(layoutManager, 'channel', channelId, {
       newSplit,
       sourceHandle,
       onApplied,
+      state: channelFallbackNameState(channelName),
     });
     return;
   }
@@ -170,6 +381,7 @@ async function openChannelNotification(
     splitManager: layoutManager,
     preferNewSplit: newSplit,
     sourceHandle,
+    fallbackName: channelName,
     ...(onApplied ? { onApplied } : {}),
   });
 }
@@ -189,10 +401,16 @@ type NavigationDeferredError = {
   notificationId: string;
 };
 
+type NavigationFailedError = {
+  tag: 'NavigationFailedError';
+  cause: unknown;
+};
+
 type OpenNotificationFromIdError =
   | NotSupportedError
   | NotFoundError
-  | NavigationDeferredError;
+  | NavigationDeferredError
+  | NavigationFailedError;
 
 function getSupportedHandler(
   notification: UnifiedNotification,
@@ -226,6 +444,15 @@ function getSupportedHandler(
               onApplied,
             })
       )
+      .with('external_chat_message', () => {
+        if (!isFeatureEnabled(enableWhatsappLinked)) return null;
+        return async (lm: SplitManager, newSplit: boolean = false) =>
+          openExternalChat(lm, notification.entity_id, {
+            newSplit,
+            sourceHandle,
+            onApplied,
+          });
+      })
       .with('new_email', () => {
         const meta = notification.notification_metadata;
         if (meta.tag !== 'new_email') return null;
@@ -239,12 +466,16 @@ function getSupportedHandler(
       })
       .with(
         'channel_invite',
+        'channel_access_requested',
         () =>
           async (lm: SplitManager, newSplit: boolean = false) =>
             openSplitIfNotOpen(lm, 'channel', notification.entity_id, {
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       .with('entity_access_requested', 'entity_access_granted', () => {
@@ -258,7 +489,33 @@ function getSupportedHandler(
           notification.entity_type,
           notification.entity_id
         );
-        if (!target) return null;
+        if (
+          !target ||
+          (target.entityType === 'external_chat' &&
+            !isFeatureEnabled(enableWhatsappLinked))
+        )
+          return null;
+        // A runtime has no page of its own: its requests wait in its Share menu.
+        if (target.entityType === 'harness') {
+          const harnessId = target.entityId;
+          return async (lm: SplitManager, newSplit = false) =>
+            Telemetry.span(
+              'access_requests.notification.open',
+              async (span) => {
+                span.setAttr('entity.id', harnessId);
+                span.setAttr('entity.type', 'harness');
+                span.setAttr('notification.id', notification.id);
+                span.setAttr('notification.type', meta.tag);
+                span.setAttr('access_request.id', meta.content.requestId);
+                requestRuntimeShare(
+                  harnessId,
+                  meta.tag === 'entity_access_requested'
+                );
+                openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+              }
+            );
+        }
+        const sharedEntityType = target.entityType;
         return async (lm: SplitManager, newSplit = false) =>
           Telemetry.span('access_requests.notification.open', async (span) => {
             span.setAttr('entity.id', target.entityId);
@@ -318,33 +575,35 @@ function getSupportedHandler(
                     )
                   : undefined;
               const block =
-                target.entityType === 'initiative'
-                  ? 'initiative'
-                  : itemToBlockName({
-                      type:
-                        target.entityType === 'email_thread'
-                          ? 'email'
-                          : target.entityType,
-                      fileType:
-                        document?.fileType ??
-                        entity?.fileType ??
-                        meta.content.fileType ??
-                        undefined,
-                      subType:
-                        document?.subType &&
-                        document.subType !== 'initiative_description'
-                          ? { type: document.subType }
-                          : undefined,
-                    });
+                sharedEntityType === 'external_chat'
+                  ? 'external_chat'
+                  : sharedEntityType === 'initiative'
+                    ? 'initiative'
+                    : itemToBlockName({
+                        type:
+                          sharedEntityType === 'email_thread'
+                            ? 'email'
+                            : sharedEntityType,
+                        fileType:
+                          document?.fileType ??
+                          entity?.fileType ??
+                          meta.content.fileType ??
+                          undefined,
+                        subType:
+                          document?.subType &&
+                          document.subType !== 'initiative_description'
+                            ? { type: document.subType }
+                            : undefined,
+                      });
               const applied = () => {
                 onApplied?.();
                 if (meta.tag === 'entity_access_requested')
                   openShareModal({
                     id: target.entityId,
                     itemType:
-                      target.entityType === 'email_thread'
+                      sharedEntityType === 'email_thread'
                         ? 'email'
-                        : target.entityType,
+                        : sharedEntityType,
                     blockAlias: block,
                     name: meta.content.entityName,
                     owner: state.owner ?? undefined,
@@ -354,14 +613,24 @@ function getSupportedHandler(
                   });
               };
               span.setAttr('access_requests.outcome', 'navigation_requested');
-              openSplitIfNotOpen(
-                lm,
-                block === 'initiative' ? 'component' : block,
-                block === 'initiative'
-                  ? projectRouteId({ id: target.entityId, section: 'overview' })
-                  : target.entityId,
-                { newSplit, sourceHandle, onApplied: applied }
-              );
+              if (block === 'external_chat')
+                openExternalChat(lm, target.entityId, {
+                  newSplit,
+                  sourceHandle,
+                  onApplied: applied,
+                });
+              else
+                openSplitIfNotOpen(
+                  lm,
+                  block === 'initiative' ? 'component' : block,
+                  block === 'initiative'
+                    ? projectRouteId({
+                        id: target.entityId,
+                        section: 'overview',
+                      })
+                    : target.entityId,
+                  { newSplit, sourceHandle, onApplied: applied }
+                );
             } catch {
               span.setAttr('access_requests.outcome', 'error');
               span.error('Access-request notification could not be opened');
@@ -380,6 +649,9 @@ function getSupportedHandler(
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       // Every agent-session kind opens the session itself: the chip in the
@@ -452,7 +724,6 @@ function getSupportedHandler(
         };
       })
       .with('initiative_discussion', () => {
-        if (!isFeatureEnabled(enableProjects)) return null;
         const meta = notification.notification_metadata;
         if (
           meta.tag !== 'initiative_discussion' ||
@@ -460,14 +731,13 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
+          openContent(
             lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
+            projectHostedContent(
+              notification.entity_id,
+              'overview',
+              meta.content.messageId
+            ),
             { newSplit, sourceHandle, onApplied }
           );
         };
@@ -506,13 +776,6 @@ function getSupportedHandler(
         if (meta.tag !== 'calendar_event_reminder') return null;
 
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          // A reminder delivered before the flag closed still has a live
-          // notification; opening it must not reach a surface the user is no
-          // longer meant to have.
-          if (!isFeatureEnabled(enableCalendarUi)) {
-            onApplied?.();
-            return;
-          }
           const content = meta.content;
           const time = content.startsAt
             ? {
@@ -545,10 +808,6 @@ function getSupportedHandler(
 
         // The request is answered from the shared event's details.
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          if (!isFeatureEnabled(enableCalendarUi)) {
-            onApplied?.();
-            return;
-          }
           openCalendarView(
             { eventId: meta.content.eventId },
             {
@@ -560,61 +819,213 @@ function getSupportedHandler(
           );
         };
       })
-      .with('crm_discussion', () => {
+      .with('password_access_requested', () => {
         const meta = notification.notification_metadata;
-        if (meta.tag !== 'crm_discussion') return null;
-        const blockName =
-          notification.entity_type === 'crm_contact' ? 'contact' : 'company';
+        if (meta.tag !== 'password_access_requested') return null;
+        // The request is answered in the item's pane in Passwords.
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          // Desktop shows records in Customers, which takes the message from its route.
-          if (!isTouchDevice()) {
-            let pending = onApplied;
-            const reportApplied = () => {
-              const callback = pending;
-              pending = undefined;
-              callback?.();
-            };
-            const result = lm.openWithSplit(
-              crmRecordContent(
-                { type: blockName, id: notification.entity_id },
-                meta.content.messageId
-              ),
-              {
-                activate: true,
-                referredFrom: null,
-                preferNewSplit: newSplit,
-                handle: sourceHandle,
-                allowDuplicate: true,
-                ...(onApplied ? { onApplied: reportApplied } : {}),
-              }
-            );
-            if (result.status === 'opened' || result.status === 'reused')
-              reportApplied();
+          if (!isFeatureEnabled(enablePasswords)) {
+            onApplied?.();
             return;
           }
-          openSplitIfNotOpen(lm, blockName, notification.entity_id, {
+          const content: SplitContent = {
+            type: 'component',
+            id: 'passwords',
+            params: {
+              teamId: meta.content.teamId,
+              itemId: meta.content.itemId,
+              requestId: meta.content.requestId,
+            },
+            entryMetadata: {
+              route: paneRoute({ id: 'view-passwords', params: {} }),
+            },
+          };
+          const result = openContentWithResult(lm, content, {
             newSplit,
-            params: { [COMMENT_LINK_PARAM]: meta.content.messageId },
             sourceHandle,
             onApplied,
           });
+          // Reuse only activates the open vault; hand it this item's params.
+          if (result?.status === 'reused')
+            result.split?.replace({
+              next: content,
+              mergeHistory: true,
+              referredFrom: null,
+            });
         };
       })
+      .with('crm_discussion', () => {
+        const meta = notification.notification_metadata;
+        if (meta.tag !== 'crm_discussion') return null;
+        const type =
+          notification.entity_type === 'crm_contact' ? 'contact' : 'company';
+        return async (lm: SplitManager, newSplit: boolean = false) =>
+          openCrmRecord(
+            lm,
+            { type, id: notification.entity_id },
+            meta.content.messageId,
+            { newSplit, sourceHandle, onApplied }
+          );
+      })
       .with('inbox_reauth_required', () => null)
+      // Opens where the recipient reviews their CRM email sharing rules.
+      .with('crm_email_sharing_changed', () => {
+        return async (lm: SplitManager, newSplit: boolean = false) => {
+          const content: SplitContent = {
+            type: 'component',
+            id: 'settings',
+            entryMetadata: {
+              route: paneRoute({ id: 'settings', params: { tab: 'crm' } }),
+            },
+          };
+          const result = openContentWithResult(lm, content, {
+            newSplit,
+            sourceHandle,
+            onApplied,
+          });
+          // Reuse only activates open Settings; move it to the CRM tab.
+          if (result?.status === 'reused')
+            result.split?.replace({
+              next: content,
+              mergeHistory: true,
+              referredFrom: null,
+            });
+        };
+      })
+      .with('routine_run_finished', () => {
+        return async (lm: SplitManager, newSplit: boolean = false) =>
+          openContent(lm, routineContent(notification.entity_id), {
+            newSplit,
+            sourceHandle,
+            onApplied,
+          });
+      })
+      // Signing in again happens on the computer's row in Settings → Runtimes.
+      .with(
+        'agent_sign_in_expiry',
+        () =>
+          async (lm: SplitManager, newSplit: boolean = false) =>
+            openContent(
+              lm,
+              {
+                type: 'component',
+                id: 'settings',
+                entryMetadata: {
+                  route: paneRoute({
+                    id: 'settings',
+                    params: { tab: 'runtimes' },
+                  }),
+                },
+              },
+              { newSplit, sourceHandle, onApplied }
+            )
+      )
+      // Back into the computer's guided setup, at Bring your AI: a ready
+      // computer continues there, a failed one offers Retry setup. An agent
+      // teammate's computer has no setup of its own: a ready agent opens its
+      // DM, and a failed one its row in Members, which offers Retry.
+      .with('computer_setup', () => {
+        const meta = notification.notification_metadata;
+        if (meta.tag !== 'computer_setup') return null;
+        const computerId = meta.content.computerId;
+        const agent = meta.content.agent;
+        if (agent) {
+          const ready = meta.content.outcome.kind === 'ready';
+          return async (lm: SplitManager, newSplit = false) => {
+            if (!ready) {
+              openTeamMembersSettings(lm, {
+                newSplit,
+                sourceHandle,
+                onApplied,
+              });
+              return;
+            }
+            // Loaded on demand, with the channel queries it needs.
+            const { openTeamAgentDirectMessage } = await import(
+              '@core/util/open-team-agent-direct-message'
+            );
+            await openTeamAgentDirectMessage(agent.userId, (content) =>
+              openContent(lm, content, { newSplit, sourceHandle, onApplied })
+            );
+          };
+        }
+        return async (lm: SplitManager, newSplit = false) => {
+          requestComputerSetup(computerId);
+          openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+        };
+      })
+      .with('ping', () => openPingLink(notification, sourceHandle, onApplied))
+      // Its machine has no page of its own; Settings → Runtimes points it out.
+      .with('runtime_access_removed', () => {
+        const harnessId = notification.entity_id;
+        return async (lm: SplitManager, newSplit = false) => {
+          requestRuntimeShare(harnessId, false);
+          openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+        };
+      })
       .exhaustive(() => null)
+  );
+}
+
+/** Settings → Runtimes, where a runtime's sharing and access live. */
+export function openRuntimesSettings(
+  layoutManager: SplitManager,
+  options: OpenOptions
+) {
+  openContent(
+    layoutManager,
+    {
+      type: 'component',
+      id: 'settings',
+      entryMetadata: {
+        route: paneRoute({ id: 'settings', params: { tab: 'harness' } }),
+      },
+    },
+    options
+  );
+}
+
+/** Settings → Billing, where a declined card is updated. */
+export function openBillingSettings(
+  layoutManager: SplitManager,
+  options: OpenOptions
+) {
+  openContent(
+    layoutManager,
+    {
+      type: 'component',
+      id: 'settings',
+      entryMetadata: {
+        route: paneRoute({ id: 'settings', params: { tab: 'billing' } }),
+      },
+    },
+    options
+  );
+}
+
+/** Settings → Members, where an agent teammate's row shows its setup. */
+export function openTeamMembersSettings(
+  layoutManager: SplitManager,
+  options: OpenOptions
+) {
+  openContent(
+    layoutManager,
+    {
+      type: 'component',
+      id: 'settings',
+      entryMetadata: {
+        route: paneRoute({ id: 'settings', params: { tab: 'team-members' } }),
+      },
+    },
+    options
   );
 }
 
 /**
  * Where a notification was opened from: the app's own lists, a browser
- * notification, a native (iOS, Android, macOS) notification, or a home
- * recommendation that opens through its notification.
+ * notification, or a native (iOS, Android, macOS) notification.
  */
-export type NotificationOpenSource =
-  | 'in_app'
-  | 'browser_push'
-  | 'native_push'
-  | 'home_recommendation';
+export type NotificationOpenSource = 'in_app' | 'browser_push' | 'native_push';
 
 /**
  * Opens the notification given the layout manager.
@@ -686,7 +1097,7 @@ export function openSingleStackNotification(
 export function openNotificationFromId(
   notificationId: string,
   layoutManager: SplitManager,
-  notificationSource: NotificationSource,
+  notificationSource: Pick<NotificationSource, 'notifications'>,
   options: {
     canOpen?: () => boolean;
     onApplied?: VoidFunction;
@@ -705,14 +1116,18 @@ export function openNotificationFromId(
       }),
       'notification-navigation'
     );
-    return ResultAsync.fromSafePromise(
+    return ResultAsync.fromPromise(
       navigateToChannelMessage(
         layoutManager.getOrchestrator(),
         channelId,
         messageId,
         threadId ?? messageId,
         { splitManager: layoutManager, onApplied: options.onApplied }
-      )
+      ),
+      (cause): NavigationFailedError => ({
+        tag: 'NavigationFailedError',
+        cause,
+      })
     );
   }
   const openIfReady = (notification: UnifiedNotification) => {
@@ -722,14 +1137,22 @@ export function openNotificationFromId(
         notificationId,
       });
     }
-    return openNotification(
-      notification,
-      layoutManager,
-      false,
-      undefined,
-      undefined,
-      { onApplied: options.onApplied, source: 'native_push' }
-    );
+    // Preserve the in-app caller contract while giving native navigation one
+    // error result for both rejected handlers and unsupported destinations.
+    return ResultAsync.fromPromise(
+      openNotification(
+        notification,
+        layoutManager,
+        false,
+        undefined,
+        undefined,
+        { onApplied: options.onApplied, source: 'native_push' }
+      ),
+      (cause): NavigationFailedError => ({
+        tag: 'NavigationFailedError',
+        cause,
+      })
+    ).andThen((result) => result);
   };
 
   // Check notification source first
@@ -741,8 +1164,9 @@ export function openNotificationFromId(
   }
 
   // Fetch if not in notification source
-  return ResultAsync.fromSafePromise(
-    getNotificationById(notificationId)
+  return ResultAsync.fromPromise(
+    getNotificationById(notificationId),
+    (cause): NavigationFailedError => ({ tag: 'NavigationFailedError', cause })
   ).andThen((unified) => {
     if (!unified) {
       const err: NotFoundError = { tag: 'NotFoundError', notificationId };

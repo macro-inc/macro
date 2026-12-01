@@ -12,9 +12,9 @@ use crate::telemetry::{ChatSpanHook, GenAiContext, TracedModel};
 use ai_usage::{UsageContext, UsageRecorder};
 use genai_telemetry::ContentPolicy;
 use rig_agent::agent::{AgentBuilder, PromptResponse};
-use rig_agent::completion::Prompt;
+use rig_agent::completion::{Prompt, PromptError};
 use rig_core::OneOrMany;
-use rig_core::completion::CompletionModel;
+use rig_core::completion::{CompletionError, CompletionModel};
 use rig_core::message::Message;
 
 const ONE_SHOT_MAX_TOKENS: u64 = 16_000;
@@ -41,7 +41,7 @@ pub async fn complete<M: ToString>(
     let metering = MeteringContext::for_operation(recorder, &ctx);
     MeteringContext::carry(metering, async {
         let model = model.to_string();
-        let routed = ModelRouter::shared()?.route_or_default(&model);
+        let routed = ModelRouter::shared()?.route_or_default(&model)?;
         let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let response = match routed {
@@ -100,11 +100,28 @@ pub async fn complete_with_history<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
+    complete_with_history_and_params(model, system_prompt, messages, None, recorder, ctx).await
+}
+
+/// A metered one-shot completion with provider-specific request parameters.
+///
+/// Callers may supply structured-output or reasoning settings supported by the
+/// selected provider. Routing, financial authorization, tracing and usage
+/// recording follow the same path as [`complete_with_history`].
+#[tracing::instrument(skip_all, err)]
+pub async fn complete_with_history_and_params<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    messages: Vec<Message>,
+    additional_params: Option<serde_json::Value>,
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+) -> anyhow::Result<String> {
     MeteringContext::require_usage(&ctx)?;
     let metering = MeteringContext::for_operation(recorder, &ctx);
     MeteringContext::carry(metering, async {
         let model = model.to_string();
-        let routed = ModelRouter::shared()?.route_or_default(&model);
+        let routed = ModelRouter::shared()?.route_or_default(&model)?;
         let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let response = match routed {
@@ -114,6 +131,7 @@ pub async fn complete_with_history<M: ToString>(
                     system_prompt,
                     messages,
                     telemetry,
+                    additional_params,
                 )
                 .await?
             }
@@ -123,6 +141,7 @@ pub async fn complete_with_history<M: ToString>(
                     system_prompt,
                     messages,
                     telemetry,
+                    additional_params,
                 )
                 .await?
             }
@@ -132,6 +151,7 @@ pub async fn complete_with_history<M: ToString>(
                     system_prompt,
                     messages,
                     telemetry,
+                    additional_params,
                 )
                 .await?
             }
@@ -141,6 +161,7 @@ pub async fn complete_with_history<M: ToString>(
                     system_prompt,
                     messages,
                     telemetry,
+                    additional_params,
                 )
                 .await?
             }
@@ -196,7 +217,7 @@ fn telemetry_for(ctx: &UsageContext, routed: &RoutedModel<'_>) -> GenAiContext {
     let telemetry = GenAiContext::new(
         None,
         ctx.feature.to_string(),
-        ContentPolicy::from_env(),
+        ContentPolicy::current(),
         true,
     );
     telemetry.set_model(routed.provider(), routed.model_name());
@@ -231,11 +252,12 @@ async fn prompt_once<M: CompletionModel + 'static>(
         .max_tokens(ONE_SHOT_MAX_TOKENS)
         .build();
 
-    Ok(agent
+    agent
         .prompt(user_message)
         .extended_details()
         .add_hook(ChatSpanHook(telemetry))
-        .await?)
+        .await
+        .map_err(failure)
 }
 
 /// Build a toolless agent and prompt it with the last message of `messages`,
@@ -245,22 +267,53 @@ async fn prompt_with_history<M: CompletionModel + 'static>(
     system_prompt: &str,
     messages: Vec<Message>,
     telemetry: GenAiContext,
+    additional_params: Option<serde_json::Value>,
 ) -> anyhow::Result<PromptResponse> {
-    let agent = AgentBuilder::new(completion_model)
+    let mut builder = AgentBuilder::new(completion_model)
         .name(telemetry.agent_name())
         .record_content_telemetry(false)
         .preamble(system_prompt)
-        .max_tokens(ONE_SHOT_MAX_TOKENS)
-        .build();
+        .max_tokens(ONE_SHOT_MAX_TOKENS);
+    if let Some(params) = additional_params {
+        builder = builder.additional_params(params);
+    }
+    let agent = builder.build();
 
     let Some((prompt, history)) = messages.split_last() else {
         anyhow::bail!("messages must not be empty");
     };
 
-    Ok(agent
+    agent
         .prompt(prompt.clone())
         .extended_details()
         .history(history.to_vec())
         .add_hook(ChatSpanHook(telemetry))
-        .await?)
+        .await
+        .map_err(failure)
+}
+
+/// A failed model call as its caller gets it. Inside
+/// [`genai_telemetry::withhold_content`] that is only the kind of failure:
+/// the model library's text can quote the request or the answer (a
+/// provider's error body, a response it couldn't read), and each caller up
+/// the stack records the error it is handed.
+fn failure(error: PromptError) -> anyhow::Error {
+    if !genai_telemetry::content_withheld() {
+        return error.into();
+    }
+    let kind = match &error {
+        PromptError::CompletionError(error) => match error {
+            CompletionError::HttpError(_) => "an HTTP error",
+            CompletionError::JsonError(_) => "a JSON error",
+            CompletionError::UrlError(_) => "a URL error",
+            CompletionError::RequestError(_) => "a request error",
+            CompletionError::ResponseError(_) => "a response error",
+            CompletionError::ProviderError(_) => "a provider error",
+            _ => "a completion error",
+        },
+        _ => "a prompt error",
+    };
+    anyhow::anyhow!(
+        "the model call failed with {kind}; its text is withheld with the call's content"
+    )
 }

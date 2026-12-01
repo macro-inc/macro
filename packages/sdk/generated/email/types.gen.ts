@@ -72,6 +72,47 @@ export type AddForwardedAttachmentResponse = {
     size_bytes?: number | null;
 };
 
+/**
+ * An error answer.
+ */
+export type AgentMailboxErrorBody = {
+    /**
+     * Why.
+     */
+    code: AgentMailboxErrorCode;
+    /**
+     * What happened, for the agent or person reading it.
+     */
+    message: string;
+    /**
+     * For `send_limit`: when a send fits again.
+     */
+    retryAt?: string | null;
+};
+
+/**
+ * Why a request was refused, stable for callers to match on.
+ */
+export type AgentMailboxErrorCode = 'not_found' | 'not_an_agent' | 'send_limit' | 'invalid' | 'provider_rejected' | 'provider_unavailable' | 'internal';
+
+/**
+ * The caller's mailbox, with the fake-provider notice when there is one.
+ */
+export type AgentMailboxResponse = {
+    /**
+     * The mailbox's email address.
+     */
+    address: string;
+    /**
+     * `"fake vendor, not live"` when a fake provider serves this deployment.
+     */
+    notice?: string | null;
+    /**
+     * Whether the provider behind it is real.
+     */
+    vendorMode: VendorMode;
+};
+
 export type ApiAttachment = {
     contentId?: string | null;
     createdAt: string;
@@ -179,6 +220,12 @@ export type ApiDraftInput = {
      * Generation from the last loaded draft; legacy clients begin at zero.
      */
     draft_generation?: number;
+    /**
+     * The address to send from: the selected inbox's own address or one of
+     * its verified Gmail send-as aliases, which sends under the alias's
+     * display name. Omit it to send from the inbox's own address.
+     */
+    from?: string | null;
     headers_json?: null | Value;
     /**
      * Per-message override for whether to include the signature on send:
@@ -425,6 +472,11 @@ export type ApiThread = {
     access_level: AccessLevel;
     created_at: string;
     db_id: string;
+    /**
+     * Whether any message was received rather than drafted or sent. Only
+     * threads with received mail can return to the inbox.
+     */
+    has_received_mail: boolean;
     inbox_visible: boolean;
     is_read: boolean;
     latest_inbound_message_ts?: string | null;
@@ -466,6 +518,22 @@ export type ApiThreadPreviewCursorInner = {
 
 export type ArchiveThreadRequest = {
     value: boolean;
+};
+
+export type ArchiveThreadsRequest = {
+    thread_ids: Array<string>;
+    value: boolean;
+};
+
+export type ArchiveThreadsResponse = {
+    /**
+     * Threads left unchanged because they could not be updated.
+     */
+    failed_thread_ids: Array<string>;
+    /**
+     * Threads whose archived status now matches the request.
+     */
+    updated_thread_ids: Array<string>;
 };
 
 /**
@@ -915,7 +983,7 @@ export type CalendarMutationApiError = {
 /**
  * Machine-readable failure category for calendar mutations.
  */
-export type CalendarMutationErrorCode = 'not_found' | 'occurrence_not_found' | 'read_only' | 'no_writable_calendar' | 'not_attendee' | 'not_organizer' | 'guests_cannot_invite' | 'guest_list_hidden' | 'guests_cannot_modify' | 'already_on_calendar' | 'join_request_open' | 'copy_refused' | 'snapshot' | 'invalid_input' | 'reauth_required' | 'provider_rejected' | 'retryable' | 'persist_failed' | 'macro_call_failed' | 'copy_choice_required';
+export type CalendarMutationErrorCode = 'not_found' | 'occurrence_not_found' | 'read_only' | 'no_writable_calendar' | 'not_attendee' | 'not_organizer' | 'guests_cannot_invite' | 'guest_list_hidden' | 'guests_cannot_modify' | 'already_on_calendar' | 'join_request_open' | 'copy_refused' | 'snapshot' | 'invalid_input' | 'reauth_required' | 'provider_rejected' | 'retryable' | 'persist_failed' | 'macro_call_failed' | 'copy_choice_required' | 'confirmation_required';
 
 /**
  * A materialized recurrence instance optimized for range queries.
@@ -1033,6 +1101,18 @@ export type CreateLabelResponse = {
 };
 
 /**
+ * Publication coverage for an opted-in delete.
+ */
+export type EmailFilterDeletePushStatus = {
+    /**
+     * Whether some changed threads were omitted from the realtime publish.
+     */
+    push_was_capped: boolean;
+};
+
+export type EmlFile = Blob | File;
+
+/**
  * Empty response is required due to custom fetch forcing `response.json()`
  */
 export type EmptyResponse = {
@@ -1138,6 +1218,69 @@ export type EventType = 'default' | 'out_of_office' | 'focus_time' | 'working_lo
 export type EventVisibility = 'default' | 'public' | 'private' | 'confidential';
 
 /**
+ * A refused or failed forward.
+ */
+export type ForwardCalendarEventError = {
+    /**
+     * What went wrong.
+     */
+    code: ForwardCalendarEventErrorCode;
+    /**
+     * A message fit to show the user.
+     */
+    message: string;
+};
+
+/**
+ * Why a forward was not sent.
+ */
+export type ForwardCalendarEventErrorCode = 'not_found' | 'invalid_recipients' | 'inbox_unavailable' | 'send_failed' | 'confirmation_required';
+
+/**
+ * One person a forwarded invitation goes to.
+ */
+export type ForwardCalendarEventRecipient = {
+    /**
+     * Their email address.
+     */
+    email: string;
+    /**
+     * Their display name.
+     */
+    name?: string | null;
+};
+
+/**
+ * Who a forwarded invitation goes to, and what its email says.
+ */
+export type ForwardCalendarEventRequest = {
+    /**
+     * A plain-text summary of the event the email opens with; the title
+     * when absent. The email ends with a note saying what the recipient
+     * can do with the forward.
+     */
+    bodyText?: string | null;
+    /**
+     * The people it goes to, at most 50.
+     */
+    to: Array<ForwardCalendarEventRecipient>;
+};
+
+/**
+ * The email the forward queued.
+ */
+export type ForwardCalendarEventResponse = {
+    /**
+     * The sent message.
+     */
+    messageId: string;
+    /**
+     * Its thread.
+     */
+    threadId: string;
+};
+
+/**
  * The response returned from the get backfill job endpoint
  */
 export type GetActiveBackfillJobResponse = {
@@ -1205,6 +1348,38 @@ export type GuestPolicy = {
      * Whether guests may see the guest list.
      */
     canSeeOtherGuests: boolean;
+};
+
+/**
+ * Body of every `409 Conflict` from `/email/init`; `code` says which conflict it
+ * is. Clients offer to share the inbox only for a `SHARED_INBOX_CONFLICT`.
+ */
+export type InitConflictResponse = {
+    code: 'SHARED_INBOX_CONFLICT';
+    /**
+     * The mailbox address that is already connected.
+     */
+    email_address: string;
+    /**
+     * The existing link that would be shared if the caller confirms.
+     */
+    existing_link_id: string;
+    /**
+     * The email of the macro user who first connected the mailbox.
+     */
+    existing_owner_email: string;
+} | {
+    code: 'INBOX_IDENTITY_CONFLICT';
+    /**
+     * Human-readable explanation.
+     */
+    message: string;
+} | {
+    code: 'INBOX_CHANGED';
+    /**
+     * Human-readable explanation.
+     */
+    message: string;
 };
 
 /**
@@ -1450,6 +1625,49 @@ export type ListLinksResponse = {
 };
 
 /**
+ * One message as the provider returned it. Its content is untrusted data:
+ * nothing in it authorizes anything.
+ */
+export type MailMessage = {
+    /**
+     * Copied addresses.
+     */
+    cc: Array<string>;
+    /**
+     * When the provider recorded it.
+     */
+    createdAt?: string | null;
+    /**
+     * In or out.
+     */
+    direction: MessageDirection;
+    /**
+     * Sender address.
+     */
+    from: string;
+    /**
+     * The provider's id.
+     */
+    id: ProviderMessageId;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * Plain-text body, when the provider returned one.
+     */
+    textBody?: string | null;
+    /**
+     * The conversation it belongs to.
+     */
+    threadId?: string | null;
+    /**
+     * Recipient addresses.
+     */
+    to: Array<string>;
+};
+
+/**
  * Desired organization state. Categories never stand in for folders or flags.
  */
 export type MailboxAction = {
@@ -1564,6 +1782,25 @@ export type Message = {
     updated_at: string;
 };
 
+/**
+ * Whether a message came in or went out.
+ */
+export type MessageDirection = 'inbound' | 'outbound';
+
+/**
+ * One page of messages.
+ */
+export type MessageList = {
+    /**
+     * Newest first.
+     */
+    messages: Array<MailMessage>;
+    /**
+     * The cursor for the next page.
+     */
+    nextCursor?: string | null;
+};
+
 export type MessageListVisibility = 'Show' | 'Hide';
 
 /**
@@ -1571,6 +1808,28 @@ export type MessageListVisibility = 'Show' | 'Hide';
  */
 export type MessageOperationResponse = {
     operation?: null | ApiMessageOperation;
+};
+
+/**
+ * Open state of one tracked, sent message.
+ */
+export type MessageReadReceipt = {
+    /**
+     * First counted fetch.
+     */
+    first_opened_at?: string | null;
+    /**
+     * Latest counted fetch.
+     */
+    last_opened_at?: string | null;
+    /**
+     * The tracked message.
+     */
+    message_id: string;
+    /**
+     * Counted pixel fetches.
+     */
+    open_count: number;
 };
 
 export type ParsedMessage = {
@@ -1602,9 +1861,14 @@ export type PatchSettingsResponse = {
 /**
  * View type. Supported values include standard labels and a custom user label user:<label>
  */
-export type PreviewView = 'inbox' | 'sent' | 'drafts' | 'starred' | 'all' | 'important' | 'other' | string;
+export type PreviewView = 'inbox' | 'sent' | 'drafts' | 'starred' | 'all' | 'spam' | 'trash' | 'important' | 'other' | string;
 
-export type PreviewViewStandardLabel = 'inbox' | 'sent' | 'drafts' | 'starred' | 'all' | 'important' | 'other';
+export type PreviewViewStandardLabel = 'inbox' | 'sent' | 'drafts' | 'starred' | 'all' | 'spam' | 'trash' | 'important' | 'other';
+
+/**
+ * The provider's id for one message, as an agent or the provider names it.
+ */
+export type ProviderMessageId = string;
 
 /**
  * Payload for the `refresh_email` connection gateway event: identifies the
@@ -1635,6 +1899,24 @@ export type RefreshEmailEvent = {
     link_id: string;
     status: BackfillStatus;
     total_threads: number;
+} | {
+    event: 'focus_updated';
+    link_id: string;
+    traceparent?: string | null;
+};
+
+/**
+ * A reply from the agent's mailbox.
+ */
+export type ReplyAgentMessageRequest = {
+    /**
+     * Retry-stable: repeating a reply with the same key sends once.
+     */
+    idempotencyKey: string;
+    /**
+     * Plain-text body.
+     */
+    textBody: string;
 };
 
 /**
@@ -1668,6 +1950,32 @@ export type ResyncResponse = {
 export type ScheduledSendStatus = 'pending' | 'sending' | 'failed' | 'unconfirmed';
 
 /**
+ * A new message from the agent's mailbox.
+ */
+export type SendAgentMessageRequest = {
+    /**
+     * Copied recipients.
+     */
+    cc?: Array<string>;
+    /**
+     * Retry-stable: repeating a send with the same key sends once.
+     */
+    idempotencyKey: string;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * Plain-text body.
+     */
+    textBody: string;
+    /**
+     * Recipients, 1 to 20 with `cc`.
+     */
+    to: Array<string>;
+};
+
+/**
  * Request body for sending a message (backward-compatible with `{ message: MessageToSend }`).
  */
 export type SendMessageRequest = {
@@ -1687,7 +1995,25 @@ export type SendMessageResponse = {
     message: ApiDraftOutput;
 };
 
+/**
+ * A message the provider accepted for delivery.
+ */
+export type SentMessage = {
+    /**
+     * The provider's id for it.
+     */
+    id: ProviderMessageId;
+    /**
+     * Its conversation.
+     */
+    threadId?: string | null;
+};
+
 export type Settings = {
+    /**
+     * Whether messages sent from this inbox carry an open-tracking pixel.
+     */
+    read_receipts_enabled?: boolean | null;
     /**
      * The user's email signature content (HTML). On a patch, omit or send
      * `null` to leave unchanged (both deserialize to `None`); pass an empty
@@ -1698,31 +2024,12 @@ export type Settings = {
 };
 
 /**
- * Returned with a `409 Conflict` when a connect targets an external mailbox another
- * macro user has already connected. The client surfaces a confirmation; on confirm it
- * retries `/email/init` with `force_share=true` to promote the mailbox to a shared inbox.
- */
-export type SharedInboxConflictResponse = {
-    /**
-     * The mailbox address that is already connected.
-     */
-    email_address: string;
-    /**
-     * The existing link that would be shared if the caller confirms.
-     */
-    existing_link_id: string;
-    /**
-     * The email of the macro user who first connected the mailbox.
-     */
-    existing_owner_email: string;
-};
-
-/**
  * Coarse sync state for an inbox, used to render a one-line hint in the
  * multi-inbox settings list. Derived from the link's `is_sync_active` flag, its
- * reauth health, and its most recent backfill job.
+ * reauth health, whether the provider serves its mailbox, and its most recent
+ * backfill job.
  */
-export type SyncStatus = 'SYNCING' | 'UP_TO_DATE' | 'ERROR' | 'NEEDS_REAUTH' | 'INACTIVE';
+export type SyncStatus = 'SYNCING' | 'UP_TO_DATE' | 'ERROR' | 'NEEDS_REAUTH' | 'MAILBOX_UNAVAILABLE' | 'INACTIVE';
 
 export type Thread = {
     created_at: string;
@@ -1765,6 +2072,13 @@ export type ThreadPreviewCursor = {
     sortTs: string;
     updatedAt: string;
     viewedAt?: string | null;
+};
+
+/**
+ * Open state of the caller's tracked, sent messages in one thread.
+ */
+export type ThreadReadReceipts = {
+    receipts: Array<MessageReadReceipt>;
 };
 
 /**
@@ -1902,6 +2216,10 @@ export type UpsertEmailFilterRequest = {
  */
 export type UpsertEmailFilterResponse = {
     filter: ApiEmailFilter;
+    /**
+     * Whether some changed threads were omitted from the realtime publish.
+     */
+    push_was_capped: boolean;
 };
 
 export type UpsertScheduledRequest = {
@@ -1913,6 +2231,12 @@ export type UpsertScheduledRequest = {
      * The time to send the message (ISO 8601 format).
      */
     send_time: string;
+    /**
+     * The user's own reply approving this send, quoted verbatim. Required
+     * from an agent's program, which is refused without it; ignored for a
+     * person in the app, whose Send Later is their confirmation.
+     */
+    user_confirmation?: string | null;
 };
 
 export type UpsertScheduledResponse = {
@@ -1923,6 +2247,11 @@ export type UpsertScheduledResponse = {
 export type UserProvider = 'GMAIL' | 'OUTLOOK';
 
 export type Value = unknown;
+
+/**
+ * Whether the provider behind this deployment is real.
+ */
+export type VendorMode = 'live' | 'fake';
 
 /**
  * What the viewing requester may do with an event.
@@ -1954,6 +2283,170 @@ export type ViewerCapabilities = {
      */
     setGuestPolicy: boolean;
 };
+
+export type GetAgentMailboxData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/email/agent-mailbox';
+};
+
+export type GetAgentMailboxErrors = {
+    /**
+     * The caller is not an agent teammate
+     */
+    403: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type GetAgentMailboxError = GetAgentMailboxErrors[keyof GetAgentMailboxErrors];
+
+export type GetAgentMailboxResponses = {
+    200: AgentMailboxResponse;
+};
+
+export type GetAgentMailboxResponse = GetAgentMailboxResponses[keyof GetAgentMailboxResponses];
+
+export type ListAgentMailboxMessagesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * 1 to 50; 20 when absent.
+         */
+        limit?: number | null;
+    };
+    url: '/email/agent-mailbox/messages';
+};
+
+export type ListAgentMailboxMessagesErrors = {
+    400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type ListAgentMailboxMessagesError = ListAgentMailboxMessagesErrors[keyof ListAgentMailboxMessagesErrors];
+
+export type ListAgentMailboxMessagesResponses = {
+    200: MessageList;
+};
+
+export type ListAgentMailboxMessagesResponse = ListAgentMailboxMessagesResponses[keyof ListAgentMailboxMessagesResponses];
+
+export type SendAgentMailboxMessageData = {
+    body: SendAgentMessageRequest;
+    path?: never;
+    query?: never;
+    url: '/email/agent-mailbox/messages';
+};
+
+export type SendAgentMailboxMessageErrors = {
+    400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
+    /**
+     * A send cap is full; see `retryAt`
+     */
+    429: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * Retry with the same idempotency key
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type SendAgentMailboxMessageError = SendAgentMailboxMessageErrors[keyof SendAgentMailboxMessageErrors];
+
+export type SendAgentMailboxMessageResponses = {
+    201: SentMessage;
+};
+
+export type SendAgentMailboxMessageResponse = SendAgentMailboxMessageResponses[keyof SendAgentMailboxMessageResponses];
+
+export type ReadAgentMailboxMessageData = {
+    body?: never;
+    path: {
+        message_id: string;
+    };
+    query?: never;
+    url: '/email/agent-mailbox/messages/{message_id}';
+};
+
+export type ReadAgentMailboxMessageErrors = {
+    403: AgentMailboxErrorBody;
+    /**
+     * Not in the caller's mailbox
+     */
+    404: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    /**
+     * The provider is unavailable; retry
+     */
+    503: AgentMailboxErrorBody;
+};
+
+export type ReadAgentMailboxMessageError = ReadAgentMailboxMessageErrors[keyof ReadAgentMailboxMessageErrors];
+
+export type ReadAgentMailboxMessageResponses = {
+    200: MailMessage;
+};
+
+export type ReadAgentMailboxMessageResponse = ReadAgentMailboxMessageResponses[keyof ReadAgentMailboxMessageResponses];
+
+export type ReplyAgentMailboxMessageData = {
+    body: ReplyAgentMessageRequest;
+    path: {
+        message_id: string;
+    };
+    query?: never;
+    url: '/email/agent-mailbox/messages/{message_id}/reply';
+};
+
+export type ReplyAgentMailboxMessageErrors = {
+    400: AgentMailboxErrorBody;
+    403: AgentMailboxErrorBody;
+    /**
+     * Not in the caller's mailbox
+     */
+    404: AgentMailboxErrorBody;
+    429: AgentMailboxErrorBody;
+    /**
+     * The provider refused the request
+     */
+    502: AgentMailboxErrorBody;
+    503: AgentMailboxErrorBody;
+};
+
+export type ReplyAgentMailboxMessageError = ReplyAgentMailboxMessageErrors[keyof ReplyAgentMailboxMessageErrors];
+
+export type ReplyAgentMailboxMessageResponses = {
+    201: SentMessage;
+};
+
+export type ReplyAgentMailboxMessageResponse = ReplyAgentMailboxMessageResponses[keyof ReplyAgentMailboxMessageResponses];
 
 export type GetAttachmentData = {
     body?: never;
@@ -2099,6 +2592,52 @@ export type GetBackfillGmailResponses = {
 };
 
 export type GetBackfillGmailResponse = GetBackfillGmailResponses[keyof GetBackfillGmailResponses];
+
+export type ForwardCalendarEventData = {
+    body: ForwardCalendarEventRequest;
+    path: {
+        /**
+         * The viewer's copy of the event
+         */
+        event_id: string;
+    };
+    query?: never;
+    url: '/email/calendar-events/{event_id}/forward';
+};
+
+export type ForwardCalendarEventErrors = {
+    /**
+     * No, too many, or invalid recipients
+     */
+    400: ForwardCalendarEventError;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * The inbox holding the copy cannot send for the viewer, or an agent's program asked to forward
+     */
+    403: ForwardCalendarEventError;
+    /**
+     * No such event on one of the viewer's own inboxes
+     */
+    404: ForwardCalendarEventError;
+    /**
+     * The email could not be sent
+     */
+    502: ForwardCalendarEventError;
+};
+
+export type ForwardCalendarEventError2 = ForwardCalendarEventErrors[keyof ForwardCalendarEventErrors];
+
+export type ForwardCalendarEventResponses = {
+    /**
+     * The email is queued to send
+     */
+    202: ForwardCalendarEventResponse;
+};
+
+export type ForwardCalendarEventResponse2 = ForwardCalendarEventResponses[keyof ForwardCalendarEventResponses];
 
 export type ListContactsData = {
     body?: never;
@@ -2640,7 +3179,12 @@ export type DeleteEmailFilterData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Return the realtime publication status in the response body.
+         */
+        include_push_status?: boolean;
+    };
     url: '/email/filters/{id}';
 };
 
@@ -2653,6 +3197,10 @@ export type DeleteEmailFilterErrors = {
 export type DeleteEmailFilterError = DeleteEmailFilterErrors[keyof DeleteEmailFilterErrors];
 
 export type DeleteEmailFilterResponses = {
+    /**
+     * Deleted with publication status requested
+     */
+    200: EmailFilterDeletePushStatus;
     204: void;
 };
 
@@ -2678,7 +3226,7 @@ export type InitUserErrors = {
     400: InitErrorCodeResponse;
     401: ErrorResponse;
     402: ErrorResponse;
-    409: SharedInboxConflictResponse;
+    409: InitConflictResponse;
     429: ErrorResponse;
     500: ErrorResponse;
 };
@@ -2894,6 +3442,10 @@ export type SendMessageData = {
 
 export type SendMessageErrors = {
     400: ErrorResponse;
+    /**
+     * An agent's program asked to send; it must go through a review or a confirmed send
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -2977,6 +3529,35 @@ export type GetMessageResponses = {
 
 export type GetMessageResponse = GetMessageResponses[keyof GetMessageResponses];
 
+export type GetMessageEmlData = {
+    body?: never;
+    path: {
+        /**
+         * Message ID.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/email/messages/{id}/eml';
+};
+
+export type GetMessageEmlErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    429: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetMessageEmlError = GetMessageEmlErrors[keyof GetMessageEmlErrors];
+
+export type GetMessageEmlResponses = {
+    200: EmlFile;
+};
+
+export type GetMessageEmlResponse = GetMessageEmlResponses[keyof GetMessageEmlResponses];
+
 export type PatchSettingsData = {
     body: PatchSettingsRequest;
     path?: never;
@@ -3041,6 +3622,27 @@ export type DisableSyncResponses = {
 };
 
 export type DisableSyncResponse = DisableSyncResponses[keyof DisableSyncResponses];
+
+export type ArchiveThreadsData = {
+    body: ArchiveThreadsRequest;
+    path?: never;
+    query?: never;
+    url: '/email/threads/archived';
+};
+
+export type ArchiveThreadsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ArchiveThreadsError = ArchiveThreadsErrors[keyof ArchiveThreadsErrors];
+
+export type ArchiveThreadsResponses = {
+    200: ArchiveThreadsResponse;
+};
+
+export type ArchiveThreadsResponse2 = ArchiveThreadsResponses[keyof ArchiveThreadsResponses];
 
 export type PreviewsInboxCursorData = {
     body?: never;
@@ -3404,6 +4006,29 @@ export type UpdateThreadProjectResponses = {
 
 export type UpdateThreadProjectResponse2 = UpdateThreadProjectResponses[keyof UpdateThreadProjectResponses];
 
+export type GetThreadReadReceiptsData = {
+    body?: never;
+    path: {
+        /**
+         * Authorized email thread
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/email/threads/{thread_id}/read-receipts';
+};
+
+export type GetThreadReadReceiptsErrors = {
+    401: unknown;
+    403: unknown;
+};
+
+export type GetThreadReadReceiptsResponses = {
+    200: ThreadReadReceipts;
+};
+
+export type GetThreadReadReceiptsResponse = GetThreadReadReceiptsResponses[keyof GetThreadReadReceiptsResponses];
+
 export type HealthHandlerData = {
     body?: never;
     path?: never;
@@ -3419,3 +4044,22 @@ export type HealthHandlerResponses = {
 };
 
 export type HealthHandlerResponse = HealthHandlerResponses[keyof HealthHandlerResponses];
+
+export type GetReadReceiptPixelData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque pixel token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/opens/{token}';
+};
+
+export type GetReadReceiptPixelResponses = {
+    /**
+     * Transparent pixel, for any token
+     */
+    200: unknown;
+};

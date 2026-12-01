@@ -1,24 +1,18 @@
 import type { UnifiedNotification } from '@notifications/types';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
+import { attentionFeedEntity } from '@queries/attention-feed/attention-feed-entity';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import type {
   WorkFeedItemState as GraphqlWorkFeedItemState,
   WorkFeedItemType as GraphqlWorkFeedItemType,
   WorkFeedEntryFieldsFragment,
   WorkFeedScopeInput,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlNotification,
-  mapGraphqlSoupItem,
-} from '@service-storage/graphql-soup';
 import { match } from 'ts-pattern';
 import type {
   WorkFeedEntry,
   WorkFeedItemState,
   WorkFeedItemType,
+  WorkFeedPageState,
   WorkFeedScope,
 } from '../core/work-feed';
 
@@ -62,21 +56,14 @@ export function decodeWorkFeedEntry(
 ): WorkFeedEntry | null {
   const { item } = entry;
   const notifications = stackNotifications(item);
-  // The stacks replace the entity's own notification edge, which would
-  // read every notification of a channel, including its threads'.
-  const soupItem = mapGraphqlSoupItem({
-    ...item.entity,
-    notifications: [],
-  } as GraphqlSoupItem);
-  if (!soupItem || !isDisplayableSoupItem(soupItem)) return null;
-
   const sortAt = toTimestamp(entry.sortAt);
   if (sortAt === undefined) return null;
-  const entity = mapApiSoupItemToEntity({
-    ...soupItem,
-    notified_at: item.attentionAt,
-    touched_at: entry.touchedAt,
+  // Mapping resolves the row's floors, so it runs only for a row kept.
+  const entity = attentionFeedEntity(item.entity, {
+    notifiedAt: item.attentionAt,
+    touchedAt: entry.touchedAt,
   });
+  if (!entity) return null;
   const primaryReason =
     entry.primaryReason === 'ATTENTION' ? 'attention' : 'own_work';
 
@@ -103,16 +90,30 @@ export function decodeWorkFeedEntry(
 const toGraphqlItemType = (type: WorkFeedItemType): GraphqlWorkFeedItemType =>
   match(type)
     .with('document', () => 'DOCUMENT' as const)
+    .with('task', () => 'TASK' as const)
     .with('chat', () => 'CHAT' as const)
     .with('project', () => 'PROJECT' as const)
+    .with('initiative', () => 'INITIATIVE' as const)
     .with('email', () => 'EMAIL' as const)
     .with('channel', () => 'CHANNEL' as const)
     .with('channel_thread', () => 'CHANNEL_THREAD' as const)
     .with('calendar_event', () => 'CALENDAR_EVENT' as const)
     .with('pull_request', () => 'PULL_REQUEST' as const)
     .with('agent_session', () => 'AGENT_SESSION' as const)
+    .with('runtime', () => 'RUNTIME' as const)
     .exhaustive(() => {
       throw new Error(`Unknown work feed item type: ${type}`);
+    });
+
+/** Encode a page state for the wire. */
+export const encodeWorkFeedPageState = (
+  state: WorkFeedPageState
+): GraphqlWorkFeedItemState =>
+  match(state)
+    .with('unseen', () => 'UNSEEN' as const)
+    .with('seen', () => 'SEEN' as const)
+    .exhaustive(() => {
+      throw new Error(`Unknown work feed page state: ${state}`);
     });
 
 /** Encode a feed scope for the wire. */

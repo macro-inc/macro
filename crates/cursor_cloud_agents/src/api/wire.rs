@@ -16,6 +16,22 @@ use std::collections::BTreeMap;
 pub struct PromptBody {
     /// The prompt text.
     pub text: String,
+    /// Raster images. Omitted when empty so a text prompt is unchanged.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<PromptImage>,
+}
+
+/// One `prompt.images` entry: base64 bytes and the type Cursor requires with them.
+///
+/// `url` is the other shape Cursor documents. We send bytes because the link
+/// was already fetched to learn that it is an image.
+#[derive(Debug, Serialize)]
+pub struct PromptImage {
+    /// Standard base64, no `data:` prefix.
+    pub data: String,
+    /// `image/png`, `image/jpeg`, `image/gif`, or `image/webp`.
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
 }
 
 /// One repository for a new agent to clone.
@@ -360,6 +376,44 @@ pub struct ApiErrorCode {
     /// still classifies by it.
     #[serde(default)]
     pub message: String,
+}
+
+/// The Connect error shape Cursor answers some refusals with:
+/// `{"code", "message", "details": [{"debug": {"error", "details": {"isRetryable"}}}]}`.
+///
+/// Read only for `isRetryable`; every field is defaulted so a body missing
+/// any of them still parses. Entries stay raw so one malformed entry can't
+/// hide a sibling's `isRetryable`; parse each with [`ConnectErrorDetail`].
+#[derive(Debug, Default, Deserialize)]
+pub struct ConnectErrorEnvelope {
+    /// Structured details, one per error.
+    #[serde(default)]
+    pub details: Vec<serde_json::Value>,
+}
+
+/// One entry of [`ConnectErrorEnvelope::details`].
+#[derive(Debug, Default, Deserialize)]
+pub struct ConnectErrorDetail {
+    /// Cursor's debug payload.
+    #[serde(default)]
+    pub debug: ConnectErrorDebug,
+}
+
+/// The debug payload of a [`ConnectErrorDetail`].
+#[derive(Debug, Default, Deserialize)]
+pub struct ConnectErrorDebug {
+    /// The error's own details.
+    #[serde(default)]
+    pub details: ConnectErrorInfo,
+}
+
+/// The innermost details of a Connect error.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectErrorInfo {
+    /// Whether Cursor says the same request may succeed later.
+    #[serde(default)]
+    pub is_retryable: bool,
 }
 
 /// `GET /v1/agents/{id}/artifacts` response.

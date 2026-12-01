@@ -4,7 +4,8 @@ import type {
   QueryState,
 } from '@app/features/next-soup/filters/filter-store/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { EmailEntity } from '@entity';
+import { Telemetry } from '@macro-inc/observability';
+import { hashKey } from '@tanstack/solid-query';
 import {
   type Accessor,
   createEffect,
@@ -13,15 +14,39 @@ import {
   onCleanup,
 } from 'solid-js';
 import { authKeys } from '../auth/keys';
+import type { UserInfoData } from '../auth/user-info';
 import { queryClient } from '../client';
+import type { LocalDraftListOptions } from './local-draft-store';
 import { listLocalDrafts, localDraftStore } from './local-drafts';
 
+export { localDraftEntities } from './local-draft-entities';
+
+const userInfoHash = hashKey(authKeys.userInfo.queryKey);
+
+/**
+ * What `listLocalDrafts` reads from `userInfo`: the signed-in account, and
+ * whether this document confirmed it with the server (which gates taking
+ * storage over from another account).
+ */
+function storageIdentity(): string {
+  const state = queryClient.getQueryState<UserInfoData>(
+    authKeys.userInfo.queryKey
+  );
+  const user = state?.data;
+  if (!state || !user?.authenticated || !user.id) return '';
+  return `${user.id}:${state.dataUpdatedAt >= performance.timeOrigin}`;
+}
+
 /** Account-scoped local data source; notifications are invalidations, never the truth. */
-export function createLocalDraftSource(enabled: Accessor<boolean>) {
+export function createLocalDraftSource(
+  enabled: Accessor<boolean>,
+  options?: LocalDraftListOptions
+) {
   const [drafts, setDrafts] = createSignal<LocalDraft[]>([]);
   const [ready, setReady] = createSignal(false);
   let generation = 0;
   let disposed = false;
+  let failed = false;
   const refresh = async () => {
     const request = ++generation;
     if (!enabled()) {
@@ -29,26 +54,47 @@ export function createLocalDraftSource(enabled: Accessor<boolean>) {
       setReady(true);
       return;
     }
+    const span = Telemetry.span('email.drafts.discover');
     try {
-      const entries = await listLocalDrafts();
-      if (!disposed && request === generation)
+      const entries = await listLocalDrafts(options);
+      span.setAttr('email.draft_count', entries.length);
+      if (!disposed && request === generation) {
+        failed = false;
         setDrafts(entries.sort((a, b) => b.updatedAt - a.updatedAt));
+      }
     } catch {
-      if (!disposed && request === generation) setDrafts([]);
+      span.error('Unable to read local email drafts');
+      if (!disposed && request === generation) {
+        failed = true;
+        setDrafts([]);
+      }
     } finally {
+      span.end();
       if (!disposed && request === generation) setReady(true);
     }
   };
   // Notifications can arrive mid-disposal (an observer removed by navigation),
   // where reading `enabled` re-runs the disposing owner's stale memos.
-  const scheduleRefresh = () =>
+  let scheduled = false;
+  const scheduleRefresh = () => {
+    if (scheduled) return;
+    scheduled = true;
     queueMicrotask(() => {
+      scheduled = false;
       if (!disposed) fireAndForget(refresh(), 'email-local-drafts');
     });
+  };
   const unsubscribe = localDraftStore.subscribe(scheduleRefresh);
+  // Observer and fetch-status events leave the identity unchanged, and fire
+  // many times a second while views mount. A signed-in listing that failed
+  // (storage unavailable) still retries on them, as nothing else would.
+  let identity = storageIdentity();
   const auth = queryClient.getQueryCache().subscribe((event) => {
-    if (event.query.queryHash === JSON.stringify(authKeys.userInfo.queryKey))
-      scheduleRefresh();
+    if (event.query.queryHash !== userInfoHash) return;
+    const next = storageIdentity();
+    if (next === identity && !(failed && next)) return;
+    identity = next;
+    scheduleRefresh();
   });
   onCleanup(() => {
     disposed = true;
@@ -61,50 +107,6 @@ export function createLocalDraftSource(enabled: Accessor<boolean>) {
     })
   );
   return { drafts: () => (enabled() ? drafts() : []), ready };
-}
-
-/** One conversation row, even when several local reply drafts share it. */
-export function localDraftEntities(
-  drafts: readonly LocalDraft[]
-): EmailEntity[] {
-  const rows = new Map<string, EmailEntity>();
-  for (const draft of drafts) {
-    if (
-      draft.status === 'synced' ||
-      (draft.status === 'deleting' &&
-        draft.queuedAttemptId &&
-        draft.queuedAttemptId === draft.latestAttemptId)
-    )
-      continue;
-    const id = draft.serverThreadId ?? draft.threadId ?? draft.key;
-    if (rows.has(id)) continue;
-    rows.set(id, {
-      type: 'email',
-      id,
-      name: draft.content.subject || 'Draft email',
-      ownerId: draft.accountId,
-      isRead: true,
-      isDraft: true,
-      isImportant: false,
-      isSignal: true,
-      done: false,
-      linkId: draft.inboxId,
-      senderEmail: draft.senderEmail,
-      participants: (draft.content.to ?? []).map((contact) => ({
-        email: contact.email,
-        name: contact.name ?? undefined,
-      })),
-      createdAt: new Date(draft.updatedAt),
-      updatedAt: new Date(draft.updatedAt),
-      snippet:
-        draft.status === 'failed' ||
-        draft.status === 'unconfirmed' ||
-        draft.status === 'delete-failed'
-          ? 'Saved on this device · Not synced'
-          : 'Saved on this device',
-    });
-  }
-  return [...rows.values()];
 }
 
 /** Server email filters also apply to recovery rows, which never visit that server. */

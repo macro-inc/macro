@@ -4,8 +4,11 @@ import {
   type ChannelUnreadPresenceQuery,
   type SoupInput,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
-import { type Accessor, onCleanup } from 'solid-js';
+import {
+  getGraphqlSoupClient,
+  hasGraphqlCacheHost,
+} from '@service-storage/graphql-soup';
+import { onCleanup } from 'solid-js';
 import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
@@ -20,33 +23,28 @@ function unreadWitnesses(data: ChannelUnreadPresenceQuery) {
 }
 
 /** Bounded unread evidence for the sidebar, independent of the full feed. */
-export function createChannelUnreadQuery(
-  input: SoupInput,
-  enabled: Accessor<boolean>
-) {
+export function createChannelUnreadQuery(input: SoupInput) {
   const variables = { input };
   const query = createUrqlQuery(() => ({
     query: ChannelUnreadPresenceDocument,
     client: getGraphqlSoupClient(),
     variables,
-    enabled: enabled(),
     requestPolicy: 'cache-and-network',
     select: unreadWitnesses,
   }));
   onCleanup(
     registerGraphqlSoupRevalidations(
-      () =>
-        enabled()
-          ? [{ document: ChannelUnreadPresenceDocument, variables }]
-          : [],
-      getGraphqlSoupClient
+      () => [{ document: ChannelUnreadPresenceDocument, variables }],
+      getGraphqlSoupClient,
+      // Unread is read from each witness's cached state.
+      hasGraphqlCacheHost
     )
   );
   const refresh = registerChannelNotificationRefresh(() => ({
     client: getGraphqlSoupClient(),
     queries: [{ document: ChannelUnreadPresenceDocument, variables }],
     reader: {
-      enabled: enabled(),
+      enabled: true,
       fetching: query.isFetching,
       filtered: true,
       notificationIds: query.isSuccess
@@ -54,6 +52,12 @@ export function createChannelUnreadQuery(
         : [],
     },
   }));
-  onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
+  onCleanup(
+    registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh,
+      cacheMaintained: hasGraphqlCacheHost,
+    })
+  );
   return query;
 }

@@ -1,7 +1,7 @@
-import type {
-  SortConfig,
-  SoupEntity,
-} from '@app/features/next-soup/create-soup-state';
+import type { SortConfig } from '@app/features/next-soup/create-sort-state';
+import type { SoupEntity } from '@app/features/next-soup/create-soup-state';
+import { compareSoupNames } from '@app/features/soup/collection/transforms';
+import { t } from '@app/lib/i18n';
 import { compareDateDesc } from '@core/util/date';
 import type { EntityData, TaskEntityWithProperties } from '@entity';
 import {
@@ -9,10 +9,13 @@ import {
   getTaskStatusOptionId,
 } from '@entity/utils/task-properties';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
+import ClockIcon from '@icon/system/regular/clock.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
 import FlagIcon from '@icon/system/regular/flag.svg';
 import ListChecksIcon from '@icon/system/regular/list-checks.svg';
 import EditIcon from '@icon/system/regular/pencil-simple.svg';
+import SortAscendingIcon from '@icon/system/regular/sort-ascending.svg';
+import SortDescendingIcon from '@icon/system/regular/sort-descending.svg';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import type { JSX } from 'solid-js';
 
@@ -21,12 +24,15 @@ export type SystemSortOption =
   | 'created_at'
   | 'viewed_at'
   | 'priority'
-  | 'status';
+  | 'status'
+  | 'name';
 
 export interface SortOption {
   value: SystemSortOption;
   label: string;
   icon?: () => JSX.Element;
+  /** The sort reversed, as a second click on its column header runs it. */
+  reversed?: boolean;
 }
 
 // The inbox's order: when the viewer was last notified about each row,
@@ -61,6 +67,31 @@ function sortByViewedAt<T extends EntityData>(a: T, b: T) {
 // Untouched rows compare as epoch zero and sink below every touched row.
 function sortByTouchedAt<T extends EntityData>(a: T, b: T) {
   return compareDateDesc(a.touchedAt, b.touchedAt);
+}
+
+/**
+ * Soup's `name` order, the one its pages arrive in: names through
+ * `compareSoupNames`, rows without one last whichever way the names run, then
+ * the newest and the descending id.
+ */
+function compareByName<T extends EntityData>(
+  a: T,
+  b: T,
+  ascending: boolean
+): number {
+  const aName = a.name?.trim() || undefined;
+  const bName = b.name?.trim() || undefined;
+  const names = compareSoupNames(aName, bName);
+  if (names) {
+    const missing = aName === undefined || bName === undefined;
+    return ascending || missing ? names : -names;
+  }
+
+  const updated = sortByUpdatedAt(a, b);
+  if (updated) return updated;
+  if (a.id === b.id) return 0;
+
+  return a.id > b.id ? -1 : 1;
 }
 
 /**
@@ -168,32 +199,47 @@ export const SORT_CONFIGS = {
     id: 'status',
     fn: sortByStatus,
   },
+  name: {
+    id: 'name',
+    fn: (a, b) => compareByName(a, b, true),
+    reversedFn: (a, b) => compareByName(a, b, false),
+  },
 } satisfies Record<string, SortConfig<SoupEntity>>;
 
 const SORT_OPTIONS = [
   {
     value: 'viewed_at',
-    label: 'Last viewed',
+    get label() {
+      return t('viewMenus.sortLastViewed');
+    },
     icon: () => <EyeIcon class="size-3.5" />,
   },
   {
     value: 'updated_at',
-    label: 'Last updated',
+    get label() {
+      return t('viewMenus.sortLastUpdated');
+    },
     icon: () => <EditIcon class="size-3.5" />,
   },
   {
     value: 'created_at',
-    label: 'Date created',
+    get label() {
+      return t('viewMenus.sortDateCreated');
+    },
     icon: () => <CalendarIcon class="size-3.5" />,
   },
   {
     value: 'priority',
-    label: 'Priority',
+    get label() {
+      return t('viewMenus.priority');
+    },
     icon: () => <FlagIcon class="size-3.5" />,
   },
   {
     value: 'status',
-    label: 'Status',
+    get label() {
+      return t('viewMenus.status');
+    },
     icon: () => <ListChecksIcon class="size-3.5" />,
   },
 ] as const satisfies SortOption[];
@@ -229,6 +275,48 @@ export const EMAIL_SORT_OPTIONS = buildSortOptions([
   'updated_at',
   'created_at',
 ]);
+
+const NAME_SORT_OPTIONS = [
+  {
+    value: 'name',
+    get label() {
+      return t('viewMenus.sortAToZ');
+    },
+    icon: () => <SortAscendingIcon class="size-3.5" />,
+  },
+  {
+    value: 'name',
+    reversed: true,
+    get label() {
+      return t('viewMenus.sortZToA');
+    },
+    icon: () => <SortDescendingIcon class="size-3.5" />,
+  },
+] satisfies SortOption[];
+
+/** CRM Companies: the Last Interaction and Customer column headers' sorts. */
+export const CRM_COMPANY_SORT_OPTIONS: SortOption[] = [
+  {
+    value: 'updated_at',
+    get label() {
+      return t('viewMenus.sortLastInteraction');
+    },
+    icon: () => <ClockIcon class="size-3.5" />,
+  },
+  ...NAME_SORT_OPTIONS,
+];
+
+/** CRM People: the Last contacted and Person column headers' sorts. */
+export const CRM_PEOPLE_SORT_OPTIONS: SortOption[] = [
+  {
+    value: 'updated_at',
+    get label() {
+      return t('viewMenus.sortLastContacted');
+    },
+    icon: () => <ClockIcon class="size-3.5" />,
+  },
+  ...NAME_SORT_OPTIONS,
+];
 
 export const CHANNEL_SORT_OPTIONS = buildSortOptions([
   'viewed_at',

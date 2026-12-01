@@ -3,6 +3,7 @@ import {
   recipientEntityMapper,
   type WithCustomUserInput,
 } from '@core/user/combinedRecipient';
+import { parseLocalDate } from '@core/util/local-date';
 import { TZDateMini } from '@date-fns/tz';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
 import type { CalendarProvider } from '@service-calendar/generated/schemas/calendarProvider';
@@ -16,18 +17,14 @@ import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy
 import {
   addDays,
   addHours,
-  addMinutes,
-  differenceInCalendarDays,
-  differenceInMinutes,
   endOfDay,
   format,
-  isValid,
   parseISO,
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
 import type { CalendarEvent } from '../../types';
-import { isTimedPointEvent, parseLocalDate } from '../../utils/calendar-date';
+import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
@@ -36,6 +33,7 @@ import {
   buildRecurrenceLines,
   defaultCustomConfig,
   formatRecurrenceDescription,
+  isValidRecurrenceConfig,
   parseRecurrenceConfig,
   type RecurrenceConfig,
   recurrenceConfigsEqual,
@@ -50,6 +48,26 @@ const DATE_VALUE = 'yyyy-MM-dd';
 /** `<input type="datetime-local">` value. */
 const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
 
+/** Shared feedback for incomplete or unparseable composer dates. */
+export function eventDateValidationError(
+  state: Pick<EventEditorInitialValues, 'allDay' | 'start' | 'end'>
+): string | undefined {
+  for (const endpoint of ['start', 'end'] as const) {
+    const value = state[endpoint];
+    if (!value)
+      return endpoint === 'start'
+        ? 'Enter a start date.'
+        : 'Enter an end date.';
+    const valid = state.allDay
+      ? parseLocalDate(value) !== undefined
+      : !Number.isNaN(new Date(value).getTime());
+    if (!valid)
+      return endpoint === 'start'
+        ? 'Enter a valid start date.'
+        : 'Enter a valid end date.';
+  }
+  return undefined;
+}
 const isDateOnly = (value: string) => parseLocalDate(value) !== undefined;
 
 /** Option displayed by an event editor recurrence selector. */
@@ -120,6 +138,8 @@ export interface EventEditorCalendarOption {
   capabilities?: CalendarCapabilities;
   id: string;
   label: string;
+  name?: string;
+  accountLabel?: string;
   color: string;
   /** Provider defaults shown until the event's reminders are customized. */
   defaultReminders?: EventReminderOverride[];
@@ -314,7 +334,7 @@ export function buildEventTime(
   state: EventEditorInitialValues
 ): EventTime | undefined {
   if (state.allDay) {
-    if (!state.start || !state.end || state.end < state.start) {
+    if (eventDateValidationError(state) || state.end < state.start) {
       return undefined;
     }
     // Google has no date-based out-of-office event, so encode an all-day one as
@@ -428,48 +448,7 @@ export function convertTimesForAllDay(
     ...state,
     allDay,
     start: format(start, DATETIME_VALUE),
-    end: format(end, DATETIME_VALUE),
-  };
-}
-
-export function moveAllDayRange(
-  state: EventEditorInitialValues,
-  nextStart: string
-): EventEditorInitialValues {
-  if (nextStart === '') return { ...state, start: '', end: '' };
-  const duration = differenceInCalendarDays(
-    parseISO(state.end),
-    parseISO(state.start)
-  );
-  const durationDays = Number.isFinite(duration) ? Math.max(0, duration) : 0;
-  return {
-    ...state,
-    start: nextStart,
-    end: shiftDateValue(nextStart, durationDays),
-  };
-}
-
-/**
- * Moves a timed range's end with its start, keeping the duration, as Google
- * Calendar does. A range with no positive duration (incomplete, or already
- * ending before it starts) keeps its end, since there is nothing to keep.
- */
-export function moveTimedRange(
-  state: EventEditorInitialValues,
-  nextStart: string
-): EventEditorInitialValues {
-  const start = parseISO(nextStart);
-  const duration = differenceInMinutes(
-    parseISO(state.end),
-    parseISO(state.start)
-  );
-  if (!isValid(start) || !Number.isFinite(duration) || duration <= 0) {
-    return { ...state, start: nextStart };
-  }
-  return {
-    ...state,
-    start: nextStart,
-    end: format(addMinutes(start, duration), DATETIME_VALUE),
+    end: `${state.end.slice(0, 10)}T${format(end, 'HH:mm')}`,
   };
 }
 
@@ -585,27 +564,21 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     }
     setRecurrenceChoice(choice);
   };
-  const customValid = createMemo(() => {
-    if (recurrenceChoice() !== 'custom') return true;
-    const config = customConfig();
-    if (!Number.isInteger(config.interval) || config.interval < 1) return false;
-    if (config.frequency === 'WEEKLY' && config.byDay.length === 0) {
-      return false;
-    }
-    if (config.ends.kind === 'on') return config.ends.date !== '';
-    if (config.ends.kind === 'after') {
-      return Number.isInteger(config.ends.count) && config.ends.count >= 1;
-    }
-    return true;
-  });
+  const customValid = () =>
+    recurrenceChoice() !== 'custom' || isValidRecurrenceConfig(customConfig());
+  const recurrenceConfig = (): RecurrenceConfig | undefined => {
+    const choice = recurrenceChoice();
+    if (choice === 'none') return undefined;
+    if (choice === 'existing') return initialConfig();
+    return choice === 'custom'
+      ? customConfig()
+      : presets().find((candidate) => candidate.id === choice)?.config;
+  };
   const recurrenceLines = (): string[] | undefined => {
     const choice = recurrenceChoice();
     if (choice === 'existing') return undefined;
     if (choice === 'none') return [];
-    const config =
-      choice === 'custom'
-        ? customConfig()
-        : presets().find((candidate) => candidate.id === choice)?.config;
+    const config = recurrenceConfig();
     if (!config) return undefined;
     // What the stored rule means at the current start: a weekly rule without
     // BYDAY follows the start to another weekday.
@@ -687,6 +660,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     setCustomConfig,
     changeRecurrenceChoice,
     recurrenceLines,
+    recurrenceConfig,
     dateRangeError,
     eventTime,
     canSave,

@@ -1,5 +1,5 @@
-//! Product analytics for the agent connections (native MCP servers and
-//! Pipedream apps) users connect and disconnect.
+//! Product analytics for the connections (catalog apps and servers added by
+//! URL) users connect and disconnect.
 //!
 //! Recorded server-side so every surface that connects an app — onboarding,
 //! settings, the agent chat, mobile — is counted the same way.
@@ -7,25 +7,19 @@
 #[cfg(test)]
 mod test;
 
-use std::sync::Arc;
-
-use analytics_client::{
-    AnalyticsClient, AnalyticsClientConfig, BackgroundSender, PostHogConfig, ProductEventProperties,
-};
-use entity_access::{domain::ports::AccessRepository, outbound::PgAccessRepository};
-use macro_env::Environment;
+use connectors::ConnectorKey;
+use connectors::inbound::ConnectorChange;
 use macro_user_id::user_id::MacroUserIdStr;
-use mcp_client::domain::models::McpServerRecord;
 use serde::Serialize;
 use sqlx::PgPool;
 
-use crate::cognition::config::Config;
+use crate::{cognition::config::Config, product_analytics::ProductAnalytics};
 
 /// Whether a connection was made or removed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum IntegrationChange {
-    /// The user finished a connect flow: OAuth for a native MCP server, or
-    /// Pipedream Connect for an app. Re-authorizing an app that is already
+    /// The user finished a connect flow for an app or a server added by
+    /// URL. Re-authorizing an app that is already
     /// connected finishes another flow and is recorded again, so count
     /// distinct (person, provider) pairs for connected apps.
     Connected,
@@ -45,36 +39,29 @@ impl IntegrationChange {
 /// One app a user connected or removed.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct IntegrationEvent {
-    /// The app: a Pipedream app slug (`linear`, `stripe`, `granola`, ...) or
-    /// the host of a native MCP server (`mcp.notion.com`). The same product
-    /// can appear both ways; `connection_type` tells them apart.
+    /// The app: a catalog app slug (`linear`, `stripe`, `granola`, ...) or
+    /// the host of a server added by URL (`mcp.example.com`).
     provider: String,
-    /// How the app is connected: `pipedream` or `mcp_server`.
+    /// What was connected: `app` or `mcp_server`. Which source holds a
+    /// connection is not recorded: nothing outside the connectors can tell.
     connection_type: &'static str,
 }
 
 impl IntegrationEvent {
-    /// An app connected through Pipedream Connect.
-    pub fn pipedream(app_slug: &str) -> Self {
-        Self {
-            provider: app_slug.to_owned(),
-            connection_type: "pipedream",
+    /// The app or server a connection is to.
+    pub fn of(key: &ConnectorKey) -> Self {
+        match key {
+            ConnectorKey::App(app) => Self {
+                provider: app.as_str().to_owned(),
+                connection_type: "app",
+            },
+            ConnectorKey::Server(url) => Self::mcp_server(url.as_str()),
         }
     }
 
-    /// A native MCP server the user removed, or `None` when it never
-    /// finished OAuth. A server counts as connected when OAuth completes, so
-    /// only an authenticated one counts as disconnected.
-    pub fn removed_mcp_server(record: &McpServerRecord) -> Option<Self> {
-        record
-            .credentials
-            .as_ref()
-            .map(|_| Self::mcp_server(&record.url))
-    }
-
-    /// A native MCP server, identified by its host only: paths and queries
-    /// of user-added server URLs can carry tokens.
-    pub fn mcp_server(server_url: &str) -> Self {
+    /// A server added by URL, identified by its host only: paths and
+    /// queries of user-added server URLs can carry tokens.
+    fn mcp_server(server_url: &str) -> Self {
         let provider = url::Url::parse(server_url)
             .ok()
             .and_then(|url| url.host_str().map(str::to_owned))
@@ -86,49 +73,27 @@ impl IntegrationEvent {
     }
 }
 
-/// Most integration analytics sends in flight at once; past it, events are
-/// dropped.
-const MAX_IN_FLIGHT_SENDS: usize = 16;
-
 /// Records integration changes to PostHog, or nothing when PostHog is not
 /// configured.
 #[derive(Clone)]
 pub struct IntegrationAnalytics {
-    sink: Option<Arc<PostHogSink>>,
-}
-
-struct PostHogSink {
-    sender: BackgroundSender,
-    teams: PgAccessRepository,
-    environment: Environment,
+    analytics: ProductAnalytics,
 }
 
 impl IntegrationAnalytics {
     /// PostHog analytics when `POSTHOG_API_KEY` is set, attributing each event
     /// to the user's team; otherwise analytics that record nothing.
     pub fn from_config(config: &Config, db: &PgPool) -> Self {
-        let Some(api_key) = config.posthog_api_key.value() else {
+        let analytics = ProductAnalytics::new(
+            config.posthog_api_key.value(),
+            config.posthog_host.value(),
+            config.environment,
+            db,
+        );
+        if !analytics.is_enabled() {
             tracing::info!("POSTHOG_API_KEY unset; integration analytics disabled");
-            return Self { sink: None };
-        };
-        let client = AnalyticsClient::new(AnalyticsClientConfig {
-            posthog: Some(PostHogConfig {
-                api_key: api_key.to_owned(),
-                host: config
-                    .posthog_host
-                    .value()
-                    .unwrap_or("https://us.i.posthog.com")
-                    .to_owned(),
-            }),
-            ..AnalyticsClientConfig::default()
-        });
-        Self {
-            sink: Some(Arc::new(PostHogSink {
-                sender: BackgroundSender::new(client, MAX_IN_FLIGHT_SENDS),
-                teams: PgAccessRepository::new(db.clone()),
-                environment: config.environment,
-            })),
         }
+        Self { analytics }
     }
 
     /// Records `change` in the background so analytics never delays or fails
@@ -139,40 +104,19 @@ impl IntegrationAnalytics {
         change: IntegrationChange,
         event: IntegrationEvent,
     ) {
-        let Some(sink) = &self.sink else {
-            return;
-        };
-        let task_sink = sink.clone();
-        sink.sender.spawn(move |posthog| async move {
-            task_sink.capture(&posthog, user_id, change, event).await;
-        });
+        self.analytics.track(user_id, change.event_name(), event);
     }
-}
 
-impl PostHogSink {
-    async fn capture(
-        &self,
-        posthog: &AnalyticsClient,
-        user_id: MacroUserIdStr<'static>,
-        change: IntegrationChange,
-        event: IntegrationEvent,
-    ) {
-        let team_id = self
-            .teams
-            .get_user_team(&user_id.0)
-            .await
-            .inspect_err(|error| {
-                tracing::warn!(error=?error, "failed to resolve team for integration analytics");
-            })
-            .ok()
-            .flatten()
-            .map(|team| team.team_id);
-        let properties = ProductEventProperties::new(event, self.environment, team_id);
-        let _ = posthog
-            .track_posthog(user_id.as_ref(), change.event_name(), &properties)
-            .await
-            .inspect_err(|error| {
-                tracing::warn!(error=?error, event = change.event_name(), "failed to track integration analytics event");
-            });
+    /// A connectors hook recording `change` for each connection it reports.
+    pub fn hook(&self, change: IntegrationChange) -> connectors::inbound::ConnectorHook {
+        let analytics = self.clone();
+        std::sync::Arc::new(move |connection: ConnectorChange| {
+            analytics.record(
+                connection.user,
+                change,
+                IntegrationEvent::of(&connection.key),
+            );
+            Box::pin(async {})
+        })
     }
 }

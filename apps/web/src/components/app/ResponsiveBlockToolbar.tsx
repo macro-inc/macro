@@ -1,12 +1,10 @@
 import type { Permissions } from '@core/component/SharePermissions';
-import type { HotkeyToken } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { EntityData } from '@entity';
 import type { ItemType } from '@service-storage/client';
-import { Button, cn } from '@ui';
-import { type Component, For, type JSX, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
-import { HeaderActionGroup } from './HeaderActionGroup';
+import { For, Show } from 'solid-js';
+import type { BlockTool } from './block-tool';
+import { BlockToolbar } from './block-toolbar';
 import { SidePanel } from './side-panel';
 import { HeaderIsland } from './split-layout/components/HeaderIsland';
 import {
@@ -21,50 +19,9 @@ import {
   SplitPermissionsBadge,
   SplitTitleFileMenu,
 } from './split-layout/components/SplitLabel';
-import type {
-  SplitFileMenuAction,
-  SplitFileMenuActionGroup,
-} from './split-layout/context';
+import { ToolButton } from './tool-button';
 
-export type BlockTool = {
-  label: string | (() => string);
-  icon: Component;
-  action: () => void;
-  children?: SplitFileMenuAction[];
-  condition?: () => boolean;
-  isActive?: () => boolean;
-  buttonComponent?: () => JSX.Element;
-  focusTarget?: () => HTMLElement | null;
-  hotkeyToken?: HotkeyToken;
-  /** Menu section this tool renders in when shown in the title file menu. */
-  group?: SplitFileMenuActionGroup;
-};
-
-export function ToolButton(props: { tool: BlockTool }) {
-  const label = () =>
-    typeof props.tool.label === 'function'
-      ? props.tool.label()
-      : props.tool.label;
-
-  return (
-    <Button
-      onClick={props.tool.action}
-      label={label()}
-      hotkey={props.tool.hotkeyToken}
-      class={cn(
-        'px-1',
-        props.tool.isActive?.() && 'bg-accent/20 hover:bg-accent/30 text-accent'
-      )}
-      size={isTouchDevice() ? 'icon-sm' : 'icon-md'}
-    >
-      <Dynamic
-        component={
-          props.tool.icon as Component<JSX.SvgSVGAttributes<SVGSVGElement>>
-        }
-      />
-    </Button>
-  );
-}
+export type { BlockTool };
 
 function getToolLabel(tool: BlockTool) {
   return typeof tool.label === 'function' ? tool.label() : tool.label;
@@ -108,7 +65,10 @@ interface BlockToolbarProps {
 }
 
 /**
- * Handles the standard arrangement of file ops and block tools on desktop and mobile. On mobile, they are condensed together into a dropdown menu in the SplitHeader.
+ * Legacy header arrangement for blocks whose header one component builds for
+ * both desktop and touch. A block that has a desktop and a mobile view uses
+ * `BlockToolbar` in one and `MobileHeader` (`MobileBlockHeader` for a file
+ * block) in the other instead.
  */
 export function ResponsiveBlockToolbar(props: BlockToolbarProps) {
   const isShareTool = (tool: BlockTool) => getToolLabel(tool) === 'Share';
@@ -124,8 +84,6 @@ export function ResponsiveBlockToolbar(props: BlockToolbarProps) {
   const headerTools = () => visibleTools().filter(isShareTool);
   const toolbarTools = () =>
     visibleTools().filter((tool) => !isShareTool(tool));
-  const activeToolbarTools = () =>
-    toolbarTools().filter((tool) => !tool.condition || tool.condition());
   const fileMenuTools = () => {
     if (!props.menuTools) return visibleTools();
 
@@ -141,50 +99,30 @@ export function ResponsiveBlockToolbar(props: BlockToolbarProps) {
     <Show
       when={isTouchDevice()}
       fallback={
-        <>
-          <SplitHeaderRight>
-            <div class="order-[1000] flex items-center gap-2">
-              <Show when={activeToolbarTools().length > 0}>
-                <HeaderActionGroup label="Document actions">
-                  <For each={activeToolbarTools()}>
-                    {(tool) =>
-                      tool.buttonComponent ? (
-                        <tool.buttonComponent />
-                      ) : (
-                        <ToolButton tool={tool} />
-                      )
-                    }
-                  </For>
-                </HeaderActionGroup>
-              </Show>
-              <SidePanel.HeaderActionsOutlet />
-              <For each={headerTools()}>
-                {(tool) => (
-                  <Show when={!tool.condition || tool.condition()}>
-                    {tool.buttonComponent ? (
-                      <tool.buttonComponent />
-                    ) : (
-                      <ToolButton tool={tool} />
-                    )}
-                  </Show>
-                )}
-              </For>
-            </div>
-          </SplitHeaderRight>
-          <SplitTitleFileMenu>
-            <BlockSplitFileMenu
-              id={props.id}
-              itemType={props.itemType}
-              name={props.name}
-              formattedName={props.formattedName}
-              ops={props.ops}
-              tools={fileMenuTools()}
-              entity={props.entity}
-              permissions={props.permissions}
-              buttonClass="order-first"
-            />
-          </SplitTitleFileMenu>
-        </>
+        <BlockToolbar
+          tools={toolbarTools()}
+          trailing={
+            <For each={headerTools()}>
+              {(tool) => (
+                <Show when={!tool.condition || tool.condition()}>
+                  {tool.buttonComponent ? (
+                    <tool.buttonComponent />
+                  ) : (
+                    <ToolButton tool={tool} />
+                  )}
+                </Show>
+              )}
+            </For>
+          }
+          menuTools={fileMenuTools()}
+          ops={props.ops}
+          id={props.id}
+          itemType={props.itemType}
+          name={props.name}
+          formattedName={props.formattedName}
+          entity={props.entity}
+          permissions={props.permissions}
+        />
       }
     >
       <SplitHeaderRight>

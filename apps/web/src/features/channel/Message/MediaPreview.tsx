@@ -6,6 +6,10 @@ import { createSignal } from 'solid-js';
 type MediaPreviewProps = {
   items: MediaItem[];
   class?: string;
+  /** An item whose file failed to load. */
+  onError?: (id: string) => void;
+  /** An image whose file loaded. */
+  onLoad?: (id: string) => void;
 };
 
 export function MediaPreview(props: MediaPreviewProps) {
@@ -18,6 +22,8 @@ export function MediaPreview(props: MediaPreviewProps) {
         items={props.items}
         variant="message"
         class={props.class}
+        onError={props.onError}
+        onLoad={props.onLoad}
         onOpen={(index) => {
           setSelectedIndex(index);
           setViewerOpen(true);

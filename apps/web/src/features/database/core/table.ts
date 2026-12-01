@@ -3,8 +3,10 @@ import {
   formatBoolean,
   formatDate,
   formatNumber,
+  formatTimeRange,
 } from '@property/utils/formatting';
 import { fromCellDate } from './cell-date';
+import { cellTimeRange } from './cell-date-range';
 import type { DatabaseColumnType } from './column-inference';
 import { relatedRowIds } from './database-relations';
 import {
@@ -12,6 +14,10 @@ import {
   type DatabaseViewColumn,
   isOptionColumn,
 } from './database-view';
+
+const monetaryFormat = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 6,
+});
 
 export type DatabaseRow = {
   rowId: string;
@@ -55,7 +61,7 @@ export function cellTitle(
   const value = rowValue(row, column.id);
   if (value === null || value === '') return 'Unnamed';
   if (column.dataType === 'ENTITY' && !column.relation) return 'Linked record';
-  return formatCellValue(column, value) || 'Unnamed';
+  return formatCellValue(column, value, row.cells) || 'Unnamed';
 }
 
 export function rowTitle(
@@ -87,6 +93,7 @@ export function canEditCell(column: DatabaseViewColumn): boolean {
       'NUMBER',
       'BOOLEAN',
       'DATE',
+      'DATE_RANGE',
       'LINK',
       'SELECT_STRING',
       'SELECT_NUMBER',
@@ -96,9 +103,11 @@ export function canEditCell(column: DatabaseViewColumn): boolean {
   );
 }
 
+/** Row context supplies monetary denominations; standalone values remain numbers. */
 export function formatCellValue(
   column: DatabaseViewColumn,
-  value: DatabaseCellValue
+  value: DatabaseCellValue,
+  cells?: Record<string, DatabaseCellValue>
 ): string {
   if (value === null || value === '') return '';
   if (column.relation)
@@ -119,8 +128,18 @@ export function formatCellValue(
     const date = fromCellDate(value);
     if (date) return formatDate(date);
   }
-  if (column.dataType === 'NUMBER' && typeof value === 'number')
+  if (column.dataType === 'DATE_RANGE') {
+    const range = cellTimeRange(value);
+    if (range) return formatTimeRange(range);
+  }
+  if (column.dataType === 'NUMBER' && typeof value === 'number') {
+    if (column.percentage) return `${formatNumber(value * 100)}%`;
+    if (column.currencyColumnId && cells) {
+      const currency = cells[column.currencyColumnId] ?? 'USD';
+      return `${currency} ${monetaryFormat.format(value)}`;
+    }
     return formatNumber(value);
+  }
   return String(value);
 }
 

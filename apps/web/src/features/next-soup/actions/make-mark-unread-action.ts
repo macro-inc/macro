@@ -1,11 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import type { EntityData } from '@entity';
-import { useNonPrimaryEmailLinkIdHeader } from '@queries/email/link';
 import {
   useMarkThreadAsSeenMutation,
   useMarkThreadAsUnreadMutation,
 } from '@queries/email/thread';
-import { refetchSoupEntity } from '@queries/soup/cache';
 import type { EntityActionListState } from './entity-action-context';
 
 /**
@@ -24,25 +23,20 @@ export const makeMarkUnreadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markUnreadMutation.mutateAsync({
-          threadId: entity.id,
-          linkId: entity.type === 'email' ? entity.linkId : undefined,
-        })
+        markUnreadMutation.mutateAsync({ threadId: entity.id })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
-      toast.failure('Failed to mark as unread');
-      // Restore the optimistically-flipped rows to the server's state.
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
+      toast.failure(t('entityActions.toastMarkUnreadFailed'));
       return;
     }
 
     toast.success(
       targets.length > 1
-        ? `Marked ${targets.length} items as unread`
-        : 'Marked as unread',
+        ? t('entityActions.toastMarkedUnreadCount', { count: targets.length })
+        : t('entityActions.toastMarkedUnread'),
       { duration: 3_000, stack: true, hideOnMobile: true }
     );
   };
@@ -65,7 +59,6 @@ export const makeMarkUnreadAction = () => {
  */
 export const makeMarkReadAction = () => {
   const markSeenMutation = useMarkThreadAsSeenMutation();
-  const toHeaderLinkId = useNonPrimaryEmailLinkIdHeader();
 
   const canExecute = (entity: EntityData): boolean =>
     entity.type === 'email' && entity.isRead === false;
@@ -76,26 +69,20 @@ export const makeMarkReadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markSeenMutation.mutateAsync({
-          threadId: entity.id,
-          linkId: toHeaderLinkId(
-            entity.type === 'email' ? entity.linkId : undefined
-          ),
-        })
+        markSeenMutation.mutateAsync({ threadId: entity.id })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
-      toast.failure('Failed to mark as read');
-      failed.forEach((entity) => refetchSoupEntity(entity.id, 'emailThread'));
+      toast.failure(t('entityActions.toastMarkReadFailed'));
       return;
     }
 
     toast.success(
       targets.length > 1
-        ? `Marked ${targets.length} items as read`
-        : 'Marked as read',
+        ? t('entityActions.toastMarkedReadCount', { count: targets.length })
+        : t('entityActions.toastMarkedRead'),
       { duration: 3_000, stack: true, hideOnMobile: true }
     );
   };

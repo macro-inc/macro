@@ -45,7 +45,7 @@ const editor = vi.hoisted(() => ({
   setMarkdown: vi.fn((value: string) => {
     editor.text = value;
   }),
-  enter: undefined as (() => boolean) | undefined,
+  enter: undefined as ((init?: KeyboardEventInit) => boolean) | undefined,
   change: undefined as ((markdown: string) => void) | undefined,
 }));
 
@@ -66,8 +66,14 @@ vi.mock(
         withRestoreFocus: () => builder,
         withAgentCommands: () => builder,
         withFilePaste: () => builder,
-        onEnter: (callback: () => boolean) => {
-          editor.enter = callback;
+        onEnter: (
+          callback: (event: KeyboardEvent, markdown: string) => boolean
+        ) => {
+          editor.enter = (init) =>
+            callback(
+              new KeyboardEvent('keydown', { key: 'Enter', ...init }),
+              editor.text
+            );
           return builder;
         },
         onFocusLeave: () => builder,
@@ -187,44 +193,19 @@ describe('on a touch device', () => {
     expect(onSend).toHaveBeenCalledWith('first line', []);
     expect(editor.clear).toHaveBeenCalledOnce();
   });
-
-  it('does not advance the queue from Enter either', () => {
-    const onStop = vi.fn();
-    render(() => (
-      <AgentInput busy hasQueuedMessages onSend={vi.fn()} onStop={onStop} />
-    ));
-
-    expect(editor.enter?.()).toBe(false);
-    expect(onStop).not.toHaveBeenCalled();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Flush queued messages' })
-    );
-    expect(onStop).toHaveBeenCalledOnce();
-  });
 });
 
-describe('queued message advancement', () => {
-  it('keeps view-only drafts, stop, and queue advancement inert', () => {
+describe('while the agent is working', () => {
+  it('keeps view-only drafts and stop inert', () => {
     const onSend = vi.fn();
     const onStop = vi.fn();
-    const onSendNext = vi.fn();
-    render(() => (
-      <AgentInput
-        readOnly
-        busy
-        hasQueuedMessages
-        onSend={onSend}
-        onStop={onStop}
-        onSendNext={onSendNext}
-      />
-    ));
+    render(() => <AgentInput readOnly busy onSend={onSend} onStop={onStop} />);
 
     expect(
       screen.getByTestId('agent-input-editor').getAttribute('data-disabled')
     ).toBe('true');
     const stop = screen.getByRole('button', {
-      name: 'Flush queued messages',
+      name: 'Stop',
     }) as HTMLButtonElement;
     expect(stop.disabled).toBe(true);
     fireEvent.click(stop);
@@ -234,37 +215,16 @@ describe('queued message advancement', () => {
 
     expect(onSend).not.toHaveBeenCalled();
     expect(onStop).not.toHaveBeenCalled();
-    expect(onSendNext).not.toHaveBeenCalled();
   });
 
-  it('shows a ringed send action that flushes the next queued message', () => {
-    const onStop = vi.fn();
-
-    render(() => (
-      <AgentInput busy hasQueuedMessages onSend={vi.fn()} onStop={onStop} />
-    ));
-
-    const sendNext = screen.getByRole('button', {
-      name: 'Flush queued messages',
-    });
-    expect(sendNext.hasAttribute('disabled')).toBe(false);
-    expect(sendNext.getAttribute('data-intent')).toBe('flush');
-    expect(screen.getByTestId('send-icon')).toBeTruthy();
-
-    fireEvent.click(sendNext);
-    expect(onStop).toHaveBeenCalledTimes(1);
-
-    editor.enter?.();
-    expect(onStop).toHaveBeenCalledTimes(2);
-  });
-
-  it('sends typed text instead of advancing past it', () => {
+  it('never stops the turn from Enter on an empty draft', () => {
     const onSend = vi.fn();
     const onStop = vi.fn();
 
-    render(() => (
-      <AgentInput busy hasQueuedMessages onSend={onSend} onStop={onStop} />
-    ));
+    render(() => <AgentInput busy onSend={onSend} onStop={onStop} />);
+
+    editor.enter?.();
+    expect(onStop).not.toHaveBeenCalled();
 
     editor.change?.('  another request  ');
     editor.enter?.();
@@ -288,7 +248,6 @@ describe('queued message advancement', () => {
     render(() => (
       <AgentInput
         busy
-        hasQueuedMessages
         onSend={onSend}
         onStop={onStop}
         attachments={[uploaded]}
@@ -297,9 +256,6 @@ describe('queued message advancement', () => {
     ));
 
     // Attached files are a draft: both tapping Send and Enter send them.
-    expect(
-      screen.queryByRole('button', { name: 'Flush queued messages' })
-    ).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
 
@@ -316,6 +272,138 @@ describe('queued message advancement', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     editor.enter?.();
     expect(onStop).not.toHaveBeenCalled();
+  });
+});
+
+describe('Enter on an empty draft', () => {
+  it('steers through onEnterEmpty exactly once, without sending or stopping', () => {
+    const onSend = vi.fn();
+    const onStop = vi.fn();
+    const onEnterEmpty = vi.fn();
+    render(() => (
+      <AgentInput
+        busy
+        onSend={onSend}
+        onStop={onStop}
+        onEnterEmpty={onEnterEmpty}
+      />
+    ));
+
+    expect(editor.enter?.()).toBe(true);
+    expect(onEnterEmpty).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('treats a whitespace-only draft as empty and steers', () => {
+    const onSend = vi.fn();
+    const onEnterEmpty = vi.fn();
+    render(() => (
+      <AgentInput busy onSend={onSend} onEnterEmpty={onEnterEmpty} />
+    ));
+
+    editor.change?.('  \n ');
+    editor.enter?.();
+    expect(onEnterEmpty).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('sends typed text instead of steering', () => {
+    const onSend = vi.fn();
+    const onEnterEmpty = vi.fn();
+    render(() => (
+      <AgentInput busy onSend={onSend} onEnterEmpty={onEnterEmpty} />
+    ));
+
+    editor.change?.('a new message');
+    editor.enter?.();
+    expect(onSend).toHaveBeenCalledWith('a new message', []);
+    expect(onEnterEmpty).not.toHaveBeenCalled();
+  });
+
+  it('sends attachments instead of steering', () => {
+    const onSend = vi.fn();
+    const onEnterEmpty = vi.fn();
+    const uploaded = {
+      id: 'file-1',
+      name: 'notes.txt',
+      kind: 'document' as const,
+      mimeType: 'text/plain',
+      size: 12,
+    };
+    render(() => (
+      <AgentInput
+        busy
+        onSend={onSend}
+        onEnterEmpty={onEnterEmpty}
+        attachments={[uploaded]}
+        onAttachFiles={vi.fn()}
+      />
+    ));
+
+    editor.enter?.();
+    expect(onSend).toHaveBeenCalledWith('', [uploaded]);
+    expect(onEnterEmpty).not.toHaveBeenCalled();
+  });
+
+  it('leaves still-uploading files and view-only sessions alone', () => {
+    const onEnterEmpty = vi.fn();
+    const { unmount } = render(() => (
+      <AgentInput
+        busy
+        onSend={vi.fn()}
+        onEnterEmpty={onEnterEmpty}
+        attachments={[
+          {
+            id: 'file-1',
+            name: 'big.zip',
+            kind: 'document',
+            mimeType: 'application/zip',
+            size: 1,
+            pending: true,
+          },
+        ]}
+        onAttachFiles={vi.fn()}
+      />
+    ));
+    editor.enter?.();
+    expect(onEnterEmpty).not.toHaveBeenCalled();
+    unmount();
+
+    render(() => (
+      <AgentInput readOnly busy onSend={vi.fn()} onEnterEmpty={onEnterEmpty} />
+    ));
+    editor.enter?.();
+    expect(onEnterEmpty).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { shiftKey: true },
+    { ctrlKey: true },
+    { metaKey: true },
+    { altKey: true },
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+  ])('ignores a modified, composing, or held Enter (%o)', (init) => {
+    const onEnterEmpty = vi.fn();
+    render(() => (
+      <AgentInput busy onSend={vi.fn()} onEnterEmpty={onEnterEmpty} />
+    ));
+
+    editor.enter?.(init);
+    expect(onEnterEmpty).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter to the virtual keyboard on touch', () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const onEnterEmpty = vi.fn();
+    render(() => (
+      <AgentInput busy onSend={vi.fn()} onEnterEmpty={onEnterEmpty} />
+    ));
+
+    expect(editor.enter?.()).toBe(false);
+    expect(onEnterEmpty).not.toHaveBeenCalled();
   });
 });
 
@@ -447,9 +535,7 @@ it('keeps an attached image and text unsent while the selected model is text-onl
       attachments={[{ id: 'image', name: 'test.png', kind: 'image' }]}
     />
   ));
-  expect(screen.getByRole('status').textContent).toContain(
-    'does not support images'
-  );
+  expect(screen.queryByText(/This model does not support images/)).toBeNull();
   editor.enter?.();
   expect(send).not.toHaveBeenCalled();
   expect(editor.clear).not.toHaveBeenCalled();

@@ -7,7 +7,7 @@ use model::document::{DocumentBasic, FileType, FileTypeExt};
 use super::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use super::models::DocumentError;
 use super::ports::DocumentRepo;
-use super::ports::markdown::MarkdownInitializationPort;
+use super::ports::markdown::{MarkdownInitializationOptions, MarkdownInitializationPort};
 
 /// Minimal document operations needed to finalize an uploaded object.
 pub trait UploadFinalizeDocumentPort: Send + Sync {
@@ -29,6 +29,45 @@ pub trait UploadFinalizeDocumentPort: Send + Sync {
         document_id: &str,
         content: DocumentContent,
     ) -> impl Future<Output = Result<(), DocumentError>> + Send;
+}
+
+/// Whether bytes in object storage are all a document of this type needs to be
+/// ready, as [`UploadedDocumentFinalizer`] decides: every type but Markdown,
+/// whose collaborative copy starts from the uploaded text, and Word, which the
+/// PDF converted from it makes ready. The finalizer and document storage's
+/// `upload-ready` route both decide by it.
+pub fn upload_alone_makes_ready(file_type: Option<FileType>) -> bool {
+    !matches!(file_type, Some(FileType::Md | FileType::Docx))
+}
+
+/// The version an upload of the document is stored under, and whether that
+/// version is marked uploaded: static files and Word keep their first version,
+/// editable files their latest.
+pub(crate) async fn upload_version<R: DocumentRepo>(
+    repo: &R,
+    document_id: &str,
+    file_type: Option<FileType>,
+) -> Result<(i64, bool), DocumentError> {
+    if file_type.is_none_or(|file_type| file_type == FileType::Docx || file_type.is_static()) {
+        repo.get_document_version_id(document_id).await
+    } else {
+        repo.get_latest_document_version_id(document_id).await
+    }
+    .map_err(|error| DocumentError::Internal(error.into()))
+}
+
+/// What marking a just-uploaded document ready did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadReadyOutcome {
+    /// Its bytes are in object storage and it is ready now.
+    Ready,
+    /// It was ready already, so nothing changed.
+    AlreadyReady,
+    /// Its type needs more than its bytes to be ready, which the finalizer does.
+    LeftToFinalizer,
+    /// Object storage doesn't hold its bytes, so it stays pending.
+    NotUploaded,
 }
 
 /// Repo-backed upload-finalization port for infrastructure workers.
@@ -61,19 +100,8 @@ where
         }
 
         let file_type = document_context.try_file_type();
-        let (_, uploaded) = if file_type
-            .is_none_or(|file_type| file_type == FileType::Docx || file_type.is_static())
-        {
-            self.repo
-                .get_document_version_id(&document_context.document_id)
-                .await
-                .map_err(|error| DocumentError::Internal(error.into()))?
-        } else {
-            self.repo
-                .get_latest_document_version_id(&document_context.document_id)
-                .await
-                .map_err(|error| DocumentError::Internal(error.into()))?
-        };
+        let (_, uploaded) =
+            upload_version(&self.repo, &document_context.document_id, file_type).await?;
 
         Ok(DocumentContent::from_legacy_uploaded(uploaded, file_type))
     }
@@ -129,8 +157,8 @@ where
         markdown: Option<&str>,
     ) -> Result<(), DocumentError> {
         let file_type = document_context.try_file_type();
-
-        if matches!(file_type, Some(FileType::Docx)) {
+        if !upload_alone_makes_ready(file_type) && !matches!(file_type, Some(FileType::Md)) {
+            // Word: the PDF converted from it makes it ready.
             return Ok(());
         }
 
@@ -195,7 +223,11 @@ where
 
             match self
                 .markdown_initializer
-                .initialize_existing_markdown(&document_context.document_id, markdown)
+                .initialize_existing_markdown(
+                    &document_context.document_id,
+                    markdown,
+                    MarkdownInitializationOptions::default(),
+                )
                 .await
             {
                 Ok(_) => {}

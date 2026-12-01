@@ -10,5 +10,5 @@ export type NotifEventOneOfFivethreeTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfFivethreeTag = {
-  agent_session_settled: 'agent_session_settled',
+  github_pr_mention: 'github_pr_mention',
 } as const;

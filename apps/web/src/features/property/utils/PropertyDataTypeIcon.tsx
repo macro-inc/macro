@@ -2,8 +2,10 @@ import ContactIcon from '@icon/system/regular/address-book.svg';
 import CompanyIcon from '@icon/system/regular/building.svg';
 import CalculatorIcon from '@icon/system/regular/calculator.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
+import CalendarDotsIcon from '@icon/system/regular/calendar-dots.svg';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import ThreadIcon from '@icon/system/regular/envelope.svg';
 import FileIcon from '@icon/system/regular/file.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -36,6 +38,7 @@ const EntityDataTypeIcon: Component<{
       .with('CONTACT', () => ContactIcon)
       .with('THREAD', () => ThreadIcon)
       .with('TASK', () => TaskIcon)
+      .with('INITIATIVE', () => ProjectIcon)
       .otherwise(() => SimpleTagIcon);
 
   return <Dynamic component={icon()} class={iconClass()} />;
@@ -55,6 +58,7 @@ export const PropertyDataTypeIcon: Component<{
       .with('NUMBER', () => CalculatorIcon)
       .with('BOOLEAN', () => CheckSquareIcon)
       .with('DATE', () => CalendarBlankIcon)
+      .with('DATE_RANGE', () => CalendarDotsIcon)
       .with('LINK', () => LinkIcon)
       .with('SELECT_STRING', () => ListBulletIcon)
       .with('SELECT_NUMBER', () => ListBulletIcon)

@@ -1,7 +1,12 @@
+import { createCloseOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { DropdownMenu as KobalteDropdownMenu } from '@kobalte/core/dropdown-menu';
+import CopyIcon from '@icon/system/regular/copy.svg';
+import {
+  DropdownMenu as KobalteDropdownMenu,
+  type DropdownMenuTriggerProps as KobalteDropdownTriggerProps,
+} from '@kobalte/core/dropdown-menu';
 import {
   type ComponentProps,
   createSignal,
@@ -9,8 +14,10 @@ import {
   onCleanup,
   Show,
   splitProps,
+  type ValidComponent,
 } from 'solid-js';
 import { cn } from '../utils/classname';
+import { createCopyState } from '../utils/create-copy-state';
 import {
   addCtrlJKMenuNavigation,
   highlightFirstMenuItemOnOpen,
@@ -21,8 +28,10 @@ import {
   type SelectionDismissal,
 } from '../utils/selectionDismissal';
 import { Button, type ButtonProps } from './Button';
+import { CopyFeedback } from './CopyButton';
 import { MultiSelectItemContent } from './MultiSelectItemContent';
 import { Surface, type SurfaceProps } from './Surface';
+import { Tooltip } from './Tooltip';
 
 /*
 <Dropdown>
@@ -66,10 +75,8 @@ export type DropdownContentProps = ComponentProps<
   /** Block pointer interaction behind the menu with a transparent backdrop. */
   blockingBackdrop?: boolean;
 };
-export type DropdownTriggerProps = ComponentProps<
-  typeof KobalteDropdownMenu.Trigger
-> &
-  ButtonProps;
+export type DropdownTriggerProps<T extends ValidComponent = 'button'> =
+  ButtonProps<T> & KobalteDropdownTriggerProps<T>;
 export type DropdownItemIndicatorProps = ComponentProps<
   typeof KobalteDropdownMenu.ItemIndicator
 >;
@@ -98,6 +105,21 @@ export type DropdownItemProps = Omit<
   'closeOnSelect'
 > & {
   closeOnSelect?: SelectionDismissal;
+  /**
+   * Shows the item as unavailable and explains why: a tooltip beside the row
+   * on hover or keyboard focus, a second line on touch. Unlike `disabled`, the
+   * row stays reachable so the reason can be read; selecting it does nothing.
+   */
+  disabledReason?: string;
+};
+/** A persistent menu item that reports copy completion with inline success feedback. */
+export type DropdownCopyItemProps = Omit<
+  DropdownItemProps,
+  'onSelect' | 'closeOnSelect' | 'disabledReason' | 'children'
+> & {
+  onCopy: () => void | boolean | Promise<void | boolean>;
+  icon?: JSX.Element;
+  children: JSX.Element;
 };
 export type DropdownMultiSelectItemProps = Omit<
   DropdownItemProps,
@@ -122,6 +144,32 @@ function resolvePortalMount(
 ): PortalMount {
   if (mount || portalScope !== 'local') return mount;
   return searchRef?.closest<HTMLElement>('.portal-scope') ?? undefined;
+}
+
+/** Shared menu chrome for controls that retain listbox or combobox semantics. */
+function DropdownContentFrame(props: SurfaceProps) {
+  const [local, rest] = splitProps(props, ['class']);
+  return (
+    <Surface
+      depth={2}
+      hideBorder
+      {...rest}
+      class={cn(
+        'menu-surface rounded-xl size-auto z-action-menu menu-open-animation text-sm',
+        local.class
+      )}
+    />
+  );
+}
+
+function DropdownItemFrame(props: JSX.HTMLAttributes<HTMLDivElement>) {
+  const [local, rest] = splitProps(props, ['class']);
+  return <div {...rest} class={cn(ROW_CLASS, local.class)} />;
+}
+
+function DropdownGroupFrame(props: JSX.HTMLAttributes<HTMLDivElement>) {
+  const [local, rest] = splitProps(props, ['class']);
+  return <div {...rest} class={cn('flex flex-col p-1.5', local.class)} />;
 }
 
 function installKeyboardNavigation(el: HTMLElement) {
@@ -250,15 +298,9 @@ function DropdownContent(props: DropdownContentProps) {
           />
         </Show>
         <KobalteDropdownMenu.Content
-          class={cn(
-            // Paint the same surface as context menus, including custom
-            // contents (calendar month lists) without a Dropdown.Group.
-            'menu-surface rounded-xl size-auto z-action-menu menu-open-animation text-sm',
-            local.class
-          )}
+          class={local.class}
           depth={local.depth ?? 2}
-          as={Surface}
-          hideBorder
+          as={DropdownContentFrame}
           {...rest}
           onOpenAutoFocus={handleOpenAutoFocus}
           ref={setContentRef}
@@ -295,13 +337,9 @@ function DropdownSubContent(props: DropdownSubContentProps) {
         mount={resolvePortalMount(searchRef, local.mount, local.portalScope)}
       >
         <KobalteDropdownMenu.SubContent
-          class={cn(
-            'menu-surface rounded-xl size-auto z-action-menu menu-open-animation text-sm',
-            local.class
-          )}
+          class={local.class}
           depth={local.depth ?? 2}
-          as={Surface}
-          hideBorder
+          as={DropdownContentFrame}
           {...rest}
           ref={setContentRef}
         >
@@ -318,7 +356,8 @@ function DropdownGroup(props: DropdownGroupProps) {
   const [local, rest] = splitProps(props, ['class']);
   return (
     <KobalteDropdownMenu.Group
-      class={cn('flex flex-col p-1.5 bg-menu', local.class)}
+      as={DropdownGroupFrame}
+      class={local.class}
       {...rest}
     />
   );
@@ -353,6 +392,13 @@ function DropdownCheckboxItem(props: DropdownCheckboxItemProps) {
     'ref',
     'closeOnSelect',
   ]);
+  // A plain function, not a JSX ternary: Solid compiles a ternary prop into a
+  // getter that creates a memo, and Kobalte reads it in its select handler,
+  // outside any owner.
+  const closeOnSelect = () =>
+    local.closeOnSelect === 'unless-shift'
+      ? selection.shouldClose()
+      : local.closeOnSelect;
   return (
     <KobalteDropdownMenu.CheckboxItem
       class={cn(ROW_CLASS, local.class)}
@@ -361,11 +407,7 @@ function DropdownCheckboxItem(props: DropdownCheckboxItemProps) {
         selection.track(element);
         callRef(local.ref, element);
       }}
-      closeOnSelect={
-        local.closeOnSelect === 'unless-shift'
-          ? selection.shouldClose()
-          : local.closeOnSelect
-      }
+      closeOnSelect={closeOnSelect()}
     >
       {local.indicator ?? (
         <div class={CHECKBOX_ITEM_BOX_CLASS}>
@@ -380,8 +422,9 @@ function DropdownCheckboxItem(props: DropdownCheckboxItemProps) {
 }
 
 /**
- * Checkbox/Space toggles without closing; row/Enter adds and closes.
- * Shift activation and Only replace the group selection without closing.
+ * Clicking a row or its checkbox, or Space, toggles without closing; Enter
+ * adds and closes. Shift activation and Only replace the group selection
+ * without closing.
  *
  * @do Use for options in a multiselect filter, not independent settings.
  * @do Replace only this item's group in `onOnly`, preserving other filters.
@@ -459,28 +502,123 @@ function DropdownSub(props: DropdownSubProps) {
 
 function DropdownItem(props: DropdownItemProps) {
   const selection = createSelectionDismissal();
-  const [local, rest] = splitProps(props, ['class', 'ref', 'closeOnSelect']);
+  const [local, rest] = splitProps(props, [
+    'class',
+    'ref',
+    'closeOnSelect',
+    'disabledReason',
+  ]);
+  // A plain function, not a JSX ternary: Solid compiles a ternary prop into a
+  // getter that creates a memo, and Kobalte reads it in its select handler,
+  // outside any owner.
+  const closeOnSelect = () =>
+    local.closeOnSelect === 'unless-shift'
+      ? selection.shouldClose()
+      : local.closeOnSelect;
   return (
-    <KobalteDropdownMenu.Item
-      class={cn(ROW_CLASS, local.class)}
-      {...rest}
-      ref={(element) => {
-        selection.track(element);
-        callRef(local.ref, element);
-      }}
-      closeOnSelect={
-        local.closeOnSelect === 'unless-shift'
-          ? selection.shouldClose()
-          : local.closeOnSelect
+    <Show
+      when={local.disabledReason}
+      fallback={
+        <KobalteDropdownMenu.Item
+          class={cn(ROW_CLASS, local.class)}
+          {...rest}
+          ref={(element) => {
+            selection.track(element);
+            callRef(local.ref, element);
+          }}
+          closeOnSelect={closeOnSelect()}
+        />
       }
-    />
+    >
+      {(reason) => (
+        <UnavailableItem {...rest} class={local.class} reason={reason()} />
+      )}
+    </Show>
   );
 }
 
-function DropdownTrigger(props: DropdownTriggerProps) {
+function DropdownCopyItem(props: DropdownCopyItemProps) {
+  const [local, rest] = splitProps(props, [
+    'onCopy',
+    'children',
+    'ref',
+    'icon',
+  ]);
+  const { copy, copied } = createCopyState();
   return (
-    <KobalteDropdownMenu.Trigger
-      variant="outline"
+    <DropdownItem
+      {...rest}
+      ref={local.ref}
+      closeOnSelect={false}
+      onSelect={() => copy(local.onCopy)}
+    >
+      <CopyFeedback copied={copied()}>
+        {local.icon ?? <CopyIcon class="size-4 shrink-0" />}
+      </CopyFeedback>
+      {local.children}
+    </DropdownItem>
+  );
+}
+
+/**
+ * Kobalte skips `disabled` items, so their reason could never be reached by
+ * keyboard. This row keeps its place in the menu, announced as disabled.
+ */
+function UnavailableItem(
+  props: Omit<DropdownItemProps, 'closeOnSelect' | 'disabledReason'> & {
+    reason: string;
+  }
+) {
+  const [local, rest] = splitProps(props, [
+    'class',
+    'ref',
+    'reason',
+    'children',
+    'onSelect',
+    'disabled',
+  ]);
+  // Kobalte focuses the row on hover as well as on arrow keys.
+  const [focused, setFocused] = createSignal(false);
+  return (
+    <Tooltip
+      label={local.reason}
+      placement="right"
+      open={focused()}
+      class="w-full"
+    >
+      <KobalteDropdownMenu.Item
+        {...rest}
+        class={cn(ROW_CLASS, 'touch:flex-wrap touch:gap-y-0.5', local.class)}
+        closeOnSelect={false}
+        aria-disabled="true"
+        data-disabled=""
+        ref={(element) => {
+          const show = () => setFocused(true);
+          const hide = () => setFocused(false);
+          element.addEventListener('focus', show);
+          element.addEventListener('blur', hide);
+          onCleanup(() => {
+            element.removeEventListener('focus', show);
+            element.removeEventListener('blur', hide);
+          });
+          callRef(local.ref, element);
+        }}
+      >
+        {local.children}
+        <KobalteDropdownMenu.ItemDescription class="sr-only touch:not-sr-only touch:basis-full touch:text-xs touch:text-ink-muted">
+          {local.reason}
+        </KobalteDropdownMenu.ItemDescription>
+      </KobalteDropdownMenu.Item>
+    </Tooltip>
+  );
+}
+
+function DropdownTrigger<T extends ValidComponent = 'button'>(
+  props: DropdownTriggerProps<T>
+) {
+  return (
+    <KobalteDropdownMenu.Trigger<ValidComponent>
+      variant="secondary"
       as={Button}
       size="sm"
       {...props}
@@ -488,30 +626,63 @@ function DropdownTrigger(props: DropdownTriggerProps) {
   );
 }
 
-export const Dropdown = Object.assign(
-  (props: ComponentProps<typeof KobalteDropdownMenu>) => (
-    <KobalteDropdownMenu gutter={4} {...props} />
-  ),
-  {
-    RadioGroup:
-      KobalteDropdownMenu.RadioGroup /* passthrough — pure logical wrapper */,
-    Separator:
-      KobalteDropdownMenu.Separator /* passthrough — styled via class at use sites */,
-    ItemIndicator: DropdownItemIndicator,
-    ItemLabel:
-      KobalteDropdownMenu.ItemLabel /* passthrough — names the item for assistive tech */,
-    ItemDescription:
-      KobalteDropdownMenu.ItemDescription /* passthrough — describes the item for assistive tech */,
-    CheckboxItem: DropdownCheckboxItem,
-    MultiSelectItem: DropdownMultiSelectItem,
-    SubContent: DropdownSubContent,
-    SubTrigger: DropdownSubTrigger,
-    GroupLabel: DropdownGroupLabel,
-    RadioItem: DropdownRadioItem,
-    Content: DropdownContent,
-    Trigger: DropdownTrigger,
-    Group: DropdownGroup,
-    Item: DropdownItem,
-    Sub: DropdownSub,
-  }
-);
+/**
+ * The menu root. On touch it closes when the app navigates to another page,
+ * as sheets do (`createCloseOnNavigation`): its content is portaled to the
+ * body, so a menu whose owner outlives the navigation would stay over the new
+ * page. It holds uncontrolled open state itself so navigation can close it.
+ */
+function DropdownRoot(props: ComponentProps<typeof KobalteDropdownMenu>) {
+  const [local, rest] = splitProps(props, [
+    'open',
+    'defaultOpen',
+    'onOpenChange',
+  ]);
+  const [uncontrolledOpen, setUncontrolledOpen] = createSignal(
+    local.defaultOpen ?? false
+  );
+  const open = () => local.open ?? uncontrolledOpen();
+  const changeOpen = (next: boolean) => {
+    if (local.open === undefined) setUncontrolledOpen(next);
+    local.onOpenChange?.(next);
+  };
+  createCloseOnNavigation({
+    open: () => isTouchDevice() && open(),
+    close: () => changeOpen(false),
+  });
+  return (
+    <KobalteDropdownMenu
+      gutter={4}
+      {...rest}
+      open={open()}
+      onOpenChange={changeOpen}
+    />
+  );
+}
+
+export const Dropdown = Object.assign(DropdownRoot, {
+  RadioGroup:
+    KobalteDropdownMenu.RadioGroup /* passthrough — pure logical wrapper */,
+  Separator:
+    KobalteDropdownMenu.Separator /* passthrough — styled via class at use sites */,
+  ItemIndicator: DropdownItemIndicator,
+  ItemLabel:
+    KobalteDropdownMenu.ItemLabel /* passthrough — names the item for assistive tech */,
+  ItemDescription:
+    KobalteDropdownMenu.ItemDescription /* passthrough — describes the item for assistive tech */,
+  CheckboxItem: DropdownCheckboxItem,
+  MultiSelectItem: DropdownMultiSelectItem,
+  SubContent: DropdownSubContent,
+  SubTrigger: DropdownSubTrigger,
+  GroupLabel: DropdownGroupLabel,
+  RadioItem: DropdownRadioItem,
+  Content: DropdownContent,
+  ContentFrame: DropdownContentFrame,
+  GroupFrame: DropdownGroupFrame,
+  ItemFrame: DropdownItemFrame,
+  Trigger: DropdownTrigger,
+  Group: DropdownGroup,
+  Item: DropdownItem,
+  CopyItem: DropdownCopyItem,
+  Sub: DropdownSub,
+});

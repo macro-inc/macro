@@ -1,25 +1,11 @@
-import { ChatWithAgentButton } from '@app/features/chat/ChatWithAgentButton';
-import {
-  ResponsiveBlockToolbar,
-  ResponsivePermissionsBadge,
-} from '@components/app/ResponsiveBlockToolbar';
-import {
-  SplitHeaderLeft,
-  SplitHeaderRight,
-} from '@components/app/split-layout/components/SplitHeader';
-import { BlockItemSplitLabel } from '@components/app/split-layout/components/SplitLabel';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
-import { BlockLiveIndicators } from '@core/component/LiveIndicators';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  getShareDrawerRecipientInput,
-  ShareTrigger,
-} from '@core/component/TopBar/ShareButton';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { EntityDiscussion } from '@core/messages/EntityDiscussion';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockMetadataSignal } from '@core/signal/load';
 import {
   useCanComment,
@@ -29,12 +15,11 @@ import {
 } from '@core/signal/permissions';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
-import { downloadFile } from '@filesystem/download';
-import IconShared from '@icon/share.svg';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
-import { Badge } from '@ui';
-import { createMemo, Match, onMount, Show, Switch } from 'solid-js';
+import { createMemo, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import type { DocxBlockData } from './definition';
+import { createDocxDownload } from './primitives/create-docx-download';
 import {
   buildDocxSeed,
   connectDocxSync,
@@ -45,9 +30,8 @@ import {
 import { createDocxSession } from './queries/docx-session';
 import { DocxCommentMargin, DocxDetachedComments } from './views/DocxComments';
 import { DocxEditorView } from './views/DocxEditorView';
-
-const DOCX_MIME =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+import { DocxHeader } from './views/docx-header';
+import { MobileDocxHeader } from './views/mobile/docx-header';
 
 function displayName(userId: string | undefined) {
   return getDisplayName(tryMacroId(userId ?? ''), {
@@ -97,57 +81,33 @@ export default function DocxBlock(props: { share?: string }) {
       error instanceof Error ? error.message : 'Something went wrong'
     );
   };
+  const docxDownload = createDocxDownload({
+    documentId,
+    fileName,
+    onError: reportError,
+  });
 
   return (
     <DocumentBlockContainer>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <SplitHeaderLeft>
-          <BlockItemSplitLabel
-            trailingBadges={
-              <Badge variant="outline" size="xs">
-                Beta
-              </Badge>
-            }
-          />
-        </SplitHeaderLeft>
-        <SplitHeaderRight>
-          <BlockLiveIndicators />
-        </SplitHeaderRight>
-        <SplitHeaderRight>
-          <div class="order-[999] flex items-center">
-            <ChatWithAgentButton
-              label="Ask Macro"
-              entity={{
-                type: 'document',
-                id: documentId,
-                name: name(),
-                fileType: 'docx',
-              }}
+        <Show
+          when={isTouchDevice()}
+          fallback={
+            <DocxHeader
+              documentId={documentId}
+              name={name}
+              openShare={openShare}
+              download={docxDownload.download}
             />
-          </div>
-        </SplitHeaderRight>
-        <ResponsivePermissionsBadge />
-        <ResponsiveBlockToolbar
-          id={documentId}
-          itemType="document"
-          name={name()}
-          ops={[
-            { op: 'rename' },
-            { op: 'copy' },
-            { op: 'moveToProject' },
-            { op: 'delete' },
-          ]}
-          tools={[
-            {
-              group: 'sharing',
-              label: 'Share',
-              icon: IconShared,
-              action: openShare,
-              buttonComponent: () => <ShareTrigger onClick={openShare} />,
-              focusTarget: getShareDrawerRecipientInput,
-            },
-          ]}
-        />
+          }
+        >
+          <MobileDocxHeader
+            documentId={documentId}
+            name={name}
+            openShare={openShare}
+            download={docxDownload.download}
+          />
+        </Show>
         <Show when={data()} keyed>
           {(loaded) => {
             const session = createDocxSession({
@@ -198,58 +158,60 @@ export default function DocxBlock(props: { share?: string }) {
                   </div>
                 </Match>
                 <Match when={target()} keyed>
-                  {({ doc, original }) => (
-                    <DocxEditorView
-                      doc={doc}
-                      original={original}
-                      canEdit={!!doc && canEdit()}
-                      canComment={() => !!doc && canComment()}
-                      fileName={fileName()}
-                      peers={session.peers}
-                      displayName={displayName}
-                      author={displayName(userId())}
-                      documentId={documentId}
-                      onSelection={session.setSelection}
-                      commentRoots={doc ? rootThreads : undefined}
-                      margin={(context) => (
-                        <DocxCommentMargin
-                          documentId={documentId}
-                          comments={context.comments}
-                          geometry={context.geometry}
-                          selectionTop={context.selectionTop}
-                          canComment={() => !!doc && canComment()}
-                          isOwner={isOwner}
-                          userId={userId}
-                        />
-                      )}
-                      footer={(comments) => (
-                        <>
-                          <DocxDetachedComments
+                  {({ doc, original }) => {
+                    onCleanup(() => docxDownload.setEditor(undefined));
+                    return (
+                      <DocxEditorView
+                        doc={doc}
+                        original={original}
+                        canEdit={!!doc && canEdit()}
+                        canComment={() => !!doc && canComment()}
+                        fileName={fileName()}
+                        peers={session.peers}
+                        displayName={displayName}
+                        author={displayName(userId())}
+                        documentId={documentId}
+                        onSelection={session.setSelection}
+                        commentRoots={doc ? rootThreads : undefined}
+                        margin={(context) => (
+                          <DocxCommentMargin
                             documentId={documentId}
-                            threads={comments.detached()}
-                            canComment={canComment}
+                            comments={context.comments}
+                            geometry={context.geometry}
+                            selectionTop={context.selectionTop}
+                            canComment={() => !!doc && canComment()}
                             isOwner={isOwner}
+                            userId={userId}
                           />
-                          <EntityDiscussion
-                            parent={parent()}
-                            canWrite={canComment()}
-                            canModerate={isOwner()}
-                            link={{ type: 'write', id: documentId }}
-                            label="Discussion"
-                          />
-                        </>
-                      )}
-                      onDownload={(bytes) =>
-                        downloadFile(
-                          new Blob([bytes.slice().buffer], {
-                            type: DOCX_MIME,
-                          }),
-                          fileName()
-                        )
-                      }
-                      onError={reportError}
-                    />
-                  )}
+                        )}
+                        footer={(comments) => (
+                          <>
+                            <DocxDetachedComments
+                              documentId={documentId}
+                              threads={comments.detached()}
+                              canComment={canComment}
+                              isOwner={isOwner}
+                            />
+                            <EntityDiscussion
+                              parent={parent()}
+                              canWrite={canComment()}
+                              canModerate={isOwner()}
+                              link={{ type: 'write', id: documentId }}
+                              label="Discussion"
+                            />
+                          </>
+                        )}
+                        onDownload={(bytes) =>
+                          fireAndForget(
+                            docxDownload.save(bytes),
+                            'docx-download'
+                          )
+                        }
+                        onError={reportError}
+                        onReady={docxDownload.setEditor}
+                      />
+                    );
+                  }}
                 </Match>
               </Switch>
             );

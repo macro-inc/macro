@@ -39,15 +39,18 @@ export type QueueController = {
    * so the queue must not.
    */
   entries: Accessor<QueuedActionDto[]>;
+  /** Whether the server queue still holds this action, shown or not. */
+  waiting: (actionId: string) => boolean;
   /** Replace a queued prompt's text. A 404 means it already dispatched —
-   *  the gateway's snapshot reconciles it, not an error. */
-  edit: (actionId: string, prompt: string) => Promise<void>;
+   *  the gateway's snapshot reconciles it, not an error — and resolves
+   *  true; false means the server kept the old text. */
+  edit: (actionId: string, prompt: string) => Promise<boolean>;
   /** Remove a queued action. Same 404 semantics as `edit`. */
   remove: (actionId: string) => Promise<void>;
   /**
    * Run this queued action next: the server moves it to the front and
    * cancels the turn in flight. `false` when it was not waiting anymore or
-   * the request failed.
+   * the request failed; the caller reports the failure.
    */
   steer: (actionId: string) => Promise<boolean>;
 };
@@ -113,8 +116,8 @@ export function createQueueController(options: {
     })
   );
 
-  // A pending message retires a row too. `sendNext` speculates the queue
-  // head under the id this list knows it by, and the whole point is that it
+  // A pending message retires a row too. A force-send speculates the entry
+  // under the id this list knows it by, and the whole point is that it
   // reads as sent; a prompt the server queued after the client speculated
   // it is retracted by the response, so its row comes back on its own.
   const dispatchedIds = createMemo(() => {
@@ -133,15 +136,17 @@ export function createQueueController(options: {
   // No refetch after either mutation: the server publishes a snapshot for
   // every accepted change, and a 404 means the entry dispatched — the
   // dispatch's own snapshot (and the fold dedupe) already retire the row.
-  const edit = async (actionId: string, prompt: string) => {
+  const edit = async (actionId: string, prompt: string): Promise<boolean> => {
     const sessionId = untrack(options.sessionId);
-    if (!sessionId) return;
+    if (!sessionId) return false;
     const result = await agentHarnessServiceClient
       .editQueued(sessionId, actionId, prompt)
       .catch(() => undefined);
     if (result === undefined || (result.isErr() && !isDispatched(result))) {
       toast.failure('The queued message could not be edited');
+      return false;
     }
+    return true;
   };
 
   const remove = async (actionId: string) => {
@@ -161,18 +166,14 @@ export function createQueueController(options: {
     const result = await agentHarnessServiceClient
       .steerQueued(sessionId, actionId)
       .catch(() => undefined);
-    if (result === undefined || result.isErr()) {
-      if (result === undefined || !isDispatched(result)) {
-        toast.failure('The queued message could not be steered');
-      }
-      return false;
-    }
-    return true;
+    return result !== undefined && result.isOk();
   };
 
   return {
     entries: () =>
       queued().filter((entry) => !dispatchedIds().has(entry.actionId)),
+    waiting: (actionId) =>
+      queued().some((entry) => entry.actionId === actionId),
     edit,
     remove,
     steer,

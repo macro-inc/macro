@@ -1,90 +1,48 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { EntityAppearanceTrigger } from '@app/features/entity-appearance/entity-appearance';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
-import { ResponsivePermissionsBadge } from '@components/app/ResponsiveBlockToolbar';
 import {
   SplitHeaderLeft,
   SplitHeaderRight,
 } from '@components/app/split-layout/components/SplitHeader';
-import { BlockItemSplitLabel } from '@components/app/split-layout/components/SplitLabel';
-import { BlockLiveIndicators } from '@core/component/LiveIndicators';
-import { toast } from '@core/component/Toast/Toast';
-import { ShareTrigger } from '@core/component/TopBar/ShareButton';
-import { useShareModal } from '@core/component/TopBar/shareModal';
-import { enableForms } from '@core/constant/featureFlags';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { useGetPermissions } from '@core/signal/permissions';
-import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
-import type { TableDetail } from '@service-storage/generated/schemas/tableDetail';
-import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
-import { Button } from '@ui';
-import type { ResultAsync } from 'neverthrow';
-import { lazy, Show, Suspense } from 'solid-js';
-import { DatabaseTitle } from '../../database/components/database-title';
 import {
-  type DatabaseEntityFailure,
-  databaseEntityMessage,
-} from '../../database/core/write-failure';
-import { renameDatabase } from '../queries/rename-database';
+  BlockItemSplitLabel,
+  SplitPermissionsBadge,
+} from '@components/app/split-layout/components/SplitLabel';
+import { BlockLiveIndicators } from '@core/component/LiveIndicators';
+import { ShareTrigger } from '@core/component/TopBar/ShareButton';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
+import { ButtonGroup } from '@ui';
+import { Show } from 'solid-js';
+import { DatabaseTitle } from '../../database/components/database-title';
 import { DatabasePageActions } from '../views/database-page-actions';
+import {
+  createDatabaseHeader,
+  type DatabaseHeaderProps,
+} from '../views/shared/database-header';
 import { TableTabs } from './TableTabs';
 
-// Forms load only when the flag is on, and only through this boundary.
-const DatabaseFormsEntry = lazy(async () => ({
-  default: (await import('@app/features/block-form/database-forms-entry'))
-    .DatabaseFormsEntry,
-}));
-const DatabaseFormEditors = lazy(async () => ({
-  default: (await import('@app/features/block-form/database-forms-entry'))
-    .DatabaseFormEditors,
-}));
-
-export function TopBar(props: {
-  databaseId: string;
-  detail: DatabaseDetail | undefined;
-  canEdit: boolean;
-  activeTable: TableDetail | undefined;
-  onSelectTable: (tableId: string) => void;
-  onDelete: () => ResultAsync<void, DatabaseEntityFailure>;
-  openingChat: boolean;
-  onOpenChat: () => void;
-}) {
+/** The database page's desktop header. */
+export function TopBar(props: DatabaseHeaderProps) {
   const databaseId = props.databaseId;
-  const permissions = useGetPermissions();
-  const formsFlag = useFeatureFlag(enableForms);
+  const { name, openShare, entity, entityActions, rename } =
+    createDatabaseHeader(props);
   let editTitle: (() => void) | undefined;
-  const name = () => props.detail?.database.name ?? 'Database';
-  const openShare = useShareModal(() => {
-    const detail = props.detail;
-    if (!detail) return;
-    return {
-      id: databaseId,
-      blockAlias: 'database',
-      itemType: 'database',
-      name: detail.database.name,
-      owner: detail.database.owner_id,
-      userPermissions: permissions(),
-      // Form editors hold Edit here through their form: say so, and where.
-      audience: formsFlag().enabled
-        ? () => (
-            <Suspense>
-              <DatabaseFormEditors databaseId={databaseId} />
-            </Suspense>
-          )
-        : undefined,
-    };
-  });
-  const rename = (next: string) => {
-    renameDatabase(getEntityGraphqlClient(), databaseId, next).mapErr(
-      (failure) => toast.failure(databaseEntityMessage(failure, 'rename'))
-    );
-  };
 
   return (
     <>
       <SplitHeaderLeft>
         <BlockItemSplitLabel
           name={name}
+          icon={
+            <Show when={props.detail}>
+              {(detail) => (
+                <EntityAppearanceTrigger
+                  entity={entity(detail())}
+                  editable={props.canEdit}
+                />
+              )}
+            </Show>
+          }
           title={
             <Show when={props.detail}>
               <DatabaseTitle
@@ -102,6 +60,7 @@ export function TopBar(props: {
               <DatabasePageActions
                 detail={detail()}
                 table={props.activeTable}
+                entityActions={entityActions(detail())}
                 onRename={() => editTitle?.()}
                 onDelete={props.onDelete}
                 onImported={props.onSelectTable}
@@ -113,21 +72,7 @@ export function TopBar(props: {
                   activeTableId={props.activeTable?.table.id}
                   canEdit={props.canEdit}
                   onSelect={props.onSelectTable}
-                  menuItems={
-                    formsFlag().enabled && props.activeTable
-                      ? () => (
-                          <Suspense>
-                            <DatabaseFormsEntry
-                              databaseId={databaseId}
-                              tableId={props.activeTable?.table.id}
-                              tableName={props.activeTable?.table.name}
-                              canCreate={props.detail?.grant === 'owner'}
-                              enabled
-                            />
-                          </Suspense>
-                        )
-                      : undefined
-                  }
+                  menuItems={props.tableMenuItems}
                 />
               </div>
             </>
@@ -140,14 +85,16 @@ export function TopBar(props: {
           <ShareTrigger onClick={openShare} />
         </div>
       </SplitHeaderRight>
-      <ResponsivePermissionsBadge />
+      <SplitHeaderRight>
+        <SplitPermissionsBadge />
+      </SplitHeaderRight>
       <Show when={props.detail}>
         <SplitHeaderRight>
           <HeaderActionGroup label="Database actions">
-            <Button
+            <ButtonGroup.Button
               variant="ghost"
-              size={isTouchDevice() ? 'sm' : 'md'}
-              class="gap-1.5 touch:px-2 touch:text-xs"
+              size="sm"
+              class="gap-1.5"
               disabled={props.openingChat}
               aria-label="Database AI"
               aria-busy={props.openingChat}
@@ -155,7 +102,7 @@ export function TopBar(props: {
             >
               <SparkleIcon class="size-4" />
               <span>AI</span>
-            </Button>
+            </ButtonGroup.Button>
           </HeaderActionGroup>
         </SplitHeaderRight>
       </Show>

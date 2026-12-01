@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabaseViewColumn } from './database-view';
-import { optimisticRows, rowTitle } from './table';
+import { formatCellValue, optimisticRows, rowTitle } from './table';
+
+it('formats money with its row denomination without guessing absent row context', () => {
+  const column: DatabaseViewColumn = {
+    id: 'amount',
+    name: 'Amount',
+    dataType: 'NUMBER',
+    writable: true,
+    isMultiSelect: false,
+    options: [],
+    currencyColumnId: 'currency',
+  };
+  const amount = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 6,
+  }).format(12.5);
+  expect(formatCellValue(column, 12.5, { currency: 'EUR' })).toBe(
+    `EUR ${amount}`
+  );
+  expect(formatCellValue(column, 12.5, {})).toBe(`USD ${amount}`);
+  expect(formatCellValue(column, 12.5)).toBe('12.5');
+});
 
 describe('record title', () => {
   const entity: DatabaseViewColumn = {
@@ -79,5 +99,42 @@ describe('optimistic rows', () => {
     ]);
     // The grid redraws a row whose object changed; Ada's must not.
     expect(shown[0]).toBe(ada);
+  });
+});
+
+describe('percentage cells', () => {
+  it('shows the stored fraction as a percent', () => {
+    const share: DatabaseViewColumn = {
+      id: 'share',
+      name: 'Share',
+      dataType: 'NUMBER',
+      percentage: true,
+      isMultiSelect: false,
+      options: [],
+      writable: true,
+    };
+    expect(formatCellValue(share, 0.25)).toBe('25%');
+    expect(formatCellValue(share, 0.5)).toBe('50%');
+    expect(formatCellValue(share, null)).toBe('');
+  });
+});
+
+describe('date-range cells', () => {
+  it('shows the days a range spans, compactly', () => {
+    // Intl sets the dash between thin spaces.
+    const trip: DatabaseViewColumn = {
+      id: 'trip',
+      name: 'Trip',
+      dataType: 'DATE_RANGE',
+      isMultiSelect: false,
+      options: [],
+      writable: true,
+    };
+    expect(
+      formatCellValue(trip, '2026-03-01T00:00:00.000Z/2026-03-05T00:00:00.000Z')
+    ).toBe('Mar 1\u2009–\u20095, 2026');
+    expect(
+      formatCellValue(trip, '2026-12-30T00:00:00.000Z/2027-01-02T00:00:00.000Z')
+    ).toBe('Dec 30, 2026\u2009–\u2009Jan 2, 2027');
   });
 });

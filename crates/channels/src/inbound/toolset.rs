@@ -41,6 +41,7 @@ use entity_access::domain::{
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::{
     api::MessageServiceApi,
+    models::MessageAttribution,
     ports::MessageError,
     service::{MessageView, MessageWrite},
 };
@@ -73,6 +74,8 @@ where
     /// The bot these tools act as, on behalf of the requesting user. Defaults
     /// to Macro AI; hosts running a specific agent set it with [`Self::with_actor`].
     pub actor: BotId,
+    /// The client the requesting user works through, labelled on posts.
+    pub via: Option<String>,
 }
 
 impl<Svc, AccessSvc> Clone for ChannelToolContext<Svc, AccessSvc>
@@ -86,6 +89,7 @@ where
             service: self.service.clone(),
             entity_access_service: self.entity_access_service.clone(),
             actor: self.actor,
+            via: self.via.clone(),
         }
     }
 }
@@ -106,6 +110,7 @@ where
             service: Arc::new(service),
             entity_access_service: Arc::new(entity_access_service),
             actor: bot_id::MACRO_AI_BOT_ID,
+            via: None,
         }
     }
 
@@ -132,6 +137,23 @@ where
         self
     }
 
+    /// Label the posts these tools make with the client the requesting user
+    /// works through, such as an MCP client.
+    pub fn with_via(mut self, client: String) -> Self {
+        self.via = Some(client);
+        self
+    }
+
+    /// How a post made by these tools is attributed.
+    pub fn attribution(&self) -> MessageAttribution {
+        match &self.via {
+            Some(client) => MessageAttribution::ActingUserVia {
+                client: client.clone(),
+            },
+            None => MessageAttribution::ActingUser,
+        }
+    }
+
     /// Mint the requesting user's own channel write capability, for actions
     /// the app attributes to the user rather than to the tool actor bot.
     pub async fn require_user_message_write(
@@ -151,9 +173,10 @@ where
     }
 
     /// Mint the write capability for changing an existing message as its
-    /// author: messages the tool actor bot posted are changed as the bot, and
-    /// every other message as the user, so the message service applies the
-    /// same authorship and moderation rules as in the app.
+    /// author: a message the tool actor bot posted for the requesting user is
+    /// changed as the bot, and every other message as the user, so the
+    /// message service applies the same authorship and moderation rules as in
+    /// the app.
     pub async fn require_message_author_write(
         &self,
         request_context: &RequestContext,
@@ -168,7 +191,7 @@ where
             .get(view, message_id)
             .await
             .map_err(message_mutation_error("read the message"))?;
-        if message.sender_id == Sender::new_from_bot(self.actor) {
+        if message.posted_by_bot_for(self.actor, request_context.user_id.as_ref()) {
             self.require_channel_message_write(request_context, channel_id)
                 .await
         } else {

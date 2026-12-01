@@ -29,11 +29,19 @@ export type ValueType =
   | 'STRING'
   | 'NUMBER'
   | 'DATE'
+  | 'DATE_RANGE'
   | 'BOOLEAN'
   | 'SELECT_STRING'
   | 'SELECT_NUMBER'
   | 'ENTITY'
   | 'LINK';
+
+/**
+ * A time range, never ending before it starts. An all-day range spans the
+ * local calendar days `start` to `end`, both included, each at local
+ * midnight; a timed range runs from the instant `start` to the instant `end`.
+ */
+export type DateRangeValue = { allDay: boolean; start: Date; end: Date };
 
 /**
  * UI layer property with discriminated union for type-safe values
@@ -54,6 +62,8 @@ export type Property = {
   /** Property must always have a value — disables the "No <name>" clear
    * affordance in single-select editors. */
   isRequired?: boolean;
+  /** A tag set read as a select: its labels come from the tag sets, not options. */
+  isTag?: boolean;
   options?: PropertyOption[];
   /** Restricts selectable values without hiding labels for historical values. */
   allowedOptionIds?: readonly string[];
@@ -65,7 +75,8 @@ export type Property = {
   | { valueType: 'STRING'; value: string | null }
   | { valueType: 'NUMBER'; value: number | null }
   | { valueType: 'BOOLEAN'; value: boolean | null }
-  | { valueType: 'DATE'; value: Date | null }
+  | { valueType: 'DATE'; value: Date | null; hasTime?: boolean }
+  | { valueType: 'DATE_RANGE'; value: DateRangeValue | null }
   // Multi-value types (select values are option IDs, not display values)
   | { valueType: 'SELECT_STRING'; value: string[] | null }
   | { valueType: 'SELECT_NUMBER'; value: string[] | null }
@@ -79,6 +90,7 @@ export type StringProperty = PropertyOfType<'STRING'>;
 export type NumberProperty = PropertyOfType<'NUMBER'>;
 export type BooleanProperty = PropertyOfType<'BOOLEAN'>;
 export type DateProperty = PropertyOfType<'DATE'>;
+export type DateRangeProperty = PropertyOfType<'DATE_RANGE'>;
 export type SelectStringProperty = PropertyOfType<'SELECT_STRING'>;
 export type SelectNumberProperty = PropertyOfType<'SELECT_NUMBER'>;
 export type EntityProperty = PropertyOfType<'ENTITY'>;
@@ -89,7 +101,8 @@ export type SingleValueProperty =
   | StringProperty
   | NumberProperty
   | BooleanProperty
-  | DateProperty;
+  | DateProperty
+  | DateRangeProperty;
 
 /** Properties that hold multiple values (arrays) */
 export type MultiValueProperty =
@@ -167,12 +180,16 @@ export type { SetPropertyValue } from '@service-properties/generated/schemas/set
 export type PropertyApiValues =
   | { valueType: 'STRING'; value: string | null }
   | { valueType: 'NUMBER'; value: number | null }
-  | { valueType: 'DATE'; value: Date | null }
+  | { valueType: 'DATE'; value: Date | null; hasTime?: boolean }
+  | { valueType: 'DATE_RANGE'; value: DateRangeValue | null }
   | { valueType: 'BOOLEAN'; value: boolean | null }
   | { valueType: 'SELECT_STRING'; values: string[] | null }
   | { valueType: 'SELECT_NUMBER'; values: string[] | null }
   | { valueType: 'ENTITY'; refs: EntityReference[] | null }
   | { valueType: 'LINK'; values: string[] | null };
+
+/** A date property's value as it is saved: its moment and whether it has a time of day. */
+export type DateApiValue = Extract<PropertyApiValues, { valueType: 'DATE' }>;
 
 // Result type for API responses
 type ApiError = {

@@ -78,8 +78,13 @@ environment after registering them in Doppler:
 | Service | Switches (all default to `false`) |
 | --- | --- |
 | Authentication | `OUTLOOK_CONNECTIONS_ENABLED` |
-| Email | `OUTLOOK_CONNECTIONS_ENABLED`, `OUTLOOK_SYNC_ENABLED`, `OUTLOOK_WRITES_ENABLED` |
+| Email | `OUTLOOK_CONNECTIONS_ENABLED`, `OUTLOOK_SYNC_ENABLED`, `OUTLOOK_WRITES_ENABLED`, `OUTLOOK_IMPORTS_PAUSED` (stops import claims only; see [the re-import runbook](../runbooks/outlook-folder-reimport.md)) |
 | Calendar | `OUTLOOK_SYNC_ENABLED`, `OUTLOOK_WRITES_ENABLED` |
+
+With the authentication switch on, a new connection also needs the user's
+PostHog flag `enable-outlook`, so connections roll out per user without a
+deploy. Reconnecting an existing inbox needs neither, and the email and calendar
+switches stay deployment-wide; they only act on inboxes that already exist.
 
 The calendar service's existing global sync switch must also permit work. Existing
 Microsoft application credentials, redirect URI, public webhook routing, and KMS
@@ -524,7 +529,7 @@ Current constraints are visible in the
 [Google token source](../../services/email_service/src/outbound/email_api/token_source.rs),
 [mailbox initialization](../../services/email_service/src/api/email/init.rs),
 [sync cursor model](../../crates/email_api_client/src/domain/models/changes.rs), and
-[thread-based backfill](../../services/email_service/src/pubsub/backfill/list_threads.rs).
+[thread-based backfill](../../crates/email/src/domain/backfill_jobs/worker/listing.rs).
 
 ## Domain ownership and provider selection
 
@@ -743,8 +748,10 @@ Folder removal events require reconciliation. A message disappearing from one
 folder may have moved elsewhere. Check its current immutable-ID location and
 reconcile folder membership before changing its mailbox visibility. Confirmed
 absence produces a recoverable tombstone; it does not immediately delete stored
-bodies, local metadata, or attachment blobs. Repeat reconciliation for transient
-404s and catalog changes. Incomplete scans never authorize deletion by absence.
+bodies, local metadata, or attachment blobs, and thread reads leave the message
+out as they do a discarded draft. Repeat reconciliation for live work's
+transient 404s and for catalog changes. Incomplete scans never authorize
+deletion by absence.
 
 An expired cursor starts a new generation for the affected stream while keeping
 the existing projection available. Sweep obsolete membership only after that
@@ -901,12 +908,29 @@ reminder tables, and the follow-up `User` indexes on `macro_user_id` and
 existing attachment lookup and reminder keys remain until their replacement
 indexes are ready. New, empty Outlook runtime tables keep ordinary index builds.
 
+Follow-up queue tuning builds claim-order indexes for the message
+reconciliation, mailbox lifecycle outbox, and address-book photo queues, a
+partial lifecycle outbox index on `link_id` for pending cleanup and revocation
+effects, and a calendar projection outbox `next_run_at` index. Environments that
+ran the original migrations already hold queue rows, so these use the same
+single-statement concurrent form. Each claim index replaces a `_due` index,
+which a later migration drops with `DROP INDEX CONCURRENTLY IF EXISTS`. SQLx
+stops at the first failed migration, so a `_due` index is dropped only after its
+replacement is valid. The message and lifecycle claims name both values of their
+index's leading boolean, so Postgres versions without skip scan stop at the
+first row that isn't due yet.
+
 After an interrupted or failed concurrent build, inspect `pg_index.indisvalid`
 and `indisready` for the named index and check the migration ledger. An invalid
 index must be dropped with `DROP INDEX CONCURRENTLY` outside a transaction before
 retrying. If the index is valid but its migration was not recorded, investigate
-the interrupted ledger write before retrying. Do not use `IF NOT EXISTS` to hide
-either state: existence does not establish that an index is valid or correct.
+the interrupted ledger write before retrying. Killing the migration runner does
+not stop a build that is waiting on older transactions: the server finishes it
+and leaves a valid, unrecorded index. Once `pg_stat_progress_create_index` shows
+no build for the table, drop the index concurrently and rerun. A cancelled
+`DROP INDEX CONCURRENTLY` can leave the old index invalid; rerunning the
+migration finishes the drop. Do not use `IF NOT EXISTS` to hide either state:
+existence does not establish that an index is valid or correct.
 
 The reminder-key cutover requires a coordinated deployment: old calendar writers
 infer the keys without `method` in their `ON CONFLICT` clauses. Quiesce and drain

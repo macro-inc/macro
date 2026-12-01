@@ -1,17 +1,32 @@
 import { useChannelTab } from '@channel/Channel/ChannelTabContext';
+import { SplitHeaderRight } from '@components/app/split-layout/components/SplitHeader';
 import { UserGroup } from '@core/component/UserGroup';
+import { useChannel } from '@core/context/channels';
+import { isMobile } from '@core/mobile/isMobile';
 import { getDisplayName, tryMacroId } from '@core/user';
-import PhoneIcon from '@icon/system/regular/phone-call.svg';
+import PhoneIcon from '@icon/system/regular/phone.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { useActiveCallQuery, useCallRecordQuery } from '@queries/call/call';
-import { useLocation, useNavigate } from '@solidjs/router';
+import { useActiveCallQuery, useLiveCallRecordQuery } from '@queries/call/call';
 import { Button } from '@ui';
-import { type Accessor, createMemo, Match, Show, Switch } from 'solid-js';
-import { ActiveCallLink } from './ActiveCallLink';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  Show,
+  Switch,
+} from 'solid-js';
 import { CallOverlay } from './CallOverlay';
-import { getCallExitPath } from './call-exit';
+import { joinFailureMessage } from './call-lifecycle';
 import { getCallJoinTab, getCallLeaveTab } from './call-tabs';
+import { CallDiscussionContent } from './discussion/CallDiscussionContent';
+import { callDiscussionOf } from './discussion/call-discussion';
 import { useCall } from './use-call';
+import { ActiveCallHeader } from './views/ActiveCallHeader';
+
+type CallJoinFailure = { callId: string; message: string };
 
 function ParticipantFirstName(props: { id: string }) {
   const name = createMemo(() => {
@@ -48,12 +63,13 @@ function ParticipantNamesLine(props: { ids: string[] }) {
 
 function JoinCallEmptyState(props: {
   channelId: string;
+  callId?: string;
   isJoining: boolean;
-  onJoin: () => void;
+  onJoin: (callId?: string) => void;
 }) {
   const activeCallQuery = useActiveCallQuery(() => props.channelId);
-  const callRecordQuery = useCallRecordQuery(
-    () => activeCallQuery.data?.callId ?? ''
+  const callRecordQuery = useLiveCallRecordQuery(
+    () => props.callId ?? activeCallQuery.data?.callId ?? ''
   );
   const participantIds = createMemo(
     () =>
@@ -79,10 +95,12 @@ function JoinCallEmptyState(props: {
       </div>
 
       <Button
-        variant="cta"
+        variant="primary"
         size="lg"
         class="px-5"
-        onClick={props.onJoin}
+        onClick={() =>
+          props.onJoin(props.callId ?? activeCallQuery.data?.callId)
+        }
         disabled={props.isJoining}
       >
         <PhoneIcon class="size-5" />
@@ -94,6 +112,8 @@ function JoinCallEmptyState(props: {
 
 export function ChannelCallTab(props: {
   channelId: string;
+  /** A sidebar selection stays bound to this session even if another starts. */
+  callId?: string;
   /**
    * When true, show a "Joining call…" placeholder if we aren't yet
    * connected to this channel's call. Used for auto-join flows (e.g.
@@ -103,55 +123,83 @@ export function ChannelCallTab(props: {
   pendingJoin?: Accessor<boolean>;
 }) {
   const { setActiveTab } = useChannelTab();
-  const navigate = useNavigate();
-  const location = useLocation();
   let leaving = false;
 
   // Match ChannelCallButton / ChannelCallAutoJoin so leaving from the
   // overlay (or disconnect) switches back to Messages — not only when
   // the join was initiated from the header button.
   const call = useCall(() => props.channelId, {
-    onJoin: () => setActiveTab(getCallJoinTab()),
+    callId: () => props.callId,
+    onJoin: () => {
+      // A targeted waiting room owns failure and retry, including on native.
+      if (!props.callId) setActiveTab(getCallJoinTab());
+    },
     onLeave: () => setActiveTab(getCallLeaveTab()),
   });
 
-  async function handleJoin() {
+  const record = useLiveCallRecordQuery(
+    () => call.callCtx.activeCallId() ?? ''
+  );
+  const discussion = () =>
+    callDiscussionOf(record, call.callCtx.activeCallId());
+  const channel = useChannel(props.channelId);
+  const [outsideCount, setOutsideCount] = createSignal(0);
+  const [failedJoin, setFailedJoin] = createSignal<CallJoinFailure>();
+  const isInSelectedCall = () =>
+    call.isInThisChannel() &&
+    (!props.callId || call.callCtx.activeCallId() === props.callId);
+
+  // Another control can connect this session; retire failures at that media transition.
+  createEffect(
+    on(isInSelectedCall, (connected) => {
+      if (connected) setFailedJoin(undefined);
+    })
+  );
+
+  const joinError = () => {
+    if (isInSelectedCall()) return null;
+    const sessionError = call.joinError();
+    if (sessionError || !props.callId) return sessionError;
+    const failure = failedJoin();
+    return failure?.callId === props.callId ? failure.message : null;
+  };
+
+  async function handleJoin(callId = props.callId) {
+    const previousError = joinError();
+    if (callId && previousError) {
+      setFailedJoin({ callId, message: previousError });
+    }
     try {
-      await call.joinCall();
+      await call.joinCall(
+        'user',
+        callId ? { kind: 'join', callId } : undefined
+      );
+      if (callId === props.callId && isInSelectedCall()) {
+        setActiveTab(getCallJoinTab());
+      }
     } catch (error) {
+      // A different selected session must never inherit this attempt's error.
+      if (callId && callId === props.callId) {
+        setFailedJoin({
+          callId,
+          message: joinFailureMessage(error, { kind: 'join', callId }),
+        });
+      }
       console.error('Failed to join call', error);
     }
   }
 
+  // Leaving keeps the user in this channel (onLeave switches to Messages),
+  // even when their hangup ends the call.
   async function handleLeave() {
     if (leaving) return;
     leaving = true;
     const callId = call.callCtx.activeCallId();
-    const channelId = props.channelId;
-    const from = location.key;
     try {
       await Telemetry.span('call.leave', async (span) => {
         if (callId) span.setAttr('call.id', callId);
         const result = await call.leaveCall();
         span.setAttr('call.leave.ended', result?.callEnded ?? false);
-        if (
-          props.channelId !== channelId ||
-          location.key !== from ||
-          call.callCtx.isInCall() ||
-          !result?.callEnded
-        )
-          return;
-        // Leaving switches to Messages and unmounts this tab before cleanup
-        // settles. The route key keeps that expected teardown distinct from
-        // the user navigating elsewhere while the server responds.
-        navigate(
-          getCallExitPath({
-            authenticated: true,
-            callId,
-            channelId,
-            callEnded: true,
-          })
-        );
       });
     } finally {
       leaving = false;
@@ -163,24 +211,50 @@ export function ChannelCallTab(props: {
       fallback={
         <JoinCallEmptyState
           channelId={props.channelId}
+          callId={props.callId}
           isJoining={call.isJoining()}
           onJoin={handleJoin}
         />
       }
     >
-      <Match when={call.isInThisChannel() && !call.joinError()}>
-        <div class="flex size-full min-h-0 flex-col">
-          <div class="px-2 pt-2">
-            <ActiveCallLink />
-          </div>
-          <div class="min-h-0 flex-1">
-            <CallOverlay onLeave={handleLeave} />
-          </div>
+      <Match when={isInSelectedCall()}>
+        <div class="size-full min-h-0">
+          <Show when={isMobile()}>
+            <SplitHeaderRight>
+              <ActiveCallHeader channelId={props.channelId} />
+            </SplitHeaderRight>
+          </Show>
+          <CallOverlay
+            onLeave={handleLeave}
+            sharingChannelName={
+              discussion()?.kind === 'channel_thread'
+                ? (channel()?.name ?? undefined)
+                : undefined
+            }
+            discussion={{
+              label: () =>
+                discussion()?.kind === 'channel_thread'
+                  ? (channel()?.name ?? undefined)
+                  : undefined,
+              opensByDefault: () =>
+                !isMobile() && discussion()?.kind === 'channel_thread',
+              hasUpdates: () => outsideCount() > 0,
+              render: (panel) => (
+                <CallDiscussionContent
+                  discussion={discussion}
+                  access={{ kind: 'member' }}
+                  panel={panel}
+                  onViewChannel={() => setActiveTab('messages')}
+                  onOutsideCountChange={setOutsideCount}
+                />
+              ),
+            }}
+          />
         </div>
       </Match>
-      <Match when={call.joinError()}>
+      <Match when={joinError()}>
         <div class="flex size-full flex-col items-center justify-center gap-3 text-ink-muted px-4">
-          <p class="text-center">{call.joinError()}</p>
+          <p class="text-center">{joinError()}</p>
           <Show when={call.isJoining()}>
             <p class="text-xs text-ink-extra-muted animate-pulse">
               Connecting…
@@ -188,7 +262,7 @@ export function ChannelCallTab(props: {
           </Show>
           <button
             type="button"
-            onClick={handleJoin}
+            onClick={() => handleJoin()}
             disabled={call.isJoining()}
             class="rounded-lg bg-surface-2 px-4 py-2 text-sm text-ink hover:bg-surface-3 transition-colors disabled:opacity-50 disabled:pointer-events-none"
           >

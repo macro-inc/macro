@@ -101,6 +101,7 @@ fn hydrate(handle: &EngineHandle) {
         Variables::new(),
         seed(),
         Some(VIEWER.into()),
+        None,
     ))
     .unwrap();
     assert_eq!(
@@ -169,7 +170,17 @@ fn native_live_query_returns_field_deltas_from_the_shared_engine() {
         project_data(true),
         Some(VIEWER),
     );
-    let next = evaluate(&handle, live_request(first["revision"].as_str()));
+    let registration = serde_json::from_value(first["registrationId"].clone()).unwrap();
+    let next = serde_json::to_value(
+        block_on(handle.resume_entity_filter(
+            "native-live".into(),
+            registration,
+            first["revision"].as_str().map(str::to_owned),
+        ))
+        .unwrap()
+        .unwrap(),
+    )
+    .unwrap();
     assert_eq!(next["reset"], false);
     assert!(next.get("keys").is_none());
     assert!(next["upserts"].as_array().unwrap().is_empty());
@@ -178,6 +189,138 @@ fn native_live_query_returns_field_deltas_from_the_shared_engine() {
         next["patches"][0]["fields"],
         json!([{ "path":["favorite"], "value":true }])
     );
+    assert!(
+        block_on(handle.resume_entity_filter(
+            "native-live".into(),
+            registration,
+            Some("invalid".into()),
+        ))
+        .is_err()
+    );
+    let mut release = live_request(None);
+    release.live_query.as_mut().unwrap().release = true;
+    evaluate(&handle, release);
+    assert!(
+        block_on(handle.resume_entity_filter("native-live".into(), registration, None,))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_native_write_reports_the_live_views_it_left_unchanged() {
+    let handle = spawn_handle();
+    let project = |n: u16, favorite: bool| {
+        json!({"user": {"id": VIEWER, "soup": {
+            "items": [{"__typename": "GraphqlSoupProject", "id": id(n), "cacheProjection": null,
+                "ownerId": VIEWER, "parentId": null, "createdAt": TIMESTAMP, "updatedAt": TIMESTAMP,
+                "notifications": [], "properties": [], "isFavorited": favorite}],
+        }}})
+    };
+    let query = include_str!("project.graphql");
+    write_data(&handle, query, project(100, false), Some(VIEWER));
+    write_data(&handle, query, project(101, false), Some(VIEWER));
+    let mut filters = filters();
+    filters["emailFilter"] = json!({"tree": {"literal": {"threadId": id(0)}}});
+    filters["projectFilter"] = json!({"literal": {"projectIdSelf": id(100)}});
+    let view = evaluate(
+        &handle,
+        serde_json::from_value(json!({
+            "filters": filters, "sortMethod": "UPDATED_AT", "sortDirection": "DESC", "limit": 20,
+            "baseline": [{"key": format!("GraphqlSoupProject:{}", id(100)), "sortTimestamp": TIMESTAMP}],
+            "liveQuery": { "id": "native-live", "document": "fragment Item on GraphqlSoupProject { id favorite: isFavorited }", "fragmentName": "Item" },
+        }))
+        .unwrap(),
+    );
+    let observation = view["observationId"].as_str().unwrap().to_owned();
+
+    // Another project changed: the view is proven as it was.
+    let other = write_data(&handle, query, project(101, true), Some(VIEWER));
+    assert!(other.revision_advanced);
+    assert_eq!(other.unchanged_views, Some(vec![observation.clone()]));
+    // Its own project changed: the view is left to read again.
+    let own = write_data(&handle, query, project(100, true), Some(VIEWER));
+    assert!(own.revision_advanced);
+    assert_eq!(own.unchanged_views, Some(Vec::new()));
+    // Nothing changed: no push, and no proof to send with it.
+    let same = write_data(&handle, query, project(100, true), Some(VIEWER));
+    assert!(!same.revision_advanced);
+    assert_eq!(same.unchanged_views, None);
+}
+
+#[test]
+fn native_live_query_resume_finishes_interrupted_retirement() {
+    let handle = spawn_handle();
+    hydrate(&handle);
+    let project_key = format!("GraphqlSoupProject:{}", id(100));
+    write_data(
+        &handle,
+        include_str!("project.graphql"),
+        json!({"user": {"id": VIEWER, "soup": {
+            "items": [{"__typename": "GraphqlSoupProject", "id": id(100), "cacheProjection": null,
+                "ownerId": VIEWER, "parentId": null, "createdAt": TIMESTAMP, "updatedAt": TIMESTAMP,
+                "notifications": [], "properties": [], "isFavorited": false}],
+        }}}),
+        Some(VIEWER),
+    );
+    let mut filters = filters();
+    filters["emailFilter"] = json!({"tree": {"literal": {"threadId": id(0)}}});
+    filters["projectFilter"] = json!({"literal": {"projectIdSelf": id(100)}});
+    let live: EntityFilterRequest = serde_json::from_value(json!({
+        "filters": filters, "sortMethod": "UPDATED_AT", "sortDirection": "DESC", "limit": 20,
+        "baseline": [{"key": project_key, "sortTimestamp": TIMESTAMP}],
+        "liveQuery": {"id": "interrupted-mail", "document": "fragment Item on GraphqlSoupProject { id }", "fragmentName": "Item"},
+    })).unwrap();
+    let first = evaluate(&handle, live);
+    assert_eq!(first["kind"], "live-query", "{first}");
+    assert_eq!(first["upserts"].as_array().unwrap().len(), 1);
+    let registration = serde_json::from_value(first["registrationId"].clone()).unwrap();
+    block_on(async {
+        let mut state = handle.inner.lock().await;
+        let current = state.engine.current_authority("profile").await.unwrap();
+        state
+            .engine
+            .begin_authority_transition("profile", current.generation, "team:denied".into(), true)
+            .await
+            .unwrap();
+    });
+    // Do not read authority first: this retained-view entry point must recover
+    // the durable marker itself before returning any old content.
+    assert!(
+        block_on(handle.resume_entity_filter("interrupted-mail".into(), registration, None))
+            .unwrap()
+            .is_none()
+    );
+    let current = block_on(handle.current_authority("profile")).unwrap();
+    assert!(current.ready);
+    assert_eq!(current.policy.as_deref(), Some("team:denied"));
+    block_on(async {
+        use cache_core::store::Storage;
+        assert!(
+            handle
+                .inner
+                .lock()
+                .await
+                .engine
+                .storage()
+                .get_batch(&[EntityKey(project_key.into())])
+                .await
+                .unwrap()[0]
+                .is_some()
+        );
+        assert!(
+            handle
+                .inner
+                .lock()
+                .await
+                .engine
+                .storage()
+                .get_batch(&[EntityKey(key(4).into())])
+                .await
+                .unwrap()[0]
+                .is_none()
+        );
+    });
 }
 
 #[test]
@@ -215,7 +358,7 @@ fn native_backfill_evaluates_unseen_mail_filters_without_query_baselines() {
 }
 
 #[test]
-fn native_mail_pagination_and_revision_bound_cursors() {
+fn native_mail_pagination_and_cursors_that_survive_writes() {
     let handle = spawn_handle();
     write_data(&handle, MAIL, seed(), Some(VIEWER));
     let first = evaluate(&handle, request("ALL", None, 2, None));
@@ -239,8 +382,11 @@ fn native_mail_pagination_and_revision_bound_cursors() {
     );
     write_data(&handle, PARTIAL, patch(VIEWER, 4, false), None);
     assert_eq!(
-        evaluate(&handle, request("ALL", None, 2, Some(first_cursor)))["kind"],
-        "stale-cursor"
+        keys(&evaluate(
+            &handle,
+            request("ALL", None, 2, Some(first_cursor))
+        )),
+        vec![key(9), key(8)]
     );
     assert!(block_on(handle.entity_filter(request("ALL", None, 2, Some("not a cursor")))).is_err());
 }
@@ -391,6 +537,7 @@ fn native_identity_switch_does_not_borrow_old_mail_projection_inputs() {
                 Variables::new(),
                 data,
                 Some("macro|new@example.com".into()),
+                None,
             ))
             .unwrap()
             .write_result
@@ -479,6 +626,50 @@ fn native_mail_confinement_never_admits_nonempty_deferred_partitions() {
             );
         }
     }
+}
+
+/// An older cache opens without its Mail attachment facts: its attachment
+/// lists read the server, other lists stay local, and the idle task writes
+/// the facts after the first command, after which the lists answer locally.
+#[test]
+fn native_attachment_lists_read_the_server_until_the_idle_task_writes_the_facts() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = TursoFileDatabase::new(dir.path().join("cache.turso")).unwrap();
+    let handle = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
+    hydrate(&handle);
+    handle.shutdown().unwrap();
+    let mut storage = database.open_or_reset("native-mail").unwrap();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+
+    let reopened = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
+    let attachments = || {
+        let mut request = request("ALL", None, 100, None);
+        request.filters["emailFilter"] = json!({"tree": {"literal": {"attachment": "PDF"}}});
+        request
+    };
+    // Idle work starts only after a command, so this one finds them pending.
+    assert_eq!(evaluate(&reopened, attachments())["kind"], "unsupported");
+    assert_eq!(
+        evaluate(&reopened, request("ALL", None, 100, None))["kind"],
+        "mail-page"
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !reopened.inner.idle_settled() {
+        assert!(std::time::Instant::now() < deadline, "idle task never ran");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        !block_on(reopened.inner.lock())
+            .engine
+            .storage()
+            .attachment_facts_pending()
+    );
+    assert_eq!(
+        keys(&evaluate(&reopened, attachments())),
+        Vec::<String>::new()
+    );
+    reopened.shutdown().unwrap();
 }
 
 #[test]

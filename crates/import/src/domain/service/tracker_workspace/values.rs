@@ -1,8 +1,12 @@
 //! Mapping tracker task fields and preserving all source content.
 use super::*;
 
+/// The id written for ledger row `ledger`, stable across replays. Stamped as
+/// a random (v4) UUID because project descriptions are collab surfaces, which
+/// only accept random ids; the bytes come from the random ledger id.
 pub(in crate::domain::service) fn target_id(ledger: Uuid) -> Uuid {
-    Uuid::new_v5(&ledger, b"tracker-target")
+    let derived = Uuid::new_v5(&ledger, b"tracker-target");
+    uuid::Builder::from_random_bytes(*derived.as_bytes()).into_uuid()
 }
 
 pub(in crate::domain::service) fn properties(issue: &Issue) -> ImportedTaskProperties {
@@ -11,6 +15,17 @@ pub(in crate::domain::service) fn properties(issue: &Issue) -> ImportedTaskPrope
         "started" | "indeterminate" => Some("In Progress"),
         "completed" | "done" => Some("Completed"),
         "canceled" | "cancelled" => Some("Canceled"),
+        // An Asana task is complete only by its `completed` flag; its
+        // section is a status name at best, and never completes it.
+        "incomplete" => Some(
+            super::super::map_linear_status(&issue.status)
+                .filter(|status| *status != "Completed")
+                .unwrap_or("Not Started"),
+        ),
+        // ClickUp's status types; `done` is above.
+        "open" => Some("Not Started"),
+        "custom" => Some("In Progress"),
+        "closed" => Some("Completed"),
         _ => super::super::map_linear_status(&issue.status),
     };
     let priority = issue.priority.as_deref().and_then(|priority| {
@@ -55,8 +70,18 @@ pub(in crate::domain::service) fn task_body(issue: &Issue) -> String {
     if let Some(assignee) = &issue.assignee_email {
         details.push(format!("Assignee: {assignee}"));
     }
-    if let Some(due) = &issue.due_date {
-        details.push(format!("Due: {due}"));
+    // A due date derived from a source instant is approximate: the exact
+    // instant goes beside it, and alone when no day could be derived.
+    let due_at = issue
+        .due_at
+        .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+    match (&issue.due_date, due_at) {
+        (Some(due), Some(at)) => details.push(format!(
+            "Due: {due} (approximate; due in the source at {at})"
+        )),
+        (Some(due), None) => details.push(format!("Due: {due}")),
+        (None, Some(at)) => details.push(format!("Due in the source at {at}")),
+        (None, None) => {}
     }
     if let Some(estimate) = issue.estimate {
         details.push(format!("Estimate: {estimate}"));

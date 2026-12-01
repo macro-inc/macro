@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { RENAME_FIELD_ATTRIBUTE } from '@entity/utils/rename-field-focus';
 import { ActionDialogShell, Button, Dialog, TextField } from '@ui';
 import { createSignal, Show } from 'solid-js';
 
@@ -56,6 +57,7 @@ export function RenameProjectDialog(props: {
             <TextField value={value()} onChange={setValue}>
               <TextField.Label>Name</TextField.Label>
               <TextField.Input
+                {...{ [RENAME_FIELD_ATTRIBUTE]: '' }}
                 placeholder="Project name"
                 readOnly={pending()}
                 onFocus={(event) => event.currentTarget.select()}
@@ -71,18 +73,12 @@ export function RenameProjectDialog(props: {
             <Button
               type="button"
               variant="ghost"
-              depth={2}
               disabled={pending()}
               onClick={() => props.onOpenChange(false)}
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="strong"
-              depth={2}
-              disabled={!canSubmit()}
-            >
+            <Button type="submit" variant="primary" disabled={!canSubmit()}>
               {pending() ? 'Saving…' : 'Save name'}
             </Button>
           </ActionDialogShell.Footer>

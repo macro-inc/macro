@@ -1,9 +1,23 @@
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import type { SplitContent } from './layoutManager';
 import { focusAdjacentSplit } from './layoutUtils';
 import { canSpotlight } from './utils/canSpotlight';
+
+/**
+ * A focused control that uses Shift+Arrow itself keeps those keys: sliders,
+ * and controls marked `data-owns-arrow-keys` (the database grid, the slide
+ * stage and rail). App hotkeys see keys before the focused element does.
+ */
+function focusOwnsArrowKeys(event: KeyboardEvent | undefined) {
+  if (!event?.key.startsWith('Arrow')) return false;
+
+  return !!document.activeElement?.closest(
+    '[data-owns-arrow-keys], [role="slider"]'
+  );
+}
 
 export function registerSplitHotkeys(args: {
   splitHotkeyScope: string;
@@ -36,7 +50,8 @@ export function registerSplitHotkeys(args: {
     scopeId: splitHotkeyScope,
     hotkey: ['cmd+escape', 'opt+escape'],
     condition: () => isNotUnifiedList() || getSplitCount() > 1,
-    description: () => (isNotUnifiedList() ? 'Back to list' : 'Close split'),
+    description: () =>
+      isNotUnifiedList() ? t('commands.backToList') : t('commands.closeSplit'),
     keyDownHandler: () => {
       if (isNotUnifiedList()) {
         goToList();
@@ -54,7 +69,7 @@ export function registerSplitHotkeys(args: {
     scopeId: splitHotkeyScope,
     hotkey: 'shift+escape',
     hotkeyToken: TOKENS.window.spotlight.toggle,
-    description: () => `Maximize ${splitName()}`,
+    description: () => t('commands.maximizeSplit', { name: splitName() }),
     condition: () => {
       const splitManager = globalSplitManager();
       if (!splitManager) return false;
@@ -73,7 +88,7 @@ export function registerSplitHotkeys(args: {
     hotkeyToken: TOKENS.split.go.back,
     hotkey: 'opt+[',
     condition: () => canGoBack(),
-    description: `Go back`,
+    description: () => t('commands.goBack'),
     keyDownHandler: () => {
       goBack();
       return true;
@@ -86,7 +101,7 @@ export function registerSplitHotkeys(args: {
     hotkeyToken: TOKENS.split.go.forward,
     hotkey: 'opt+]',
     condition: () => canGoForward(),
-    description: `Go forward`,
+    description: () => t('commands.goForward'),
     keyDownHandler: () => {
       goForward();
       return true;
@@ -98,9 +113,10 @@ export function registerSplitHotkeys(args: {
     hotkeyToken: TOKENS.window.focusSplitRight,
     hotkey: ['shift+l', 'shift+arrowright'],
     scopeId: splitHotkeyScope,
-    description: 'Focus split right',
+    description: () => t('commands.focusSplitRight'),
     condition: () => getSplitCount() > 1,
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (focusOwnsArrowKeys(event)) return false;
       focusAdjacentSplit('right');
       return true;
     },
@@ -111,10 +127,39 @@ export function registerSplitHotkeys(args: {
     hotkeyToken: TOKENS.window.focusSplitLeft,
     hotkey: ['shift+h', 'shift+arrowleft'],
     scopeId: splitHotkeyScope,
-    description: 'Focus split left',
+    description: () => t('commands.focusSplitLeft'),
     condition: () => getSplitCount() > 1,
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (focusOwnsArrowKeys(event)) return false;
       focusAdjacentSplit('left');
+      return true;
+    },
+    registrationType: 'add',
+  });
+
+  registerHotkey({
+    hotkeyToken: TOKENS.window.focusSplitDown,
+    hotkey: ['shift+j', 'shift+arrowdown'],
+    scopeId: splitHotkeyScope,
+    description: () => t('commands.focusSplitDown'),
+    condition: () => getSplitCount() > 1,
+    keyDownHandler: (event) => {
+      if (focusOwnsArrowKeys(event)) return false;
+      focusAdjacentSplit('down');
+      return true;
+    },
+    registrationType: 'add',
+  });
+
+  registerHotkey({
+    hotkeyToken: TOKENS.window.focusSplitUp,
+    hotkey: ['shift+k', 'shift+arrowup'],
+    scopeId: splitHotkeyScope,
+    description: () => t('commands.focusSplitUp'),
+    condition: () => getSplitCount() > 1,
+    keyDownHandler: (event) => {
+      if (focusOwnsArrowKeys(event)) return false;
+      focusAdjacentSplit('up');
       return true;
     },
     registrationType: 'add',

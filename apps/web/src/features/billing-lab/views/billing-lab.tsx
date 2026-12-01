@@ -7,6 +7,7 @@ import { Button, Dialog, Layer, Surface } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { AiUsageLimitDialogView } from '../../paywall/components/ai-usage-limit-dialog';
+import { BillingCycleDialog } from '../../paywall/components/billing-cycle-dialog';
 import { PLAN_BY_TIER } from '../../paywall/plans';
 import { BillingSettingsView } from '../../settings/views/billing-settings';
 import { formatCreditBalance } from '../../usage/core/usage';
@@ -50,7 +51,8 @@ function PaymentSummary(props: { payment: LabPayment }) {
         )
         .with(
           { kind: 'subscription' },
-          (payment) => `Start a ${PLAN_BY_TIER[payment.tier].name} subscription`
+          (payment) =>
+            `Start a ${PLAN_BY_TIER[payment.tier].name} subscription (${payment.interval === 'year' ? 'billed annually' : 'billed monthly'})`
         )
         .with(
           { kind: 'methods' },
@@ -210,9 +212,10 @@ export function BillingLabView(props: {
                 </p>
               </div>
               <Button
-                variant="outline"
+                aria-label="Reset scenario"
+                tooltip="Reset scenario"
+                variant="secondary"
                 size="sm"
-                label="Reset scenario"
                 onClick={() => {
                   lab.selectScenario(lab.state().scenario);
                   setPaymentError(undefined);
@@ -389,7 +392,7 @@ export function BillingLabView(props: {
             <ControlSection title="Time travel">
               <div class="grid grid-cols-2 gap-2">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={lab.pending()}
                   onClick={() => lab.advance(1)}
@@ -397,7 +400,7 @@ export function BillingLabView(props: {
                   +1 day
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={lab.pending()}
                   onClick={() => lab.advance(7)}
@@ -406,7 +409,7 @@ export function BillingLabView(props: {
                 </Button>
               </div>
               <Button
-                variant="accent"
+                variant="primary"
                 size="sm"
                 disabled={lab.pending()}
                 onClick={lab.renew}
@@ -440,7 +443,7 @@ export function BillingLabView(props: {
                   }
                 />
               </label>
-              <Button variant="outline" size="sm" onClick={lab.exhaust}>
+              <Button variant="secondary" size="sm" onClick={lab.exhaust}>
                 Exhaust included usage
               </Button>
               <label class="flex flex-col gap-2 text-xs">
@@ -464,12 +467,28 @@ export function BillingLabView(props: {
             </ControlSection>
             <ControlSection title="Dialogs & requests">
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => lab.setLimitOpen(true)}
               >
                 Open usage-limit dialog
               </Button>
+              <div class="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => lab.setCycleDialogPlan('business')}
+                >
+                  Business cycle
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => lab.setCycleDialogPlan('max')}
+                >
+                  Max cycle
+                </Button>
+              </div>
               <label class="flex items-center gap-2 text-xs text-ink-muted">
                 <input
                   type="checkbox"
@@ -523,16 +542,22 @@ export function BillingLabView(props: {
         open={lab.limitOpen()}
         code={`ai_${lab.state().blockedReason ?? (lab.state().tier === 'free' ? 'free_allowance_exhausted' : 'allowance_exhausted')}`}
         freePlan={lab.state().tier === 'free'}
-        usage={{
-          percentage: lab.percentage(),
-          periodEnd: lab.state().periodEnd,
-          unlimited: lab.state().unlimited,
-        }}
+        resetsAt={lab.state().periodEnd}
         previewNotice="Billing Lab · simulated account"
         onClose={() => lab.setLimitOpen(false)}
         onOpenSettings={() => {
           lab.setLimitOpen(false);
           lab.setSurface(lab.state().tier === 'free' ? 'billing' : 'usage');
+        }}
+      />
+      <BillingCycleDialog
+        plan={lab.cycleDialogPlan()}
+        perSeat={lab.state().role !== 'solo'}
+        pending={lab.pending()}
+        onClose={() => lab.setCycleDialogPlan(null)}
+        onConfirm={(plan, interval) => {
+          lab.setCycleDialogPlan(null);
+          fireAndForget(lab.billing.checkout(plan, interval), 'billing-lab');
         }}
       />
       <Dialog
@@ -581,7 +606,7 @@ export function BillingLabView(props: {
                 Cancel
               </Button>
               <Button
-                variant="accent"
+                variant="primary"
                 disabled={lab.pending()}
                 onClick={() => fireAndForget(completePayment(), 'billing-lab')}
               >

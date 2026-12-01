@@ -1,4 +1,4 @@
-import { pickNativePhotoLibraryMedia } from '@core/mobile/nativePhotoLibrary';
+import { pickPhotoLibraryMediaOrFiles } from '@core/mobile/nativePhotoLibrary';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
@@ -6,14 +6,19 @@ import FormatIcon from '@icon/system/regular/text-aa.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import type { JSX } from 'solid-js';
 import { InputActionButton } from './ActionButton';
-import { CHANNEL_FILE_PICKER_ACCEPT } from './accepted-file-types';
+import {
+  CHANNEL_FILE_PICKER_ACCEPT,
+  channelFilePickerAccept,
+  setFilePickerAccept,
+} from './accepted-file-types';
 import { useInput, useInputCommands } from './context';
 
 /**
  * The paperclip.
  *
  * `accept` narrows the picker, defaulting to the channel's own media and
- * document types. A surface whose upload path takes more than that — the
+ * document types (none in the desktop app; see `channelFilePickerAccept`). A
+ * surface whose upload path takes more than that — the
  * agent composer, where a source file is usually the point — passes `null`
  * to accept whatever it would accept on a drop.
  */
@@ -22,11 +27,16 @@ export function AttachFilesAction(
     accept?: string | null;
     disabled?: boolean;
     children?: JSX.Element;
-    trigger?: (openPicker: () => void) => JSX.Element;
+    /** Custom actions share the file input; Photos narrows it to images. */
+    trigger?: (openPicker: () => void, openImages: () => void) => JSX.Element;
   } = {}
 ) {
   const commands = useInputCommands();
   let fileInputRef: HTMLInputElement | undefined;
+  const accept = () =>
+    props.accept === null
+      ? undefined
+      : (props.accept ?? channelFilePickerAccept());
 
   const onAttachFiles: JSX.EventHandlerUnion<HTMLInputElement, Event> = (
     event
@@ -46,24 +56,33 @@ export function AttachFilesAction(
         type="file"
         class="hidden"
         multiple
-        accept={
-          props.accept === null
-            ? undefined
-            : (props.accept ?? CHANNEL_FILE_PICKER_ACCEPT)
-        }
+        accept={accept()}
         onChange={onAttachFiles}
         disabled={props.disabled}
         data-input-attach-file-picker
       />
       {props.trigger ? (
-        props.trigger(() => fileInputRef?.click())
+        props.trigger(
+          () => {
+            if (!fileInputRef) return;
+            setFilePickerAccept(fileInputRef, accept());
+            fileInputRef.click();
+          },
+          () => {
+            if (!fileInputRef) return;
+            fileInputRef.accept = 'image/*';
+            fileInputRef.click();
+          }
+        )
       ) : (
         <InputActionButton
           label="Attach files"
           disabled={props.disabled}
           onClick={() => fileInputRef?.click()}
         >
-          {props.children ?? <PaperclipIcon />}
+          {props.children ?? (
+            <PaperclipIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
+          )}
         </InputActionButton>
       )}
     </>
@@ -87,11 +106,9 @@ export function AttachNativeMediaAction() {
   };
 
   const onAttachMedia = async () => {
-    const files = await pickNativePhotoLibraryMedia();
-    if (files === null) {
-      fileInputRef?.click();
-      return;
-    }
+    const files = await pickPhotoLibraryMediaOrFiles(() =>
+      fileInputRef?.click()
+    );
     if (files.length > 0) {
       await commands.attachFiles(files);
     }
@@ -115,7 +132,7 @@ export function AttachNativeMediaAction() {
         label="Attach photos or videos"
         onClick={() => fireAndForget(onAttachMedia(), 'channel-input')}
       >
-        <PaperclipIcon />
+        <PaperclipIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
       </InputActionButton>
     </>
   );
@@ -131,7 +148,7 @@ export function ToggleFormatAction() {
       active={input().showFormatRibbon}
       onClick={() => commands.toggleFormatRibbon()}
     >
-      <FormatIcon />
+      <FormatIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
     </InputActionButton>
   );
 }
@@ -141,7 +158,7 @@ export function CloseReplyAction() {
 
   return (
     <InputActionButton label="Delete reply" onClick={() => commands.close()}>
-      <TrashIcon />
+      <TrashIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
     </InputActionButton>
   );
 }
@@ -151,7 +168,7 @@ export function DiscardDraftAction() {
 
   return (
     <InputActionButton label="Discard Edit" onClick={() => commands.close()}>
-      <TrashIcon />
+      <TrashIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />
     </InputActionButton>
   );
 }

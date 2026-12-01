@@ -14,6 +14,7 @@ import type {
   MultilineElementTransformer,
   TextFormatTransformer,
   TextMatchTransformer,
+  Transformer,
 } from '@lexical/markdown';
 import {
   $createLineBreakNode,
@@ -42,6 +43,7 @@ import {
 } from '../nodes/UnlinkedTextNode';
 import { findNextAutoLinkMatch } from '../utils/auto-link';
 import { HTML_ENTITIES } from '../utils/html-entities';
+import { isAllowedLinkUrl } from '../utils/link-url';
 import {
   replaceTextWithUnknownMention,
   UnknownMentionNode,
@@ -73,7 +75,74 @@ export function isConversionOnlyTransformer<T extends LexicalTransformer>(
   return 'conversionOnly' in transformer;
 }
 
-// See https://github.com/facebook/lexical/issues/4271/ for the reasoning behind this.
+/**
+ * An empty paragraph written as a line holding a single space, so that a blank
+ * line survives a markdown round trip. Internal markdown keeps this form; see
+ * https://github.com/facebook/lexical/issues/4271/ for the reasoning.
+ */
+const EMPTY_PARAGRAPH_LINE = ' ';
+
+/**
+ * The form `protectEmptyParagraphLines` rewrites `EMPTY_PARAGRAPH_LINE` to
+ * before handing markdown to Lexical. A zero-width space is not whitespace to
+ * `String.prototype.trimEnd`, so Lexical's normalizer leaves it intact.
+ */
+const EMPTY_PARAGRAPH_SENTINEL = '\u200b';
+
+// Lexical's CODE import opens a fence on any line starting with three or more
+// backticks and closes it at the first later line of at least as many
+// backticks; a fence that never closes runs to the end. Fence lines reach it
+// with trailing whitespace already trimmed.
+const CODE_FENCE_START = /^[ \t]*`{3,}/;
+
+/**
+ * For each line, whether Lexical's CODE import reads it as part of fenced code
+ * (the fence lines included), so text rewrites before import can skip it.
+ */
+export function codeFenceLines(lines: readonly string[]): boolean[] {
+  let closingFence: RegExp | undefined;
+  return lines.map((line) => {
+    if (closingFence) {
+      if (closingFence.test(line.trimEnd())) closingFence = undefined;
+      return true;
+    }
+    const fence = CODE_FENCE_START.exec(line.trimEnd())?.[0];
+    if (fence === undefined) return false;
+    const length = fence.trim().length;
+    const rest = line.trimEnd().slice(fence.length);
+    // A fence that also closes on its own line is a one-line code block.
+    if (!new RegExp(`\`{${length},}$`).test(rest)) {
+      closingFence = new RegExp(`^[ \\t]*\`{${length},}$`);
+    }
+    return true;
+  });
+}
+
+/**
+ * Rewrite every empty-paragraph line outside fenced code to a sentinel Lexical
+ * will not erase. `$convertFromMarkdownString` normalizes its input before any
+ * transformer runs, and that normalizer trims trailing whitespace off every
+ * line, which turns `EMPTY_PARAGRAPH_LINE` into an ordinary blank separator and
+ * drops the paragraph. Inside a fence a lone space is content, so those lines
+ * are left alone. Only `PRESERVE_LINES` turns the sentinel back into an empty
+ * paragraph, so markdown imported without it is returned unchanged.
+ */
+export function protectEmptyParagraphLines(
+  markdown: string,
+  transformers: readonly Transformer[]
+): string {
+  if (!transformers.includes(PRESERVE_LINES)) return markdown;
+  const lines = markdown.split('\n');
+  const inCode = codeFenceLines(lines);
+  return lines
+    .map((line, index) =>
+      !inCode[index] && line === EMPTY_PARAGRAPH_LINE
+        ? EMPTY_PARAGRAPH_SENTINEL
+        : line
+    )
+    .join('\n');
+}
+
 export const PRESERVE_LINES: ConversionOnlyTransformer<ElementTransformer> = {
   type: 'element',
   dependencies: [ParagraphNode],
@@ -83,14 +152,18 @@ export const PRESERVE_LINES: ConversionOnlyTransformer<ElementTransformer> = {
       // A decorator with no text content - an await spinner, say - is still
       // a child worth exporting, not a blank line.
       if (!content.trim() && !node.getChildren().some($isDecoratorNode)) {
-        return '\n \n';
+        return `\n${EMPTY_PARAGRAPH_LINE}\n`;
       }
     }
     return null;
   },
-  regExp: /^ $/, // a line with only a space
+  // A line holding only the empty-paragraph marker, in either form.
+  regExp: new RegExp(`^[${EMPTY_PARAGRAPH_LINE}${EMPTY_PARAGRAPH_SENTINEL}]$`),
   replace: (textNode, nodes, _, isImport) => {
     if (isImport && nodes.length === 1) {
+      // The second empty child keeps Lexical's import from reading the
+      // paragraph as a blank separator and removing it; both collapse away
+      // when the editor normalizes the imported state.
       textNode.append($createTextNode(''));
     }
   },
@@ -213,9 +286,15 @@ export const LINK_XML: TextMatchTransformer = {
         );
         return;
       }
-      const linkNode = $createLinkNode(res.url, { title: res.title });
       const linkTextNode = $createTextNode(res.text);
       linkTextNode.setFormat(textNode.getFormat());
+      // The payload is stored as written, so a URL a link may not open (such
+      // as `javascript:`) keeps only its text.
+      if (typeof res.url !== 'string' || !isAllowedLinkUrl(res.url)) {
+        textNode.replace(linkTextNode);
+        return;
+      }
+      const linkNode = $createLinkNode(res.url, { title: res.title });
       linkNode.append(linkTextNode);
       textNode.replace(linkNode);
     } catch (e) {

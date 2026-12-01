@@ -6,6 +6,7 @@ mod test;
 use crate::domain::models::{AccessLevel, CrmEntityAccess, TeamRole};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Resolve the access level a user has for a CRM company, together with the
@@ -17,7 +18,7 @@ use uuid::Uuid;
 /// without trusting the user's default team. Returns `None` when the user is
 /// not on that team, or when the company is hidden and the user is a plain
 /// member.
-#[tracing::instrument(err, skip(pool))]
+#[tracing::instrument(err, skip(pool, user_id))]
 pub async fn get_crm_company_access(
     pool: &PgPool,
     company_id: &Uuid,
@@ -33,6 +34,7 @@ pub async fn get_crm_company_access(
         JOIN team_user tu
             ON tu.team_id = c.team_id
            AND tu.user_id = $1
+           AND (tu.crm_access OR tu.team_role <> 'member')
         WHERE c.id = $2
         "#,
         user_id.as_ref(),
@@ -50,6 +52,25 @@ pub async fn get_crm_company_access(
     }))
 }
 
+/// The company each merged company's old id names now, for the ids a merge
+/// retired. Grants nothing: the caller still checks access to them.
+#[tracing::instrument(err, skip_all, fields(id_count = company_ids.len()))]
+pub async fn get_merged_crm_company_ids(
+    pool: &PgPool,
+    company_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT retired_id, company_id FROM crm_company_aliases WHERE retired_id = ANY($1)",
+        company_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.retired_id, row.company_id))
+        .collect())
+}
+
 /// Resolve team-scoped access to a visible CRM company owned by the team.
 #[tracing::instrument(err, skip(pool))]
 pub async fn get_team_crm_company_access(
@@ -57,6 +78,7 @@ pub async fn get_team_crm_company_access(
     company_id: &Uuid,
     team_id: &Uuid,
 ) -> Result<Option<CrmEntityAccess>, sqlx::Error> {
+    // Keep the PK lookup before the team filter even when statistics are stale.
     sqlx::query_as!(
         CrmEntityAccess,
         r#"
@@ -64,9 +86,10 @@ pub async fn get_team_crm_company_access(
             'view'::"AccessLevel" AS "access_level!: AccessLevel",
             team_id AS "team_id!",
             'member'::team_role AS "team_role!: TeamRole"
-        FROM crm_companies
-        WHERE id = $1
-          AND team_id = $2
+        FROM (
+            SELECT team_id, hidden FROM crm_companies WHERE id = $1 OFFSET 0
+        ) company
+        WHERE team_id = $2
           AND hidden = false
         "#,
         company_id,

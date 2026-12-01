@@ -5,6 +5,11 @@ export type ClientOptions = {
 };
 
 /**
+ * A color as `#rrggbb`, kept in lowercase.
+ */
+export type AccentColor = string;
+
+/**
  * Ordered from least to most access top -> bottom
  */
 export type AccessLevel = 'view' | 'comment' | 'edit' | 'owner';
@@ -22,6 +27,10 @@ export type AccessRequest = {
      * Stable request identity across revisions.
      */
     id: string;
+    /**
+     * The agent that asked on the requester's behalf, when one did.
+     */
+    requestedByAgent?: string | null;
     /**
      * Requested upgrade.
      */
@@ -51,6 +60,33 @@ export type AccessRequest = {
      * Most recent change.
      */
     updatedAt: string;
+};
+
+/**
+ * How an agent's access request was resolved.
+ */
+export type AccessRequestResolution = 'approved' | 'denied' | 'revoked';
+
+/**
+ * Metadata for [`PasswordTopicEvent::AccessRequestResolved`].
+ */
+export type AccessRequestResolvedMetadata = {
+    /**
+     * Requested item.
+     */
+    itemId: string;
+    /**
+     * Resolved request.
+     */
+    requestId: string;
+    /**
+     * Resolution.
+     */
+    status: AccessRequestResolution;
+    /**
+     * Team owning the item.
+     */
+    teamId: string;
 };
 
 /**
@@ -93,6 +129,73 @@ export type AccessiblePipeline = Pipeline & {
      * Highest effective access.
      */
     grant: AccessLevel;
+};
+
+/**
+ * A response to a request.
+ */
+export type AccountManagerDecision = 'approve' | 'decline';
+
+/**
+ * A request for manager access and what became of it.
+ */
+export type AccountManagerGrant = {
+    /**
+     * When the manager claimed the credential.
+     */
+    claimedAt?: string | null;
+    /**
+     * When the request was made.
+     */
+    createdAt: string;
+    /**
+     * When the pending request or unclaimed approval stops being usable.
+     */
+    expiresAt?: string | null;
+    /**
+     * Grant id.
+     */
+    id: string;
+    /**
+     * When the credential was last used, to the minute.
+     */
+    lastUsedAt?: string | null;
+    /**
+     * The account being managed.
+     */
+    managedUserId: string;
+    /**
+     * The agent account doing the managing.
+     */
+    managerUserId: string;
+    /**
+     * The side that asked.
+     */
+    requestedBy: AccountManagerRole;
+    /**
+     * Lifecycle status.
+     */
+    status: AccountManagerGrantStatus;
+};
+
+/**
+ * Where a grant is in its lifecycle.
+ */
+export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'active' | 'revoked' | 'expired';
+
+/**
+ * One side of a grant.
+ */
+export type AccountManagerRole = 'managed' | 'manager';
+
+/**
+ * The managers of the caller's account.
+ */
+export type AccountManagersList = {
+    /**
+     * Approved and active grants on the caller's account.
+     */
+    grants: Array<AccountManagerGrant>;
 };
 
 /**
@@ -158,6 +261,48 @@ export type ActiveMeetingsResponse = {
 export type ActivityType = 'view' | 'interact';
 
 /**
+ * Request to add a bot to a channel.
+ */
+export type AddChannelBotRequest = {
+    /**
+     * Bot id.
+     */
+    bot_id: BotId;
+};
+
+/**
+ * Entries to add.
+ */
+export type AddEntriesRequest = {
+    /**
+     * Add a record again although it already has an entry here.
+     */
+    allowDuplicates?: boolean;
+    /**
+     * The records to add, each with its starting fields.
+     */
+    entries: Array<NewEntry>;
+};
+
+/**
+ * The entries added.
+ */
+export type AddEntriesResponse = {
+    /**
+     * The new entries, as saved.
+     */
+    added: Array<PipelineEntry>;
+    /**
+     * Existing entries of requested records that were not added again.
+     */
+    alreadyPresent: Array<PipelineEntry>;
+    /**
+     * The table's version after the write; missing when nothing was written.
+     */
+    version?: number | null;
+};
+
+/**
  * Request body for favoriting an entity.
  */
 export type AddFavoriteRequest = {
@@ -168,7 +313,7 @@ export type AddFavoriteRequest = {
     /**
      * The type of the entity to favorite.
      */
-    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 };
 
 /**
@@ -237,6 +382,7 @@ export type Agent = {
      * Which MCP servers sessions of this agent are handed.
      */
     mcp: AgentMcpServers;
+    stopped_reason?: null | AgentStoppedReason;
 };
 
 /**
@@ -260,6 +406,21 @@ export type AgentActionId = string;
 export type AgentChannelScope = 'all' | 'selected';
 
 /**
+ * Where an agent can be mentioned: everywhere its owner can use it, or
+ * exactly the listed channels.
+ */
+export type AgentChannelSelection = {
+    /**
+     * Selected channels. Must be non-empty only for `selected` scope.
+     */
+    channel_ids?: Array<string>;
+    /**
+     * Whether the agent is global or channel-specific.
+     */
+    channel_scope: AgentChannelScope;
+};
+
+/**
  * Historical persona identity displayed beside a private conversation.
  */
 export type AgentDmProfile = {
@@ -275,6 +436,19 @@ export type AgentDmProfile = {
      * Persona display name.
      */
     name: string;
+};
+
+/**
+ * The runtime an agent runs on: a harness slug and, for `macrod`, the
+ * registered harness serving it. Travel together because one without the
+ * other is never a valid choice.
+ */
+export type AgentHarnessSelection = {
+    /**
+     * Harness slug, e.g. `in-memory`, `cursor`, or `macrod`.
+     */
+    harness: string;
+    harness_id?: null | HarnessId;
 };
 
 /**
@@ -317,6 +491,11 @@ export type AgentMcpServers = {
 export type AgentPullRequestState = 'open' | 'draft' | 'closed' | 'merged';
 
 /**
+ * Who or what archived an agent session.
+ */
+export type AgentSessionArchiveCause = 'user' | 'pull_request_merged' | 'runtime_closed';
+
+/**
  * Filters for agent sessions.
  */
 export type AgentSessionFilters = {
@@ -331,7 +510,7 @@ export type AgentSessionFilters = {
      */
     include?: boolean;
     /**
-     * Filter by session owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by session owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include every
      * owner.
      */
@@ -389,12 +568,6 @@ export type AgentSessionLifecycleEvent = {
      */
     metadata: InputReceivedMetadata;
 } | {
-    event_type: 'agent_session.mentioned';
-    /**
-     * A prompt named other users who can open the session.
-     */
-    metadata: SessionMentionedMetadata;
-} | {
     event_type: 'agent_session.stopped';
     /**
      * The session's live actor is gone.
@@ -427,6 +600,11 @@ export type AgentSessionSource = 'user' | 'agent' | 'routine';
 export type AgentSessionVisibility = 'listed' | 'unlisted' | 'hidden';
 
 /**
+ * Why an agent cannot run right now.
+ */
+export type AgentStoppedReason = 'no_runtime_access';
+
+/**
  * An agent session typing through its bot.
  */
 export type AgentTyping = {
@@ -447,6 +625,21 @@ export type AgentTyping = {
  */
 export type AgentTypingPhase = 'thinking' | 'writing' | 'working' | 'waiting';
 
+/**
+ * Public admission error payload. Handlers with additional fields can reuse the
+ * domain error's code and message and [`admission_status`].
+ */
+export type AiAdmissionErrorBody = {
+    /**
+     * Stable denial or unavailability code.
+     */
+    code: string;
+    /**
+     * Human-readable explanation, without internal billing diagnostics.
+     */
+    error: string;
+};
+
 export type Anchor = PdfAnchor;
 
 export type AnchorId = PdfAnchorId & {
@@ -456,6 +649,93 @@ export type AnchorId = PdfAnchorId & {
 export type AnchorResponse = {
     data: Array<Anchor>;
 };
+
+/**
+ * An animation's effect group (PowerPoint's Entrance, Emphasis, Exit, and
+ * Motion Paths galleries).
+ */
+export type AnimationClass = 'entrance' | 'emphasis' | 'exit' | 'path' | 'media' | 'other';
+
+/**
+ * How often an animation plays.
+ */
+export type AnimationRepeat = number | RepeatUntil;
+
+/**
+ * One animation of a slide, for [`EditOp::SetAnimations`] and
+ * [`EditOp::AddAnimation`]. Omitted (or null) fields take the effect's
+ * defaults, or keep the values of the existing animation it matches.
+ */
+export type AnimationSpec = {
+    /**
+     * Effect group: `entrance`, `emphasis`, `exit`, or `path` (`media` and
+     * `other` can only keep animations the slide already has).
+     */
+    class: AnimationClass;
+    /**
+     * Wait in milliseconds after the animation's start (click, previous
+     * animation's start, or its end) before it plays, 0-60000 (default 0).
+     */
+    delayMs?: number | null;
+    /**
+     * Effect option (default: the first listed). `flyIn`, `flyOut` (edge it
+     * flies in from or out to): `bottom`, `left`, `right`, `top`,
+     * `bottomLeft`, `bottomRight`, `topLeft`, `topRight`; `wipe` (edge it
+     * starts from): `bottom`, `left`, `right`, `top`; `split` (entrance):
+     * `verticalOut`, `horizontalOut`, `verticalIn`, `horizontalIn` (exit:
+     * the `In` ones first); `shape` (entrance): `circleOut`, `circleIn`,
+     * `boxOut`, `boxIn`, `diamondOut`, `diamondIn`, `plusOut`, `plusIn`
+     * (exit: `circleIn` first); `wheel`: `spokes1`, `spokes2`, `spokes3`,
+     * `spokes4`, `spokes8`; `randomBars`: `horizontal`, `vertical`; `zoom`:
+     * `objectCenter`, `slideCenter`; `floatIn`: `up`, `down`; `floatOut`:
+     * `down`, `up`; `spin`: `clockwise`, `counterclockwise`; `path`: `down`,
+     * `left`, `right`, `up` (a straight line a quarter of the slide long).
+     */
+    direction?: string | null;
+    /**
+     * Duration of one play in milliseconds, 10-60000 (default: the
+     * effect's, e.g. 500 for fade, flyIn, wipe, and zoom, 1000 for floatIn
+     * and teeter, 2000 for spin, growShrink, shape, wheel, and paths).
+     * `appear` and `disappear` are instant and ignore it.
+     */
+    durationMs?: number | null;
+    /**
+     * Effect name. Entrance: `appear`, `fade`, `flyIn`, `floatIn`, `split`,
+     * `wipe`, `shape`, `wheel`, `randomBars`, `growTurn`, `zoom`, `swivel`,
+     * `bounce`. Emphasis: `pulse`, `colorPulse`, `teeter`, `spin`,
+     * `growShrink`, `desaturate`, `darken`, `lighten`, `transparency`,
+     * `boldFlash`, `wave`. Exit: `disappear`, `fadeOut`, `flyOut`,
+     * `floatOut`, `split`, `wipe`, `shape`, `wheel`, `randomBars`,
+     * `shrinkTurn`, `zoom`, `swivel`, `bounce`. Path: `path`. Other names
+     * the slide's outline reports (and `custom`) only keep an existing
+     * animation of that name on the same shape.
+     */
+    effect: string;
+    /**
+     * Animate only this paragraph of the shape's text (0-based); omit to
+     * animate the whole shape. One animation per paragraph builds a list
+     * paragraph by paragraph.
+     */
+    paragraph?: number | null;
+    /**
+     * `path` class only: a motion path of its own instead of a direction,
+     * in PowerPoint's syntax with coordinates as fractions of the slide's
+     * width and height relative to the shape's position (`M 0 0 L 0.25 0.1 E`;
+     * commands `M`, `L`, `C`, `Z`, and `E` for the end).
+     */
+    path?: string | null;
+    repeat?: null | AnimationRepeat;
+    /**
+     * Id of the shape to animate. A group member's id animates only that member.
+     */
+    shapeId: number;
+    start?: null | AnimationStart;
+};
+
+/**
+ * When an animation starts.
+ */
+export type AnimationStart = 'onClick' | 'withPrevious' | 'afterPrevious';
 
 export type AnnotationIncrementalUpdate = {
     payload: {
@@ -975,6 +1255,12 @@ export type ApiEntityFilterAst = {
      */
     ghprf?: unknown;
     /**
+     * Filters applied to initiatives (wire key `if`). Opt-in like agent
+     * sessions: an omitted filter returns no initiatives, and any literal,
+     * a notification state included, opts them in.
+     */
+    if?: unknown;
+    /**
      * the filters that should be applied to the project entity
      */
     pf?: unknown;
@@ -992,6 +1278,7 @@ export type ApiGroupByField = 'date' | 'entity_type' | 'project' | {
      * Group by a property value (e.g., status, priority, or custom properties)
      */
     property: {
+        bucketing?: null | PropertyBucketing;
         entity_type?: null | ApiPropertyEntityType;
         /**
          * The property definition UUID to group by
@@ -1047,7 +1334,29 @@ export type ApiParticipantRole = 'owner' | 'admin' | 'member';
 /**
  * Entity type for property lookups (API representation).
  */
-export type ApiPropertyEntityType = 'CHANNEL' | 'CHAT' | 'COMPANY' | 'DOCUMENT' | 'PROJECT' | 'TASK' | 'THREAD' | 'USER';
+export type ApiPropertyEntityType = 'CALL_RECORD' | 'CALENDAR_EVENT' | 'DATABASE_ROW' | 'INITIATIVE' | 'CHANNEL' | 'CHAT' | 'COMPANY' | 'DOCUMENT' | 'PROJECT' | 'TASK' | 'THREAD' | 'USER';
+
+/**
+ * Named tint keys from the shared tag color palette.
+ */
+export type AppearanceColor = 'gray' | 'red' | 'tomato' | 'orange' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink';
+
+/**
+ * The source of an entity's custom icon.
+ */
+export type AppearanceIcon = {
+    kind: 'macro';
+    /**
+     * Catalog name without the SVG extension.
+     */
+    name: string;
+} | {
+    kind: 'emoji';
+    /**
+     * Unicode emoji text, not markup or a URL.
+     */
+    value: string;
+};
 
 /**
  * What a committed batch answers: a result per op, and the journal's change
@@ -1119,7 +1428,7 @@ export type ApprovePairingRequest = {
      */
     name?: string | null;
     /**
-     * Owning team. Omit for a private, user-owned harness.
+     * Team to open the harness to. Omit to keep it to the approving user.
      */
     team_id?: string | null;
 };
@@ -1153,6 +1462,11 @@ export type AttachmentChange = {
 };
 
 /**
+ * A kind of attachment a thread's messages carry, by MIME type.
+ */
+export type AttachmentKind = 'pdf' | 'image' | 'document';
+
+/**
  * RSVP state for an attendee.
  */
 export type AttendeeResponseStatus = 'needs_action' | 'accepted' | 'declined' | 'tentative';
@@ -1161,6 +1475,30 @@ export type AttendeeResponseStatus = 'needs_action' | 'accepted' | 'declined' | 
  * Who may respond to a form.
  */
 export type Audience = 'members' | 'public';
+
+/**
+ * Whether missing busy blocks can safely be interpreted as free time.
+ */
+export type AvailabilityCoverage = 'complete' | 'unknown';
+
+/**
+ * An exact, half-open interval of UTC instants, without event metadata.
+ */
+export type AvailabilityInterval = {
+    /**
+     * Exclusive end.
+     */
+    end: string;
+    /**
+     * Inclusive start.
+     */
+    start: string;
+};
+
+/**
+ * Why a person's unoccupied intervals cannot establish availability.
+ */
+export type AvailabilityUnknownReason = 'hidden' | 'unavailable' | 'truncated' | 'missing_time_zone' | 'invalid_time_zone' | 'invalid_interval' | 'conflicting_copies';
 
 /**
  * Where one viewer is inside a database right now: ephemeral, relayed to
@@ -1209,6 +1547,11 @@ export type Awareness = {
  * when the server relayed it so receivers can drop older relays.
  */
 export type AwarenessRelay = {
+    /**
+     * Whether the viewer's grant lets them edit; a viewer who cannot is
+     * shown as viewing.
+     */
+    canEdit: boolean;
     /**
      * The database the viewer is in.
      */
@@ -1311,6 +1654,33 @@ export type BasicDocumentSubType = {
     type: 'initiative_description';
 };
 
+/**
+ * Text box (body) changes.
+ */
+export type BodyPatch = {
+    /**
+     * `top`, `middle`, `bottom`.
+     */
+    anchor?: string | null;
+    /**
+     * `none`, `shrink` (shrink text on overflow), `resize` (resize shape to fit).
+     */
+    autofit?: string | null;
+    /**
+     * Number of columns.
+     */
+    columns?: number | null;
+    direction?: null | TextDirection;
+    /**
+     * Insets `[left, top, right, bottom]` in points.
+     */
+    insets?: Array<number> | null;
+    /**
+     * Wrap text at the box width.
+     */
+    wrap?: boolean | null;
+};
+
 export type BomPart = {
     /**
      * The uuid of the bom part
@@ -1339,6 +1709,35 @@ export type BookingTarget = {
      * The scheduling profile that owns the event.
      */
     profileId: string;
+};
+
+/**
+ * Which borders of a cell range [`EditOp::FormatCells`](super::EditOp::FormatCells) changes. A border
+ * between two cells is shared, so both cells get the change.
+ */
+export type BorderEdges = 'all' | 'outside' | 'inside' | 'top' | 'bottom' | 'left' | 'right' | 'insideHorizontal' | 'insideVertical';
+
+/**
+ * A table border change (`None` = leave unchanged). A border that did not
+ * exist yet becomes a solid 1 pt `tx1` line unless the change says otherwise.
+ */
+export type BorderLine = {
+    /**
+     * Color (`RRGGBB` or theme name).
+     */
+    color?: string | null;
+    /**
+     * Preset dash (`solid`, `dash`, `dot`, `dashDot`, `lgDash`, `sysDash`, `sysDot`).
+     */
+    dash?: string | null;
+    /**
+     * Remove the border (no line).
+     */
+    none?: boolean;
+    /**
+     * Width in points.
+     */
+    width?: number | null;
 };
 
 /**
@@ -1372,7 +1771,7 @@ export type Bot = {
      */
     handle: string;
     /**
-     * Whether mentioning this bot opens a sandboxed coding-agent session.
+     * Whether this bot runs as an AI agent: mentions and DMs start an agent session.
      */
     has_agent: boolean;
     /**
@@ -1543,6 +1942,49 @@ export type BulkWakeupRequest = {
 
 export type BulkWakeupResponse = {
     dispatched: number;
+};
+
+/**
+ * Bullet style for paragraphs.
+ */
+export type BulletSpec = {
+    kind: 'none';
+} | {
+    kind: 'inherit';
+} | {
+    /**
+     * The bullet character.
+     */
+    char: string;
+    kind: 'char';
+} | {
+    kind: 'number';
+    /**
+     * Numbering scheme.
+     */
+    scheme: string;
+    /**
+     * First number.
+     */
+    start?: number;
+};
+
+/**
+ * Scratch formulas to evaluate against a workbook, without writing anything.
+ */
+export type CalculateSpreadsheetRequest = {
+    /**
+     * At most 20 formulas beginning with =.
+     */
+    formulas: Array<SpreadsheetFormula>;
+    /**
+     * Hypothetical cell inputs, never saved.
+     */
+    overrides?: Array<SpreadsheetOverride> | null;
+    /**
+     * Sheet for unqualified references; defaults to the first sheet.
+     */
+    sheetId?: string | null;
 };
 
 /**
@@ -1925,6 +2367,10 @@ export type CalendarMentionEvent = {
      * Entity update time of the previewed copy.
      */
     updatedAt: string;
+    /**
+     * The calendars holding `viewer_event_id`, the canonical copy's first.
+     */
+    viewerCalendarIds?: Array<string>;
     viewerCopy?: null | CalendarMentionViewerCopy;
     /**
      * The requester's own event entity for the mentioned meeting. Differs
@@ -2070,6 +2516,47 @@ export type CallActiveResponse = {
 };
 
 /**
+ * Where a call's discussion lives, decided once when the call is created.
+ * `channel_id` cannot decide this: past channel calls keep their own thread.
+ */
+export type CallDiscussion = {
+    /**
+     * The channel holding the thread.
+     */
+    channel_id: string;
+    kind: 'channel_thread';
+    /**
+     * The thread's root message.
+     */
+    root_id: string;
+} | {
+    /**
+     * The call owning the thread.
+     */
+    call_id: string;
+    kind: 'call_chat';
+};
+
+/**
+ * A channel call's life, as its timeline row shows it.
+ */
+export type CallEntryStatus = {
+    state: 'live';
+} | {
+    /**
+     * How long it lasted.
+     */
+    duration_ms: number;
+    /**
+     * When it ended.
+     */
+    ended_at: string;
+    state: 'ended';
+} | {
+    state: 'record_deleted';
+};
+
+/**
  * Filters for call records.
  */
 export type CallFilters = {
@@ -2093,6 +2580,106 @@ export type CallFilters = {
      */
     speaker_ids?: Array<string>;
     status?: null | CallStatus;
+};
+
+/**
+ * Public call events. Private variants carry a recipient on the broker only.
+ */
+export type CallNotificationEvent = {
+    event_type: 'call.started';
+    /**
+     * A call started.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.ended';
+    /**
+     * A call ended.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.participant_joined';
+    /**
+     * A participant entered the RTC room.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.participant_left';
+    /**
+     * A participant left the RTC room.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.recording_ready';
+    /**
+     * A recording became available.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.summarized';
+    /**
+     * A summary became available.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.ringing';
+    /**
+     * The recipient is being rung.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.answered';
+    /**
+     * The recipient answered.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.declined';
+    /**
+     * The recipient declined.
+     */
+    metadata: CallNotificationMetadata;
+} | {
+    event_type: 'call.invited';
+    /**
+     * The recipient was invited.
+     */
+    metadata: CallNotificationMetadata;
+};
+
+/**
+ * Identifiers and actors for a public call notification. Optional fields are
+ * absent when they do not apply to the event.
+ */
+export type CallNotificationMetadata = {
+    /**
+     * Call identifier.
+     */
+    call_id: string;
+    /**
+     * Channel containing the call, if any.
+     */
+    channel_id?: string | null;
+    /**
+     * User who created the call.
+     */
+    created_by?: string | null;
+    /**
+     * Room identity of the joining or departing participant.
+     */
+    identity?: string | null;
+    /**
+     * User who sent an invitation.
+     */
+    invited_by?: string | null;
+    /**
+     * Meeting associated with an invitation.
+     */
+    meeting_id?: string | null;
+    /**
+     * Account identifier of the participant or answering user.
+     */
+    user_id?: string | null;
 };
 
 /**
@@ -2126,6 +2713,10 @@ export type CallRecord = {
      * archived `call_records`; active calls always return `None`.
      */
     customName?: string | null;
+    /**
+     * Where this call's discussion lives.
+     */
+    discussion: CallDiscussion;
     /**
      * Call duration in milliseconds (None if still active).
      */
@@ -2374,9 +2965,260 @@ export type CallTokenResponse = {
      */
     shareToken?: string | null;
     /**
+     * Whether this request allocated the call.
+     */
+    started: boolean;
+    /**
      * The RTC token for connecting to the room.
      */
     token: string;
+};
+
+/**
+ * What to change, in words.
+ */
+export type CanvasAiEditRequest = {
+    /**
+     * Natural-language instructions, naming items by id where they exist.
+     */
+    instructions: string;
+};
+
+/**
+ * A completed edit by instructions.
+ */
+export type CanvasAiEdited = {
+    /**
+     * What the editor needs to know to finish, when it applied part of the
+     * edit and stopped; the applied part stays.
+     */
+    clarification?: string | null;
+    /**
+     * Operations the live scene acknowledged.
+     */
+    operationsApplied: number;
+    /**
+     * What the editor did, in words.
+     */
+    summary: string;
+};
+
+/**
+ * World-space crop or object bounds.
+ */
+export type CanvasBounds = {
+    /**
+     * Positive world height.
+     */
+    height: number;
+    /**
+     * Positive world width.
+     */
+    width: number;
+    /**
+     * World x coordinate.
+     */
+    x: number;
+    /**
+     * World y coordinate.
+     */
+    y: number;
+};
+
+/**
+ * A committed batch.
+ */
+export type CanvasEdited = {
+    /**
+     * Operations the live scene acknowledged.
+     */
+    operationsApplied: number;
+    /**
+     * The scene's revision after the batch.
+     */
+    revision: string;
+    /**
+     * The scene after the batch, with `textLayout` for measured text.
+     */
+    scene: {
+        [key: string]: unknown;
+    };
+    /**
+     * What happened, in words.
+     */
+    summary: string;
+};
+
+/**
+ * One batch of CanvasEditor code to apply against a revision.
+ */
+export type CanvasEditsRequest = {
+    /**
+     * JavaScript using `editor` (and `snippets`), as ApplyCanvasEdits runs it.
+     */
+    code: string;
+    /**
+     * The revision the batch was planned against, from a fresh scene read.
+     */
+    expectedRevision: string;
+    /**
+     * Plain text values the code reads as `snippets.<key>`.
+     */
+    snippets?: {
+        [key: string]: string;
+    } | null;
+};
+
+/**
+ * Why a canvas call failed.
+ */
+export type CanvasErrorBody = {
+    /**
+     * What kind of failure.
+     */
+    error: CanvasErrorCode;
+    /**
+     * What happened and what to do next.
+     */
+    message: string;
+};
+
+/**
+ * Error code of a canvas call.
+ */
+export type CanvasErrorCode = 'invalid_request' | 'revision_conflict' | 'edit_rejected' | 'edit_refused' | 'edit_failed' | 'internal';
+
+/**
+ * Scene representation requested by a reader.
+ */
+export type CanvasReadFormat = 'scene' | 'overview';
+
+/**
+ * Stable object-to-image mapping.
+ */
+export type CanvasRenderObject = {
+    /**
+     * World-space bounds in the frozen scene.
+     */
+    bounds: CanvasBounds;
+    /**
+     * Canvas item ID.
+     */
+    id: string;
+};
+
+/**
+ * What to render.
+ */
+export type CanvasRenderRequest = {
+    crop?: null | CanvasBounds;
+    /**
+     * Items to fit the image to, at most 100.
+     */
+    itemIds?: Array<string> | null;
+};
+
+/**
+ * A PNG of the canvas, stored as a static file owned by the caller.
+ */
+export type CanvasRendered = {
+    /**
+     * World bounds the image covers; pixels map linearly onto them.
+     */
+    crop: CanvasBounds;
+    /**
+     * Static file id of the PNG.
+     */
+    fileId: string;
+    /**
+     * Image height in pixels.
+     */
+    height: number;
+    /**
+     * Items in the image, with their world bounds.
+     */
+    objects: Array<CanvasRenderObject>;
+    /**
+     * Revision of the scene the image shows.
+     */
+    revision: string;
+    /**
+     * Rendered text bounds and whether text overflows its frame.
+     */
+    textLayout: Array<CanvasTextLayout>;
+    /**
+     * Referenced content the renderer could not show, and why.
+     */
+    unavailable: Array<CanvasUnavailable>;
+    /**
+     * Permanent URL of the PNG.
+     */
+    url: string;
+    /**
+     * Image width in pixels.
+     */
+    width: number;
+};
+
+/**
+ * The live scene at one revision.
+ */
+export type CanvasScene = {
+    /**
+     * The scene's immutable revision; pass it as `expectedRevision` to edit.
+     */
+    revision: string;
+    /**
+     * The scene: `rootId`, `totalItems`, `matchedItems`, `truncated` and
+     * `items` with stable ids, transforms, world bounds, shapes and text.
+     */
+    scene: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * Which part of the scene to read.
+ */
+export type CanvasSceneRequest = {
+    format?: null | CanvasReadFormat;
+    /**
+     * Stable item ids to read, at most 100; omit for the whole scene, up to
+     * 300 items.
+     */
+    itemIds?: Array<string> | null;
+};
+
+/**
+ * Actual browser text bounds and overflow for a read-only render.
+ */
+export type CanvasTextLayout = {
+    /**
+     * Actual rendered text bounds in world coordinates.
+     */
+    bounds: CanvasBounds;
+    /**
+     * Stable item ID.
+     */
+    id: string;
+    /**
+     * Whether the DOM text exceeds its intended text frame.
+     */
+    overflow: boolean;
+};
+
+/**
+ * Explicitly unavailable referenced content.
+ */
+export type CanvasUnavailable = {
+    /**
+     * Canvas item ID.
+     */
+    id: string;
+    /**
+     * Why no referenced resource was loaded.
+     */
+    reason: string;
 };
 
 /**
@@ -2403,6 +3245,34 @@ export type CardPosition = {
  * Whether a column's values convert to a type.
  */
 export type CastVerdict = 'safe' | 'checked' | 'never';
+
+/**
+ * Borders to change in [`EditOp::FormatCells`](super::EditOp::FormatCells).
+ */
+export type CellBorders = {
+    /**
+     * Which borders.
+     */
+    edges: BorderEdges;
+    /**
+     * The change applied to each of them.
+     */
+    line: BorderLine;
+};
+
+/**
+ * A table cell inside a graphic frame (0-based).
+ */
+export type CellRef = {
+    /**
+     * Column index.
+     */
+    col: number;
+    /**
+     * Row index.
+     */
+    row: number;
+};
 
 /**
  * A cell's value. It must fit the column's type: text for a text column,
@@ -2432,6 +3302,12 @@ export type CellValue = {
      * A date-time.
      */
     value: string;
+} | {
+    type: 'date_range';
+    /**
+     * A span of time; its end may not come before its start.
+     */
+    value: DateRange;
 } | {
     type: 'link';
     /**
@@ -2575,6 +3451,10 @@ export type ChangesetSourceDto = 'github_pull_request';
  */
 export type Channel = {
     /**
+     * Whether members of the channel's team join it automatically.
+     */
+    auto_join_team?: boolean;
+    /**
      * Channel type.
      */
     channel_type: ChannelType;
@@ -2606,6 +3486,112 @@ export type Channel = {
      * Update timestamp.
      */
     updated_at: string;
+};
+
+/**
+ * A participant's answer to a pending request.
+ */
+export type ChannelAccessDecision = 'approve' | 'deny';
+
+/**
+ * One attempt to join a channel. Attempts are never reused, so each timeline
+ * entry keeps showing the outcome of the attempt it announced.
+ */
+export type ChannelAccessRequest = {
+    /**
+     * Channel the requester asked to join.
+     */
+    channel_id: string;
+    /**
+     * When the requester asked.
+     */
+    created_at: string;
+    /**
+     * Attempt id.
+     */
+    id: string;
+    /**
+     * Person asking to join.
+     */
+    requester_id: MacroUserIdStr;
+    /**
+     * When the attempt stopped being pending.
+     */
+    resolved_at?: string | null;
+    resolved_by?: null | MacroUserIdStr;
+    /**
+     * Current outcome.
+     */
+    status: ChannelAccessRequestStatus;
+};
+
+/**
+ * A requester's view of their access to a channel they cannot read.
+ */
+export type ChannelAccessRequestState = {
+    /**
+     * Whether this channel accepts requests.
+     */
+    can_request: boolean;
+    request?: null | ChannelAccessRequest;
+    /**
+     * Earliest time the caller may ask again, while they must wait.
+     */
+    retry_after?: string | null;
+};
+
+/**
+ * Outcome of one attempt to join.
+ */
+export type ChannelAccessRequestStatus = 'pending' | 'approved' | 'denied' | 'cancelled';
+
+/**
+ * Metadata for [`ChannelTopicEvent::AccessRequested`].
+ */
+export type ChannelAccessRequestedMetadata = {
+    /**
+     * Channel the requester asked to join.
+     */
+    channel_id: string;
+    /**
+     * The attempt; channel participants read its current outcome by id.
+     */
+    request_id: string;
+    /**
+     * Person asking to join.
+     */
+    requester_id: MacroUserIdStr;
+    /**
+     * The requester's profile name when they asked, if they had one. Absent
+     * on events from before it was added.
+     */
+    requester_name?: string | null;
+};
+
+/**
+ * A bot's membership in a channel, stored under the principal `bot|<id>`.
+ */
+export type ChannelBotParticipant = {
+    /**
+     * Participant bot id.
+     */
+    bot_id: string;
+    /**
+     * Channel id for the participant membership.
+     */
+    channel_id: string;
+    /**
+     * Timestamp when the bot joined the channel.
+     */
+    joined_at: string;
+    /**
+     * Timestamp when the bot left the channel, if any.
+     */
+    left_at?: string | null;
+    /**
+     * Participant role in the channel.
+     */
+    role: ParticipantRole;
 };
 
 /**
@@ -2647,6 +3633,12 @@ export type ChannelDeletedMetadata = {
      * The id of the deleted channel.
      */
     channel_id: string;
+    /**
+     * Active participants just before the delete. The channel and its
+     * memberships are gone by the time this is consumed, so consumers that
+     * tell members about the delete cannot look them up.
+     */
+    participant_user_ids?: Array<MacroUserIdStr>;
 };
 
 /**
@@ -2668,7 +3660,10 @@ export type ChannelFilters = {
     /**
      * Filter by whether the requesting user is an active participant of the channel.
      * Presence of this filter also widens the candidate set to team channels of the
-     * user's teams that they have not joined, so `false` matches those channels.
+     * user's teams that they have not joined, so `false` matches those channels,
+     * and, when the filter admits only channels it names by id, to public
+     * channels too. Soup listings apply the filter and its widening; channel
+     * search (`/search`) reads only the channels the user joined and ignores it.
      * None to ignore (participant channels only, today's default).
      */
     is_participant?: boolean | null;
@@ -2711,23 +3706,28 @@ export type ChannelJoinCodeResponse = {
 /**
  * A shared or account-private label grouping chat channels in the sidebar.
  *
- * `channel_ids` is viewer-relative: it lists only the labelled channels the
- * requesting user participates in. `channel_count` counts every channel in
- * the label so clients can warn accurately before a delete.
+ * `channel_ids` is viewer-relative: legacy labels include joined channels;
+ * sections also include viewable unjoined channels in the verified team.
+ * Legacy manual counts include every assignment; section counts reflect
+ * effective channels visible to the viewer.
  */
 export type ChannelLabel = {
     /**
-     * All assignments for a manual label; visible matches for a smart tag.
+     * Legacy assignments or smart matches; visible effective channels for sections.
      */
     channelCount: number;
     /**
-     * Channels in this label that the requesting user participates in.
+     * Effective channels visible to the viewer in this label or section.
      */
     channelIds: Array<string>;
     /**
      * When the label was created.
      */
     createdAt: string;
+    /**
+     * Explicit picks visible to the viewer (section responses only).
+     */
+    explicitChannelIds?: Array<string> | null;
     /**
      * Stable label id.
      */
@@ -2746,7 +3746,7 @@ export type ChannelLabel = {
      */
     teamId?: string | null;
     /**
-     * When the label was last renamed or reordered.
+     * When the label's name, rule, scope, or order last changed.
      */
     updatedAt: string;
 };
@@ -2763,6 +3763,11 @@ export type ChannelLabelRule = {
 };
 
 /**
+ * Requested label namespace. Omission retains the deployed automatic selection.
+ */
+export type ChannelLabelScopeSelection = 'personal' | 'team';
+
+/**
  * The authorized scope's labels in manual order.
  */
 export type ChannelLabelsList = {
@@ -2770,6 +3775,10 @@ export type ChannelLabelsList = {
      * Every label of the scope, whether or not the caller sees channels in it.
      */
     labels: Array<ChannelLabel>;
+    /**
+     * Resolved label namespace.
+     */
+    scope: ChannelLabelScopeSelection;
     /**
      * Team scope, or `None` for private labels.
      */
@@ -2936,6 +3945,14 @@ export type ChannelPreviewData = {
 export type ChannelSender = string;
 
 /**
+ * Entity types a channel grant can cover.
+ *
+ * Values are the stored entity types. `calendar` is accepted for a calendar
+ * chip, whose stored type is `calendar_event`.
+ */
+export type ChannelShareEntityType = 'calendar_event' | 'document' | 'project' | 'database' | 'form' | 'call' | 'thread' | 'agent_session' | 'external_chat';
+
+/**
  * The channel share permission
  */
 export type ChannelSharePermission = {
@@ -2992,7 +4009,9 @@ export type ChannelTopicEvent = {
 } | {
     event_type: 'channel.updated';
     /**
-     * A channel's metadata was updated (rename).
+     * A channel's settings were patched (a rename, a team conversion, or an
+     * auto-join change), or the bots in it changed; the names are equal when
+     * it was not a rename.
      */
     metadata: ChannelUpdatedMetadata;
 } | {
@@ -3013,6 +4032,12 @@ export type ChannelTopicEvent = {
      * Participants were removed from a channel (admin removal or self-leave).
      */
     metadata: ChannelParticipantRemovedMetadata;
+} | {
+    event_type: 'channel.access_requested';
+    /**
+     * Someone outside a channel asked to join it.
+     */
+    metadata: ChannelAccessRequestedMetadata;
 };
 
 /**
@@ -3033,7 +4058,8 @@ export type ChannelUpdatedMetadata = {
      */
     channel_id: string;
     /**
-     * New channel name.
+     * Stored channel name after the update; equal to `previous_name` when
+     * the update was not a rename.
      */
     channel_name?: string | null;
     /**
@@ -3050,6 +4076,10 @@ export type ChannelWebhookRequest = {
      * Message body.
      */
     content: string;
+    /**
+     * Who hears about the message; `Silent` notifies no one.
+     */
+    notification_policy?: PostMessageNotificationPolicy;
 };
 
 /**
@@ -3067,6 +4097,10 @@ export type ChannelWebhookResponse = {
  */
 export type ChannelWithParticipants = {
     /**
+     * Bots that are participants in the channel.
+     */
+    bot_participants?: Array<ChannelBotParticipant>;
+    /**
      * Channel metadata.
      */
     channel: Channel;
@@ -3076,9 +4110,37 @@ export type ChannelWithParticipants = {
      */
     is_participant?: boolean;
     /**
-     * Participants in the channel.
+     * Participants in the channel. Bots are in `bot_participants`.
      */
     participants: Array<ChannelParticipant>;
+};
+
+/**
+ * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
+ */
+export type ChartSeriesColor = {
+    /**
+     * `RRGGBB`, or a theme color name (`accent1`, `tx1`...).
+     */
+    color: string;
+    /**
+     * Series index in plot order (0-based).
+     */
+    series: number;
+};
+
+/**
+ * One series of chart data.
+ */
+export type ChartSeriesData = {
+    /**
+     * Series name (legend text).
+     */
+    name: string;
+    /**
+     * One value per category (`null` for a blank).
+     */
+    values: Array<number | null>;
 };
 
 export type Chat = {
@@ -3135,9 +4197,9 @@ export type ChatFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by chat owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by chat owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -3164,6 +4226,20 @@ export type ClaimPairingRequest = {
 };
 
 /**
+ * The credential, returned only by the claim that issued it.
+ */
+export type ClaimedAccountManagerToken = {
+    /**
+     * The grant, now active.
+     */
+    grant: AccountManagerGrant;
+    /**
+     * The secret. Shown only once.
+     */
+    token: string;
+};
+
+/**
  * The credential released to the daemon when a pairing is claimed.
  */
 export type ClaimedPairing = {
@@ -3176,6 +4252,12 @@ export type ClaimedPairing = {
      */
     token: string;
 };
+
+/**
+ * How Claude Code on a Macro computer is paid for: its own Claude account
+ * when it has an active Claude login, otherwise Macro credits.
+ */
+export type ClaudeMode = 'macro_credits' | 'own_account';
 
 export type CloudStorageItemType = 'document' | 'chat' | 'project';
 
@@ -3194,7 +4276,7 @@ export type CollabSurfaceResponse = {
     /**
      * Type of the parent entity.
      */
-    parentEntityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+    parentEntityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
     /**
      * Lifecycle state (`ready` for every surface visible via the API).
      */
@@ -3279,6 +4361,10 @@ export type ColumnCast = {
      * Whether the target holds several values.
      */
     is_multi_select: boolean;
+    /**
+     * Whether the target shows a number as a percent.
+     */
+    percentage?: boolean;
     /**
      * Why nothing converts, for a `never` cast.
      */
@@ -3388,6 +4474,12 @@ export type ColumnConfig = {
      */
     formula: Formula;
     kind: 'derived';
+    /**
+     * Whether a number formula is shown as a percent.
+     */
+    percentage?: boolean;
+} | {
+    kind: 'percentage';
 };
 
 /**
@@ -3467,9 +4559,13 @@ export type ColumnKind = {
 } | {
     type: 'number';
 } | {
+    type: 'percentage';
+} | {
     type: 'boolean';
 } | {
     type: 'date';
+} | {
+    type: 'date_range';
 } | {
     type: 'link';
 } | {
@@ -3581,6 +4677,79 @@ export type CommandRejectedMetadata = {
 };
 
 /**
+ * The quote could not be anchored; nothing was posted.
+ */
+export type CommentOnTextRefused = {
+    /**
+     * Always `quote_not_placed`.
+     */
+    error: CommentOnTextRefusedCode;
+    /**
+     * Lists each appearance to choose from with `occurrence`, or says the
+     * text was not found.
+     */
+    reason: string;
+};
+
+/**
+ * Error code of a quote the document cannot anchor to.
+ */
+export type CommentOnTextRefusedCode = 'quote_not_placed';
+
+/**
+ * A comment on a quoted passage.
+ */
+export type CommentOnTextRequest = {
+    /**
+     * Comment body in macro markdown.
+     */
+    content: string;
+    /**
+     * The people and items the body mentions, notified as in any comment.
+     */
+    mentions?: Array<SimpleMention>;
+    /**
+     * Which appearance of the passage, counting from 1 in document order.
+     * Only needed when it appears more than once.
+     */
+    occurrence?: number | null;
+    /**
+     * The passage to comment on, quoted exactly as the document reads: plain
+     * text without markdown syntax, within one paragraph, heading, list item
+     * or table cell.
+     */
+    quote: string;
+};
+
+/**
+ * The thread the comment started.
+ */
+export type CommentOnTextResponse = {
+    /**
+     * The posted comment, the root of its thread.
+     */
+    comment: Message;
+    /**
+     * The text the comment is anchored to, as the document reads.
+     */
+    markedText: string;
+};
+
+/**
+ * CRM-owned roles for columns in the reusable table.
+ */
+export type CommercialFields = {
+    /**
+     * Monetary fields, each with an independent per-row currency.
+     */
+    money?: Array<MoneyColumn>;
+    /**
+     * Outcome column, absent only for a pipeline from a pre-migration writer.
+     */
+    outcome?: string | null;
+};
+
+/**
  * One change a committed batch journaled: a table, the version the batch
  * produced, and the journal's id for it.
  */
@@ -3600,6 +4769,75 @@ export type CommittedChange = {
 };
 
 /**
+ * One page of a company's contacts.
+ */
+export type CompanyContactsPageResponse = {
+    /**
+     * The page's contacts, alphabetically by name (the email when
+     * unnamed), in the same order as `GET /crm/companies/{company_id}/contacts`.
+     */
+    contacts: Array<CrmContactResponse>;
+    /**
+     * Cursor for the next page; absent on the last page.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * One of a company's domains. It travels in the body, as a contact's
+ * addresses do.
+ */
+export type CompanyDomainRequest = {
+    /**
+     * A bare domain such as "example.com": no scheme, path or email. An
+     * identical retry is accepted.
+     */
+    domain: string;
+};
+
+/**
+ * The 409 answer when another company of the team already tracks the domain.
+ */
+export type CompanyDomainTakenResponse = {
+    /**
+     * The company that tracks the domain. Absent when the caller cannot see
+     * it: an archived company, for a team member.
+     */
+    companyId?: string | null;
+    /**
+     * That company's display name, when the caller can see it.
+     */
+    companyName?: string | null;
+    /**
+     * What happened, naming the other company when the caller can see it.
+     */
+    message: string;
+};
+
+/**
+ * What a companies import did.
+ */
+export type CompanyImportResponse = {
+    /**
+     * Companies created.
+     */
+    created: number;
+    /**
+     * Companies the team already had.
+     */
+    existing: number;
+    /**
+     * Companies that could not be created.
+     */
+    failed: Array<SkippedImportRecord>;
+    pipeline?: null | PipelineImportResponse;
+    /**
+     * Rows without a domain like acme.com.
+     */
+    skippedRows: number;
+};
+
+/**
  * Explicit upload completion; a seal can be submitted separately with an empty list.
  */
 export type CompleteUploads = {
@@ -3609,6 +4847,8 @@ export type CompleteUploads = {
      */
     uploads: Array<UploadId>;
 };
+
+export type ComputerId = string;
 
 /**
  * The conferencing system backing an event's join URL.
@@ -3624,6 +4864,17 @@ export type ConferenceProvider = 'microsoft_teams' | 'google_meet' | 'other';
  * How a group's conditions combine.
  */
 export type Conjunction = 'and' | 'or';
+
+/**
+ * One of a contact's addresses. It travels in the body, never the path, so
+ * request telemetry does not record it.
+ */
+export type ContactEmailRequest = {
+    /**
+     * The address to add or remove. An identical retry is accepted.
+     */
+    email: string;
+};
 
 /**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
@@ -3683,6 +4934,11 @@ export type ConversationProgress = {
      * Authorized target only; absent for inaccessible reused targets.
      */
     channelId?: string | null;
+    /**
+     * Whether this worker records committed channel changes for Soup delivery.
+     * Older progress responses omit it.
+     */
+    channelUpdatesQueued?: boolean | null;
     /**
      * Durably committed record counts.
      */
@@ -3803,6 +5059,12 @@ export type CountedReaction = {
      */
     emoji: string;
     /**
+     * Display names for reactors whose account identity is not visible to this viewer.
+     */
+    names?: {
+        [key: string]: string;
+    };
+    /**
      * User identifiers.
      */
     users: Array<string>;
@@ -3886,7 +5148,7 @@ export type CreateBotRequest = {
      */
     handle: string;
     /**
-     * Whether mentioning this bot opens a sandboxed coding-agent session. Defaults to false.
+     * Whether this bot runs as an AI agent: mentions and DMs start an agent session. Defaults to false.
      */
     has_agent?: boolean | null;
     /**
@@ -3897,6 +5159,34 @@ export type CreateBotRequest = {
      * Team owner. The caller must be a team administrator or owner. Omit for a user-owned bot.
      */
     team_id?: string | null;
+};
+
+/**
+ * Request to create a bot token.
+ */
+export type CreateBotTokenRequest = {
+    /**
+     * Optional expiration timestamp.
+     */
+    expires_at?: string | null;
+    /**
+     * Token label.
+     */
+    label?: string | null;
+};
+
+/**
+ * Response containing a newly minted token.
+ */
+export type CreateBotTokenResponse = {
+    /**
+     * Raw bearer token.
+     */
+    bearer_token: string;
+    /**
+     * Token metadata.
+     */
+    token: BotToken;
 };
 
 export type CreateBulkDocumentResponse = {
@@ -4019,7 +5309,7 @@ export type CreateChannelScopedBotRequest = {
      */
     handle: string;
     /**
-     * Whether mentioning this bot opens a sandboxed coding-agent session. Defaults to false.
+     * Whether this bot runs as an AI agent: mentions and DMs start an agent session. Defaults to false.
      */
     has_agent?: boolean | null;
     /**
@@ -4063,11 +5353,12 @@ export type CreateChannelScopedBotResponse = {
  */
 export type CreateCrmCompanyRequest = {
     /**
-     * The company's email domain, e.g. "acme.com". Must be a bare
+     * Optional company domain, e.g. "acme.com". Omit for a name-only
+     * company. When supplied, must be a bare
      * domain (no scheme, path, or email) and not a generic email
      * provider domain.
      */
-    domain: string;
+    domain?: string | null;
     /**
      * Display name for the company. Team-scoped: overrides the
      * domain-directory name on every read path.
@@ -4080,10 +5371,28 @@ export type CreateCrmCompanyRequest = {
  */
 export type CreateCrmContactRequest = {
     /**
-     * The contact's email address, e.g. "jane@acme.com". Its domain
-     * must be one of the company's domains (400 otherwise).
+     * The contact's email address, including personal email providers.
+     * It need not match a company domain. Optional: omit it to add the
+     * contact by name only.
      */
-    email: string;
+    email?: string | null;
+    /**
+     * Display name for the contact.
+     */
+    name: string;
+};
+
+/**
+ * Request body for `POST /crm/contacts`.
+ */
+export type CreateCrmTeamContactRequest = {
+    /**
+     * The contact's email address, of any domain. A company-domain address
+     * also links the contact to that domain's company, unless the team
+     * blocks the domain or the company is hidden. Optional: omit it to add
+     * the contact by name only.
+     */
+    email?: string | null;
     /**
      * Display name for the contact.
      */
@@ -4094,6 +5403,12 @@ export type CreateCrmContactRequest = {
  * Request body for creating a database.
  */
 export type CreateDatabaseRequest = {
+    /**
+     * The first table's display name; "Table 1" when omitted. Name it when
+     * you are about to fill a table, and build into it rather than adding a
+     * second table beside an empty "Table 1".
+     */
+    firstTable?: string | null;
     /**
      * Display name.
      */
@@ -4381,10 +5696,6 @@ export type CreateMeetingRequest = {
  */
 export type CreatePairingRequest = {
     /**
-     * Daemon operator consent ceiling. Omitted by older clients; web approval decides.
-     */
-    allow_permission_bypass?: boolean | null;
-    /**
      * Display-only description of the machine, e.g. `eric@macbook / darwin`.
      */
     host?: string | null;
@@ -4392,25 +5703,46 @@ export type CreatePairingRequest = {
      * Requested harness display name (typically the machine's hostname).
      */
     name: string;
-    scope?: null | RequestedHarnessScope;
 };
 
 /**
- * Request to create an empty pipeline with the standard CRM columns.
+ * Request to create an empty pipeline: the standard CRM columns for a tracked
+ * record, or one Name column, like a new database, for a generic pipeline.
  */
 export type CreatePipeline = {
     /**
      * Pipeline name.
      */
     name: string;
-    /**
-     * Company or contact entries.
-     */
-    recordType: PipelineRecordType;
+    recordType?: null | PipelineRecordType;
     /**
      * Defaults to private.
      */
     sharing?: PipelineSharing;
+};
+
+/**
+ * A new pipeline with its stages and fields.
+ */
+export type CreatePipelineRequest = {
+    /**
+     * Fields to add after the standard ones, or after a generic pipeline's Name.
+     */
+    fields?: Array<NewFieldRequest>;
+    /**
+     * Its name.
+     */
+    name: string;
+    recordType?: null | PipelineRecordType;
+    /**
+     * Defaults to private.
+     */
+    sharing?: PipelineSharing;
+    /**
+     * Its stages, first to last, replacing the team's default stages. A
+     * generic pipeline starts without a Stage field, so these add one.
+     */
+    stages?: Array<string>;
 };
 
 export type CreateProjectRequest = {
@@ -4435,12 +5767,40 @@ export type CreateProjectResponse = {
     error: boolean;
 };
 
+export type CreateSavedViewDefinitionRequest = {
+    appearance?: null | EntityAppearance;
+    /**
+     * Consumer configuration with its `kind` and `version`, at most 32 KiB.
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Client-chosen ID, reused to retry the same creation; generated when absent.
+     */
+    id?: string | null;
+    /**
+     * Nonempty display name, at most 120 characters.
+     */
+    name: string;
+    /**
+     * Team to share with, which the creator must belong to.
+     */
+    sharedTeamId?: string | null;
+};
+
 /**
  * Request body for creating a skill — a markdown document containing
  * instructions that AI reads and follows when the skill is referenced in an
  * AI input.
  */
 export type CreateSkillRequest = {
+    /**
+     * When to use the skill, in one line starting "Use when", e.g. "Use when
+     * drafting release notes; not changelog entries". Agents choose skills
+     * for a request by it.
+     */
+    description: string;
     /**
      * Markdown source text. Defaults to an empty skill document.
      */
@@ -4495,6 +5855,30 @@ export type CreateSnippetResponse = {
 };
 
 /**
+ * Request to create a blank native spreadsheet.
+ */
+export type CreateSpreadsheetRequest = {
+    /**
+     * Spreadsheet name.
+     */
+    documentName: string;
+    /**
+     * Optional parent project.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created native spreadsheet.
+ */
+export type CreateSpreadsheetResponse = {
+    /**
+     * The new spreadsheet's document ID.
+     */
+    documentId: string;
+};
+
+/**
  * Request body for creating a task.
  */
 export type CreateTaskRequest = {
@@ -4502,6 +5886,10 @@ export type CreateTaskRequest = {
      * Markdown source text. Defaults to an empty task document.
      */
     markdown?: string | null;
+    /**
+     * Property definition IDs to pin in the first task snapshot. Omission keeps implicit defaults.
+     */
+    pinnedPropertyDefinitionIds?: Array<string> | null;
     /**
      * Optional project ID to associate the task with.
      */
@@ -4554,6 +5942,28 @@ export type CreateTaskResponse = {
      * A pre-generated permission token that you can use for SS
      */
     token: string;
+};
+
+/**
+ * Create a personal template or one owned by a current team.
+ */
+export type CreateTaskTemplateRequest = {
+    /**
+     * Reusable task fields and description.
+     */
+    configuration: TaskTemplateConfiguration;
+    /**
+     * Client-generated creation identity; reuse the same ID and input when retrying.
+     */
+    id?: string | null;
+    /**
+     * Template name.
+     */
+    name: string;
+    /**
+     * Owning team; omission creates a personal template.
+     */
+    teamId?: string | null;
 };
 
 /**
@@ -4699,6 +6109,24 @@ export type CreatedDatabaseWebhookResponse = {
 };
 
 /**
+ * A slide or shape an edit created.
+ */
+export type CreatedItem = {
+    /**
+     * Section id, for created sections.
+     */
+    section?: string | null;
+    /**
+     * Shape id, for created shapes.
+     */
+    shape?: number | null;
+    /**
+     * Slide id.
+     */
+    slide: number;
+};
+
+/**
  * A pairing the daemon created, including its claim credential.
  *
  * `device_secret` is returned exactly once and never stored raw; the daemon
@@ -4720,7 +6148,7 @@ export type CreatedPairing = {
     /**
      * Pairing id used to poll for the claim.
      */
-    pairing_id: string;
+    pairing_id: PairingId;
     /**
      * Suggested delay between claim polls.
      */
@@ -4762,6 +6190,20 @@ export type CrmAssociation = {
      * Items associated with the contact.
      */
     contact: string;
+} | 'activity';
+
+/**
+ * A domain the team keeps out of email sync.
+ */
+export type CrmBlockedDomainResponse = {
+    /**
+     * When it was added.
+     */
+    created_at: string;
+    /**
+     * The blocked domain, lowercase.
+     */
+    domain: string;
 };
 
 /**
@@ -4784,16 +6226,45 @@ export type CrmCompanyFilters = {
 };
 
 /**
+ * What a company chip shows: the fields the company read returns for its
+ * title, without its contacts.
+ */
+export type CrmCompanyPreview = {
+    /**
+     * The requested company id.
+     */
+    id: string;
+    /**
+     * The company the requested one was merged into, which is the one the
+     * rest of the preview shows. Absent for a company that was not merged.
+     */
+    mergedInto?: string | null;
+    /**
+     * The team's name override, else the primary domain's directory name.
+     */
+    name?: string | null;
+    /**
+     * The company's first domain, which titles a company with no name.
+     */
+    primaryDomain?: string | null;
+    /**
+     * The company's last interaction, as the company read's `updatedAt`.
+     */
+    updatedAt: string;
+};
+
+/**
  * A CRM company as returned by `GET /crm/companies/{company_id}`.
  * Mirrors the soup-listed `crmCompany` shape (`name` / `description`
- * resolved from the primary domain's `crm_domain_directory` entry) and
- * embeds the company's contacts so the panel can render in a single
- * request.
+ * resolved from the primary domain's `crm_domain_directory` entry). It
+ * embeds the company's contacts unless the caller asks it not to
+ * (`includeContacts=false`).
  */
 export type CrmCompanyResponse = {
     /**
      * Contacts attached to this company. Hidden contacts are filtered
-     * out for non-admin viewers.
+     * out for non-admin viewers. Empty when the request set
+     * `includeContacts=false`.
      */
     contacts: Array<CrmContactResponse>;
     /**
@@ -4840,21 +6311,98 @@ export type CrmCompanyResponse = {
 };
 
 /**
+ * The name and visibility of a contact's company.
+ */
+export type CrmContactCompanyResponse = {
+    /**
+     * The company's oldest domain, which clients show when it has no
+     * name.
+     */
+    domain?: string | null;
+    /**
+     * Whether the company is hidden. Only admin/owner callers can see a
+     * hidden company.
+     */
+    hidden: boolean;
+    /**
+     * The id of the company; equal to the contact's `companyId`.
+     */
+    id: string;
+    /**
+     * The company's display name, if it has one.
+     */
+    name?: string | null;
+};
+
+/**
+ * A CRM contact as returned by `GET /crm/contacts/{contact_id}`: the
+ * contact, with what its page shows of its company.
+ */
+export type CrmContactDetailResponse = CrmContactResponse & {
+    company?: null | CrmContactCompanyResponse;
+};
+
+/**
+ * What a contact chip shows.
+ */
+export type CrmContactPreview = {
+    /**
+     * The contact's primary email, which titles a contact with no name.
+     */
+    email?: string | null;
+    /**
+     * The requested contact id.
+     */
+    id: string;
+    /**
+     * The contact the requested one was merged into, which is the one the
+     * rest of the preview shows. Absent for a contact that was not merged.
+     */
+    mergedInto?: string | null;
+    /**
+     * The contact's display name.
+     */
+    name?: string | null;
+    /**
+     * When the contact record last changed.
+     */
+    updatedAt: string;
+};
+
+/**
  * A CRM contact as returned by `GET /crm/companies/{company_id}/contacts`.
  */
 export type CrmContactResponse = {
     /**
-     * The id of the company the contact belongs to.
+     * Whether the contact has an address on one of its company's domains.
+     * Such a contact cannot be unlinked from the company or moved to another.
+     * Older servers omit this classification; clients must then keep it read-only.
      */
-    companyId: string;
+    companyDomain?: boolean;
+    /**
+     * The addresses on one of the company's domains. The last one cannot be
+     * removed while the contact is linked to the company.
+     */
+    companyDomainEmails?: Array<string>;
+    /**
+     * The id of the company the contact belongs to; absent for a
+     * contact without a company.
+     */
+    companyId?: string | null;
     /**
      * When the contact record was created.
      */
     createdAt: string;
     /**
-     * The contact's email address.
+     * The contact's primary email address; absent for contacts added by
+     * name alone.
      */
-    email: string;
+    email?: string | null;
+    /**
+     * Every address the contact is known by: the primary first, then the
+     * rest oldest first. Older servers omit it; clients then show `email`.
+     */
+    emails?: Array<string>;
     /**
      * Earliest known interaction with this contact.
      */
@@ -4878,6 +6426,12 @@ export type CrmContactResponse = {
      * Display name observed for the contact, if any.
      */
     name?: string | null;
+    /**
+     * Whether the primary address uses a known personal provider. Linking
+     * or switching the company needs this and `companyDomain = false`.
+     * Older servers omit this classification; clients must then keep it read-only.
+     */
+    personalEmail?: boolean;
     /**
      * When the contact record was last updated.
      */
@@ -4907,6 +6461,20 @@ export type CrmDomainResponse = {
 };
 
 /**
+ * Current authority for the authenticated viewer; contribution consent is separate.
+ */
+export type CrmMemberAccessResponse = {
+    /**
+     * Whether the viewer may access that team's CRM.
+     */
+    allowed: boolean;
+    /**
+     * The viewer's current team, if any.
+     */
+    team_id?: string | null;
+};
+
+/**
  * Minimum team role required for a CRM governance capability. Members
  * can edit visible CRM records (e.g. company properties), but the
  * governance capabilities these settings gate stay restricted to
@@ -4914,6 +6482,35 @@ export type CrmDomainResponse = {
  * `member` is deliberately not representable.
  */
 export type CrmPermissionRole = 'admin' | 'owner';
+
+/**
+ * The previews of the requested records the viewer may open; a record the
+ * viewer may not open, or that does not exist, is left out.
+ */
+export type CrmPreviews = {
+    /**
+     * Company previews, in no particular order.
+     */
+    companies: Array<CrmCompanyPreview>;
+    /**
+     * Contact previews, in no particular order.
+     */
+    contacts: Array<CrmContactPreview>;
+};
+
+/**
+ * The CRM records whose chips to title.
+ */
+export type CrmPreviewsRequest = {
+    /**
+     * Companies to preview, at most 100.
+     */
+    companyIds?: Array<string>;
+    /**
+     * Contacts to preview, at most 100.
+     */
+    contactIds?: Array<string>;
+};
 
 /**
  * One stage in a `PUT /crm/stages` body.
@@ -4959,8 +6556,8 @@ export type CrmStagesResponse = {
 
 /**
  * The team's CRM configuration (everything on `team_crm_settings`
- * except the `crm_enabled` killswitch, which is managed via
- * `PATCH /team/crm` on the auth service).
+ * except the retired `crm_enabled` flag). Email contribution consent and
+ * exclusions are managed separately through `/crm/email-privacy`.
  */
 export type CrmTeamSettingsResponse = {
     /**
@@ -4981,6 +6578,11 @@ export type CrmTeamSettingsResponse = {
      */
     edit_stages_role: CrmPermissionRole;
     /**
+     * Whether email sync keeps personal-provider addresses (gmail.com
+     * etc.) out of the CRM.
+     */
+    exclude_personal_emails: boolean;
+    /**
      * System stage option id to team stage option id for seeded stages.
      */
     legacy_stage_ids: {
@@ -4995,6 +6597,11 @@ export type CrmTeamSettingsResponse = {
      */
     team_views: unknown;
 };
+
+/**
+ * How `cropPicture` fits a picture's image to its frame.
+ */
+export type CropMode = 'fill' | 'fit';
 
 /**
  * One per-diarized-speaker override, used in [`EditCallTranscriptRequest`].
@@ -5018,12 +6625,13 @@ export type CustomSpeakerAssignment = {
 /**
  * Data type for property values, determining storage and validation.
  */
-export type DataType = 'BOOLEAN' | 'DATE' | 'NUMBER' | 'STRING' | 'SELECT_NUMBER' | 'SELECT_STRING' | 'TAG' | 'ENTITY' | 'LINK';
+export type DataType = 'BOOLEAN' | 'DATE' | 'DATE_RANGE' | 'NUMBER' | 'STRING' | 'SELECT_NUMBER' | 'SELECT_STRING' | 'TAG' | 'ENTITY' | 'LINK';
 
 /**
  * A database: a named collection of tables, owned and shared as one entity.
  */
 export type Database = {
+    appearance?: null | EntityAppearance;
     /**
      * Creation time.
      */
@@ -5040,6 +6648,10 @@ export type Database = {
      * Owning user.
      */
     owner_id: string;
+    /**
+     * The folder it is filed in; `null` at the root.
+     */
+    project_id: string | null;
     /**
      * Set when trashed.
      */
@@ -5267,6 +6879,27 @@ export type DatabaseWebhookResponse = {
 export type DateOperator = 'before' | 'after' | 'onOrBefore' | 'onOrAfter';
 
 /**
+ * A span of time from `start` to `end`, both included. A write whose end
+ * comes before its start is refused.
+ */
+export type DateRange = {
+    /**
+     * Where it ends; never before the start.
+     */
+    end: string;
+    /**
+     * Where it starts.
+     */
+    start: string;
+};
+
+/**
+ * How a date-range cell stands to a day: the whole day starting at the
+ * test's date-time, so a range from 1 PM to 5 PM contains its day.
+ */
+export type DateRangeOperator = 'contains' | 'doesNotContain' | 'endsBefore' | 'endsOnOrAfter' | 'startsAfter' | 'startsOnOrBefore';
+
+/**
  * Response body for `DELETE /channels/mentions/{mention_id}`.
  */
 export type DeleteEntityMentionResponse = {
@@ -5294,6 +6927,17 @@ export type DeleteUnthreadedPdfAnchorRequest = {
 };
 
 /**
+ * A design file described as text.
+ */
+export type DesignFileDescription = {
+    /**
+     * The description: pages or artboards, the layer tree, and the text of
+     * text layers.
+     */
+    content: string;
+};
+
+/**
  * A direct user grant; inherited grants are deliberately not editable here.
  */
 export type DirectAccess = {
@@ -5305,6 +6949,85 @@ export type DirectAccess = {
      * Recipient.
      */
     userId: string;
+};
+
+/**
+ * Discard the caller's timer.
+ */
+export type DiscardTimerRequest = {
+    /**
+     * The timer to discard.
+     */
+    timerId: string;
+};
+
+/**
+ * The edit failed after it started, so it may have partly applied. Read the
+ * document before retrying.
+ */
+export type DocumentAiEditFailed = {
+    /**
+     * Always `edit_failed`.
+     */
+    error: DocumentAiEditFailedCode;
+    /**
+     * What to do next; the cause is logged, never returned.
+     */
+    message: string;
+};
+
+/**
+ * Error code of an edit that failed after it started.
+ */
+export type DocumentAiEditFailedCode = 'edit_failed';
+
+/**
+ * The editor could not do the edit; nothing changed.
+ */
+export type DocumentAiEditRefused = {
+    /**
+     * Always `edit_refused`.
+     */
+    error: DocumentAiEditRefusedCode;
+    /**
+     * Why, in the editor's words: what it needs to know or cannot do.
+     */
+    reason: string;
+};
+
+/**
+ * Error code of an edit the editor refused.
+ */
+export type DocumentAiEditRefusedCode = 'edit_refused';
+
+/**
+ * What to change, in words.
+ */
+export type DocumentAiEditRequest = {
+    /**
+     * Run the single-model fast pipeline, for one small, contained edit.
+     */
+    fast?: boolean;
+    /**
+     * Natural-language instructions. Name the section or quote the text to
+     * change, describe the outcome, and say what must stay as it is.
+     */
+    instructions: string;
+};
+
+/**
+ * A completed edit by instructions.
+ */
+export type DocumentAiEdited = {
+    /**
+     * What the editor needs to know to finish, when it applied part of the
+     * edit and stopped; the applied part stays.
+     */
+    clarification?: string | null;
+    /**
+     * The document's version after the edit, as sync-service encodes it.
+     */
+    revision: string;
 };
 
 /**
@@ -5488,9 +7211,9 @@ export type DocumentFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by document owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by document owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -5528,7 +7251,56 @@ export type DocumentInteractionMetadata = {
     reason: InteractionReason;
 };
 
+/**
+ * A markdown document's body and the revision it was read at.
+ */
+export type DocumentMarkdown = {
+    /**
+     * The body as Markdown, in the format `text-content` returns.
+     */
+    markdown: string;
+    /**
+     * The document's version, as sync-service encodes it. Pass it back to
+     * write the body only if nobody has changed the document since.
+     */
+    revision: string;
+};
+
+/**
+ * Why a body read or write did not complete.
+ */
+export type DocumentMarkdownFailure = {
+    /**
+     * What went wrong.
+     */
+    error: DocumentMarkdownFailureCode;
+    /**
+     * What to do next; the cause is logged, never returned.
+     */
+    message: string;
+};
+
+/**
+ * Error code of a body read or write that did not complete.
+ */
+export type DocumentMarkdownFailureCode = 'revision_conflict' | 'read_failed' | 'write_failed';
+
+/**
+ * A body write that landed, or found the body already reading that way.
+ */
+export type DocumentMarkdownWritten = {
+    /**
+     * Whether the body changed; `false` when it already read that way.
+     */
+    changed: boolean;
+    /**
+     * The document's version after the write.
+     */
+    revision: string;
+};
+
 export type DocumentMetadata = {
+    appearance?: null | EntityAppearance;
     /**
      * The id of the document this document branched from
      */
@@ -5663,6 +7435,7 @@ export type DocumentPreview = (DocumentPreviewData & {
 });
 
 export type DocumentPreviewData = {
+    appearance?: null | EntityAppearance;
     /**
      * The document id
      */
@@ -5730,6 +7503,7 @@ export type DocumentResponse = {
 };
 
 export type DocumentResponseMetadata = {
+    appearance?: null | EntityAppearance;
     /**
      * The id of the document this document branched from
      */
@@ -5855,6 +7629,10 @@ export type DocumentSyncEditor = {
      * User or bot that performed the edit.
      */
     actor: string;
+    /**
+     * Invocation from the editor's signed document grant.
+     */
+    agent_correlation_id?: string | null;
     on_behalf_of?: null | MacroUserIdStr;
 };
 
@@ -5936,6 +7714,15 @@ export type DocumentTopicEvent = {
      * A peer joined, left, or a periodic save occurred.
      */
     metadata: DocumentInteractionMetadata;
+} | {
+    event_type: 'document.email_attachments_released';
+    /**
+     * Documents whose mail is gone stopped being email attachments, in one
+     * batch: the system moved some to the Trash and left the rest. Like the
+     * documents in a trashed folder, the trashed ones are removed from open
+     * lists and trigger nothing per document.
+     */
+    metadata: EmailAttachmentsReleasedMetadata;
 };
 
 /**
@@ -5949,6 +7736,10 @@ export type DocumentUpdatedMetadata = {
      */
     actor?: string | null;
     actor_user_id?: null | MacroUserIdStr;
+    /**
+     * Previous and new presentation overrides, in that order; no content edit occurred.
+     */
+    appearance_change?: Array<EntityAppearance> | null;
     /**
      * The id of the updated document.
      */
@@ -5976,6 +7767,32 @@ export type DocumentUpdatedMetadata = {
      * Whether share permissions were updated.
      */
     share_permission_updated: boolean;
+};
+
+/**
+ * One value a merge drops.
+ */
+export type DroppedValue = {
+    /**
+     * The record merged away that held it.
+     */
+    recordId: string;
+    /**
+     * The value.
+     */
+    value: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * Request body for duplicating a database.
+ */
+export type DuplicateDatabaseRequest = {
+    /**
+     * The copy's name; left out, "<name> copy".
+     */
+    name?: string | null;
 };
 
 export type EditAnchorRequest = EditPdfAnchorRequest & {
@@ -6053,6 +7870,1373 @@ export type EditDocumentServiceArgs = {
     sharePermission?: null | UpdateSharePermissionRequestV2;
 };
 
+/**
+ * One edit operation.
+ */
+export type EditOp = {
+    cell?: null | CellRef;
+    op: 'setText';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * New text.
+     */
+    text: string;
+} | {
+    /**
+     * Where to insert.
+     */
+    at: TextPos;
+    cell?: null | CellRef;
+    op: 'insertText';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Text to insert.
+     */
+    text: string;
+} | {
+    cell?: null | CellRef;
+    /**
+     * End (exclusive).
+     */
+    end: TextPos;
+    op: 'deleteText';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Start (inclusive).
+     */
+    start: TextPos;
+} | {
+    cell?: null | CellRef;
+    end?: null | TextPos;
+    op: 'formatText';
+    /**
+     * Changes.
+     */
+    props: RunPatch;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    start?: null | TextPos;
+} | {
+    cell?: null | CellRef;
+    /**
+     * First paragraph.
+     */
+    from?: number | null;
+    op: 'formatParagraphs';
+    /**
+     * Changes.
+     */
+    props: ParaPatch;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Last paragraph.
+     */
+    to?: number | null;
+} | {
+    cell?: null | CellRef;
+    op: 'formatBody';
+    /**
+     * Changes.
+     */
+    props: BodyPatch;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Horizontal flip.
+     */
+    flipH?: boolean | null;
+    /**
+     * Vertical flip.
+     */
+    flipV?: boolean | null;
+    /**
+     * Height (points).
+     */
+    h?: number | null;
+    op: 'setTransform';
+    /**
+     * Rotation in degrees.
+     */
+    rotation?: number | null;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Width (points).
+     */
+    w?: number | null;
+    /**
+     * Left (points).
+     */
+    x?: number | null;
+    /**
+     * Top (points).
+     */
+    y?: number | null;
+} | {
+    /**
+     * The fill.
+     */
+    fill: FillSpec;
+    op: 'setFill';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Changes.
+     */
+    line: LinePatch;
+    op: 'setLine';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'setGeometry';
+    /**
+     * Preset name.
+     */
+    preset: string;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Height (points).
+     */
+    h: number;
+    op: 'addShape';
+    /**
+     * What to add.
+     */
+    shape: NewShape;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Width (points).
+     */
+    w: number;
+    /**
+     * Left (points).
+     */
+    x: number;
+    /**
+     * Top (points).
+     */
+    y: number;
+} | {
+    op: 'deleteShape';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Horizontal offset.
+     */
+    dx?: number;
+    /**
+     * Vertical offset.
+     */
+    dy?: number;
+    op: 'duplicateShape';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'reorderShape';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Where to move it.
+     */
+    to: ZOrder;
+} | {
+    /**
+     * Base64-encoded PNG, JPEG, or GIF bytes.
+     */
+    data: string;
+    op: 'replaceImage';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Column.
+     */
+    col: number;
+    op: 'setCellText';
+    /**
+     * Row.
+     */
+    row: number;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Text.
+     */
+    text: string;
+} | {
+    /**
+     * Index of the new row.
+     */
+    at: number;
+    op: 'insertTableRow';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'deleteTableRow';
+    /**
+     * Row index.
+     */
+    row: number;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Index of the new column.
+     */
+    at: number;
+    op: 'insertTableColumn';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Column index.
+     */
+    col: number;
+    op: 'deleteTableColumn';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * One corner of the rectangle.
+     */
+    from: CellRef;
+    op: 'mergeCells';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The opposite corner.
+     */
+    to: CellRef;
+} | {
+    /**
+     * Any grid cell the merged cell covers.
+     */
+    cell: CellRef;
+    op: 'splitCell';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Vertical text alignment: `top`, `middle`, or `bottom`.
+     */
+    anchor?: string | null;
+    borders?: null | CellBorders;
+    fill?: null | FillSpec;
+    /**
+     * One corner of the rectangle.
+     */
+    from: CellRef;
+    /**
+     * Cell margins `[left, top, right, bottom]` in points.
+     */
+    margins?: Array<number> | null;
+    op: 'formatCells';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The opposite corner.
+     */
+    to: CellRef;
+} | {
+    /**
+     * Alternate the shading of columns.
+     */
+    bandCol?: boolean | null;
+    /**
+     * Alternate the shading of rows.
+     */
+    bandRow?: boolean | null;
+    /**
+     * Emphasize the first column.
+     */
+    firstCol?: boolean | null;
+    /**
+     * Emphasize the first (header) row.
+     */
+    firstRow?: boolean | null;
+    /**
+     * Emphasize the last column.
+     */
+    lastCol?: boolean | null;
+    /**
+     * Emphasize the last (total) row.
+     */
+    lastRow?: boolean | null;
+    op: 'setTableStyle';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Style id (a GUID from the deck outline's `tableStyles`, e.g.
+     * `{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}` = Medium Style 2 - Accent 1),
+     * or `""` for no style.
+     */
+    style?: string | null;
+} | {
+    /**
+     * One width per column.
+     */
+    columnWidths?: Array<number> | null;
+    op: 'setTableGrid';
+    /**
+     * One minimum height per row.
+     */
+    rowHeights?: Array<number> | null;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Insert after this slide (end of deck when omitted).
+     */
+    after?: number | null;
+    /**
+     * Body placeholder text (`\n` separates paragraphs).
+     */
+    body?: string | null;
+    /**
+     * Layout name (e.g. "Title and Content"); defaults to the layout of the reference slide.
+     */
+    layout?: string | null;
+    op: 'addSlide';
+    /**
+     * Title placeholder text.
+     */
+    title?: string | null;
+} | {
+    op: 'duplicateSlide';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'deleteSlide';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'moveSlide';
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * New index.
+     */
+    to: number;
+} | {
+    /**
+     * Hidden.
+     */
+    hidden: boolean;
+    op: 'setSlideHidden';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'setNotes';
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Notes text (`\n` separates paragraphs).
+     */
+    text: string;
+} | {
+    fill?: null | FillSpec;
+    op: 'setBackground';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Category labels.
+     */
+    categories: Array<string>;
+    op: 'setChartData';
+    /**
+     * Series in plot order (one value per category).
+     */
+    series: Array<ChartSeriesData>;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     */
+    kind: string;
+    op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Show or hide value data labels on every series.
+     */
+    dataLabels?: boolean | null;
+    /**
+     * Legend position: `right`, `left`, `top`, `bottom`, `topRight`, or `none`.
+     */
+    legend?: string | null;
+    op: 'formatChart';
+    /**
+     * Series colors.
+     */
+    seriesColors?: Array<ChartSeriesColor> | null;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Title text (`""` removes the title).
+     */
+    title?: string | null;
+} | {
+    op: 'groupShapes';
+    /**
+     * Ids of the shapes to group (at least two).
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'ungroupShape';
+    /**
+     * Group id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Horizontal offset in points.
+     */
+    dx?: number;
+    /**
+     * Vertical offset in points.
+     */
+    dy?: number;
+    op: 'pasteShapes';
+    /**
+     * The clipboard payload JSON returned by `copyShapes`.
+     */
+    payload: string;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Insert after this slide (end of deck when omitted).
+     */
+    after?: number | null;
+    op: 'pasteSlides';
+    /**
+     * The clipboard payload JSON returned by `copySlides`.
+     */
+    payload: string;
+} | {
+    /**
+     * Layout name (e.g. "Title Only"), as listed in the deck's layouts.
+     */
+    layout: string;
+    op: 'setSlideLayout';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Advance automatically after this many milliseconds; `0` turns
+     * automatic advance off, and an omitted (or null) field keeps the
+     * current setting.
+     */
+    advanceAfterMs?: number | null;
+    /**
+     * Whether a click advances to the next slide.
+     */
+    advanceOnClick?: boolean | null;
+    /**
+     * Give every slide of the deck the resulting transition.
+     */
+    applyToAll?: boolean;
+    /**
+     * Effect option: `fade`: `smooth` or `black`; `push`, `wipe`: `l`,
+     * `r`, `u`, `d`; `cover`, `uncover`: those or `lu`, `ru`, `ld`, `rd`;
+     * `split`: `horzOut`, `horzIn`, `vertOut`, `vertIn`; `reveal`: `l`,
+     * `r`; `randomBar`: `horz`, `vert`; `shape`: `circle`, `diamond`,
+     * `plus`; `zoom`: `in`, `out`; `morph`: `byObject`, `byWord`,
+     * `byChar`. Directions are the OOXML `dir` values.
+     */
+    direction?: string | null;
+    /**
+     * Duration in milliseconds (at most 60000).
+     */
+    durationMs?: number | null;
+    /**
+     * Effect: `none` (removes the transition), `cut`, `fade`, `push`,
+     * `wipe`, `split`, `reveal`, `randomBar`, `shape`, `uncover`,
+     * `cover`, `zoom`, `dissolve`, `flash`, or `morph`.
+     */
+    kind: string;
+    op: 'setTransition';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Animations in playback order.
+     */
+    animations: Array<AnimationSpec>;
+    op: 'setAnimations';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * The animation.
+     */
+    animation: AnimationSpec;
+    /**
+     * 0-based position in playback order (the end when omitted).
+     */
+    index?: number | null;
+    op: 'addAnimation';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * 0-based playback positions to remove.
+     */
+    indexes?: Array<number> | null;
+    op: 'removeAnimations';
+    /**
+     * Shapes whose animations to remove.
+     */
+    shapeIds?: Array<number> | null;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Text to find (within one paragraph).
+     */
+    find: string;
+    /**
+     * Match upper and lower case exactly (default: ignore case).
+     */
+    matchCase?: boolean;
+    op: 'replaceText';
+    /**
+     * Replacement text (may be empty; no paragraph or line breaks).
+     */
+    replace: string;
+    /**
+     * Slide id; omit to replace on every slide.
+     */
+    slide?: number | null;
+    /**
+     * Only match whole words (no letter, digit, or `_` on either side).
+     */
+    wholeWord?: boolean;
+} | {
+    op: 'setAltText';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Alt text.
+     */
+    text: string;
+} | {
+    /**
+     * New name.
+     */
+    name: string;
+    op: 'setShapeName';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * An address (`https://…`, `mailto:…`), `#slide=<id>`, a slide show
+     * jump (`#nextslide`, `#previousslide`, `#firstslide`, `#lastslide`,
+     * `#lastslideviewed`, `#endshow`), or `""` to remove the link.
+     */
+    link: string;
+    op: 'setShapeLink';
+    /**
+     * Shape ids.
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The ScreenTip shown on hover.
+     */
+    tip?: string | null;
+} | {
+    /**
+     * Hidden.
+     */
+    hidden: boolean;
+    op: 'setShapeHidden';
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Shape id to copy from (a shape, line, or picture).
+     */
+    fromShape: number;
+    /**
+     * Slide id of the shape to copy from.
+     */
+    fromSlide: number;
+    op: 'pasteFormat';
+    /**
+     * Shape ids to restyle.
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id of the shapes to restyle.
+     */
+    slide: number;
+} | {
+    /**
+     * Fraction of the image's height cropped off its bottom edge.
+     */
+    bottom?: number | null;
+    /**
+     * Fraction of the image's width cropped off its left edge.
+     */
+    left?: number | null;
+    mode?: null | CropMode;
+    op: 'cropPicture';
+    /**
+     * Fraction of the image's width cropped off its right edge.
+     */
+    right?: number | null;
+    /**
+     * Picture id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Fraction of the image's height cropped off its top edge.
+     */
+    top?: number | null;
+} | {
+    /**
+     * Brightness from -1 to 1 (0 = unchanged, 0.2 = +20%).
+     */
+    brightness?: number | null;
+    /**
+     * Contrast from -1 to 1 (0 = unchanged).
+     */
+    contrast?: number | null;
+    op: 'formatPicture';
+    /**
+     * Recolor: `none`, `grayscale`, `sepia`, `washout`, `blackWhite`
+     * (50% threshold), `blackWhite25`, `blackWhite75`,
+     * `duotone:<color>` (the image in dark shades of the color, on
+     * white), `duotoneLight:<color>` (in light shades of it, on black),
+     * or `duotone:<dark>,<light>` (black and white become these
+     * colors). Colors are `RRGGBB` or theme names (`accent1`...).
+     */
+    recolor?: string | null;
+    /**
+     * First remove the crop (the frame grows back to the whole image at
+     * its current scale) and every adjustment; the other fields then
+     * apply.
+     */
+    reset?: boolean;
+    /**
+     * Ids of the pictures.
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Transparency from 0 (opaque) to 1.
+     */
+    transparency?: number | null;
+} | {
+    glow?: null | EffectSpecGlowOptions;
+    op: 'setShapeEffects';
+    reflection?: null | EffectSpecReflectionOptions;
+    shadow?: null | EffectSpecShadowOptions;
+    /**
+     * Shape ids.
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    softEdge?: null | EffectSpecSoftEdgeOptions;
+} | {
+    /**
+     * When true (the default when omitted or null), the shape's box is
+     * moved and resized to the paths' bounds so the outline stays
+     * exactly where it is drawn on the slide, as PowerPoint does after
+     * Edit Points; points may then lie outside the current box. When
+     * false, the box stays and the paths are drawn in it as given
+     * (resizing the shape later stretches them).
+     */
+    fit?: boolean | null;
+    op: 'setCustomGeometry';
+    /**
+     * The outline's paths, in shape-local points (see `PathCommand`).
+     */
+    paths: Array<GeometryPath>;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * `union`, `combine`, `fragment`, `intersect`, or `subtract`.
+     */
+    mode: MergeMode;
+    op: 'mergeShapes';
+    /**
+     * Ids of two or more shapes in selection order; the first one's
+     * formatting wins (and `subtract` cuts the others out of it).
+     */
+    shapes: Array<number>;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Slots to set.
+     */
+    colors: Array<ThemeColor>;
+    /**
+     * New name of the color scheme.
+     */
+    name?: string | null;
+    op: 'setThemeColors';
+} | {
+    /**
+     * Heading font (kept when omitted).
+     */
+    major?: string | null;
+    /**
+     * Body font (kept when omitted).
+     */
+    minor?: string | null;
+    /**
+     * New name of the font scheme.
+     */
+    name?: string | null;
+    op: 'setThemeFonts';
+} | {
+    /**
+     * Show the date.
+     */
+    date?: boolean | null;
+    /**
+     * Format of an automatic date: `datetime1` (10/12/2007, the
+     * default), `datetime2` (Friday, October 12, 2007), `datetime3` (12
+     * October 2007), `datetime4` (October 12, 2007), `datetime5`
+     * (12-Oct-07), `datetime6` (October 07), `datetime7` (Oct-07),
+     * `datetime8` (10/12/2007 4:28 PM), `datetime9` (10/12/2007 4:28:34
+     * PM), `datetime10` (16:28), `datetime11` (16:28:34), `datetime12`
+     * (4:28 PM), or `datetime13` (4:28:34 PM). A format without
+     * `dateText` makes the date automatic.
+     */
+    dateFormat?: string | null;
+    /**
+     * Fixed date text (e.g. "Q3 2026"); `""` makes the date automatic
+     * (it shows the current date). Changes slides that show a date, so
+     * pass `date: true` to turn it on.
+     */
+    dateText?: string | null;
+    /**
+     * Show the footer.
+     */
+    footer?: boolean | null;
+    /**
+     * Footer text. Changes slides that show a footer, so pass
+     * `footer: true` to turn it on.
+     */
+    footerText?: string | null;
+    /**
+     * Don't show the elements on slides whose layout is a Title Slide
+     * layout (they are removed there).
+     */
+    notOnTitle?: boolean;
+    op: 'setHeaderFooter';
+    /**
+     * Show the slide number.
+     */
+    slideNumber?: boolean | null;
+    /**
+     * Slide ids to change; omit (or null) for every slide ("Apply to
+     * All", which also makes slides added later show the same elements).
+     */
+    slides?: Array<number> | null;
+} | {
+    /**
+     * Height in points, 72-4032 (540 for widescreen, 4:3, and A4; 405
+     * for 16:9 on-screen show).
+     */
+    height: number;
+    op: 'setSlideSize';
+    scale?: null | SlideScale;
+    /**
+     * Width in points, 72-4032 (960 for 16:9 widescreen, 720 for 4:3
+     * and 16:9 on-screen show, 780 for A4).
+     */
+    width: number;
+} | {
+    /**
+     * Id of the section's first slide.
+     */
+    beforeSlide: number;
+    /**
+     * Section name.
+     */
+    name: string;
+    op: 'addSection';
+} | {
+    /**
+     * Section id (a GUID from the deck outline's `sections`).
+     */
+    id: string;
+    /**
+     * New name.
+     */
+    name: string;
+    op: 'renameSection';
+} | {
+    /**
+     * Delete the section's slides too.
+     */
+    deleteSlides?: boolean;
+    /**
+     * Section id.
+     */
+    id: string;
+    op: 'removeSection';
+} | {
+    /**
+     * Section id.
+     */
+    id: string;
+    op: 'moveSection';
+    /**
+     * New index among the sections.
+     */
+    toIndex: number;
+} | {
+    /**
+     * The guides, in order.
+     */
+    guides: Array<GuideSpec>;
+    op: 'setGuides';
+} | {
+    /**
+     * Id of the layout to insert it after; a master's id puts it first
+     * (default: right after `duplicate`, else after the master's last
+     * layout).
+     */
+    after?: number | null;
+    /**
+     * Id of a layout to copy, with its shapes and background.
+     */
+    duplicate?: number | null;
+    /**
+     * Id of the master to add it to (default: the master of `after`
+     * or `duplicate`, else the first master).
+     */
+    master?: number | null;
+    /**
+     * Name (default: "Custom Layout", or for a copy the original's name
+     * prefixed "1_", numbered further when the master has one already).
+     */
+    name?: string | null;
+    op: 'addLayout';
+} | {
+    /**
+     * Layout or master id.
+     */
+    layout: number;
+    /**
+     * New name.
+     */
+    name: string;
+    op: 'renameLayout';
+} | {
+    /**
+     * Layout or master id.
+     */
+    layout: number;
+    op: 'deleteLayout';
+} | {
+    /**
+     * Height (points).
+     */
+    h: number;
+    /**
+     * What it holds: `content`, `text`, `picture`, `chart`, `table`,
+     * `smartArt`, or `media`.
+     */
+    kind: PlaceholderKind;
+    /**
+     * Layout id.
+     */
+    layout: number;
+    op: 'insertPlaceholder';
+    /**
+     * Vertical text (PowerPoint's "Content (Vertical)" and "Text
+     * (Vertical)"); content and text placeholders only.
+     */
+    vertical?: boolean;
+    /**
+     * Width (points).
+     */
+    w: number;
+    /**
+     * Left (points).
+     */
+    x: number;
+    /**
+     * Top (points).
+     */
+    y: number;
+} | {
+    /**
+     * Show the date, footer, and slide number placeholders the master
+     * has (added where the master has them, or removed).
+     */
+    footers?: boolean | null;
+    /**
+     * Hide the master's shapes (logos, lines, pictures) on the layout
+     * and its slides.
+     */
+    hideBackgroundGraphics?: boolean | null;
+    /**
+     * Layout id.
+     */
+    layout: number;
+    op: 'setLayoutOptions';
+    /**
+     * Show a title placeholder (added where the master's title is, or
+     * removed).
+     */
+    title?: boolean | null;
+} | {
+    op: 'setBackgroundStyle';
+    /**
+     * Slide, master, or layout id.
+     */
+    slide: number;
+    /**
+     * Style number, 1-12.
+     */
+    style: number;
+} | {
+    /**
+     * The author's name, as the Comments pane shows it.
+     */
+    author: string;
+    /**
+     * The author's initials (omit or null: the first letters of the
+     * first two words of `author`).
+     */
+    initials?: string | null;
+    op: 'addComment';
+    /**
+     * Shape id to attach the comment to (its marker sits at the
+     * shape's top-right corner); omit or null for the slide itself.
+     */
+    shape?: number | null;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The comment (`\n` separates paragraphs).
+     */
+    text: string;
+    /**
+     * Where the comment's marker sits, in points from the slide's left
+     * edge, for a comment on the slide (omit or null with `y` for
+     * PowerPoint's default, the slide's top-left corner). Ignored with
+     * `shape`.
+     */
+    x?: number | null;
+    /**
+     * Marker position in points from the slide's top edge.
+     */
+    y?: number | null;
+} | {
+    /**
+     * The author's name.
+     */
+    author: string;
+    /**
+     * Thread id (a comment's `id` in the outline). Legacy comments
+     * (`legacy-…` ids) cannot be replied to.
+     */
+    comment: string;
+    /**
+     * The author's initials (omit or null: derived from `author`).
+     */
+    initials?: string | null;
+    op: 'replyComment';
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The reply (`\n` separates paragraphs).
+     */
+    text: string;
+} | {
+    /**
+     * Thread or reply id.
+     */
+    comment: string;
+    op: 'editComment';
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * The new text.
+     */
+    text: string;
+} | {
+    /**
+     * Thread id.
+     */
+    comment: string;
+    op: 'resolveComment';
+    /**
+     * `true` resolves; `false` reopens.
+     */
+    resolved: boolean;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Thread or reply id.
+     */
+    comment: string;
+    op: 'deleteComment';
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'deleteAllComments';
+    /**
+     * Slide id (omit or null: all slides).
+     */
+    slide?: number | null;
+} | {
+    at?: null | TextPos;
+    cell?: null | CellRef;
+    /**
+     * `true`: a display equation on a line (paragraph) of its own,
+     * centered, with large operators and fractions at full size (what
+     * PowerPoint inserts); `false`: inline, flowing with the text
+     * around it. Omit (or null) for display in an empty paragraph or a
+     * new text box, inline otherwise.
+     */
+    display?: boolean | null;
+    /**
+     * The equation, e.g. `x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}`.
+     */
+    latex: string;
+    op: 'insertEquation';
+    /**
+     * Shape whose text gets the equation; omit (or null) to add a new
+     * text box holding only the equation.
+     */
+    shape?: number | null;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    cell?: null | CellRef;
+    /**
+     * Make it a display (`true`) or inline (`false`) equation; omit
+     * (or null) to keep.
+     */
+    display?: boolean | null;
+    /**
+     * The equation's character index in the paragraph (its `index` in
+     * the outline).
+     */
+    index: number;
+    /**
+     * The new equation in the linear format (see `insertEquation`).
+     */
+    latex: string;
+    op: 'setEquation';
+    /**
+     * Paragraph index.
+     */
+    paragraph: number;
+    /**
+     * Shape id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * The change.
+     */
+    edit: SmartArtEdit;
+    op: 'editSmartArt';
+    /**
+     * The SmartArt graphic frame's id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    op: 'convertSmartArt';
+    /**
+     * The SmartArt graphic frame's id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * `shapes` or `text`.
+     */
+    to: SmartArtTarget;
+};
+
 export type EditPdfAnchorRequest = EditPdfPlaceableCommentAnchorRequest & {
     anchorType: 'free-comment';
 };
@@ -6074,9 +9258,205 @@ export type EditPdfPlaceableCommentAnchorRequest = {
 };
 
 /**
+ * Changes to a pipeline's name, sharing, fields and options, applied
+ * together.
+ */
+export type EditPipelineRequest = {
+    /**
+     * Fields to add.
+     */
+    addFields?: Array<NewFieldRequest>;
+    /**
+     * Labels to add to select fields; for Stage, new stages go last.
+     */
+    addOptions?: Array<FieldOptions>;
+    /**
+     * A new name.
+     */
+    name?: string | null;
+    /**
+     * Fields to delete with their values.
+     */
+    removeFields?: Array<string>;
+    /**
+     * Options to delete.
+     */
+    removeOptions?: Array<OptionRemoval>;
+    /**
+     * Fields to rename.
+     */
+    renameFields?: Array<FieldRename>;
+    /**
+     * Options to relabel.
+     */
+    renameOptions?: Array<OptionRename>;
+    sharing?: null | PipelineSharing;
+};
+
+/**
+ * One atomic batch of operations against the revision it was planned on.
+ */
+export type EditSpreadsheetRequest = {
+    /**
+     * The revision a read returned; a changed workbook rejects the batch.
+     */
+    expectedRevision: string;
+    /**
+     * Between 1 and 25 operations, validated and saved together.
+     */
+    operations: Array<SpreadsheetOperation>;
+};
+
+/**
+ * One effect of `setShapeEffects` (or a text effect of `formatText`): a
+ * preset name (`"none"` removes the effect), or options.
+ */
+export type EffectSpecGlowOptions = string | {
+    /**
+     * Color: `RRGGBB` or a theme color name (`accent1`...; theme colors
+     * get PowerPoint's 175% saturation). A new glow defaults to `accent1`.
+     */
+    color?: string | null;
+    /**
+     * Glow size in points (a new glow defaults to 10; 0 removes the glow).
+     */
+    sizePt?: number | null;
+    /**
+     * Transparency 0-1 (a new glow defaults to 0.6).
+     */
+    transparency?: number | null;
+};
+
+/**
+ * One effect of `setShapeEffects` (or a text effect of `formatText`): a
+ * preset name (`"none"` removes the effect), or options.
+ */
+export type EffectSpecReflectionOptions = string | {
+    /**
+     * Blur radius in points.
+     */
+    blurPt?: number | null;
+    /**
+     * Gap between the shape and its reflection in points.
+     */
+    distancePt?: number | null;
+    /**
+     * Preset to start from (the names `reflection` takes); omitted: the
+     * current reflection, or `tightTouching` when there is none.
+     */
+    preset?: string | null;
+    /**
+     * How much of the shape is reflected, in percent of its height (1-100).
+     */
+    sizePct?: number | null;
+    /**
+     * Transparency 0-1 where the reflection starts (it fades out from there).
+     */
+    transparency?: number | null;
+};
+
+/**
+ * One effect of `setShapeEffects` (or a text effect of `formatText`): a
+ * preset name (`"none"` removes the effect), or options.
+ */
+export type EffectSpecShadowOptions = string | {
+    /**
+     * Direction the shadow falls, in degrees clockwise from the right
+     * (45 = toward the bottom right, 90 = straight down).
+     */
+    angleDeg?: number | null;
+    /**
+     * Blur radius in points.
+     */
+    blurPt?: number | null;
+    /**
+     * Color: `RRGGBB` or a theme color name (presets use black).
+     */
+    color?: string | null;
+    /**
+     * Distance from the shape in points.
+     */
+    distancePt?: number | null;
+    /**
+     * Preset to start from (the names `shadow` takes); omitted: the
+     * current shadow, or `outerBottomRight` when there is none.
+     */
+    preset?: string | null;
+    /**
+     * Size in percent of the shape (outer shadows only; 100 = same size).
+     */
+    sizePct?: number | null;
+    /**
+     * Transparency 0-1 (0 = opaque).
+     */
+    transparency?: number | null;
+};
+
+/**
+ * One effect of `setShapeEffects` (or a text effect of `formatText`): a
+ * preset name (`"none"` removes the effect), or options.
+ */
+export type EffectSpecSoftEdgeOptions = string | {
+    /**
+     * Width of the feathered edge in points (a new soft edge defaults to
+     * 5; 0 removes it).
+     */
+    sizePt?: number | null;
+};
+
+/**
+ * Metadata for [`DocumentTopicEvent::EmailAttachmentsReleased`]: the
+ * documents of one queue batch that lost their last email link.
+ */
+export type EmailAttachmentsReleasedMetadata = {
+    /**
+     * Documents left as they were: kept by their owner, or already in the
+     * Trash. They are no longer email attachments either.
+     */
+    kept_document_ids: Array<string>;
+    /**
+     * Documents the batch moved to the Trash.
+     */
+    trashed_document_ids: Array<string>;
+};
+
+/**
+ * The audience affected by a domain exclusion.
+ */
+export type EmailBlockScope = 'team' | 'personal';
+
+/**
+ * Current mailbox consent without loading domain exclusion lists.
+ */
+export type EmailContributionConsent = {
+    /**
+     * Whether this exact mailbox has explicit contribution consent.
+     */
+    enabled: boolean;
+    /**
+     * The primary mailbox that would contribute, if connected.
+     */
+    mailbox_email?: string | null;
+    /**
+     * Exact current primary mailbox connection.
+     */
+    mailbox_link_id?: string | null;
+};
+
+/**
+ * The scope of an explicitly granted mailbox contribution.
+ */
+export type EmailContributionMode = 'all' | 'selected';
+
+/**
  * The email filters used to filter down what emails you search over.
  */
 export type EmailFilters = {
+    /**
+     * Only threads with at least one attachment of one of these kinds, by
+     * MIME type, on any of their messages. Empty applies no constraint.
+     */
+    attachments?: Array<AttachmentKind>;
     /**
      * Email BCC addresses to filter by. Examples: ['user@example.com']. Empty if not filtering by BCC.
      */
@@ -6097,7 +9477,8 @@ export type EmailFilters = {
      * fully-qualified addresses. Each address is authorized against
      * `crm_contacts` + `crm_companies` (contact must not be hidden, company
      * must not be hidden, `email_sync` must be true).
-     * Mutually exclusive with `crm_domains`.
+     * Mutually exclusive with `crm_domains`. Listing email only: search
+     * rejects a request that sets it with a 400.
      */
     crm_addresses?: Array<string>;
     /**
@@ -6106,9 +9487,16 @@ export type EmailFilters = {
      * domains (in any of sender/cc/bcc/recipient). Each domain is authorized
      * against `crm_domains` + `crm_companies` (must exist for the caller's
      * team, company must not be hidden, `email_sync` must be true).
-     * Mutually exclusive with `crm_addresses`.
+     * Mutually exclusive with `crm_addresses`. Listing email only: search
+     * rejects a request that sets it with a 400.
      */
     crm_domains?: Array<string>;
+    /**
+     * Filter by whether the thread is done: true for threads out of the
+     * inbox (archived), false for threads still in it. This is the mailbox
+     * state the Email view's Done filter uses, independent of notifications.
+     */
+    done?: boolean | null;
     /**
      * Email thread IDs to filter by. Examples: ['thread-uuid-1']. Empty to search all threads.
      */
@@ -6118,6 +9506,20 @@ export type EmailFilters = {
      * Note: SPAM and TRASH emails are not indexed in OpenSearch, so they are already excluded by default.
      */
     exclude_labels?: Array<string>;
+    /**
+     * Leave out the threads in these mailbox views. Search only.
+     */
+    exclude_views?: Array<EmailSearchView>;
+    /**
+     * True for the caller's favorite threads only, false to leave them out.
+     * Search only.
+     */
+    favorite?: boolean | null;
+    /**
+     * True for threads with an attachment on any message, false for threads
+     * with none. Search only.
+     */
+    has_attachment?: boolean | null;
     /**
      * Filter by email importance. None to not filter. True to show only important emails
      * (drafts, personal, sent, or uncategorized). False to show only unimportant emails
@@ -6134,6 +9536,14 @@ export type EmailFilters = {
      */
     is_read?: boolean | null;
     /**
+     * Tags or labels each thread must carry, or must not, by name, as typing
+     * `label:` or `in:<name>` into the search does. A name matches the
+     * caller's tags with that label and the labels with that name in the
+     * caller's inboxes, ignoring case; a name that is neither matches
+     * nothing. Search only.
+     */
+    label_names?: Array<EmailLabelMatch>;
+    /**
      * Restrict to specific inboxes by email_links.id. Empty means "any inbox the
      * caller can access" (soup expands to the full set at the router edge).
      */
@@ -6143,7 +9553,14 @@ export type EmailFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * A list of project ids to search within. Empty to ignore project filtering.
+     * Drive folder (project) ids to search within: threads filed in any of
+     * these folders. Besides the caller's own threads, it reaches every
+     * thread in a folder shared with the caller, whoever's inbox holds it,
+     * as the folder's list does. Search takes at most 50 folders and
+     * rejects more with a 400, and matches the query against at most 10,000
+     * of their threads in all; threads past that are not searched, unless
+     * `email_thread_ids` names them, and at most 10,000 named threads are
+     * searched in all. Empty to ignore project filtering.
      */
     project_ids?: Array<string>;
     /**
@@ -6155,10 +9572,27 @@ export type EmailFilters = {
      */
     senders?: Array<string>;
     /**
+     * Only messages sent at or after this instant. Mail with no sent time
+     * never matches. Search only.
+     */
+    sent_after?: string | null;
+    /**
+     * Only messages sent before this instant. Mail with no sent time never
+     * matches. Search only.
+     */
+    sent_before?: string | null;
+    /**
      * Controls whether shared email threads are included in results.
      * Defaults to "exclude" (only the user's own threads).
      */
     shared?: SharedEmailFilter;
+    /**
+     * Words or phrases each message must contain, or must not, in one part
+     * of it, as typing `subject:`, `from:`, `to:`, `cc:`, `bcc:` or a minus
+     * into the search does. Search only.
+     */
+    text_matches?: Array<EmailTextMatch>;
+    view?: null | EmailSearchView;
 };
 
 /**
@@ -6240,6 +9674,450 @@ export type EmailFollowupResponse = {
 };
 
 /**
+ * One positive whole-thread selector; denials always take precedence.
+ */
+export type EmailInclusionRule = {
+    kind: 'thread';
+    /**
+     * Internal thread ID, never a provider thread ID.
+     */
+    thread_id: string;
+} | {
+    /**
+     * Address to normalize and validate before activation.
+     */
+    address: string;
+    kind: 'address';
+} | {
+    /**
+     * Stable contact ID, resolved live rather than expanded on activation.
+     */
+    contact_id: string;
+    kind: 'contact';
+} | {
+    /**
+     * Bare domain to normalize and validate before activation.
+     */
+    domain: string;
+    kind: 'domain';
+} | {
+    /**
+     * Stable company ID, resolved live rather than expanded on activation.
+     */
+    company_id: string;
+    kind: 'company';
+};
+
+/**
+ * A tag or provider label that an email thread must, or must not, carry,
+ * named by its label.
+ */
+export type EmailLabelMatch = {
+    /**
+     * Leave out the threads that carry it instead.
+     */
+    exclude?: boolean;
+    /**
+     * The label of one of the caller's tags, or the name of a label in one
+     * of the caller's inboxes, ignoring case.
+     */
+    name: string;
+};
+
+/**
+ * Provenance established by authenticated credentials, never a request field.
+ */
+export type EmailPolicyActorKind = 'member' | 'agent' | 'api' | 'system';
+
+/**
+ * An audit record may predate incarnation-aware writers.
+ */
+export type EmailPolicyAudit = {
+    /**
+     * Absent only for a legacy audit row.
+     */
+    consent_incarnation?: string | null;
+    /**
+     * Database commit transaction's creation time.
+     */
+    created_at: string;
+    /**
+     * Stored event and provenance.
+     */
+    entry: NewEmailPolicyAudit;
+    /**
+     * Exact mailbox at the time of the event.
+     */
+    link_id: string;
+    /**
+     * Committed policy version within the recorded lifetime.
+     */
+    policy_version: number;
+};
+
+/**
+ * Events in the member-only policy history; records never contain mail content.
+ */
+export type EmailPolicyAuditAction = 'rules_activated' | 'all_mail_enabled' | 'withdrawn' | 'mailbox_revoked' | 'live_targets_changed' | 'records_merged';
+
+/**
+ * One explicit sharing command; member and team never come from the body.
+ */
+export type EmailPolicyChange = {
+    action: 'replace_rules';
+    /**
+     * Positive selectors for eligible past and future whole threads.
+     */
+    rules: EmailRuleSet;
+} | {
+    action: 'enable_all';
+} | {
+    action: 'withdraw';
+};
+
+/**
+ * Retry-safe command with the exact state observed by the caller.
+ */
+export type EmailPolicyCommand = {
+    /**
+     * The explicit sharing operation.
+     */
+    change: EmailPolicyChange;
+    /**
+     * State returned by inspection; stale tokens produce a conflict.
+     */
+    if_policy: EmailPolicyToken;
+    /**
+     * One UUID per intended operation, reused only for its retries.
+     */
+    request_id: string;
+};
+
+/**
+ * Owner history has a fixed fifty-event page.
+ */
+export type EmailPolicyHistory = {
+    /**
+     * Audit entries without mailbox contents or expanded source identities.
+     */
+    events: Array<EmailPolicyAudit>;
+    /**
+     * Exclusive UUID cursor for the next page.
+     */
+    next_cursor?: string | null;
+};
+
+/**
+ * Recorded outcome. A replay describes the original commit, not current state.
+ */
+export type EmailPolicyOutcome = {
+    /**
+     * Owner history entry identifying this operation.
+     */
+    audit_event_id: string;
+    /**
+     * Sharing and retention effects of the committed operation.
+     */
+    effect: string;
+    /**
+     * Whether this commit granted contribution.
+     */
+    enabled: boolean;
+    /**
+     * Committed scope.
+     */
+    mode: EmailContributionMode;
+    /**
+     * True means the stored result was returned without repeating any effects.
+     */
+    replayed: boolean;
+    /**
+     * Committed definition revision, if selected.
+     */
+    revision?: number | null;
+    /**
+     * State token produced by this commit.
+     */
+    token: EmailPolicyToken;
+};
+
+/**
+ * Count-only preview output; no mailbox contents or target identities.
+ */
+export type EmailPolicyPreviewCounts = {
+    /**
+     * Threads newly included by the proposal.
+     */
+    added?: number;
+    /**
+     * Currently included threads encountered so far.
+     */
+    current?: number;
+    /**
+     * Matching threads vetoed by other privacy settings.
+     */
+    denied?: number;
+    /**
+     * Proposed included threads encountered so far.
+     */
+    proposed?: number;
+    /**
+     * Threads held back by the proposal.
+     */
+    removed?: number;
+    /**
+     * Threads included by both policies.
+     */
+    retained?: number;
+};
+
+/**
+ * Preview state is independent of the contribution grant.
+ */
+export type EmailPolicyPreviewStatus = 'pending' | 'running' | 'complete' | 'partial' | 'cancelled' | 'stale';
+
+/**
+ * One immutable owner-only definition, fetched separately from history pages.
+ */
+export type EmailPolicyRevision = {
+    /**
+     * Time this definition was committed.
+     */
+    created_at: string;
+    /**
+     * Mailbox the saved definition refers to.
+     */
+    link_id: string;
+    /**
+     * Revision in this member's rule history.
+     */
+    revision: number;
+    /**
+     * Stored selectors; no expanded contact details or mail content.
+     */
+    rules: EmailRuleSet;
+};
+
+/**
+ * An observed consent state, not an authorization credential. Never refresh
+ * this token automatically after a conflict and replay a sharing command.
+ */
+export type EmailPolicyToken = {
+    /**
+     * Opaque observation; the first write compares it before initialization.
+     */
+    fingerprint: string;
+    kind: 'legacy';
+} | {
+    /**
+     * Explicit mailbox and membership authority, excluding sync state.
+     */
+    authority_fingerprint: string;
+    /**
+     * Never reused after deletion and recreation of consent.
+     */
+    consent_incarnation: string;
+    kind: 'policy';
+    /**
+     * Database-owned version observed by the caller.
+     */
+    policy_version: number;
+};
+
+/**
+ * Owner-only view. GET never initializes identity or transfers historical work.
+ */
+export type EmailPolicyView = {
+    /**
+     * Whether new rule authoring is available for this caller.
+     */
+    authoring_available: boolean;
+    /**
+     * Explain whole-thread sharing, live targets and overriding exclusions.
+     */
+    effect: string;
+    /**
+     * Current effective grant.
+     */
+    enabled: boolean;
+    /**
+     * Exact mailbox represented by the consent or prospective first grant.
+     */
+    link_id?: string | null;
+    /**
+     * The caller's mailbox address.
+     */
+    mailbox_email?: string | null;
+    /**
+     * Current scope of contribution.
+     */
+    mode: EmailContributionMode;
+    /**
+     * Active immutable definition revision.
+     */
+    revision?: number | null;
+    rules?: null | EmailRuleSet;
+    token?: null | EmailPolicyToken;
+};
+
+/**
+ * A bounded preview request. The slot token fences delayed starts after replacement.
+ */
+export type EmailPreviewRequest = {
+    /**
+     * Observed sharing state; never refreshed automatically after a conflict.
+     */
+    if_policy: EmailPolicyToken;
+    /**
+     * Current preview ID from inspection, or null before the first preview.
+     */
+    if_preview_id?: string | null;
+    /**
+     * Hypothetical selected contribution; validation never activates it.
+     */
+    rules: EmailRuleSet;
+};
+
+/**
+ * Count-only result. Complete counts describe one stable snapshot; every other
+ * status is incomplete and must not be presented as the total mailbox count.
+ */
+export type EmailPreviewView = {
+    /**
+     * Time of the stable read snapshot, once a worker starts.
+     */
+    as_of?: string | null;
+    /**
+     * A new worker attempt gets a new context; old completions cannot overwrite it.
+     */
+    context_id: string;
+    /**
+     * Distinct counts of this member's mailbox-local threads, never team conversations.
+     */
+    counts: EmailPolicyPreviewCounts;
+    /**
+     * Enqueue time, used to explain queue delay.
+     */
+    created_at: string;
+    /**
+     * Five-minute work deadline; results remain inspectable after the deadline.
+     */
+    expires_at: string;
+    /**
+     * The member's current preview slot occupant.
+     */
+    preview_id: string;
+    /**
+     * Progress counts contain no identities, subjects, participants or bodies.
+     */
+    scanned_threads: number;
+    /**
+     * Pending, running, complete, partial, cancelled or stale.
+     */
+    status: EmailPolicyPreviewStatus;
+};
+
+/**
+ * One explicit privacy change, avoiding lost updates to whole blocklists.
+ */
+export type EmailPrivacyChange = {
+    action: 'set_thread_exclusion';
+    /**
+     * False removes this exception; consent and other exclusions still apply.
+     */
+    excluded: boolean;
+    /**
+     * Must belong to a mailbox owned by the authenticated member.
+     */
+    thread_id: string;
+} | {
+    action: 'set_consent';
+    /**
+     * False withdraws this mailbox's CRM contribution without deleting records.
+     */
+    enabled: boolean;
+    /**
+     * Required when enabling; must match the displayed primary connection.
+     */
+    link_id?: string | null;
+} | {
+    action: 'add_domain';
+    /**
+     * Bare company domain.
+     */
+    domain: string;
+    /**
+     * Which contributions the exclusion affects.
+     */
+    scope: EmailBlockScope;
+} | {
+    action: 'remove_domain';
+    /**
+     * Bare company domain.
+     */
+    domain: string;
+    /**
+     * Which list to edit.
+     */
+    scope: EmailBlockScope;
+};
+
+/**
+ * Full settings by default, or mailbox consent when explicitly requested.
+ */
+export type EmailPrivacyResponse = EmailPrivacySettings | EmailContributionConsent;
+
+/**
+ * Current consent and exclusions, readable by any team member.
+ */
+export type EmailPrivacySettings = {
+    /**
+     * Team domains listed because their company is archived, mapped to that
+     * company. They can't be removed until the company is restored. Empty for
+     * members, who can't see archived companies.
+     */
+    archived_team_domains: {
+        [key: string]: string;
+    };
+    /**
+     * Whether the caller can remove a team exclusion.
+     */
+    can_remove_team_domains: boolean;
+    /**
+     * Whether this exact mailbox has explicit contribution consent.
+     */
+    enabled: boolean;
+    /**
+     * The primary mailbox that would contribute; absent before email connection.
+     */
+    mailbox_email?: string | null;
+    /**
+     * Exact current primary connection; clients bind opt-in to this identifier.
+     */
+    mailbox_link_id?: string | null;
+    /**
+     * Existing personal exclusions that cover the caller's whole mailbox.
+     */
+    personal_domain_warnings: {
+        [key: string]: MailboxDomainConflict;
+    };
+    /**
+     * Domains excluded only for the caller's contributions.
+     */
+    personal_domains: Array<string>;
+    /**
+     * Existing team exclusions that cover a connected member's whole mailbox.
+     */
+    team_domain_warnings: {
+        [key: string]: MailboxDomainConflict;
+    };
+    /**
+     * Domains excluded across the team, including legacy company exclusions.
+     */
+    team_domains: Array<string>;
+};
+
+/**
  * When an email follow-up should return the conversation.
  */
 export type EmailReminderCondition = 'if_no_reply' | 'regardless';
@@ -6273,6 +10151,72 @@ export type EmailReminderSummary = {
 };
 
 /**
+ * A complete replacement definition; an empty list selects no mail.
+ * Contact/company edits affect matching without rewriting this definition.
+ */
+export type EmailRuleSet = {
+    /**
+     * OR-combined positive selectors over all non-draft thread participants.
+     */
+    include: Array<EmailInclusionRule>;
+    /**
+     * Wire-format version, not a contribution grant or revision number.
+     */
+    schema_version: number;
+};
+
+/**
+ * Canonical rules and bounded warnings; validation does not grant contribution.
+ */
+export type EmailRuleValidation = {
+    /**
+     * Indices that may select most mail because they match the owner or domain.
+     */
+    broad_rule_indices: Array<number>;
+    /**
+     * Human-readable effect to show before an agent changes sharing.
+     */
+    effect: string;
+    /**
+     * Indices into the canonical list that currently have no live targets.
+     */
+    inactive_rule_indices: Array<number>;
+    /**
+     * Normalized, sorted and deduplicated, without expanding live references.
+     */
+    rules: EmailRuleSet;
+};
+
+/**
+ * A mailbox view the Email list scopes a search to, as its tabs do.
+ */
+export type EmailSearchView = 'sent' | 'drafts' | 'calendar';
+
+/**
+ * A word or phrase that must, or must not, appear in one part of a message.
+ */
+export type EmailTextMatch = {
+    /**
+     * Leave out the messages that match instead.
+     */
+    exclude?: boolean;
+    /**
+     * The part of the message matched.
+     */
+    part: EmailTextPart;
+    /**
+     * One word, matched as a search word is (a prefix unless the search is
+     * exact), or several words, matched as an adjacent phrase.
+     */
+    text: string;
+};
+
+/**
+ * The part of an email message a search condition matches.
+ */
+export type EmailTextPart = 'any' | 'subject' | 'from' | 'to' | 'cc' | 'bcc';
+
+/**
  * Empty response is required due to custom fetch forcing `response.json()`
  */
 export type EmptyResponse = {
@@ -6296,7 +10240,15 @@ export type EnsureCollabSurfaceRequest = {
     /**
      * Type of the parent entity access derives from.
      */
-    parentEntityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+    parentEntityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
+};
+
+/**
+ * An entity's optional icon and tint overrides; absent values retain type defaults.
+ */
+export type EntityAppearance = {
+    color?: null | AppearanceColor;
+    icon?: null | AppearanceIcon;
 };
 
 /**
@@ -6448,6 +10400,115 @@ export type EntityReference = {
 export type EntityType = 'CALENDAR_EVENT' | 'CALL_RECORD' | 'CHANNEL' | 'CHAT' | 'COMPANY' | 'DATABASE_ROW' | 'CONTACT' | 'DOCUMENT' | 'INITIATIVE' | 'PROJECT' | 'TASK' | 'THREAD' | 'USER';
 
 /**
+ * The changes to one entry: exactly one of `entryId` or `recordId`.
+ */
+export type EntryChanges = {
+    /**
+     * The entry.
+     */
+    entryId?: string | null;
+    /**
+     * The record whose single entry in the pipeline to change.
+     */
+    recordId?: string | null;
+    /**
+     * Fields to set.
+     */
+    set: Array<FieldValueInput>;
+};
+
+/**
+ * One field's value before and after an update.
+ */
+export type EntryFieldChange = {
+    after?: null | EntryFieldValue;
+    /**
+     * For a monetary field, the currency code of the amount now.
+     */
+    afterCurrency?: string | null;
+    before?: null | EntryFieldValue;
+    /**
+     * For a monetary field, the currency code of the amount before.
+     */
+    beforeCurrency?: string | null;
+    /**
+     * The field.
+     */
+    field: string;
+};
+
+/**
+ * A stored value in its field's own terms.
+ */
+export type EntryFieldValue = {
+    type: 'text';
+    /**
+     * Free text.
+     */
+    value: string;
+} | {
+    type: 'number';
+    /**
+     * A number.
+     */
+    value: number;
+} | {
+    type: 'checkbox';
+    /**
+     * True or false.
+     */
+    value: boolean;
+} | {
+    type: 'date';
+    /**
+     * A date-time.
+     */
+    value: string;
+} | {
+    type: 'date_range';
+    /**
+     * A span of time, written start/end: 2026-10-12/2026-10-16.
+     */
+    value: string;
+} | {
+    type: 'labels';
+    /**
+     * Option labels, in the cell's order.
+     */
+    value: Array<string>;
+} | {
+    type: 'links';
+    /**
+     * URLs.
+     */
+    value: Array<string>;
+} | {
+    type: 'references';
+    /**
+     * Macro ids: people as macro| user ids, records or other items.
+     */
+    value: Array<string>;
+};
+
+/**
+ * The company or contact an entry tracks.
+ */
+export type EntryRecord = {
+    /**
+     * A company's domain or a contact's email.
+     */
+    detail?: string | null;
+    /**
+     * The CRM company or contact id.
+     */
+    id: string;
+    /**
+     * Its name; missing when the caller cannot see the record.
+     */
+    name?: string | null;
+};
+
+/**
  * A plain old json error response for use with axum.
  * yup, thats it.
  */
@@ -6562,11 +10623,870 @@ export type ExcludedDefaultView = {
     userId: string;
 };
 
+/**
+ * One private thread from the caller's own mailbox, never a teammate's copy.
+ */
+export type ExcludedEmailThread = {
+    /**
+     * Exact mailbox containing this copy.
+     */
+    link_id: string;
+    /**
+     * Current subject, for the owner's privacy settings.
+     */
+    subject?: string | null;
+    /**
+     * Mailbox-local thread identity.
+     */
+    thread_id: string;
+};
+
+/**
+ * A bounded page of the caller's private threads, ordered by thread ID.
+ */
+export type ExcludedEmailThreads = {
+    /**
+     * Pass as `after` to read the next page.
+     */
+    next_cursor?: string | null;
+    /**
+     * At most fifty exclusions.
+     */
+    threads: Array<ExcludedEmailThread>;
+};
+
 export type ExportDocumentResponse = {
     /**
      * The presigned url to download the raw content of the document
      */
     presigned_url: string;
+};
+
+/**
+ * Explicit request to add a chat; the provider account is selected
+ * server-side. The chat's name always follows the provider.
+ */
+export type ExternalChatAdd = {
+    /**
+     * Group or direct chat; must match what `remote_id` is.
+     */
+    kind: ExternalChatKind;
+    /**
+     * The service the chat lives in.
+     */
+    provider: ExternalChatProvider;
+    /**
+     * The chat's id at the provider, as its chat list names it. WhatsApp: a
+     * group the requester's account has joined, or a direct chat's other
+     * person's JID.
+     */
+    remoteId: string;
+};
+
+/**
+ * The added chat.
+ */
+export type ExternalChatAdded = {
+    /**
+     * Shareable entity identifier.
+     */
+    chatId: string;
+};
+
+/**
+ * One attachment of a message.
+ */
+export type ExternalChatAttachment = {
+    /**
+     * Length of audio or video in whole seconds, when declared.
+     */
+    durationSeconds?: number | null;
+    /**
+     * The static file holding it, once ready.
+     */
+    fileId?: string | null;
+    /**
+     * Display filename.
+     */
+    fileName: string;
+    /**
+     * Pixel height, when declared.
+     */
+    height?: number | null;
+    /**
+     * Declared MIME type.
+     */
+    mime: string;
+    /**
+     * Position within the message.
+     */
+    ordinal: number;
+    presentation?: null | ExternalChatMediaPresentation;
+    /**
+     * Declared size in bytes.
+     */
+    size: number;
+    /**
+     * Current state.
+     */
+    state: ExternalChatAttachmentState;
+    /**
+     * Pixel width of an image, sticker or video, when WhatsApp declared it.
+     */
+    width?: number | null;
+};
+
+/**
+ * Where an attachment of a message stands.
+ */
+export type ExternalChatAttachmentState = 'loading' | 'ready' | 'unavailable' | 'unsupported';
+
+/**
+ * Earlier messages imported after adding a chat.
+ */
+export type ExternalChatBackfill = {
+    /**
+     * Messages received from the phone so far (including ones already shown).
+     */
+    imported: number;
+    /**
+     * Progress.
+     */
+    state: ExternalChatBackfillState;
+};
+
+/**
+ * Where importing a group's earlier messages stands.
+ */
+export type ExternalChatBackfillState = 'waiting_for_message' | 'pending' | 'running' | 'waiting_for_phone' | 'done' | 'partial';
+
+/**
+ * A call in the group.
+ */
+export type ExternalChatCall = {
+    /**
+     * Length, when it connected.
+     */
+    durationSeconds?: number | null;
+    /**
+     * How it went for the account that saw it.
+     */
+    outcome: ExternalChatCallOutcome;
+    /**
+     * Video rather than voice.
+     */
+    video: boolean;
+};
+
+/**
+ * How a call went.
+ */
+export type ExternalChatCallOutcome = 'answered' | 'missed' | 'rejected' | 'other';
+
+/**
+ * Operations implemented for a chat, independent of current permission.
+ */
+export type ExternalChatCapabilities = {
+    /**
+     * Largest attachment in bytes.
+     */
+    attachmentLimitBytes: number;
+    /**
+     * Supported attachment MIME types.
+     */
+    attachmentTypes: Array<string>;
+    /**
+     * Attachments per send.
+     */
+    maxAttachments: number;
+    /**
+     * Edits and deletes are offered this long after sending.
+     */
+    mutationWindowSeconds: number;
+    /**
+     * Supported message operations.
+     */
+    mutations: Array<ExternalChatMutation>;
+    /**
+     * Maximum UTF-8 bytes per text send.
+     */
+    textLimitBytes: number;
+};
+
+/**
+ * The WhatsApp community a group belongs to.
+ */
+export type ExternalChatCommunity = {
+    /**
+     * This group is the community's announcement group.
+     */
+    announcements: boolean;
+    /**
+     * The community's WhatsApp JID.
+     */
+    id: string;
+    /**
+     * The community's name.
+     */
+    name: string;
+};
+
+/**
+ * One contact card, from its vCard.
+ */
+export type ExternalChatContactCard = {
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * Phone numbers as written on the card.
+     */
+    phones: Array<string>;
+};
+
+/**
+ * Contact cards.
+ */
+export type ExternalChatContacts = {
+    /**
+     * The cards, in order.
+     */
+    contacts: Array<ExternalChatContactCard>;
+};
+
+/**
+ * Observed send state. `unknown` means the request may have reached WhatsApp;
+ * it is never sent again automatically.
+ */
+export type ExternalChatDeliveryState = 'pending' | 'sending' | 'unknown' | 'accepted' | 'failed';
+
+/**
+ * Full chat detail and current viewer capabilities.
+ */
+export type ExternalChatDetail = ExternalChatSummary & {
+    /**
+     * Caller's effective permission.
+     */
+    accessLevel: AccessLevel;
+    /**
+     * The provider's disappearing-messages timer in seconds while it is on;
+     * Macro keeps the messages anyway. `null` when off or unknown.
+     */
+    disappearingSeconds?: number | null;
+    /**
+     * Size and mutation limits.
+     */
+    limits: ExternalChatCapabilities;
+    members?: null | ExternalChatMembers;
+    /**
+     * Caller's own phone identity, never another account's identity.
+     */
+    sendingIdentity?: string | null;
+    /**
+     * Owner-controlled standard sharing configuration.
+     */
+    sharePermission: SharePermissionV2;
+};
+
+/**
+ * A WhatsApp event.
+ */
+export type ExternalChatEvent = {
+    /**
+     * Canceled by its organizer.
+     */
+    canceled?: boolean;
+    /**
+     * Description.
+     */
+    description?: string | null;
+    /**
+     * End.
+     */
+    endAt?: string | null;
+    /**
+     * Call link for an online event.
+     */
+    joinLink?: string | null;
+    /**
+     * Place name or address.
+     */
+    location?: string | null;
+    /**
+     * Title.
+     */
+    name: string;
+    /**
+     * Start.
+     */
+    startAt?: string | null;
+};
+
+/**
+ * Whether an external chat is a group or a one-to-one chat.
+ */
+export type ExternalChatKind = 'group' | 'direct';
+
+/**
+ * A shared place.
+ */
+export type ExternalChatLocation = {
+    /**
+     * Street address.
+     */
+    address?: string | null;
+    /**
+     * Caption or comment.
+     */
+    comment?: string | null;
+    /**
+     * Degrees.
+     */
+    latitude: number;
+    /**
+     * Shared as a live location (this is where it started).
+     */
+    live?: boolean;
+    /**
+     * Degrees.
+     */
+    longitude: number;
+    /**
+     * Place name.
+     */
+    name?: string | null;
+    /**
+     * Link the sender attached.
+     */
+    url?: string | null;
+};
+
+/**
+ * Attachment categories WhatsApp distinguishes.
+ */
+export type ExternalChatMediaKind = 'image' | 'audio' | 'video' | 'document';
+
+/**
+ * How WhatsApp shows an attachment, when not as a plain file of its kind.
+ */
+export type ExternalChatMediaPresentation = 'sticker' | 'gif' | 'voice_note';
+
+/**
+ * A chat's members as the caller's account last read them.
+ */
+export type ExternalChatMembers = {
+    /**
+     * Only admins may post.
+     */
+    announce: boolean;
+    /**
+     * The chat's name at the provider.
+     */
+    name: string;
+    /**
+     * When this was read from WhatsApp.
+     */
+    observedAt: string;
+    /**
+     * Everyone in the chat.
+     */
+    participants: Array<ExternalChatParticipant>;
+};
+
+/**
+ * An @-mention in a message body.
+ */
+export type ExternalChatMention = ExternalChatPersonRef & {
+    /**
+     * What follows the `@` in the body (WhatsApp: the digits of the
+     * person's id); replace `@<token>` with the name.
+     */
+    token: string;
+};
+
+/**
+ * One message in an external chat.
+ */
+export type ExternalChatMessage = {
+    /**
+     * Imported or pending attachments.
+     */
+    attachments: Array<ExternalChatAttachment>;
+    /**
+     * Plain text.
+     */
+    body: string;
+    /**
+     * Deleted for everyone.
+     */
+    deleted: boolean;
+    deliveryState?: null | ExternalChatDeliveryState;
+    /**
+     * Last edit timestamp.
+     */
+    editedAt?: string | null;
+    /**
+     * Forwarded from another chat.
+     */
+    forwarded: boolean;
+    /**
+     * Stable message id.
+     */
+    id: string;
+    /**
+     * A message, or a system line.
+     */
+    kind: ExternalChatMessageKind;
+    /**
+     * People the body @-mentions.
+     */
+    mentions: Array<ExternalChatMention>;
+    /**
+     * Reactions grouped by emoji.
+     */
+    reactions: Array<ExternalChatReaction>;
+    /**
+     * Timestamp first received by Macro.
+     */
+    receivedAt: string;
+    /**
+     * Message quoted by this one.
+     */
+    replyTo?: string | null;
+    rich?: null | ExternalChatRichContent;
+    /**
+     * Sender.
+     */
+    sender: ExternalChatSender;
+    /**
+     * Timestamp assigned by the provider.
+     */
+    sentAt: string;
+    /**
+     * Sent as view-once; Macro shows it like any media.
+     */
+    viewOnce: boolean;
+};
+
+/**
+ * The attachments of one message.
+ */
+export type ExternalChatMessageAttachments = {
+    /**
+     * Its attachments in order; deleted ones are omitted.
+     */
+    attachments: Array<ExternalChatAttachment>;
+    /**
+     * The message.
+     */
+    messageId: string;
+};
+
+/**
+ * What a timeline entry is.
+ */
+export type ExternalChatMessageKind = 'message' | 'system';
+
+/**
+ * Newest-first timeline page; `before` is the last returned message id.
+ */
+export type ExternalChatMessages = {
+    /**
+     * Messages in descending sent_at, id order.
+     */
+    messages: Array<ExternalChatMessage>;
+    /**
+     * Cursor for older messages.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * Deliberate operations on an existing message.
+ */
+export type ExternalChatMutation = 'reaction' | 'edit' | 'delete';
+
+/**
+ * Someone in an external chat; Macro access is a separate grant.
+ */
+export type ExternalChatParticipant = {
+    /**
+     * Group admin.
+     */
+    admin: boolean;
+    /**
+     * The other address the provider verified for them.
+     */
+    alternateJid?: string | null;
+    /**
+     * Their name at the provider, untrusted.
+     */
+    displayName?: string | null;
+    /**
+     * Their id at the provider (WhatsApp: phone-number or LID JID).
+     */
+    jid: string;
+    /**
+     * What to call them: their provider name, else their phone number,
+     * else a generic name.
+     */
+    name: string;
+    /**
+     * Their profile picture as the chat owner's account sees it: a static
+     * file id; `null` when hidden, unset or not fetched yet.
+     */
+    pictureFileId?: string | null;
+};
+
+/**
+ * A person named in a message: a Macro user when verified, else their name
+ * at the provider, else their phone number.
+ */
+export type ExternalChatPersonRef = {
+    /**
+     * Display name, never authentication evidence.
+     */
+    name: string;
+    /**
+     * Their profile picture as the chat owner's account sees it: a static
+     * file id; `null` when hidden, unset or not fetched yet.
+     */
+    pictureFileId?: string | null;
+    /**
+     * Verified Macro user, if any.
+     */
+    userId?: string | null;
+};
+
+/**
+ * A poll, read-only in Macro.
+ */
+export type ExternalChatPoll = {
+    /**
+     * Options in order, with tallies.
+     */
+    options: Array<ExternalChatPollOption>;
+    /**
+     * The question.
+     */
+    question: string;
+    /**
+     * How many options one person may choose; 0 means any number.
+     */
+    selectableCount: number;
+    /**
+     * People who voted for anything.
+     */
+    voters: number;
+};
+
+/**
+ * One option of a poll with its votes.
+ */
+export type ExternalChatPollOption = {
+    /**
+     * The caller chose it.
+     */
+    mine: boolean;
+    /**
+     * Option text.
+     */
+    name: string;
+    /**
+     * Who chose it.
+     */
+    voters: Array<ExternalChatPersonRef>;
+    /**
+     * People who chose it.
+     */
+    votes: number;
+};
+
+/**
+ * The messaging service an external chat lives in.
+ */
+export type ExternalChatProvider = 'whatsapp';
+
+/**
+ * Grouped reactions.
+ */
+export type ExternalChatReaction = {
+    /**
+     * Emoji.
+     */
+    emoji: string;
+    /**
+     * Caller has this reaction.
+     */
+    mine: boolean;
+    /**
+     * The people who reacted with it, earliest first.
+     */
+    reactors: Array<ExternalChatPersonRef>;
+};
+
+/**
+ * An external chat entity bound to a remote chat.
+ */
+export type ExternalChatReference = {
+    /**
+     * External chat entity id.
+     */
+    id: string;
+    /**
+     * Display name, following WhatsApp.
+     */
+    name: string;
+};
+
+/**
+ * Why the viewer cannot send now.
+ */
+export type ExternalChatReplyBlock = 'no_account' | 'disconnected' | 'not_added' | 'not_allowed' | 'unavailable';
+
+/**
+ * Content of a deliberate send.
+ */
+export type ExternalChatReplyContent = {
+    /**
+     * Group participants the text @-mentions, by their WhatsApp id
+     * (`jid` of a roster participant); the text must contain
+     * `@<digits before the @ of the id>` for each.
+     */
+    mentions?: Array<string>;
+    /**
+     * UTF-8 text, at most [`TEXT_LIMIT_BYTES`] bytes.
+     */
+    text: string;
+    type: 'text';
+} | {
+    /**
+     * Optional caption; audio has none.
+     */
+    caption?: string | null;
+    type: 'media';
+    /**
+     * The staged upload, imported as the message's static file.
+     */
+    uploadId: string;
+} | {
+    /**
+     * Existing message, resolved to its provider source by the server.
+     */
+    messageId: string;
+    /**
+     * Explicit operation.
+     */
+    operation: ExternalChatMutation;
+    /**
+     * Replacement text or emoji; absent for delete, empty to remove a reaction.
+     */
+    text?: string | null;
+    type: 'mutation';
+};
+
+/**
+ * Structured content of a message besides its body.
+ */
+export type ExternalChatRichContent = (ExternalChatPoll & {
+    type: 'poll';
+}) | (ExternalChatLocation & {
+    type: 'location';
+}) | (ExternalChatContacts & {
+    type: 'contacts';
+}) | (ExternalChatEvent & {
+    type: 'event';
+}) | (ExternalChatSystemLine & {
+    type: 'system';
+});
+
+/**
+ * Durable result of a deliberate send.
+ */
+export type ExternalChatSendProgress = {
+    /**
+     * External chat.
+     */
+    chatId: string;
+    /**
+     * Intent creation time.
+     */
+    createdAt: string;
+    /**
+     * Sanitized failure code.
+     */
+    errorCode?: string | null;
+    /**
+     * Stable intent id.
+     */
+    id: string;
+    /**
+     * The chat's message, once the provider accepted it.
+     */
+    messageId?: string | null;
+    /**
+     * The original request, so a failed draft can be recovered.
+     */
+    payload: ExternalChatSendReply;
+    /**
+     * Current state.
+     */
+    state: ExternalChatDeliveryState;
+    /**
+     * Person who submitted it.
+     */
+    userId: string;
+};
+
+/**
+ * Explicit send action from a person. Only deliberate sends reach WhatsApp.
+ */
+export type ExternalChatSendReply = {
+    /**
+     * Stable client intent key. A changed payload with this key is a conflict.
+     */
+    idempotencyKey: string;
+    /**
+     * Content.
+     */
+    message: ExternalChatReplyContent;
+    /**
+     * Message being quoted, within this chat.
+     */
+    replyTo?: string | null;
+    /**
+     * The user's own reply approving this send, quoted verbatim. Required
+     * from an agent's program; never the request that asked for the message.
+     * Not part of the send's intent: it is neither stored nor compared on a
+     * retry.
+     */
+    userConfirmation?: string | null;
+};
+
+/**
+ * Message sender from protocol-verified identity evidence.
+ */
+export type ExternalChatSender = {
+    /**
+     * Display name, never authentication evidence.
+     */
+    name: string;
+    /**
+     * External person identity.
+     */
+    personId: string;
+    /**
+     * Their profile picture as the chat owner's account sees it: a static
+     * file id; `null` when hidden, unset or not fetched yet.
+     */
+    pictureFileId?: string | null;
+    /**
+     * Verified Macro user association, if present.
+     */
+    userId?: string | null;
+};
+
+/**
+ * An external chat visible through ordinary entity sharing.
+ */
+export type ExternalChatSummary = {
+    backfill?: null | ExternalChatBackfill;
+    /**
+     * Caller may currently send from their own account.
+     */
+    canSend: boolean;
+    community?: null | ExternalChatCommunity;
+    /**
+     * Entity identifier.
+     */
+    id: string;
+    /**
+     * A group, or a direct chat with one person (only its owner sends).
+     */
+    kind: ExternalChatKind;
+    /**
+     * Latest message timestamp.
+     */
+    lastMessageAt?: string | null;
+    /**
+     * Display name: the group's, or a direct chat's other person.
+     */
+    name: string;
+    /**
+     * The group's picture, or a direct chat's person's, as the owner's
+     * account sees it: a static file id; `null` when hidden, unset or not
+     * fetched yet.
+     */
+    pictureFileId?: string | null;
+    /**
+     * The service the chat lives in.
+     */
+    provider: ExternalChatProvider;
+    sendReason?: null | ExternalChatReplyBlock;
+    /**
+     * Unread live messages for this viewer, counted up to
+     * [`UNREAD_COUNT_CAP`].
+     */
+    unreadCount: number;
+    /**
+     * Actual entity owner.
+     */
+    userId: string;
+};
+
+/**
+ * Kinds of system lines.
+ */
+export type ExternalChatSystemAction = 'group_created' | 'participants_added' | 'participants_removed' | 'participants_left' | 'participants_joined' | 'participants_promoted' | 'participants_demoted' | 'subject_changed' | 'icon_changed' | 'description_changed' | 'disappearing_changed' | 'message_pinned' | 'message_unpinned' | 'call';
+
+/**
+ * Something that happened in the chat.
+ */
+export type ExternalChatSystemLine = {
+    /**
+     * What happened.
+     */
+    action: ExternalChatSystemAction;
+    actor?: null | ExternalChatPersonRef;
+    call?: null | ExternalChatCall;
+    /**
+     * Who it happened to (added, removed, promoted, …).
+     */
+    participants: Array<ExternalChatPersonRef>;
+    /**
+     * New subject or description; disappearing-messages timer in seconds
+     * (`"0"` is off).
+     */
+    value?: string | null;
+};
+
+/**
+ * Multipart body of the attachments route.
+ */
+export type ExternalChatUploadRequest = {
+    /**
+     * One supported image, audio, video, PDF or text file.
+     */
+    file: Blob | File;
+};
+
+/**
+ * A staged attachment, sent only by a later deliberate send.
+ */
+export type ExternalChatUploadedAttachment = {
+    /**
+     * Display filename.
+     */
+    filename: string;
+    /**
+     * Category.
+     */
+    kind: ExternalChatMediaKind;
+    /**
+     * Use as `upload_id` in a media send.
+     */
+    uploadId: string;
 };
 
 /**
@@ -6602,7 +11522,7 @@ export type Favorite = {
     /**
      * The type of the favorited entity.
      */
-    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
     /**
      * File type of the favorited document, when applicable.
      */
@@ -6624,7 +11544,7 @@ export type FavoriteEntityRef = {
     /**
      * The type of the favorited entity.
      */
-    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 };
 
 /**
@@ -6635,6 +11555,118 @@ export type FavoritesList = {
      * The requesting user's favorites, in manual order.
      */
     favorites: Array<Favorite>;
+};
+
+/**
+ * A team-visible field whose values differ. The value of the record that
+ * stays is kept; the others are dropped and kept in the merge log.
+ */
+export type FieldConflict = {
+    /**
+     * The values dropped, with the record each came from.
+     */
+    dropped: Array<DroppedValue>;
+    /**
+     * The value kept.
+     */
+    kept: {
+        [key: string]: unknown;
+    };
+    /**
+     * The property definition.
+     */
+    propertyId: string;
+    /**
+     * The property's name.
+     */
+    propertyName: string;
+};
+
+/**
+ * Matched entries per option of one single-select field, such as Stage.
+ */
+export type FieldOptionCounts = {
+    /**
+     * Every option in order, with its count.
+     */
+    counts: Array<OptionCount>;
+    /**
+     * Matched entries with the field empty.
+     */
+    empty: number;
+    /**
+     * The field.
+     */
+    field: string;
+};
+
+/**
+ * Labels to add to a select field.
+ */
+export type FieldOptions = {
+    /**
+     * The field.
+     */
+    field: string;
+    /**
+     * The labels.
+     */
+    labels: Array<string>;
+};
+
+/**
+ * A field to rename.
+ */
+export type FieldRename = {
+    /**
+     * Its current name.
+     */
+    from: string;
+    /**
+     * Its new name.
+     */
+    to: string;
+};
+
+/**
+ * The sum of a number field over the matched entries.
+ */
+export type FieldTotal = {
+    /**
+     * The currency code of a monetary field's amounts; such a field has one
+     * total per currency, never converted or combined. Absent for other numbers.
+     */
+    currency?: string | null;
+    /**
+     * The field.
+     */
+    field: string;
+    /**
+     * The sum.
+     */
+    sum: number;
+};
+
+/**
+ * A field and the text to write into it or match it against. Leave out both
+ * `value` and `values` to empty the field, or in a filter to match an empty
+ * field.
+ */
+export type FieldValueInput = {
+    /**
+     * The field's name, ignoring case.
+     */
+    field: string;
+    /**
+     * One value: an option label, a person as "me", an email or a macro|
+     * user id, a number, true/false, or a date.
+     */
+    value?: string | null;
+    /**
+     * Several values, for a field holding several. A filter matches an entry
+     * holding any of them.
+     */
+    values?: Array<string> | null;
 };
 
 /**
@@ -6681,6 +11713,33 @@ export type FileTypeUpdate = {
      */
     set: FileType;
 } | 'clear';
+
+/**
+ * A fill specification.
+ */
+export type FillSpec = {
+    kind: 'none';
+} | {
+    /**
+     * Opacity 0-1.
+     */
+    alpha?: number | null;
+    /**
+     * `RRGGBB`, or a theme color name (`accent1`, `tx1`, `bg1`...).
+     */
+    color: string;
+    kind: 'solid';
+} | {
+    /**
+     * Angle in degrees.
+     */
+    angle?: number;
+    /**
+     * Stop colors (`RRGGBB` or theme names), evenly spaced.
+     */
+    colors: Array<string>;
+    kind: 'gradient';
+};
 
 /**
  * A test of one column's cells.
@@ -6761,6 +11820,16 @@ export type FilterTest = {
      */
     value: string;
 } | {
+    kind: 'dateRange';
+    /**
+     * How the cell's range stands to the day.
+     */
+    operator: DateRangeOperator;
+    /**
+     * The start of the day compared against.
+     */
+    value: string;
+} | {
     /**
      * Whether the box is checked.
      */
@@ -6787,6 +11856,38 @@ export type FilterTest = {
      * How the cell's references relate to these.
      */
     operator: SetOperator;
+};
+
+/**
+ * Which entries to read, and how to order them.
+ */
+export type FindEntriesRequest = {
+    /**
+     * Put the largest first.
+     */
+    descending?: boolean;
+    /**
+     * Every filter must match.
+     */
+    filters?: Array<FieldValueInput>;
+    /**
+     * Most entries to return, 1 to 5000; defaults to 50. Counts and totals
+     * cover every match regardless.
+     */
+    limit?: number | null;
+    /**
+     * Only entries tracking one of these companies or contacts.
+     */
+    recordIds?: Array<string>;
+    /**
+     * Text the record's name, domain or email must contain.
+     */
+    search?: string | null;
+    /**
+     * The field to order by; number, date and select fields order by value
+     * and stage order.
+     */
+    sortBy?: string | null;
 };
 
 export type FolderItem = {
@@ -6888,9 +11989,20 @@ export type ForeignEntityFilters = {
  */
 export type Form = {
     /**
+     * Whether nobody, the owner included, can see who gave which response.
+     * Who responded is kept apart from the responses, only so nobody
+     * responds twice. Fixed once anyone has responded.
+     */
+    anonymous: boolean;
+    appearance?: null | EntityAppearance;
+    /**
      * Who may respond.
      */
     audience: Audience;
+    /**
+     * Its logo, cover image and accent color.
+     */
+    branding: FormBranding;
     /**
      * When it stops taking responses, if it does.
      */
@@ -6931,10 +12043,19 @@ export type Form = {
      */
     ownerId: string;
     /**
+     * The folder it is filed in; `null` at the root.
+     */
+    projectId: string | null;
+    /**
      * The person column each signed-in submission names its respondent in;
-     * `null` once deleted.
+     * `null` once deleted, and on a form created anonymous. An anonymous
+     * form never writes it.
      */
     respondentColumnId: string | null;
+    /**
+     * Whether people with View may read individual response rows.
+     */
+    responsesVisible: boolean;
     /**
      * Whether its owner closed it.
      */
@@ -6958,10 +12079,26 @@ export type Form = {
 };
 
 /**
- * The caller's level on a form: view responds, edit changes questions and
- * reads responses, owner also sets the audience, closes and trashes it.
+ * The caller's level on a form: view responds (and reads responses when
+ * they are shared), edit changes questions and reads responses, owner
+ * also sets the audience, closes and trashes it.
  */
 export type FormAccess = 'view' | 'edit' | 'owner';
+
+/**
+ * A form's logo, cover image and accent color, each unset by default.
+ */
+export type FormBranding = {
+    accentColor: null | AccentColor;
+    /**
+     * The static file shown as a banner across the top of the page.
+     */
+    coverFileId: string | null;
+    /**
+     * The static file shown as the logo above the title.
+     */
+    logoFileId: string | null;
+};
 
 /**
  * A ready collaborative form and the result of publishing its latest draft.
@@ -7004,7 +12141,7 @@ export type FormDetail = {
 /**
  * What went wrong with a forms request.
  */
-export type FormErrorCode = 'tableAlreadyHasForm' | 'notFound' | 'forbidden' | 'ownerOnly' | 'signInRequired' | 'closed' | 'tableGone' | 'alreadyResponded' | 'noResponse' | 'unknownQuestion' | 'repeatedAnswer' | 'missingAnswer' | 'invalidAnswer' | 'widgetMismatch' | 'fileUploadNeedsSignIn' | 'invalidLayout' | 'invalidName' | 'invalidSharing' | 'tallyHidden' | 'conflict' | 'internal';
+export type FormErrorCode = 'tableAlreadyHasForm' | 'notFound' | 'forbidden' | 'ownerOnly' | 'signInRequired' | 'closed' | 'tableGone' | 'alreadyResponded' | 'noResponse' | 'anonymousResponseFinal' | 'unknownQuestion' | 'repeatedAnswer' | 'missingAnswer' | 'invalidAnswer' | 'widgetMismatch' | 'fileUploadNeedsSignIn' | 'invalidLayout' | 'invalidName' | 'invalidSharing' | 'invalidAppearance' | 'tallyHidden' | 'invalidBranding' | 'conflict' | 'internal';
 
 /**
  * Why a forms request was refused or failed.
@@ -7148,6 +12285,13 @@ export type FormSection = {
      */
     questions: Array<QuestionLayout>;
     /**
+     * When to show it: the rules answers of earlier shown sections must
+     * pass, naming only their columns. A section whose rules fail is
+     * skipped: its questions are not required and their answers are
+     * not written. Absent, it is always shown.
+     */
+    showWhen?: FilterGroup;
+    /**
      * Its title; may be empty.
      */
     title: string;
@@ -7211,6 +12355,12 @@ export type FormSectionDetail = {
      */
     questions: Array<FormQuestionDetail>;
     /**
+     * When to show it, from earlier shown sections' answers; absent,
+     * it is always shown. Sent to every caller so a respondent's page
+     * can skip it.
+     */
+    showWhen?: FilterGroup;
+    /**
      * Its title.
      */
     title: string;
@@ -7260,6 +12410,11 @@ export type FormSectionDetail = {
  * Where a new form's responses go.
  */
 export type FormSource = {
+    /**
+     * Make the form anonymous from the start: its table gets no
+     * Respondent column.
+     */
+    anonymous?: boolean;
     /**
      * Keep the form, and the database made for it, out of Drive, as
      * for a channel poll.
@@ -7332,6 +12487,37 @@ export type Formula = {
     operand: Formula;
 };
 
+/**
+ * The entries a query matched.
+ */
+export type FoundEntriesResponse = {
+    /**
+     * Whether every entry was read; a pipeline beyond 5000 entries is not,
+     * so counts and totals cover only the entries read.
+     */
+    complete: boolean;
+    /**
+     * Matched entries per option of each single-select field.
+     */
+    counts: Array<FieldOptionCounts>;
+    /**
+     * The first `limit` matches, in the requested order.
+     */
+    entries: Array<PipelineEntry>;
+    /**
+     * How many entries matched in all.
+     */
+    matched: number;
+    /**
+     * The pipeline read, with its fields and version.
+     */
+    pipeline: PipelineFields;
+    /**
+     * The sum of each number field over the matched entries.
+     */
+    totals: Array<FieldTotal>;
+};
+
 export type GenericErrorResponse = {
     /**
      * Indicates if an error occurred
@@ -7363,6 +12549,22 @@ export type GenericSuccessResponse = {
      * Indicates if the request was successful
      */
     success: boolean;
+};
+
+/**
+ * One path of a shape's outline: sub-paths filled together (a sub-path
+ * inside another and running the other way is a hole) and outlined.
+ */
+export type GeometryPath = {
+    /**
+     * The drawing commands; each sub-path starts with `moveTo`.
+     */
+    commands: Array<PathCommand>;
+    fill?: null | PathFillMode;
+    /**
+     * Whether the shape outline draws this path; true when omitted.
+     */
+    stroke?: boolean | null;
 };
 
 /**
@@ -7433,6 +12635,13 @@ export type GetBatchProjectPreviewRequest = {
 
 export type GetBatchProjectPreviewResponse = {
     previews: Array<ProjectPreview>;
+};
+
+/**
+ * Response from looking up a CRM company by domain.
+ */
+export type GetCompanyByDomainResponse = {
+    company?: null | CrmCompanyResponse;
 };
 
 /**
@@ -8079,7 +13288,12 @@ export type GroupedInitialParams = {
      * Limit the number of items returned per group. Defaults to 20. Max 500.
      */
     per_group_limit?: number | null;
+    sort_direction?: null | SoupApiSortDirection;
     sort_method?: null | GroupedSoupSort;
+    /**
+     * Property definition selected for numeric property sorting.
+     */
+    sort_property_definition_id?: string | null;
 };
 
 /**
@@ -8098,7 +13312,12 @@ export type GroupedPageParams = {
      * Limit the number of items returned. Defaults to 20. Max 500.
      */
     limit?: number | null;
+    sort_direction?: null | SoupApiSortDirection;
     sort_method?: null | GroupedSoupSort;
+    /**
+     * Property definition selected for numeric property sorting.
+     */
+    sort_property_definition_id?: string | null;
 };
 
 /**
@@ -8148,7 +13367,7 @@ export type GroupedSoupPage = (GroupedSoupInitialPage & {
 /**
  * Sort method for grouped queries (frecency not supported).
  */
-export type GroupedSoupSort = 'viewed_at' | 'created_at' | 'updated_at' | 'viewed_updated';
+export type GroupedSoupSort = 'viewed_at' | 'created_at' | 'updated_at' | 'viewed_updated' | 'property' | 'name';
 
 /**
  * Guest-safe message projection: no account identities, attachments, or entity grants.
@@ -8191,6 +13410,16 @@ export type GuestChatPage = {
 };
 
 /**
+ * Text-only update to a guest-authored message.
+ */
+export type GuestChatPatch = {
+    /**
+     * Replacement message body.
+     */
+    content: string;
+};
+
+/**
  * Guests may send text only; attribution and parent are server-owned.
  */
 export type GuestChatPost = {
@@ -8202,6 +13431,17 @@ export type GuestChatPost = {
      * UUIDv7 used to deduplicate retries, including the first message.
      */
     id: string;
+};
+
+/**
+ * A call thread and the verified viewer's sender identity.
+ */
+export type GuestChatThread = {
+    thread?: null | MessageThread;
+    /**
+     * Guest sender ID used for own-message controls.
+     */
+    viewer_id: string;
 };
 
 /**
@@ -8244,15 +13484,59 @@ export type GuestPolicy = {
 };
 
 /**
+ * Which way a drawing guide runs.
+ */
+export type GuideOrient = 'horizontal' | 'vertical';
+
+/**
+ * One drawing guide of [`EditOp::SetGuides`](super::EditOp::SetGuides).
+ */
+export type GuideSpec = {
+    /**
+     * Color as `RRGGBB` or a theme color name (`accent1`, `tx1`...).
+     * Omitted or null keeps the color of the guide `id` names, and gives a
+     * new guide PowerPoint's gray.
+     */
+    color?: string | null;
+    /**
+     * The id (from the deck outline's `guides`) of the guide this entry
+     * keeps, with anything else the file stores on it. Omitted or null for
+     * a new guide.
+     */
+    id?: number | null;
+    /**
+     * `horizontal` (a line across the slide) or `vertical` (a line down it).
+     */
+    orient: GuideOrient;
+    /**
+     * Distance in points from the slide's top edge (horizontal guides) or
+     * left edge (vertical guides), from 0 to the slide's height or width.
+     * The slide's center is half its height or width.
+     */
+    position: number;
+};
+
+/**
  * A registered user-run harness.
  *
  * Clients deserialize this, so both derives are used.
  */
 export type Harness = {
     /**
+     * What the caller may do with it. Reported as `none` where no caller is
+     * in question, such as to the daemon itself.
+     */
+    access?: HarnessAccess;
+    /**
      * Whether agents may bypass ACP permission requests on this harness.
      */
     allow_permission_bypass?: boolean;
+    /**
+     * How Claude Code on this machine is paid for, derived from whether
+     * it has an active Claude login. Only meaningful for Macro computers.
+     */
+    claude_mode?: ClaudeMode;
+    computer_id?: null | ComputerId;
     /**
      * Whether the daemon currently holds a runtime connection.
      */
@@ -8286,10 +13570,20 @@ export type Harness = {
      */
     owner: HarnessOwner;
     /**
+     * Teams it is a team machine for: their every member is a user of it.
+     */
+    shared_team_ids?: Array<string>;
+    team_agent_user_id?: null | MacroUserIdStr;
+    /**
      * Update timestamp.
      */
     updated_at: string;
 };
+
+/**
+ * What one caller may do with a machine.
+ */
+export type HarnessAccess = 'owner' | 'user' | 'read' | 'none';
 
 /**
  * An agent bound to a harness, as listed for the daemon.
@@ -8312,10 +13606,7 @@ export type HarnessAgent = {
 export type HarnessId = string;
 
 /**
- * Harness owner.
- *
- * Exactly one of a user or a team, mirroring the bots owner pattern. There
- * are no system harnesses.
+ * The person whose machine this is.
  */
 export type HarnessOwner = {
     type: 'user';
@@ -8323,12 +13614,30 @@ export type HarnessOwner = {
      * Owner user id.
      */
     user_id: string;
-} | {
+};
+
+/**
+ * An agent that lives on a machine, as opposed to a coding agent directed
+ * there turn by turn. Anyone who can reach it can talk to it; it stays up only
+ * while its own owner can use the machine.
+ */
+export type HarnessResident = {
     /**
-     * Owner team id.
+     * Bot id.
      */
-    team_id: string;
-    type: 'team';
+    bot_id: BotId;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The user owning the agent, when a person does.
+     */
+    owner_user_id?: string | null;
+    /**
+     * The team owning the agent, when a team does.
+     */
+    team_id?: string | null;
 };
 
 /**
@@ -8386,6 +13695,27 @@ export type HashMap = {
 };
 
 export type HighlightType = 1 | 2 | 3;
+
+/**
+ * A companies CSV to import: exactly one of its text or a CSV file in
+ * Macro, and at most one of `pipelineId` or `newPipeline` for its Stage,
+ * Owner and Revenue values (a new private pipeline when neither is given).
+ */
+export type ImportCompaniesCsvRequest = {
+    /**
+     * The CSV text.
+     */
+    csv?: string | null;
+    /**
+     * A CSV document the caller can open.
+     */
+    documentId?: string | null;
+    newPipeline?: null | NewImportPipeline;
+    /**
+     * An existing company pipeline the caller can edit.
+     */
+    pipelineId?: string | null;
+};
 
 /**
  * Committed counters, never optimistic browser or uncommitted worker counts.
@@ -8481,6 +13811,20 @@ export type ImportPage = {
      * Binding summary used by the picker confirmation.
      */
     sourceBinding: SourceBinding;
+};
+
+/**
+ * A CSV to import: exactly one of its text or a CSV file in Macro.
+ */
+export type ImportPipelineCsvRequest = {
+    /**
+     * The CSV text.
+     */
+    csv?: string | null;
+    /**
+     * A CSV document the caller can open.
+     */
+    documentId?: string | null;
 };
 
 /**
@@ -8633,9 +13977,75 @@ export type InitialPropertyValue = {
 };
 
 /**
+ * Stable cursor for project history.
+ */
+export type InitiativeActivityCursor = {
+    /**
+     * Tie-breaker within the same timestamp.
+     */
+    id: string;
+    /**
+     * Time of the last scanned activity.
+     */
+    occurredAt: string;
+};
+
+/**
+ * History page. Access filtering can shorten records; follow nextCursor until exhausted.
+ */
+export type InitiativeActivityPage = {
+    nextCursor?: null | InitiativeActivityCursor;
+    /**
+     * Visible changes in newest-first order.
+     */
+    records: Array<InitiativeActivityRecord>;
+};
+
+/**
+ * One authorized activity row; task names are hydrated through existing authorized task reads.
+ */
+export type InitiativeActivityRecord = {
+    /**
+     * Durable activity action tag.
+     */
+    action: string;
+    /**
+     * Typed payload for known actions. Absent for unknown actions.
+     */
+    actionPayload?: unknown;
+    /**
+     * Principal who acted.
+     */
+    actorId: string;
+    /**
+     * Stable record identifier, also used for realtime deduplication.
+     */
+    id: string;
+    /**
+     * Time of the change.
+     */
+    occurredAt: string;
+    /**
+     * Acting user's feed identity when a bot acted on their behalf.
+     */
+    subjectId: string;
+};
+
+/**
+ * An initiative's description.
+ */
+export type InitiativeDescription = {
+    /**
+     * Internal markdown, chips as XML tags such as `<m-user-mention>`; empty while no one has opened or written it.
+     */
+    markdown: string;
+};
+
+/**
  * Full initiative returned to a caller, including members, tasks, and share state.
  */
 export type InitiativeDetail = {
+    appearance?: null | EntityAppearance;
     /**
      * When the initiative was created.
      */
@@ -8689,7 +14099,8 @@ export type InitiativeFilters = {
     /**
      * Opt this query into initiatives at all. Initiatives are off by
      * default — see [`crate::ast::initiative::InitiativeLiteral::Include`].
-     * Asking for specific `initiative_ids` or `owners` also opts in.
+     * Asking for specific `initiative_ids`, `owners` or `notification_filters`
+     * also opts in.
      */
     include?: boolean;
     /**
@@ -8701,9 +14112,13 @@ export type InitiativeFilters = {
      */
     name?: string | null;
     /**
-     * Filter by initiative owner principal — a user ('macro|user1@user.com'), a bot
-     * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include every
-     * owner.
+     * Filter by initiative notification state.
+     */
+    notification_filters?: NotificationFilters;
+    /**
+     * Filter by initiative owner principal — a user ('macro|user@example.com'), a
+     * bot ('bot|<uuid>'), or a team (a bare hyphenated uuid). Empty to include
+     * every owner.
      */
     owners?: Array<string>;
 };
@@ -8724,9 +14139,81 @@ export type InitiativeList = {
 };
 
 /**
+ * One authorized project collection page.
+ */
+export type InitiativePage = {
+    /**
+     * Rows in requested order.
+     */
+    initiatives: Array<InitiativePageRow>;
+    /**
+     * Continuation, absent when exhausted.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * A project row with caller-specific permissions, properties and visible task progress.
+ */
+export type InitiativePageRow = InitiativeSummary & {
+    /**
+     * Number of visible tasks whose status is completed.
+     */
+    completedTaskCount: number;
+    /**
+     * Canonical property values.
+     */
+    properties: InitiativePropertySnapshot;
+    /**
+     * Number of associated tasks the caller may view.
+     */
+    taskCount: number;
+    /**
+     * Verified effective access for the caller.
+     */
+    userAccessLevel: AccessLevel;
+};
+
+/**
+ * Snapshot of canonical property values, never a second writable store.
+ */
+export type InitiativePropertySnapshot = {
+    /**
+     * Assigned user ids, independent of sharing membership.
+     */
+    assignees: Array<string>;
+    /**
+     * Whether the canonical task status represents completion.
+     */
+    completed: boolean;
+    /**
+     * Due timestamp, or unset.
+     */
+    dueDate?: string | null;
+    /**
+     * Priority option id, or unset.
+     */
+    priority?: string | null;
+    /**
+     * Start timestamp, or unset.
+     */
+    startDate?: string | null;
+    /**
+     * Status option id, or unset.
+     */
+    status?: string | null;
+};
+
+/**
+ * Supported collection ordering. Every ordering uses id as its final tie breaker.
+ */
+export type InitiativeSort = 'updated' | 'name' | 'due';
+
+/**
  * List-row view of an initiative.
  */
 export type InitiativeSummary = {
+    appearance?: null | EntityAppearance;
     /**
      * Opaque identifier.
      */
@@ -8822,6 +14309,24 @@ export type JobId = string;
 export type JobStatus = 'uploading' | 'processing' | 'completed' | 'completed_with_errors' | 'failed' | 'cancelling' | 'cancelled';
 
 /**
+ * Options for an authenticated call join.
+ */
+export type JoinCallRequest = {
+    /**
+     * Optional display name in the RTC room.
+     */
+    name?: string | null;
+    /**
+     * What to do when this account is participating in another call.
+     */
+    onOtherCall?: OnOtherCall;
+    /**
+     * Disconnect an existing RTC connection for this identity.
+     */
+    replace?: boolean;
+};
+
+/**
  * Single safe source folder/key segment; never a path or authorization proof.
  */
 export type KeySegment = string;
@@ -8910,6 +14415,18 @@ export type LayoutProblem = {
      */
     reason: string;
 } | {
+    /**
+     * The column.
+     */
+    column: string;
+    kind: 'conditionNamesLaterColumn';
+} | {
+    kind: 'conditionRule';
+    /**
+     * Why.
+     */
+    reason: string;
+} | {
     kind: 'textTooLong';
     /**
      * The longest allowed.
@@ -8925,6 +14442,36 @@ export type LeaveCallResponse = {
      * Whether the entire call was ended (room deleted).
      */
     callEnded: boolean;
+};
+
+/**
+ * Outline changes.
+ */
+export type LinePatch = {
+    /**
+     * Color (`RRGGBB` or theme name).
+     */
+    color?: string | null;
+    /**
+     * Preset dash (`solid`, `dash`, `dot`, `dashDot`, `lgDash`, `sysDash`, `sysDot`).
+     */
+    dash?: string | null;
+    /**
+     * Arrowhead at the start.
+     */
+    head?: string | null;
+    /**
+     * Remove the outline.
+     */
+    none?: boolean;
+    /**
+     * Arrowhead at the end (`none`, `triangle`, `stealth`, `diamond`, `oval`, `arrow`).
+     */
+    tail?: string | null;
+    /**
+     * Width in points.
+     */
+    width?: number | null;
 };
 
 /**
@@ -8988,6 +14535,135 @@ export type ListedForm = {
     form: Form;
 };
 
+/**
+ * Whether a live call is associated with a channel.
+ */
+export type LiveCallKind = 'channel' | 'standalone';
+
+/**
+ * A connected participant in an RTC room.
+ */
+export type LiveCallParticipant = {
+    /**
+     * Name displayed to room members.
+     */
+    displayName: string;
+    /**
+     * RTC identity.
+     */
+    identity: string;
+    /**
+     * Whether the caller is a program.
+     */
+    isProgram: boolean;
+    /**
+     * RTC connection time.
+     */
+    joinedAt?: string | null;
+    /**
+     * User or guest.
+     */
+    kind: LiveParticipantKind;
+    /**
+     * Published media tracks.
+     */
+    tracks: Array<LiveCallTrack>;
+    /**
+     * Macro account identifier, if this is a user.
+     */
+    userId?: string | null;
+};
+
+/**
+ * A live RTC room roster.
+ */
+export type LiveCallParticipantsResponse = {
+    /**
+     * Connected participants.
+     */
+    participants: Array<LiveCallParticipant>;
+};
+
+/**
+ * A live call visible to an account that can join it.
+ */
+export type LiveCallSummary = {
+    /**
+     * Session identifier.
+     */
+    callId: string;
+    /**
+     * Channel identifier, if present.
+     */
+    channelId?: string | null;
+    /**
+     * When the session was created.
+     */
+    createdAt: string;
+    /**
+     * Caller identifier.
+     */
+    createdBy: string;
+    /**
+     * Channel or standalone call.
+     */
+    kind: LiveCallKind;
+    /**
+     * Invitation identifier, if present.
+     */
+    meetingId?: string | null;
+    /**
+     * Number of active people and guests.
+     */
+    participantCount: number;
+    /**
+     * Whether this account is currently being rung.
+     */
+    ringing: boolean;
+    /**
+     * Invitation capability, if present.
+     */
+    shareToken?: string | null;
+    /**
+     * Invitation title, if present.
+     */
+    title?: string | null;
+};
+
+/**
+ * A live media track.
+ */
+export type LiveCallTrack = {
+    /**
+     * Whether the track is muted.
+     */
+    muted: boolean;
+    /**
+     * Microphone, camera, or screen source.
+     */
+    source: LiveTrackSource;
+};
+
+/**
+ * Response containing every live call this account may join.
+ */
+export type LiveCallsResponse = {
+    /**
+     * Joinable live calls.
+     */
+    calls: Array<LiveCallSummary>;
+};
+
+/**
+ * Participant kind in the live room.
+ */
+export type LiveParticipantKind = 'user' | 'guest' | 'bot';
+
+/**
+ * A live media track.
+ */
+export type LiveTrackSource = 'microphone' | 'camera' | 'screen_share' | 'screen_share_audio' | 'unknown';
+
 export type LocationResponseData = {
     /**
      * The presigned url of the document if it is not a docx
@@ -9043,7 +14719,66 @@ export type LocationResponseV3 = {
     type: 'syncServiceContent';
 };
 
+/**
+ * Typed time to log on a task.
+ */
+export type LogTimeRequest = {
+    /**
+     * The logger's calendar day for the work, `YYYY-MM-DD`.
+     */
+    date: string;
+    /**
+     * When the work ended, after `startedAt`.
+     */
+    endedAt?: string | null;
+    /**
+     * A UUIDv7 chosen by the client, so a retry logs once; generated when omitted.
+     */
+    id?: string | null;
+    /**
+     * Length in whole minutes, 1 to 1440.
+     */
+    minutes: number;
+    /**
+     * What the time was spent on, up to 2000 characters.
+     */
+    note?: string | null;
+    /**
+     * When the work started; given with `endedAt` or not at all.
+     */
+    startedAt?: string | null;
+};
+
+/**
+ * An entry and its task's Time logged after the write that returned it.
+ */
+export type LoggedTime = {
+    /**
+     * The entry as stored.
+     */
+    entry: TimeEntry;
+    /**
+     * The task's Time logged, in minutes.
+     */
+    totalMinutes: number;
+};
+
 export type MacroUserIdStr = string;
+
+/**
+ * Why a domain exclusion would hide an affected mailbox's entire history.
+ */
+export type MailboxDomainConflict = 'company' | 'personal_provider';
+
+/**
+ * Mark messages through this message read.
+ */
+export type MarkRead = {
+    /**
+     * Message in the addressed group.
+     */
+    messageId: string;
+};
 
 /**
  * Persistent meeting metadata. No channel contents or archived media are exposed.
@@ -9144,6 +14879,232 @@ export type MeetingsResponse = {
 };
 
 /**
+ * Why a merge can't go ahead until someone changes the records.
+ */
+export type MergeBlock = {
+    kind: 'same_address_people';
+    /**
+     * Every person involved, archived ones too.
+     */
+    people: Array<SameAddressPerson>;
+} | {
+    kind: 'different_companies';
+    /**
+     * The people who would change company.
+     */
+    people: Array<OtherCompanyPerson>;
+};
+
+/**
+ * A reviewed merge to commit.
+ */
+export type MergeCommitRequest = {
+    /**
+     * The kind of record merged.
+     */
+    recordType: MergeRecordType;
+    /**
+     * A new key per merge, reused only to retry the same one: a retry
+     * returns the first result.
+     */
+    requestKey: string;
+    /**
+     * The revision of the review being confirmed.
+     */
+    revision: string;
+    /**
+     * What happens to teammates' email sharing that names a record merged
+     * away; keeps sharing it when left out.
+     */
+    sharingRules?: SharingRulesChoice;
+    /**
+     * The records merged into it.
+     */
+    sourceIds: Array<string>;
+    /**
+     * The record that stays.
+     */
+    survivorId: string;
+};
+
+/**
+ * What email sync does after the merge. The record that stays keeps its
+ * setting; domains whose sync was off stay out of sync.
+ */
+export type MergeEmailSync = {
+    /**
+     * Domains joining it whose mail stays out of sync.
+     */
+    keptOut: Array<string>;
+    /**
+     * Whether the record that stays syncs mail.
+     */
+    survivorSyncs: boolean;
+};
+
+/**
+ * Why a merge was refused.
+ */
+export type MergeErrorResponse = {
+    blocked?: null | MergeBlock;
+    /**
+     * A stable code: `merge_permission_required`, `merge_unavailable`,
+     * `merge_availability_unknown` (try again), `record_unavailable`,
+     * `record_hidden`, `record_already_merged`,
+     * `merge_preview_stale`, `merge_request_reused`, `merge_conflict`,
+     * `merge_sharing_rules_too_large`, `invalid_request`.
+     */
+    code: string;
+    /**
+     * For `record_already_merged`, the record it opens now.
+     */
+    currentId?: string | null;
+    /**
+     * What happened, for people.
+     */
+    message: string;
+    /**
+     * The record a `record_hidden` or `record_already_merged` refusal is about.
+     */
+    recordId?: string | null;
+};
+
+/**
+ * How `mergeShapes` combines the shapes (PowerPoint's Merge Shapes).
+ */
+export type MergeMode = 'union' | 'combine' | 'fragment' | 'intersect' | 'subtract';
+
+/**
+ * What moves to the record that stays.
+ */
+export type MergeMoves = {
+    /**
+     * People filed under the records merged away.
+     */
+    contacts: number;
+    /**
+     * Discussion messages on them.
+     */
+    discussionMessages: number;
+    /**
+     * Pipeline entries tracking the records merged away.
+     */
+    pipelineEntries: number;
+    /**
+     * Tasks, notes, emails, calls, events and rows that reference them.
+     */
+    references: number;
+};
+
+/**
+ * A committed merge.
+ */
+export type MergeOutcome = {
+    /**
+     * When the merge committed.
+     */
+    committedAt: string;
+    /**
+     * The merge's id in the merge log.
+     */
+    mergeId: string;
+    /**
+     * The records merged into it; their ids now open the record that stays.
+     */
+    mergedIds: Array<string>;
+    /**
+     * The kind of record merged.
+     */
+    recordType: MergeRecordType;
+    /**
+     * The record that stays.
+     */
+    survivorId: string;
+};
+
+/**
+ * The review an admin confirms before merging.
+ */
+export type MergePreview = {
+    blocked?: null | MergeBlock;
+    /**
+     * Team-visible values that differ.
+     */
+    conflicts: Array<FieldConflict>;
+    /**
+     * What email sync does.
+     */
+    emailSync: MergeEmailSync;
+    /**
+     * The domains (or addresses) the record that stays has after the merge,
+     * its own first.
+     */
+    identifiers: Array<string>;
+    /**
+     * What moves.
+     */
+    moves: MergeMoves;
+    /**
+     * The kind of record merged.
+     */
+    recordType: MergeRecordType;
+    /**
+     * Changes whenever anything shown here changes; the commit must name it.
+     */
+    revision: string;
+    /**
+     * Pipelines where the record that stays will have several entries.
+     */
+    sharedPipelines: Array<SharedPipeline>;
+    sharingRules?: null | SharingRulesPreview;
+    /**
+     * The records merged into it.
+     */
+    sources: Array<MergedRecord>;
+    /**
+     * The record that stays.
+     */
+    survivor: MergedRecord;
+};
+
+/**
+ * The records a merge names.
+ */
+export type MergePreviewRequest = {
+    /**
+     * The kind of record merged.
+     */
+    recordType: MergeRecordType;
+    /**
+     * The records merged into it, at most ten.
+     */
+    sourceIds: Array<string>;
+    /**
+     * The record that stays.
+     */
+    survivorId: string;
+};
+
+/**
+ * The kind of record a merge combines.
+ */
+export type MergeRecordType = 'company' | 'contact';
+
+/**
+ * A record as the review names it.
+ */
+export type MergedRecord = {
+    /**
+     * Record id.
+     */
+    id: string;
+    /**
+     * Display name, as listings show it.
+     */
+    name: string;
+};
+
+/**
  * Shared message representation for channel timelines and entity discussions.
  */
 export type Message = {
@@ -9178,6 +15139,10 @@ export type Message = {
     id: string;
     imported_author?: null | ImportedAuthor;
     /**
+     * What this message is.
+     */
+    kind?: MessageKind;
+    /**
      * Tracked mentions, retained when a caller changes attachments only.
      */
     mentions: Array<SimpleMention>;
@@ -9201,6 +15166,11 @@ export type Message = {
      * User who triggered a bot-authored message.
      */
     triggered_by?: string | null;
+    /**
+     * Self-reported name of the client the user triggered it through, such
+     * as "Claude Code"; a display label only.
+     */
+    triggered_via?: string | null;
     /**
      * Last persisted update.
      */
@@ -9354,6 +15324,12 @@ export type MessageChange = {
     type: 'reaction_changed';
 } | {
     /**
+     * Persisted root.
+     */
+    message: Message;
+    type: 'call_root_posted';
+} | {
+    /**
      * Persisted thread state.
      */
     state: ThreadState;
@@ -9463,6 +15439,11 @@ export type MessageEventAttachment = {
      */
     entity_type: string;
 };
+
+/**
+ * What a persisted message is. Set by the server, never by a client.
+ */
+export type MessageKind = 'message' | 'call_root';
 
 /**
  * Root message with its small thread preview, independent of its parent type.
@@ -9600,6 +15581,7 @@ export type MessagePatchedMetadata = {
      * Actor that patched the message.
      */
     actor: ChannelSender;
+    completed_reply?: null | MessagePostedMetadata;
     /**
      * Macro Markdown body after the patch.
      */
@@ -9727,6 +15709,16 @@ export type MessageTimelineEntry = {
      */
     activity: TimelineActivity;
     type: 'activity';
+} | {
+    /**
+     * The call's root message, its thread state and its reply preview.
+     */
+    message: MessageListItem;
+    /**
+     * Where the call is in its life.
+     */
+    status: CallEntryStatus;
+    type: 'call';
 };
 
 /**
@@ -9824,8 +15816,21 @@ export type MessageTopicEvent = {
 };
 
 /**
- * A signed-in respondent's own response, with its answers as the row
- * holds them now.
+ * Stable association between a numeric amount and its per-row denomination.
+ */
+export type MoneyColumn = {
+    /**
+     * The numeric column; renaming it preserves this association.
+     */
+    amount: string;
+    /**
+     * The select column containing the currency code.
+     */
+    currency: string;
+};
+
+/**
+ * A signed-in respondent's own response.
  */
 export type MyResponse = {
     /**
@@ -9834,14 +15839,17 @@ export type MyResponse = {
      */
     answers: Array<Answer>;
     /**
-     * The form's booking step, while the saved row still passes the form's
-     * current required questions and gates.
+     * The form's booking step, while the saved row still passes the
+     * form's current required questions and gates.
      */
     booking?: UnlockedBooking;
+    kind: 'saved';
     /**
      * The ledger entry.
      */
     response: FormResponse;
+} | {
+    kind: 'anonymous';
 };
 
 /**
@@ -9911,6 +15919,100 @@ export type NewColumn = {
 };
 
 /**
+ * Audit data supplied by the authorized use case, without mail content.
+ */
+export type NewEmailPolicyAudit = {
+    /**
+     * The operation that committed.
+     */
+    action: EmailPolicyAuditAction;
+    /**
+     * Provenance derived from authenticated credentials.
+     */
+    actor_kind: EmailPolicyActorKind;
+    /**
+     * Verified agent identity, if available.
+     */
+    agent_id?: string | null;
+    /**
+     * Verified session identity, if available; never inferred from a request.
+     */
+    agent_session_id?: string | null;
+    /**
+     * Bounded metadata, never email IDs, addresses, subjects or bodies.
+     */
+    details: unknown;
+    /**
+     * Server-generated UUIDv7, stable for a retried system event.
+     */
+    event_id: string;
+    /**
+     * New immutable definition.
+     */
+    next_revision?: number | null;
+    /**
+     * Previous immutable definition.
+     */
+    previous_revision?: number | null;
+};
+
+/**
+ * One entry to add: at most one of `recordId` or `email`. A tracked
+ * pipeline's entry names its record; a generic pipeline's names none.
+ */
+export type NewEntry = {
+    /**
+     * A contact's email: that contact, or in a company pipeline its company.
+     */
+    email?: string | null;
+    /**
+     * A CRM company or contact id.
+     */
+    recordId?: string | null;
+    /**
+     * Fields to fill in.
+     */
+    set?: Array<FieldValueInput>;
+};
+
+/**
+ * A field to add.
+ */
+export type NewFieldRequest = {
+    /**
+     * Its name, unique in the pipeline ignoring case.
+     */
+    name: string;
+    /**
+     * A select field's labels, in order.
+     */
+    options?: Array<string>;
+    /**
+     * Its type.
+     */
+    type: NewFieldType;
+};
+
+/**
+ * The type of a field to add.
+ */
+export type NewFieldType = 'text' | 'number' | 'checkbox' | 'date' | 'link' | 'select' | 'multi_select' | 'person' | 'people';
+
+/**
+ * A new company pipeline for a companies import.
+ */
+export type NewImportPipeline = {
+    /**
+     * Its name; defaults to the file's name.
+     */
+    name?: string | null;
+    /**
+     * Whether the team may edit it; private by default.
+     */
+    sharing?: PipelineSharing;
+};
+
+/**
  * A select or tag option to create.
  */
 export type NewOption = {
@@ -9923,6 +16025,134 @@ export type NewOption = {
      * select's labels are numbers.
      */
     label: string;
+};
+
+/**
+ * What to add with [`EditOp::AddShape`](super::EditOp::AddShape).
+ */
+export type NewShape = {
+    kind: 'textBox';
+    /**
+     * Initial text (`\n` separates paragraphs).
+     */
+    text?: string;
+} | {
+    kind: 'shape';
+    /**
+     * Preset geometry name.
+     */
+    preset: string;
+    /**
+     * Initial text.
+     */
+    text?: string;
+} | {
+    /**
+     * Arrowhead at the end.
+     */
+    arrow?: boolean;
+    kind: 'line';
+} | {
+    /**
+     * Base64-encoded PNG, JPEG, or GIF bytes.
+     */
+    data: string;
+    /**
+     * Alt text.
+     */
+    description?: string;
+    kind: 'image';
+} | {
+    /**
+     * The file's MIME type (`video/mp4`...).
+     */
+    contentType: string;
+    /**
+     * Base64-encoded MP4, M4V, MOV, WebM, WMV, or AVI bytes.
+     */
+    data: string;
+    /**
+     * Alt text.
+     */
+    description?: string;
+    kind: 'video';
+    /**
+     * Base64-encoded PNG or JPEG shown until it plays (its first frame).
+     */
+    poster: string;
+} | {
+    /**
+     * The file's MIME type (`audio/mpeg`...).
+     */
+    contentType: string;
+    /**
+     * Base64-encoded MP3, M4A, WAV, or OGG bytes.
+     */
+    data: string;
+    /**
+     * Alt text.
+     */
+    description?: string;
+    kind: 'audio';
+    /**
+     * Base64-encoded PNG or JPEG icon.
+     */
+    poster: string;
+} | {
+    /**
+     * Cell text, row by row.
+     */
+    cells: Array<Array<string>>;
+    kind: 'table';
+} | {
+    /**
+     * Category labels.
+     */
+    categories: Array<string>;
+    /**
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     */
+    chartType: string;
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (the type's default when omitted).
+     */
+    grouping?: string | null;
+    kind: 'chart';
+    /**
+     * Series in plot order.
+     */
+    series: Array<ChartSeriesData>;
+    /**
+     * Chart title (no title when omitted or empty).
+     */
+    title?: string | null;
+} | {
+    /**
+     * Color variation (`accent1_2` when omitted; see `editSmartArt`'s
+     * `setColors`).
+     */
+    colors?: string | null;
+    /**
+     * The text as an outline (one item per node); omit for the
+     * layout's sample nodes showing the "[Text]" prompt.
+     */
+    items?: Array<SmartArtItem> | null;
+    kind: 'smartArt';
+    /**
+     * Layout: `default` (Basic Block List), `vList2` (Vertical Bullet
+     * List), `hList1` (Horizontal Bullet List), `process1` (Basic
+     * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
+     * Cycle), `radial1` (Basic Radial: the first item is the center,
+     * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
+     * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
+     * Pyramid).
+     */
+    layout: string;
+    /**
+     * SmartArt style (`simple1` when omitted; see `editSmartArt`'s
+     * `setStyle`).
+     */
+    style?: string | null;
 };
 
 /**
@@ -10049,6 +16279,11 @@ export type NotificationState = 'unseen' | 'seen' | 'done';
 export type NumberOperator = 'is' | 'isNot' | 'greaterThan' | 'greaterThanOrEqual' | 'lessThan' | 'lessThanOrEqual';
 
 /**
+ * Policy for another active call.
+ */
+export type OnOtherCall = 'fail' | 'switch';
+
+/**
  * A batch of ops for one database and the versions its tables must be at.
  */
 export type OpBatch = {
@@ -10173,6 +16408,20 @@ export type OpResult = {
 export type Operator = 'add' | 'subtract' | 'multiply' | 'divide';
 
 /**
+ * How many matched entries hold one option.
+ */
+export type OptionCount = {
+    /**
+     * Matched entries holding it.
+     */
+    count: number;
+    /**
+     * The option's label.
+     */
+    label: string;
+};
+
+/**
  * Identifier of an option of a select or tag column.
  */
 export type OptionId = string;
@@ -10191,6 +16440,60 @@ export type OptionRef = {
      * is refused.
      */
     label: string;
+};
+
+/**
+ * An option to delete, emptying the entries holding it.
+ */
+export type OptionRemoval = {
+    /**
+     * The field.
+     */
+    field: string;
+    /**
+     * The label.
+     */
+    label: string;
+};
+
+/**
+ * An option to relabel.
+ */
+export type OptionRename = {
+    /**
+     * The field.
+     */
+    field: string;
+    /**
+     * The current label.
+     */
+    from: string;
+    /**
+     * The new label.
+     */
+    to: string;
+};
+
+/**
+ * A person a contact merge would move to another company.
+ */
+export type OtherCompanyPerson = {
+    /**
+     * The company it is filed under.
+     */
+    companyId: string;
+    /**
+     * That company's name, as listings show it.
+     */
+    companyName: string;
+    /**
+     * Contact id.
+     */
+    contactId: string;
+    /**
+     * Contact name, when it has one.
+     */
+    name?: string | null;
 };
 
 /**
@@ -10214,14 +16517,46 @@ export type PairingDetails = {
      */
     host?: string | null;
     /**
-     * Daemon operator consent ceiling; false forbids bypass at approval.
-     */
-    requested_allow_permission_bypass?: boolean | null;
-    /**
      * Harness display name the daemon asked for.
      */
     requested_name: string;
-    requested_scope?: null | RequestedHarnessScope;
+};
+
+export type PairingId = string;
+
+/**
+ * Paragraph formatting changes.
+ */
+export type ParaPatch = {
+    /**
+     * `left`, `center`, `right`, `justify`, `distributed`.
+     */
+    align?: string | null;
+    bullet?: null | BulletSpec;
+    /**
+     * First-line indent in points (negative = hanging).
+     */
+    indent?: number | null;
+    /**
+     * Outline level 0-8.
+     */
+    level?: number | null;
+    /**
+     * Line spacing as a multiple of single spacing (1.0, 1.5...).
+     */
+    lineSpacing?: number | null;
+    /**
+     * Left margin in points.
+     */
+    marginLeft?: number | null;
+    /**
+     * Space after in points.
+     */
+    spaceAfter?: number | null;
+    /**
+     * Space before in points.
+     */
+    spaceBefore?: number | null;
 };
 
 /**
@@ -10238,12 +16573,1070 @@ export type Params = {
     limit?: number | null;
     sort_direction?: null | SoupApiSortDirection;
     sort_method?: null | SoupApiSort;
+    /**
+     * Property definition selected for numeric property sorting.
+     */
+    sort_property_definition_id?: string | null;
 };
 
 /**
  * The role a user has within a channel.
  */
 export type ParticipantRole = 'owner' | 'admin' | 'member';
+
+/**
+ * Only fixed event names enter the audit index.
+ */
+export type PasswordAction = 'create' | 'update' | 'delete' | 'reveal' | 'copy' | 'share' | 'totp_setup' | 'totp_remove' | 'totp_code';
+
+/**
+ * Bounded audit entry, correlated by opaque item/event IDs.
+ */
+export type PasswordActivity = {
+    /**
+     * Fixed operation category; never derived from secret contents.
+     */
+    action: PasswordAction;
+    /**
+     * Identity of this resource within its team.
+     */
+    id: string;
+    /**
+     * Item associated with this activity.
+     */
+    itemId: PasswordItemId;
+    /**
+     * Time this activity was recorded.
+     */
+    occurredAt: string;
+    /**
+     * Authenticated Macro user identity; never a provider credential.
+     */
+    userId: string;
+};
+
+/**
+ * Access request body.
+ */
+export type PasswordAgentAccessRequestBody = {
+    /**
+     * Requested permission.
+     */
+    permission: PasswordPermission;
+};
+
+/**
+ * A page of requests for human review.
+ */
+export type PasswordAgentAccessRequestPage = {
+    /**
+     * Opaque cursor of the next page.
+     */
+    nextCursor?: string | null;
+    /**
+     * Pending requests on items the caller may manage.
+     */
+    requests: Array<PasswordAgentAccessRequestState>;
+};
+
+/**
+ * An agent's request state.
+ */
+export type PasswordAgentAccessRequestState = {
+    /**
+     * Current access.
+     */
+    access: PasswordAgentItemAccess;
+    /**
+     * Agent account.
+     */
+    agentAccountId: string;
+    /**
+     * Item id.
+     */
+    itemId: PasswordItemId;
+    permission?: null | PasswordPermission;
+    /**
+     * Request id; null when none exists.
+     */
+    requestId?: string | null;
+    /**
+     * Request revision; 0 when none exists.
+     */
+    revision: number;
+    /**
+     * Request status.
+     */
+    status: PasswordAgentRequestStatus;
+    /**
+     * Last transition.
+     */
+    updatedAt?: string | null;
+};
+
+/**
+ * Whether the agent can use an item now.
+ */
+export type PasswordAgentAccessStatus = 'usable' | 'request_access' | 'pending';
+
+/**
+ * API credential fields an agent may select.
+ */
+export type PasswordAgentApiField = 'key' | 'secret';
+
+/**
+ * Agent item creation; the kind is the secret's tag.
+ */
+export type PasswordAgentCreateItem = {
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * UUIDv7, stable across retries; becomes the item id.
+     */
+    operationId: string;
+    /**
+     * Typed values.
+     */
+    secret: PasswordAgentCreateSecret;
+    url?: null | PasswordLoginUrl;
+};
+
+/**
+ * New item values; the item kind is this tag.
+ */
+export type PasswordAgentCreateSecret = {
+    kind: 'login';
+    /**
+     * Required non-empty password.
+     */
+    password: PasswordSecretString;
+    username?: null | PasswordSecretString;
+} | {
+    key?: null | PasswordSecretString;
+    kind: 'api';
+    /**
+     * Required non-empty API secret.
+     */
+    secret: PasswordSecretString;
+};
+
+/**
+ * One-field disclosure request.
+ */
+export type PasswordAgentDiscloseRequest = {
+    /**
+     * When given, the committed version must match.
+     */
+    expectedVersion?: number | null;
+    /**
+     * Audited intent.
+     */
+    purpose: PasswordAgentPurpose;
+    /**
+     * The single slot to disclose.
+     */
+    selector: PasswordAgentSecretSelector;
+};
+
+/**
+ * One disclosed field.
+ */
+export type PasswordAgentDisclosed = {
+    /**
+     * The selector that was disclosed.
+     */
+    selector: PasswordAgentSecretSelector;
+    /**
+     * The selected value.
+     */
+    value: PasswordSecretString;
+    /**
+     * Committed version it was read from.
+     */
+    version: number;
+};
+
+/**
+ * Agent-editable display fields.
+ */
+export type PasswordAgentEditableMetadata = {
+    /**
+     * New display name.
+     */
+    name?: string | null;
+    /**
+     * New URL; null clears it, absent keeps it.
+     */
+    url?: string | null;
+};
+
+/**
+ * Closed, payload-free failure codes of the agent vault API.
+ */
+export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned';
+
+/**
+ * Sanitized agent vault failure.
+ */
+export type PasswordAgentFailure = {
+    /**
+     * Machine-readable category; never contains request or secret values.
+     */
+    code: PasswordAgentErrorCode;
+    /**
+     * Present only on `rate_limited`.
+     */
+    retryAfterMs?: number | null;
+};
+
+/**
+ * Current agent access to one item, recomputed on every use.
+ */
+export type PasswordAgentItemAccess = {
+    /**
+     * Whether the agent may enroll a verification-code seed.
+     */
+    canSetTotp: boolean;
+    /**
+     * Whether the agent may update values and metadata.
+     */
+    canUpdate: boolean;
+    grantPermission?: null | PasswordPermission;
+    /**
+     * Live request awaiting review.
+     */
+    pendingRequestId?: string | null;
+    /**
+     * Revision of this agent's grant/approval on the item.
+     */
+    permissionRevision: number;
+    /**
+     * Current status.
+     */
+    status: PasswordAgentAccessStatus;
+    useBasis?: null | PasswordAgentUseBasis;
+};
+
+/**
+ * Login item fields an agent may select.
+ */
+export type PasswordAgentLoginField = 'username' | 'password';
+
+/**
+ * Agent item update.
+ */
+export type PasswordAgentPatchItem = {
+    /**
+     * Committed version the update applies to.
+     */
+    expectedVersion: number;
+    metadataPatch?: null | PasswordAgentEditableMetadata;
+    /**
+     * UUIDv7, stable across retries of this one update.
+     */
+    operationId: string;
+    secretPatch?: null | PasswordAgentSecretPatch;
+};
+
+/**
+ * Accepted disclosure intent. Typing is a later additive value.
+ */
+export type PasswordAgentPurpose = 'copy';
+
+/**
+ * Wire request status.
+ */
+export type PasswordAgentRequestStatus = 'none' | 'pending' | 'approved' | 'denied' | 'revoked';
+
+/**
+ * Human decision on a pending request.
+ */
+export type PasswordAgentResolveRequest = {
+    decision: 'approve';
+    /**
+     * Granted permission.
+     */
+    permission: PasswordPermission;
+    /**
+     * Request revision observed by the reviewer.
+     */
+    revision: number;
+} | {
+    decision: 'deny';
+    /**
+     * Request revision observed by the reviewer.
+     */
+    revision: number;
+};
+
+/**
+ * Human revocation of agent access.
+ */
+export type PasswordAgentRevokeBody = {
+    /**
+     * Permission revision observed by the reviewer.
+     */
+    expectedPermissionRevision: number;
+    /**
+     * What to remove.
+     */
+    scope: PasswordAgentRevokeScope;
+};
+
+/**
+ * What a revocation removes.
+ */
+export type PasswordAgentRevokeScope = 'approval' | 'grant_and_approval';
+
+/**
+ * Metadata-only search hit; never values, usernames, notes or custom fields.
+ */
+export type PasswordAgentSearchHit = {
+    /**
+     * Current access.
+     */
+    access: PasswordAgentItemAccess;
+    /**
+     * Item id.
+     */
+    id: PasswordItemId;
+    /**
+     * Stored kind.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * Website URL.
+     */
+    url?: string | null;
+    /**
+     * Committed positive version.
+     */
+    version: number;
+};
+
+/**
+ * One search page.
+ */
+export type PasswordAgentSearchPage = {
+    /**
+     * Hits, newest first.
+     */
+    items: Array<PasswordAgentSearchHit>;
+    /**
+     * Opaque cursor of the next page.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * Replacement of supplied slots; absent slots keep their stored value.
+ */
+export type PasswordAgentSecretPatch = {
+    kind: 'login';
+    password?: null | PasswordSecretString;
+    username?: null | PasswordSecretString;
+} | {
+    key?: null | PasswordSecretString;
+    kind: 'api';
+    secret?: null | PasswordSecretString;
+};
+
+/**
+ * Closed kind-aware selector of exactly one stored slot. Notes, custom fields
+ * and TOTP seeds are never selectable.
+ */
+export type PasswordAgentSecretSelector = {
+    /**
+     * Selected login field.
+     */
+    field: PasswordAgentLoginField;
+    kind: 'login';
+} | {
+    /**
+     * Selected API credential field.
+     */
+    field: PasswordAgentApiField;
+    kind: 'api';
+};
+
+/**
+ * Verification-code seed setup for an item the agent created.
+ */
+export type PasswordAgentSetTotp = {
+    /**
+     * Committed version the setup applies to.
+     */
+    expectedVersion: number;
+    /**
+     * UUIDv7, stable across retries; identifies the enrollment generation.
+     */
+    operationId: string;
+    /**
+     * Base32 seed.
+     */
+    seed: PasswordSecretString;
+};
+
+/**
+ * A verification code with a conservative server-computed lifetime.
+ */
+export type PasswordAgentTotpCode = {
+    /**
+     * Current code; never the seed.
+     */
+    code: PasswordSecretString;
+    /**
+     * Conservative usable-until time under the documented provider clock bound;
+     * not an observed generation instant.
+     */
+    expiresAt: string;
+    /**
+     * Code period in seconds.
+     */
+    periodSeconds: number;
+    /**
+     * Whole milliseconds from the server's final check until `expiresAt`.
+     */
+    validForMs: number;
+};
+
+/**
+ * Verification-code request.
+ */
+export type PasswordAgentTotpCodeRequest = {
+    /**
+     * Audited intent.
+     */
+    purpose: PasswordAgentPurpose;
+};
+
+/**
+ * Why a usable item is usable.
+ */
+export type PasswordAgentUseBasis = 'creator_grant' | 'approved_grant';
+
+/**
+ * Created or updated item.
+ */
+export type PasswordAgentWriteResult = {
+    /**
+     * Item after the write.
+     */
+    item: PasswordAgentSearchHit;
+    /**
+     * Committed version.
+     */
+    version: number;
+};
+
+/**
+ * New folder, at the top level or inside another folder of the team.
+ */
+export type PasswordCreateFolderBody = {
+    /**
+     * Folder display name.
+     */
+    name: string;
+    /**
+     * Containing folder; absent or null for a top-level folder.
+     */
+    parentId?: string | null;
+};
+
+/**
+ * Closed, payload-free failure codes exposed by the human vault API.
+ */
+export type PasswordErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'vault_busy' | 'folder_missing' | 'vault_unavailable' | 'vault_not_provisioned';
+
+/**
+ * Sanitized vault failure shared with generated HTTP clients.
+ */
+export type PasswordFailure = {
+    /**
+     * Machine-readable category; never contains request or secret values.
+     */
+    code: PasswordErrorCode;
+};
+
+/**
+ * Folder names are metadata only.
+ */
+export type PasswordFolder = {
+    /**
+     * Identity of this resource within its team.
+     */
+    id: string;
+    /**
+     * Searchable display name; must not contain credential values.
+     */
+    name: string;
+    /**
+     * Containing folder in the same team; absent for a top-level folder.
+     */
+    parentId?: string | null;
+    /**
+     * Team namespace and authorization boundary.
+     */
+    teamId: PasswordTeamId;
+};
+
+/**
+ * Validated folder display-name request.
+ */
+export type PasswordFolderBody = {
+    /**
+     * Folder display name.
+     */
+    name: string;
+};
+
+/**
+ * Explicit grant within a team vault.
+ */
+export type PasswordGrant = {
+    /**
+     * Identity of this resource within its team.
+     */
+    id: string;
+    /**
+     * Item template or grantee category.
+     */
+    kind: PasswordGranteeKind;
+    /**
+     * Maximum capability granted to the named recipient.
+     */
+    permission: PasswordPermission;
+};
+
+/**
+ * Grant recipient category. Agent grants are managed only through the agent
+ * access routes and never appear in, or count toward, human sharing.
+ */
+export type PasswordGranteeKind = 'user' | 'team' | 'agent';
+
+/**
+ * At most 25 credentials and 200 source folders in a request bounded to 4 MiB.
+ */
+export type PasswordImportBatch = {
+    /**
+     * Source folder tree, parents first; resend with each batch.
+     */
+    folders: Array<PasswordImportFolder>;
+    /**
+     * Source category recorded in the batch audit.
+     */
+    format: PasswordImportFormat;
+    /**
+     * Independently validated credentials.
+     */
+    items: Array<PasswordImportItem>;
+    /**
+     * Omit the default team Edit grant on newly created items.
+     */
+    private: boolean;
+    /**
+     * Root for source folders and otherwise unfiled items.
+     */
+    target: PasswordImportTarget;
+};
+
+/**
+ * Partial batch success without credential values or display metadata.
+ */
+export type PasswordImportBatchResult = {
+    /**
+     * Ensured source folders, in request order.
+     */
+    folders: Array<PasswordImportFolderResult>;
+    /**
+     * One result per input item, in request order.
+     */
+    items: Array<PasswordImportItemResult>;
+    /**
+     * Destination folder; null for the vault root.
+     */
+    targetFolderId?: string | null;
+};
+
+/**
+ * Closed, sanitized per-item failure categories.
+ */
+export type PasswordImportErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'folder_missing' | 'busy' | 'vault_unavailable' | 'vault_not_provisioned';
+
+/**
+ * Source folder; parents must precede children in every batch.
+ */
+export type PasswordImportFolder = {
+    /**
+     * Opaque identity from the client parser.
+     */
+    key: PasswordImportKey;
+    /**
+     * Validated using ordinary vault folder rules.
+     */
+    name: string;
+    parentKey?: null | PasswordImportKey;
+};
+
+/**
+ * Source-to-vault folder identity without display names.
+ */
+export type PasswordImportFolderResult = {
+    /**
+     * Existing or ensured folder identity.
+     */
+    folderId: string;
+    /**
+     * Opaque source identity.
+     */
+    key: PasswordImportKey;
+};
+
+/**
+ * Recognized client-side source parser; contains no export contents.
+ */
+export type PasswordImportFormat = 'one_password_pux' | 'one_password_csv' | 'bitwarden_json' | 'bitwarden_csv' | 'bitwarden_zip';
+
+/**
+ * One normalized credential; intentionally has no Debug implementation.
+ */
+export type PasswordImportItem = {
+    /**
+     * Favorite state from the export.
+     */
+    favorite: boolean;
+    folderKey?: null | PasswordImportKey;
+    /**
+     * Ordinary vault template.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Display name, validated by the ordinary create path.
+     */
+    name: string;
+    /**
+     * Stable source identity for idempotent retries.
+     */
+    sourceKey: PasswordImportKey;
+    totp?: null | PasswordSecretString;
+    url?: null | PasswordLoginUrl;
+    /**
+     * Zeroizing confidential values sent only to the provider.
+     */
+    values: PasswordSecretValues;
+};
+
+/**
+ * Result for a single item; failed TOTP enrollment can still return the created item id.
+ */
+export type PasswordImportItemResult = {
+    errorCode?: null | PasswordImportErrorCode;
+    itemId?: null | PasswordItemId;
+    /**
+     * Whether the item was newly created, retained, or failed.
+     */
+    outcome: PasswordImportOutcome;
+    /**
+     * Opaque identity matching the request.
+     */
+    sourceKey: PasswordImportKey;
+};
+
+/**
+ * Opaque source identity, bounded before hashing or returning it to a caller.
+ */
+export type PasswordImportKey = string;
+
+/**
+ * Fixed per-item outcome.
+ */
+export type PasswordImportOutcome = 'created' | 'already_present' | 'failed';
+
+/**
+ * Destination under which source folders are nested.
+ */
+export type PasswordImportTarget = {
+    /**
+     * Destination folder identity.
+     */
+    folderId: string;
+    kind: 'existing';
+} | {
+    kind: 'new';
+    /**
+     * Validated using ordinary vault folder rules.
+     */
+    name: string;
+} | {
+    kind: 'root';
+};
+
+/**
+ * Searchable display fields, without any credential values.
+ */
+export type PasswordItemFields = {
+    /**
+     * Resource creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * The current viewer's private favorite in responses; legacy initial flag in storage.
+     */
+    favorite: boolean;
+    /**
+     * Optional folder belonging to this same team.
+     */
+    folderId?: string | null;
+    /**
+     * Whether the item has an enrolled verification-code seed.
+     */
+    hasTotp: boolean;
+    /**
+     * Identity of this resource within its team.
+     */
+    id: PasswordItemId;
+    /**
+     * Item template or grantee category.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Most recent protected disclosure timestamp, when available.
+     */
+    lastUsedAt?: string | null;
+    /**
+     * Searchable display name; must not contain credential values.
+     */
+    name: string;
+    /**
+     * Number of distinct explicitly shared recipients; a team grant counts once.
+     */
+    shareCount: number;
+    /**
+     * Whether the item currently has explicit grants.
+     */
+    shared: boolean;
+    /**
+     * Team namespace and authorization boundary.
+     */
+    teamId: PasswordTeamId;
+    /**
+     * Most recent metadata modification timestamp.
+     */
+    updatedAt: string;
+    url?: null | PasswordLoginUrl;
+    /**
+     * Committed provider value version.
+     */
+    version: number;
+};
+
+/**
+ * Vault item identity, UUIDv7 for new items.
+ */
+export type PasswordItemId = string;
+
+/**
+ * Product template. Values use the same protected representation for every template.
+ */
+export type PasswordItemKind = 'login' | 'card' | 'note' | 'identity' | 'api' | 'verification_code';
+
+/**
+ * Actor-specific response capabilities, never part of persisted metadata or write intents.
+ */
+export type PasswordItemMetadata = PasswordItemFields & {
+    /**
+     * Whether this caller may edit item fields or verification-code enrollment now.
+     */
+    canEdit: boolean;
+    /**
+     * Whether this caller may change grants or delete the team item now.
+     */
+    canManage: boolean;
+    /**
+     * Whether the team has an explicit grant, independent of direct recipients.
+     */
+    sharedWithTeam: boolean;
+};
+
+/**
+ * A public HTTP(S) login URL; credentials and userinfo are rejected before indexing.
+ */
+export type PasswordLoginUrl = string;
+
+/**
+ * Item names to look for before an import, in the body so they stay out of
+ * URLs and access logs.
+ */
+export type PasswordMatchNames = {
+    /**
+     * Names trimmed and lower-cased by the caller, compared with each item's
+     * lower-cased name; at most 500 (`password_import::vault::MAX_IMPORT_MATCH_NAMES`).
+     */
+    names: Array<string>;
+};
+
+/**
+ * New containing folder for an existing folder.
+ */
+export type PasswordMoveFolderBody = {
+    /**
+     * Containing folder; null moves the folder to the top level.
+     */
+    parentId?: string | null;
+};
+
+/**
+ * A metadata-only change never reads or writes a secret value.
+ */
+export type PasswordPatchItem = {
+    /**
+     * Version observed by the editor; absent only for creation.
+     */
+    expectedVersion: number;
+    /**
+     * Legacy accepted field, ignored; change private preferences through the favorite endpoint.
+     */
+    favorite: boolean;
+    /**
+     * Optional folder belonging to this same team.
+     */
+    folderId?: string | null;
+    /**
+     * Item template or grantee category.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Searchable display name; must not contain credential values.
+     */
+    name: string;
+    url?: null | PasswordLoginUrl;
+};
+
+/**
+ * Grant capability.
+ */
+export type PasswordPermission = 'view' | 'edit';
+
+/**
+ * Explicit historical version selection for protected disclosure.
+ */
+export type PasswordRevealBody = {
+    /**
+     * Requested historic version, or the currently committed version.
+     */
+    version?: number | null;
+};
+
+/**
+ * Secret response used only by explicit reveal/copy routes.
+ */
+export type PasswordRevealed = {
+    /**
+     * Private payload; never serialize into the metadata repository.
+     */
+    values: PasswordSecretValues;
+    /**
+     * Committed provider value version.
+     */
+    version: number;
+};
+
+/**
+ * One private custom field.
+ */
+export type PasswordSecretField = {
+    /**
+     * Private field label, stored alongside its value in OpenBao.
+     */
+    label: string;
+    /**
+     * Private field content.
+     */
+    value: PasswordSecretString;
+};
+
+/**
+ * Owned sensitive text. Deliberately does not implement Debug or Display.
+ */
+export type PasswordSecretString = string;
+
+/**
+ * Secret payload; never persisted in the metadata database or traced.
+ */
+export type PasswordSecretValues = {
+    /**
+     * Additional private fields, including their labels.
+     */
+    fields: Array<PasswordSecretField>;
+    /**
+     * Private free-form notes, stored only by the secret provider.
+     */
+    notes: PasswordSecretString;
+    /**
+     * Private credential, zeroized when the owned buffer is dropped.
+     */
+    password: PasswordSecretString;
+    /**
+     * Account identifier; authorized humans may resolve it separately from confidential values.
+     */
+    username: PasswordSecretString;
+};
+
+/**
+ * Owner-requested replacement of the explicit grant set.
+ */
+export type PasswordShareBody = {
+    /**
+     * Complete desired recipient set; an empty list revokes sharing.
+     */
+    grants: Array<PasswordGrant>;
+};
+
+/**
+ * Team isolation boundary.
+ */
+export type PasswordTeamId = string;
+
+/**
+ * An authorized human resolved, or revoked, an agent's access request.
+ */
+export type PasswordTopicEvent = {
+    event_type: 'passwords.access_request.resolved';
+    /**
+     * An authorized human resolved, or revoked, an agent's access request.
+     */
+    metadata: AccessRequestResolvedMetadata;
+};
+
+/**
+ * Private seed submitted only to the verification-code provider.
+ */
+export type PasswordTotpBody = {
+    /**
+     * Confidential base32 verification-code seed.
+     */
+    key: PasswordSecretString;
+};
+
+/**
+ * Current TOTP output is confidential, just like a password.
+ */
+export type PasswordTotpCode = {
+    /**
+     * Current confidential verification code.
+     */
+    code: PasswordSecretString;
+    /**
+     * Verification-code period in seconds.
+     */
+    period: number;
+};
+
+/**
+ * Current account identifier, without confidential credentials or custom fields.
+ */
+export type PasswordUsername = {
+    /**
+     * Account identifier stored only in the provider and resolved for authorized humans.
+     */
+    username: PasswordSecretString;
+    /**
+     * Committed version used to resolve this identifier.
+     */
+    version: number;
+};
+
+/**
+ * Immutable provider version metadata, without historic values.
+ */
+export type PasswordVersion = {
+    /**
+     * Resource creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * Committed provider value version.
+     */
+    version: number;
+};
+
+/**
+ * Mutation without provider-specific representations.
+ */
+export type PasswordWriteItem = {
+    /**
+     * Version observed by the editor; absent only for creation.
+     */
+    expectedVersion?: number | null;
+    /**
+     * Initial creator preference on create; ignored on update. Use the favorite endpoint afterward.
+     */
+    favorite: boolean;
+    /**
+     * Optional folder belonging to this same team.
+     */
+    folderId?: string | null;
+    /**
+     * Item template or grantee category.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Searchable display name; must not contain credential values.
+     */
+    name: string;
+    /**
+     * UUIDv7 identifying one logical save across uncertain retries.
+     */
+    operationId: string;
+    /**
+     * Create without the default team edit grant. Updates preserve existing grants.
+     */
+    private?: boolean;
+    url?: null | PasswordLoginUrl;
+    /**
+     * Private payload; never serialize into the metadata repository.
+     */
+    values: PasswordSecretValues;
+};
+
+/**
+ * Request to change part of a persisted agent's instructions or settings.
+ *
+ * Every field is optional; an absent field keeps the agent's current value.
+ * Ownership and the bot profile (name, handle, description, avatar) are not
+ * patchable here: the profile has [`PatchBotRequest`], and ownership changes
+ * go through [`UpdateAgentRequest`]. Unknown fields are refused, so a
+ * misspelled or flattened setting is never silently ignored.
+ */
+export type PatchAgentRequest = {
+    /**
+     * Replacement permission choice: approve without asking (`true`) or
+     * prompt (`false`). A patch cannot clear the choice back to unset; an
+     * explicit `false` prompts exactly as unset does.
+     */
+    auto_accept_permissions?: boolean | null;
+    channels?: null | AgentChannelSelection;
+    /**
+     * Replacement model.
+     */
+    default_model?: string | null;
+    harness?: null | AgentHarnessSelection;
+    /**
+     * Replacement instructions, whole.
+     */
+    instructions?: string | null;
+    /**
+     * Replacement coding choice.
+     */
+    is_coding?: boolean | null;
+    mcp?: null | AgentMcpServers;
+};
 
 /**
  * Request to patch a bot.
@@ -10262,7 +17655,7 @@ export type PatchBotRequest = {
      */
     handle?: string | null;
     /**
-     * Whether mentioning this bot opens a sandboxed coding-agent session. Omit to leave unchanged.
+     * Whether this bot runs as an AI agent: mentions and DMs start an agent session. Omit to leave unchanged.
      */
     has_agent?: boolean | null;
     /**
@@ -10290,6 +17683,21 @@ export type PatchChannelRequest = {
      * converts a team channel to a private channel.
      */
     convert_to_team_channel?: boolean | null;
+};
+
+/**
+ * Request to change a registered harness. Omitted fields stay as they are.
+ */
+export type PatchHarnessRequest = {
+    /**
+     * Whether agents may bypass ACP permission requests on this harness.
+     * Live sessions pick the change up at their next turn.
+     */
+    allow_permission_bypass?: boolean | null;
+    /**
+     * New display name.
+     */
+    name?: string | null;
 };
 
 /**
@@ -10334,6 +17742,102 @@ export type PatchWebhookRequest = {
     name?: string | null;
     status?: null | WebhookStatus;
 };
+
+/**
+ * One drawing command of a [`GeometryPath`], in shape-local points:
+ * `(0, 0)` is the top-left corner of the shape's box before rotation and
+ * flips, x grows to the right and y downward.
+ */
+export type PathCommand = {
+    cmd: 'moveTo';
+    /**
+     * X (points).
+     */
+    x: number;
+    /**
+     * Y (points).
+     */
+    y: number;
+} | {
+    cmd: 'lineTo';
+    /**
+     * X (points).
+     */
+    x: number;
+    /**
+     * Y (points).
+     */
+    y: number;
+} | {
+    cmd: 'cubicBezTo';
+    /**
+     * End X (points).
+     */
+    x: number;
+    /**
+     * First control point X (points).
+     */
+    x1: number;
+    /**
+     * Second control point X (points).
+     */
+    x2: number;
+    /**
+     * End Y (points).
+     */
+    y: number;
+    /**
+     * First control point Y (points).
+     */
+    y1: number;
+    /**
+     * Second control point Y (points).
+     */
+    y2: number;
+} | {
+    cmd: 'quadBezTo';
+    /**
+     * End X (points).
+     */
+    x: number;
+    /**
+     * Control point X (points).
+     */
+    x1: number;
+    /**
+     * End Y (points).
+     */
+    y: number;
+    /**
+     * Control point Y (points).
+     */
+    y1: number;
+} | {
+    cmd: 'arcTo';
+    /**
+     * Vertical radius (points).
+     */
+    hR: number;
+    /**
+     * Start angle in degrees.
+     */
+    stAng: number;
+    /**
+     * Sweep in degrees (negative sweeps counter-clockwise).
+     */
+    swAng: number;
+    /**
+     * Horizontal radius (points).
+     */
+    wR: number;
+} | {
+    cmd: 'close';
+};
+
+/**
+ * How a [`GeometryPath`] is filled (DrawingML's path `fill`).
+ */
+export type PathFillMode = 'norm' | 'none' | 'lighten' | 'lightenLess' | 'darken' | 'darkenLess';
 
 export type PdfAnchor = (PdfPlaceableCommentAnchor & {
     anchorType: 'placeable';
@@ -10454,6 +17958,10 @@ export type PinnedItem = {
  */
 export type Pipeline = {
     /**
+     * Stable identities for Outcome and amount/currency fields.
+     */
+    commercialFields: CommercialFields;
+    /**
      * Creation time.
      */
     createdAt: string;
@@ -10470,13 +17978,11 @@ export type Pipeline = {
      */
     name: string;
     /**
-     * Protected primary column.
+     * A tracked pipeline's protected record reference. A generic pipeline's
+     * Name, which names no column once someone deletes it.
      */
     primaryColumnId: string;
-    /**
-     * Kind of the primary reference.
-     */
-    recordType: PipelineRecordType;
+    recordType: null | PipelineRecordType;
     /**
      * Whether the pipeline has a team grant.
      */
@@ -10500,6 +18006,224 @@ export type Pipeline = {
 };
 
 /**
+ * A pipeline's entries as CSV text: Company and Domain (or Contact and
+ * Email), then one column per field, people as emails.
+ */
+export type PipelineCsvResponse = {
+    /**
+     * Whether every entry was written; a pipeline beyond 5000 entries is cut.
+     */
+    complete: boolean;
+    /**
+     * The CSV.
+     */
+    csv: string;
+    /**
+     * The pipeline's name.
+     */
+    name: string;
+    /**
+     * Entries written.
+     */
+    rows: number;
+};
+
+/**
+ * A pipeline's entries among those asked for.
+ */
+export type PipelineEntries = {
+    /**
+     * Its matching entries.
+     */
+    entries: Array<PipelineEntry>;
+    /**
+     * The pipeline.
+     */
+    pipeline: AccessiblePipeline;
+};
+
+/**
+ * One pipeline entry.
+ */
+export type PipelineEntry = {
+    /**
+     * The entry: a row of the pipeline's table.
+     */
+    entryId: string;
+    /**
+     * Its other fields that hold a value, by name.
+     */
+    fields: {
+        [key: string]: EntryFieldValue;
+    };
+    record?: null | EntryRecord;
+};
+
+/**
+ * A pipeline saved as a CSV file in the caller's files.
+ */
+export type PipelineExportResponse = {
+    /**
+     * Whether every entry was written; a pipeline beyond 5000 entries is cut.
+     */
+    complete: boolean;
+    /**
+     * The CSV document.
+     */
+    documentId: string;
+    /**
+     * Its name.
+     */
+    fileName: string;
+    /**
+     * Entries written.
+     */
+    rows: number;
+};
+
+/**
+ * One field of a pipeline, named as people see it.
+ */
+export type PipelineFieldSummary = {
+    /**
+     * For a monetary amount, the field holding each entry's currency code.
+     */
+    currencyField?: string | null;
+    /**
+     * Whether it holds several values.
+     */
+    multiple: boolean;
+    /**
+     * The name entries and filters use.
+     */
+    name: string;
+    /**
+     * A select or tags field's labels in order: for Stage, the stages from
+     * first to last.
+     */
+    options: Array<string>;
+    /**
+     * Whether the caller cannot write it.
+     */
+    readOnly: boolean;
+    /**
+     * Whether every entry must have a value.
+     */
+    required: boolean;
+    /**
+     * What it holds.
+     */
+    type: PipelineFieldType;
+};
+
+/**
+ * What a field holds.
+ */
+export type PipelineFieldType = 'company' | 'contact' | 'text' | 'number' | 'checkbox' | 'date' | 'date_range' | 'link' | 'select' | 'tags' | 'person' | 'item' | 'relation' | 'formula';
+
+/**
+ * A pipeline with its fields.
+ */
+export type PipelineFields = AccessiblePipeline & {
+    /**
+     * Its fields in column order; a tracked pipeline's first names its record.
+     */
+    fields: Array<PipelineFieldSummary>;
+    /**
+     * Its table's version when read.
+     */
+    version: number;
+};
+
+/**
+ * What a pipeline import did.
+ */
+export type PipelineImportResponse = {
+    /**
+     * Entries added.
+     */
+    added: number;
+    /**
+     * Labels added to select fields so the CSV's values fit.
+     */
+    addedOptions: Array<FieldOptions>;
+    /**
+     * Rows whose record the pipeline already had.
+     */
+    alreadyPresent: number;
+    /**
+     * Companies or contacts the import created.
+     */
+    createdRecords: number;
+    /**
+     * Pipeline fields the CSV filled.
+     */
+    filledFields: Array<string>;
+    /**
+     * CSV columns matching no field the import can fill.
+     */
+    ignoredColumns: Array<string>;
+    /**
+     * Rows refused for a value their field cannot hold.
+     */
+    invalid: Array<SkippedImportRecord>;
+    /**
+     * The pipeline filled.
+     */
+    pipelineId: string;
+    /**
+     * Its name.
+     */
+    pipelineName: string;
+    /**
+     * Rows without a domain or email.
+     */
+    skippedRows: number;
+    /**
+     * Records that could not be found or created.
+     */
+    unresolved: Array<SkippedImportRecord>;
+};
+
+/**
+ * The company or contact an entry tracks.
+ */
+export type PipelineRecord = {
+    /**
+     * A company's primary domain, or a contact's email address.
+     */
+    detail?: string | null;
+    /**
+     * The CRM company or contact id.
+     */
+    id: string;
+    /**
+     * Its display name; `None` when the viewer cannot see the record.
+     */
+    name?: string | null;
+};
+
+/**
+ * The requested records this pipeline's rows reference that its viewer may see.
+ */
+export type PipelineRecordPreviews = {
+    /**
+     * Named records, in no particular order; any other requested id is left out.
+     */
+    records: Array<PipelineRecord>;
+};
+
+/**
+ * The companies or contacts whose names a pipeline's rows need.
+ */
+export type PipelineRecordPreviewsRequest = {
+    /**
+     * Record ids, at most 100.
+     */
+    recordIds: Array<string>;
+};
+
+/**
  * Which CRM entity each row references. Fixed when a pipeline is created.
  */
 export type PipelineRecordType = 'company' | 'contact';
@@ -10508,6 +18232,12 @@ export type PipelineRecordType = 'company' | 'contact';
  * Initial sharing, or the desired team grant. Individual ownership is preserved.
  */
 export type PipelineSharing = 'private' | 'team';
+
+/**
+ * What a placeholder inserted on a slide layout holds (PowerPoint's Slide
+ * Master ▸ Insert Placeholder menu).
+ */
+export type PlaceholderKind = 'content' | 'text' | 'picture' | 'chart' | 'table' | 'smartArt' | 'media';
 
 /**
  * Request body for `POST /channels/activity`.
@@ -10569,13 +18299,20 @@ export type PostMessage = {
      */
     nonce?: string | null;
     /**
+     * Who hears about this post. `Silent` still delivers and shows the
+     * message, but sends no notification of any kind, mentions included.
+     * Channel messages only; other parents accept only `Default`.
+     */
+    notification_policy?: PostMessageNotificationPolicy;
+    /**
      * Root to reply to, if this is a reply.
      */
     thread_id?: string | null;
 };
 
 /**
- * Internal notification behavior for a posted channel message.
+ * Who hears about a posted message. A caller may choose it for its own
+ * channel message, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -10629,6 +18366,71 @@ export type PreSaveDocumentResponseData = {
  * Whether a cell is empty.
  */
 export type PresenceOperator = 'isEmpty' | 'isNotEmpty';
+
+/**
+ * Where an edited copy of a presentation is created.
+ */
+export type PresentationCopyRequest = {
+    /**
+     * Name of the new presentation, without the `.pptx` extension.
+     */
+    name: string;
+    /**
+     * Operations to apply to the copy, at most 100; none for a plain copy.
+     */
+    operations?: Array<EditOp>;
+    /**
+     * Project to create it in; defaults to the original's project when the
+     * caller can edit it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A presentation described as text.
+ */
+export type PresentationDescription = {
+    /**
+     * Slide size, layouts, theme colors, and each slide's id, layout and
+     * shapes (ids, kinds, positions and sizes in points, text, tables,
+     * charts, pictures), plus sections, masters, comments and notes.
+     */
+    content: string;
+};
+
+/**
+ * What an edit did.
+ */
+export type PresentationEditOutcome = {
+    /**
+     * The changed slides as they now read (after a structure change, the
+     * deck summary and sections too).
+     */
+    changedSlides: string;
+    /**
+     * Slides and shapes the operations created, in order.
+     */
+    created: Array<CreatedItem>;
+    /**
+     * The edited document (clients reload open editors of it).
+     */
+    documentId: string;
+    /**
+     * Whether slides were added, removed, or reordered, or the slide size
+     * or sections changed.
+     */
+    structureChanged: boolean;
+};
+
+/**
+ * An atomic batch of edit operations.
+ */
+export type PresentationEditRequest = {
+    /**
+     * Operations validated and committed together, in order: 1 to 100.
+     */
+    operations: Array<EditOp>;
+};
 
 export type PresignedUrl = {
     /**
@@ -10709,9 +18511,9 @@ export type ProjectFilters = {
      */
     notification_filters?: NotificationFilters;
     /**
-     * Filter by project owner principal — a user ('macro|user1@user.com'), a bot
+     * Filter by project owner principal — a user ('macro|user@example.com'), a bot
      * ('bot|<uuid>'), or a team (a bare hyphenated uuid). Examples:
-     * ['macro|user1@user.com'], ['macro|user1@user.com', 'bot|0199...']. Empty to
+     * ['macro|user@example.com'], ['macro|user@example.com', 'bot|0199...']. Empty to
      * search all owners.
      */
     owners?: Array<string>;
@@ -10736,6 +18538,73 @@ export type ProjectPreviewData = {
     owner: string;
     path: Array<string>;
     updatedAt?: string | null;
+};
+
+/**
+ * Caller-defined, ordered UTC date ranges and a separate missing-value key.
+ */
+export type PropertyBucketing = PropertyDateRanges & {
+    type: 'date_ranges';
+};
+
+/**
+ * UTC timestamp interval. Lower bounds are inclusive; upper bounds are exclusive.
+ */
+export type PropertyDateFilterRange = {
+    /**
+     * Exclusive UTC upper bound, omitted for an open end.
+     */
+    end?: string | null;
+    /**
+     * Inclusive UTC lower bound, omitted for an open start.
+     */
+    start?: string | null;
+};
+
+/**
+ * A half-open UTC interval. An absent start or end extends to infinity.
+ */
+export type PropertyDateRange = {
+    /**
+     * Exclusive end, or positive infinity.
+     */
+    end?: string | null;
+    /**
+     * Unique caller-supplied group key.
+     */
+    key: string;
+    /**
+     * Inclusive start, or negative infinity.
+     */
+    start?: string | null;
+};
+
+/**
+ * A complete partition of present dates plus one bucket for absent values.
+ */
+export type PropertyDateRanges = {
+    /**
+     * Caller-supplied group key for entities with no date value.
+     */
+    missing_value_bucket_key: string;
+    /**
+     * Ordered, contiguous ranges covering every present date.
+     */
+    ranges: Array<PropertyDateRange>;
+};
+
+/**
+ * A reusable default using the task creation property's existing value contract.
+ */
+export type PropertyDefault = {
+    /**
+     * Definition that receives the default.
+     */
+    propertyId: string;
+    /**
+     * Default value; absence from the configuration leaves the field blank.
+     */
+    value: SetPropertyValue;
 };
 
 /**
@@ -10778,6 +18647,7 @@ export type PropertyDefinitionWithOptions = {
  * Multiple filters are AND'd together.
  */
 export type PropertyFilter = {
+    date_range?: null | PropertyDateFilterRange;
     /**
      * Entity reference IDs to match. Multiple values are OR'd together.
      */
@@ -10787,6 +18657,10 @@ export type PropertyFilter = {
      * When None, matches across all entity types.
      */
     entity_type?: string | null;
+    /**
+     * Flat Soup/search presence filter: true expands to an open date range, false to its negation.
+     */
+    has_date?: boolean | null;
     /**
      * Select option UUIDs to match. Multiple values are OR'd together.
      */
@@ -10885,12 +18759,23 @@ export type PropertyValue = {
      */
     value: string;
 } | {
+    /**
+     * True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone.
+     */
+    has_time?: boolean;
     type: 'Date';
     /**
-     * Date/timestamp value
-     * Serializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}
+     * Date value, with or without a time of day
+     * Serializes as: {"type": "Date", "value": "2025-01-01T00:00:00Z"}, plus "has_time": true when a time was set
      */
     value: string;
+} | {
+    type: 'DateRange';
+    /**
+     * Date range value
+     * Serializes as: {"type": "DateRange", "value": {"start": "2025-01-01T00:00:00Z", "end": "2025-01-31T00:00:00Z"}}
+     */
+    value: DateRange;
 } | {
     type: 'SelectOption';
     /**
@@ -11006,12 +18891,49 @@ export type ReactionInput = {
     nonce?: string | null;
 };
 
+/**
+ * What to read from a workbook.
+ */
+export type ReadSpreadsheetRequest = {
+    /**
+     * Include cell formatting.
+     */
+    includeStyles?: boolean | null;
+    /**
+     * A1 ranges such as A1:F20. Omit for the workbook overview and samples.
+     */
+    ranges?: Array<string> | null;
+    /**
+     * Stable sheet ID or exact name; defaults to the first sheet.
+     */
+    sheetId?: string | null;
+};
+
 export type RecentlyDeletedResponseData = {
     /**
-     * The items returned from the call
+     * The items returned from the call, most recently trashed first
      */
     items: Array<Item>;
+    /**
+     * Pass as `cursor` to get the next page; absent on the last page
+     */
+    next_cursor?: string | null;
 };
+
+/**
+ * The companies or contacts to find entries for, across pipelines.
+ */
+export type RecordEntriesRequest = {
+    /**
+     * CRM company or contact ids.
+     */
+    recordIds: Array<string>;
+};
+
+/**
+ * OpenAPI representation of streamed recording bytes.
+ */
+export type RecordingBytes = Blob | File;
 
 /**
  * Batched registration, also used to renew an unchanged descriptor's grant.
@@ -11021,6 +18943,34 @@ export type RegisterUploads = {
      * At most 50 descriptors; no duplicate identities in a call.
      */
     descriptors: Array<UploadDescriptor>;
+};
+
+/**
+ * Entries to delete; their companies and contacts stay in the CRM.
+ */
+export type RemoveEntriesRequest = {
+    /**
+     * Entries to delete.
+     */
+    entryIds?: Array<string>;
+    /**
+     * Records whose every entry in the pipeline to delete.
+     */
+    recordIds?: Array<string>;
+};
+
+/**
+ * The entries deleted.
+ */
+export type RemoveEntriesResponse = {
+    /**
+     * Each entry as it was.
+     */
+    removed: Array<PipelineEntry>;
+    /**
+     * The table's version after the write; missing when nothing was written.
+     */
+    version?: number | null;
 };
 
 /**
@@ -11034,7 +18984,7 @@ export type RemoveParticipantsRequest = {
 };
 
 /**
- * Request body for renaming a label.
+ * Request body for updating a label's name, smart rule, or sharing scope.
  */
 export type RenameChannelLabelRequest = {
     /**
@@ -11042,6 +18992,7 @@ export type RenameChannelLabelRequest = {
      */
     name: string;
     rule?: null | ChannelLabelRule;
+    targetScope?: null | ChannelLabelScopeSelection;
 };
 
 /**
@@ -11079,6 +19030,23 @@ export type ReorderPinRequest = {
     pinnedItemType: string;
 };
 
+export type ReorderSavedViewDefinitionsRequest = {
+    /**
+     * Visible definitions of that kind in their new order, at most 200;
+     * definitions left out follow them by creation time.
+     */
+    ids: Array<string>;
+    /**
+     * Consumer kind whose order is replaced, such as `email`.
+     */
+    kind: string;
+};
+
+/**
+ * The event that ends a repeating animation.
+ */
+export type RepeatUntil = 'untilNextClick' | 'untilEndOfSlide';
+
 /**
  * Request body for `PUT /crm/stages`: the whole stage set in order.
  */
@@ -11104,20 +19072,27 @@ export type RequestAccess = {
 };
 
 /**
+ * Request body for asking for a grant.
+ */
+export type RequestAccountManagerBody = {
+    /**
+     * The side the caller takes.
+     */
+    callerRole: AccountManagerRole;
+    /**
+     * The other account (`macro|...`).
+     */
+    counterpartyId: string;
+};
+
+/**
  * Durable outcome; reading a notification never changes it.
  */
 export type RequestStatus = 'pending' | 'granted' | 'denied' | 'cancelled';
 
 /**
- * The ownership scope a daemon's config asks for.
- *
- * Advisory, not binding: the approving user confirms it in the dialog, which
- * arrives preselected to this. Approval is what actually sets ownership.
- */
-export type RequestedHarnessScope = 'private' | 'team';
-
-/**
- * A layout as an op asks for it: a board may leave its card title out.
+ * A layout as an op asks for it: a board or timeline may leave its title
+ * out.
  */
 export type RequestedLayout = {
     /**
@@ -11150,6 +19125,40 @@ export type RequestedLayout = {
      * title it has, and a new board takes the table's first column.
      */
     title?: string;
+} | {
+    /**
+     * The columns a bar shows after its title, in order.
+     */
+    barFields?: Array<string>;
+    /**
+     * The select or tag column whose options color the bars, if any.
+     */
+    colorBy: string | null;
+    /**
+     * The single-select or single-person column grouping the bars, if
+     * any.
+     */
+    groupBy: string | null;
+    kind: 'timeline';
+    /**
+     * The date-range column whose cells are the bars.
+     */
+    range: string;
+    /**
+     * The column a bar is labelled by. Left out, a timeline keeps the
+     * title it has, and a new timeline takes the table's first column.
+     */
+    title?: string;
+};
+
+/**
+ * Body of a participant's answer.
+ */
+export type ResolveChannelAccessRequest = {
+    /**
+     * The answer.
+     */
+    decision: ChannelAccessDecision;
 };
 
 /**
@@ -11161,6 +19170,16 @@ export type ResolveRequest = {
      * Request revision being reviewed.
      */
     revision: number;
+};
+
+/**
+ * Request body for responding to a request.
+ */
+export type RespondToAccountManagerRequestBody = {
+    /**
+     * The response.
+     */
+    decision: AccountManagerDecision;
 };
 
 /**
@@ -11354,6 +19373,12 @@ export type RowId = string;
  * A write to a table's rows.
  */
 export type RowsChange = {
+    /**
+     * The new rows' ids, minted by the client (UUIDv7), one per row in
+     * order, so later ops of the request and a retry can name them;
+     * left out, the server mints them.
+     */
+    ids?: Array<string>;
     kind: 'insert';
     /**
      * One entry per new row: the cells it starts with. Columns left out
@@ -11397,9 +19422,114 @@ export type RowsResult = {
     kind: 'deleted';
 };
 
+/**
+ * Character formatting changes (`None` = leave unchanged).
+ */
+export type RunPatch = {
+    /**
+     * Baseline shift in percent (30 = superscript, -25 = subscript, 0 = normal).
+     */
+    baseline?: number | null;
+    /**
+     * Bold.
+     */
+    bold?: boolean | null;
+    /**
+     * Text color as `RRGGBB`.
+     */
+    color?: string | null;
+    /**
+     * Latin typeface.
+     */
+    font?: string | null;
+    glow?: null | EffectSpecGlowOptions;
+    /**
+     * Highlight color as `RRGGBB`, or `""` to remove.
+     */
+    highlight?: string | null;
+    /**
+     * Italic.
+     */
+    italic?: boolean | null;
+    /**
+     * Hyperlink, or `""` to remove: an address (`https://…`, `mailto:…`),
+     * `#slide=<id>` for another slide by stable id, or a slide show jump
+     * (`#nextslide`, `#previousslide`, `#firstslide`, `#lastslide`,
+     * `#lastslideviewed`, `#endshow`).
+     */
+    link?: string | null;
+    /**
+     * The link's ScreenTip (written with `link`).
+     */
+    linkTip?: string | null;
+    shadow?: null | EffectSpecShadowOptions;
+    /**
+     * Size in points.
+     */
+    size?: number | null;
+    /**
+     * Character spacing in points added between letters (negative
+     * condenses; 0 = normal).
+     */
+    spacing?: number | null;
+    /**
+     * Strikethrough.
+     */
+    strike?: boolean | null;
+    /**
+     * Underline.
+     */
+    underline?: boolean | null;
+};
+
+/**
+ * A person's running timer.
+ */
+export type RunningTimer = {
+    /**
+     * The timer's id, kept by the entry it becomes.
+     */
+    id: string;
+    /**
+     * When it started, by the server's clock.
+     */
+    startedAt: string;
+    /**
+     * The task being timed.
+     */
+    taskId: string;
+};
+
 export type S3ObjectInfo = {
     bucket: string;
     key: string;
+};
+
+/**
+ * A person blocking the merge: they share an address with someone filed
+ * under another of the records.
+ */
+export type SameAddressPerson = {
+    /**
+     * The address both hold.
+     */
+    address: string;
+    /**
+     * Whether the contact is archived.
+     */
+    archived: boolean;
+    /**
+     * Contact id.
+     */
+    contactId: string;
+    /**
+     * Contact name, when it has one.
+     */
+    name?: string | null;
+    /**
+     * The record it is filed under.
+     */
+    recordId: string;
 };
 
 export type SaveBomPart = {
@@ -11456,16 +19586,39 @@ export type SaveDocumentResponseData = {
 };
 
 /**
- * Request body for saving a query.
+ * The result columns a chart of a saved question plots.
+ */
+export type SaveQueryChart = {
+    /**
+     * The column whose values split the series.
+     */
+    color?: string;
+    /**
+     * The label column.
+     */
+    x: string;
+    /**
+     * The value columns, each a number.
+     */
+    y: Array<string>;
+};
+
+/**
+ * Request body for saving a question.
  */
 export type SaveQueryRequest = {
+    /**
+     * The result columns a chart of the answer plots, checked against what
+     * the `SELECT` returns. The chart itself lives with the answer's block.
+     */
+    chart?: SaveQueryChart;
     /**
      * The database whose tables win name resolution. The caller must be
      * able to see it.
      */
     databaseId?: string;
     /**
-     * What the query asks: `{"version": 1, "query": "<SELECT>"}`.
+     * What the question asks: `{"version": 1, "query": "<SELECT>"}`.
      */
     definition: QueryDefinition;
 };
@@ -11495,6 +19648,63 @@ export type SavedQuery = {
      * Identifier.
      */
     id: string;
+};
+
+/**
+ * A saved filter definition, not a snapshot of matching entities.
+ */
+export type SavedViewDefinition = {
+    appearance?: null | EntityAppearance;
+    /**
+     * Versioned configuration interpreted by the consuming feature, with its
+     * `kind` (such as `email` or `task`) and `version`.
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    createdAt: string;
+    /**
+     * Stable identity of this definition.
+     */
+    id: string;
+    /**
+     * Display name chosen by the owner.
+     */
+    name: string;
+    /**
+     * User who owns and can edit this definition.
+     */
+    ownerId: string;
+    /**
+     * Current revision, required by updates and deletion.
+     */
+    revision: number;
+    /**
+     * Team with access, or absent when the definition is private.
+     */
+    sharedTeamId?: string | null;
+    updatedAt: string;
+};
+
+/**
+ * A page in the viewer's own order, then by creation time and ID.
+ */
+export type SavedViewDefinitionPage = {
+    /**
+     * Opaque cursor for the next page, absent when the listing is complete.
+     */
+    nextCursor?: string | null;
+    /**
+     * Definitions the viewer can currently access.
+     */
+    views: Array<SavedViewDefinition>;
+};
+
+/**
+ * An explicit sharing change: a team, or `null` to make the definition private.
+ */
+export type SavedViewSharingRequest = {
+    teamId?: string | null;
 };
 
 /**
@@ -11588,34 +19798,6 @@ export type SessionIdentity = {
      * nothing and read as a person.
      */
     source?: SessionSource;
-};
-
-/**
- * A prompt named other users who can open the session. Published when the
- * prompt is accepted, not when it is answered: "come look at this" should
- * not wait for the turn.
- */
-export type SessionMentionedMetadata = {
-    /**
-     * The action carrying the prompt.
-     */
-    action_id: AgentActionId;
-    /**
-     * The session.
-     */
-    identity: SessionIdentity;
-    /**
-     * The users named, already narrowed to those who can open the session
-     * and never including the author.
-     */
-    mentioned: Array<MacroUserIdStr>;
-    mentioned_by?: null | MacroUserIdStr;
-    /**
-     * The channel or document message the prompt was posted as, when it
-     * arrived from a thread rather than the session view. That message
-     * already notified the users it named when it was posted.
-     */
-    origin_message_id?: string | null;
 };
 
 /**
@@ -11729,6 +19911,29 @@ export type SetCompanyNameRequest = {
 };
 
 /**
+ * Link a contact without a company, or switch the company of a contact
+ * whose primary email is at a known personal provider. A contact with an
+ * address on its current company's domain cannot switch.
+ */
+export type SetContactCompanyRequest = {
+    /**
+     * Destination company in the same team.
+     */
+    companyId: string;
+};
+
+/**
+ * Choose a contact's primary email.
+ */
+export type SetContactEmailRequest = {
+    /**
+     * The address to make primary. It is added when the contact does not
+     * hold it yet. An identical retry is accepted.
+     */
+    email: string;
+};
+
+/**
  * Request body for `PUT /contacts/{contact_id}/hidden`.
  */
 export type SetContactHiddenRequest = {
@@ -11774,14 +19979,27 @@ export type SetDocumentTeamShareRequest = {
  */
 export type SetEmailSyncRequest = {
     /**
-     * New value for `crm_companies.email_sync`. Purely a read-side
-     * visibility/permission gate — `soup` queries and email-permission
-     * checks require `email_sync = true` before exposing the
-     * company's emails team-wide. Populate continues to write CRM
-     * history regardless, so toggling never destroys data and
-     * re-enabling never requires a backfill.
+     * Allow eligible email contributions for this company's domains.
+     * Disabling excludes new ingestion and CRM thread access while preserving
+     * records. Re-enabling requires an admin, removes exact team exclusions,
+     * and schedules backfill only for explicitly consenting primary mailboxes.
+     * Personal and broader team exclusions continue to apply.
      */
     email_sync: boolean;
+};
+
+/**
+ * Request to open or close a machine to one of the owner's teams.
+ */
+export type SetHarnessTeamAccessRequest = {
+    /**
+     * Whether every member of the team may use the machine.
+     */
+    enabled: boolean;
+    /**
+     * The team, which the owner must belong to.
+     */
+    team_id: string;
 };
 
 /**
@@ -11797,8 +20015,12 @@ export type SetPropertyValue = {
     type: 'boolean';
     value: boolean;
 } | {
+    has_time?: boolean;
     type: 'date';
     value: string;
+} | {
+    type: 'date_range';
+    value: DateRange;
 } | {
     type: 'number';
     value: number;
@@ -11826,6 +20048,17 @@ export type SetPropertyValue = {
 };
 
 /**
+ * Request body for setting a skill's routing description.
+ */
+export type SetSkillDescriptionRequest = {
+    /**
+     * When to use the skill, in one line starting "Use when", at most 300
+     * characters.
+     */
+    description: string;
+};
+
+/**
  * SHA-256 encoded as exactly 64 lowercase hexadecimal characters.
  */
 export type Sha256Digest = string;
@@ -11847,7 +20080,7 @@ export type ShareEntity = {
 /**
  * An entity type with an existing Share surface.
  */
-export type ShareEntityType = 'document' | 'chat' | 'project' | 'initiative' | 'database' | 'call' | 'email_thread' | 'agent_session';
+export type ShareEntityType = 'document' | 'chat' | 'project' | 'initiative' | 'database' | 'call' | 'email_thread' | 'agent_session' | 'external_chat' | 'harness';
 
 export type SharePermissionV2 = {
     /**
@@ -11878,9 +20111,82 @@ export type SharePipeline = {
 };
 
 /**
+ * Request to share one item with a channel's current members.
+ */
+export type ShareWithChannelRequest = {
+    /**
+     * Id of the item to share. For a calendar event, the event id.
+     */
+    entityId: string;
+    /**
+     * Stored entity type of the item.
+     */
+    entityType: ChannelShareEntityType;
+};
+
+/**
  * Controls whether shared email threads are included in results.
  */
 export type SharedEmailFilter = 'exclude' | 'include' | 'only';
+
+/**
+ * Another person's external chat entity the caller can view.
+ */
+export type SharedExternalChatReference = {
+    /**
+     * External chat entity id.
+     */
+    id: string;
+    /**
+     * Display name, following WhatsApp.
+     */
+    name: string;
+    /**
+     * Macro user who added the chat and shared it.
+     */
+    ownerId: string;
+};
+
+/**
+ * A pipeline in which the record that stays will have more than one entry.
+ * Entries are distinct deals, so they stay separate.
+ */
+export type SharedPipeline = {
+    /**
+     * Entries the record that stays has in it after the merge.
+     */
+    entriesAfter: number;
+    /**
+     * Pipeline name.
+     */
+    name: string;
+    /**
+     * Pipeline id.
+     */
+    pipelineId: string;
+};
+
+/**
+ * What happens to a teammate's email-sharing rule that names a record merged
+ * away. A rule is never pointed at the record that stays, which would share
+ * more than its owner chose.
+ */
+export type SharingRulesChoice = 'keep' | 'stop';
+
+/**
+ * Teammates whose email-sharing rules name a record merged away. Whose rules
+ * they are is not shown.
+ */
+export type SharingRulesPreview = {
+    /**
+     * Whether every changed rule set still fits the rule limits when kept.
+     */
+    keepFits: boolean;
+    /**
+     * How many teammates' rules change.
+     */
+    teammates: number;
+};
 
 /**
  * Short ID response.
@@ -11907,6 +20213,17 @@ export type SimpleMention = {
 };
 
 /**
+ * A skill's routing description.
+ */
+export type SkillDescriptionBody = {
+    /**
+     * When to use the skill, in one line starting "Use when". Absent for a
+     * skill created before descriptions existed.
+     */
+    description?: string | null;
+};
+
+/**
  * A cell an undo left alone, because someone changed it after the change
  * being undone.
  */
@@ -11923,6 +20240,20 @@ export type SkippedCell = {
      * The row.
      */
     row: string;
+};
+
+/**
+ * A record an import could not add, and why.
+ */
+export type SkippedImportRecord = {
+    /**
+     * The company's domain or the contact's email.
+     */
+    key: string;
+    /**
+     * What went wrong.
+     */
+    reason: string;
 };
 
 /**
@@ -11952,6 +20283,142 @@ export type SlackTimestamp = string;
 export type SlackUserId = string;
 
 /**
+ * How slide content follows a new slide size
+ * ([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).
+ */
+export type SlideScale = 'none' | 'fit' | 'maximize';
+
+/**
+ * One change to a SmartArt graphic.
+ */
+export type SmartArtEdit = {
+    action: 'setText';
+    /**
+     * Node id (from the outline's `smartArt.nodes`).
+     */
+    node: string;
+    /**
+     * New text.
+     */
+    text: string;
+} | {
+    action: 'addNode';
+    /**
+     * The node to add next to; omit to add a last top-level node.
+     */
+    node?: string | null;
+    /**
+     * Where to add it (`after` when omitted).
+     */
+    position?: SmartArtPosition;
+    /**
+     * Text of the new node (empty: the "[Text]" prompt).
+     */
+    text?: string;
+} | {
+    action: 'deleteNode';
+    /**
+     * Node id.
+     */
+    node: string;
+} | {
+    action: 'promote';
+    /**
+     * Node id.
+     */
+    node: string;
+} | {
+    action: 'demote';
+    /**
+     * Node id.
+     */
+    node: string;
+} | {
+    action: 'moveUp';
+    /**
+     * Node id.
+     */
+    node: string;
+} | {
+    action: 'moveDown';
+    /**
+     * Node id.
+     */
+    node: string;
+} | {
+    action: 'setNodes';
+    /**
+     * The bullets, in order.
+     */
+    items: Array<SmartArtItem>;
+} | {
+    action: 'setLayout';
+    /**
+     * Layout: `default` (Basic Block List), `vList2` (Vertical Bullet
+     * List), `hList1` (Horizontal Bullet List), `process1` (Basic
+     * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
+     * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
+     * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
+     * `pyramid1` (Basic Pyramid); a full id
+     * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
+     * the display name also works.
+     */
+    layout: string;
+} | {
+    action: 'setColors';
+    /**
+     * Color variation: `accent0_1` Dark 1 Outline, `accent0_2` Dark 2
+     * Outline, `accent0_3` Dark 2 Fill, `colorful1` Colorful - Accent
+     * Colors, `colorful2`-`colorful5` Colorful Range - Accent Colors
+     * 2 to 3 ... 5 to 6, and for accent N = 1-6: `accentN_1` Colored
+     * Outline, `accentN_2` Colored Fill (PowerPoint's default
+     * `accent1_2`), `accentN_3` Gradient Range, `accentN_4` Gradient
+     * Loop, `accentN_5` Transparent Gradient Range. Full ids
+     * (`urn:microsoft.com/office/officeart/2005/8/colors/colorful1`)
+     * and display names also work.
+     */
+    colors: string;
+} | {
+    action: 'setStyle';
+    /**
+     * Style: `simple1` Simple Fill (the default), `simple2` White
+     * Outline, `simple3` Subtle Effect, `simple4` Moderate Effect, or
+     * `simple5` Intense Effect (or a full id or display name).
+     */
+    style: string;
+} | {
+    action: 'reset';
+};
+
+/**
+ * One bullet of a SmartArt graphic's text: a node and its outline level.
+ */
+export type SmartArtItem = {
+    /**
+     * Outline level: 1 for top-level shapes, 2 for their sub-bullets (or
+     * child shapes in hierarchies), and so on. The first item must be at
+     * level 1, and each item at most one level below the one before it.
+     * Omitted (or null) means 1.
+     */
+    level?: number;
+    /**
+     * The node's text (`""` leaves the "[Text]" prompt; `\u{b}` is a line break).
+     */
+    text: string;
+};
+
+/**
+ * Where `addNode` puts the new node, relative to the given one
+ * (PowerPoint's Add Shape After/Before/Above/Below/Add Assistant).
+ */
+export type SmartArtPosition = 'after' | 'before' | 'above' | 'below' | 'assistant';
+
+/**
+ * What `convertSmartArt` turns a SmartArt graphic into.
+ */
+export type SmartArtTarget = 'shapes' | 'text';
+
+/**
  * A channel visible to the caller that matches a smart tag rule.
  */
 export type SmartTagChannelMatch = {
@@ -11959,6 +20426,10 @@ export type SmartTagChannelMatch = {
      * Channel id.
      */
     id: string;
+    /**
+     * Whether the viewer actively participates in this channel (section previews only).
+     */
+    isParticipant?: boolean | null;
     /**
      * Channel display name.
      */
@@ -11974,7 +20445,7 @@ export type SmartTagPreview = {
      */
     channels: Array<SmartTagChannelMatch>;
     /**
-     * Number of matching channels the caller participates in, including overflow.
+     * Number of visible matches, including overflow; legacy previews count participants.
      */
     totalCount: number;
 };
@@ -11999,6 +20470,24 @@ export type SortKey = {
 };
 
 /**
+ * The persona of a viewer's private conversation with an agent.
+ */
+export type SoupAgentDmProfile = {
+    /**
+     * Persona avatar, when supplied.
+     */
+    avatar_url?: string | null;
+    /**
+     * Persona id.
+     */
+    bot_id: string;
+    /**
+     * Persona display name.
+     */
+    name: string;
+};
+
+/**
  * An agent session as displayed in Soup.
  *
  * Includes the persisted runtime and repository metadata needed to render
@@ -12010,6 +20499,11 @@ export type SoupAgentSessionSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    /**
+     * When the session was archived, or `None` while it is active.
+     */
+    archivedAt?: string | null;
+    archivedBy?: null | AgentSessionArchiveCause;
     /**
      * The bot running this session
      */
@@ -12026,10 +20520,6 @@ export type SoupAgentSessionSoupPropertiesField = {
      * The agent session uuid
      */
     id: string;
-    /**
-     * Whether the session is archived and read-only.
-     */
-    isArchived: boolean;
     /**
      * The user-facing name of the session
      */
@@ -12119,7 +20609,7 @@ export type SoupApiItem = SoupItem & {
 /**
  * Sort options accepted by non-grouped soup API endpoints.
  */
-export type SoupApiSort = 'viewed_at' | 'created_at' | 'updated_at' | 'viewed_updated' | 'frecency' | 'touched_by_me' | 'notified_at';
+export type SoupApiSort = 'viewed_at' | 'created_at' | 'updated_at' | 'viewed_updated' | 'frecency' | 'touched_by_me' | 'notified_at' | 'property' | 'name';
 
 /**
  * Sort direction accepted by non-grouped soup API endpoints.
@@ -12399,6 +20889,7 @@ export type SoupCallRecordSoupPropertiesField = {
  * A channel as displayed in Soup.
  */
 export type SoupChannel = ChannelWithParticipants & LatestMessage & {
+    agent_dm?: null | SoupAgentDmProfile;
     /**
      * Timestamp when the requesting user last interacted with this channel.
      */
@@ -12624,21 +21115,21 @@ export type SoupCrmContactSoupPropertiesField = {
     properties: Array<SoupProperty>;
 } & {
     /**
-     * Parent company ID.
+     * Parent company ID; `None` for a contact without a company.
      */
-    companyId: string;
+    companyId?: string | null;
     /**
-     * Parent company's display name.
+     * Parent company's display name; `None` without a company.
      */
-    companyName: string;
+    companyName?: string | null;
     /**
      * Record creation time.
      */
     createdAt: string;
     /**
-     * Full email address.
+     * Full email address; `None` for a contact added by name alone.
      */
-    email: string;
+    email?: string | null;
     /**
      * Earliest interaction for this team record.
      */
@@ -12768,6 +21259,7 @@ export type SoupDocumentSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The id of the document this document branched from
      */
@@ -12974,6 +21466,34 @@ export type SoupForeignEntity = {
 };
 
 /**
+ * A paired runtime (a macrod machine), listed only by attention feeds: its
+ * access requests and removals are notifications filed under it, and it has
+ * no page of its own, so Settings → Machines opens it.
+ */
+export type SoupHarness = {
+    /**
+     * When the machine was paired.
+     */
+    createdAt: string;
+    /**
+     * The harness uuid.
+     */
+    id: string;
+    /**
+     * The machine's display name.
+     */
+    name: string;
+    /**
+     * The person or team that owns the machine.
+     */
+    ownerId: string;
+    /**
+     * When the machine was last changed.
+     */
+    updatedAt: string;
+};
+
+/**
  * An initiative (called a project in the frontend) in the Soup feed.
  */
 export type SoupInitiativeSoupPropertiesField = {
@@ -12982,6 +21502,7 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * Creation timestamp.
      */
@@ -13095,6 +21616,18 @@ export type SoupItem = {
      */
     data: SoupDatabaseRowSoupPropertiesField;
     tag: 'databaseRow';
+} | {
+    /**
+     * Paired runtime, listed only by attention feeds.
+     */
+    data: SoupHarness;
+    tag: 'harness';
+} | {
+    /**
+     * Team, listed only by attention feeds.
+     */
+    data: SoupTeam;
+    tag: 'team';
 };
 
 /**
@@ -13287,6 +21820,26 @@ export type SoupProperty = {
 };
 
 /**
+ * A team, listed only by attention feeds: team-scoped notifications (a
+ * vault access request) are filed under it, and it has no page of its own.
+ * Teams carry no timestamps; attention feeds order by attention time.
+ */
+export type SoupTeam = {
+    /**
+     * The team uuid.
+     */
+    id: string;
+    /**
+     * The team's display name.
+     */
+    name: string;
+    /**
+     * The user who owns the team.
+     */
+    ownerId: string;
+};
+
+/**
  * Thread metadata and preview replies for soup channel messages.
  */
 export type SoupThreadInfo = {
@@ -13380,6 +21933,728 @@ export type SourceIdentity = {
 };
 
 /**
+ * What to change in a workbook, in words.
+ */
+export type SpreadsheetAiEditRequest = {
+    /**
+     * Natural-language instructions. Name the sheet and the cells, columns
+     * or table to change, describe the outcome, and say what must stay.
+     */
+    instructions: string;
+};
+
+/**
+ * A completed edit by instructions.
+ */
+export type SpreadsheetAiEdited = {
+    /**
+     * Whether a new change was persisted.
+     */
+    applied: boolean;
+    /**
+     * What changed, one summary per operation.
+     */
+    changes: Array<SpreadsheetChange>;
+    /**
+     * Revision after the edit.
+     */
+    revision: string;
+    /**
+     * Every sheet after the edit.
+     */
+    sheets: Array<SpreadsheetSheetSummary>;
+    /**
+     * Issues to check, such as formula errors; they are not repaired.
+     */
+    warnings: Array<string>;
+};
+
+/**
+ * Excel border line style.
+ */
+export type SpreadsheetBorderStyle = 'reset' | 'thin' | 'medium' | 'thick' | 'double' | 'dotted' | 'dashed' | 'dashDot' | 'dashDotDot' | 'slantDashDot' | 'hair' | 'mediumDashed' | 'mediumDashDot' | 'mediumDashDotDot';
+
+/**
+ * Source text for one cell. Formulas start with =; a leading apostrophe forces literal text.
+ */
+export type SpreadsheetCellInput = {
+    /**
+     * A1 address, from A1 through XFD100000.
+     */
+    address: string;
+    /**
+     * The new input: text or a formula, a number, true/false, or null to empty the cell.
+     */
+    value: SpreadsheetCellValue;
+};
+
+/**
+ * A cell's new input, typed as the caller has it.
+ */
+export type SpreadsheetCellValue = boolean | number | string | null;
+
+/**
+ * Applied edit summary.
+ */
+export type SpreadsheetChange = {
+    /**
+     * Affected range, when applicable.
+     */
+    range?: string | null;
+    /**
+     * Affected stable sheet identity.
+     */
+    sheetId: string;
+    /**
+     * Human-readable change summary.
+     */
+    summary: string;
+    /**
+     * Operation type.
+     */
+    type: string;
+};
+
+/**
+ * What a table column holds, as Google Sheets types table columns.
+ */
+export type SpreadsheetColumnType = 'text' | 'number' | 'percent' | 'currency' | 'date' | 'datetime' | 'time' | 'checkbox' | 'dropdown' | 'person';
+
+/**
+ * A column width.
+ */
+export type SpreadsheetColumnWidth = {
+    /**
+     * Column letter A through XFD.
+     */
+    column: string;
+    /**
+     * Width in pixels, 8 through 640.
+     */
+    width: number;
+};
+
+/**
+ * A dropdown choice's color. Cells showing the choice draw it as a chip of this color.
+ */
+export type SpreadsheetDropdownColor = {
+    /**
+     * Chip color as #RRGGBB. Light colors such as #D9EAD3 keep dark text legible.
+     */
+    color: string;
+    /**
+     * The choice, matched to cell text ignoring case.
+     */
+    item: string;
+};
+
+/**
+ * Font family.
+ */
+export type SpreadsheetFont = 'sans' | 'serif' | 'mono';
+
+/**
+ * A scratch formula evaluated without persisting it.
+ */
+export type SpreadsheetFormula = {
+    /**
+     * Excel-style formula, beginning with =.
+     */
+    formula: string;
+    /**
+     * Optional label echoed with the result.
+     */
+    label?: string | null;
+};
+
+/**
+ * One hypothetical formula result.
+ */
+export type SpreadsheetFormulaResult = SpreadsheetValue & {
+    /**
+     * Evaluated scratch formula.
+     */
+    formula: string;
+    /**
+     * Caller-supplied label.
+     */
+    label?: string | null;
+};
+
+/**
+ * Horizontal alignment.
+ */
+export type SpreadsheetHorizontalAlign = 'auto' | 'left' | 'center' | 'right';
+
+/**
+ * Number interpretation and display; currency and accounting are USD and dates use UTC.
+ */
+export type SpreadsheetNumberFormat = 'general' | 'number' | 'currency' | 'accounting' | 'percent' | 'date' | 'time' | 'scientific' | 'text';
+
+/**
+ * One operation in an atomic workbook edit. All operations validate before any write.
+ */
+export type SpreadsheetOperation = {
+    /**
+     * Cells and their new source inputs.
+     */
+    cells: Array<SpreadsheetCellInput>;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'set_cells';
+} | {
+    /**
+     * A1 rectangle, for example A1:D20.
+     */
+    range: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    /**
+     * Properties to change; omitted properties remain unchanged.
+     */
+    style: SpreadsheetStyle;
+    type: 'format_cells';
+} | {
+    /**
+     * Defaults to false; preserves formatting unless requested.
+     */
+    clearFormatting?: boolean | null;
+    /**
+     * A1 rectangle.
+     */
+    range: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'clear_cells';
+} | {
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    /**
+     * Source rectangle.
+     */
+    sourceRange: string;
+    /**
+     * Target rectangle.
+     */
+    targetRange: string;
+    type: 'fill_cells';
+} | {
+    /**
+     * Unique Excel-compatible name, at most 31 characters.
+     */
+    name: string;
+    type: 'add_sheet';
+} | {
+    /**
+     * New unique name.
+     */
+    name: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'rename_sheet';
+} | {
+    /**
+     * Optional unique name for the copy.
+     */
+    name?: string | null;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'duplicate_sheet';
+} | {
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'delete_sheet';
+} | {
+    /**
+     * Number of rows to append.
+     */
+    count: number;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'append_rows';
+} | {
+    /**
+     * Column widths to set.
+     */
+    columns: Array<SpreadsheetColumnWidth>;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'resize_columns';
+} | {
+    /**
+     * Optional color per choice, shown as a colored chip in cells and in the open list. With typed items, each must name one of them.
+     */
+    colors?: Array<SpreadsheetDropdownColor> | null;
+    /**
+     * Typed choices, without commas, at most 253 characters in total.
+     */
+    items?: Array<string> | null;
+    /**
+     * A1 rectangle, for example C2:C200.
+     */
+    range: string;
+    /**
+     * Defaults to true: reject typed entries that are not a choice. False only suggests the choices.
+     */
+    rejectInvalid?: boolean | null;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    /**
+     * Range holding the choices, for example 'Lists'!A2:A20 or A2:A20 on the same sheet.
+     */
+    source?: string | null;
+    type: 'set_dropdown';
+} | {
+    /**
+     * A1 rectangle.
+     */
+    range: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'clear_validation';
+} | {
+    /**
+     * A1 rectangle, for example D2:D50.
+     */
+    range: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    type: 'insert_checkboxes';
+} | {
+    /**
+     * Column types by header name. A type formats the column's data cells; checkbox makes
+     * them checkboxes and dropdown offers the column's values as colored choices.
+     */
+    columnTypes?: Array<SpreadsheetTableColumnType> | null;
+    /**
+     * Unique table name, such as Sales; spaces become underscores. Defaults to the next free
+     * TableN.
+     */
+    name?: string | null;
+    /**
+     * A1 rectangle including the header row, for example A1:D20. Must not overlap a table.
+     */
+    range: string;
+    /**
+     * Stable sheet ID or exact name.
+     */
+    sheetId: string;
+    /**
+     * Add a total row below the data, which must be empty. Defaults to false.
+     */
+    totalsRow?: boolean | null;
+    type: 'create_table';
+};
+
+/**
+ * Hypothetical inputs applied only to the calculation's disposable workbook.
+ */
+export type SpreadsheetOverride = {
+    /**
+     * Cells to change in this hypothetical calculation.
+     */
+    cells: Array<SpreadsheetCellInput>;
+    /**
+     * Stable sheet ID or exact sheet name from ReadSpreadsheet.
+     */
+    sheetId: string;
+};
+
+/**
+ * Cell source and calculated result.
+ */
+export type SpreadsheetReadCell = SpreadsheetValue & {
+    /**
+     * A1 address.
+     */
+    address: string;
+    /**
+     * Formula, when this input is calculated.
+     */
+    formula?: string | null;
+    /**
+     * Exact persisted source input.
+     */
+    source: string;
+    style?: null | SpreadsheetStyle;
+};
+
+/**
+ * Addressed range with explicit truncation.
+ */
+export type SpreadsheetReadRange = {
+    /**
+     * Cells with their sources and current results.
+     */
+    cells: Array<SpreadsheetReadCell>;
+    /**
+     * Requested or sampled rectangle.
+     */
+    range: string;
+    /**
+     * Stable sheet identity.
+     */
+    sheetId: string;
+    /**
+     * Current sheet name.
+     */
+    sheetName: string;
+    /**
+     * True when a narrower follow-up read is needed to see every cell.
+     */
+    truncated: boolean;
+    /**
+     * Dropdowns and other data validation rules overlapping this range.
+     */
+    validations?: Array<SpreadsheetReadValidation>;
+};
+
+/**
+ * A data validation rule; list rules are dropdowns.
+ */
+export type SpreadsheetReadValidation = {
+    /**
+     * A dropdown's choice colors.
+     */
+    colors?: Array<SpreadsheetDropdownColor> | null;
+    /**
+     * Whether a list rule shows its dropdown arrow.
+     */
+    dropdown?: boolean | null;
+    /**
+     * Rule formulas, without the leading =.
+     */
+    formulas?: Array<string> | null;
+    /**
+     * A dropdown's typed choices.
+     */
+    items?: Array<string> | null;
+    /**
+     * Comparison for number, date, time and text-length rules.
+     */
+    operator?: string | null;
+    /**
+     * Cells the rule covers, as space-separated A1 ranges.
+     */
+    range: string;
+    /**
+     * Whether entries that break the rule are rejected.
+     */
+    rejectInvalid: boolean;
+    /**
+     * A dropdown's source range.
+     */
+    source?: string | null;
+    /**
+     * Rule kind: list, whole, decimal, date, time, textLength, custom, or any.
+     */
+    type: string;
+};
+
+/**
+ * Structured output from a deterministic workbook operation.
+ */
+export type SpreadsheetResponse = {
+    action: 'read';
+    /**
+     * Addressed cells with raw inputs and calculated results.
+     */
+    ranges: Array<SpreadsheetReadRange>;
+    /**
+     * Opaque revision required for EditSpreadsheet.
+     */
+    revision: string;
+    /**
+     * All visible sheets and their used bounds.
+     */
+    sheets: Array<SpreadsheetSheetSummary>;
+    /**
+     * Limits or issues the caller should account for.
+     */
+    warnings: Array<string>;
+} | {
+    action: 'calculate';
+    /**
+     * Results in input order.
+     */
+    results: Array<SpreadsheetFormulaResult>;
+    /**
+     * Revision used for these calculations.
+     */
+    revision: string;
+    /**
+     * Calculation limits or issues.
+     */
+    warnings: Array<string>;
+} | {
+    action: 'edit';
+    /**
+     * Whether a new change was persisted.
+     */
+    applied: boolean;
+    /**
+     * Applied operation summaries.
+     */
+    changes: Array<SpreadsheetChange>;
+    /**
+     * Revision after the edit; use a fresh read before further editing.
+     */
+    revision: string;
+    /**
+     * Sheet metadata after editing.
+     */
+    sheets: Array<SpreadsheetSheetSummary>;
+    /**
+     * Issues requiring inspection, including formula errors.
+     */
+    warnings: Array<string>;
+};
+
+/**
+ * Compact metadata for a sheet.
+ */
+export type SpreadsheetSheetSummary = {
+    /**
+     * Available columns.
+     */
+    columnCount: number;
+    /**
+     * Number of calculated errors.
+     */
+    errorCells: number;
+    /**
+     * Number of formulas.
+     */
+    formulaCells: number;
+    /**
+     * Stable sheet identity for future calls.
+     */
+    id: string;
+    /**
+     * Current sheet name.
+     */
+    name: string;
+    /**
+     * Number of populated cells.
+     */
+    populatedCells: number;
+    /**
+     * Available rows.
+     */
+    rowCount: number;
+    /**
+     * Named tables on the sheet.
+     */
+    tables?: Array<SpreadsheetTableSummary>;
+    /**
+     * Bounding rectangle of used cells, or null for an empty sheet.
+     */
+    usedRange?: string | null;
+};
+
+/**
+ * Sparse cell styling patch. Omitted fields remain unchanged.
+ */
+export type SpreadsheetStyle = {
+    /**
+     * Bold text.
+     */
+    bold?: boolean | null;
+    /**
+     * Bottom border.
+     */
+    borderBottom?: boolean | null;
+    /**
+     * Bottom border color.
+     */
+    borderBottomColor?: string | null;
+    borderBottomStyle?: null | SpreadsheetBorderStyle;
+    /**
+     * Left border.
+     */
+    borderLeft?: boolean | null;
+    /**
+     * Left border color.
+     */
+    borderLeftColor?: string | null;
+    borderLeftStyle?: null | SpreadsheetBorderStyle;
+    /**
+     * Right border.
+     */
+    borderRight?: boolean | null;
+    /**
+     * Right border color.
+     */
+    borderRightColor?: string | null;
+    borderRightStyle?: null | SpreadsheetBorderStyle;
+    /**
+     * Top border.
+     */
+    borderTop?: boolean | null;
+    /**
+     * Top border color.
+     */
+    borderTopColor?: string | null;
+    borderTopStyle?: null | SpreadsheetBorderStyle;
+    /**
+     * Show the cell's TRUE/FALSE value as a checkbox; false removes it and keeps the value.
+     */
+    checkbox?: boolean | null;
+    /**
+     * Decimal places, 0 through 10; -1 restores automatic.
+     */
+    decimals?: number | null;
+    /**
+     * Fill color as #RRGGBB; empty string resets it.
+     */
+    fillColor?: string | null;
+    fontFamily?: null | SpreadsheetFont;
+    /**
+     * Exact Excel font name, up to 128 characters.
+     */
+    fontName?: string | null;
+    /**
+     * Font size in points, 8 through 36.
+     */
+    fontSize?: number | null;
+    format?: null | SpreadsheetNumberFormat;
+    horizontalAlign?: null | SpreadsheetHorizontalAlign;
+    /**
+     * Indent level, 0 through 250, as Excel's Increase Indent: each level is three spaces from the
+     * left edge, or from the right edge of right-aligned cells. Centered cells ignore it.
+     */
+    indent?: number | null;
+    /**
+     * Italic text.
+     */
+    italic?: boolean | null;
+    /**
+     * Exact Excel number format, up to 512 characters; it overrides the display of `format`.
+     * Show dates with format=date and a date code such as mmm yyyy (Jan 2026), mmm dd, yyyy,
+     * mm/dd/yyyy, dd/mm/yyyy, yyyy-mm-dd, d mmm yyyy or dddd, mmmm d, yyyy; times with
+     * format=time and a code such as h:mm AM/PM.
+     */
+    numberFormat?: string | null;
+    /**
+     * Struck-through text.
+     */
+    strikethrough?: boolean | null;
+    /**
+     * Text color as #RRGGBB; empty string resets it.
+     */
+    textColor?: string | null;
+    /**
+     * Underlined text.
+     */
+    underline?: boolean | null;
+    verticalAlign?: null | SpreadsheetVerticalAlign;
+    /**
+     * Wrap text.
+     */
+    wrap?: boolean | null;
+};
+
+/**
+ * A table column's type, by its header name.
+ */
+export type SpreadsheetTableColumnType = {
+    /**
+     * Header name of the column, ignoring case.
+     */
+    column: string;
+    /**
+     * What the column holds.
+     */
+    type: SpreadsheetColumnType;
+};
+
+/**
+ * A named table (an Excel table) that formulas address with structured references.
+ */
+export type SpreadsheetTableSummary = {
+    /**
+     * Typed columns; untyped columns are left out.
+     */
+    columnTypes?: Array<SpreadsheetTableColumnType>;
+    /**
+     * Column names, from the header row.
+     */
+    columns: Array<string>;
+    /**
+     * Columns whose filters currently hide rows.
+     */
+    filteredColumns?: Array<string>;
+    /**
+     * Table name, as in Sales[Amount].
+     */
+    name: string;
+    /**
+     * A1 rectangle from the header row through the total row, if any.
+     */
+    range: string;
+    /**
+     * Whether the last row is a total row.
+     */
+    totalsRow: boolean;
+};
+
+/**
+ * A calculated scalar with its display text and optional error explanation.
+ */
+export type SpreadsheetValue = {
+    /**
+     * Text shown in the spreadsheet.
+     */
+    display: string;
+    /**
+     * Explanation for an error result.
+     */
+    error?: string | null;
+    /**
+     * Scalar kind: blank, number, text, boolean, or error.
+     */
+    type: SpreadsheetValueKind;
+    /**
+     * The typed scalar. Empty cells have a null value.
+     */
+    value: unknown;
+};
+
+/**
+ * The calculation result kind.
+ */
+export type SpreadsheetValueKind = 'blank' | 'number' | 'text' | 'boolean' | 'error';
+
+/**
+ * Vertical alignment.
+ */
+export type SpreadsheetVerticalAlign = 'top' | 'middle' | 'bottom';
+
+/**
  * A cell as fetched. An absent cell is `NULL`; an absent multi-valued cell
  * is the empty set.
  */
@@ -13407,6 +22682,12 @@ export type SqlCell = {
      * A date-time.
      */
     value: string;
+} | {
+    type: 'dateRange';
+    /**
+     * A span from one date-time to another.
+     */
+    value: DateRange;
 } | {
     type: 'options';
     /**
@@ -13483,7 +22764,7 @@ export type SqlOutcome = {
 /**
  * The value kind of a result column.
  */
-export type SqlOutcomeKind = 'text' | 'number' | 'boolean' | 'date' | 'select' | 'entity' | 'row';
+export type SqlOutcomeKind = 'text' | 'number' | 'boolean' | 'date' | 'dateRange' | 'select' | 'entity' | 'row';
 
 /**
  * One option of a select column.
@@ -13570,6 +22851,57 @@ export type SqlStatement = {
 };
 
 /**
+ * Fields required when a deal enters a particular option of a stage column.
+ */
+export type StageRequirement = {
+    /**
+     * Fields that must be present. Empty removes the rule for this stage.
+     */
+    requiredColumnIds: Array<string>;
+    /**
+     * Single-select column identifying the stage, independent of its name.
+     */
+    stageColumnId: string;
+    /**
+     * Stable option identity; renaming the stage preserves the rule.
+     */
+    stageId: string;
+};
+
+/**
+ * Start timing a task.
+ */
+export type StartTimerRequest = {
+    /**
+     * A UUIDv7 chosen by the client, so a retry starts once; generated when omitted.
+     */
+    id?: string | null;
+    /**
+     * An earlier start within the last 24 hours; only Undo on a switch sends it.
+     */
+    startedAt?: string | null;
+    /**
+     * The task to time.
+     */
+    taskId: string;
+    /**
+     * IANA zone whose day a stopped previous timer's entry takes; UTC when omitted.
+     */
+    timeZone?: string | null;
+};
+
+/**
+ * A started timer, and the entry saved for the timer it replaced.
+ */
+export type StartedTimer = {
+    stopped?: null | LoggedTime;
+    /**
+     * The timer now running.
+     */
+    timer: RunningTimer;
+};
+
+/**
  * Starter result. A missing database means the user already started or removed it.
  */
 export type StarterDatabase = {
@@ -13599,6 +22931,35 @@ export type StarterDocumentsResponse = {
      * Id of the user's "Macro how to guide".
      */
     how_to_guide_id: string;
+};
+
+/**
+ * Stop the caller's timer.
+ */
+export type StopTimerRequest = {
+    /**
+     * When the person stopped working, for a timer past the limit.
+     */
+    endedAt?: string | null;
+    /**
+     * Log all the time until now, for a timer past the limit.
+     */
+    logAll?: boolean;
+    /**
+     * IANA zone whose calendar day the entry takes; UTC when omitted.
+     */
+    timeZone?: string | null;
+    /**
+     * The timer to stop.
+     */
+    timerId: string;
+};
+
+/**
+ * The entry a stop saved, or none when the timer was discarded.
+ */
+export type StoppedTimer = {
+    logged?: null | LoggedTime;
 };
 
 /**
@@ -14026,6 +23387,12 @@ export type TakenId = {
      */
     id: string;
     kind: 'view';
+} | {
+    /**
+     * A row's.
+     */
+    id: string;
+    kind: 'row';
 };
 
 /**
@@ -14040,6 +23407,13 @@ export type TallyBucket = {
      * The value.
      */
     value: TallyValue;
+    /**
+     * Who chose it, as Macro user ids in submission order: present only
+     * for the form's editors, or its viewers when it shares its responses,
+     * and never when it hides respondents. Rows no signed-in respondent
+     * submitted count without a voter.
+     */
+    voters?: Array<string> | null;
 };
 
 /**
@@ -14068,6 +23442,190 @@ export type TaskFilters = {
      * even when they do not match other document filters.
      */
     include_cbm_atm_nc?: boolean | null;
+};
+
+/**
+ * A similar existing task computed for an unsaved draft, returned to the task
+ * composer without persisting any embedding or match state.
+ */
+export type TaskSimilarityResult = {
+    /**
+     * The matching existing task.
+     */
+    taskId: string;
+    /**
+     * The matching task's display name.
+     */
+    taskName: string;
+    /**
+     * Cosine similarity from vector search.
+     */
+    vectorScore: number;
+};
+
+/**
+ * Request body for searching tasks similar to an unsaved draft.
+ */
+export type TaskSimilaritySearchRequest = {
+    /**
+     * Draft task body as embedding-format markdown. The composer produces it
+     * client-side with lexical-core's `markdownToEmbeddingText` (the same
+     * format lexical-service's `/markdown/{id}?target=embedding` renders), so
+     * this latency-sensitive endpoint embeds the text as-is without a
+     * lexical-service round trip.
+     */
+    markdown?: string | null;
+    /**
+     * Draft task title.
+     */
+    taskName: string;
+};
+
+/**
+ * Response for searching tasks similar to an unsaved draft.
+ */
+export type TaskSimilaritySearchResponse = {
+    /**
+     * Existing tasks similar to the draft.
+     */
+    results: Array<TaskSimilarityResult>;
+};
+
+/**
+ * A personal or team-owned template with viewer-specific management capability.
+ */
+export type TaskTemplate = {
+    /**
+     * Whether the current viewer can update or delete the template.
+     */
+    canManage: boolean;
+    /**
+     * Reusable task fields and description.
+     */
+    configuration: TaskTemplateConfiguration;
+    /**
+     * Creation time.
+     */
+    createdAt: string;
+    /**
+     * Original creator; cleared when that account is deleted.
+     */
+    creatorId?: string | null;
+    /**
+     * Stable template ID.
+     */
+    id: string;
+    /**
+     * User-supplied template name.
+     */
+    name: string;
+    /**
+     * Positive revision used for conditional updates and deletes.
+     */
+    revision: number;
+    /**
+     * Owning team; absent for personal templates.
+     */
+    teamId?: string | null;
+    /**
+     * Last content update time.
+     */
+    updatedAt: string;
+    /**
+     * Personal owner; absent for team-owned templates.
+     */
+    userId?: string | null;
+};
+
+/**
+ * Selected fields, optional task title and sharing defaults, and description Markdown.
+ */
+export type TaskTemplateConfiguration = {
+    /**
+     * Defaults for selected fields only.
+     */
+    defaults?: Array<PropertyDefault>;
+    /**
+     * Markdown inserted only when the current description is blank.
+     */
+    descriptionMarkdown: string;
+    /**
+     * Visible definition IDs, including fields without a default value.
+     */
+    propertyIds: Array<string>;
+    /**
+     * Default task sharing, independent of template ownership; absence preserves the current choice.
+     */
+    shareWithTeam?: boolean | null;
+    /**
+     * Default task title, separate from the template name; absence leaves the task untitled.
+     */
+    title?: string | null;
+};
+
+/**
+ * A task's Time logged.
+ */
+export type TaskTimeTotal = {
+    /**
+     * The task's Time logged, in minutes.
+     */
+    totalMinutes: number;
+};
+
+/**
+ * Availability for exactly the members selected by the domain service.
+ */
+export type TeamAvailability = {
+    /**
+     * True only when all requested people and source intervals were covered.
+     */
+    complete: boolean;
+    /**
+     * Exclusive requested end.
+     */
+    end: string;
+    /**
+     * Common calendar gaps for every included person, present only with
+     * complete coverage. These are not working-hours or booking guarantees.
+     */
+    freeWindows?: Array<AvailabilityInterval> | null;
+    /**
+     * Included people, always including the requester.
+     */
+    members: Array<TeamMemberAvailability>;
+    /**
+     * Inclusive requested start.
+     */
+    start: string;
+    /**
+     * A concise explanation that does not overstate incomplete results.
+     */
+    summary: string;
+    /**
+     * Requested identifiers without a current team relationship. No profile
+     * or calendar data about those identifiers is disclosed.
+     */
+    unknownUserIds: Array<string>;
+};
+
+/**
+ * A bounded window and the teammates whose busy time to merge.
+ */
+export type TeamAvailabilityRequest = {
+    /**
+     * Exclusive instant.
+     */
+    end: string;
+    /**
+     * Inclusive instant.
+     */
+    start: string;
+    /**
+     * At most 100 current teammates; the requester is always included.
+     * Omit for the whole team; an empty list checks only the requester.
+     */
+    userIds?: Array<string> | null;
 };
 
 /**
@@ -14191,6 +23749,28 @@ export type TeamCalendarPage = {
 export type TeamCalendarSharing = 'all' | 'busy_only' | 'none';
 
 /**
+ * Busy time and confidence for one explicitly included person.
+ */
+export type TeamMemberAvailability = {
+    /**
+     * Merged known busy intervals clipped to the requested range.
+     */
+    busy: Array<AvailabilityInterval>;
+    /**
+     * Whether the whole requested range was established.
+     */
+    coverage: AvailabilityCoverage;
+    /**
+     * Reasons gaps in the busy intervals cannot be called free.
+     */
+    unknownReasons: Array<AvailabilityUnknownReason>;
+    /**
+     * Macro identifier of the included person.
+     */
+    userId: string;
+};
+
+/**
  * One teammate's out-of-office occurrence.
  */
 export type TeamOutOfOfficeItem = {
@@ -14232,9 +23812,42 @@ export type TeamOutOfOfficeResponse = {
 export type TeamRole = 'member' | 'admin' | 'owner';
 
 /**
+ * A text direction (`ST_TextVerticalType`).
+ */
+export type TextDirection = 'horz' | 'vert' | 'vert270' | 'wordArtVert' | 'eaVert' | 'mongolianVert' | 'wordArtVertRtl';
+
+/**
  * How a text cell compares to a text.
  */
 export type TextOperator = 'is' | 'isNot' | 'contains' | 'doesNotContain' | 'startsWith' | 'endsWith';
+
+/**
+ * A position inside a shape's text.
+ */
+export type TextPos = {
+    /**
+     * Character offset within the paragraph.
+     */
+    offset: number;
+    /**
+     * Paragraph index.
+     */
+    paragraph: number;
+};
+
+/**
+ * One theme color for [`EditOp::SetThemeColors`](super::EditOp::SetThemeColors).
+ */
+export type ThemeColor = {
+    /**
+     * `RRGGBB`.
+     */
+    color: string;
+    /**
+     * `dk1`, `lt1`, `dk2`, `lt2`, `accent1`-`accent6`, `hlink`, or `folHlink`.
+     */
+    slot: string;
+};
 
 /**
  * A thread's location within its document. PDF geometry remains annotation-owned.
@@ -14304,6 +23917,28 @@ export type ThreadAnchor = {
      * Vertical offset, measured like `x`.
      */
     y: number;
+};
+
+/**
+ * A channel grant the thread owner can see in the sharing roster.
+ */
+export type ThreadChannelShare = {
+    /**
+     * The access level granted to the channel.
+     */
+    access_level: AccessLevel;
+    /**
+     * The channel with access to the thread.
+     */
+    channel_id: string;
+    /**
+     * The channel's configured name, if it has one.
+     */
+    channel_name?: string | null;
+    /**
+     * Whether the share is with a conversation or a group.
+     */
+    channel_type: ChannelType;
 };
 
 /**
@@ -14379,6 +24014,243 @@ export type ThreadState = {
 };
 
 /**
+ * Time a person logged on a task.
+ */
+export type TimeEntry = {
+    /**
+     * When it was logged.
+     */
+    createdAt: string;
+    /**
+     * The logger's own calendar day for the work.
+     */
+    date: string;
+    /**
+     * When the work ended, given exactly when `started_at` is.
+     */
+    endedAt?: string | null;
+    /**
+     * The entry's id; a timer's entry keeps the timer's id.
+     */
+    id: string;
+    /**
+     * Length in whole minutes; the truth even when a start and end are given.
+     */
+    minutes: number;
+    /**
+     * What the time was spent on.
+     */
+    note?: string | null;
+    /**
+     * How the entry was made.
+     */
+    source: TimeEntrySource;
+    /**
+     * When the work started, if known.
+     */
+    startedAt?: string | null;
+    /**
+     * The task document the time was spent on.
+     */
+    taskId: string;
+    /**
+     * When it last changed.
+     */
+    updatedAt: string;
+    /**
+     * Who logged it.
+     */
+    userId: string;
+};
+
+/**
+ * Where a page of entries continues: after this day and id, newest first.
+ */
+export type TimeEntryCursor = {
+    /**
+     * The day of the last entry returned.
+     */
+    date: string;
+    /**
+     * The id of the last entry returned.
+     */
+    id: string;
+};
+
+/**
+ * A task's entries, newest day first, with its Time logged.
+ */
+export type TimeEntryPage = {
+    /**
+     * Entries of this page.
+     */
+    entries: Array<TimeEntry>;
+    nextCursor?: null | TimeEntryCursor;
+    /**
+     * The task's Time logged, in minutes.
+     */
+    totalMinutes: number;
+};
+
+/**
+ * How a time entry was made.
+ */
+export type TimeEntrySource = 'manual' | 'timer';
+
+/**
+ * A scope's entries over a period as CSV text.
+ */
+export type TimeExport = {
+    /**
+     * False when entries were left out: past 10,000 entries or 16 MiB, or
+     * past the first 5,000 tasks of the scope.
+     */
+    complete: boolean;
+    /**
+     * The CSV: one row per entry, oldest day first.
+     */
+    csv: string;
+    /**
+     * Entries written.
+     */
+    rows: number;
+};
+
+/**
+ * The total of one group, and its split by the second grouping.
+ */
+export type TimeGroup = {
+    /**
+     * What the group is for.
+     */
+    key: TimeGroupKey;
+    /**
+     * Minutes logged in the group.
+     */
+    minutes: number;
+    /**
+     * The group's totals by the second grouping, in report order; empty
+     * without one.
+     */
+    rows: Array<TimeTotal>;
+    /**
+     * Tasks with time in the group.
+     */
+    taskCount: number;
+};
+
+/**
+ * What one total is for.
+ */
+export type TimeGroupKey = {
+    by: 'person';
+    /**
+     * The person.
+     */
+    userId: string;
+} | {
+    by: 'task';
+    /**
+     * The task document.
+     */
+    taskId: string;
+} | {
+    by: 'day';
+    /**
+     * The loggers' calendar day.
+     */
+    date: string;
+};
+
+/**
+ * What a report's totals are grouped by.
+ */
+export type TimeGrouping = 'person' | 'task' | 'day';
+
+/**
+ * Whose time a report reads.
+ */
+export type TimeScopeName = 'project' | 'mine' | 'team';
+
+/**
+ * The time a scope logged over a period.
+ */
+export type TimeSummary = {
+    /**
+     * False when the scope held more than 5,000 tasks and only the first
+     * 5,000 were read.
+     */
+    complete: boolean;
+    /**
+     * The first day of the period.
+     */
+    from: string;
+    /**
+     * Totals by the first grouping, in report order: days in calendar order,
+     * people and tasks with the most time first. For the caller's own and
+     * their team's time grouped by person, every current member has a group,
+     * with or without time.
+     */
+    groups: Array<TimeGroup>;
+    /**
+     * For a project, its tasks the caller can see that are out of the
+     * Trash, with time or not; absent for other scopes.
+     */
+    scopeTaskCount?: number | null;
+    /**
+     * Tasks with time in the period.
+     */
+    taskCount: number;
+    /**
+     * Totals by the second grouping across all groups, in report order;
+     * empty without one.
+     */
+    thenTotals: Array<TimeTotal>;
+    /**
+     * The last day of the period.
+     */
+    to: string;
+    /**
+     * Minutes logged in the period.
+     */
+    totalMinutes: number;
+};
+
+/**
+ * A total of minutes.
+ */
+export type TimeTotal = {
+    /**
+     * What the total is for.
+     */
+    key: TimeGroupKey;
+    /**
+     * Minutes logged.
+     */
+    minutes: number;
+};
+
+/**
+ * Error body of the time tracking endpoints.
+ */
+export type TimeTrackingApiError = {
+    /**
+     * Machine-readable failure category.
+     */
+    code: TimeTrackingErrorCode;
+    /**
+     * Human-readable failure description.
+     */
+    message: string;
+    timer?: null | RunningTimer;
+};
+
+/**
+ * Machine-readable reason a time tracking request failed.
+ */
+export type TimeTrackingErrorCode = 'not_found' | 'forbidden' | 'not_author' | 'invalid_input' | 'timer_over_limit' | 'conflict' | 'unavailable' | 'internal';
+
+/**
  * A displayable fact returned together with a message page.
  */
 export type TimelineActivity = {
@@ -14402,6 +24274,17 @@ export type TimelineActivity = {
      * The action's stored payload.
      */
     payload?: unknown;
+};
+
+/**
+ * The caller's timer, if any, and the server's clock to count it from.
+ */
+export type TimerState = {
+    /**
+     * The server's current time.
+     */
+    serverNow: string;
+    timer?: null | RunningTimer;
 };
 
 /**
@@ -14592,9 +24475,13 @@ export type TypedSuccessResponse = {
      */
     data: {
         /**
-         * The items returned from the call
+         * The items returned from the call, most recently trashed first
          */
         items: Array<Item>;
+        /**
+         * Pass as `cursor` to get the next page; absent on the last page
+         */
+        next_cursor?: string | null;
     };
     /**
      * Indicates if an error occurred
@@ -14806,6 +24693,11 @@ export type UpdateCrmTeamSettingsRequest = {
     default_team_view_id?: string | null;
     delete_records_role?: null | CrmPermissionRole;
     edit_stages_role?: null | CrmPermissionRole;
+    /**
+     * Whether email sync keeps personal-provider addresses out of the
+     * CRM. Admin/owner only.
+     */
+    exclude_personal_emails?: boolean | null;
     move_closed_deals_role?: null | CrmPermissionRole;
     /**
      * Replacement team-views array (whole-blob, last write wins).
@@ -14814,11 +24706,48 @@ export type UpdateCrmTeamSettingsRequest = {
 };
 
 /**
- * A change to a form's facts; what is left out stays. The description and
- * confirmation message take edit, the rest owner. A form is renamed
+ * Entries to change.
+ */
+export type UpdateEntriesRequest = {
+    /**
+     * Refuse the change if the pipeline's table moved past this version.
+     */
+    baseVersion?: number | null;
+    /**
+     * Each entry's changes.
+     */
+    updates: Array<EntryChanges>;
+};
+
+/**
+ * The entries an update wrote.
+ */
+export type UpdateEntriesResponse = {
+    /**
+     * Each entry, in request order.
+     */
+    updated: Array<UpdatedPipelineEntry>;
+    /**
+     * The table's version after the write; missing when nothing was written.
+     */
+    version?: number | null;
+};
+
+/**
+ * A change to a form's facts; what is left out stays. The description,
+ * confirmation message and branding take edit, the rest owner. A form is renamed
  * through the entity mutation router.
  */
 export type UpdateForm = {
+    /**
+     * A new accent color, or `null` for the default.
+     */
+    accentColor?: string | null;
+    /**
+     * Whether nobody can see who gave which response; refused once anyone
+     * has responded.
+     */
+    anonymous?: boolean;
     /**
      * Who may respond from now on.
      */
@@ -14832,9 +24761,21 @@ export type UpdateForm = {
      */
     confirmationMessage?: string;
     /**
+     * A new cover image, or `null` to remove it.
+     */
+    coverFileId?: string | null;
+    /**
      * Its new description.
      */
     description?: string;
+    /**
+     * A new logo, or `null` to remove it.
+     */
+    logoFileId?: string | null;
+    /**
+     * Whether people with View may read individual response rows.
+     */
+    responsesVisible?: boolean;
     /**
      * Open or close it.
      */
@@ -14885,6 +24826,24 @@ export type UpdateMeetingRequest = {
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
 
+export type UpdateSavedViewDefinitionRequest = {
+    /**
+     * Complete replacement configuration; absent keeps the current one.
+     */
+    config?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Revision that must still be current when the update commits.
+     */
+    expectedRevision: number;
+    /**
+     * Replacement name; absent keeps the current one.
+     */
+    name?: string | null;
+    sharing?: null | SavedViewSharingRequest;
+};
+
 export type UpdateSharePermissionRequestV2 = {
     /**
      * Any channel share permissions to be created/updated/removed
@@ -14893,6 +24852,65 @@ export type UpdateSharePermissionRequestV2 = {
     linkShare?: null | LinkShare;
     linkShareAccessLevel?: null | AccessLevel;
     teamShareAccessLevel?: null | AccessLevel;
+};
+
+/**
+ * Replace content without changing ownership.
+ */
+export type UpdateTaskTemplateRequest = {
+    /**
+     * Replacement task fields and description.
+     */
+    configuration: TaskTemplateConfiguration;
+    /**
+     * Replacement name.
+     */
+    name: string;
+    /**
+     * Revision observed when editing began.
+     */
+    revision: number;
+};
+
+/**
+ * Changes to one's own entry. Omitted fields stay; `null` clears a note or span.
+ */
+export type UpdateTimeEntryRequest = {
+    /**
+     * A new day, `YYYY-MM-DD`.
+     */
+    date?: string | null;
+    /**
+     * A new end, or `null` to clear the span; changed with `startedAt`.
+     */
+    endedAt?: string | null;
+    /**
+     * A new length in whole minutes, 1 to 1440.
+     */
+    minutes?: number | null;
+    /**
+     * A new note, or `null` for none.
+     */
+    note?: string | null;
+    /**
+     * A new start, or `null` to clear the span; changed with `endedAt`.
+     */
+    startedAt?: string | null;
+};
+
+/**
+ * An updated entry.
+ */
+export type UpdatedPipelineEntry = {
+    /**
+     * The fields set, as they were and are.
+     */
+    changes: Array<EntryFieldChange>;
+    /**
+     * The entry.
+     */
+    entryId: string;
+    record?: null | EntryRecord;
 };
 
 /**
@@ -14928,6 +24946,38 @@ export type UploadExtractFolderRequest = {
     sha: string;
 };
 
+/**
+ * The document created from the uploaded bytes.
+ */
+export type UploadFileResponse = {
+    /**
+     * The new document.
+     */
+    documentId: string;
+    /**
+     * Number of bytes stored.
+     */
+    sizeBytes: number;
+};
+
+/**
+ * Files of an extracted folder moved into storage so far.
+ */
+export type UploadFolderProgress = {
+    /**
+     * Files that could not be stored.
+     */
+    filesFailed: number;
+    /**
+     * Files stored successfully.
+     */
+    filesStored: number;
+    /**
+     * Files the folder holds.
+     */
+    filesTotal: number;
+};
+
 export type UploadFolderRequest = {
     /**
      * The content of the folder
@@ -14954,6 +25004,11 @@ export type UploadFolderRequest = {
      */
     uploadRequestId: string;
 };
+
+/**
+ * The upload status of the folder
+ */
+export type UploadFolderStatus = 'pending' | 'uploaded' | 'processing' | 'partially_completed' | 'completed' | 'failed' | 'unknown';
 
 /**
  * Signed upload permission returned just before PUT; never persisted as an identity.
@@ -15059,11 +25114,41 @@ export type UserDocumentsResponse = {
     total: number;
 };
 
+/**
+ * Metadata for [`UserTopicEvent::PictureChanged`].
+ */
+export type UserPictureChangedMetadata = {
+    /**
+     * Static file id of the new picture; `None` when it is not a static file
+     * (set by URL) or the picture was removed.
+     */
+    file_id?: string | null;
+    /**
+     * URL of the new picture; `None` when the picture was removed.
+     */
+    url?: string | null;
+    /**
+     * User whose profile picture changed.
+     */
+    user_id: MacroUserIdStr;
+};
+
 export type UserPinsResponse = {
     /**
      * The pins returned from the query
      */
     recent: Array<PinnedItem>;
+};
+
+/**
+ * A user's profile picture changed or was removed.
+ */
+export type UserTopicEvent = {
+    event_type: 'user.picture_changed';
+    /**
+     * A user's profile picture changed or was removed.
+     */
+    metadata: UserPictureChangedMetadata;
 };
 
 export type UserViewsResponse = {
@@ -15125,6 +25210,7 @@ export type VersionedTable = {
 };
 
 export type View = {
+    appearance?: null | EntityAppearance;
     /**
      * It is an explicit choice that the structure of the view configuration
      * is up to the frontend. The structure and composition of view configuration
@@ -15237,6 +25323,30 @@ export type ViewLayout = {
     /**
      * The column a card is titled by, of any type. Removing it titles
      * the cards by the table's first remaining column.
+     */
+    title: string;
+} | {
+    /**
+     * The columns a bar shows after its title, in order.
+     */
+    barFields?: Array<string>;
+    /**
+     * The select or tag column whose options color the bars, if any.
+     */
+    colorBy: string | null;
+    /**
+     * The single-select or single-person column whose values group the
+     * bars, if any; moving a bar to another group sets this column.
+     */
+    groupBy: string | null;
+    kind: 'timeline';
+    /**
+     * The date-range column whose cells are the bars.
+     */
+    range: string;
+    /**
+     * The column a bar is labelled by, of any type. Removing it labels
+     * the bars by the table's first remaining column.
      */
     title: string;
 };
@@ -15441,7 +25551,7 @@ export type Webhook = {
  * with the event payload. Endpoint validation additionally sends a
  * `WebhookValidationTestEvent`, which is not part of this union.
  */
-export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | MessageTopicEvent | AgentSessionLifecycleEvent;
+export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent;
 
 /**
  * Event and optional entity-id constraints used to match webhook deliveries.
@@ -15490,9 +25600,250 @@ export type WebhookValidationTestEvent = {
 };
 
 /**
+ * One person's account, never owned by a workspace.
+ */
+export type WhatsAppAccount = {
+    /**
+     * Explicit consent generation; reconnecting a socket never changes it.
+     */
+    authorizationGeneration: number;
+    /**
+     * Stable account identity.
+     */
+    id: string;
+    /**
+     * WhatsApp-verified identity, absent until the first pairing succeeds.
+     */
+    identityJid?: string | null;
+    /**
+     * Lifecycle.
+     */
+    state: WhatsAppAccountState;
+    /**
+     * Authenticated owner.
+     */
+    userId: string;
+};
+
+/**
+ * Account lifecycle. Transport outages are not stored: a connected account
+ * stays connected while its session service reconnects.
+ */
+export type WhatsAppAccountState = 'pairing' | 'connected' | 'logged_out' | 'disconnected';
+
+/**
+ * Owner-scoped account state, including not connected.
+ */
+export type WhatsAppAccountView = {
+    account?: null | WhatsAppAccount;
+};
+
+/**
+ * Why a chat can't be added to Macro; the app words it from the code.
+ */
+export type WhatsAppCannotAdd = 'not_in_group' | 'community' | 'own_chat' | 'not_in_chat_list';
+
+/**
+ * One chat of the caller's WhatsApp chat list, as WhatsApp Web lists it.
+ */
+export type WhatsAppChat = {
+    added?: null | ExternalChatReference;
+    /**
+     * Archived in WhatsApp.
+     */
+    archived: boolean;
+    /**
+     * "Add to Macro" works now.
+     */
+    canAdd: boolean;
+    cannotAddReason?: null | WhatsAppCannotAdd;
+    community?: null | ExternalChatCommunity;
+    /**
+     * WhatsApp chat JID: a group, or the other person's phone-number JID
+     * (LID when WhatsApp never told us the number).
+     */
+    jid: string;
+    /**
+     * Group or direct chat.
+     */
+    kind: ExternalChatKind;
+    /**
+     * Newest activity WhatsApp reported (message or history sync); `null`
+     * when unknown, as for saved contacts never messaged. The list is
+     * sorted by it, newest first, unknown last.
+     */
+    lastActivityAt?: string | null;
+    /**
+     * Group: the subject, or member names for an unnamed group. Direct: the
+     * contact or WhatsApp name, else `+<phone>`. Always non-empty.
+     */
+    name: string;
+    /**
+     * The other person's phone number (`+<digits>`) of a direct chat, when
+     * WhatsApp told us it.
+     */
+    phoneNumber?: string | null;
+    /**
+     * Pinned in WhatsApp.
+     */
+    pinned: boolean;
+    shared?: null | SharedExternalChatReference;
+};
+
+/**
+ * The caller's WhatsApp chat list.
+ */
+export type WhatsAppChats = {
+    /**
+     * Newest activity first; chats with unknown activity last, by name.
+     */
+    chats: Array<WhatsAppChat>;
+};
+
+/**
+ * Explicit pairing intent; replacement is a separate deliberate action.
+ */
+export type WhatsAppConnect = {
+    /**
+     * Replace the retained identity with a different WhatsApp account.
+     */
+    replace?: boolean;
+};
+
+/**
+ * Result of disconnecting an account.
+ */
+export type WhatsAppDisconnect = {
+    /**
+     * The session service was asked to log the device out of WhatsApp. It
+     * unlinks asynchronously; WhatsApp's Linked devices list is authoritative.
+     */
+    remoteUnlinkRequested: boolean;
+};
+
+/**
+ * The consent generation the owner deliberately disconnects.
+ */
+export type WhatsAppDisconnectRequest = {
+    /**
+     * Fences retries against a later reconnect or replacement.
+     */
+    authorizationGeneration: number;
+};
+
+/**
+ * Result of the owner's Import.
+ */
+export type WhatsAppHistoryImport = {
+    /**
+     * Chats that started importing earlier messages from the phone.
+     */
+    started: number;
+};
+
+/**
+ * The owner asking whether a phone number has a WhatsApp account, to start
+ * a direct chat with it.
+ */
+export type WhatsAppLookup = {
+    /**
+     * Found: the direct chat's JID, now addable from the chat list.
+     */
+    chatJid?: string | null;
+    /**
+     * Poll `GET /whatsapp/lookups/{id}` with it.
+     */
+    id: string;
+    /**
+     * The number asked about, E.164 (`+<digits>`).
+     */
+    phoneNumber: string;
+    /**
+     * Progress.
+     */
+    state: WhatsAppLookupState;
+};
+
+/**
+ * A phone number to start a direct chat with.
+ */
+export type WhatsAppLookupRequest = {
+    /**
+     * E.164: `+`, the country code and the number, without spacing.
+     */
+    phoneNumber: string;
+};
+
+/**
+ * Where a phone-number lookup is.
+ */
+export type WhatsAppLookupState = 'pending' | 'found' | 'not_on_whatsapp' | 'failed';
+
+/**
+ * Owner-only pairing status. Deliberately has no `Debug` implementation: the
+ * QR and pairing code are secrets for the duration of the transaction.
+ */
+export type WhatsAppPairState = {
+    /**
+     * WhatsApp's WebAuthn request options while the state is `passkey`; the
+     * native authenticator answers through the passkey route.
+     */
+    challenge?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Pairing code to type on the phone, when phone-number pairing is used.
+     */
+    code?: string | null;
+    /**
+     * Same owner-bound deadline.
+     */
+    expiresAt: string;
+    /**
+     * Verified identity once paired.
+     */
+    identityJid?: string | null;
+    /**
+     * Current QR content; rotates while the transaction waits.
+     */
+    qr?: string | null;
+    /**
+     * Current state.
+     */
+    state: WhatsAppPairingState;
+};
+
+/**
+ * Owner-bound pairing transaction, without its QR or pairing code.
+ */
+export type WhatsAppPairing = {
+    /**
+     * Account being connected.
+     */
+    accountId: string;
+    /**
+     * Database-assigned deadline.
+     */
+    expiresAt: string;
+    /**
+     * One-use transaction id.
+     */
+    id: string;
+    /**
+     * Current state.
+     */
+    state: WhatsAppPairingState;
+};
+
+/**
+ * Pairing transaction state.
+ */
+export type WhatsAppPairingState = 'waiting' | 'qr' | 'passkey' | 'success' | 'expired' | 'cancelled' | 'failed';
+
+/**
  * How a question is asked. Each column kind takes a few, the first its
- * default; kinds asked one way only (numbers, checkboxes, entity and row
- * pickers) take none.
+ * default; kinds asked one way only (numbers, checkboxes, date ranges,
+ * entity and row pickers) take none.
  */
 export type Widget = 'short' | 'paragraph' | 'datetime' | 'date' | 'url' | 'file' | 'choice' | 'dropdown' | 'checkboxes';
 
@@ -15524,6 +25875,327 @@ export type WithDocumentId = {
 export type WithProjectId = {
     id: string;
 };
+
+/**
+ * An atomic batch of edits to a Word document.
+ */
+export type WordDocumentEditRequest = {
+    /**
+     * Name tracked changes and comments are attributed to; omit for the
+     * requesting user's name.
+     */
+    author?: string | null;
+    /**
+     * Operations applied together, in order: 1 to 50.
+     */
+    operations: Array<WordDocumentOperation>;
+    /**
+     * Record the edits as tracked changes (true) or apply them directly
+     * (false); omit to follow the document's own Track Changes setting.
+     */
+    trackChanges?: boolean | null;
+};
+
+/**
+ * One change to a Word document's body. Ids are the paragraph, table and
+ * block ids `ReadWordDocument` reports.
+ */
+export type WordDocumentOperation = {
+    /**
+     * Exact text to find in that paragraph's plain text.
+     */
+    find: string;
+    /**
+     * Which match (1-based) when `find` appears more than once.
+     */
+    occurrence?: number | null;
+    /**
+     * Paragraph id.
+     */
+    paragraph: string;
+    /**
+     * Replacement text, empty to delete. No line breaks; tabs are kept.
+     */
+    replace: string;
+    type: 'replaceText';
+} | {
+    /**
+     * Paragraph id.
+     */
+    paragraph: string;
+    /**
+     * The new text. No line breaks; use insertParagraph for more paragraphs.
+     */
+    text: string;
+    type: 'setText';
+} | {
+    /**
+     * Bold.
+     */
+    bold?: boolean | null;
+    /**
+     * Exact text to format; omit for the whole paragraph.
+     */
+    find?: string | null;
+    /**
+     * Italic.
+     */
+    italic?: boolean | null;
+    /**
+     * Which match (1-based) when `find` appears more than once.
+     */
+    occurrence?: number | null;
+    /**
+     * Paragraph id.
+     */
+    paragraph: string;
+    /**
+     * Strikethrough.
+     */
+    strikethrough?: boolean | null;
+    type: 'formatText';
+    /**
+     * Single underline.
+     */
+    underline?: boolean | null;
+} | {
+    /**
+     * Insert after this paragraph or block id.
+     */
+    after?: string | null;
+    /**
+     * Insert before this paragraph or block id.
+     */
+    before?: string | null;
+    /**
+     * Paragraph style id or name. Omitted: after a heading the style's
+     * next style (usually Normal), otherwise the neighbour's formatting.
+     */
+    style?: string | null;
+    /**
+     * Text; newlines separate paragraphs.
+     */
+    text: string;
+    type: 'insertParagraph';
+} | {
+    /**
+     * Paragraph, table or block id.
+     */
+    id: string;
+    type: 'delete';
+} | {
+    /**
+     * Paragraph id.
+     */
+    paragraph: string;
+    /**
+     * Paragraph style id or name, from the list ReadWordDocument shows.
+     */
+    style: string;
+    type: 'setStyle';
+} | {
+    /**
+     * Exact text to comment on; omit for the whole paragraph.
+     */
+    find?: string | null;
+    /**
+     * Which match (1-based) when `find` appears more than once.
+     */
+    occurrence?: number | null;
+    /**
+     * Paragraph id.
+     */
+    paragraph: string;
+    /**
+     * The comment. Newlines separate its paragraphs.
+     */
+    text: string;
+    type: 'addComment';
+};
+
+/**
+ * The worker's answer: the document, or the changed blocks, as text.
+ */
+export type WordDocumentResponse = {
+    /**
+     * Blocks with their ids and text, or what an edit changed.
+     */
+    content: string;
+};
+
+/**
+ * The body to write and the revision it was written against.
+ */
+export type WriteDocumentMarkdownRequest = {
+    /**
+     * The `revision` from the read this body is based on. The write applies
+     * only if the document is still at this revision.
+     */
+    expectedRevision: string;
+    /**
+     * The whole new body, as Markdown.
+     */
+    markdown: string;
+};
+
+/**
+ * Z-order moves.
+ */
+export type ZOrder = 'front' | 'back' | 'forward' | 'backward';
+
+export type ListAccountManagersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/account-managers';
+};
+
+export type ListAccountManagersErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListAccountManagersError = ListAccountManagersErrors[keyof ListAccountManagersErrors];
+
+export type ListAccountManagersResponses = {
+    200: AccountManagersList;
+};
+
+export type ListAccountManagersResponse = ListAccountManagersResponses[keyof ListAccountManagersResponses];
+
+export type RequestAccountManagerData = {
+    body: RequestAccountManagerBody;
+    path?: never;
+    query?: never;
+    url: '/account-managers';
+};
+
+export type RequestAccountManagerErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RequestAccountManagerError = RequestAccountManagerErrors[keyof RequestAccountManagerErrors];
+
+export type RequestAccountManagerResponses = {
+    200: AccountManagerGrant;
+};
+
+export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
+
+export type RevokeAccountManagerGrantData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}';
+};
+
+export type RevokeAccountManagerGrantErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RevokeAccountManagerGrantError = RevokeAccountManagerGrantErrors[keyof RevokeAccountManagerGrantErrors];
+
+export type RevokeAccountManagerGrantResponses = {
+    200: AccountManagerGrant;
+};
+
+export type RevokeAccountManagerGrantResponse = RevokeAccountManagerGrantResponses[keyof RevokeAccountManagerGrantResponses];
+
+export type GetAccountManagerGrantData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}';
+};
+
+export type GetAccountManagerGrantErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetAccountManagerGrantError = GetAccountManagerGrantErrors[keyof GetAccountManagerGrantErrors];
+
+export type GetAccountManagerGrantResponses = {
+    200: AccountManagerGrant;
+};
+
+export type GetAccountManagerGrantResponse = GetAccountManagerGrantResponses[keyof GetAccountManagerGrantResponses];
+
+export type RespondToAccountManagerRequestData = {
+    body: RespondToAccountManagerRequestBody;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}/response';
+};
+
+export type RespondToAccountManagerRequestErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RespondToAccountManagerRequestError = RespondToAccountManagerRequestErrors[keyof RespondToAccountManagerRequestErrors];
+
+export type RespondToAccountManagerRequestResponses = {
+    200: AccountManagerGrant;
+};
+
+export type RespondToAccountManagerRequestResponse = RespondToAccountManagerRequestResponses[keyof RespondToAccountManagerRequestResponses];
+
+export type ClaimAccountManagerTokenData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}/token';
+};
+
+export type ClaimAccountManagerTokenErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ClaimAccountManagerTokenError = ClaimAccountManagerTokenErrors[keyof ClaimAccountManagerTokenErrors];
+
+export type ClaimAccountManagerTokenResponses = {
+    200: ClaimedAccountManagerToken;
+};
+
+export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
 
 export type ListAgentsData = {
     body?: never;
@@ -15565,6 +26237,33 @@ export type CreateAgentResponses = {
 };
 
 export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+
+export type PatchAgentData = {
+    body: PatchAgentRequest;
+    path: {
+        /**
+         * Agent bot ID
+         */
+        agent_id: BotId;
+    };
+    query?: never;
+    url: '/agents/{agent_id}';
+};
+
+export type PatchAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type PatchAgentError = PatchAgentErrors[keyof PatchAgentErrors];
+
+export type PatchAgentResponses = {
+    200: Agent;
+};
+
+export type PatchAgentResponse = PatchAgentResponses[keyof PatchAgentResponses];
 
 export type UpdateAgentData = {
     body: UpdateAgentRequest;
@@ -15687,6 +26386,47 @@ export type CreateAnchorResponses = {
 
 export type CreateAnchorResponse = CreateAnchorResponses[keyof CreateAnchorResponses];
 
+export type ListBotsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/bots';
+};
+
+export type ListBotsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListBotsError = ListBotsErrors[keyof ListBotsErrors];
+
+export type ListBotsResponses = {
+    200: Array<Bot>;
+};
+
+export type ListBotsResponse = ListBotsResponses[keyof ListBotsResponses];
+
+export type CreateBotData = {
+    body: CreateBotRequest;
+    path?: never;
+    query?: never;
+    url: '/bots';
+};
+
+export type CreateBotErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateBotError = CreateBotErrors[keyof CreateBotErrors];
+
+export type CreateBotResponses = {
+    201: Bot;
+};
+
+export type CreateBotResponse = CreateBotResponses[keyof CreateBotResponses];
+
 export type GetSelfBotData = {
     body?: never;
     path?: never;
@@ -15734,6 +26474,85 @@ export type GetBotOwnerProfilesResponses = {
 };
 
 export type GetBotOwnerProfilesResponse = GetBotOwnerProfilesResponses[keyof GetBotOwnerProfilesResponses];
+
+export type DeleteBotData = {
+    body?: never;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+    };
+    query?: never;
+    url: '/bots/{bot_id}';
+};
+
+export type DeleteBotErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DeleteBotError = DeleteBotErrors[keyof DeleteBotErrors];
+
+export type DeleteBotResponses = {
+    204: void;
+};
+
+export type DeleteBotResponse = DeleteBotResponses[keyof DeleteBotResponses];
+
+export type GetBotData = {
+    body?: never;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+    };
+    query?: never;
+    url: '/bots/{bot_id}';
+};
+
+export type GetBotErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetBotError = GetBotErrors[keyof GetBotErrors];
+
+export type GetBotResponses = {
+    200: Bot;
+};
+
+export type GetBotResponse = GetBotResponses[keyof GetBotResponses];
+
+export type PatchBotData = {
+    body: PatchBotRequest;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+    };
+    query?: never;
+    url: '/bots/{bot_id}';
+};
+
+export type PatchBotErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type PatchBotError = PatchBotErrors[keyof PatchBotErrors];
+
+export type PatchBotResponses = {
+    200: Bot;
+};
+
+export type PatchBotResponse = PatchBotResponses[keyof PatchBotResponses];
 
 export type ListBotChannelsData = {
     body?: never;
@@ -15790,6 +26609,89 @@ export type RemoveBotFromChannelByBotResponses = {
 };
 
 export type RemoveBotFromChannelByBotResponse = RemoveBotFromChannelByBotResponses[keyof RemoveBotFromChannelByBotResponses];
+
+export type ListBotTokensData = {
+    body?: never;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+    };
+    query?: never;
+    url: '/bots/{bot_id}/tokens';
+};
+
+export type ListBotTokensErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListBotTokensError = ListBotTokensErrors[keyof ListBotTokensErrors];
+
+export type ListBotTokensResponses = {
+    200: Array<BotToken>;
+};
+
+export type ListBotTokensResponse = ListBotTokensResponses[keyof ListBotTokensResponses];
+
+export type CreateBotTokenData = {
+    body: CreateBotTokenRequest;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+    };
+    query?: never;
+    url: '/bots/{bot_id}/tokens';
+};
+
+export type CreateBotTokenErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateBotTokenError = CreateBotTokenErrors[keyof CreateBotTokenErrors];
+
+export type CreateBotTokenResponses = {
+    201: CreateBotTokenResponse;
+};
+
+export type CreateBotTokenResponse2 = CreateBotTokenResponses[keyof CreateBotTokenResponses];
+
+export type RevokeBotTokenData = {
+    body?: never;
+    path: {
+        /**
+         * Bot ID
+         */
+        bot_id: BotId;
+        /**
+         * Token ID
+         */
+        token_id: string;
+    };
+    query?: never;
+    url: '/bots/{bot_id}/tokens/{token_id}';
+};
+
+export type RevokeBotTokenErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RevokeBotTokenError = RevokeBotTokenErrors[keyof RevokeBotTokenErrors];
+
+export type RevokeBotTokenResponses = {
+    204: void;
+};
+
+export type RevokeBotTokenResponse = RevokeBotTokenResponses[keyof RevokeBotTokenResponses];
 
 export type ListOccurrencesData = {
     body?: never;
@@ -15960,6 +26862,30 @@ export type ListTeamOutOfOfficeResponses = {
 
 export type ListTeamOutOfOfficeResponse = ListTeamOutOfOfficeResponses[keyof ListTeamOutOfOfficeResponses];
 
+export type GetTeamAvailabilityData = {
+    body: TeamAvailabilityRequest;
+    path?: never;
+    query?: never;
+    url: '/calendar-events/team/availability';
+};
+
+export type GetTeamAvailabilityErrors = {
+    /**
+     * Invalid window or more than 100 teammates
+     */
+    400: unknown;
+    /**
+     * Team calendar sharing is disabled
+     */
+    404: unknown;
+};
+
+export type GetTeamAvailabilityResponses = {
+    200: TeamAvailability;
+};
+
+export type GetTeamAvailabilityResponse = GetTeamAvailabilityResponses[keyof GetTeamAvailabilityResponses];
+
 export type EventIcsData = {
     body?: never;
     path: {
@@ -16096,6 +27022,19 @@ export type GetActiveCallsResponses = {
 
 export type GetActiveCallsResponse = GetActiveCallsResponses[keyof GetActiveCallsResponses];
 
+export type GetLiveCallsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/call/active/all';
+};
+
+export type GetLiveCallsResponses = {
+    200: LiveCallsResponse;
+};
+
+export type GetLiveCallsResponse = GetLiveCallsResponses[keyof GetLiveCallsResponses];
+
 export type GuestCallChatReadData = {
     body?: never;
     path: {
@@ -16133,6 +27072,104 @@ export type GuestCallChatPostResponses = {
 };
 
 export type GuestCallChatPostResponse = GuestCallChatPostResponses[keyof GuestCallChatPostResponses];
+
+export type GuestCallChatPostMessageData = {
+    body: GuestChatPost;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/guest-chat/{call_id}/messages';
+};
+
+export type GuestCallChatPostMessageErrors = {
+    403: unknown;
+};
+
+export type GuestCallChatPostMessageResponses = {
+    200: Message;
+};
+
+export type GuestCallChatPostMessageResponse = GuestCallChatPostMessageResponses[keyof GuestCallChatPostMessageResponses];
+
+export type GuestCallChatDeleteMessageData = {
+    body?: never;
+    path: {
+        call_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/call/guest-chat/{call_id}/messages/{message_id}';
+};
+
+export type GuestCallChatDeleteMessageErrors = {
+    403: unknown;
+};
+
+export type GuestCallChatDeleteMessageResponses = {
+    204: void;
+};
+
+export type GuestCallChatDeleteMessageResponse = GuestCallChatDeleteMessageResponses[keyof GuestCallChatDeleteMessageResponses];
+
+export type GuestCallChatPatchMessageData = {
+    body: GuestChatPatch;
+    path: {
+        call_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/call/guest-chat/{call_id}/messages/{message_id}';
+};
+
+export type GuestCallChatPatchMessageErrors = {
+    403: unknown;
+};
+
+export type GuestCallChatPatchMessageResponses = {
+    200: Message;
+};
+
+export type GuestCallChatPatchMessageResponse = GuestCallChatPatchMessageResponses[keyof GuestCallChatPatchMessageResponses];
+
+export type GuestCallChatReactMessageData = {
+    body: ReactionInput;
+    path: {
+        call_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/call/guest-chat/{call_id}/messages/{message_id}/reactions';
+};
+
+export type GuestCallChatReactMessageErrors = {
+    403: unknown;
+};
+
+export type GuestCallChatReactMessageResponses = {
+    200: Message;
+};
+
+export type GuestCallChatReactMessageResponse = GuestCallChatReactMessageResponses[keyof GuestCallChatReactMessageResponses];
+
+export type GuestCallChatReadThreadData = {
+    body?: never;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/guest-chat/{call_id}/thread';
+};
+
+export type GuestCallChatReadThreadErrors = {
+    403: unknown;
+};
+
+export type GuestCallChatReadThreadResponses = {
+    200: GuestChatThread;
+};
+
+export type GuestCallChatReadThreadResponse = GuestCallChatReadThreadResponses[keyof GuestCallChatReadThreadResponses];
 
 export type MeetingLookupData = {
     body?: never;
@@ -16360,7 +27397,7 @@ export type MeetingInviteUsersResponses = {
 export type MeetingInviteUsersResponse = MeetingInviteUsersResponses[keyof MeetingInviteUsersResponses];
 
 export type MeetingJoinData = {
-    body?: never;
+    body?: JoinCallRequest;
     path: {
         token: string;
     };
@@ -16642,6 +27679,50 @@ export type DeclineCallResponses = {
 
 export type DeclineCallResponse = DeclineCallResponses[keyof DeclineCallResponses];
 
+export type JoinCallData = {
+    body: JoinCallRequest;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/join';
+};
+
+export type JoinCallErrors = {
+    403: ErrorResponse;
+    409: unknown;
+    410: unknown;
+};
+
+export type JoinCallError = JoinCallErrors[keyof JoinCallErrors];
+
+export type JoinCallResponses = {
+    200: CallTokenResponse;
+};
+
+export type JoinCallResponse = JoinCallResponses[keyof JoinCallResponses];
+
+export type LeaveCallData = {
+    body?: never;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/leave';
+};
+
+export type LeaveCallErrors = {
+    404: ErrorResponse;
+};
+
+export type LeaveCallError = LeaveCallErrors[keyof LeaveCallErrors];
+
+export type LeaveCallResponses = {
+    200: LeaveCallResponse;
+};
+
+export type LeaveCallResponse2 = LeaveCallResponses[keyof LeaveCallResponses];
+
 export type MeetingShareData = {
     body?: never;
     path: {
@@ -16665,6 +27746,67 @@ export type MeetingShareResponses = {
 };
 
 export type MeetingShareResponse = MeetingShareResponses[keyof MeetingShareResponses];
+
+export type GetCallParticipantsData = {
+    body?: never;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/participants';
+};
+
+export type GetCallParticipantsErrors = {
+    403: unknown;
+    404: unknown;
+};
+
+export type GetCallParticipantsResponses = {
+    200: LiveCallParticipantsResponse;
+};
+
+export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
+
+export type GetCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording';
+};
+
+export type GetCallRecordingErrors = {
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallRecordingError = GetCallRecordingErrors[keyof GetCallRecordingErrors];
+
+export type GetCallRecordingResponses = {
+    200: RecordingBytes;
+};
+
+export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type GetCallRingStateData = {
+    body?: never;
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/ring';
+};
+
+export type GetCallRingStateResponses = {
+    200: RingStatusResponse;
+};
+
+export type GetCallRingStateResponse = GetCallRingStateResponses[keyof GetCallRingStateResponses];
 
 export type ToggleShareWithTeamData = {
     body?: never;
@@ -16870,6 +28012,28 @@ export type GetOrCreateCallResponses = {
 
 export type GetOrCreateCallResponse = GetOrCreateCallResponses[keyof GetOrCreateCallResponses];
 
+export type StartCallData = {
+    body: JoinCallRequest;
+    path: {
+        channel_id: string;
+    };
+    query?: never;
+    url: '/call/{channel_id}';
+};
+
+export type StartCallErrors = {
+    403: ErrorResponse;
+    409: unknown;
+};
+
+export type StartCallError = StartCallErrors[keyof StartCallErrors];
+
+export type StartCallResponses = {
+    200: CallTokenResponse;
+};
+
+export type StartCallResponse = StartCallResponses[keyof StartCallResponses];
+
 export type CheckActiveCallData = {
     body?: never;
     path: {
@@ -16932,7 +28096,12 @@ export type IngestTranscriptResponses = {
 export type ListChannelLabelsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels';
 };
 
@@ -16953,7 +28122,12 @@ export type ListChannelLabelsResponse = ListChannelLabelsResponses[keyof ListCha
 export type CreateChannelLabelData = {
     body: CreateChannelLabelRequest;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels';
 };
 
@@ -16982,7 +28156,12 @@ export type SetChannelLabelData = {
          */
         channel_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels/channels/{channel_id}';
 };
 
@@ -17005,7 +28184,12 @@ export type SetChannelLabelResponse = SetChannelLabelResponses[keyof SetChannelL
 export type PreviewSmartTagData = {
     body: ChannelLabelRule;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels/preview';
 };
 
@@ -17032,7 +28216,12 @@ export type DeleteChannelLabelData = {
          */
         label_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels/{label_id}';
 };
 
@@ -17059,7 +28248,12 @@ export type RenameChannelLabelData = {
          */
         label_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
     url: '/channel-labels/{label_id}';
 };
 
@@ -17079,6 +28273,187 @@ export type RenameChannelLabelResponses = {
 };
 
 export type RenameChannelLabelResponse = RenameChannelLabelResponses[keyof RenameChannelLabelResponses];
+
+export type ListChannelSectionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections';
+};
+
+export type ListChannelSectionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListChannelSectionsError = ListChannelSectionsErrors[keyof ListChannelSectionsErrors];
+
+export type ListChannelSectionsResponses = {
+    200: ChannelLabelsList;
+};
+
+export type ListChannelSectionsResponse = ListChannelSectionsResponses[keyof ListChannelSectionsResponses];
+
+export type CreateChannelSectionData = {
+    body: CreateChannelLabelRequest;
+    path?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections';
+};
+
+export type CreateChannelSectionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateChannelSectionError = CreateChannelSectionErrors[keyof CreateChannelSectionErrors];
+
+export type CreateChannelSectionResponses = {
+    200: ChannelLabel;
+};
+
+export type CreateChannelSectionResponse = CreateChannelSectionResponses[keyof CreateChannelSectionResponses];
+
+export type SetChannelSectionData = {
+    body: SetChannelLabelRequest;
+    path: {
+        /**
+         * The channel id.
+         */
+        channel_id: string;
+    };
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections/channels/{channel_id}';
+};
+
+export type SetChannelSectionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetChannelSectionError = SetChannelSectionErrors[keyof SetChannelSectionErrors];
+
+export type SetChannelSectionResponses = {
+    204: void;
+};
+
+export type SetChannelSectionResponse = SetChannelSectionResponses[keyof SetChannelSectionResponses];
+
+export type PreviewChannelSectionData = {
+    body: ChannelLabelRule;
+    path?: never;
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections/preview';
+};
+
+export type PreviewChannelSectionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type PreviewChannelSectionError = PreviewChannelSectionErrors[keyof PreviewChannelSectionErrors];
+
+export type PreviewChannelSectionResponses = {
+    200: SmartTagPreview;
+};
+
+export type PreviewChannelSectionResponse = PreviewChannelSectionResponses[keyof PreviewChannelSectionResponses];
+
+export type DeleteChannelSectionData = {
+    body?: never;
+    path: {
+        /**
+         * The label id.
+         */
+        label_id: string;
+    };
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections/{label_id}';
+};
+
+export type DeleteChannelSectionErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DeleteChannelSectionError = DeleteChannelSectionErrors[keyof DeleteChannelSectionErrors];
+
+export type DeleteChannelSectionResponses = {
+    204: void;
+};
+
+export type DeleteChannelSectionResponse = DeleteChannelSectionResponses[keyof DeleteChannelSectionResponses];
+
+export type UpdateChannelSectionData = {
+    body: RenameChannelLabelRequest;
+    path: {
+        /**
+         * The label id.
+         */
+        label_id: string;
+    };
+    query?: {
+        /**
+         * `personal` selects private labels; `team` requires team membership.
+         */
+        scope?: ChannelLabelScopeSelection;
+    };
+    url: '/channel-sections/{label_id}';
+};
+
+export type UpdateChannelSectionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateChannelSectionError = UpdateChannelSectionErrors[keyof UpdateChannelSectionErrors];
+
+export type UpdateChannelSectionResponses = {
+    200: ChannelLabel;
+};
+
+export type UpdateChannelSectionResponse = UpdateChannelSectionResponses[keyof UpdateChannelSectionResponses];
 
 export type CreateChannelData = {
     body: CreateChannelRequest;
@@ -17397,6 +28772,145 @@ export type PatchChannelResponses = {
 
 export type PatchChannelResponse = PatchChannelResponses[keyof PatchChannelResponses];
 
+export type CancelChannelAccessRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/access-requests/mine';
+};
+
+export type CancelChannelAccessRequestErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CancelChannelAccessRequestError = CancelChannelAccessRequestErrors[keyof CancelChannelAccessRequestErrors];
+
+export type CancelChannelAccessRequestResponses = {
+    200: unknown;
+};
+
+export type GetMyChannelAccessRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/access-requests/mine';
+};
+
+export type GetMyChannelAccessRequestErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetMyChannelAccessRequestError = GetMyChannelAccessRequestErrors[keyof GetMyChannelAccessRequestErrors];
+
+export type GetMyChannelAccessRequestResponses = {
+    200: ChannelAccessRequestState;
+};
+
+export type GetMyChannelAccessRequestResponse = GetMyChannelAccessRequestResponses[keyof GetMyChannelAccessRequestResponses];
+
+export type RequestChannelAccessData = {
+    body?: never;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/access-requests/mine';
+};
+
+export type RequestChannelAccessErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RequestChannelAccessError = RequestChannelAccessErrors[keyof RequestChannelAccessErrors];
+
+export type RequestChannelAccessResponses = {
+    200: ChannelAccessRequest;
+};
+
+export type RequestChannelAccessResponse = RequestChannelAccessResponses[keyof RequestChannelAccessResponses];
+
+export type GetChannelAccessRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+        /**
+         * Access request ID
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/access-requests/{request_id}';
+};
+
+export type GetChannelAccessRequestErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetChannelAccessRequestError = GetChannelAccessRequestErrors[keyof GetChannelAccessRequestErrors];
+
+export type GetChannelAccessRequestResponses = {
+    200: ChannelAccessRequest;
+};
+
+export type GetChannelAccessRequestResponse = GetChannelAccessRequestResponses[keyof GetChannelAccessRequestResponses];
+
+export type ResolveChannelAccessRequestData = {
+    body: ResolveChannelAccessRequest;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+        /**
+         * Access request ID
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/access-requests/{request_id}/resolve';
+};
+
+export type ResolveChannelAccessRequestErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ResolveChannelAccessRequestError = ResolveChannelAccessRequestErrors[keyof ResolveChannelAccessRequestErrors];
+
+export type ResolveChannelAccessRequestResponses = {
+    200: ChannelAccessRequest;
+};
+
+export type ResolveChannelAccessRequestResponse = ResolveChannelAccessRequestResponses[keyof ResolveChannelAccessRequestResponses];
+
 export type GetChannelAttachmentsData = {
     body?: never;
     path: {
@@ -17435,6 +28949,58 @@ export type GetChannelAttachmentsResponses = {
 };
 
 export type GetChannelAttachmentsResponse = GetChannelAttachmentsResponses[keyof GetChannelAttachmentsResponses];
+
+export type ListChannelBotsData = {
+    body?: never;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/bots';
+};
+
+export type ListChannelBotsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListChannelBotsError = ListChannelBotsErrors[keyof ListChannelBotsErrors];
+
+export type ListChannelBotsResponses = {
+    200: Array<Bot>;
+};
+
+export type ListChannelBotsResponse = ListChannelBotsResponses[keyof ListChannelBotsResponses];
+
+export type AddChannelBotData = {
+    body: AddChannelBotRequest;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/bots';
+};
+
+export type AddChannelBotErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddChannelBotError = AddChannelBotErrors[keyof AddChannelBotErrors];
+
+export type AddChannelBotResponses = {
+    204: void;
+};
+
+export type AddChannelBotResponse = AddChannelBotResponses[keyof AddChannelBotResponses];
 
 export type CreateChannelScopedBotData = {
     body: CreateChannelScopedBotRequest;
@@ -17650,6 +29216,40 @@ export type SetChannelPictureResponses = {
 };
 
 export type SetChannelPictureResponse = SetChannelPictureResponses[keyof SetChannelPictureResponses];
+
+export type ShareWithChannelData = {
+    body: ShareWithChannelRequest;
+    path: {
+        /**
+         * Channel ID
+         */
+        channel_id: string;
+    };
+    query?: never;
+    url: '/channels/{channel_id}/shares';
+};
+
+export type ShareWithChannelErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * The caller cannot share this item
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ShareWithChannelError = ShareWithChannelErrors[keyof ShareWithChannelErrors];
+
+export type ShareWithChannelResponses = {
+    /**
+     * The channel's members can see the item
+     */
+    204: void;
+};
+
+export type ShareWithChannelResponse = ShareWithChannelResponses[keyof ShareWithChannelResponses];
 
 export type PostChannelBotWebhookData = {
     body: ChannelWebhookRequest;
@@ -17868,6 +29468,80 @@ export type GetChannelsResponses = {
 
 export type GetChannelsResponse = GetChannelsResponses[keyof GetChannelsResponses];
 
+export type ListCrmBlockedDomainsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/blocked-domains';
+};
+
+export type ListCrmBlockedDomainsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListCrmBlockedDomainsError = ListCrmBlockedDomainsErrors[keyof ListCrmBlockedDomainsErrors];
+
+export type ListCrmBlockedDomainsResponses = {
+    200: Array<CrmBlockedDomainResponse>;
+};
+
+export type ListCrmBlockedDomainsResponse = ListCrmBlockedDomainsResponses[keyof ListCrmBlockedDomainsResponses];
+
+export type UnblockCrmDomainData = {
+    body?: never;
+    path: {
+        /**
+         * A bare domain like acme.com
+         */
+        domain: string;
+    };
+    query?: never;
+    url: '/crm/blocked-domains/{domain}';
+};
+
+export type UnblockCrmDomainErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UnblockCrmDomainError = UnblockCrmDomainErrors[keyof UnblockCrmDomainErrors];
+
+export type UnblockCrmDomainResponses = {
+    204: void;
+};
+
+export type UnblockCrmDomainResponse = UnblockCrmDomainResponses[keyof UnblockCrmDomainResponses];
+
+export type BlockCrmDomainData = {
+    body?: never;
+    path: {
+        /**
+         * A bare domain like acme.com
+         */
+        domain: string;
+    };
+    query?: never;
+    url: '/crm/blocked-domains/{domain}';
+};
+
+export type BlockCrmDomainErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type BlockCrmDomainError = BlockCrmDomainErrors[keyof BlockCrmDomainErrors];
+
+export type BlockCrmDomainResponses = {
+    204: void;
+};
+
+export type BlockCrmDomainResponse = BlockCrmDomainResponses[keyof BlockCrmDomainResponses];
+
 export type CreateCrmCompanyData = {
     body: CreateCrmCompanyRequest;
     path?: never;
@@ -17891,6 +29565,59 @@ export type CreateCrmCompanyResponses = {
 
 export type CreateCrmCompanyResponse = CreateCrmCompanyResponses[keyof CreateCrmCompanyResponses];
 
+export type GetCompanyByDomainData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The company domain to resolve within the caller's team, such as
+         * `acme.com`.
+         */
+        domain: string;
+    };
+    url: '/crm/companies/by-domain';
+};
+
+export type GetCompanyByDomainErrors = {
+    /**
+     * The domain is not a bare domain like acme.com.
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCompanyByDomainError = GetCompanyByDomainErrors[keyof GetCompanyByDomainErrors];
+
+export type GetCompanyByDomainResponses = {
+    /**
+     * The company for the domain, or a null company when none is visible.
+     */
+    200: GetCompanyByDomainResponse;
+};
+
+export type GetCompanyByDomainResponse2 = GetCompanyByDomainResponses[keyof GetCompanyByDomainResponses];
+
+export type ImportCrmCompaniesCsvData = {
+    body: ImportCompaniesCsvRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/companies/import';
+};
+
+export type ImportCrmCompaniesCsvErrors = {
+    400: ErrorResponse;
+};
+
+export type ImportCrmCompaniesCsvError = ImportCrmCompaniesCsvErrors[keyof ImportCrmCompaniesCsvErrors];
+
+export type ImportCrmCompaniesCsvResponses = {
+    200: CompanyImportResponse;
+};
+
+export type ImportCrmCompaniesCsvResponse = ImportCrmCompaniesCsvResponses[keyof ImportCrmCompaniesCsvResponses];
+
 export type GetCompanyData = {
     body?: never;
     path: {
@@ -17899,7 +29626,14 @@ export type GetCompanyData = {
          */
         company_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Whether to embed every contact of the company (default `true`).
+         * A caller that pages contacts through
+         * `GET /crm/companies/{company_id}/contacts/page` sets it to `false`.
+         */
+        includeContacts?: boolean;
+    };
     url: '/crm/companies/{company_id}';
 };
 
@@ -17971,6 +29705,111 @@ export type CreateCrmContactResponses = {
 };
 
 export type CreateCrmContactResponse = CreateCrmContactResponses[keyof CreateCrmContactResponses];
+
+export type ListCompanyContactsPageData = {
+    body?: never;
+    path: {
+        /**
+         * The CRM company whose contacts to list
+         */
+        company_id: string;
+    };
+    query?: {
+        /**
+         * `true` for the archived contacts (admins only: plain members get an
+         * empty list), `false` (default) for the active ones. Every contact of
+         * an archived company counts as archived.
+         */
+        archived?: boolean;
+        /**
+         * Keep contacts whose name or primary email contains this text,
+         * ignoring case. Blank matches every contact.
+         */
+        query?: string;
+        /**
+         * Opaque cursor from the previous page's `nextCursor`.
+         */
+        cursor?: string;
+        /**
+         * Contacts per page, from 1 through 200 (default 50). Values outside
+         * the range are clamped.
+         */
+        limit?: number;
+    };
+    url: '/crm/companies/{company_id}/contacts/page';
+};
+
+export type ListCompanyContactsPageErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListCompanyContactsPageError = ListCompanyContactsPageErrors[keyof ListCompanyContactsPageErrors];
+
+export type ListCompanyContactsPageResponses = {
+    200: CompanyContactsPageResponse;
+};
+
+export type ListCompanyContactsPageResponse = ListCompanyContactsPageResponses[keyof ListCompanyContactsPageResponses];
+
+export type RemoveCrmCompanyDomainData = {
+    body: CompanyDomainRequest;
+    path: {
+        /**
+         * The company to update
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/domains';
+};
+
+export type RemoveCrmCompanyDomainErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmCompanyDomainError = RemoveCrmCompanyDomainErrors[keyof RemoveCrmCompanyDomainErrors];
+
+export type RemoveCrmCompanyDomainResponses = {
+    200: CrmCompanyResponse;
+};
+
+export type RemoveCrmCompanyDomainResponse = RemoveCrmCompanyDomainResponses[keyof RemoveCrmCompanyDomainResponses];
+
+export type AddCrmCompanyDomainData = {
+    body: CompanyDomainRequest;
+    path: {
+        /**
+         * The company to update
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/domains';
+};
+
+export type AddCrmCompanyDomainErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: CompanyDomainTakenResponse;
+    500: ErrorResponse;
+};
+
+export type AddCrmCompanyDomainError = AddCrmCompanyDomainErrors[keyof AddCrmCompanyDomainErrors];
+
+export type AddCrmCompanyDomainResponses = {
+    200: CrmCompanyResponse;
+};
+
+export type AddCrmCompanyDomainResponse = AddCrmCompanyDomainResponses[keyof AddCrmCompanyDomainResponses];
 
 export type SetEmailSyncData = {
     body: SetEmailSyncRequest;
@@ -18085,6 +29924,29 @@ export type SearchContactsResponses = {
 
 export type SearchContactsResponse2 = SearchContactsResponses[keyof SearchContactsResponses];
 
+export type CreateCrmTeamContactData = {
+    body: CreateCrmTeamContactRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/contacts';
+};
+
+export type CreateCrmTeamContactErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateCrmTeamContactError = CreateCrmTeamContactErrors[keyof CreateCrmTeamContactErrors];
+
+export type CreateCrmTeamContactResponses = {
+    200: CrmContactResponse;
+};
+
+export type CreateCrmTeamContactResponse = CreateCrmTeamContactResponses[keyof CreateCrmTeamContactResponses];
+
 export type GetContactByEmailData = {
     body?: never;
     path?: never;
@@ -18098,6 +29960,9 @@ export type GetContactByEmailData = {
 };
 
 export type GetContactByEmailErrors = {
+    /**
+     * Invalid email or multiple visible contacts match; choose a contact ID.
+     */
     400: ErrorResponse;
     401: ErrorResponse;
     500: ErrorResponse;
@@ -18135,10 +30000,155 @@ export type GetContactErrors = {
 export type GetContactError = GetContactErrors[keyof GetContactErrors];
 
 export type GetContactResponses = {
-    200: CrmContactResponse;
+    200: CrmContactDetailResponse;
 };
 
 export type GetContactResponse = GetContactResponses[keyof GetContactResponses];
+
+export type UnlinkCrmContactCompanyData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/company';
+};
+
+export type UnlinkCrmContactCompanyErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UnlinkCrmContactCompanyError = UnlinkCrmContactCompanyErrors[keyof UnlinkCrmContactCompanyErrors];
+
+export type UnlinkCrmContactCompanyResponses = {
+    200: CrmContactResponse;
+};
+
+export type UnlinkCrmContactCompanyResponse = UnlinkCrmContactCompanyResponses[keyof UnlinkCrmContactCompanyResponses];
+
+export type SetCrmContactCompanyData = {
+    body: SetContactCompanyRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/company';
+};
+
+export type SetCrmContactCompanyErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactCompanyError = SetCrmContactCompanyErrors[keyof SetCrmContactCompanyErrors];
+
+export type SetCrmContactCompanyResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactCompanyResponse = SetCrmContactCompanyResponses[keyof SetCrmContactCompanyResponses];
+
+export type SetCrmContactEmailData = {
+    body: SetContactEmailRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/email';
+};
+
+export type SetCrmContactEmailErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactEmailError = SetCrmContactEmailErrors[keyof SetCrmContactEmailErrors];
+
+export type SetCrmContactEmailResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactEmailResponse = SetCrmContactEmailResponses[keyof SetCrmContactEmailResponses];
+
+export type RemoveCrmContactEmailData = {
+    body: ContactEmailRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/emails';
+};
+
+export type RemoveCrmContactEmailErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmContactEmailError = RemoveCrmContactEmailErrors[keyof RemoveCrmContactEmailErrors];
+
+export type RemoveCrmContactEmailResponses = {
+    200: CrmContactResponse;
+};
+
+export type RemoveCrmContactEmailResponse = RemoveCrmContactEmailResponses[keyof RemoveCrmContactEmailResponses];
+
+export type AddCrmContactEmailData = {
+    body: ContactEmailRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/emails';
+};
+
+export type AddCrmContactEmailErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddCrmContactEmailError = AddCrmContactEmailErrors[keyof AddCrmContactEmailErrors];
+
+export type AddCrmContactEmailResponses = {
+    200: CrmContactResponse;
+};
+
+export type AddCrmContactEmailResponse = AddCrmContactEmailResponses[keyof AddCrmContactEmailResponses];
 
 export type SetContactHiddenData = {
     body: SetContactHiddenRequest;
@@ -18193,6 +30203,240 @@ export type SetCrmContactNameResponses = {
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
 
+export type GetCrmEmailPrivacyData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Return only consent and mailbox fields, without querying domain lists.
+         */
+        consent_only?: boolean;
+    };
+    url: '/crm/email-privacy';
+};
+
+export type GetCrmEmailPrivacyResponses = {
+    200: EmailPrivacyResponse;
+};
+
+export type GetCrmEmailPrivacyResponse = GetCrmEmailPrivacyResponses[keyof GetCrmEmailPrivacyResponses];
+
+export type UpdateCrmEmailPrivacyData = {
+    body: EmailPrivacyChange;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy';
+};
+
+export type UpdateCrmEmailPrivacyResponses = {
+    200: EmailPrivacySettings;
+};
+
+export type UpdateCrmEmailPrivacyResponse = UpdateCrmEmailPrivacyResponses[keyof UpdateCrmEmailPrivacyResponses];
+
+export type GetCrmEmailPolicyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy/policy';
+};
+
+export type GetCrmEmailPolicyResponses = {
+    200: EmailPolicyView;
+};
+
+export type GetCrmEmailPolicyResponse = GetCrmEmailPolicyResponses[keyof GetCrmEmailPolicyResponses];
+
+export type UpdateCrmEmailPolicyData = {
+    body: EmailPolicyCommand;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy/policy';
+};
+
+export type UpdateCrmEmailPolicyErrors = {
+    /**
+     * Consent changed; inspect before deciding again
+     */
+    409: unknown;
+};
+
+export type UpdateCrmEmailPolicyResponses = {
+    200: EmailPolicyOutcome;
+};
+
+export type UpdateCrmEmailPolicyResponse = UpdateCrmEmailPolicyResponses[keyof UpdateCrmEmailPolicyResponses];
+
+export type ListCrmEmailPolicyHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Exclusive audit event cursor; pages contain at most fifty events.
+         */
+        before?: string | null;
+    };
+    url: '/crm/email-privacy/policy/history';
+};
+
+export type ListCrmEmailPolicyHistoryResponses = {
+    200: EmailPolicyHistory;
+};
+
+export type ListCrmEmailPolicyHistoryResponse = ListCrmEmailPolicyHistoryResponses[keyof ListCrmEmailPolicyHistoryResponses];
+
+export type GetCrmEmailRulePreviewData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy/policy/preview';
+};
+
+export type GetCrmEmailRulePreviewResponses = {
+    200: null | EmailPreviewView;
+};
+
+export type GetCrmEmailRulePreviewResponse = GetCrmEmailRulePreviewResponses[keyof GetCrmEmailRulePreviewResponses];
+
+export type PreviewCrmEmailRulesData = {
+    body: EmailPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy/policy/preview';
+};
+
+export type PreviewCrmEmailRulesResponses = {
+    200: EmailPreviewView;
+};
+
+export type PreviewCrmEmailRulesResponse = PreviewCrmEmailRulesResponses[keyof PreviewCrmEmailRulesResponses];
+
+export type CancelCrmEmailRulePreviewData = {
+    body?: never;
+    path: {
+        preview_id: string;
+    };
+    query?: never;
+    url: '/crm/email-privacy/policy/preview/{preview_id}';
+};
+
+export type CancelCrmEmailRulePreviewResponses = {
+    204: void;
+};
+
+export type CancelCrmEmailRulePreviewResponse = CancelCrmEmailRulePreviewResponses[keyof CancelCrmEmailRulePreviewResponses];
+
+export type GetCrmEmailRuleRevisionData = {
+    body?: never;
+    path: {
+        revision: number;
+    };
+    query?: never;
+    url: '/crm/email-privacy/policy/revisions/{revision}';
+};
+
+export type GetCrmEmailRuleRevisionResponses = {
+    200: null | EmailPolicyRevision;
+};
+
+export type GetCrmEmailRuleRevisionResponse = GetCrmEmailRuleRevisionResponses[keyof GetCrmEmailRuleRevisionResponses];
+
+export type ValidateCrmEmailRulesData = {
+    body: EmailRuleSet;
+    path?: never;
+    query?: never;
+    url: '/crm/email-privacy/policy/validate';
+};
+
+export type ValidateCrmEmailRulesResponses = {
+    200: EmailRuleValidation;
+};
+
+export type ValidateCrmEmailRulesResponse = ValidateCrmEmailRulesResponses[keyof ValidateCrmEmailRulesResponses];
+
+export type ListCrmExcludedEmailThreadsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Read entries after this thread ID.
+         */
+        after?: string | null;
+        /**
+         * Look up one thread instead of paging. Cannot be combined with `after`.
+         */
+        thread_id?: string | null;
+    };
+    url: '/crm/email-privacy/threads';
+};
+
+export type ListCrmExcludedEmailThreadsResponses = {
+    200: ExcludedEmailThreads;
+};
+
+export type ListCrmExcludedEmailThreadsResponse = ListCrmExcludedEmailThreadsResponses[keyof ListCrmExcludedEmailThreadsResponses];
+
+export type GetCrmMemberAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/member-access';
+};
+
+export type GetCrmMemberAccessResponses = {
+    200: CrmMemberAccessResponse;
+};
+
+export type GetCrmMemberAccessResponse = GetCrmMemberAccessResponses[keyof GetCrmMemberAccessResponses];
+
+export type CommitCrmMergeData = {
+    body: MergeCommitRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/merges';
+};
+
+export type CommitCrmMergeErrors = {
+    400: MergeErrorResponse;
+    401: ErrorResponse;
+    403: MergeErrorResponse;
+    404: MergeErrorResponse;
+    409: MergeErrorResponse;
+    503: MergeErrorResponse;
+};
+
+export type CommitCrmMergeError = CommitCrmMergeErrors[keyof CommitCrmMergeErrors];
+
+export type CommitCrmMergeResponses = {
+    200: MergeOutcome;
+};
+
+export type CommitCrmMergeResponse = CommitCrmMergeResponses[keyof CommitCrmMergeResponses];
+
+export type PreviewCrmMergeData = {
+    body: MergePreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/merges/preview';
+};
+
+export type PreviewCrmMergeErrors = {
+    400: MergeErrorResponse;
+    401: ErrorResponse;
+    403: MergeErrorResponse;
+    404: MergeErrorResponse;
+    409: MergeErrorResponse;
+    503: MergeErrorResponse;
+};
+
+export type PreviewCrmMergeError = PreviewCrmMergeErrors[keyof PreviewCrmMergeErrors];
+
+export type PreviewCrmMergeResponses = {
+    200: MergePreview;
+};
+
+export type PreviewCrmMergeResponse = PreviewCrmMergeResponses[keyof PreviewCrmMergeResponses];
+
 export type ListCrmPipelinesData = {
     body?: never;
     path?: never;
@@ -18219,6 +30463,91 @@ export type CreateCrmPipelineResponses = {
 
 export type CreateCrmPipelineResponse = CreateCrmPipelineResponses[keyof CreateCrmPipelineResponses];
 
+export type CreateCrmPipelineWithFieldsData = {
+    body: CreatePipelineRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/pipelines/create';
+};
+
+export type CreateCrmPipelineWithFieldsErrors = {
+    400: ErrorResponse;
+};
+
+export type CreateCrmPipelineWithFieldsError = CreateCrmPipelineWithFieldsErrors[keyof CreateCrmPipelineWithFieldsErrors];
+
+export type CreateCrmPipelineWithFieldsResponses = {
+    200: PipelineFields;
+};
+
+export type CreateCrmPipelineWithFieldsResponse = CreateCrmPipelineWithFieldsResponses[keyof CreateCrmPipelineWithFieldsResponses];
+
+export type ListCrmPipelineDetailsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/pipelines/details';
+};
+
+export type ListCrmPipelineDetailsErrors = {
+    400: ErrorResponse;
+};
+
+export type ListCrmPipelineDetailsError = ListCrmPipelineDetailsErrors[keyof ListCrmPipelineDetailsErrors];
+
+export type ListCrmPipelineDetailsResponses = {
+    200: Array<PipelineFields>;
+};
+
+export type ListCrmPipelineDetailsResponse = ListCrmPipelineDetailsResponses[keyof ListCrmPipelineDetailsResponses];
+
+export type SearchCrmPipelineEntriesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Text the record's name, domain or email must contain.
+         */
+        search: string;
+        /**
+         * Most entries per pipeline, 1 to 5000; defaults to 50.
+         */
+        limit?: number | null;
+    };
+    url: '/crm/pipelines/entry-search';
+};
+
+export type SearchCrmPipelineEntriesErrors = {
+    400: ErrorResponse;
+};
+
+export type SearchCrmPipelineEntriesError = SearchCrmPipelineEntriesErrors[keyof SearchCrmPipelineEntriesErrors];
+
+export type SearchCrmPipelineEntriesResponses = {
+    200: Array<PipelineEntries>;
+};
+
+export type SearchCrmPipelineEntriesResponse = SearchCrmPipelineEntriesResponses[keyof SearchCrmPipelineEntriesResponses];
+
+export type ListCrmRecordPipelineEntriesData = {
+    body: RecordEntriesRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/pipelines/record-entries';
+};
+
+export type ListCrmRecordPipelineEntriesErrors = {
+    400: ErrorResponse;
+};
+
+export type ListCrmRecordPipelineEntriesError = ListCrmRecordPipelineEntriesErrors[keyof ListCrmRecordPipelineEntriesErrors];
+
+export type ListCrmRecordPipelineEntriesResponses = {
+    200: Array<PipelineEntries>;
+};
+
+export type ListCrmRecordPipelineEntriesResponse = ListCrmRecordPipelineEntriesResponses[keyof ListCrmRecordPipelineEntriesResponses];
+
 export type GetCrmPipelineData = {
     body?: never;
     path: {
@@ -18233,6 +30562,175 @@ export type GetCrmPipelineResponses = {
 };
 
 export type GetCrmPipelineResponse = GetCrmPipelineResponses[keyof GetCrmPipelineResponses];
+
+export type GetCrmPipelineCsvData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/csv';
+};
+
+export type GetCrmPipelineCsvErrors = {
+    400: ErrorResponse;
+};
+
+export type GetCrmPipelineCsvError = GetCrmPipelineCsvErrors[keyof GetCrmPipelineCsvErrors];
+
+export type GetCrmPipelineCsvResponses = {
+    200: PipelineCsvResponse;
+};
+
+export type GetCrmPipelineCsvResponse = GetCrmPipelineCsvResponses[keyof GetCrmPipelineCsvResponses];
+
+export type EditCrmPipelineData = {
+    body: EditPipelineRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/edit';
+};
+
+export type EditCrmPipelineErrors = {
+    400: ErrorResponse;
+};
+
+export type EditCrmPipelineError = EditCrmPipelineErrors[keyof EditCrmPipelineErrors];
+
+export type EditCrmPipelineResponses = {
+    200: PipelineFields;
+};
+
+export type EditCrmPipelineResponse = EditCrmPipelineResponses[keyof EditCrmPipelineResponses];
+
+export type UpdateCrmPipelineEntriesData = {
+    body: UpdateEntriesRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/entries';
+};
+
+export type UpdateCrmPipelineEntriesErrors = {
+    400: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type UpdateCrmPipelineEntriesError = UpdateCrmPipelineEntriesErrors[keyof UpdateCrmPipelineEntriesErrors];
+
+export type UpdateCrmPipelineEntriesResponses = {
+    200: UpdateEntriesResponse;
+};
+
+export type UpdateCrmPipelineEntriesResponse = UpdateCrmPipelineEntriesResponses[keyof UpdateCrmPipelineEntriesResponses];
+
+export type AddCrmPipelineEntriesData = {
+    body: AddEntriesRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/entries';
+};
+
+export type AddCrmPipelineEntriesErrors = {
+    400: ErrorResponse;
+};
+
+export type AddCrmPipelineEntriesError = AddCrmPipelineEntriesErrors[keyof AddCrmPipelineEntriesErrors];
+
+export type AddCrmPipelineEntriesResponses = {
+    200: AddEntriesResponse;
+};
+
+export type AddCrmPipelineEntriesResponse = AddCrmPipelineEntriesResponses[keyof AddCrmPipelineEntriesResponses];
+
+export type FindCrmPipelineEntriesData = {
+    body: FindEntriesRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/entries/find';
+};
+
+export type FindCrmPipelineEntriesErrors = {
+    400: ErrorResponse;
+};
+
+export type FindCrmPipelineEntriesError = FindCrmPipelineEntriesErrors[keyof FindCrmPipelineEntriesErrors];
+
+export type FindCrmPipelineEntriesResponses = {
+    200: FoundEntriesResponse;
+};
+
+export type FindCrmPipelineEntriesResponse = FindCrmPipelineEntriesResponses[keyof FindCrmPipelineEntriesResponses];
+
+export type RemoveCrmPipelineEntriesData = {
+    body: RemoveEntriesRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/entries/remove';
+};
+
+export type RemoveCrmPipelineEntriesErrors = {
+    400: ErrorResponse;
+};
+
+export type RemoveCrmPipelineEntriesError = RemoveCrmPipelineEntriesErrors[keyof RemoveCrmPipelineEntriesErrors];
+
+export type RemoveCrmPipelineEntriesResponses = {
+    200: RemoveEntriesResponse;
+};
+
+export type RemoveCrmPipelineEntriesResponse = RemoveCrmPipelineEntriesResponses[keyof RemoveCrmPipelineEntriesResponses];
+
+export type ExportCrmPipelineCsvData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/export';
+};
+
+export type ExportCrmPipelineCsvErrors = {
+    400: ErrorResponse;
+};
+
+export type ExportCrmPipelineCsvError = ExportCrmPipelineCsvErrors[keyof ExportCrmPipelineCsvErrors];
+
+export type ExportCrmPipelineCsvResponses = {
+    200: PipelineExportResponse;
+};
+
+export type ExportCrmPipelineCsvResponse = ExportCrmPipelineCsvResponses[keyof ExportCrmPipelineCsvResponses];
+
+export type ImportCrmPipelineCsvData = {
+    body: ImportPipelineCsvRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/import';
+};
+
+export type ImportCrmPipelineCsvErrors = {
+    400: ErrorResponse;
+};
+
+export type ImportCrmPipelineCsvError = ImportCrmPipelineCsvErrors[keyof ImportCrmPipelineCsvErrors];
+
+export type ImportCrmPipelineCsvResponses = {
+    200: PipelineImportResponse;
+};
+
+export type ImportCrmPipelineCsvResponse = ImportCrmPipelineCsvResponses[keyof ImportCrmPipelineCsvResponses];
 
 export type RenameCrmPipelineData = {
     body: RenamePipeline;
@@ -18294,6 +30792,28 @@ export type UpdateCrmPipelinePermissionsResponses = {
 
 export type UpdateCrmPipelinePermissionsResponse = UpdateCrmPipelinePermissionsResponses[keyof UpdateCrmPipelinePermissionsResponses];
 
+export type PreviewCrmPipelineRecordsData = {
+    body: PipelineRecordPreviewsRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/previews';
+};
+
+export type PreviewCrmPipelineRecordsErrors = {
+    /**
+     * More than 100 ids
+     */
+    400: unknown;
+};
+
+export type PreviewCrmPipelineRecordsResponses = {
+    200: PipelineRecordPreviews;
+};
+
+export type PreviewCrmPipelineRecordsResponse = PreviewCrmPipelineRecordsResponses[keyof PreviewCrmPipelineRecordsResponses];
+
 export type GetCrmPipelineRowsData = {
     body?: never;
     path: {
@@ -18344,6 +30864,36 @@ export type ShareCrmPipelineResponses = {
 
 export type ShareCrmPipelineResponse = ShareCrmPipelineResponses[keyof ShareCrmPipelineResponses];
 
+export type GetCrmPipelineStageRequirementsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/stage-requirements';
+};
+
+export type GetCrmPipelineStageRequirementsResponses = {
+    200: Array<StageRequirement>;
+};
+
+export type GetCrmPipelineStageRequirementsResponse = GetCrmPipelineStageRequirementsResponses[keyof GetCrmPipelineStageRequirementsResponses];
+
+export type SetCrmPipelineStageRequirementData = {
+    body: StageRequirement;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/stage-requirements';
+};
+
+export type SetCrmPipelineStageRequirementResponses = {
+    204: void;
+};
+
+export type SetCrmPipelineStageRequirementResponse = SetCrmPipelineStageRequirementResponses[keyof SetCrmPipelineStageRequirementResponses];
+
 export type GetCrmPipelineTableData = {
     body?: never;
     path: {
@@ -18373,6 +30923,54 @@ export type TrashCrmPipelineResponses = {
 };
 
 export type TrashCrmPipelineResponse = TrashCrmPipelineResponses[keyof TrashCrmPipelineResponses];
+
+export type GetCrmPipelineViewPositionsData = {
+    body?: never;
+    path: {
+        id: string;
+        view: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/views/{view}/positions';
+};
+
+export type GetCrmPipelineViewPositionsResponses = {
+    200: Array<CardPosition>;
+};
+
+export type GetCrmPipelineViewPositionsResponse = GetCrmPipelineViewPositionsResponses[keyof GetCrmPipelineViewPositionsResponses];
+
+export type PreviewCrmRecordsData = {
+    body: CrmPreviewsRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/previews';
+};
+
+export type PreviewCrmRecordsErrors = {
+    /**
+     * More than 100 ids of a kind
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * A bot or harness credential
+     */
+    403: unknown;
+    /**
+     * An id that is not a UUID
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type PreviewCrmRecordsError = PreviewCrmRecordsErrors[keyof PreviewCrmRecordsErrors];
+
+export type PreviewCrmRecordsResponses = {
+    200: CrmPreviews;
+};
+
+export type PreviewCrmRecordsResponse = PreviewCrmRecordsResponses[keyof PreviewCrmRecordsResponses];
 
 export type GetCrmTeamSettingsData = {
     body?: never;
@@ -18514,6 +31112,10 @@ export type SaveDatabaseQueryData = {
 };
 
 export type SaveDatabaseQueryErrors = {
+    /**
+     * Not a SELECT, does not compile, or the chart names a column it does not return
+     */
+    400: ErrorResponse;
     /**
      * Missing or invalid credentials
      */
@@ -18689,6 +31291,33 @@ export type GetDatabaseResponses = {
 
 export type GetDatabaseResponse = GetDatabaseResponses[keyof GetDatabaseResponses];
 
+export type SetDatabaseAppearanceData = {
+    body: EntityAppearance;
+    path: {
+        /**
+         * Database id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/appearance';
+};
+
+export type SetDatabaseAppearanceErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type SetDatabaseAppearanceError = SetDatabaseAppearanceErrors[keyof SetDatabaseAppearanceErrors];
+
+export type SetDatabaseAppearanceResponses = {
+    200: EntityAppearance;
+};
+
+export type SetDatabaseAppearanceResponse = SetDatabaseAppearanceResponses[keyof SetDatabaseAppearanceResponses];
+
 export type ShareDatabaseAwarenessData = {
     body: Awareness;
     path: {
@@ -18767,6 +31396,31 @@ export type UndoDatabaseChangeResponses = {
 };
 
 export type UndoDatabaseChangeResponse = UndoDatabaseChangeResponses[keyof UndoDatabaseChangeResponses];
+
+export type DuplicateDatabaseData = {
+    body: DuplicateDatabaseRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/databases/{id}/duplicate';
+};
+
+export type DuplicateDatabaseErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DuplicateDatabaseError = DuplicateDatabaseErrors[keyof DuplicateDatabaseErrors];
+
+export type DuplicateDatabaseResponses = {
+    201: Database;
+};
+
+export type DuplicateDatabaseResponse = DuplicateDatabaseResponses[keyof DuplicateDatabaseResponses];
 
 export type ImportDatabaseTableData = {
     body: ImportTable;
@@ -19422,6 +32076,9 @@ export type CreateSkillHandlerData = {
 };
 
 export type CreateSkillHandlerErrors = {
+    /**
+     * The description is blank, longer than one line or 300 characters, or does not start "Use when"
+     */
     400: ErrorResponse;
     401: ErrorResponse;
     500: ErrorResponse;
@@ -19471,6 +32128,31 @@ export type CreateSnippetHandlerResponses = {
 };
 
 export type CreateSnippetHandlerResponse = CreateSnippetHandlerResponses[keyof CreateSnippetHandlerResponses];
+
+export type CreateSpreadsheetData = {
+    body: CreateSpreadsheetRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_spreadsheet';
+};
+
+export type CreateSpreadsheetErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Project edit access denied
+     */
+    403: unknown;
+    500: ErrorResponse;
+};
+
+export type CreateSpreadsheetError = CreateSpreadsheetErrors[keyof CreateSpreadsheetErrors];
+
+export type CreateSpreadsheetResponses = {
+    200: CreateSpreadsheetResponse;
+};
+
+export type CreateSpreadsheetResponse2 = CreateSpreadsheetResponses[keyof CreateSpreadsheetResponses];
 
 export type CreateTaskHandlerData = {
     body: CreateTaskRequest;
@@ -19678,6 +32360,34 @@ export type GetBatchPreviewHandlerResponses = {
 
 export type GetBatchPreviewHandlerResponse = GetBatchPreviewHandlerResponses[keyof GetBatchPreviewHandlerResponses];
 
+export type TaskSimilaritySearchHandlerData = {
+    body: TaskSimilaritySearchRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/similarity_search';
+};
+
+export type TaskSimilaritySearchHandlerErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type TaskSimilaritySearchHandlerError = TaskSimilaritySearchHandlerErrors[keyof TaskSimilaritySearchHandlerErrors];
+
+export type TaskSimilaritySearchHandlerResponses = {
+    /**
+     * Response for searching tasks similar to an unsaved draft.
+     */
+    200: {
+        /**
+         * Existing tasks similar to the draft.
+         */
+        results: Array<TaskSimilarityResult>;
+    };
+};
+
+export type TaskSimilaritySearchHandlerResponse = TaskSimilaritySearchHandlerResponses[keyof TaskSimilaritySearchHandlerResponses];
+
 export type GetDocumentByTeamSlugData = {
     body?: never;
     path: {
@@ -19750,6 +32460,58 @@ export type GetSystemSkillsHandlerResponses = {
 };
 
 export type GetSystemSkillsHandlerResponse = GetSystemSkillsHandlerResponses[keyof GetSystemSkillsHandlerResponses];
+
+export type UploadFileData = {
+    /**
+     * The file's bytes, at most 25 MiB.
+     */
+    body: Blob | File;
+    path?: never;
+    query: {
+        /**
+         * Filename including its extension, such as `report.pdf`; the extension
+         * sets the file type. No directory components.
+         */
+        fileName: string;
+        /**
+         * Destination project. Requires edit access; omit for top-level files.
+         */
+        projectId?: string;
+    };
+    url: '/documents/upload';
+};
+
+export type UploadFileErrors = {
+    /**
+     * Invalid filename or content
+     */
+    400: ErrorResponse;
+    /**
+     * No edit access to the destination project
+     */
+    401: ErrorResponse;
+    /**
+     * The caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * The file exceeds 25 MiB
+     */
+    413: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UploadFileError = UploadFileErrors[keyof UploadFileErrors];
+
+export type UploadFileResponses = {
+    200: UploadFileResponse;
+};
+
+export type UploadFileResponse2 = UploadFileResponses[keyof UploadFileResponses];
 
 export type DeleteDocumentData = {
     body?: never;
@@ -19856,6 +32618,89 @@ export type SaveDocumentHandlerResponses = {
 
 export type SaveDocumentHandlerResponse = SaveDocumentHandlerResponses[keyof SaveDocumentHandlerResponses];
 
+export type EditDocumentWithAiData = {
+    body: DocumentAiEditRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/ai-edit';
+};
+
+export type EditDocumentWithAiErrors = {
+    /**
+     * Not a markdown document, or empty instructions
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: AiAdmissionErrorBody;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The editor could not do the edit; nothing changed
+     */
+    422: DocumentAiEditRefused;
+    /**
+     * The edit could not start
+     */
+    500: ErrorResponse;
+    /**
+     * The edit failed and may have partly applied
+     */
+    502: DocumentAiEditFailed;
+    /**
+     * AI usage validation unavailable; retry later
+     */
+    503: AiAdmissionErrorBody;
+};
+
+export type EditDocumentWithAiError = EditDocumentWithAiErrors[keyof EditDocumentWithAiErrors];
+
+export type EditDocumentWithAiResponses = {
+    200: DocumentAiEdited;
+};
+
+export type EditDocumentWithAiResponse = EditDocumentWithAiResponses[keyof EditDocumentWithAiResponses];
+
+export type SetDocumentAppearanceData = {
+    body: EntityAppearance;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/appearance';
+};
+
+export type SetDocumentAppearanceErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type SetDocumentAppearanceResponses = {
+    200: EntityAppearance;
+};
+
+export type SetDocumentAppearanceResponse = SetDocumentAppearanceResponses[keyof SetDocumentAppearanceResponses];
+
 export type GetDocumentBranchNameData = {
     body?: never;
     path: {
@@ -19882,6 +32727,265 @@ export type GetDocumentBranchNameResponses = {
 };
 
 export type GetDocumentBranchNameResponse = GetDocumentBranchNameResponses[keyof GetDocumentBranchNameResponses];
+
+export type EditCanvasWithAiData = {
+    body: CanvasAiEditRequest;
+    path: {
+        /**
+         * Canvas document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/canvas/ai-edit';
+};
+
+export type EditCanvasWithAiErrors = {
+    /**
+     * Not a canvas, or empty instructions
+     */
+    400: CanvasErrorBody;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: AiAdmissionErrorBody;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The editor could not do the edit; nothing changed
+     */
+    422: CanvasErrorBody;
+    /**
+     * The edit could not start
+     */
+    500: CanvasErrorBody;
+    /**
+     * The edit failed and may have partly applied
+     */
+    502: CanvasErrorBody;
+    /**
+     * AI usage validation unavailable; retry later
+     */
+    503: AiAdmissionErrorBody;
+};
+
+export type EditCanvasWithAiError = EditCanvasWithAiErrors[keyof EditCanvasWithAiErrors];
+
+export type EditCanvasWithAiResponses = {
+    200: CanvasAiEdited;
+};
+
+export type EditCanvasWithAiResponse = EditCanvasWithAiResponses[keyof EditCanvasWithAiResponses];
+
+export type ApplyCanvasEditsData = {
+    body: CanvasEditsRequest;
+    path: {
+        /**
+         * Canvas document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/canvas/edits';
+};
+
+export type ApplyCanvasEditsErrors = {
+    /**
+     * Not a canvas, or an invalid revision, code or snippets
+     */
+    400: CanvasErrorBody;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The scene changed since expectedRevision; nothing was committed
+     */
+    409: CanvasErrorBody;
+    /**
+     * The batch failed before it committed; nothing changed
+     */
+    422: CanvasErrorBody;
+    /**
+     * The batch could not start
+     */
+    500: CanvasErrorBody;
+    /**
+     * The batch failed and may have applied
+     */
+    502: CanvasErrorBody;
+};
+
+export type ApplyCanvasEditsError = ApplyCanvasEditsErrors[keyof ApplyCanvasEditsErrors];
+
+export type ApplyCanvasEditsResponses = {
+    200: CanvasEdited;
+};
+
+export type ApplyCanvasEditsResponse = ApplyCanvasEditsResponses[keyof ApplyCanvasEditsResponses];
+
+export type RenderCanvasData = {
+    body: CanvasRenderRequest;
+    path: {
+        /**
+         * Canvas document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/canvas/render';
+};
+
+export type RenderCanvasErrors = {
+    /**
+     * Not a canvas, or an invalid crop or selection
+     */
+    400: CanvasErrorBody;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document view access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The render could not start or be stored
+     */
+    500: CanvasErrorBody;
+    /**
+     * The render failed
+     */
+    502: CanvasErrorBody;
+};
+
+export type RenderCanvasError = RenderCanvasErrors[keyof RenderCanvasErrors];
+
+export type RenderCanvasResponses = {
+    200: CanvasRendered;
+};
+
+export type RenderCanvasResponse = RenderCanvasResponses[keyof RenderCanvasResponses];
+
+export type ReadCanvasSceneData = {
+    body: CanvasSceneRequest;
+    path: {
+        /**
+         * Canvas document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/canvas/scene';
+};
+
+export type ReadCanvasSceneErrors = {
+    /**
+     * Not a canvas, or an invalid request
+     */
+    400: CanvasErrorBody;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document view access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The read could not start
+     */
+    500: CanvasErrorBody;
+    /**
+     * The read failed
+     */
+    502: CanvasErrorBody;
+};
+
+export type ReadCanvasSceneError = ReadCanvasSceneErrors[keyof ReadCanvasSceneErrors];
+
+export type ReadCanvasSceneResponses = {
+    200: CanvasScene;
+};
+
+export type ReadCanvasSceneResponse = ReadCanvasSceneResponses[keyof ReadCanvasSceneResponses];
+
+export type CommentOnDocumentTextData = {
+    body: CommentOnTextRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/comments/text';
+};
+
+export type CommentOnDocumentTextErrors = {
+    /**
+     * Not a markdown or Word document, or an invalid quote or occurrence
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document comment access denied
+     */
+    403: ErrorResponse;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The quote appears more than once or not at all; nothing was posted
+     */
+    422: CommentOnTextRefused;
+    /**
+     * The comment could not be posted
+     */
+    500: ErrorResponse;
+    /**
+     * The comment could not be anchored; nothing was posted
+     */
+    502: ErrorResponse;
+};
+
+export type CommentOnDocumentTextError = CommentOnDocumentTextErrors[keyof CommentOnDocumentTextErrors];
+
+export type CommentOnDocumentTextResponses = {
+    200: CommentOnTextResponse;
+};
+
+export type CommentOnDocumentTextResponse = CommentOnDocumentTextResponses[keyof CommentOnDocumentTextResponses];
 
 export type CopyDocumentData = {
     body: CopyDocumentRequest;
@@ -19914,6 +33018,51 @@ export type CopyDocumentResponses = {
 };
 
 export type CopyDocumentResponse2 = CopyDocumentResponses[keyof CopyDocumentResponses];
+
+export type ReadDesignData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * 1-based page numbers to read; omit for the whole design.
+         */
+        page?: Array<number>;
+    };
+    url: '/documents/{document_id}/design';
+};
+
+export type ReadDesignErrors = {
+    /**
+     * Not a readable Figma design, or too large
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadDesignError = ReadDesignErrors[keyof ReadDesignErrors];
+
+export type ReadDesignResponses = {
+    200: DesignFileDescription;
+};
+
+export type ReadDesignResponse = ReadDesignResponses[keyof ReadDesignResponses];
 
 export type ExportDocumentData = {
     body?: never;
@@ -19971,6 +33120,46 @@ export type GetDocumentGithubPullRequestsResponses = {
 };
 
 export type GetDocumentGithubPullRequestsResponse = GetDocumentGithubPullRequestsResponses[keyof GetDocumentGithubPullRequestsResponses];
+
+export type ReadIllustratorDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/illustrator';
+};
+
+export type ReadIllustratorDocumentErrors = {
+    /**
+     * Not a readable Illustrator document, or too large
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadIllustratorDocumentError = ReadIllustratorDocumentErrors[keyof ReadIllustratorDocumentErrors];
+
+export type ReadIllustratorDocumentResponses = {
+    200: DesignFileDescription;
+};
+
+export type ReadIllustratorDocumentResponse = ReadIllustratorDocumentResponses[keyof ReadIllustratorDocumentResponses];
 
 export type GetLocationHandlerData = {
     body?: never;
@@ -20044,6 +33233,96 @@ export type GetDocumentLocationV3Responses = {
 
 export type GetDocumentLocationV3Response = GetDocumentLocationV3Responses[keyof GetDocumentLocationV3Responses];
 
+export type GetDocumentMarkdownData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/markdown';
+};
+
+export type GetDocumentMarkdownErrors = {
+    /**
+     * Not a markdown document
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The body could not be read
+     */
+    502: DocumentMarkdownFailure;
+};
+
+export type GetDocumentMarkdownError = GetDocumentMarkdownErrors[keyof GetDocumentMarkdownErrors];
+
+export type GetDocumentMarkdownResponses = {
+    200: DocumentMarkdown;
+};
+
+export type GetDocumentMarkdownResponse = GetDocumentMarkdownResponses[keyof GetDocumentMarkdownResponses];
+
+export type WriteDocumentMarkdownData = {
+    body: WriteDocumentMarkdownRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/markdown';
+};
+
+export type WriteDocumentMarkdownErrors = {
+    /**
+     * Not a markdown document, or an empty revision
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The document changed since the revision was read; nothing was written
+     */
+    409: DocumentMarkdownFailure;
+    /**
+     * The write failed and may have applied
+     */
+    502: DocumentMarkdownFailure;
+};
+
+export type WriteDocumentMarkdownError = WriteDocumentMarkdownErrors[keyof WriteDocumentMarkdownErrors];
+
+export type WriteDocumentMarkdownResponses = {
+    200: DocumentMarkdownWritten;
+};
+
+export type WriteDocumentMarkdownResponse = WriteDocumentMarkdownResponses[keyof WriteDocumentMarkdownResponses];
+
 export type PermanentlyDeleteDocumentData = {
     body?: never;
     path: {
@@ -20069,6 +33348,175 @@ export type PermanentlyDeleteDocumentResponses = {
 };
 
 export type PermanentlyDeleteDocumentResponse = PermanentlyDeleteDocumentResponses[keyof PermanentlyDeleteDocumentResponses];
+
+export type ReadPhotoshopDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/photoshop';
+};
+
+export type ReadPhotoshopDocumentErrors = {
+    /**
+     * Not a readable Photoshop document, or too large
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadPhotoshopDocumentError = ReadPhotoshopDocumentErrors[keyof ReadPhotoshopDocumentErrors];
+
+export type ReadPhotoshopDocumentResponses = {
+    200: DesignFileDescription;
+};
+
+export type ReadPhotoshopDocumentResponse = ReadPhotoshopDocumentResponses[keyof ReadPhotoshopDocumentResponses];
+
+export type ReadPresentationData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * 1-based slide numbers to read; omit for the whole deck.
+         */
+        slide?: Array<number>;
+    };
+    url: '/documents/{document_id}/presentation';
+};
+
+export type ReadPresentationErrors = {
+    /**
+     * Not a readable PowerPoint presentation
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadPresentationError = ReadPresentationErrors[keyof ReadPresentationErrors];
+
+export type ReadPresentationResponses = {
+    200: PresentationDescription;
+};
+
+export type ReadPresentationResponse = ReadPresentationResponses[keyof ReadPresentationResponses];
+
+export type CopyPresentationData = {
+    body: PresentationCopyRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/copy';
+};
+
+export type CopyPresentationErrors = {
+    /**
+     * Not a PowerPoint presentation, an empty name, more than 100 operations, or an operation the deck rejected; nothing was created
+     */
+    400: ErrorResponse;
+    /**
+     * No edit access to the destination project
+     */
+    401: ErrorResponse;
+    /**
+     * Document access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CopyPresentationError = CopyPresentationErrors[keyof CopyPresentationErrors];
+
+export type CopyPresentationResponses = {
+    200: PresentationEditOutcome;
+};
+
+export type CopyPresentationResponse = CopyPresentationResponses[keyof CopyPresentationResponses];
+
+export type EditPresentationData = {
+    body: PresentationEditRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/edits';
+};
+
+export type EditPresentationErrors = {
+    /**
+     * Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type EditPresentationError = EditPresentationErrors[keyof EditPresentationErrors];
+
+export type EditPresentationResponses = {
+    200: PresentationEditOutcome;
+};
+
+export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;
@@ -20204,6 +33652,258 @@ export type SimpleSaveResponses = {
 
 export type SimpleSaveResponse = SimpleSaveResponses[keyof SimpleSaveResponses];
 
+export type GetSkillDescriptionData = {
+    body?: never;
+    path: {
+        /**
+         * Skill document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/skill_description';
+};
+
+export type GetSkillDescriptionErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetSkillDescriptionError = GetSkillDescriptionErrors[keyof GetSkillDescriptionErrors];
+
+export type GetSkillDescriptionResponses = {
+    200: SkillDescriptionBody;
+};
+
+export type GetSkillDescriptionResponse = GetSkillDescriptionResponses[keyof GetSkillDescriptionResponses];
+
+export type SetSkillDescriptionData = {
+    body: SetSkillDescriptionRequest;
+    path: {
+        /**
+         * Skill document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/skill_description';
+};
+
+export type SetSkillDescriptionErrors = {
+    /**
+     * The document is not a skill, or the description is invalid
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetSkillDescriptionError = SetSkillDescriptionErrors[keyof SetSkillDescriptionErrors];
+
+export type SetSkillDescriptionResponses = {
+    200: SkillDescriptionBody;
+};
+
+export type SetSkillDescriptionResponse = SetSkillDescriptionResponses[keyof SetSkillDescriptionResponses];
+
+export type EditSpreadsheetWithAiData = {
+    body: SpreadsheetAiEditRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/spreadsheet/ai-edit';
+};
+
+export type EditSpreadsheetWithAiErrors = {
+    /**
+     * Not a native spreadsheet, or empty instructions
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: AiAdmissionErrorBody;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The workbook changed while the edit ran; nothing changed
+     */
+    409: ErrorResponse;
+    /**
+     * The writer could not do the edit; nothing changed
+     */
+    422: DocumentAiEditRefused;
+    /**
+     * The edit failed before saving; nothing changed
+     */
+    500: ErrorResponse;
+    /**
+     * The edit may have been saved
+     */
+    502: DocumentAiEditFailed;
+    /**
+     * AI usage validation unavailable; retry later
+     */
+    503: AiAdmissionErrorBody;
+};
+
+export type EditSpreadsheetWithAiError = EditSpreadsheetWithAiErrors[keyof EditSpreadsheetWithAiErrors];
+
+export type EditSpreadsheetWithAiResponses = {
+    200: SpreadsheetAiEdited;
+};
+
+export type EditSpreadsheetWithAiResponse = EditSpreadsheetWithAiResponses[keyof EditSpreadsheetWithAiResponses];
+
+export type CalculateSpreadsheetData = {
+    body: CalculateSpreadsheetRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/spreadsheet/calculate';
+};
+
+export type CalculateSpreadsheetErrors = {
+    /**
+     * Not a native spreadsheet, or invalid formulas or overrides
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The spreadsheet engine failed
+     */
+    502: ErrorResponse;
+};
+
+export type CalculateSpreadsheetError = CalculateSpreadsheetErrors[keyof CalculateSpreadsheetErrors];
+
+export type CalculateSpreadsheetResponses = {
+    200: SpreadsheetResponse;
+};
+
+export type CalculateSpreadsheetResponse = CalculateSpreadsheetResponses[keyof CalculateSpreadsheetResponses];
+
+export type EditSpreadsheetData = {
+    body: EditSpreadsheetRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/spreadsheet/edits';
+};
+
+export type EditSpreadsheetErrors = {
+    /**
+     * Not a native spreadsheet, or an invalid batch; nothing changed
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The workbook changed since expectedRevision; nothing changed
+     */
+    409: ErrorResponse;
+    /**
+     * The engine failed and the batch may have been saved
+     */
+    502: ErrorResponse;
+};
+
+export type EditSpreadsheetError = EditSpreadsheetErrors[keyof EditSpreadsheetErrors];
+
+export type EditSpreadsheetResponses = {
+    200: SpreadsheetResponse;
+};
+
+export type EditSpreadsheetResponse = EditSpreadsheetResponses[keyof EditSpreadsheetResponses];
+
+export type ReadSpreadsheetData = {
+    body: ReadSpreadsheetRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/spreadsheet/read';
+};
+
+export type ReadSpreadsheetErrors = {
+    /**
+     * Not a native spreadsheet, or an invalid sheet or range
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * The spreadsheet engine failed
+     */
+    502: ErrorResponse;
+};
+
+export type ReadSpreadsheetError = ReadSpreadsheetErrors[keyof ReadSpreadsheetErrors];
+
+export type ReadSpreadsheetResponses = {
+    200: SpreadsheetResponse;
+};
+
+export type ReadSpreadsheetResponse = ReadSpreadsheetResponses[keyof ReadSpreadsheetResponses];
+
 export type GetDocumentTeamShareData = {
     body?: never;
     path: {
@@ -20329,6 +34029,95 @@ export type GetDocumentViewsHandlerResponses = {
 };
 
 export type GetDocumentViewsHandlerResponse = GetDocumentViewsHandlerResponses[keyof GetDocumentViewsHandlerResponses];
+
+export type ReadWordDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: {
+        /**
+         * First block to show, 1-based; omit to start at the beginning.
+         */
+        start?: number;
+        /**
+         * Most blocks to show; omit for as many as fit.
+         */
+        count?: number;
+    };
+    url: '/documents/{document_id}/word';
+};
+
+export type ReadWordDocumentErrors = {
+    /**
+     * Not an uploaded Word document, or still being processed after upload
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required, or a bot with no acting user
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type ReadWordDocumentError = ReadWordDocumentErrors[keyof ReadWordDocumentErrors];
+
+export type ReadWordDocumentResponses = {
+    200: WordDocumentResponse;
+};
+
+export type ReadWordDocumentResponse = ReadWordDocumentResponses[keyof ReadWordDocumentResponses];
+
+export type EditWordDocumentData = {
+    body: WordDocumentEditRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/word/edits';
+};
+
+export type EditWordDocumentErrors = {
+    /**
+     * Not an uploaded Word document, a batch outside 1 to 50 operations, an invalid author, or operations the editor refused; nothing changed
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required, or a bot with no acting user
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type EditWordDocumentError = EditWordDocumentErrors[keyof EditWordDocumentErrors];
+
+export type EditWordDocumentResponses = {
+    200: WordDocumentResponse;
+};
+
+export type EditWordDocumentResponse = EditWordDocumentResponses[keyof EditWordDocumentResponses];
 
 export type GetDocumentVersionData = {
     body?: never;
@@ -20579,6 +34368,233 @@ export type GetEntityPermissionResponses = {
 
 export type GetEntityPermissionResponse = GetEntityPermissionResponses[keyof GetEntityPermissionResponses];
 
+export type ExternalChatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/external-chats';
+};
+
+export type ExternalChatsResponses = {
+    200: Array<ExternalChatSummary>;
+};
+
+export type ExternalChatsResponse = ExternalChatsResponses[keyof ExternalChatsResponses];
+
+export type ExternalChatAddData = {
+    body: ExternalChatAdd;
+    path?: never;
+    query?: never;
+    url: '/external-chats';
+};
+
+export type ExternalChatAddResponses = {
+    200: ExternalChatAdded;
+};
+
+export type ExternalChatAddResponse = ExternalChatAddResponses[keyof ExternalChatAddResponses];
+
+export type ExternalChatRemoveData = {
+    body?: never;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}';
+};
+
+export type ExternalChatRemoveResponses = {
+    204: void;
+};
+
+export type ExternalChatRemoveResponse = ExternalChatRemoveResponses[keyof ExternalChatRemoveResponses];
+
+export type ExternalChatData = {
+    body?: never;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}';
+};
+
+export type ExternalChatResponses = {
+    200: ExternalChatDetail;
+};
+
+export type ExternalChatResponse = ExternalChatResponses[keyof ExternalChatResponses];
+
+export type ExternalChatUploadData = {
+    body: ExternalChatUploadRequest;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/attachments';
+};
+
+export type ExternalChatUploadResponses = {
+    200: ExternalChatUploadedAttachment;
+};
+
+export type ExternalChatUploadResponse = ExternalChatUploadResponses[keyof ExternalChatUploadResponses];
+
+export type ExternalChatDeliveryData = {
+    body: Array<string>;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/delivery';
+};
+
+export type ExternalChatDeliveryResponses = {
+    200: Array<ExternalChatSendProgress>;
+};
+
+export type ExternalChatDeliveryResponse = ExternalChatDeliveryResponses[keyof ExternalChatDeliveryResponses];
+
+export type ExternalChatMessagesData = {
+    body?: never;
+    path: {
+        chat_id: string;
+    };
+    query?: {
+        /**
+         * Last message id in the previous page.
+         */
+        before?: string | null;
+        /**
+         * Page size, up to [`PAGE_LIMIT`]; [`DEFAULT_PAGE`] when absent.
+         */
+        limit?: number | null;
+    };
+    url: '/external-chats/{chat_id}/messages';
+};
+
+export type ExternalChatMessagesResponses = {
+    200: ExternalChatMessages;
+};
+
+export type ExternalChatMessagesResponse = ExternalChatMessagesResponses[keyof ExternalChatMessagesResponses];
+
+export type ExternalChatMessageAttachmentsData = {
+    body: Array<string>;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/messages/attachments';
+};
+
+export type ExternalChatMessageAttachmentsResponses = {
+    200: Array<ExternalChatMessageAttachments>;
+};
+
+export type ExternalChatMessageAttachmentsResponse = ExternalChatMessageAttachmentsResponses[keyof ExternalChatMessageAttachmentsResponses];
+
+export type ExternalChatMessageData = {
+    body?: never;
+    path: {
+        chat_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/messages/{message_id}';
+};
+
+export type ExternalChatMessageResponses = {
+    200: ExternalChatMessage;
+};
+
+export type ExternalChatMessageResponse = ExternalChatMessageResponses[keyof ExternalChatMessageResponses];
+
+export type ExternalChatPermissionsData = {
+    body?: never;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/permissions';
+};
+
+export type ExternalChatPermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type ExternalChatPermissionsResponse = ExternalChatPermissionsResponses[keyof ExternalChatPermissionsResponses];
+
+export type ExternalChatUpdatePermissionsData = {
+    body: UpdateSharePermissionRequestV2;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/permissions';
+};
+
+export type ExternalChatUpdatePermissionsResponses = {
+    204: void;
+};
+
+export type ExternalChatUpdatePermissionsResponse = ExternalChatUpdatePermissionsResponses[keyof ExternalChatUpdatePermissionsResponses];
+
+export type ExternalChatReadData = {
+    body: MarkRead;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/read';
+};
+
+export type ExternalChatReadResponses = {
+    204: void;
+};
+
+export type ExternalChatReadResponse = ExternalChatReadResponses[keyof ExternalChatReadResponses];
+
+export type ExternalChatSendsData = {
+    body?: never;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/sends';
+};
+
+export type ExternalChatSendsResponses = {
+    200: Array<ExternalChatSendProgress>;
+};
+
+export type ExternalChatSendsResponse = ExternalChatSendsResponses[keyof ExternalChatSendsResponses];
+
+export type ExternalChatSendData = {
+    body: ExternalChatSendReply;
+    path: {
+        chat_id: string;
+    };
+    query?: never;
+    url: '/external-chats/{chat_id}/sends';
+};
+
+export type ExternalChatSendErrors = {
+    /**
+     * An agent's program sent without userConfirmation (code confirmation_required), or the caller may not send
+     */
+    403: unknown;
+    /**
+     * One send request per second per user; Retry-After: 1
+     */
+    429: unknown;
+};
+
+export type ExternalChatSendResponses = {
+    200: ExternalChatSendProgress;
+};
+
+export type ExternalChatSendResponse = ExternalChatSendResponses[keyof ExternalChatSendResponses];
+
 export type ListFavoritesData = {
     body?: never;
     path?: never;
@@ -20586,7 +34602,7 @@ export type ListFavoritesData = {
         /**
          * Restrict to favorites whose entity is one of these types.
          */
-        entityType?: Array<'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form'>;
+        entityType?: Array<'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat'>;
         /**
          * Restrict to favorites whose entity is one of these ids.
          */
@@ -20655,7 +34671,7 @@ export type RemoveFavoriteByEntityData = {
         /**
          * The type of an entity in Macro
          */
-        entity_type: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form';
+        entity_type: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
         /**
          * The id of the favorited entity.
          */
@@ -20858,6 +34874,33 @@ export type UpdateFormResponses = {
 };
 
 export type UpdateFormResponse = UpdateFormResponses[keyof UpdateFormResponses];
+
+export type SetFormAppearanceData = {
+    body: EntityAppearance;
+    path: {
+        /**
+         * Form id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/forms/{id}/appearance';
+};
+
+export type SetFormAppearanceErrors = {
+    400: FormErrorResponse;
+    401: FormErrorResponse;
+    403: FormErrorResponse;
+    404: FormErrorResponse;
+};
+
+export type SetFormAppearanceError = SetFormAppearanceErrors[keyof SetFormAppearanceErrors];
+
+export type SetFormAppearanceResponses = {
+    200: EntityAppearance;
+};
+
+export type SetFormAppearanceResponse = SetFormAppearanceResponses[keyof SetFormAppearanceResponses];
 
 export type CollaborateFormData = {
     body?: never;
@@ -21315,7 +35358,7 @@ export type ClaimHarnessPairingData = {
         /**
          * Pairing ID
          */
-        pairing_id: string;
+        pairing_id: PairingId;
     };
     query?: never;
     url: '/harness-pairings/{pairing_id}/claim';
@@ -21356,6 +35399,26 @@ export type ListHarnessesResponses = {
 };
 
 export type ListHarnessesResponse = ListHarnessesResponses[keyof ListHarnessesResponses];
+
+export type ListHarnessDirectoryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/harnesses/directory';
+};
+
+export type ListHarnessDirectoryErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListHarnessDirectoryError = ListHarnessDirectoryErrors[keyof ListHarnessDirectoryErrors];
+
+export type ListHarnessDirectoryResponses = {
+    200: Array<Harness>;
+};
+
+export type ListHarnessDirectoryResponse = ListHarnessDirectoryResponses[keyof ListHarnessDirectoryResponses];
 
 export type DeleteSelfHarnessData = {
     body?: never;
@@ -21464,6 +35527,83 @@ export type DeleteHarnessResponses = {
 };
 
 export type DeleteHarnessResponse = DeleteHarnessResponses[keyof DeleteHarnessResponses];
+
+export type PatchHarnessData = {
+    body: PatchHarnessRequest;
+    path: {
+        /**
+         * Harness ID
+         */
+        harness_id: HarnessId;
+    };
+    query?: never;
+    url: '/harnesses/{harness_id}';
+};
+
+export type PatchHarnessErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type PatchHarnessError = PatchHarnessErrors[keyof PatchHarnessErrors];
+
+export type PatchHarnessResponses = {
+    200: Harness;
+};
+
+export type PatchHarnessResponse = PatchHarnessResponses[keyof PatchHarnessResponses];
+
+export type ListHarnessResidentsData = {
+    body?: never;
+    path: {
+        /**
+         * Harness ID
+         */
+        harness_id: HarnessId;
+    };
+    query?: never;
+    url: '/harnesses/{harness_id}/residents';
+};
+
+export type ListHarnessResidentsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListHarnessResidentsError = ListHarnessResidentsErrors[keyof ListHarnessResidentsErrors];
+
+export type ListHarnessResidentsResponses = {
+    200: Array<HarnessResident>;
+};
+
+export type ListHarnessResidentsResponse = ListHarnessResidentsResponses[keyof ListHarnessResidentsResponses];
+
+export type SetHarnessTeamAccessData = {
+    body: SetHarnessTeamAccessRequest;
+    path: {
+        /**
+         * Harness ID
+         */
+        harness_id: HarnessId;
+    };
+    query?: never;
+    url: '/harnesses/{harness_id}/team-access';
+};
+
+export type SetHarnessTeamAccessErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetHarnessTeamAccessError = SetHarnessTeamAccessErrors[keyof SetHarnessTeamAccessErrors];
+
+export type SetHarnessTeamAccessResponses = {
+    204: void;
+};
+
+export type SetHarnessTeamAccessResponse = SetHarnessTeamAccessResponses[keyof SetHarnessTeamAccessResponses];
 
 export type HealthHandlerData = {
     body?: never;
@@ -21613,6 +35753,71 @@ export type CreateInitiativeResponses = {
 
 export type CreateInitiativeResponse = CreateInitiativeResponses[keyof CreateInitiativeResponses];
 
+export type PageInitiativesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Maximum rows, between one and one hundred; defaults to fifty.
+         */
+        limit?: number | null;
+        /**
+         * Opaque continuation returned by the previous page.
+         */
+        cursor?: string | null;
+        /**
+         * Case-insensitive name substring.
+         */
+        query?: string | null;
+        /**
+         * Required status option id.
+         */
+        status?: string | null;
+        /**
+         * Required priority option id.
+         */
+        priority?: string | null;
+        /**
+         * Required assignee user id.
+         */
+        assignee?: string | null;
+        /**
+         * Inclusive due-date lower bound.
+         */
+        dueAfter?: string | null;
+        /**
+         * Inclusive due-date upper bound.
+         */
+        dueBefore?: string | null;
+        /**
+         * Sort key; defaults to updated time.
+         */
+        sort?: InitiativeSort;
+        /**
+         * Descending order; defaults to true for updated time.
+         */
+        descending?: boolean | null;
+    };
+    url: '/initiatives/page';
+};
+
+export type PageInitiativesErrors = {
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type PageInitiativesError = PageInitiativesErrors[keyof PageInitiativesErrors];
+
+export type PageInitiativesResponses = {
+    200: InitiativePage;
+};
+
+export type PageInitiativesResponse = PageInitiativesResponses[keyof PageInitiativesResponses];
+
 export type DeleteInitiativeData = {
     body?: never;
     path: {
@@ -21708,6 +35913,111 @@ export type UpdateInitiativeResponses = {
 
 export type UpdateInitiativeResponse = UpdateInitiativeResponses[keyof UpdateInitiativeResponses];
 
+export type GetInitiativeActivityData = {
+    body?: never;
+    path: {
+        /**
+         * Initiative identifier.
+         */
+        initiative_id: string;
+    };
+    query?: {
+        /**
+         * Only changes at or after this time.
+         */
+        after?: string;
+        /**
+         * Only changes before this time.
+         */
+        before?: string;
+        /**
+         * `occurredAt` of the previous page's `nextCursor`; send with `cursorId`.
+         */
+        cursorOccurredAt?: string;
+        /**
+         * `id` of the previous page's `nextCursor`; send with `cursorOccurredAt`.
+         */
+        cursorId?: string;
+        /**
+         * Events to scan, 1 through 100; defaults to 100.
+         */
+        limit?: number;
+    };
+    url: '/initiatives/{initiative_id}/activity';
+};
+
+export type GetInitiativeActivityErrors = {
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetInitiativeActivityError = GetInitiativeActivityErrors[keyof GetInitiativeActivityErrors];
+
+export type GetInitiativeActivityResponses = {
+    200: InitiativeActivityPage;
+};
+
+export type GetInitiativeActivityResponse = GetInitiativeActivityResponses[keyof GetInitiativeActivityResponses];
+
+export type SetInitiativeAppearanceData = {
+    body: EntityAppearance;
+    path: {
+        /**
+         * Initiative identifier.
+         */
+        initiative_id: string;
+    };
+    query?: never;
+    url: '/initiatives/{initiative_id}/appearance';
+};
+
+export type SetInitiativeAppearanceErrors = {
+    400: unknown;
+    401: unknown;
+    404: unknown;
+};
+
+export type SetInitiativeAppearanceResponses = {
+    200: EntityAppearance;
+};
+
+export type SetInitiativeAppearanceResponse = SetInitiativeAppearanceResponses[keyof SetInitiativeAppearanceResponses];
+
+export type GetInitiativeDescriptionData = {
+    body?: never;
+    path: {
+        /**
+         * Initiative identifier.
+         */
+        initiative_id: string;
+    };
+    query?: never;
+    url: '/initiatives/{initiative_id}/description';
+};
+
+export type GetInitiativeDescriptionErrors = {
+    400: ErrorResponse;
+    /**
+     * Missing or invalid credentials
+     */
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetInitiativeDescriptionError = GetInitiativeDescriptionErrors[keyof GetInitiativeDescriptionErrors];
+
+export type GetInitiativeDescriptionResponses = {
+    200: InitiativeDescription;
+};
+
+export type GetInitiativeDescriptionResponse = GetInitiativeDescriptionResponses[keyof GetInitiativeDescriptionResponses];
+
 export type GetInstructionsHandlerData = {
     body?: never;
     path?: never;
@@ -21769,20 +36079,23 @@ export type GetItemsSoupData = {
          */
         limit?: number;
         /**
-         * Sort method. Options are viewed_at, created_at, updated_at,
-         * viewed_updated, frecency, touched_by_me, notified_at. Defaults to
-         * viewed_at.
+         * Sort method. Property ordering supports DATE, NUMBER, BOOLEAN, SELECT and TAG.
+         * Missing definitions, unsupported types, and mismatched values sort as missing.
+         * `name` orders by the item's own name, case-insensitively in ICU root collation order, unnamed last.
+         * Flat property and name sorts omit calendar events, email, channels, calls, companies, and agent sessions.
+         * Defaults to viewed_at.
          */
         sort_method?: SoupApiSort;
         /**
+         * Property definition selected for numeric property sorting.
+         */
+        sort_property_definition_id?: string;
+        /**
          * Sort direction. Options are asc, desc. Defaults to desc.
          *
-         * Re-send this with every page: it is not carried in the cursor.
-         *
-         * Applies to the timestamp sort methods only. `asc` combined with
-         * `frecency` is rejected rather than ignored: frecency pages are ordered
-         * by relevance score and the cursor comparison assumes descending, so
-         * there is no ascending frecency order to give.
+         * Timestamp sorts require this parameter again on each page. Property
+         * cursors preserve their direction and always put missing values last.
+         * Ascending frecency, touched-by-me, and notified-at sorts are unsupported.
          */
         sort_direction?: SoupApiSortDirection;
         /**
@@ -21799,6 +36112,10 @@ export type GetItemsSoupErrors = {
      */
     403: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Selected email rules exceeded a resource limit
+     */
+    503: ErrorResponse;
 };
 
 export type GetItemsSoupError = GetItemsSoupErrors[keyof GetItemsSoupErrors];
@@ -21827,6 +36144,10 @@ export type PostItemsSoupErrors = {
      */
     403: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Selected email rules exceeded a resource limit
+     */
+    503: ErrorResponse;
 };
 
 export type PostItemsSoupError = PostItemsSoupErrors[keyof PostItemsSoupErrors];
@@ -21859,6 +36180,10 @@ export type PostItemsSoupAstErrors = {
      */
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Selected email rules exceeded a resource limit
+     */
+    503: ErrorResponse;
 };
 
 export type PostItemsSoupAstError = PostItemsSoupAstErrors[keyof PostItemsSoupAstErrors];
@@ -22126,6 +36451,1235 @@ export type EntityMessageTypingResponses = {
 
 export type EntityMessageTypingResponse = EntityMessageTypingResponses[keyof EntityMessageTypingResponses];
 
+export type PasswordsAgentSearchData = {
+    body?: never;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: {
+        /**
+         * Metadata search text; never a value search.
+         */
+        q?: string | null;
+        /**
+         * Page size, 1 to 100; default 50.
+         */
+        limit?: string | null;
+        /**
+         * Cursor from the previous page.
+         */
+        cursor?: string | null;
+    };
+    url: '/passwords/agent/teams/{team}/items';
+};
+
+export type PasswordsAgentSearchErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentSearchError = PasswordsAgentSearchErrors[keyof PasswordsAgentSearchErrors];
+
+export type PasswordsAgentSearchResponses = {
+    200: PasswordAgentSearchPage;
+};
+
+export type PasswordsAgentSearchResponse = PasswordsAgentSearchResponses[keyof PasswordsAgentSearchResponses];
+
+export type PasswordsAgentCreateData = {
+    body: PasswordAgentCreateItem;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items';
+};
+
+export type PasswordsAgentCreateErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * A conflict code, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentCreateError = PasswordsAgentCreateErrors[keyof PasswordsAgentCreateErrors];
+
+export type PasswordsAgentCreateResponses = {
+    /**
+     * Replay of an accepted operation
+     */
+    200: PasswordAgentWriteResult;
+    201: PasswordAgentWriteResult;
+};
+
+export type PasswordsAgentCreateResponse = PasswordsAgentCreateResponses[keyof PasswordsAgentCreateResponses];
+
+export type PasswordsAgentUpdateData = {
+    body: PasswordAgentPatchItem;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}';
+};
+
+export type PasswordsAgentUpdateErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * A conflict code, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentUpdateError = PasswordsAgentUpdateErrors[keyof PasswordsAgentUpdateErrors];
+
+export type PasswordsAgentUpdateResponses = {
+    200: PasswordAgentWriteResult;
+};
+
+export type PasswordsAgentUpdateResponse = PasswordsAgentUpdateResponses[keyof PasswordsAgentUpdateResponses];
+
+export type PasswordsAgentRequestAccessData = {
+    body: PasswordAgentAccessRequestBody;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/access-requests';
+};
+
+export type PasswordsAgentRequestAccessErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentRequestAccessError = PasswordsAgentRequestAccessErrors[keyof PasswordsAgentRequestAccessErrors];
+
+export type PasswordsAgentRequestAccessResponses = {
+    /**
+     * Already usable
+     */
+    200: PasswordAgentAccessRequestState;
+    202: PasswordAgentAccessRequestState;
+};
+
+export type PasswordsAgentRequestAccessResponse = PasswordsAgentRequestAccessResponses[keyof PasswordsAgentRequestAccessResponses];
+
+export type PasswordsAgentMyRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/access-requests/mine';
+};
+
+export type PasswordsAgentMyRequestErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentMyRequestError = PasswordsAgentMyRequestErrors[keyof PasswordsAgentMyRequestErrors];
+
+export type PasswordsAgentMyRequestResponses = {
+    200: PasswordAgentAccessRequestState;
+};
+
+export type PasswordsAgentMyRequestResponse = PasswordsAgentMyRequestResponses[keyof PasswordsAgentMyRequestResponses];
+
+export type PasswordsAgentDiscloseData = {
+    body: PasswordAgentDiscloseRequest;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/disclose';
+};
+
+export type PasswordsAgentDiscloseErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * A conflict code, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentDiscloseError = PasswordsAgentDiscloseErrors[keyof PasswordsAgentDiscloseErrors];
+
+export type PasswordsAgentDiscloseResponses = {
+    200: PasswordAgentDisclosed;
+};
+
+export type PasswordsAgentDiscloseResponse = PasswordsAgentDiscloseResponses[keyof PasswordsAgentDiscloseResponses];
+
+export type PasswordsAgentSetTotpData = {
+    body: PasswordAgentSetTotp;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/totp';
+};
+
+export type PasswordsAgentSetTotpErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * A conflict code, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentSetTotpError = PasswordsAgentSetTotpErrors[keyof PasswordsAgentSetTotpErrors];
+
+export type PasswordsAgentSetTotpResponses = {
+    204: void;
+};
+
+export type PasswordsAgentSetTotpResponse = PasswordsAgentSetTotpResponses[keyof PasswordsAgentSetTotpResponses];
+
+export type PasswordsAgentTotpCodeData = {
+    body: PasswordAgentTotpCodeRequest;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/items/{item}/totp/code';
+};
+
+export type PasswordsAgentTotpCodeErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * A conflict code, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentTotpCodeError = PasswordsAgentTotpCodeErrors[keyof PasswordsAgentTotpCodeErrors];
+
+export type PasswordsAgentTotpCodeResponses = {
+    200: PasswordAgentTotpCode;
+};
+
+export type PasswordsAgentTotpCodeResponse = PasswordsAgentTotpCodeResponses[keyof PasswordsAgentTotpCodeResponses];
+
+export type PasswordsTeamsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/passwords/teams';
+};
+
+export type PasswordsTeamsErrors = {
+    403: PasswordFailure;
+    409: PasswordFailure;
+};
+
+export type PasswordsTeamsError = PasswordsTeamsErrors[keyof PasswordsTeamsErrors];
+
+export type PasswordsTeamsResponses = {
+    200: Array<PasswordTeamId>;
+};
+
+export type PasswordsTeamsResponse = PasswordsTeamsResponses[keyof PasswordsTeamsResponses];
+
+export type PasswordsAgentAccessRequestsData = {
+    body?: never;
+    path: {
+        team: string;
+    };
+    query?: {
+        /**
+         * Managed item: list every agent's access to it instead of the pending queue.
+         */
+        itemId?: string | null;
+        /**
+         * Page size, 1 to 100; default 50.
+         */
+        limit?: string | null;
+        /**
+         * Cursor from the previous page.
+         */
+        cursor?: string | null;
+    };
+    url: '/passwords/teams/{team}/agent-access-requests';
+};
+
+export type PasswordsAgentAccessRequestsErrors = {
+    400: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentAccessRequestsError = PasswordsAgentAccessRequestsErrors[keyof PasswordsAgentAccessRequestsErrors];
+
+export type PasswordsAgentAccessRequestsResponses = {
+    200: PasswordAgentAccessRequestPage;
+};
+
+export type PasswordsAgentAccessRequestsResponse = PasswordsAgentAccessRequestsResponses[keyof PasswordsAgentAccessRequestsResponses];
+
+export type PasswordsFoldersData = {
+    body?: never;
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/folders';
+};
+
+export type PasswordsFoldersErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsFoldersError = PasswordsFoldersErrors[keyof PasswordsFoldersErrors];
+
+export type PasswordsFoldersResponses = {
+    200: Array<PasswordFolder>;
+};
+
+export type PasswordsFoldersResponse = PasswordsFoldersResponses[keyof PasswordsFoldersResponses];
+
+export type PasswordsCreateFolderData = {
+    body: PasswordCreateFolderBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/folders';
+};
+
+export type PasswordsCreateFolderErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsCreateFolderError = PasswordsCreateFolderErrors[keyof PasswordsCreateFolderErrors];
+
+export type PasswordsCreateFolderResponses = {
+    200: PasswordFolder;
+};
+
+export type PasswordsCreateFolderResponse = PasswordsCreateFolderResponses[keyof PasswordsCreateFolderResponses];
+
+export type PasswordsRemoveFolderData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        folder: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/folders/{folder}';
+};
+
+export type PasswordsRemoveFolderErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsRemoveFolderError = PasswordsRemoveFolderErrors[keyof PasswordsRemoveFolderErrors];
+
+export type PasswordsRemoveFolderResponses = {
+    204: void;
+};
+
+export type PasswordsRemoveFolderResponse = PasswordsRemoveFolderResponses[keyof PasswordsRemoveFolderResponses];
+
+export type PasswordsRenameFolderData = {
+    body: PasswordFolderBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        folder: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/folders/{folder}';
+};
+
+export type PasswordsRenameFolderErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsRenameFolderError = PasswordsRenameFolderErrors[keyof PasswordsRenameFolderErrors];
+
+export type PasswordsRenameFolderResponses = {
+    200: PasswordFolder;
+};
+
+export type PasswordsRenameFolderResponse = PasswordsRenameFolderResponses[keyof PasswordsRenameFolderResponses];
+
+export type PasswordsMoveFolderData = {
+    body: PasswordMoveFolderBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        folder: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/folders/{folder}/parent';
+};
+
+export type PasswordsMoveFolderErrors = {
+    400: PasswordFailure;
+    403: PasswordFailure;
+    404: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsMoveFolderError = PasswordsMoveFolderErrors[keyof PasswordsMoveFolderErrors];
+
+export type PasswordsMoveFolderResponses = {
+    200: PasswordFolder;
+};
+
+export type PasswordsMoveFolderResponse = PasswordsMoveFolderResponses[keyof PasswordsMoveFolderResponses];
+
+export type PasswordsImportBatchData = {
+    body: PasswordImportBatch;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        import_id: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/imports/{import_id}/items';
+};
+
+export type PasswordsImportBatchErrors = {
+    400: PasswordFailure;
+    403: PasswordFailure;
+    404: PasswordFailure;
+    409: PasswordFailure;
+    413: unknown;
+    503: PasswordFailure;
+};
+
+export type PasswordsImportBatchError = PasswordsImportBatchErrors[keyof PasswordsImportBatchErrors];
+
+export type PasswordsImportBatchResponses = {
+    200: PasswordImportBatchResult;
+};
+
+export type PasswordsImportBatchResponse = PasswordsImportBatchResponses[keyof PasswordsImportBatchResponses];
+
+export type PasswordsListData = {
+    body?: never;
+    path: {
+        team: string;
+    };
+    query?: {
+        /**
+         * Optional metadata search text; never a value search.
+         */
+        search?: string | null;
+    };
+    url: '/passwords/teams/{team}/items';
+};
+
+export type PasswordsListErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsListError = PasswordsListErrors[keyof PasswordsListErrors];
+
+export type PasswordsListResponses = {
+    200: Array<PasswordItemMetadata>;
+};
+
+export type PasswordsListResponse = PasswordsListResponses[keyof PasswordsListResponses];
+
+export type PasswordsCreateData = {
+    body: PasswordWriteItem;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items';
+};
+
+export type PasswordsCreateErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsCreateError = PasswordsCreateErrors[keyof PasswordsCreateErrors];
+
+export type PasswordsCreateResponses = {
+    200: PasswordItemMetadata;
+};
+
+export type PasswordsCreateResponse = PasswordsCreateResponses[keyof PasswordsCreateResponses];
+
+export type PasswordsMatchData = {
+    body: PasswordMatchNames;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/match';
+};
+
+export type PasswordsMatchErrors = {
+    400: PasswordFailure;
+    403: PasswordFailure;
+    404: PasswordFailure;
+    409: PasswordFailure;
+};
+
+export type PasswordsMatchError = PasswordsMatchErrors[keyof PasswordsMatchErrors];
+
+export type PasswordsMatchResponses = {
+    200: Array<PasswordItemMetadata>;
+};
+
+export type PasswordsMatchResponse = PasswordsMatchResponses[keyof PasswordsMatchResponses];
+
+export type PasswordsRemoveData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}';
+};
+
+export type PasswordsRemoveErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsRemoveError = PasswordsRemoveErrors[keyof PasswordsRemoveErrors];
+
+export type PasswordsRemoveResponses = {
+    204: void;
+};
+
+export type PasswordsRemoveResponse = PasswordsRemoveResponses[keyof PasswordsRemoveResponses];
+
+export type PasswordsDetailData = {
+    body?: never;
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}';
+};
+
+export type PasswordsDetailErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsDetailError = PasswordsDetailErrors[keyof PasswordsDetailErrors];
+
+export type PasswordsDetailResponses = {
+    200: PasswordItemMetadata;
+};
+
+export type PasswordsDetailResponse = PasswordsDetailResponses[keyof PasswordsDetailResponses];
+
+export type PasswordsPatchData = {
+    body: PasswordPatchItem;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}';
+};
+
+export type PasswordsPatchErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsPatchError = PasswordsPatchErrors[keyof PasswordsPatchErrors];
+
+export type PasswordsPatchResponses = {
+    200: PasswordItemMetadata;
+};
+
+export type PasswordsPatchResponse = PasswordsPatchResponses[keyof PasswordsPatchResponses];
+
+export type PasswordsUpdateData = {
+    body: PasswordWriteItem;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}';
+};
+
+export type PasswordsUpdateErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsUpdateError = PasswordsUpdateErrors[keyof PasswordsUpdateErrors];
+
+export type PasswordsUpdateResponses = {
+    200: PasswordItemMetadata;
+};
+
+export type PasswordsUpdateResponse = PasswordsUpdateResponses[keyof PasswordsUpdateResponses];
+
+export type PasswordsActivityData = {
+    body?: never;
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/activity';
+};
+
+export type PasswordsActivityErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsActivityError = PasswordsActivityErrors[keyof PasswordsActivityErrors];
+
+export type PasswordsActivityResponses = {
+    200: Array<PasswordActivity>;
+};
+
+export type PasswordsActivityResponse = PasswordsActivityResponses[keyof PasswordsActivityResponses];
+
+export type PasswordsAgentResolveRequestData = {
+    body: PasswordAgentResolveRequest;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/agent-access-requests/{request}/resolve';
+};
+
+export type PasswordsAgentResolveRequestErrors = {
+    400: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentResolveRequestError = PasswordsAgentResolveRequestErrors[keyof PasswordsAgentResolveRequestErrors];
+
+export type PasswordsAgentResolveRequestResponses = {
+    200: PasswordAgentAccessRequestState;
+};
+
+export type PasswordsAgentResolveRequestResponse = PasswordsAgentResolveRequestResponses[keyof PasswordsAgentResolveRequestResponses];
+
+export type PasswordsAgentRevokeData = {
+    body: PasswordAgentRevokeBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+        agent: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/agents/{agent}/revoke';
+};
+
+export type PasswordsAgentRevokeErrors = {
+    400: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentRevokeError = PasswordsAgentRevokeErrors[keyof PasswordsAgentRevokeErrors];
+
+export type PasswordsAgentRevokeResponses = {
+    200: PasswordAgentItemAccess;
+};
+
+export type PasswordsAgentRevokeResponse = PasswordsAgentRevokeResponses[keyof PasswordsAgentRevokeResponses];
+
+export type PasswordsCopyData = {
+    body: PasswordRevealBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/copy';
+};
+
+export type PasswordsCopyErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsCopyError = PasswordsCopyErrors[keyof PasswordsCopyErrors];
+
+export type PasswordsCopyResponses = {
+    200: PasswordRevealed;
+};
+
+export type PasswordsCopyResponse = PasswordsCopyResponses[keyof PasswordsCopyResponses];
+
+export type PasswordsRemoveFavoriteData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/favorite';
+};
+
+export type PasswordsRemoveFavoriteErrors = {
+    404: PasswordFailure;
+    503: PasswordFailure;
+};
+
+export type PasswordsRemoveFavoriteError = PasswordsRemoveFavoriteErrors[keyof PasswordsRemoveFavoriteErrors];
+
+export type PasswordsRemoveFavoriteResponses = {
+    204: void;
+};
+
+export type PasswordsRemoveFavoriteResponse = PasswordsRemoveFavoriteResponses[keyof PasswordsRemoveFavoriteResponses];
+
+export type PasswordsSetFavoriteData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/favorite';
+};
+
+export type PasswordsSetFavoriteErrors = {
+    404: PasswordFailure;
+    503: PasswordFailure;
+};
+
+export type PasswordsSetFavoriteError = PasswordsSetFavoriteErrors[keyof PasswordsSetFavoriteErrors];
+
+export type PasswordsSetFavoriteResponses = {
+    204: void;
+};
+
+export type PasswordsSetFavoriteResponse = PasswordsSetFavoriteResponses[keyof PasswordsSetFavoriteResponses];
+
+export type PasswordsHistoryData = {
+    body?: never;
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/history';
+};
+
+export type PasswordsHistoryErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsHistoryError = PasswordsHistoryErrors[keyof PasswordsHistoryErrors];
+
+export type PasswordsHistoryResponses = {
+    200: Array<PasswordVersion>;
+};
+
+export type PasswordsHistoryResponse = PasswordsHistoryResponses[keyof PasswordsHistoryResponses];
+
+export type PasswordsRevealData = {
+    body: PasswordRevealBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/reveal';
+};
+
+export type PasswordsRevealErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsRevealError = PasswordsRevealErrors[keyof PasswordsRevealErrors];
+
+export type PasswordsRevealResponses = {
+    200: PasswordRevealed;
+};
+
+export type PasswordsRevealResponse = PasswordsRevealResponses[keyof PasswordsRevealResponses];
+
+export type PasswordsGrantsData = {
+    body?: never;
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/share';
+};
+
+export type PasswordsGrantsErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsGrantsError = PasswordsGrantsErrors[keyof PasswordsGrantsErrors];
+
+export type PasswordsGrantsResponses = {
+    200: Array<PasswordGrant>;
+};
+
+export type PasswordsGrantsResponse = PasswordsGrantsResponses[keyof PasswordsGrantsResponses];
+
+export type PasswordsShareData = {
+    body: PasswordShareBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/share';
+};
+
+export type PasswordsShareErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsShareError = PasswordsShareErrors[keyof PasswordsShareErrors];
+
+export type PasswordsShareResponses = {
+    204: void;
+};
+
+export type PasswordsShareResponse = PasswordsShareResponses[keyof PasswordsShareResponses];
+
+export type PasswordsRemoveTotpData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/totp';
+};
+
+export type PasswordsRemoveTotpErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsRemoveTotpError = PasswordsRemoveTotpErrors[keyof PasswordsRemoveTotpErrors];
+
+export type PasswordsRemoveTotpResponses = {
+    204: void;
+};
+
+export type PasswordsRemoveTotpResponse = PasswordsRemoveTotpResponses[keyof PasswordsRemoveTotpResponses];
+
+export type PasswordsSetTotpData = {
+    body: PasswordTotpBody;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/totp';
+};
+
+export type PasswordsSetTotpErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsSetTotpError = PasswordsSetTotpErrors[keyof PasswordsSetTotpErrors];
+
+export type PasswordsSetTotpResponses = {
+    204: void;
+};
+
+export type PasswordsSetTotpResponse = PasswordsSetTotpResponses[keyof PasswordsSetTotpResponses];
+
+export type PasswordsTotpData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/totp/code';
+};
+
+export type PasswordsTotpErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsTotpError = PasswordsTotpErrors[keyof PasswordsTotpErrors];
+
+export type PasswordsTotpResponses = {
+    200: PasswordTotpCode;
+};
+
+export type PasswordsTotpResponse = PasswordsTotpResponses[keyof PasswordsTotpResponses];
+
+export type PasswordsUsernameData = {
+    body?: never;
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/username';
+};
+
+export type PasswordsUsernameErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsUsernameError = PasswordsUsernameErrors[keyof PasswordsUsernameErrors];
+
+export type PasswordsUsernameResponses = {
+    200: PasswordUsername;
+};
+
+export type PasswordsUsernameResponse = PasswordsUsernameResponses[keyof PasswordsUsernameResponses];
+
+export type PasswordsCopyUsernameData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        item: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/items/{item}/username/copy';
+};
+
+export type PasswordsCopyUsernameErrors = {
+    403: PasswordFailure;
+    /**
+     * `version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up
+     */
+    409: PasswordFailure;
+};
+
+export type PasswordsCopyUsernameError = PasswordsCopyUsernameErrors[keyof PasswordsCopyUsernameErrors];
+
+export type PasswordsCopyUsernameResponses = {
+    200: PasswordUsername;
+};
+
+export type PasswordsCopyUsernameResponse = PasswordsCopyUsernameResponses[keyof PasswordsCopyUsernameResponses];
+
 export type GetPinsHandlerData = {
     body?: never;
     path?: never;
@@ -22382,6 +37936,48 @@ export type UploadExtractFolderHandlerResponses = {
 
 export type UploadExtractFolderHandlerResponse = UploadExtractFolderHandlerResponses[keyof UploadExtractFolderHandlerResponses];
 
+export type GetUploadExtractStatusHandlerData = {
+    body?: never;
+    path: {
+        /**
+         * The upload request id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/projects/upload_extract/{request_id}';
+};
+
+export type GetUploadExtractStatusHandlerErrors = {
+    401: GenericErrorResponse;
+    404: GenericErrorResponse;
+    500: GenericErrorResponse;
+};
+
+export type GetUploadExtractStatusHandlerError = GetUploadExtractStatusHandlerErrors[keyof GetUploadExtractStatusHandlerErrors];
+
+export type GetUploadExtractStatusHandlerResponses = {
+    200: {
+        /**
+         * Where a folder upload stands, for the uploader to follow it to the end.
+         */
+        data: {
+            progress?: null | UploadFolderProgress;
+            /**
+             * The uploaded folder, once it exists.
+             */
+            projectId?: string | null;
+            status: UploadFolderStatus;
+        };
+        /**
+         * Indicates if an error occurred
+         */
+        error: boolean;
+    };
+};
+
+export type GetUploadExtractStatusHandlerResponse = GetUploadExtractStatusHandlerResponses[keyof GetUploadExtractStatusHandlerResponses];
+
 export type DeleteProjectHandlerData = {
     body?: never;
     path: {
@@ -22585,7 +38181,16 @@ export type RevertDeleteProjectResponse = RevertDeleteProjectResponses[keyof Rev
 export type RecentlyDeletedData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Page size (1-500, default 100)
+         */
+        limit?: number;
+        /**
+         * The previous page's next_cursor
+         */
+        cursor?: string;
+    };
     url: '/recents/deleted';
 };
 
@@ -22745,6 +38350,200 @@ export type CreateViewHandlerResponses = {
 };
 
 export type CreateViewHandlerResponse = CreateViewHandlerResponses[keyof CreateViewHandlerResponses];
+
+export type ListSavedViewDefinitionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Only definitions of this consumer kind, such as `email`.
+         */
+        kind?: string;
+        /**
+         * Page size, 1 to 50; defaults to 25.
+         */
+        first?: number;
+        /**
+         * `nextCursor` from the previous page.
+         */
+        after?: string;
+    };
+    url: '/saved_views/definitions';
+};
+
+export type ListSavedViewDefinitionsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListSavedViewDefinitionsError = ListSavedViewDefinitionsErrors[keyof ListSavedViewDefinitionsErrors];
+
+export type ListSavedViewDefinitionsResponses = {
+    200: SavedViewDefinitionPage;
+};
+
+export type ListSavedViewDefinitionsResponse = ListSavedViewDefinitionsResponses[keyof ListSavedViewDefinitionsResponses];
+
+export type CreateSavedViewDefinitionData = {
+    body: CreateSavedViewDefinitionRequest;
+    path?: never;
+    query?: never;
+    url: '/saved_views/definitions';
+};
+
+export type CreateSavedViewDefinitionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CreateSavedViewDefinitionError = CreateSavedViewDefinitionErrors[keyof CreateSavedViewDefinitionErrors];
+
+export type CreateSavedViewDefinitionResponses = {
+    201: SavedViewDefinition;
+};
+
+export type CreateSavedViewDefinitionResponse = CreateSavedViewDefinitionResponses[keyof CreateSavedViewDefinitionResponses];
+
+export type ReorderSavedViewDefinitionsData = {
+    body: ReorderSavedViewDefinitionsRequest;
+    path?: never;
+    query?: never;
+    url: '/saved_views/definitions/order';
+};
+
+export type ReorderSavedViewDefinitionsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ReorderSavedViewDefinitionsError = ReorderSavedViewDefinitionsErrors[keyof ReorderSavedViewDefinitionsErrors];
+
+export type ReorderSavedViewDefinitionsResponses = {
+    200: Array<SavedViewDefinition>;
+};
+
+export type ReorderSavedViewDefinitionsResponse = ReorderSavedViewDefinitionsResponses[keyof ReorderSavedViewDefinitionsResponses];
+
+export type DeleteSavedViewDefinitionData = {
+    body?: never;
+    path: {
+        /**
+         * The saved view to delete
+         */
+        saved_view_id: string;
+    };
+    query: {
+        /**
+         * Revision that must still be current when the deletion commits.
+         */
+        expectedRevision: number;
+    };
+    url: '/saved_views/definitions/{saved_view_id}';
+};
+
+export type DeleteSavedViewDefinitionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type DeleteSavedViewDefinitionError = DeleteSavedViewDefinitionErrors[keyof DeleteSavedViewDefinitionErrors];
+
+export type DeleteSavedViewDefinitionResponses = {
+    204: void;
+};
+
+export type DeleteSavedViewDefinitionResponse = DeleteSavedViewDefinitionResponses[keyof DeleteSavedViewDefinitionResponses];
+
+export type GetSavedViewDefinitionData = {
+    body?: never;
+    path: {
+        /**
+         * The saved view to read
+         */
+        saved_view_id: string;
+    };
+    query?: never;
+    url: '/saved_views/definitions/{saved_view_id}';
+};
+
+export type GetSavedViewDefinitionErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetSavedViewDefinitionError = GetSavedViewDefinitionErrors[keyof GetSavedViewDefinitionErrors];
+
+export type GetSavedViewDefinitionResponses = {
+    200: SavedViewDefinition;
+};
+
+export type GetSavedViewDefinitionResponse = GetSavedViewDefinitionResponses[keyof GetSavedViewDefinitionResponses];
+
+export type UpdateSavedViewDefinitionData = {
+    body: UpdateSavedViewDefinitionRequest;
+    path: {
+        /**
+         * The saved view to update
+         */
+        saved_view_id: string;
+    };
+    query?: never;
+    url: '/saved_views/definitions/{saved_view_id}';
+};
+
+export type UpdateSavedViewDefinitionErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateSavedViewDefinitionError = UpdateSavedViewDefinitionErrors[keyof UpdateSavedViewDefinitionErrors];
+
+export type UpdateSavedViewDefinitionResponses = {
+    200: SavedViewDefinition;
+};
+
+export type UpdateSavedViewDefinitionResponse = UpdateSavedViewDefinitionResponses[keyof UpdateSavedViewDefinitionResponses];
+
+export type SetSavedViewAppearanceData = {
+    body: EntityAppearance;
+    path: {
+        /**
+         * The saved view to edit
+         */
+        saved_view_id: string;
+    };
+    query?: never;
+    url: '/saved_views/definitions/{saved_view_id}/appearance';
+};
+
+export type SetSavedViewAppearanceErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetSavedViewAppearanceError = SetSavedViewAppearanceErrors[keyof SetSavedViewAppearanceErrors];
+
+export type SetSavedViewAppearanceResponses = {
+    200: SavedViewDefinition;
+};
+
+export type SetSavedViewAppearanceResponse = SetSavedViewAppearanceResponses[keyof SetSavedViewAppearanceResponses];
 
 export type ExcludeDefaultViewHandlerData = {
     body: ExcludeDefaultViewRequest;
@@ -23014,6 +38813,115 @@ export type BulkWakeupSyncServiceDocumentsResponses = {
 
 export type BulkWakeupSyncServiceDocumentsResponse = BulkWakeupSyncServiceDocumentsResponses[keyof BulkWakeupSyncServiceDocumentsResponses];
 
+export type ListTaskTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        teamId?: string;
+    };
+    url: '/task_templates';
+};
+
+export type ListTaskTemplatesErrors = {
+    403: ErrorResponse;
+};
+
+export type ListTaskTemplatesError = ListTaskTemplatesErrors[keyof ListTaskTemplatesErrors];
+
+export type ListTaskTemplatesResponses = {
+    200: Array<TaskTemplate>;
+};
+
+export type ListTaskTemplatesResponse = ListTaskTemplatesResponses[keyof ListTaskTemplatesResponses];
+
+export type CreateTaskTemplateData = {
+    body: CreateTaskTemplateRequest;
+    path?: never;
+    query?: never;
+    url: '/task_templates';
+};
+
+export type CreateTaskTemplateErrors = {
+    400: ErrorResponse;
+    403: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type CreateTaskTemplateError = CreateTaskTemplateErrors[keyof CreateTaskTemplateErrors];
+
+export type CreateTaskTemplateResponses = {
+    201: TaskTemplate;
+};
+
+export type CreateTaskTemplateResponse = CreateTaskTemplateResponses[keyof CreateTaskTemplateResponses];
+
+export type DeleteTaskTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        revision: number;
+    };
+    url: '/task_templates/{id}';
+};
+
+export type DeleteTaskTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type DeleteTaskTemplateError = DeleteTaskTemplateErrors[keyof DeleteTaskTemplateErrors];
+
+export type DeleteTaskTemplateResponses = {
+    204: void;
+};
+
+export type DeleteTaskTemplateResponse = DeleteTaskTemplateResponses[keyof DeleteTaskTemplateResponses];
+
+export type GetTaskTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/task_templates/{id}';
+};
+
+export type GetTaskTemplateErrors = {
+    404: ErrorResponse;
+};
+
+export type GetTaskTemplateError = GetTaskTemplateErrors[keyof GetTaskTemplateErrors];
+
+export type GetTaskTemplateResponses = {
+    200: TaskTemplate;
+};
+
+export type GetTaskTemplateResponse = GetTaskTemplateResponses[keyof GetTaskTemplateResponses];
+
+export type UpdateTaskTemplateData = {
+    body: UpdateTaskTemplateRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/task_templates/{id}';
+};
+
+export type UpdateTaskTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type UpdateTaskTemplateError = UpdateTaskTemplateErrors[keyof UpdateTaskTemplateErrors];
+
+export type UpdateTaskTemplateResponses = {
+    200: TaskTemplate;
+};
+
+export type UpdateTaskTemplateResponse = UpdateTaskTemplateResponses[keyof UpdateTaskTemplateResponses];
+
 export type EditThreadV2Data = {
     body: PatchThreadRequestV2;
     path: {
@@ -23038,6 +38946,353 @@ export type EditThreadV2Responses = {
 };
 
 export type EditThreadV2Response = EditThreadV2Responses[keyof EditThreadV2Responses];
+
+export type GetThreadChannelSharesData = {
+    body?: never;
+    path: {
+        /**
+         * Thread ID
+         */
+        thread_id: string;
+    };
+    query?: never;
+    url: '/threads/{thread_id}/channel-shares';
+};
+
+export type GetThreadChannelSharesErrors = {
+    /**
+     * Invalid thread ID
+     */
+    400: unknown;
+    /**
+     * Owner access required
+     */
+    401: unknown;
+    /**
+     * User session required
+     */
+    403: unknown;
+    /**
+     * Unable to read thread shares
+     */
+    500: unknown;
+};
+
+export type GetThreadChannelSharesResponses = {
+    200: Array<ThreadChannelShare>;
+};
+
+export type GetThreadChannelSharesResponse = GetThreadChannelSharesResponses[keyof GetThreadChannelSharesResponses];
+
+export type DeleteTimeEntryData = {
+    body?: never;
+    path: {
+        /**
+         * The entry's id.
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/time/entries/{entry_id}';
+};
+
+export type DeleteTimeEntryErrors = {
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type DeleteTimeEntryError = DeleteTimeEntryErrors[keyof DeleteTimeEntryErrors];
+
+export type DeleteTimeEntryResponses = {
+    200: TaskTimeTotal;
+};
+
+export type DeleteTimeEntryResponse = DeleteTimeEntryResponses[keyof DeleteTimeEntryResponses];
+
+export type UpdateTimeEntryData = {
+    body: UpdateTimeEntryRequest;
+    path: {
+        /**
+         * The entry's id.
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/time/entries/{entry_id}';
+};
+
+export type UpdateTimeEntryErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type UpdateTimeEntryError = UpdateTimeEntryErrors[keyof UpdateTimeEntryErrors];
+
+export type UpdateTimeEntryResponses = {
+    200: LoggedTime;
+};
+
+export type UpdateTimeEntryResponse = UpdateTimeEntryResponses[keyof UpdateTimeEntryResponses];
+
+export type ExportTimeData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Whose time to read.
+         */
+        scope: TimeScopeName;
+        /**
+         * The project, with `scope=project` only.
+         */
+        projectId?: string;
+        /**
+         * The first day, `YYYY-MM-DD`.
+         */
+        from: string;
+        /**
+         * The last day, `YYYY-MM-DD`, at most 365 days after `from`.
+         */
+        to: string;
+    };
+    url: '/time/export';
+};
+
+export type ExportTimeErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type ExportTimeError = ExportTimeErrors[keyof ExportTimeErrors];
+
+export type ExportTimeResponses = {
+    200: TimeExport;
+};
+
+export type ExportTimeResponse = ExportTimeResponses[keyof ExportTimeResponses];
+
+export type GetTimeSummaryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Whose time to read.
+         */
+        scope: TimeScopeName;
+        /**
+         * The project, with `scope=project` only.
+         */
+        projectId?: string;
+        /**
+         * The first day, `YYYY-MM-DD`.
+         */
+        from: string;
+        /**
+         * The last day, `YYYY-MM-DD`, at most 365 days after `from`.
+         */
+        to: string;
+        /**
+         * What the totals are grouped by.
+         */
+        groupBy: TimeGrouping;
+        /**
+         * What each group is split by; another grouping than `groupBy`.
+         */
+        thenBy?: TimeGrouping;
+    };
+    url: '/time/summary';
+};
+
+export type GetTimeSummaryErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type GetTimeSummaryError = GetTimeSummaryErrors[keyof GetTimeSummaryErrors];
+
+export type GetTimeSummaryResponses = {
+    200: TimeSummary;
+};
+
+export type GetTimeSummaryResponse = GetTimeSummaryResponses[keyof GetTimeSummaryResponses];
+
+export type ListTimeEntriesData = {
+    body?: never;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Entries per page, 1 to 200; 50 when omitted.
+         */
+        limit?: number;
+        /**
+         * The `date` of the previous page's `nextCursor`.
+         */
+        cursorDate?: string;
+        /**
+         * The `id` of the previous page's `nextCursor`.
+         */
+        cursorId?: string;
+    };
+    url: '/time/tasks/{task_id}/entries';
+};
+
+export type ListTimeEntriesErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type ListTimeEntriesError = ListTimeEntriesErrors[keyof ListTimeEntriesErrors];
+
+export type ListTimeEntriesResponses = {
+    200: TimeEntryPage;
+};
+
+export type ListTimeEntriesResponse = ListTimeEntriesResponses[keyof ListTimeEntriesResponses];
+
+export type LogTimeData = {
+    body: LogTimeRequest;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/time/tasks/{task_id}/entries';
+};
+
+export type LogTimeErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type LogTimeError = LogTimeErrors[keyof LogTimeErrors];
+
+export type LogTimeResponses = {
+    200: LoggedTime;
+};
+
+export type LogTimeResponse = LogTimeResponses[keyof LogTimeResponses];
+
+export type GetTimerData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/time/timer';
+};
+
+export type GetTimerErrors = {
+    401: ErrorResponse;
+    500: TimeTrackingApiError;
+};
+
+export type GetTimerError = GetTimerErrors[keyof GetTimerErrors];
+
+export type GetTimerResponses = {
+    200: TimerState;
+};
+
+export type GetTimerResponse = GetTimerResponses[keyof GetTimerResponses];
+
+export type DiscardTimerData = {
+    body: DiscardTimerRequest;
+    path?: never;
+    query?: never;
+    url: '/time/timer/discard';
+};
+
+export type DiscardTimerErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type DiscardTimerError = DiscardTimerErrors[keyof DiscardTimerErrors];
+
+export type DiscardTimerResponses = {
+    204: void;
+};
+
+export type DiscardTimerResponse = DiscardTimerResponses[keyof DiscardTimerResponses];
+
+export type StartTimerData = {
+    body: StartTimerRequest;
+    path?: never;
+    query?: never;
+    url: '/time/timer/start';
+};
+
+export type StartTimerErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type StartTimerError = StartTimerErrors[keyof StartTimerErrors];
+
+export type StartTimerResponses = {
+    200: StartedTimer;
+};
+
+export type StartTimerResponse = StartTimerResponses[keyof StartTimerResponses];
+
+export type StopTimerData = {
+    body: StopTimerRequest;
+    path?: never;
+    query?: never;
+    url: '/time/timer/stop';
+};
+
+export type StopTimerErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type StopTimerError = StopTimerErrors[keyof StopTimerErrors];
+
+export type StopTimerResponses = {
+    200: StoppedTimer;
+};
+
+export type StopTimerResponse = StopTimerResponses[keyof StopTimerResponses];
 
 export type ListUserApiKeysData = {
     body?: never;
@@ -23503,3 +39758,143 @@ export type ValidateWebhookResponses = {
 };
 
 export type ValidateWebhookResponse2 = ValidateWebhookResponses[keyof ValidateWebhookResponses];
+
+export type WhatsappAccountData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/account';
+};
+
+export type WhatsappAccountResponses = {
+    200: WhatsAppAccountView;
+};
+
+export type WhatsappAccountResponse = WhatsappAccountResponses[keyof WhatsappAccountResponses];
+
+export type WhatsappChatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/chats';
+};
+
+export type WhatsappChatsResponses = {
+    200: WhatsAppChats;
+};
+
+export type WhatsappChatsResponse = WhatsappChatsResponses[keyof WhatsappChatsResponses];
+
+export type WhatsappConnectData = {
+    body: WhatsAppConnect;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/connect';
+};
+
+export type WhatsappConnectResponses = {
+    200: WhatsAppPairing;
+};
+
+export type WhatsappConnectResponse = WhatsappConnectResponses[keyof WhatsappConnectResponses];
+
+export type WhatsappDisconnectData = {
+    body: WhatsAppDisconnectRequest;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/disconnect';
+};
+
+export type WhatsappDisconnectResponses = {
+    200: WhatsAppDisconnect;
+};
+
+export type WhatsappDisconnectResponse = WhatsappDisconnectResponses[keyof WhatsappDisconnectResponses];
+
+export type WhatsappImportHistoryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/history-import';
+};
+
+export type WhatsappImportHistoryResponses = {
+    200: WhatsAppHistoryImport;
+};
+
+export type WhatsappImportHistoryResponse = WhatsappImportHistoryResponses[keyof WhatsappImportHistoryResponses];
+
+export type WhatsappStartLookupData = {
+    body: WhatsAppLookupRequest;
+    path?: never;
+    query?: never;
+    url: '/whatsapp/lookups';
+};
+
+export type WhatsappStartLookupResponses = {
+    200: WhatsAppLookup;
+};
+
+export type WhatsappStartLookupResponse = WhatsappStartLookupResponses[keyof WhatsappStartLookupResponses];
+
+export type WhatsappLookupData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/whatsapp/lookups/{id}';
+};
+
+export type WhatsappLookupResponses = {
+    200: WhatsAppLookup;
+};
+
+export type WhatsappLookupResponse = WhatsappLookupResponses[keyof WhatsappLookupResponses];
+
+export type WhatsappCancelPairingData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/whatsapp/pairing/{id}';
+};
+
+export type WhatsappCancelPairingResponses = {
+    204: void;
+};
+
+export type WhatsappCancelPairingResponse = WhatsappCancelPairingResponses[keyof WhatsappCancelPairingResponses];
+
+export type WhatsappPairingData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/whatsapp/pairing/{id}';
+};
+
+export type WhatsappPairingResponses = {
+    200: WhatsAppPairState;
+};
+
+export type WhatsappPairingResponse = WhatsappPairingResponses[keyof WhatsappPairingResponses];
+
+export type WhatsappPasskeyData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/whatsapp/pairing/{id}/passkey';
+};
+
+export type WhatsappPasskeyResponses = {
+    204: void;
+};
+
+export type WhatsappPasskeyResponse = WhatsappPasskeyResponses[keyof WhatsappPasskeyResponses];

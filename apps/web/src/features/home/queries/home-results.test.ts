@@ -2,7 +2,7 @@ import type { EntityData, WithNotification } from '@entity';
 import { soupPageTimestamp } from '@queries/soup/page-timestamp';
 import { describe, expect, it, vi } from 'vitest';
 import { getHomePagination } from './home-pagination';
-import { buildHomeQuery } from './home-query';
+import { buildHomeSoupInput, type HomeViewContext } from './home-query';
 import {
   groupHomeEntitiesByDate,
   groupHomeEntitiesByTabDate,
@@ -66,11 +66,14 @@ const withoutNotifiedSort = {
   capabilities: { ...capabilities, notifiedSort: false },
 };
 
+const homeFilters = (homeContext: HomeViewContext) =>
+  buildHomeSoupInput(homeContext).initial.filters;
+
 describe('home sort method per tab', () => {
   it('orders the notification tabs by latest notification', () => {
     for (const tab of ['signal', 'noise'] as const) {
-      expect(buildHomeQuery({ ...context, tab }).params.sort_method).toBe(
-        'notified_at'
+      expect(buildHomeSoupInput({ ...context, tab }).initial.sortMethod).toBe(
+        'NOTIFIED_AT'
       );
     }
   });
@@ -78,8 +81,8 @@ describe('home sort method per tab', () => {
   it('keeps recency ordering everywhere while the notified sort is off', () => {
     for (const tab of ['signal', 'noise'] as const) {
       expect(
-        buildHomeQuery({ ...withoutNotifiedSort, tab }).params.sort_method
-      ).toBe('updated_at');
+        buildHomeSoupInput({ ...withoutNotifiedSort, tab }).initial.sortMethod
+      ).toBe('UPDATED_AT');
     }
   });
 });
@@ -89,17 +92,78 @@ describe('home channel thread scope', () => {
 
   it("scopes Signal's channel threads to the viewer", () => {
     const body = JSON.stringify(
-      buildHomeQuery({ ...context, tab: 'signal' }).body.cthf
+      homeFilters({ ...context, tab: 'signal' })?.channelThreadFilter
     );
-    expect(body).toContain('{"Participant":"macro|alice@example.com"}');
+    expect(body).toContain('{"participant":"macro|alice@example.com"}');
   });
 
   it('matches no channel threads before the viewer is known', () => {
     const body = JSON.stringify(
-      buildHomeQuery({ ...context, userId: undefined, tab: 'signal' }).body.cthf
+      homeFilters({ ...context, userId: undefined, tab: 'signal' })
+        ?.channelThreadFilter
     );
-    expect(body).not.toContain('"Participant"');
-    expect(body).toContain(`{"ThreadId":"${NIL}"}`);
+    expect(body).not.toContain('"participant"');
+    expect(body).toContain(`{"threadId":"${NIL}"}`);
+  });
+});
+
+describe('home projects', () => {
+  const projectClause = (facets: Record<string, string[]>) =>
+    JSON.stringify(
+      homeFilters({ ...context, facets, tab: 'signal' })?.initiativeFilter ??
+        null
+    );
+
+  it('opts projects with a not-done notification into Signal', () => {
+    const body = projectClause({});
+    expect(body).toContain('{"notificationState":"UNSEEN"}');
+    expect(body).toContain('{"notificationState":"SEEN"}');
+    expect(body).not.toContain('"DONE"');
+  });
+
+  it('keeps them under the Projects type filter', () => {
+    const body = projectClause({ type: ['initiatives'] });
+    expect(body).toContain('{"include":true}');
+    expect(body).toContain('{"notificationState":"UNSEEN"}');
+  });
+
+  it('drops them under a type filter that leaves them out', () => {
+    for (const types of [
+      ['documents'],
+      ['folders'],
+      ['email', 'channels'],
+      ['none'],
+    ]) {
+      expect(projectClause({ type: types })).toBe('null');
+    }
+  });
+
+  it('filters them by seen state with the Read facet', () => {
+    // The not-done base clause stays; the facet ANDs the seen state onto it.
+    const unread = projectClause({ read: ['unread'] });
+    expect(unread.startsWith('{"and":{')).toBe(true);
+    expect(
+      unread.endsWith('"right":{"literal":{"notificationState":"UNSEEN"}}}}')
+    ).toBe(true);
+    // Read means seen or done; the base clause still excludes done rows.
+    expect(
+      projectClause({ read: ['read'] }).endsWith(
+        '"right":{"or":{"left":{"literal":{"notificationState":"SEEN"}},"right":{"literal":{"notificationState":"DONE"}}}}}}'
+      )
+    ).toBe(true);
+  });
+
+  it('never asks Noise for projects, whatever the facets say', () => {
+    const cases: Record<string, string[]>[] = [
+      {},
+      { type: ['initiatives'] },
+      { read: ['unread'] },
+    ];
+    for (const facets of cases) {
+      expect(
+        homeFilters({ ...context, facets, tab: 'noise' })?.initiativeFilter
+      ).toBeUndefined();
+    }
   });
 });
 
@@ -400,7 +464,7 @@ describe('Home pagination', () => {
     hasMore,
     isLoading,
     get oldestFetchedTimestamp() {
-      return soupPageTimestamp(this.entities, 'touched_by_me');
+      return soupPageTimestamp(this.entities, 'TOUCHED_BY_ME');
     },
   });
   const visible = (
@@ -500,7 +564,7 @@ describe('Home pagination', () => {
           ...notifications,
           oldestFetchedTimestamp: soupPageTimestamp(
             notifications.entities,
-            'updated_at'
+            'UPDATED_AT'
           ),
         },
         activity

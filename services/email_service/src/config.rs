@@ -1,7 +1,7 @@
 use anyhow::Context;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
-use macro_env_var::env_vars;
+use macro_env_var::{env_vars, maybe_env_vars};
 use secretsmanager_client::LocalOrRemoteSecret;
 
 env_vars! {
@@ -16,7 +16,17 @@ env_vars! {
     pub struct AuthenticationServiceSecretKey;
     pub struct EmailServiceCloudfrontDistributionUrl;
     pub struct EmailServiceCloudfrontSignerPublicKeyId;
-    pub struct ApolloApiKey;
+    /// deadsimple.email key for agent teammates' mailboxes. Local stacks get
+    /// the fake vendor's key.
+    pub struct DeadsimpleApiKey;
+}
+
+maybe_env_vars! {
+    /// PostHog project key the Outlook sync's and the contacts list writes'
+    /// feature flags are read with.
+    pub struct PosthogApiKey;
+    /// PostHog host; defaults to the project's US region.
+    pub struct PosthogHost;
 }
 
 #[derive(macro_config::MacroConfig)]
@@ -31,6 +41,17 @@ pub struct Config {
     /// Pause new provider writes; send outcome reconciliation always continues.
     #[macro_config_default(false)]
     pub outlook_writes_enabled: bool,
+    /// Stop claiming Outlook import work (first imports and re-imports) while
+    /// true; live changes keep importing. Read at startup, so a change takes
+    /// effect when the pubsub workers restart.
+    #[macro_config_default(false)]
+    pub outlook_imports_paused: bool,
+    /// Send Gmail label writes as `ModifyMessageLabelsBatch` queue messages.
+    /// Enable only after every email-service pubsub worker runs a release that
+    /// decodes them; older workers delete the batch form. Off, each message is
+    /// its own `ModifyMessageLabels`.
+    #[macro_config_default(false)]
+    pub gmail_label_write_batches_enabled: bool,
     /// The connection URL for the macrodb instance this application should use.
     /// For deployed applications, this is a secret stored in AWS Secrets Manager.
     pub macro_db_url: MacroDbUrl,
@@ -58,16 +79,6 @@ pub struct Config {
     /// Notification-service functionality
     #[macro_config_default(true)]
     pub notifications_enabled: bool,
-
-    /// Use Apollo.io for CRM company enrichment. When `false`, fall back
-    /// to the unfurl-based resolver.
-    #[macro_config_default(false)]
-    pub use_apollo_crm_enrichment: bool,
-
-    /// Apollo.io API key for CRM enrichment. Locally this is the key
-    /// itself; in deployed envs it's the name of the Secrets Manager
-    /// secret holding it (resolved at startup). Empty disables enrichment.
-    pub apollo_api_key: LocalOrRemoteSecret<ApolloApiKey>,
 
     /// The queue max messages per poll
     #[macro_config_default(10)]
@@ -125,16 +136,7 @@ pub struct Config {
     #[macro_config_default(3)]
     pub sfs_uploader_workers: i32,
 
-    /// The number of requests we allow per window for backfilling. Less than redis_rate_limit_reqs
-    /// so we have room for normal gmail operations while backfilling is occurring
-    #[macro_config_default(13000)]
-    pub redis_rate_limit_reqs_backfill: u32,
-
-    /// The number of requests we allow per window.
-    #[macro_config_default(14000)]
-    pub redis_rate_limit_reqs: u32,
-
-    /// The size of the sliding window we use for rate limit.
+    /// The size of the sliding window for the Google Calendar rate limit.
     #[macro_config_default(60)]
     pub redis_rate_limit_window_secs: u32,
 
@@ -165,10 +167,28 @@ pub struct Config {
 
     /// The internal api key
     pub internal_api_key: InternalApiKey,
+
+    /// PostHog project key (optional). Without one, the Outlook sync's and
+    /// the contacts list writes' feature flags read off.
+    pub posthog_api_key: PosthogApiKey,
+
+    /// PostHog host (optional).
+    pub posthog_host: PosthogHost,
+
+    /// deadsimple.email key (see [`DeadsimpleApiKey`]).
+    pub deadsimple_api_key: DeadsimpleApiKey,
 }
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         macro_config::ConfigLoader::load::<Config>().context("failed to load config")
+    }
+
+    /// The PostHog project key, when one is configured. A blank value counts
+    /// as none.
+    pub fn posthog_api_key(&self) -> Option<&str> {
+        self.posthog_api_key
+            .value()
+            .filter(|value| !value.trim().is_empty())
     }
 }

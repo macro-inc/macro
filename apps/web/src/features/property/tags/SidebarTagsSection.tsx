@@ -78,6 +78,8 @@ export function SidebarTagsSection(props: SidebarTagsSectionProps) {
 
   return (
     <CollapsibleSection.Root
+      sectionId="tags"
+      sectionLabel="Tags"
       open={props.open}
       onOpenChange={props.onOpenChange}
     >
@@ -88,7 +90,7 @@ export function SidebarTagsSection(props: SidebarTagsSectionProps) {
         </CollapsibleSection.Trigger>
         <CollapsibleSection.Action
           type="button"
-          label="New tag"
+          aria-label="New tag"
           onClick={() => setCreating(true)}
         >
           <PlusIcon class="size-3.5" />

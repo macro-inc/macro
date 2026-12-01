@@ -16,7 +16,10 @@ use futures::Stream;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-/// The recorded-SSE corpus directory.
+/// The recorded-SSE corpus directory. Test-only: `env!("CARGO_MANIFEST_DIR")`
+/// in the library would compile this checkout's absolute path into it, so it
+/// (and every crate above it) would never share a kache entry across machines.
+#[cfg(test)]
 #[must_use]
 pub fn fixtures_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -30,6 +33,7 @@ pub fn fixtures_dir() -> std::path::PathBuf {
 /// # Panics
 /// On an unreadable file — fixtures are part of the test suite, and a broken
 /// one should fail loudly.
+#[cfg(test)]
 #[must_use]
 pub fn fixture_sse(name: &str) -> String {
     let path = fixtures_dir().join(name);
@@ -38,6 +42,7 @@ pub fn fixture_sse(name: &str) -> String {
 }
 
 /// Load original complete SSE records without decoding their payloads.
+#[cfg(test)]
 #[must_use]
 pub fn fixture_records(name: &str) -> Vec<NativeRecord> {
     crate::replay::records(&fixture_sse(name))
@@ -143,16 +148,22 @@ impl ScriptSender {
 /// What a [`FakeCursor`] was asked to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CursorCall {
-    /// `create_agent(prompt, repo, open_pull_request, mcp_servers, model)`.
+    /// `create_agent(prompt, repo, open_pull_request, mcp_servers, model, images)`.
     CreateAgent(
         String,
         Option<RepoUrl>,
         bool,
         Vec<McpServer>,
         Option<ModelChoice>,
+        Vec<crate::domain::prompt_image::CursorPromptImage>,
     ),
-    /// `create_run(agent, prompt, model)`.
-    CreateRun(CursorAgentId, String, Option<ModelChoice>),
+    /// `create_run(agent, prompt, model, images)`.
+    CreateRun(
+        CursorAgentId,
+        String,
+        Option<ModelChoice>,
+        Vec<crate::domain::prompt_image::CursorPromptImage>,
+    ),
     /// `cancel_run(agent, run)`.
     CancelRun(CursorAgentId, CursorRunId),
     /// `run_result(agent, run)`.
@@ -324,7 +335,7 @@ impl FakeCursor {
     }
 
     /// Reject the next create (agent or run) the way Cursor does when the
-    /// account's background-agent budget is spent.
+    /// account is out of credit or near its limit.
     pub fn script_usage_limit_rejection(&self) {
         self.inner.lock().unwrap().reject_create_for_usage_limit = true;
     }
@@ -457,11 +468,11 @@ impl FakeCursor {
 }
 
 /// The refusal Cursor answered a production create with once the account's
-/// budget was spent, as [`crate::api`] types it.
+/// prepaid credit was used up, as [`crate::api`] types it.
 fn usage_limit_exceeded() -> rootcause::Report {
     rootcause::report!(crate::domain::error::UsageLimitExceeded {
         code: "usage_limit_exceeded".to_owned(),
-        detail: r#"{"error":{"code":"usage_limit_exceeded","message":"You need to increase your hard limit. Background Agent requires at least $2 remaining until your hard limit. Manage it at https://www.cursor.com/dashboard?tab=settings."}}"#.to_owned(),
+        detail: r#"{"error":{"code":"usage_limit_exceeded","message":"Your prepaid balance is used up. Add funds or enable auto top-up in your billing settings to keep going."}}"#.to_owned(),
     })
     .into_dynamic()
 }
@@ -474,6 +485,7 @@ impl CursorAgents for FakeCursor {
         open_pull_request: bool,
         mcp_servers: &[McpServer],
         model: Option<&ModelChoice>,
+        images: &[crate::domain::prompt_image::CursorPromptImage],
     ) -> Result<(CursorAgentId, CursorRunId), rootcause::Report> {
         self.record(CursorCall::CreateAgent(
             prompt.to_owned(),
@@ -481,6 +493,7 @@ impl CursorAgents for FakeCursor {
             open_pull_request,
             mcp_servers.to_vec(),
             model.cloned(),
+            images.to_vec(),
         ));
         self.await_create_gate().await;
         let mut state = self.inner.lock().expect("fake cursor poisoned");
@@ -518,11 +531,13 @@ impl CursorAgents for FakeCursor {
         agent: &CursorAgentId,
         prompt: &str,
         model: Option<&ModelChoice>,
+        images: &[crate::domain::prompt_image::CursorPromptImage],
     ) -> Result<CursorRunId, rootcause::Report> {
         self.record(CursorCall::CreateRun(
             agent.clone(),
             prompt.to_owned(),
             model.cloned(),
+            images.to_vec(),
         ));
         self.await_create_gate().await;
         let mut state = self.inner.lock().expect("fake cursor poisoned");

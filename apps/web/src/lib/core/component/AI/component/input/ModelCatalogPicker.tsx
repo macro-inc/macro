@@ -8,18 +8,21 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import LockIcon from '@icon/system/regular/lock-simple.svg';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
-import { Button, cn, Dropdown } from '@ui';
+import { Button, type ButtonSize, cn, Dropdown } from '@ui';
 import {
   type Component,
   createMemo,
   createSignal,
   For,
   type JSX,
-  onCleanup,
   onMount,
   Show,
 } from 'solid-js';
 import { ModelIcon } from '../ProviderIcon';
+import {
+  focusSearchAfterMenuOpen,
+  keepSearchFocused,
+} from './model-catalog-search';
 import {
   buildModelCatalog,
   type CatalogModelOption,
@@ -43,6 +46,7 @@ type ModelCatalogPickerProps = {
   children?: JSX.Element;
   emptyMessage?: string;
   triggerClass?: string;
+  triggerSize?: ButtonSize;
   contentClass?: string;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -66,7 +70,7 @@ export function ModelRow(props: ModelRowProps) {
       closeOnSelect
       disabled={props.disabled}
       class={cn(
-        'h-8 gap-2',
+        'min-h-8 gap-2',
         props.selected && 'bg-ink/5 text-ink font-medium',
         props.option.locked && 'opacity-50'
       )}
@@ -79,7 +83,9 @@ export function ModelRow(props: ModelRowProps) {
       onSelect={props.onSelect}
     >
       <ModelIcon model={props.option.id} />
-      <span class="min-w-0 flex-1 truncate text-sm">{props.option.label}</span>
+      <span class="min-w-0 flex-1 whitespace-normal wrap-anywhere text-sm">
+        {props.option.label}
+      </span>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-ink-extra-muted">{props.hint}</span>
       </Show>
@@ -105,7 +111,7 @@ function ModelList(props: {
 }) {
   const Row = props.row;
   return (
-    <Dropdown.Group class="bg-transparent py-0">
+    <Dropdown.Group class="py-0">
       <Dropdown.GroupLabel class="h-6 font-medium text-ink-muted">
         {props.label}
       </Dropdown.GroupLabel>
@@ -122,74 +128,6 @@ function ModelList(props: {
       </For>
     </Dropdown.Group>
   );
-}
-
-/**
- * Kobalte menus still autofocus the collection on a deferred `setTimeout(0)`
- * (`deferAutoFocus` in createSelectableList) after `onOpenAutoFocus` is
- * prevented. A microtask loses that race; wait past the timeout so typing
- * lands in search.
- */
-function focusSearchAfterMenuOpen(input: () => HTMLInputElement | undefined) {
-  setTimeout(() => {
-    requestAnimationFrame(() => {
-      const search = input();
-      if (search?.isConnected) search.focus();
-    });
-  });
-}
-
-/**
- * Hover-opened subs never move focus into the catalog, and two later races
- * would steal the caret even after we do:
- *   1. Focusing before the portaled DismissableLayer registers looks like
- *      "focus outside" to the parent and closes the menu tree. The timeout
- *      + rAF in `focusSearchAfterMenuOpen` waits past that onMount.
- *   2. SubTrigger `onPointerMove` keeps calling `focusWithoutScrolling` on
- *      the agent row, so any mouse move while hovering it yanks focus back.
- *      Keep startup autofocus on search, then reclaim only when that parent
- *      trigger steals focus. Model rows and their nested effort menus must
- *      retain focus once the user navigates them.
- */
-function keepSearchFocused(input: () => HTMLInputElement | undefined) {
-  focusSearchAfterMenuOpen(input);
-  const menu = input()?.closest('[role="menu"]');
-  let navigating = false;
-  const onNavigate = (event: Event) => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest('[role="menuitem"], input[type="range"]')
-    ) {
-      navigating = true;
-    }
-  };
-  for (const type of ['pointermove', 'pointerdown', 'keydown']) {
-    menu?.addEventListener(type, onNavigate, true);
-  }
-  const onBlur = () => {
-    queueMicrotask(() => {
-      const search = input();
-      const triggerId = menu?.getAttribute('aria-labelledby');
-      const active = document.activeElement;
-      // Kobalte may focus its selected row after the search's initial focus.
-      // Once the user navigates the catalog, leave those rows in control.
-      const initialRowFocus =
-        !navigating && menu && active?.closest('[role="menu"]') === menu;
-      if (
-        search?.isConnected &&
-        (triggerId === active?.id || initialRowFocus)
-      ) {
-        search.focus();
-      }
-    });
-  };
-  input()?.addEventListener('blur', onBlur);
-  onCleanup(() => {
-    input()?.removeEventListener('blur', onBlur);
-    for (const type of ['pointermove', 'pointerdown', 'keydown']) {
-      menu?.removeEventListener(type, onNavigate, true);
-    }
-  });
 }
 
 /**
@@ -227,7 +165,8 @@ export function ModelCatalogPicker(props: ModelCatalogPickerProps) {
   );
   const triggerClass = () =>
     cn(
-      'h-9 justify-between border border-edge-muted bg-transparent px-3 text-left text-sm text-ink hover:bg-ink/3',
+      'min-w-0 max-w-full justify-between border border-edge-muted bg-transparent px-3 text-left text-sm text-ink hover:bg-ink/3',
+      props.triggerSize === undefined && 'h-9',
       props.triggerClass
     );
 
@@ -253,7 +192,7 @@ export function ModelCatalogPicker(props: ModelCatalogPickerProps) {
       >
         <Dropdown.Trigger
           variant="ghost"
-          size="sm"
+          size={props.triggerSize ?? 'sm'}
           class={triggerClass()}
           aria-label={props.ariaLabel}
           aria-busy={props.pending || undefined}
@@ -309,6 +248,7 @@ function ModelCatalogSheet(
 ) {
   const [query, setQuery] = createSignal('');
   const [showAll, setShowAll] = createSignal(false);
+  const [trigger, setTrigger] = createSignal<HTMLButtonElement>();
   let searchInput: HTMLInputElement | undefined;
   const catalog = createMemo(() => buildModelCatalog(props.options, true));
   const groups = createMemo(() => {
@@ -349,9 +289,10 @@ function ModelCatalogSheet(
       preventScrollbarShift={false}
     >
       <MobileDrawer.Trigger
+        ref={setTrigger}
         as={Button}
         variant="ghost"
-        size="sm"
+        size={props.triggerSize ?? 'sm'}
         aria-label={props.ariaLabel}
         aria-busy={props.pending || undefined}
         title={props.title}
@@ -363,23 +304,36 @@ function ModelCatalogSheet(
       >
         {props.trigger}
       </MobileDrawer.Trigger>
-      <MobileDrawer.Portal>
+      <MobileDrawer.Portal
+        mount={trigger()?.closest<HTMLElement>('.portal-scope') ?? undefined}
+      >
         <MobileDrawer.Overlay />
-        <MobileDrawer.Content aria-label="Choose a model">
+        <MobileDrawer.Content
+          aria-label="Choose a model"
+          on:keydown={(event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.isComposing) return;
+            // Corvu and Kobalte have separate dismissal stacks. Consume the
+            // sheet's Escape before it can dismiss a surrounding dialog.
+            event.preventDefault();
+            event.stopPropagation();
+            changeOpen(false);
+          }}
+        >
           <MobileDrawer.Handle />
           <div class="flex items-center gap-2 px-4 pb-3">
             <Show when={showAll()}>
               <Button
                 variant="ghost"
                 size="icon-md"
-                label="Back to Suggested"
+                aria-label="Back to Suggested"
+                tooltip="Back to Suggested"
                 onClick={() => {
                   setShowAll(false);
                   setQuery('');
                   searchInput?.focus();
                 }}
               >
-                <ArrowLeft />
+                <ArrowLeft class="size-4 shrink-0 touch:size-6" />
               </Button>
             </Show>
             <MobileDrawer.Title class="min-w-0 flex-1 truncate font-medium">
@@ -436,7 +390,7 @@ function ModelCatalogSheet(
                           }}
                         >
                           <ModelIcon model={option.id} />
-                          <span class="min-w-0 flex-1 truncate">
+                          <span class="min-w-0 flex-1 whitespace-normal wrap-anywhere">
                             {option.label}
                           </span>
                           <Show when={option.locked}>
@@ -519,7 +473,8 @@ export function ModelCatalogMenu(
 
   return (
     <>
-      <div class="sticky top-0 z-10 bg-menu py-1">
+      {/* A transparent edge keeps the menu's bevel visible above the fill. */}
+      <div class="sticky top-0 z-10 border-x border-t border-transparent bg-menu bg-clip-padding py-1">
         <div class="flex h-8 items-center gap-2 px-3">
           <MagnifyingGlassIcon
             aria-hidden="true"
@@ -549,7 +504,7 @@ export function ModelCatalogMenu(
 
       {props.children}
       <Show when={props.options.length === 0}>
-        <div class="bg-menu px-3 py-2 text-xs text-ink-muted" role="status">
+        <div class="px-3 py-2 text-xs text-ink-muted" role="status">
           {props.emptyMessage ?? 'No models available.'}
         </div>
       </Show>

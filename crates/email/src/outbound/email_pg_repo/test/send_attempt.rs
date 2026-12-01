@@ -6,10 +6,13 @@ use crate::domain::{
 
 mod deferred_deletion;
 mod independent_outbox;
+mod lock_timeouts;
 mod preparation_cancel;
 mod provider_deletion;
 mod provider_draft_trash;
+mod reply_draft_identity;
 mod retention;
+mod stopped_draft;
 mod trash;
 
 fn actor() -> MacroUserIdStr<'static> {
@@ -67,6 +70,7 @@ fn prepared() -> PreparedSend {
             provider_thread_id: None,
             replying_to_id: None,
             subject: input.subject.clone(),
+            from_name: None,
             to: vec![],
             cc: vec![],
             bcc: vec![],
@@ -317,6 +321,9 @@ fn service(
         sender_provider: std::sync::Arc::new(
             crate::domain::senders::UnavailableEmailSenderProvider,
         ),
+        shared_thread_replies: std::sync::Arc::new(
+            crate::domain::shared_thread_replies::NoSharedThreadReplies,
+        ),
     }
 }
 
@@ -501,13 +508,16 @@ async fn cancellation_repairs_draft_only_thread_metadata(
         .unwrap();
     assert!(!before.inbox_visible);
     assert!(before.latest_inbound_message_ts.is_none());
+    assert!(before.latest_non_spam_message_ts.is_none());
 
     repo.cancel_send(&actor(), link(), attempt).await?;
     let restored = crate::outbound::email_pg_repo::thread::thread_by_id(&pool, thread_id)
         .await?
         .unwrap();
-    assert!(restored.inbox_visible);
-    assert!(restored.latest_inbound_message_ts.is_some());
+    // The restored draft is back in Drafts and All, but a thread with no
+    // received mail stays out of the inbox.
+    assert!(!restored.inbox_visible);
+    assert!(restored.latest_inbound_message_ts.is_none());
     assert!(restored.latest_non_spam_message_ts.is_some());
     assert!(restored.latest_outbound_message_ts.is_none());
     Ok(())

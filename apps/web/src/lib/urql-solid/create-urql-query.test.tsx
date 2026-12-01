@@ -1,13 +1,17 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   type AnyVariables,
   type Client,
   CombinedError,
+  createRequest,
   type GraphQLRequest,
   gql,
+  makeOperation,
   type Operation,
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
+import { print } from 'graphql';
 import {
   type Accessor,
   createComponent,
@@ -300,6 +304,52 @@ describe('createUrqlQuery reactive state', () => {
     expect(fake.executions[3]?.document).toBe(OTHER_DOCUMENT);
   });
 
+  it('preserves shared documents and prior operations when the query changes', () => {
+    const firstDocument = gql`query InitialChannels { channels { id } }`;
+    const secondDocument = gql`query RecentChannels { channels { id name } }`;
+    const firstText = print(firstDocument);
+    const firstOperation = makeOperation(
+      'query',
+      createRequest<Data, Variables>(firstDocument, { input: 'first' }),
+      {
+        url: 'https://localhost/graphql',
+        requestPolicy: 'cache-first',
+        cacheAuthorizationEpoch: cacheSessionGeneration.capture(),
+      }
+    );
+    const secondOperation = makeOperation(
+      'query',
+      createRequest<Data, Variables>(secondDocument, { input: 'first' }),
+      {
+        url: 'https://localhost/graphql',
+        requestPolicy: 'network-only',
+        cacheAuthorizationEpoch: cacheSessionGeneration.capture(),
+      }
+    );
+    const fake = makeFakeClient();
+    const [document, setDocument] = createSignal(firstDocument);
+    const query = setup(() => ({
+      query: document(),
+      variables: { input: 'first' },
+      client: fake.client,
+    }));
+    fake.executions[0]?.next({
+      data: { value: 'first' },
+      operation: firstOperation,
+    });
+    setDocument(secondDocument);
+    fake.executions[1]?.next({
+      data: { value: 'second' },
+      operation: secondOperation,
+    });
+
+    expect(query.data?.value).toBe('second');
+    expect(query.operation?.query).toEqual(secondDocument);
+    expect(print(firstDocument)).toBe(firstText);
+    expect(firstOperation.context.requestPolicy).toBe('cache-first');
+    expect(firstOperation.query).toBe(firstDocument);
+  });
+
   it('disables synchronously, preserves state, and re-enables', () => {
     const fake = makeFakeClient();
     const [enabled, setEnabled] = createSignal(true);
@@ -464,6 +514,26 @@ describe('createUrqlQuery reactive state', () => {
     expect(descriptors).not.toHaveBeenCalledWith(second.nested);
   });
 
+  it('publishes initial data and settled loading state atomically', () => {
+    const fake = makeFakeClient();
+    const snapshots: Array<[string | undefined, boolean]> = [];
+    const dispose = createRoot((rootDispose) => {
+      const query = createUrqlQuery(() => activeOptions(fake.client));
+      createRenderEffect(() => {
+        snapshots.push([query.data?.value, query.isFetching]);
+      });
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ data: { value: 'loaded' } });
+
+    expect(snapshots).toEqual([
+      [undefined, true],
+      ['loaded', false],
+    ]);
+  });
+
   it('publishes data and status together without notifying unchanged data consumers', () => {
     const fake = makeFakeClient();
     const snapshots: Array<[string | undefined, boolean]> = [];
@@ -519,13 +589,17 @@ describe('createUrqlQuery reactive state', () => {
     const [observerDependency, setObserverDependency] = createSignal(0);
     let executions = 0;
     const client = {
-      executeQuery: () => {
+      executeQuery: (
+        request: GraphQLRequest<Data, Variables>,
+        context: Partial<OperationContext>
+      ) => {
         executions += 1;
         return fromValue({
-          operation: { kind: 'query', context: {} } as Operation<
-            Data,
-            Variables
-          >,
+          operation: makeOperation('query', request, {
+            url: 'https://localhost/graphql',
+            requestPolicy: 'cache-first',
+            ...context,
+          }),
           data: { value: 'synchronous' },
           stale: false,
           hasNext: false,
@@ -548,6 +622,38 @@ describe('createUrqlQuery reactive state', () => {
 });
 
 describe('createUrqlQuery refetch', () => {
+  it('keeps the refetch context when recovering a replay from a retired generation', async () => {
+    const fake = makeFakeClient();
+    const query = setup(() => ({
+      ...activeOptions(fake.client),
+      context: { fetchOptions: { headers: { base: 'yes' } } },
+    }));
+    fake.executions[0].next({ data: { value: 'initial' } });
+    const refreshed = query.refetch({
+      requestPolicy: 'cache-first',
+      context: { fetchOptions: { headers: { refresh: 'yes' } } },
+    });
+    fake.executions[1].next({
+      data: { value: 'retired' },
+      operation: makeOperation(
+        'query',
+        createRequest(DOCUMENT, { input: 'one' }),
+        {
+          url: 'https://localhost/graphql',
+          requestPolicy: 'cache-first',
+          cacheAuthorizationEpoch: 'retired',
+        }
+      ),
+    });
+    await Promise.resolve();
+    expect(fake.executions).toHaveLength(3);
+    expect(fake.executions[2].context.fetchOptions).toEqual({
+      headers: { refresh: 'yes' },
+    });
+    fake.executions[2].next({ data: { value: 'fresh' } });
+    expect((await refreshed).data).toEqual({ value: 'fresh' });
+  });
+
   it('applies overrides and resolves only after the final fresh result', async () => {
     const fake = makeFakeClient();
     const query = setup(() => ({
@@ -680,12 +786,16 @@ describe('createUrqlQuery refetch', () => {
 
   it('settles refetches from synchronously completing sources', async () => {
     const client = {
-      executeQuery: () =>
+      executeQuery: (
+        request: GraphQLRequest<Data, Variables>,
+        context: Partial<OperationContext>
+      ) =>
         fromValue({
-          operation: { kind: 'query', context: {} } as Operation<
-            Data,
-            Variables
-          >,
+          operation: makeOperation('query', request, {
+            url: 'https://localhost/graphql',
+            requestPolicy: 'cache-first',
+            ...context,
+          }),
           data: { value: 'synchronous' },
           stale: false,
           hasNext: false,

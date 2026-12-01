@@ -7,7 +7,7 @@
 import type { ColumnKindOneOfNineType } from './columnKindOneOfNineType';
 
 /**
- * A URL.
+ * A date-time.
  */
 export type ColumnKindOneOfNine = {
   type: ColumnKindOneOfNineType;

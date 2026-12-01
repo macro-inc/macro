@@ -109,6 +109,8 @@ pub struct LinkedTask {
     pub url: String,
     /// Put this in the pull request description so GitHub activity reaches the task.
     pub reference: String,
+    /// Paste this `<m-document-mention>` chip whenever you name the task.
+    pub mention: String,
     /// The session's pull request, now linked to the task, if it has one.
     pub pull_request: Option<String>,
 }
@@ -168,8 +170,14 @@ pub trait TaskDirectory: Send + Sync {
 
 /// Links pull requests to tasks where the GitHub integration keeps those links.
 pub trait TaskPullRequestLinker: Send + Sync {
-    /// Link the pull request `owner/repo/pull/number` to the task. Additive and idempotent.
-    fn link(&self, github_key: &str, task: &TaskFacts) -> impl Future<Output = Result<()>> + Send;
+    /// Link the pull request `owner/repo/pull/number` to the task for the session's owner.
+    /// Additive and idempotent.
+    fn link(
+        &self,
+        github_key: &str,
+        task: &TaskFacts,
+        owner: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// What replacing a session's task wrote.
@@ -279,11 +287,16 @@ where
         Ok(stored)
     }
 
-    async fn link_pull_request(&self, pull_request_url: &str, task: &TaskFacts) -> Result<()> {
+    async fn link_pull_request(
+        &self,
+        pull_request_url: &str,
+        task: &TaskFacts,
+        owner: &MacroUserIdStr<'static>,
+    ) -> Result<()> {
         let github_key = pull_request_url
             .strip_prefix("https://github.com/")
             .ok_or(AgentSessionError::InvalidPullRequestUrl)?;
-        self.linker.link(github_key, task).await
+        self.linker.link(github_key, task, owner).await
     }
 }
 
@@ -319,13 +332,19 @@ where
                     }
                 }
                 if let Some(url) = &pull_request {
-                    self.link_pull_request(url, &facts).await?;
+                    self.link_pull_request(url, &facts, owner).await?;
                 }
+                let mention =
+                    mention_utils::serialize::task_mention(facts.id.as_str(), &facts.title)
+                        .map_err(|error| {
+                            SessionTaskError::Unavailable(rootcause::report!("{error}"))
+                        })?;
                 Ok(LinkedTask {
                     url: format!("{}/{}", self.task_url_base, facts.id.as_str()),
                     task_id: facts.id.0,
                     title: facts.title,
                     reference: facts.reference,
+                    mention,
                     pull_request,
                 })
             }
@@ -360,7 +379,7 @@ where
             };
             if let Some(task) = self.links.task(session).await? {
                 let facts = self.directory.task(owner, &task).await?;
-                return self.link_pull_request(&url, &facts).await;
+                return self.link_pull_request(&url, &facts, owner).await;
             }
             // A session started from a task's thread works on that task unless linked elsewhere.
             let Some(MessageParent::Document(document)) = stored.thread_parent else {
@@ -370,7 +389,7 @@ where
                 return Ok(());
             };
             match self.directory.task(owner, &task).await {
-                Ok(facts) => self.link_pull_request(&url, &facts).await,
+                Ok(facts) => self.link_pull_request(&url, &facts, owner).await,
                 Err(SessionTaskError::NotATask | SessionTaskError::TaskNotFound) => Ok(()),
                 Err(error) => Err(error),
             }

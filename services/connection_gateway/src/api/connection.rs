@@ -7,6 +7,7 @@ use crate::{
         message::{OutgoingMessage, record_span_error},
         tracking::EntityConnectionExt,
     },
+    service::entity_grants::EntityGrants,
 };
 use anyhow::Result;
 use axum::{
@@ -52,9 +53,12 @@ pub async fn ws_handler(
 ) -> impl IntoResponse {
     let macro_user_id = authorization.authorization.user.macro_user_id.clone();
     let user_context = authorization.authorization.user.user_context.clone();
+    // Only the person's own client counts as them being around, not an API
+    // token, an agent or an internal service connecting for them.
+    let seen = authorization.authorization.user.is_human_session();
 
     ws.on_upgrade(move |socket| {
-        handle_websocket_connection(socket, ctx, config, macro_user_id, user_context)
+        handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen)
     })
 }
 
@@ -69,6 +73,7 @@ async fn handle_websocket_connection(
     config: Arc<Config>,
     macro_user_id: MacroUserIdStr<'static>,
     user_context: UserContext,
+    seen: bool,
 ) {
     let (sink, stream) = socket.split();
     let (sender, receiver) = tokio::sync::mpsc::channel::<OutgoingMessage>(100);
@@ -103,7 +108,23 @@ async fn handle_websocket_connection(
         connection_id: &connection_id,
     };
 
-    let receiver_task = handle_websocket_stream(connection_context, stream, sender.clone()).fuse();
+    crate::service::fanout::connected(&connection_context, &macro_user_id).await;
+
+    let grants = EntityGrants::new(
+        macro_user_id.clone(),
+        user_context.organization_id.map(i64::from),
+    );
+    let receiver_task =
+        handle_websocket_stream(connection_context, stream, sender.clone(), grants).fuse();
+    // Marked here, before the `select!` below can end on a socket that is
+    // already closed; the future marks again every hour while it stays open.
+    let marking = seen.then(|| ctx.seen_recorder.mark_while_open(macro_user_id.clone()));
+    let mark_seen = async {
+        match marking {
+            Some(marking) => marking.await,
+            None => std::future::pending::<()>().await,
+        }
+    };
 
     tokio::select! {
         res = sender_task => {
@@ -118,6 +139,7 @@ async fn handle_websocket_connection(
                     tracing::error!(error=?err, "receiver task failed");
                 }).ok();
         }
+        () = mark_seen => {}
     }
 
     ctx.connection_manager
@@ -133,6 +155,10 @@ async fn handle_websocket_connection(
             );
         })
         .ok();
+
+    // After remove_connection, so consumers never see "gone" while the
+    // gateway can still route to the socket.
+    crate::service::fanout::disconnected(&connection_context).await;
     drop(last_online_guard);
 }
 
@@ -164,7 +190,7 @@ async fn forwarder(
                 }
                 span
             }
-            OutgoingMessage::Pong => tracing::Span::none(),
+            OutgoingMessage::Pong | OutgoingMessage::Binary(_) => tracing::Span::none(),
         };
         if let OutgoingMessage::Message(message) = &mut message {
             message.trace.clear();

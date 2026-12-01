@@ -28,9 +28,7 @@ import { prepareEmailBody } from '@app/features/email-compose/primitives/prepare
 import { uploadAttachmentDocuments } from '@app/features/email-compose/upload-documents';
 import { ComposeLayout } from '@app/features/email-compose/views/compose-layout';
 import { EmailComposeToolbar } from '@app/features/email-compose/views/compose-toolbar';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
-import { enableEmailSignatures } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -44,8 +42,7 @@ import {
   useMessageInboxQuery,
 } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
-import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
-import { entityKeys } from '@queries/storage/keys';
+import { documentMetadataQueryOptions } from '@queries/storage/document-metadata';
 import type { SendEmail } from '@service-cognition/generated/tools/types';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import { debounce } from '@solid-primitives/scheduled';
@@ -188,7 +185,6 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
       await replyInboxQuery.refetch();
   };
   const signature = useEmailSignature(() => sendingLink()?.id);
-  const emailSignaturesFlag = useFeatureFlag(enableEmailSignatures);
   // Whether this email includes the signature. Defaults on; the preview's ✕
   // drops it for this one message. Mirrors the normal composer.
   // Initialize from the persisted tool args so a dismiss survives re-render /
@@ -202,7 +198,6 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
   // on. Hidden once dismissed and in the read-only (sent) state. Shown while
   // locked too — the overlay blocks interaction until the lock lifts.
   const previewSignatureHtml = (): string | undefined => {
-    if (!emailSignaturesFlag().enabled) return undefined;
     if (props.readOnly) return undefined;
     if (!includeSignature()) return undefined;
     const sig = signature();
@@ -242,11 +237,9 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
   const describeDocument = async (
     documentId: string
   ): Promise<DocumentDescription> => {
-    const metadata = await queryClient.fetchQuery({
-      queryKey: entityKeys.documentMetadata(documentId).queryKey,
-      queryFn: () => fetchDocumentMetadata(documentId),
-      staleTime: 60 * 1000,
-    });
+    const metadata = await queryClient.fetchQuery(
+      documentMetadataQueryOptions(documentId)
+    );
     const fileType = metadata.fileType ?? undefined;
     return {
       fileName: documentAttachmentFileName(metadata.documentName, fileType),
@@ -376,6 +369,8 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
   };
 
   const ctx: ComposeContextValue = {
+    // This surface offers the draft's explicit recipients and host-scoped extras.
+    createRecipientSource: undefined,
     bodyActions: createComposeBodyActions(),
     isMobile,
     // The AI tool has its own execute contract and does not expose scheduled send.
@@ -511,7 +506,7 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
                   <Show when={canRetrySender()}>
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                       disabled={uiDisabled()}
                       onClick={retrySender}
                     >

@@ -26,7 +26,9 @@ use crate::domain::notion_markdown::NotionMarkdown;
 use crate::domain::ports::create::{
     DocumentBytesUpload, DocumentBytesUploadPort, DocumentCreationService,
 };
-use crate::domain::ports::markdown::{MarkdownInitializationPort, MarkdownSnapshot};
+use crate::domain::ports::markdown::{
+    MarkdownInitializationOptions, MarkdownInitializationPort, MarkdownSnapshot,
+};
 use crate::domain::ports::mentions::DocumentMentionTrackingPort;
 use crate::domain::response::CreateDocumentResponseData;
 
@@ -37,6 +39,7 @@ pub struct NewDocumentMetadata {
     document_name: String,
     project_id: Option<uuid::Uuid>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
+    updated_at: Option<chrono::DateTime<chrono::Utc>>,
     skip_history: bool,
     initial_link_share: InitialLinkShare,
 }
@@ -55,6 +58,7 @@ impl NewDocumentMetadata {
                 document_name: document_name.into(),
                 project_id: None,
                 created_at: None,
+                updated_at: None,
                 skip_history: false,
                 initial_link_share: InitialLinkShare::EntityDefault,
             },
@@ -71,6 +75,7 @@ impl NewDocumentMetadata {
             team_id: kind.team_id,
             share_with_team: kind.share_with_team,
             created_at: self.created_at,
+            updated_at: self.updated_at,
             sub_type: kind.subtype.sub_type(),
             skip_history: self.skip_history,
             initial_link_share: self.initial_link_share,
@@ -100,6 +105,12 @@ impl NewDocumentMetadataBuilder {
     /// Set a custom creation timestamp.
     pub fn created_at(mut self, created_at: chrono::DateTime<chrono::Utc>) -> Self {
         self.metadata.created_at = Some(created_at);
+        self
+    }
+
+    /// Set a custom last-edit timestamp; defaults to the creation timestamp.
+    pub fn updated_at(mut self, updated_at: chrono::DateTime<chrono::Utc>) -> Self {
+        self.metadata.updated_at = Some(updated_at);
         self
     }
 
@@ -163,6 +174,8 @@ pub enum MarkdownSubtype {
     Task {
         /// Optional property values to assign. Defaults are used when omitted.
         property_values: Option<Vec<PropertyInput>>,
+        /// Definition IDs to pin in the initial collaborative snapshot.
+        pinned_property_definition_ids: Option<Vec<String>>,
         /// Consent to share the task with the creator's team. The persisted owner's
         /// membership, not `team_id`, decides which team receives access.
         share_with_team: bool,
@@ -183,12 +196,14 @@ pub enum MarkdownSubtype {
 impl MarkdownSubtype {
     /// Convert a simple task flag into the default markdown subtype. A task is
     /// shared with the team only when the caller resolved one; teamless creators
-    /// get a private task instead of a failed create.
+    /// get a private task instead of a failed create, and so does an agent
+    /// session that may not share.
     pub fn from_task_flag(is_task: bool, team_id: Option<uuid::Uuid>) -> Self {
         if is_task {
             Self::Task {
                 property_values: None,
-                share_with_team: team_id.is_some(),
+                pinned_property_definition_ids: None,
+                share_with_team: team_id.is_some() && agent_correlation::context::may_share(),
                 team_id,
             }
         } else {
@@ -558,7 +573,8 @@ where
     }
 
     /// Create a plaintext document using the lifecycle implied by its file type.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_plain_text(
         &self,
         principal: &CreationPrincipal,
@@ -632,7 +648,8 @@ where
     }
 
     /// Create a markdown text document and initialize sync-service.
-    #[tracing::instrument(skip(self, document), err)]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(skip(self, principal, document), err)]
     pub async fn create_markdown_text(
         &self,
         principal: &CreationPrincipal,
@@ -688,14 +705,24 @@ where
             | MarkdownSubtype::InitiativeDescription => None,
             MarkdownSubtype::Task {
                 property_values,
+                pinned_property_definition_ids,
                 share_with_team,
                 team_id,
-            } => Some((property_values.clone(), *share_with_team, *team_id)),
+            } => Some((
+                property_values.clone(),
+                pinned_property_definition_ids.clone(),
+                *share_with_team,
+                *team_id,
+            )),
         };
 
         let task_name = metadata.document_name.clone();
+        let source_edited = match &content {
+            MarkdownContent::Notion(_) => metadata.updated_at,
+            MarkdownContent::Markdown(_) => None,
+        };
         let project_id = metadata.project_id;
-        let team_id = if let Some((_, _, team_id)) = task.as_ref() {
+        let team_id = if let Some((_, _, _, team_id)) = task.as_ref() {
             *team_id
         } else {
             None
@@ -714,7 +741,7 @@ where
                 }
             },
             team_id,
-            share_with_team: task.as_ref().is_some_and(|(_, share, _)| *share),
+            share_with_team: task.as_ref().is_some_and(|(_, _, share, _)| *share),
         });
 
         let mut response = self
@@ -729,12 +756,17 @@ where
             .document_id
             .clone();
 
+        // Only task creation supplies explicit pins. Other markdown callers retain
+        // their existing implicit editor defaults.
+        let options = MarkdownInitializationOptions {
+            initial_pins: task.as_ref().and_then(|(_, pins, _, _)| pins.clone()),
+        };
         let finalize_result = async {
             let initialized = match &content {
                 MarkdownContent::Markdown(markdown) => MarkdownSnapshot {
                     snapshot: self
                         .markdown_initializer
-                        .initialize_existing_markdown(&document_id, markdown)
+                        .initialize_existing_markdown(&document_id, markdown, options)
                         .await?,
                     markdown: markdown.clone(),
                 },
@@ -745,16 +777,28 @@ where
                 }
             };
 
-            self.document_service
-                .set_document_content(
-                    &document_id,
-                    DocumentContent::ready(DocumentContentLocation::SyncService),
-                )
-                .await?;
+            if let Some(edited_at) = source_edited {
+                self.document_service
+                    .ready_imported_document(&document_id, edited_at)
+                    .await?;
+            } else {
+                self.document_service
+                    .set_document_content(
+                        &document_id,
+                        DocumentContent::ready(DocumentContentLocation::SyncService),
+                    )
+                    .await?;
+            }
 
             // Assignments publish events that can start agents immediately.
             // Make the task body readable before applying its properties.
-            if let Some((property_values, share_with_team, team_id)) = task {
+            if let Some((
+                property_values,
+                pinned_property_definition_ids,
+                share_with_team,
+                team_id,
+            )) = task
+            {
                 self.document_service
                     .handle_task_properties(
                         principal,
@@ -765,6 +809,7 @@ where
                             project_id,
                             team_id,
                             property_values,
+                            pinned_property_definition_ids,
                             share_with_team,
                         },
                     )

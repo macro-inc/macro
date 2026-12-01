@@ -4,6 +4,7 @@
  */
 import { isInBlock, useIsNestedBlock } from '@core/block';
 import { ENABLE_SVG_PREVIEW } from '@core/constant/featureFlags';
+import { onElementConnect } from '@core/util/onElementConnect';
 import Braces from '@icon/system/regular/brackets-curly.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import FileC from '@icon/system/regular/file-c.svg';
@@ -18,7 +19,6 @@ import FileRs from '@icon/system/regular/file-rs.svg';
 import FileSql from '@icon/system/regular/file-sql.svg';
 import FileTs from '@icon/system/regular/file-ts.svg';
 import TrashCan from '@icon/system/regular/trash-simple.svg';
-import { Switch } from '@kobalte/core/switch';
 import { $isCodeNode, CodeNode } from '@lexical/code';
 import {
   $isCustomCodeNode,
@@ -26,7 +26,7 @@ import {
   normalizedLanguage,
   type SupportedLanguage,
 } from '@macro-inc/lexical-core';
-import { Button, CopyButton, cn, Dropdown } from '@ui';
+import { Button, CopyButton, cn, Dropdown, ToggleSwitch } from '@ui';
 import {
   $getNodeByKey,
   type EditorThemeClasses,
@@ -39,7 +39,9 @@ import {
   createEffect,
   createSignal,
   For,
+  Match,
   Show,
+  Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { glueToElement } from '../../directive/glueToElement';
@@ -247,18 +249,16 @@ export function CodeBoxAccessory(props: {
             <Show when={showPreviewToggle()}>
               <div class="flex items-center gap-2 mr-2">
                 <div class="text-xs text-ink-extra-muted/50">Preview</div>
-                <Switch
+                <ToggleSwitch
+                  size="sm"
+                  label="Preview"
+                  labelClass="sr-only"
                   checked={isPreviewMode()}
                   onChange={(enabled) => {
                     setIsPreviewMode(enabled);
                     setPreviewModeOnNode(enabled);
                   }}
-                >
-                  <Switch.Input class="sr-only" />
-                  <Switch.Control class="inline-flex h-4 w-8 hover:ring hover:ring-edge rounded-full border-2 border-transparent transition-colors bg-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 data-checked:bg-accent">
-                    <Switch.Thumb class="block size-3 rounded-full bg-surface transition-transform data-checked:translate-x-4" />
-                  </Switch.Control>
-                </Switch>
+                />
               </div>
             </Show>
             <Show when={props.editor.isEditable()}>
@@ -273,7 +273,7 @@ export function CodeBoxAccessory(props: {
                   deleteCode();
                 }}
               >
-                <TrashCan />
+                <TrashCan class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
               </Button>
             </Show>
             <CopyButton
@@ -286,9 +286,10 @@ export function CodeBoxAccessory(props: {
                 e.preventDefault();
                 return copyCode();
               }}
-            >
-              <Copy />
-            </CopyButton>
+              icon={
+                <Copy class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+              }
+            ></CopyButton>
           </div>
         </div>
         <Show when={isPreviewMode() && showPreviewToggle()}>
@@ -308,83 +309,73 @@ export function CodeBoxAccessory(props: {
   );
 }
 
+/**
+ * A data URL that draws the first `<svg>` element in a code block's text as an
+ * image, or undefined when the text has none.
+ *
+ * The text is whatever the block's author wrote, so it is never mounted into
+ * the page: an SVG drawn by `<img>` runs no script, loads nothing external and
+ * keeps its styles to itself. DOMParser parses it the way the HTML parser reads
+ * an inline SVG, so loosely written markup still previews, in a document that
+ * runs and loads nothing. Serializing the element as XML then adds the SVG
+ * namespace, which a standalone image needs and pasted SVG often leaves out.
+ *
+ * An image has no surrounding text, so `currentColor` (which icon sets use for
+ * their strokes) would draw black on a dark theme. `color` gives it the text
+ * colour around the preview instead, unless the SVG sets its own.
+ */
+function svgImageUrl(
+  content: string,
+  color: string | undefined
+): string | undefined {
+  const svg = new DOMParser()
+    .parseFromString(content, 'text/html')
+    .querySelector('svg');
+  if (!svg) return undefined;
+
+  if (color && !svg.hasAttribute('color')) svg.setAttribute('color', color);
+  const markup = new XMLSerializer().serializeToString(svg);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+}
+
 function SvgPreview(props: { svgContent: () => string; overlay?: boolean }) {
-  const [error, setError] = createSignal<string | null>(null);
+  const [textColor, setTextColor] = createSignal<string>();
+  const readTextColor = (element: HTMLDivElement) =>
+    onElementConnect(element, () =>
+      setTextColor(getComputedStyle(element).color)
+    );
 
-  const sanitizeSvg = (content: string): string => {
-    // Remove potentially dangerous elements/attributes
-    return content
-      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-      .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
-      .replace(/javascript:/gi, '');
-  };
-
-  const renderSvg = () => {
-    const content = props.svgContent();
-    if (!content.trim()) {
-      return (
-        <div class="flex items-center justify-center h-full text-ink-extra-muted/50 text-sm">
-          No SVG content
-        </div>
-      );
-    }
-
-    try {
-      const trimmedContent = content.trim().toLowerCase();
-      if (
-        !trimmedContent.startsWith('<svg') &&
-        !trimmedContent.includes('<svg')
-      ) {
-        setError('Content does not appear to be valid SVG');
-        return (
+  return (
+    <div
+      ref={readTextColor}
+      class="absolute top-12 inset-x-0 bottom-0 z-10 p-2"
+    >
+      <Switch
+        fallback={
           <div class="flex items-center justify-center h-full text-failure text-sm">
             Invalid SVG content
           </div>
-        );
-      }
-      const sanitizedContent = sanitizeSvg(content);
-
-      let containerRef: HTMLDivElement | undefined;
-
-      const setContainerRef = (el: HTMLDivElement) => {
-        containerRef = el;
-        setTimeout(() => {
-          if (containerRef) {
-            const svgElements = containerRef.querySelectorAll('svg');
-            svgElements.forEach((svg: SVGElement) => {
-              svg.style.maxWidth = '100%';
-              svg.style.maxHeight = '100%';
-              svg.style.width = 'auto';
-              svg.style.height = 'auto';
-              svg.style.display = 'block';
-              svg.style.margin = 'auto';
-            });
-          }
-        }, 0);
-      };
-
-      return (
-        <div class="size-full overflow-hidden p-2">
-          <div
-            ref={setContainerRef}
-            class="size-full flex items-center justify-center min-h-0"
-            innerHTML={sanitizedContent}
-          />
-        </div>
-      );
-    } catch (_e) {
-      setError('Failed to render SVG');
-      return (
-        <div class="flex items-center justify-center h-full text-failure text-sm">
-          Failed to render SVG: {error()}
-        </div>
-      );
-    }
-  };
-
-  return (
-    <div class={'absolute top-12 inset-x-0 bottom-0 z-10 p-2'}>
-      {renderSvg()}
+        }
+      >
+        <Match when={!props.svgContent().trim()}>
+          <div class="flex items-center justify-center h-full text-ink-extra-muted/50 text-sm">
+            No SVG content
+          </div>
+        </Match>
+        <Match when={svgImageUrl(props.svgContent(), textColor())}>
+          {(url) => (
+            <div class="size-full overflow-hidden p-2">
+              <div class="size-full flex items-center justify-center min-h-0">
+                <img
+                  src={url()}
+                  alt="SVG preview"
+                  class="block m-auto max-w-full max-h-full"
+                />
+              </div>
+            </div>
+          )}
+        </Match>
+      </Switch>
     </div>
   );
 }
@@ -436,12 +427,13 @@ export const StaticCodeBoxAccessory = (props: {
           <Show when={showPreviewToggle()}>
             <div class="flex items-center gap-2">
               <div class={cn('text-xs', textColor())}>Preview</div>
-              <Switch checked={isPreviewMode()} onChange={setIsPreviewMode}>
-                <Switch.Input class="sr-only" />
-                <Switch.Control class="inline-flex h-4 w-8 hover:ring hover:ring-edge rounded-full border-2 border-transparent transition-colors bg-edge focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 data-checked:bg-accent">
-                  <Switch.Thumb class="block size-3 rounded-full transition-transform data-checked:translate-x-4 bg-surface" />
-                </Switch.Control>
-              </Switch>
+              <ToggleSwitch
+                size="sm"
+                label="Preview"
+                labelClass="sr-only"
+                checked={isPreviewMode()}
+                onChange={setIsPreviewMode}
+              />
             </div>
           </Show>
           <CopyButton
@@ -454,9 +446,10 @@ export const StaticCodeBoxAccessory = (props: {
               e.preventDefault();
               return copyCode();
             }}
-          >
-            <Copy />
-          </CopyButton>
+            icon={
+              <Copy class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+            }
+          ></CopyButton>
         </div>
       </div>
       <Show when={isPreviewMode() && showPreviewToggle()}>

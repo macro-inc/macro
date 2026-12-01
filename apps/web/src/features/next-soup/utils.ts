@@ -14,9 +14,15 @@ import {
   type CalendarViewTarget,
 } from '@app/features/calendar-view/types';
 import { callsHostedContent } from '@app/features/calls-view/calls-hosted-content';
+import { crmRecordContent } from '@app/features/crm/crm-hosted-content';
+import {
+  crmRecordSearch,
+  crmRecordSearchCodec,
+} from '@app/features/crm/crm-route';
 import { driveHostedContent } from '@app/features/drive-view/drive-hosted-content';
-import { projectRouteId } from '@app/features/projects/core/route';
+import { projectHostedContent } from '@app/features/projects/project-content';
 import { reviewsHostedContent } from '@app/features/reviews-view/reviews-hosted-content';
+import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState';
 import { withListNavigationSource } from '@app/features/soup/collection/list-navigation-source';
 import {
   type EntityWithRawNotifications,
@@ -24,9 +30,11 @@ import {
   scopeChannelNotificationsForEntity,
 } from '@app/features/soup/entity-notifications';
 import { replacePaneSearchParams } from '@app/lib/split-router';
+import { beginInteraction } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { CALENDAR_BLOCK_ID } from '@block-calendar/types';
 import {
+  channelFallbackNameState,
   goToChannelLatest,
   goToChannelMessage,
 } from '@block-channel/utils/link';
@@ -40,21 +48,16 @@ import {
   fileTypeToBlockName,
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
-import {
-  enableCalendarUi,
-  enableGraphqlSoup,
-  isFeatureEnabled,
-  USE_MACRO_PR_SUMMARY_BLOCK,
-} from '@core/constant/featureFlags';
+import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
 import {
   ENTITY_ID_DATA_ATTRIBUTE,
   entityIdSelector,
 } from '@core/dom-selectors';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
 import { waitForFrames } from '@core/util/sleep';
 import { openExternalUrl } from '@core/util/url';
 import {
@@ -66,7 +69,6 @@ import {
   type DocumentCommentTarget,
   type DocumentEntity,
   type EntityData,
-  emailQueryKeyExcludesDone,
   getSnippetHit,
   isEmailEntity,
   isGithubPrEntity,
@@ -85,41 +87,34 @@ import {
   compositeEntity,
   documentCommentLocation,
   getChannelNotificationParams,
+  getCrmDiscussionMessage,
   getDocumentCommentLocation,
   getDocumentCommentNotification,
   type NotificationSource,
   notificationIsRead,
-  setDoneOverride,
   type UnifiedNotification,
 } from '@notifications';
-import { isTopLevelChannelNotification } from '@notifications/top-level-channel-notification';
+import { openRuntimesSettings } from '@notifications/notification-navigation';
+import { newestRowNotification } from '@notifications/row-notification';
+import {
+  isTopLevelChannelNotification,
+  isUnseenChannelInvite,
+} from '@notifications/top-level-channel-notification';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { queryClient } from '@queries/client';
-import { updateEmailThreadState } from '@queries/email/cache-cleanup';
 import {
-  archiveEmailThread,
+  archiveEmailThreads,
   type EmailArchiveDisposition,
 } from '@queries/email/integration';
-import { emailKeys } from '@queries/email/keys';
+import { setEmailMailboxFolderStates } from '@queries/email/mailbox-state';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
 } from '@queries/notification/entity-mutations';
-import { notificationKeys } from '@queries/notification/keys';
 import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
-  restoreUserNotifications,
-  snapshotUserNotifications,
 } from '@queries/notification/user-notifications';
-import {
-  getSoupEntityById,
-  invalidateSoupEntity,
-  optimisticUpdateSoupEntity,
-  removeSoupEntities,
-  removeSoupEntitiesFromDoneFilteredQueries,
-} from '@queries/soup/cache';
-import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -257,12 +252,11 @@ export const openEntityInNewTab = ({
   entity: EntityData;
   location?: SearchLocation;
 }) => {
+  if (entity.type === 'team') return;
   location ??= getRowClickFallbackLocation(entity);
   // Build URL for the entity
   let entityPath: string;
-  if (entity.type === 'initiative') {
-    entityPath = `/app/component/${projectRouteId({ id: entity.id, section: 'overview' })}`;
-  } else if (entity.type === 'calendar_event') {
+  if (entity.type === 'calendar_event') {
     entityPath = `/app${calendarPath(getPreferredCalendarPeriodView())}`;
   } else if (entity.type === 'document') {
     const { fileType, subType } = entity;
@@ -368,6 +362,8 @@ interface OpenEntityOptions {
   channelNavigation?: 'latest' | 'notification';
   /** Default: inbox-row. Top-level includes mentions and reactions outside threads. */
   channelReadScope?: 'top-level' | 'inbox-row';
+  /** Names a channel until its directory record loads. */
+  channelFallbackName?: string;
 }
 
 /**
@@ -539,6 +535,20 @@ export function getDocumentCommentTarget(entity: {
 }
 
 /**
+ * The discussion message a project row opens at: the one its newest
+ * outstanding notification names, as a document row opens at its comment.
+ */
+export function getProjectDiscussionId(entity: {
+  type: string;
+}): string | undefined {
+  if (entity.type !== 'initiative' || !isWithNotification(entity)) return;
+  const metadata = newestRowNotification(entity)?.notification_metadata;
+  return metadata?.tag === 'initiative_discussion'
+    ? metadata.content.messageId
+    : undefined;
+}
+
+/**
  * Activate a channel row's target message in its (already-open) channel block.
  *
  * Callable imperatively per click: re-selecting the same row leaves the preview
@@ -582,6 +592,43 @@ export async function navigateDocumentEntityToComment(
     resolveBlockAlias(target.blockName)
   );
   await handle?.goToLocationFromParams(target.params);
+}
+
+/**
+ * A company or contact row opened at the Discussion message its newest
+ * notification names, as a channel row is, on touch too: the message sits on
+ * a person's page, and a company's page opens its Discussion sheet at it.
+ * Desktop shows records in Customers, which takes the message from its route
+ * search. Sent as a search, the open goes through the router, which hands it
+ * to a split already showing the record; matched by its Customers shell, it
+ * would reuse any split showing Customers. A touch record page reads it from
+ * its params, and one already open is sent it (`revisit`).
+ */
+function crmMessageOpen(entity: EntityData, content: SplitContent) {
+  if (content.type !== 'contact' && content.type !== 'company') return;
+  const messageId = getCrmDiscussionMessage(entity);
+  if (!messageId) return;
+  const record = { type: content.type, id: content.id };
+  if (!isTouchDevice())
+    return {
+      content: crmRecordContent(record),
+      search: {
+        [crmRecordSearch.namespace]: crmRecordSearchCodec.serialize({
+          commentId: messageId,
+          seek: crypto.randomUUID(),
+        }),
+      },
+    };
+  return {
+    content: { ...content, params: { [COMMENT_LINK_PARAM]: messageId } },
+    revisit: async (blockOrchestrator: BlockOrchestrator) => {
+      const handle = await blockOrchestrator.getBlockHandle(
+        record.id,
+        record.type
+      );
+      await handle?.goToLocationFromParams({ [COMMENT_LINK_PARAM]: messageId });
+    },
+  };
 }
 
 export type CalendarPreviewSelection = WithNotification<
@@ -628,6 +675,24 @@ export const openEntityInSplitFromUnifiedList = async (
   entity: EntityData,
   options: OpenEntityOptions
 ): Promise<void> => {
+  // From the row action to the opened view's paint: the navigation it commits
+  // and the view it mounts join this interaction.
+  const interaction = beginInteraction('list.open', {
+    attributes: { 'entity.type': entity.type },
+  });
+  try {
+    await openEntity(entity, options);
+  } finally {
+    interaction.end();
+  }
+};
+
+const openEntity = async (
+  entity: EntityData,
+  options: OpenEntityOptions
+): Promise<void> => {
+  // A team is an inbox notification group, never a generic page.
+  if (entity.type === 'team') return;
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
 
@@ -672,7 +737,6 @@ export const openEntityInSplitFromUnifiedList = async (
   if (entity.type === 'foreign') return;
 
   if (entity.type === 'calendar_event') {
-    if (!isFeatureEnabled(enableCalendarUi)) return;
     openCalendarView(calendarViewTargetForEntity(entity), {
       manager: splitManager,
       handle: splitHandle,
@@ -711,6 +775,16 @@ export const openEntityInSplitFromUnifiedList = async (
     }
   }
 
+  // A runtime has no page of its own: Settings → Machines points it out.
+  if (entity.type === 'harness') {
+    requestRuntimeShare(entity.id, false);
+    openRuntimesSettings(splitManager, {
+      newSplit: openInNewSplit,
+      sourceHandle: splitHandle,
+    });
+    return;
+  }
+
   const content = getEntitySplitContent(entity);
 
   const channelTarget = getChannelEntityTarget(entity, {
@@ -738,6 +812,7 @@ export const openEntityInSplitFromUnifiedList = async (
     !target && entity.type === 'document' && !isTouchDevice()
       ? getDocumentCommentTarget(entity)?.params
       : undefined;
+  const crmOpen = target ? undefined : crmMessageOpen(entity, content);
 
   const sourceContent =
     splitHandle?.content() ?? splitManager.activeSplit()?.content();
@@ -756,37 +831,55 @@ export const openEntityInSplitFromUnifiedList = async (
     driveHostedContent(content, {
       allowDocuments: !isTouchDevice() && !commentParams,
     });
-  let splitContent: SplitContent = hostedContent ?? {
-    ...content,
-    params: commentParams,
-  };
+  let splitContent: SplitContent = hostedContent ??
+    crmOpen?.content ?? {
+      ...content,
+      params: commentParams,
+    };
   if (splitHandle && referredFrom && isListViewID(referredFrom)) {
     splitContent = withListNavigationSource(splitContent, splitHandle);
   }
+  const channelNameState =
+    content.type === 'channel'
+      ? channelFallbackNameState(options.channelFallbackName)
+      : undefined;
+  if (channelNameState) {
+    splitContent = {
+      ...splitContent,
+      state: { ...splitContent.state, ...channelNameState },
+    };
+  }
 
-  const hydrateNotificationsAndMarkSeen = async (
+  const hydrateNotificationsAndMarkSeen = (
     channel: ChannelEntity,
     notificationSource: NotificationSource
-  ) => {
-    try {
-      const hydrated = await hydrateChannelNotificationSelection(
-        channel,
-        notificationSource.withLocalOverrides
-      );
-      const view = splitManager.findOpenView(content);
-      // A late response must not mark a closed conversation or a mobile pane
-      // that the user has already left. Hydration never reopens or retargets it.
-      if (!view || (isTouchDevice() && !view.topLevelSplit?.isActive())) return;
-      markChannelNotificationsSeenOnOpen(hydrated, notificationSource, {
-        channelReadScope: options.channelReadScope,
-      });
-    } catch (error) {
-      console.error('Failed to load conversation notifications after opening', {
-        channelId: channel.id,
-        error,
-      });
-    }
-  };
+  ) =>
+    Telemetry.span('channel.open.notifications', async (span) => {
+      span.setAttr('channel.id', channel.id);
+      try {
+        const hydrated = await hydrateChannelNotificationSelection(
+          channel,
+          notificationSource.withLocalOverrides
+        );
+        const view = splitManager.findOpenView(content);
+        // A late response must not mark a closed conversation or a mobile pane
+        // that the user has already left. Hydration never reopens or retargets it.
+        if (!view || (isTouchDevice() && !view.topLevelSplit?.isActive())) {
+          span.setAttr('channel.open.outcome', 'left');
+          return;
+        }
+        markChannelNotificationsSeenOnOpen(hydrated, notificationSource, {
+          channelReadScope: options.channelReadScope,
+        });
+        span.setAttr('channel.open.outcome', 'loaded');
+      } catch (error) {
+        span.setAttr('channel.open.outcome', 'failed');
+        console.error(
+          'Failed to load conversation notifications after opening',
+          { channelId: channel.id, error }
+        );
+      }
+    });
 
   let markedNotifications = false;
   const markNotificationsSeen = () => {
@@ -808,7 +901,9 @@ export const openEntityInSplitFromUnifiedList = async (
     });
   };
   const result = splitManager.openWithSplit(splitContent, {
-    search: target ? searchLocationUpdates(content.id, target) : undefined,
+    search:
+      crmOpen?.search ??
+      (target ? searchLocationUpdates(content.id, target) : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
@@ -836,6 +931,9 @@ export const openEntityInSplitFromUnifiedList = async (
     if (commentParams && entity.type === 'document') {
       // An already-open document ignores new split params.
       await navigateDocumentEntityToComment(entity, blockOrchestrator);
+    } else if (crmOpen?.revisit && result.status === 'reused') {
+      // So does an already-open record page; a new one reads its params.
+      await crmOpen.revisit(blockOrchestrator);
     } else if (!target && openChannelAtLatest) {
       // Force the scroll-to-bottom even when the channel is already open in a
       // (preview) split, where reopen: 'latest' only reactivates the parked
@@ -874,11 +972,12 @@ export function markChannelNotificationsSeenOnOpen(
 
   const notifications = getEntityNotifications(entity, notificationSource, {
     scopeChannelThreads: channelReadScope === 'inbox-row',
-  }).filter(
-    (notification) =>
-      !notificationIsRead(notification) &&
-      (channelReadScope === 'inbox-row' ||
-        isTopLevelChannelNotification(notification))
+  }).filter((notification) =>
+    channelReadScope === 'inbox-row'
+      ? !notificationIsRead(notification)
+      : isUnseenChannelInvite(notification) ||
+        (isTopLevelChannelNotification(notification) &&
+          !notificationIsRead(notification))
   );
   if (notifications.length === 0) return;
 
@@ -886,8 +985,6 @@ export function markChannelNotificationsSeenOnOpen(
     console.error('Failed to mark channel notifications as read', error);
   });
 }
-
-export { markCalendarNotificationSeenOnOpen } from '../calendar/mark-event-notifications-seen';
 
 /**
  * The event and instance a calendar row points at, resolved exactly as the
@@ -950,13 +1047,20 @@ export function calendarViewTargetForEntity(
 }
 
 // TODO(dev-rb/github): Map GitHub PRs to { type: 'pr', id }.
-function getEntitySplitContent(entity: EntityData) {
+function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
   return (
     match(entity)
-      .with({ type: 'initiative' }, (entity) => ({
-        type: 'component' as const,
-        id: projectRouteId({ id: entity.id, section: 'overview' }),
-      }))
+      // The Tasks-hosted route carries the project's own identity, so an open
+      // project split is reused; the legacy component would mount a redirect
+      // shim beside it. Like a document row's comment (`commentParams` in
+      // `openEntity`), the discussion message is a desktop target only.
+      .with({ type: 'initiative' }, (entity) =>
+        projectHostedContent(
+          entity.id,
+          'overview',
+          isTouchDevice() ? undefined : getProjectDiscussionId(entity)
+        )
+      )
       .with({ type: 'document' }, (entity) => {
         const { id, fileType, subType } = entity;
         const blockName = fileTypeToBlockName(subType?.type ?? fileType);
@@ -987,72 +1091,15 @@ function getEntitySplitContent(entity: EntityData) {
       .with({ type: 'calendar_event' }, () => {
         return { type: 'component' as const, id: CALENDAR_VIEW_ID };
       })
+      // Runtimes open in Settings → Machines; the open path branches before
+      // reaching here, so this only serves duplicate checks.
+      .with({ type: 'harness' }, () => {
+        return { type: 'component' as const, id: 'settings' };
+      })
       .otherwise((entity) => {
         return { type: entity.type, id: entity.id };
       })
   );
-}
-
-async function _archiveEmail(
-  id: string,
-  options: { archive: boolean; optimisticallyExclude?: boolean }
-) {
-  await queryClient.cancelQueries({ queryKey: queryKeys.all.email });
-
-  const previousEmail = queryClient.getQueriesData<{
-    pages: { items: EntityData[] }[];
-  }>({
-    queryKey: queryKeys.all.email,
-  });
-
-  const current = getSoupEntityById(id);
-  const soupTxn = options.optimisticallyExclude
-    ? removeSoupEntities(new Set([id]))
-    : optimisticUpdateSoupEntity({
-        tag: 'emailThread',
-        data: { id, inboxVisible: false },
-        frecency_score: current?.frecency_score ?? 0,
-      });
-
-  // Optimistic update for email queries
-  const applyEmailOptimistic = (data?: {
-    pages: { items: EntityData[] }[];
-  }) => {
-    if (!data) return data;
-
-    return {
-      ...data,
-      pages: data.pages.map((page) => ({
-        ...page,
-        items: options.optimisticallyExclude
-          ? page.items.filter((item) => item.id !== id)
-          : page.items.map((item) =>
-              item.id === id ? { ...item, inboxVisible: false } : item
-            ),
-      })),
-    };
-  };
-
-  for (const [key, data] of previousEmail) {
-    queryClient.setQueryData(key, applyEmailOptimistic(data));
-  }
-
-  let disposition: EmailArchiveDisposition | undefined;
-  try {
-    disposition = await archiveEmailThread({ value: options.archive, id });
-  } catch (_err) {
-    soupTxn.rollback();
-    for (const [key, data] of previousEmail) {
-      queryClient.setQueryData(key, data);
-    }
-  } finally {
-    if (disposition !== 'queued') {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-        invalidateSoupEntity(id),
-      ]);
-    }
-  }
 }
 
 type TrashEmailsHandle = {
@@ -1074,7 +1121,7 @@ export type TrashEmailTarget = { id: string; linkId?: string };
  * Returns synchronously so the caller can show the undo toast immediately.
  */
 export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
-  const ids = targets.map((t) => t.id);
+  const ids = [...new Set(targets.map((t) => t.id))];
   queryClient.cancelQueries({ queryKey: queryKeys.all.email });
 
   const previousEmail = queryClient.getQueriesData<{
@@ -1084,7 +1131,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   });
 
   const idSet = new Set(ids);
-  const soupTxn = removeSoupEntities(idSet);
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1099,7 +1145,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   }
 
   const rollback = () => {
-    soupTxn.rollback();
     for (const [key, data] of previousEmail) {
       queryClient.setQueryData(key, data);
     }
@@ -1108,50 +1153,24 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   const done = (async () => {
     try {
       // Settle every request so a partial failure can be compensated.
-      const outcomes = await Promise.allSettled(
-        ids.map((id) =>
-          throwOnErr(() =>
-            updateEmailThreadState({
-              thread_id: id,
-              field: 'trashed',
-              value: true,
-            })
-          )
-        )
-      );
+      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true);
 
       const failure = outcomes.find((o) => o.status === 'rejected');
       if (failure) {
         // Revert the threads that did trash so the server matches the rollback
         // below; best effort, so a failed revert can't mask the original error.
-        await Promise.allSettled(
-          ids.flatMap((id, i) =>
-            outcomes[i]?.status === 'fulfilled'
-              ? [
-                  throwOnErr(() =>
-                    updateEmailThreadState({
-                      thread_id: id,
-                      field: 'trashed',
-                      value: false,
-                    })
-                  ),
-                ]
-              : []
-          )
+        await setEmailMailboxFolderStates(
+          ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
+          'TRASHED',
+          false
         );
-        throw (failure as PromiseRejectedResult).reason;
+        throw failure.reason;
       }
     } catch (err) {
       rollback();
       throw err;
     } finally {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-        ...ids.map((id) => invalidateSoupEntity(id)),
-        ...(isFeatureEnabled(enableGraphqlSoup)
-          ? [refreshActiveGraphqlSoupQueries()]
-          : []),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
     }
   })();
 
@@ -1170,44 +1189,25 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       rollback();
 
       try {
-        await Promise.all(
-          ids.map((id) => {
-            return throwOnErr(() =>
-              updateEmailThreadState({
-                thread_id: id,
-                field: 'trashed',
-                value: false,
-              })
-            );
-          })
+        const outcomes = await setEmailMailboxFolderStates(
+          ids,
+          'TRASHED',
+          false
         );
+        const failure = outcomes.find(
+          (outcome) => outcome.status === 'rejected'
+        );
+        if (failure) throw failure.reason;
       } finally {
-        // The rollback restores REST lists, but GraphQL membership must be
-        // reconciled with the server after undo (including partial failures).
+        // The legacy lists take their restored rows from the rollback.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.all.email,
           refetchType: 'none',
         });
-        if (isFeatureEnabled(enableGraphqlSoup)) {
-          await refreshActiveGraphqlSoupQueries();
-        }
       }
     },
   };
 }
-
-export type MarkEntitiesDoneContext = {
-  /** Clears optimistic state — use for mark-done failure (cache is pre-mutation). */
-  rollback: () => void;
-  /** Re-applies the optimistic done state. Use for redo / undo failure. */
-  reapply: () => void;
-  /** Reverts email/soup caches and forces `done=false` override. Use for undo. */
-  applyUndone: () => void;
-  /** Release GraphQL intent only after mounted cache readers acknowledge it. */
-  settle: (notificationIds?: readonly string[]) => void;
-  /** After a partial inverse failure, let authoritative GraphQL state reconcile. */
-  releaseGraphql: () => void;
-};
 
 function notificationsForMarkDone(
   entity: EntityData,
@@ -1275,188 +1275,19 @@ export function resolveMarkEntitiesDoneVariables(args: {
 }
 
 /**
- * Applies the optimistic UI state for marking entities as done — removes the
- * entities from done-filtered soup/email caches, flips surviving email rows
- * to the done state, and sets the notification `done` override. Returns a
- * context the mutation uses for rollback / reapply.
- */
-export function applyEntitiesDoneOptimistic(args: {
-  entityIds: string[];
-  emailIds: string[];
-  notificationIds: string[];
-  scopeChannelThreads?: boolean;
-}): MarkEntitiesDoneContext {
-  const { entityIds, emailIds, notificationIds } = args;
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    return applyGraphqlDoneOptimistic({
-      entityIds,
-      notificationIds,
-      scopeChannelThreads: args.scopeChannelThreads,
-    });
-  }
-  const emailIdSet = new Set(emailIds);
-  const entityIdSet = new Set(entityIds);
-
-  // Snapshot the affected notifications before marking done. A done
-  // notification gets dropped from the cache (status-update event or a stale
-  // refetch), so undo re-adds it here so the soup `notDoneFilter` predicate
-  // lets the restored entity through again.
-  const notificationSnapshots = snapshotUserNotifications(notificationIds);
-
-  type EmailQueryKey = readonly unknown[];
-  type EmailCacheData = { pages: { items: EntityData[] }[] };
-  const removedEmails = new Map<EmailQueryKey, Map<string, EntityData>>();
-
-  const filterEmailCache = () => {
-    if (emailIdSet.size === 0) return;
-    for (const [key, data] of queryClient.getQueriesData<EmailCacheData>({
-      queryKey: queryKeys.all.email,
-    })) {
-      if (!data) continue;
-      // Views that show done threads keep their rows.
-      if (!emailQueryKeyExcludesDone(key)) continue;
-      const bucket = removedEmails.get(key) ?? new Map<string, EntityData>();
-      let mutated = false;
-      const pages = data.pages.map((page) => {
-        const items: EntityData[] = [];
-        for (const item of page.items) {
-          if (emailIdSet.has(item.id)) {
-            bucket.set(item.id, item);
-            mutated = true;
-          } else {
-            items.push(item);
-          }
-        }
-        return mutated && items.length !== page.items.length
-          ? { ...page, items }
-          : page;
-      });
-      if (mutated) {
-        removedEmails.set(key, bucket);
-        queryClient.setQueryData(key, { ...data, pages });
-      }
-    }
-  };
-
-  const restoreEmailCache = () => {
-    for (const [key, bucket] of removedEmails) {
-      if (bucket.size === 0) continue;
-      const toRestore = [...bucket.values()];
-      bucket.clear();
-      queryClient.setQueryData<EmailCacheData>(key, (current) => {
-        if (!current) return current;
-        const restoredIds = new Set(toRestore.map((e) => e.id));
-        return {
-          ...current,
-          pages: current.pages.map((page, idx) => {
-            const filtered = page.items.filter((i) => !restoredIds.has(i.id));
-            if (idx === 0) {
-              return { ...page, items: [...toRestore, ...filtered] };
-            }
-            if (filtered.length === page.items.length) {
-              return page;
-            }
-            return { ...page, items: filtered };
-          }),
-        };
-      });
-    }
-  };
-
-  let soupTxn: ReturnType<typeof removeSoupEntities> | null = null;
-  let emailRowTxns: { rollback: () => void }[] = [];
-
-  const reapply = () => {
-    // Remove the marked entities from done-filtered soup queries (inbox,
-    // mail Important/Noise); views that show done content (e.g. mail All)
-    // keep their rows. Undo restores them via this transaction's rollback.
-    soupTxn =
-      entityIds.length > 0
-        ? removeSoupEntitiesFromDoneFilteredQueries(entityIdSet)
-        : null;
-    // Rows that remain visible flip to the done state.
-    emailRowTxns = emailIds.map((id) =>
-      optimisticUpdateSoupEntity({
-        tag: 'emailThread',
-        data: { id, inboxVisible: false },
-        frecency_score: getSoupEntityById(id)?.frecency_score ?? 0,
-      })
-    );
-    filterEmailCache();
-    setDoneOverride(notificationIds, true);
-  };
-
-  const rollbackSoup = () => {
-    for (const txn of [...emailRowTxns].reverse()) {
-      txn.rollback();
-    }
-    emailRowTxns = [];
-    soupTxn?.rollback();
-    soupTxn = null;
-  };
-
-  const rollback = () => {
-    rollbackSoup();
-    restoreEmailCache();
-    setDoneOverride(notificationIds, undefined);
-  };
-
-  const applyUndone = () => {
-    rollbackSoup();
-    restoreEmailCache();
-    restoreUserNotifications(notificationSnapshots);
-    // Force `done=false` — cache may have reconciled to `done=true` from the
-    // server, so clearing the override would leave the UI hidden after undo.
-    setDoneOverride(notificationIds, false);
-  };
-
-  reapply();
-
-  return {
-    rollback,
-    reapply,
-    applyUndone,
-    settle: () => {},
-    releaseGraphql: () => {},
-  };
-}
-
-/**
- * Optimistic UI for marking entities as not done — flips email rows back to
- * inbox-visible and forces the notification `done` override off. Rows are
- * patched in place; done-filtered views regain the entities when the caller
- * invalidates after the server confirms.
+ * Optimistic UI for marking entities as not done — shows the email rows as not
+ * done in GraphQL Soup lists and forces the notification `done` override off
+ * until the caller settles or rolls back.
  */
 export function applyEntitiesNotDoneOptimistic(args: {
   emailIds: string[];
   notificationIds: string[];
 }): { rollback: () => void; settle: () => void } {
-  const { emailIds, notificationIds } = args;
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    return applyGraphqlDoneOptimistic({
-      entityIds: emailIds,
-      notificationIds,
-      done: false,
-    });
-  }
-  const emailRowTxns = emailIds.map((id) =>
-    optimisticUpdateSoupEntity({
-      tag: 'emailThread',
-      data: { id, inboxVisible: true },
-      frecency_score: getSoupEntityById(id)?.frecency_score ?? 0,
-    })
-  );
-  setDoneOverride(notificationIds, false);
-
-  return {
-    settle: () => {},
-    rollback: () => {
-      for (const txn of [...emailRowTxns].reverse()) {
-        txn.rollback();
-      }
-      setDoneOverride(notificationIds, undefined);
-    },
-  };
+  return applyGraphqlDoneOptimistic({
+    entityIds: args.emailIds,
+    notificationIds: args.notificationIds,
+    done: false,
+  });
 }
 
 /**
@@ -1483,26 +1314,17 @@ export type MarkDoneWriteOutcome =
     };
 
 /**
- * Fires archive, selective ID-scoped notification, and entity-scoped notification
- * writes. Returns the authoritative notification IDs
- * produced by the entity write. Throws on any failure; the caller owns rollback
- * through the context returned by `applyEntitiesDoneOptimistic`.
+ * Fires archive, selective ID-scoped notification, and entity-scoped
+ * notification writes, reporting each through `onWriteSettled`. Throws on any
+ * failure; the caller owns rollback of its optimistic state.
  */
 export async function executeMarkEntitiesDone(args: {
   emailIds: string[];
   notificationIds: string[];
   notificationEntities?: NotificationEntityRef[];
   onWriteSettled?: (outcome: MarkDoneWriteOutcome) => void;
-}): Promise<string[]> {
+}): Promise<void> {
   const { emailIds, notificationIds, notificationEntities = [] } = args;
-  const graphql = isFeatureEnabled(enableGraphqlSoup);
-  if (!graphql) {
-    await Promise.all([
-      queryClient.cancelQueries({ queryKey: queryKeys.all.email }),
-      queryClient.cancelQueries({ queryKey: notificationKeys.user._def }),
-    ]);
-  }
-
   const writeNotificationIds = async () => {
     if (notificationIds.length > 0)
       await bulkMarkNotificationsAsDone(notificationIds);
@@ -1517,9 +1339,7 @@ export async function executeMarkEntitiesDone(args: {
   };
   const [emailResults, [notificationResult], [entityResult]] =
     await Promise.all([
-      Promise.allSettled(
-        emailIds.map((id) => archiveEmailThread({ value: true, id }))
-      ),
+      archiveEmailThreads(emailIds, true),
       Promise.allSettled([writeNotificationIds()]),
       Promise.allSettled([writeNotificationEntities()]),
     ]);
@@ -1531,59 +1351,13 @@ export async function executeMarkEntitiesDone(args: {
   if (notificationEntities.length > 0)
     report({ kind: 'entity-notifications', result: entityResult });
 
-  const authoritativeNotificationIds =
-    entityResult.status === 'fulfilled'
-      ? entityResult.value.map(({ id }) => id)
-      : [];
   const results = [...emailResults, notificationResult, entityResult];
-  const hasQueuedEmail = emailResults.some(
-    (result) => result.status === 'fulfilled' && result.value === 'queued'
-  );
   const rejected = results.find(
     (r): r is PromiseRejectedResult => r.status === 'rejected'
   );
 
-  if (graphql) {
-    // Email/notification writers own normalized rollback and revalidation.
-    if (rejected) throw rejected.reason ?? new Error('Failed to mark as done');
-    return authoritativeNotificationIds;
-  }
-
-  if (rejected) {
-    // Real refetch to reconcile server state with the UI after the caller
-    // rolls back its optimistic cache writes. Some email or notification
-    // writes may have succeeded before another operation failed.
-    await Promise.all([
-      ...(!hasQueuedEmail
-        ? [
-            queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-            ...emailIds.map((id) => invalidateSoupEntity(id)),
-          ]
-        : []),
-      queryClient.invalidateQueries({ queryKey: notificationKeys.user._def }),
-    ]);
-    throw rejected.reason ?? new Error('Failed to mark as done');
-  }
-
-  await Promise.all([
-    // A shared REST list can contain both committed and queued threads. Do
-    // not fetch its pre-write server state over any queued optimistic row.
-    ...(!hasQueuedEmail
-      ? [
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.all.email,
-            refetchType: 'none',
-          }),
-          ...emailIds.map((id) => invalidateSoupEntity(id)),
-        ]
-      : []),
-    queryClient.invalidateQueries({
-      queryKey: notificationKeys.user._def,
-      refetchType: 'none',
-    }),
-  ]);
-
-  return authoritativeNotificationIds;
+  // Email/notification writers own normalized rollback and revalidation.
+  if (rejected) throw rejected.reason ?? new Error('Failed to mark as done');
 }
 
 /**
@@ -1602,23 +1376,13 @@ export async function executeMarkEntitiesUndone(args: {
   onWriteSettled?: (outcome: MarkDoneWriteOutcome) => void;
 }): Promise<EmailArchiveDisposition> {
   const { emailIds, notificationIds } = args;
-  const graphql = isFeatureEnabled(enableGraphqlSoup);
-  if (!graphql) {
-    await Promise.all([
-      queryClient.cancelQueries({ queryKey: queryKeys.all.email }),
-      queryClient.cancelQueries({ queryKey: notificationKeys.user._def }),
-    ]);
-  }
-
   const writeNotificationIds = async () => {
     if (notificationIds.length > 0)
       await bulkMarkNotificationsAsUndone(notificationIds);
     return notificationIds;
   };
   const [emailResults, [notificationResult]] = await Promise.all([
-    Promise.allSettled(
-      emailIds.map((id) => archiveEmailThread({ value: false, id }))
-    ),
+    archiveEmailThreads(emailIds, false),
     Promise.allSettled([writeNotificationIds()]),
   ]);
   for (const [index, result] of emailResults.entries()) {
@@ -1638,44 +1402,6 @@ export async function executeMarkEntitiesUndone(args: {
     (r): r is PromiseRejectedResult => r.status === 'rejected'
   );
 
-  if (graphql) {
-    if (rejected) throw rejected.reason ?? new Error('Failed to undo');
-    return hasQueuedEmail ? 'queued' : 'committed';
-  }
-
-  if (rejected) {
-    // REST retains its legacy batch rollback/reconciliation.
-    await Promise.all([
-      ...(!hasQueuedEmail
-        ? [
-            queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-            ...emailIds.map((id) => invalidateSoupEntity(id)),
-          ]
-        : []),
-      queryClient.invalidateQueries({ queryKey: notificationKeys.user._def }),
-    ]);
-    throw rejected.reason ?? new Error('Failed to undo');
-  }
-
-  await Promise.all([
-    ...(!hasQueuedEmail
-      ? [
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.all.email,
-            refetchType: 'none',
-          }),
-          // Refetch open thread views only after the unarchive has committed.
-          ...emailIds.map((id) =>
-            queryClient.invalidateQueries({
-              queryKey: emailKeys.threadMessages(id).queryKey,
-            })
-          ),
-        ]
-      : []),
-    queryClient.invalidateQueries({
-      queryKey: notificationKeys.user._def,
-      refetchType: 'none',
-    }),
-  ]);
+  if (rejected) throw rejected.reason ?? new Error('Failed to undo');
   return hasQueuedEmail ? 'queued' : 'committed';
 }

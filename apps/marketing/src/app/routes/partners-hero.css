@@ -27,7 +27,7 @@
   max-width: 40ch;
   font-size: 17px;
   line-height: 1.65;
-  font-weight: 400;
+  font-weight: 370;
   color: var(--post-muted);
 }
 .partners-article .partners-hero .posts-hero-art {
@@ -80,7 +80,7 @@
   cursor: pointer;
 }
 .partners-play-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: #fff; color: #1d1c1a; font-size: 12px; }
-html[data-palette='cream'] .partners-action-primary { background: #1d1c1a; color: #faf8f3; }
+html[data-palette='cream'] .partners-action-primary { background: #1d1c1a; color: #f8f6f3; }
 html[data-palette='cream'] .partners-action-primary:hover { background: #38352f; color: #fff; }
 html[data-palette='cream'] .partners-article .partners-video-frame { border-color: #1d1c1a20; box-shadow: 0 16px 56px -20px #40352530; }
 @media (max-width: 899px) {
@@ -146,7 +146,7 @@ html[data-palette='cream'] .partners-article .partners-hero .partners-subtitle {
   margin-top: 4px;
   color: var(--post-muted);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 370;
   line-height: 1.5;
   text-decoration: underline;
   text-underline-offset: 4px;

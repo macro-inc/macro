@@ -7,10 +7,8 @@
 import type { ColumnKindOneOfOneoneType } from './columnKindOneOfOneoneType';
 
 /**
- * Text options.
+ * A span from one date-time to another.
  */
 export type ColumnKindOneOfOneone = {
-  /** Whether a cell holds several options. */
-  multi: boolean;
   type: ColumnKindOneOfOneoneType;
 };

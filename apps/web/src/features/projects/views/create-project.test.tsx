@@ -1,9 +1,13 @@
 import { Dialog } from '@app/components/ui/components/Dialog';
 import { focusPopoverInput } from '@components/app/split-layout/utils/focusPopoverInput';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { StartDueEditorProps } from '@property/editors/popover/StartDueEditor';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { type ComponentProps, type ParentProps, Show } from 'solid-js';
+import { type ComponentProps, Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   type ProjectsContext,
@@ -20,10 +24,8 @@ vi.mock('@ui', async () => ({
   ...(await import('@app/components/ui/components/Button')),
   ...(await import('@app/components/ui/components/Checkbox')),
   ...(await import('@app/components/ui/components/EntityComposer')),
+  ...(await import('@app/components/ui/components/ToggleSwitch')),
   ...(await import('@app/components/ui/utils/classname')),
-}));
-vi.mock('@app/components/ui/components/Tooltip', () => ({
-  Tooltip: (props: ParentProps) => props.children,
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
@@ -34,17 +36,49 @@ vi.mock('@property/component/PropertyValuePill', () => ({
       typeof import('@property/component/PropertyValuePill').PropertyValuePill
     >
   ) => (
+    <>
+      <button
+        type="button"
+        disabled={!props.canEdit}
+        onClick={() =>
+          props.onSave?.(props.property, {
+            valueType: 'DATE',
+            value: new Date('2026-10-01T00:00:00Z'),
+          })
+        }
+      >
+        Set {props.property.displayName.toLowerCase()}
+      </button>
+      <output aria-label={`${props.property.displayName} word`}>
+        {props.prefix}
+      </output>
+      <Show when={props.editor}>
+        {(editor) => <Dynamic component={editor()} />}
+      </Show>
+    </>
+  ),
+}));
+vi.mock('@property/editors/popover/PopoverEditor', () => ({
+  PopoverEditor: () => null,
+}));
+vi.mock('@property/editors/popover/StartDueEditor', () => ({
+  StartDueDateEditor: (props: StartDueEditorProps) => (
     <button
       type="button"
-      disabled={!props.canEdit}
-      onClick={() =>
-        props.onSave?.(props.property, {
-          valueType: 'DATE',
-          value: new Date('2026-10-01T00:00:00Z'),
-        })
-      }
+      onClick={() => {
+        const other = props.other();
+        if (other) {
+          fireAndForget(
+            props.saveOther(other, {
+              valueType: 'DATE',
+              value: new Date('2026-09-21T00:00:00Z'),
+            }),
+            'test'
+          );
+        }
+      }}
     >
-      Set due date
+      Move the other date from the {props.field} picker
     </button>
   ),
 }));
@@ -125,7 +159,8 @@ function commands() {
 function setup(
   service = commands(),
   initialDraft?: ProjectComposerDraft,
-  popover = false
+  popover = false,
+  dates: { properties?: Property[]; startDatesEnabled?: boolean } = {}
 ) {
   const unused = (): never => {
     throw new Error('Unused capability');
@@ -134,12 +169,14 @@ function setup(
     userId: () => 'owner',
     createCollectionSource: unused,
     createProjectSource: unused,
+    createProjectIdentitySource: unused,
     createPropertyDefinitionsSource: () => ({
-      properties: () => [dueDate],
+      properties: () => dates.properties ?? [dueDate],
       loading: () => false,
       error: () => undefined,
     }),
     createCommands: () => service,
+    startDatesEnabled: () => dates.startDatesEnabled ?? false,
   };
   const onSubmit = vi.fn((_submission: ProjectComposerSubmission) => {});
   const onClose = vi.fn();
@@ -183,7 +220,7 @@ it('hands its draft and one create with the drafted values to the host the momen
   const title = screen.getByRole('textbox', { name: 'Project name' });
   expect(document.activeElement).toBe(title);
   expect(
-    screen.getByRole('checkbox', { name: 'Share with my team' })
+    screen.getByRole('switch', { name: 'Share with my team' })
   ).toHaveProperty('checked', true);
   expect(screen.getByRole('button', { name: /Create Project/ })).toHaveProperty(
     'disabled',
@@ -197,7 +234,7 @@ it('hands its draft and one create with the drafted values to the host the momen
     }
   );
   fireEvent.click(screen.getByRole('button', { name: 'Set due date' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Share with my team' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Share with my team' }));
   fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
   expect(service.create).toHaveBeenCalledOnce();
   expect(service.create).toHaveBeenCalledWith({
@@ -218,6 +255,115 @@ it('hands its draft and one create with the drafted values to the host the momen
   // The host closes the composer; the view never waits for the server.
   expect(onClose).not.toHaveBeenCalled();
   expect(await submission.result).toBe(project);
+});
+
+const systemDueDate: Property = {
+  ...dueDate,
+  propertyId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+};
+
+it("shows a Start pill before the Due pill, each opening its own date's picker", () => {
+  const { service } = setup(commands(), undefined, false, {
+    properties: [systemDueDate],
+    startDatesEnabled: true,
+  });
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Launch' },
+  });
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set start date', 'Set due date']);
+  expect(screen.getByLabelText('Start Date word').textContent).toBe('Start');
+  expect(screen.getByLabelText('Due date word').textContent).toBe('Due');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Set due date' }));
+  // A rule between the dates moves the start from the due date's picker.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Move the other date from the due picker',
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+
+  const start = new Date('2026-09-21T00:00:00Z');
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: [
+        { property: systemDueDate, value: dueValue },
+        {
+          property: expect.objectContaining({
+            propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
+          }),
+          value: { valueType: 'DATE', value: start },
+        },
+      ],
+    })
+  );
+  expect(
+    screen.getByRole('button', {
+      name: 'Move the other date from the start picker',
+    })
+  ).toBeTruthy();
+});
+
+it('keeps the one plain due date pill while start dates are off', () => {
+  setup(commands(), undefined, false, { properties: [systemDueDate] });
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date']);
+  expect(screen.getByLabelText('Due date word').textContent).toBe('');
+  expect(
+    screen.queryByRole('button', { name: /^Move the other date/ })
+  ).toBeNull();
+});
+
+it('shows a value the draft starts with that has no pill of its own, and creates with it', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const acme = {
+    valueType: 'ENTITY' as const,
+    refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+  };
+  const { service } = setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: [{ property: companies, value: acme }],
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date', 'Set companies']);
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Launch' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: [{ property: companies, value: acme }],
+    })
+  );
 });
 
 it('shows a reopened creation failure and resubmits the same draft', () => {
@@ -329,4 +475,53 @@ it('keeps the project name focused after the popover applies initial focus', asy
   expect(document.activeElement).toBe(
     screen.getByRole('textbox', { name: 'Project name' })
   );
+});
+
+it('keeps the record a project starts from through Clear Draft', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const linked = [
+    {
+      property: companies,
+      value: {
+        valueType: 'ENTITY' as const,
+        refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+      },
+    },
+  ];
+  setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: linked,
+      preset: linked,
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  const clearDraft = () =>
+    screen.queryByRole('button', { name: 'Clear Draft' });
+  expect(clearDraft()).toBeNull();
+
+  const name = screen.getByRole('textbox', {
+    name: 'Project name',
+  }) as HTMLInputElement;
+  fireEvent.input(name, { target: { value: 'Launch' } });
+  fireEvent.click(clearDraft() as HTMLElement);
+
+  expect(name.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
+  expect(clearDraft()).toBeNull();
 });

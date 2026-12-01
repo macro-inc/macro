@@ -7,12 +7,8 @@
 import type { ColumnKindOneOfOnenineType } from './columnKindOneOfOnenineType';
 
 /**
- * Rows of another table.
+ * Colored labels; always several per cell.
  */
 export type ColumnKindOneOfOnenine = {
-  /** The database of the related table. */
-  database: string;
-  /** The related table. */
-  table: string;
   type: ColumnKindOneOfOnenineType;
 };

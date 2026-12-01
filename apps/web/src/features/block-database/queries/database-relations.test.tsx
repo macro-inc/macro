@@ -52,6 +52,7 @@ const detail: DatabaseDetail = {
     owner_id: 'owner',
     created_at: '',
     trashed_at: null,
+    project_id: null,
   },
   grant: 'owner',
   tables: [
@@ -102,7 +103,7 @@ function engine(names: () => string[]) {
           user: {
             id: 'macro|viewer@databases.test',
             emailLinks: [],
-            soup: { items: [], nextCursor: null },
+            soup: { items: [], nextCursor: null, stamps: [] },
           },
         };
         return fromValue({ operation, data, stale: false, hasNext: false });
@@ -115,7 +116,11 @@ function engine(names: () => string[]) {
   const read: DatabaseSqlQueryCapabilities = {
     client: () => client,
     cacheHost: () => undefined,
-    people: async () => [],
+    account: () => ({ userId: 'macro|viewer@example.com', session: 0 }),
+    describe: async (catalog) => ({
+      readTables: catalog.tables.map((table) => table.id),
+      columns: [],
+    }),
     catalog: async () => catalog,
     open: async (_catalog, sql) => {
       reads.push(sql);

@@ -5,7 +5,7 @@ import type { Entity } from '@core/types';
 import Bell from '@icon/system/regular/bell.svg';
 import {
   type NotificationSource,
-  useNotificationsForEntity,
+  useOpenEntityNotifications,
 } from '@notifications';
 import { Button, cn } from '@ui';
 import { createMemo, Show, Suspense } from 'solid-js';
@@ -21,7 +21,7 @@ function _NotificationsButton(props: {
   onOpenChange?: (open: boolean) => void;
 }) {
   const drawerControl = useDrawerControl(NOTIFICATIONS_DRAWER_ID);
-  const notifications = useNotificationsForEntity(
+  const notifications = useOpenEntityNotifications(
     props.notificationSource,
     props.entity
   );
@@ -31,6 +31,7 @@ function _NotificationsButton(props: {
   return (
     <div class="relative p-0 flex" tabIndex={-1}>
       <Button
+        variant="ghost"
         class={cn(
           'px-1',
           drawerControl.isOpen() &&
@@ -43,7 +44,7 @@ function _NotificationsButton(props: {
         }}
         size="icon-sm"
       >
-        <Bell />
+        <Bell class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
       </Button>
       <Suspense fallback={null}>
         <Show when={unreadCount() > 0}>
@@ -60,7 +61,7 @@ export function NotificationsDrawer(props: {
   entity: Entity;
   notificationSource: NotificationSource;
 }) {
-  const notifications = useNotificationsForEntity(
+  const notifications = useOpenEntityNotifications(
     props.notificationSource,
     props.entity
   );
@@ -89,10 +90,7 @@ export function NotificationsDrawer(props: {
           </div>
         }
       >
-        <Notifications
-          entity={props.entity}
-          notificationSource={props.notificationSource}
-        />
+        <Notifications notifications={notifications()} />
       </Suspense>
     </SplitDrawer>
   );

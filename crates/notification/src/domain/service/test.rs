@@ -2,9 +2,12 @@
 
 mod access_request_delivery;
 mod android;
+mod channel_settings;
 mod ios_navigation;
+mod mobile_push_preference;
 mod status_updates;
 
+use crate::domain::channel_settings::ChannelNotificationSettings;
 use crate::domain::models::apple::APNSPushNotification;
 use crate::domain::models::device::DeviceType;
 use crate::domain::models::email_notification_digest::BulkDigestStateMachine;
@@ -27,6 +30,7 @@ use crate::domain::ports::{
     EmailSender, NotificationEgress, NotificationQueue, NotificationRepository, NotificationSender,
     RealtimeSender, SnsEndpointManager,
 };
+use crate::domain::section_settings::{ChannelSection, SectionNotificationSettings};
 use crate::domain::service::{
     NotificationEgressService, NotificationIngress, NotificationIngressService, NotificationReader,
     NotificationReaderService, PlatformArnConfig,
@@ -40,7 +44,7 @@ use rootcause::{Report, report};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
@@ -83,10 +87,7 @@ impl NotificationExtIos for TestNotification {
 
 impl NotificationExtEmail for TestNotification {
     fn format_email(&self) -> crate::domain::models::queue_message::EmailContent {
-        EmailContent {
-            subject: "Test".to_string(),
-            body: self.message.clone(),
-        }
+        EmailContent::new("Test".to_string(), self.message.clone())
     }
 
     fn rate_limit_config() -> RateLimitConfig {
@@ -112,6 +113,10 @@ struct MockRepository {
     muted_users: HashSet<MacroUserIdStr<'static>>,
     unsubscribed_users: HashSet<MacroUserIdStr<'static>>,
     type_disabled_users: HashSet<MacroUserIdStr<'static>>,
+    disabled_types: HashMap<&'static str, HashSet<MacroUserIdStr<'static>>>,
+    channel_settings: HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>,
+    section_settings:
+        HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
     device_endpoints: HashMap<MacroUserIdStr<'static>, Vec<DeviceEndpoint>>,
     created_notifications: Mutex<Vec<Uuid>>,
     stored_collapse_keys: Mutex<Vec<(Uuid, Option<String>)>>,
@@ -125,6 +130,7 @@ struct MockRepository {
     basic_notification_calls: Mutex<Vec<Vec<Uuid>>>,
     mark_seen_calls: Mutex<Vec<(String, Vec<Uuid>)>>,
     mark_done_calls: Mutex<Vec<(String, Vec<Uuid>, bool)>>,
+    reopen_calls: Mutex<Vec<(Vec<Uuid>, Vec<Uuid>)>>,
     deleted_device_endpoints: Mutex<Vec<String>>,
 }
 
@@ -135,6 +141,9 @@ impl MockRepository {
             muted_users: HashSet::new(),
             unsubscribed_users: HashSet::new(),
             type_disabled_users: HashSet::new(),
+            disabled_types: HashMap::new(),
+            channel_settings: HashMap::new(),
+            section_settings: HashMap::new(),
             device_endpoints: HashMap::new(),
             created_notifications: Mutex::new(Vec::new()),
             stored_collapse_keys: Mutex::new(Vec::new()),
@@ -148,6 +157,7 @@ impl MockRepository {
             basic_notification_calls: Mutex::new(Vec::new()),
             mark_seen_calls: Mutex::new(Vec::new()),
             mark_done_calls: Mutex::new(Vec::new()),
+            reopen_calls: Mutex::new(Vec::new()),
             deleted_device_endpoints: Mutex::new(Vec::new()),
         }
     }
@@ -202,6 +212,41 @@ impl MockRepository {
 
     fn with_type_disabled_user(mut self, user_id: MacroUserIdStr<'static>) -> Self {
         self.type_disabled_users.insert(user_id);
+        self
+    }
+
+    /// Disable only `notification_event_type` for `user_id`.
+    fn with_disabled_type(
+        mut self,
+        notification_event_type: &'static str,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Self {
+        self.disabled_types
+            .entry(notification_event_type)
+            .or_default()
+            .insert(user_id);
+        self
+    }
+
+    fn with_section_settings(
+        mut self,
+        user_id: MacroUserIdStr<'static>,
+        section: ChannelSection,
+        settings: SectionNotificationSettings,
+    ) -> Self {
+        self.section_settings
+            .entry(user_id)
+            .or_default()
+            .insert(section, settings);
+        self
+    }
+
+    fn with_channel_settings(
+        mut self,
+        user_id: MacroUserIdStr<'static>,
+        settings: ChannelNotificationSettings,
+    ) -> Self {
+        self.channel_settings.insert(user_id, settings);
         self
     }
 
@@ -268,9 +313,38 @@ impl NotificationRepository for MockRepository {
     async fn get_unsubscribed_users<'a>(
         &self,
         _item_id: &str,
+        _is_direct_mention: bool,
         _user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashSet<MacroUserIdStr<'static>>, Report> {
         Ok(self.unsubscribed_users.clone())
+    }
+
+    async fn get_channel_notification_settings<'a>(
+        &self,
+        _channel_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
+        Ok(self
+            .channel_settings
+            .iter()
+            .filter(|(user_id, _)| user_ids.contains(user_id))
+            .map(|(user_id, settings)| (user_id.clone(), settings.clone()))
+            .collect())
+    }
+
+    async fn get_channel_section_settings<'a>(
+        &self,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<
+        HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
+        Report,
+    > {
+        Ok(self
+            .section_settings
+            .iter()
+            .filter(|(user_id, _)| user_ids.contains(user_id))
+            .map(|(user_id, settings)| (user_id.clone(), settings.clone()))
+            .collect())
     }
 
     async fn create_notification<'a, T: Serialize + Send + Sync>(
@@ -383,6 +457,23 @@ impl NotificationRepository for MockRepository {
         Ok(notification_ids
             .iter()
             .map(|id| updated_notification(user_id.clone(), *id, done, None, now))
+            .collect())
+    }
+
+    async fn reopen_notifications(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        notification_ids: &[Uuid],
+        unseen: &[Uuid],
+    ) -> Result<Vec<UserNotificationRow<serde_json::Value>>, Report> {
+        self.reopen_calls
+            .lock()
+            .unwrap()
+            .push((notification_ids.to_vec(), unseen.to_vec()));
+        let now = Utc::now();
+        Ok(notification_ids
+            .iter()
+            .map(|id| updated_notification(user_id.clone(), *id, false, None, now))
             .collect())
     }
 
@@ -552,10 +643,14 @@ impl NotificationRepository for MockRepository {
 
     async fn get_users_with_type_disabled<'a>(
         &self,
-        _notification_event_type: &str,
+        notification_event_type: &str,
         _user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashSet<MacroUserIdStr<'static>>, Report> {
-        Ok(self.type_disabled_users.clone())
+        let mut disabled = self.type_disabled_users.clone();
+        if let Some(users) = self.disabled_types.get(notification_event_type) {
+            disabled.extend(users.iter().cloned());
+        }
+        Ok(disabled)
     }
 
     async fn get_disabled_notification_types(
@@ -593,9 +688,32 @@ impl NotificationRepository for std::sync::Arc<MockRepository> {
     async fn get_unsubscribed_users<'a>(
         &self,
         item_id: &str,
+        is_direct_mention: bool,
         user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashSet<MacroUserIdStr<'static>>, Report> {
-        (**self).get_unsubscribed_users(item_id, user_ids).await
+        (**self)
+            .get_unsubscribed_users(item_id, is_direct_mention, user_ids)
+            .await
+    }
+
+    async fn get_channel_notification_settings<'a>(
+        &self,
+        channel_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
+        (**self)
+            .get_channel_notification_settings(channel_id, user_ids)
+            .await
+    }
+
+    async fn get_channel_section_settings<'a>(
+        &self,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<
+        HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
+        Report,
+    > {
+        (**self).get_channel_section_settings(user_ids).await
     }
 
     async fn create_notification<'a, T: Serialize + Send + Sync>(
@@ -653,6 +771,17 @@ impl NotificationRepository for std::sync::Arc<MockRepository> {
     ) -> Result<Vec<UserNotificationRow<serde_json::Value>>, Report> {
         (**self)
             .mark_notifications_done(user_id, notification_ids, done)
+            .await
+    }
+
+    async fn reopen_notifications(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        notification_ids: &[Uuid],
+        unseen: &[Uuid],
+    ) -> Result<Vec<UserNotificationRow<serde_json::Value>>, Report> {
+        (**self)
+            .reopen_notifications(user_id, notification_ids, unseen)
             .await
     }
 
@@ -1418,6 +1547,7 @@ impl EmailSender for MockEmailSender {
     async fn send_email(
         &self,
         _recipient: MacroUserIdStr<'_>,
+        _notification_type: &str,
         _content: &crate::domain::models::queue_message::EmailContent,
     ) -> Result<(), Report> {
         Ok(())

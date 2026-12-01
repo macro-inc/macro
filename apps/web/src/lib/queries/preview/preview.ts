@@ -1,13 +1,15 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
-  enableGraphqlSoup,
-  isFeatureEnabled,
-  LOCAL_ONLY,
-} from '@core/constant/featureFlags';
-import { authKeys } from '@queries/auth/keys';
-import type { UserInfoData } from '@queries/auth/user-info';
+  type EntityAppearance,
+  sameAppearance,
+} from '@app/features/entity-appearance/core/appearance';
+import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
+import { LOCAL_ONLY } from '@core/constant/featureFlags';
+import { ThrownResultError } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { cachedUserId } from '@queries/auth/cached-user-id';
 import { queryReadyGate } from '@queries/gate';
 import { DEFAULT_ITEM_TYPE, type ItemType } from '@service-storage/client';
+import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor, Setter } from 'solid-js';
 import { createMemo } from 'solid-js';
@@ -48,11 +50,19 @@ const PREVIEW_STALE_TIME = 60 * 1000 * 60 * 24; // 24 hours
  * stale on the mention-preview cadence rather than the 24h default. */
 const CALENDAR_EVENT_PREVIEW_STALE_TIME = 60 * 1000;
 
+// Callers may pass component props; the cached queryFn keeps only a plain copy.
+function itemRequest(entity: ItemEntity): ItemEntity {
+  return entity.type === 'channel'
+    ? { id: entity.id, type: 'channel', messageId: entity.messageId }
+    : { id: entity.id, type: entity.type };
+}
+
 function itemPreviewQueryOptions(
-  item: ItemEntity,
+  entity: ItemEntity,
   enabled = true,
   staleTime = PREVIEW_STALE_TIME
 ) {
+  const item = itemRequest(entity);
   if (item.type === 'agent_session') staleTime = Math.min(staleTime, 30_000);
   if (item.type === 'calendar_event') {
     staleTime = Math.min(staleTime, CALENDAR_EVENT_PREVIEW_STALE_TIME);
@@ -85,6 +95,14 @@ function itemPreviewQueryOptions(
   };
 }
 
+function previewDenied(item: ItemEntity): boolean {
+  return (
+    crmSnapshotAuthorization().paused ||
+    (!crmAccessAllowed() &&
+      (item.type === 'crm_company' || item.type === 'crm_contact'))
+  );
+}
+
 function noAccessPreview(item: ItemEntity): PreviewItem {
   return {
     id: item.id,
@@ -98,18 +116,30 @@ export async function getItemPreview(
   item: ItemEntity,
   options?: { requireFresh?: boolean }
 ): Promise<PreviewItem> {
-  if (isFeatureEnabled(enableGraphqlSoup) && isGraphqlPreviewItem(item)) {
+  if (previewDenied(item)) return noAccessPreview(item);
+  const epoch = crmSnapshotAuthorization().epoch;
+  const stale = () =>
+    !cacheSessionGeneration.isCurrent(epoch) || previewDenied(item);
+  if (isGraphqlPreviewItem(item)) {
     try {
       const preview = await getGraphqlItemPreview(item, options);
+      if (stale()) return noAccessPreview(item);
       if (preview) return defaultNameTransform(preview);
     } catch {
       // Preserve the existing access/deletion result through the REST fallback.
     }
     const fallback = await fetchRestPreviewBatch([item]);
-    return defaultNameTransform(fallback.get(item.id) ?? noAccessPreview(item));
+    if (stale()) return noAccessPreview(item);
+    // A failed request throws, as the dataloader's read below does.
+    const errors = fallback.failed.get(item.id);
+    if (errors) throw new ThrownResultError(errors);
+    return defaultNameTransform(
+      fallback.previews.get(item.id) ?? noAccessPreview(item)
+    );
   }
 
   const preview = await queryClient.fetchQuery(itemPreviewQueryOptions(item));
+  if (stale()) return noAccessPreview(item);
   return defaultNameTransform(preview);
 }
 
@@ -118,37 +148,46 @@ function useItemPreviewQuery(
   restStaleTime = PREVIEW_STALE_TIME,
   includeProperties = true
 ) {
-  const graphqlSoupFlag = useFeatureFlag(enableGraphqlSoup);
-  const graphqlRequested = () => graphqlSoupFlag().enabled;
+  const enabled = () => !previewDenied(item());
   const graphqlQuery = createGraphqlItemPreviewQuery(
     item,
-    graphqlRequested,
-    includeProperties
+    includeProperties,
+    enabled
   );
-  const usesGraphql = () =>
-    graphqlRequested() &&
-    isGraphqlPreviewItem(item()) &&
-    !graphqlQuery.shouldFallback();
+  const usesGraphql = createMemo(
+    () => isGraphqlPreviewItem(item()) && !graphqlQuery.shouldFallback()
+  );
 
-  const restQuery = useQuery(() =>
-    itemPreviewQueryOptions(item(), !usesGraphql(), restStaleTime)
+  // Previews render in every message row and building an observer costs more
+  // than the GraphQL read itself, so the REST one exists only while it serves.
+  const restQuery = createMemo(() =>
+    usesGraphql()
+      ? undefined
+      : useQuery(() =>
+          itemPreviewQueryOptions(item(), enabled(), restStaleTime)
+        )
   );
 
   return {
-    data: () =>
-      usesGraphql()
-        ? graphqlQuery.data()
-        : queryReadyGate(restQuery)
-          ? restQuery.data
-          : undefined,
+    data: () => {
+      if (previewDenied(item())) return noAccessPreview(item());
+      if (usesGraphql()) return graphqlQuery.data();
+      const rest = restQuery();
+      return rest && queryReadyGate(rest) ? rest.data : undefined;
+    },
     isLoading: () =>
-      usesGraphql() ? graphqlQuery.isLoading() : restQuery.isPending,
+      usesGraphql()
+        ? graphqlQuery.isLoading()
+        : (restQuery()?.isPending ?? true),
     isSuccess: () =>
-      usesGraphql() ? graphqlQuery.data() !== undefined : restQuery.isSuccess,
+      usesGraphql()
+        ? graphqlQuery.data() !== undefined
+        : (restQuery()?.isSuccess ?? false),
     usesGraphql,
     refetch: async () => {
+      if (!enabled()) return;
       if (usesGraphql()) await graphqlQuery.refetch();
-      else await restQuery.refetch();
+      else await restQuery()?.refetch();
     },
   };
 }
@@ -172,28 +211,40 @@ function channelMessagePreviewQueryOptions(
 export function useItemPreview(item: Accessor<ItemEntity>) {
   const previewQuery = useItemPreviewQuery(item);
 
-  const maybeMessageQuery = useQuery(() => {
+  // Only a REST preview of a message link loads its message separately.
+  const loadsMessageContext = createMemo(() => {
     const item_ = item();
-    const channelId = item_.type === 'channel' ? item_.id : '';
-    const messageId = item_.type === 'channel' ? (item_.messageId ?? '') : '';
-    return channelMessagePreviewQueryOptions(
-      item_.id,
-      channelId,
-      messageId,
-      !previewQuery.usesGraphql() &&
-        !!channelId &&
-        !!messageId &&
-        previewQuery.isSuccess()
+    return (
+      item_.type === 'channel' &&
+      !!item_.messageId &&
+      !previewQuery.usesGraphql()
     );
   });
+  const maybeMessageQuery = createMemo(() =>
+    loadsMessageContext()
+      ? useQuery(() => {
+          const item_ = item();
+          const channelId = item_.type === 'channel' ? item_.id : '';
+          const messageId =
+            item_.type === 'channel' ? (item_.messageId ?? '') : '';
+          return channelMessagePreviewQueryOptions(
+            item_.id,
+            channelId,
+            messageId,
+            !!channelId && !!messageId && previewQuery.isSuccess()
+          );
+        })
+      : undefined
+  );
 
   const preview = createMemo(() => {
     const data = previewQuery.data();
     // Disabled message queries are pending but not loading. Reading their
     // data still suspends briefly whenever a preview row mounts.
+    const messageQuery = maybeMessageQuery();
     const channelMessageData =
-      !maybeMessageQuery.isPending && queryReadyGate(maybeMessageQuery)
-        ? maybeMessageQuery.data
+      messageQuery && !messageQuery.isPending && queryReadyGate(messageQuery)
+        ? messageQuery.data
         : undefined;
 
     if (!data) {
@@ -204,7 +255,7 @@ export function useItemPreview(item: Accessor<ItemEntity>) {
       } as PreviewItem;
     }
     const dataWithName = defaultNameTransform(data);
-    if (channelMessageData) {
+    if (channelMessageData && isAccessiblePreviewItem(dataWithName)) {
       return {
         ...dataWithName,
         messageContext: channelMessageData,
@@ -251,39 +302,31 @@ const RAW_NAME_STALE_TIME = 5 * 60 * 1000;
 export function useItemRawName(
   item: Accessor<{ id: string; type?: ItemType }>
 ): Accessor<string | undefined> {
-  const query = useItemPreviewQuery(item, RAW_NAME_STALE_TIME, false);
+  const identity = useItemIdentity(item);
+  return () => identity()?.rawName;
+}
 
+/** Reads lightweight identity fields without fetching document properties. */
+export function useItemIdentity(
+  item: Accessor<ItemEntity>
+): Accessor<AccessiblePreviewItem | undefined> {
+  const query = useItemPreviewQuery(item, RAW_NAME_STALE_TIME, false);
   return () => {
     const data = query.data();
-    if (!data || !isAccessiblePreviewItem(data)) return undefined;
-    return data.rawName;
+    return data && isAccessiblePreviewItem(data) ? data : undefined;
   };
 }
 
 /** Revalidates active previews without crossing their selected transport. */
 export function invalidatePreview(itemId?: string) {
-  if (!isFeatureEnabled(enableGraphqlSoup)) {
-    if (!itemId)
-      return queryClient.invalidateQueries({
-        queryKey: previewKeys._def,
-      });
-    return queryClient.invalidateQueries({
-      queryKey: previewKeys.item(itemId).queryKey,
-    });
-  }
-
   const graphqlRefresh = refreshActiveGraphqlPreviewQueries(itemId);
   const restRefresh = queryClient.invalidateQueries({
     queryKey: itemId ? previewKeys.item(itemId).queryKey : previewKeys._def,
-    // Under the GraphQL flag, only REST exceptions and fallbacks have an
-    // active TanStack observer. Disabled fallback queries must stay untouched.
+    // Only REST exceptions and fallbacks have an active TanStack observer.
+    // Disabled fallback queries must stay untouched.
     predicate: (query) => query.isActive(),
   });
   return Promise.all([graphqlRefresh, restRefresh]);
-}
-
-function cachedUserId(): string | undefined {
-  return queryClient.getQueryData<UserInfoData>(authKeys.userInfo.queryKey)?.id;
 }
 
 function runGraphqlPreviewWrite(write: Promise<void>) {
@@ -298,7 +341,7 @@ function getPreviewData(itemId: string): PreviewItem | undefined {
   );
 }
 
-/** Optimistically updates the selected transport's document file type. */
+/** Writes a REST preview cache entry. */
 function setPreviewData(itemId: string, updater: Setter<PreviewItem>) {
   return queryClient.setQueryData<PreviewItem>(
     previewKeys.item(itemId).queryKey,
@@ -307,15 +350,24 @@ function setPreviewData(itemId: string, updater: Setter<PreviewItem>) {
 }
 
 export function setPreviewFileType(itemId: string, fileType: string) {
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    const userId = cachedUserId();
-    if (!userId) return;
-    return runGraphqlPreviewWrite(
-      setGraphqlPreviewFileType(itemId, fileType, userId)
-    );
-  }
-  const prev = getPreviewData(itemId);
-  if (prev) return setPreviewData(itemId, (prev) => ({ ...prev, fileType }));
+  const userId = cachedUserId();
+  if (!userId) return;
+  return runGraphqlPreviewWrite(
+    setGraphqlPreviewFileType(itemId, fileType, userId)
+  );
+}
+
+/** Patch a loaded REST preview without creating an inaccessible preview. */
+export function setPreviewAppearance(
+  itemId: string,
+  appearance: EntityAppearance | null | undefined,
+  expected?: EntityAppearance
+): { appearance: EntityAppearance | null | undefined } | undefined {
+  const previous = getPreviewData(itemId);
+  if (!previous || !isAccessiblePreviewItem(previous)) return;
+  if (expected && !sameAppearance(previous.appearance, expected)) return;
+  setPreviewData(itemId, (item) => ({ ...item, appearance }));
+  return { appearance: previous.appearance };
 }
 
 /** Optimistically updates a preview name in the selected transport cache. */
@@ -331,7 +383,7 @@ export function setPreviewName({
   itemType?: Exclude<ItemType, 'calendar_event'>;
 }) {
   const item = { id: itemId, type: itemType } satisfies ItemEntity;
-  if (isFeatureEnabled(enableGraphqlSoup) && isGraphqlPreviewItem(item)) {
+  if (isGraphqlPreviewItem(item)) {
     const userId = cachedUserId();
     if (!userId) return;
     return runGraphqlPreviewWrite(setGraphqlPreviewName(item, name, userId));
@@ -419,21 +471,25 @@ export function setPreviewName({
  * });
  */
 export function setPreviewOnCreate({
+  generation,
   itemId,
   itemType,
   name,
   fileType,
   subType,
 }: {
+  generation: string;
   itemId: string;
   itemType: Exclude<ItemType, 'calendar_event'>;
   name?: string;
   fileType?: string;
   subType?: { type: 'task' | 'snippet' | 'skill'; is_completed?: boolean };
 }) {
+  if (!cacheSessionGeneration.isCurrent(generation)) return;
   if (
-    isFeatureEnabled(enableGraphqlSoup) &&
-    (itemType === 'document' || itemType === 'chat' || itemType === 'project')
+    itemType === 'document' ||
+    itemType === 'chat' ||
+    itemType === 'project'
   ) {
     const userId = cachedUserId();
     if (userId && canWriteGraphqlPreviewCache()) {
@@ -446,7 +502,8 @@ export function setPreviewOnCreate({
             fileType,
             subType,
           },
-          userId
+          userId,
+          generation
         )
       );
     }

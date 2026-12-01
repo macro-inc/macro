@@ -1,19 +1,11 @@
 import { TOKENS } from '@core/hotkey/tokens';
 import Undo from '@icon/system/regular/arrow-u-up-left.svg';
 import Redo from '@icon/system/regular/arrow-u-up-right.svg';
-import ArrowUpRight from '@icon/system/regular/arrow-up-right.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import Check from '@icon/system/regular/check.svg';
-import Circle from '@icon/system/regular/circle.svg';
-import Cursor from '@icon/system/regular/cursor.svg';
-import Eraser from '@icon/system/regular/eraser.svg';
-import Hand from '@icon/system/regular/hand.svg';
 import Minus from '@icon/system/regular/minus.svg';
 import Paperclip from '@icon/system/regular/paperclip.svg';
-import Pencil from '@icon/system/regular/pencil-simple.svg';
 import Plus from '@icon/system/regular/plus.svg';
-import Rectangle from '@icon/system/regular/rectangle.svg';
-import Text from '@icon/system/regular/text-t.svg';
 import { Button, Dropdown, Hotkey, Toolbar } from '@ui';
 import { type ComponentProps, For, type ParentProps, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -22,17 +14,22 @@ import type {
   CanvasState,
   CanvasTool,
 } from '../primitives/create-canvas-state';
+import { CANVAS_TOOLS } from './shared/canvas-tools';
 
-const tools = [
-  { id: 'select', label: 'Select', icon: Cursor, key: 'v' },
-  { id: 'pan', label: 'Hand', icon: Hand, key: 'h' },
-  { id: 'rectangle', label: 'Rectangle', icon: Rectangle, key: 'r' },
-  { id: 'ellipse', label: 'Ellipse', icon: Circle, key: 'o' },
-  { id: 'arrow', label: 'Arrow', icon: ArrowUpRight, key: 'a' },
-  { id: 'pencil', label: 'Pencil', icon: Pencil, key: 'p' },
-  { id: 'eraser', label: 'Eraser', icon: Eraser, key: 'e' },
-  { id: 'text', label: 'Text', icon: Text, key: 't' },
-] as const;
+const EDITING_TOOLS = [
+  'select',
+  'pan',
+  'rectangle',
+  'ellipse',
+  'arrow',
+  'pencil',
+  'eraser',
+  'text',
+] as const satisfies readonly CanvasTool[];
+const READ_ONLY_TOOLS = [
+  'select',
+  'pan',
+] as const satisfies readonly CanvasTool[];
 
 export function CanvasDrawingToolbar(props: {
   tool: CanvasTool;
@@ -49,24 +46,19 @@ export function CanvasDrawingToolbar(props: {
         class="pointer-events-auto relative max-w-full overflow-x-auto"
       >
         <Toolbar.Group>
-          <For
-            each={
-              props.readOnly
-                ? tools.filter(
-                    (tool) => tool.id === 'select' || tool.id === 'pan'
-                  )
-                : tools
-            }
-          >
-            {(tool) => (
+          <For each={props.readOnly ? READ_ONLY_TOOLS : EDITING_TOOLS}>
+            {(id) => (
               <Toolbar.Button
-                label={`${tool.label} tool`}
-                shortcut={tool.key}
-                aria-pressed={props.tool === tool.id}
-                variant={props.tool === tool.id ? 'cta' : 'ghost'}
-                onClick={() => props.onTool(tool.id)}
+                aria-label={`${CANVAS_TOOLS[id].label} tool`}
+                tooltip={{
+                  content: `${CANVAS_TOOLS[id].label} tool`,
+                  shortcut: CANVAS_TOOLS[id].key,
+                }}
+                aria-pressed={props.tool === id}
+                variant={props.tool === id ? 'primary' : 'ghost'}
+                onClick={() => props.onTool(id)}
               >
-                <Dynamic component={tool.icon} />
+                <Dynamic component={CANVAS_TOOLS[id].icon} class="size-4" />
               </Toolbar.Button>
             )}
           </For>
@@ -74,9 +66,12 @@ export function CanvasDrawingToolbar(props: {
         <Show when={!props.readOnly && props.onAttach}>
           <Toolbar.Divider />
           <Toolbar.Button
-            label="Attach"
-            shortcut="i"
-            tooltipDisabled={props.attachOpen}
+            aria-label="Attach"
+            tooltip={{
+              content: 'Attach',
+              disabled: props.attachOpen,
+              shortcut: 'i',
+            }}
             aria-expanded={props.attachOpen ?? false}
             aria-haspopup="menu"
             onClick={(event) => {
@@ -84,7 +79,7 @@ export function CanvasDrawingToolbar(props: {
               props.onAttach?.({ x: rect.left + rect.width / 2, y: rect.top });
             }}
           >
-            <Paperclip />
+            <Paperclip class="size-4" />
           </Toolbar.Button>
         </Show>
       </Toolbar>
@@ -102,28 +97,30 @@ export function CanvasHistoryControls(props: {
     <Show when={hasHistory()}>
       <div class="flex items-center" role="group" aria-label="Canvas history">
         <Button
+          variant="ghost"
+          aria-label="Undo"
+          tooltip={{ content: 'Undo', hotkey: TOKENS.canvas.undo }}
           size="icon-xs"
-          label="Undo"
-          hotkey={TOKENS.canvas.undo}
           disabled={!props.state.session().canUndo}
           onClick={() => {
             props.state.editor.undo();
             props.onFocusCanvas();
           }}
         >
-          <Undo />
+          <Undo class="size-3 touch:size-6 shrink-0 pointer-events-none" />
         </Button>
         <Button
+          variant="ghost"
+          aria-label="Redo"
+          tooltip={{ content: 'Redo', hotkey: TOKENS.canvas.redo }}
           size="icon-xs"
-          label="Redo"
-          hotkey={TOKENS.canvas.redo}
           disabled={!props.state.session().canRedo}
           onClick={() => {
             props.state.editor.redo();
             props.onFocusCanvas();
           }}
         >
-          <Redo />
+          <Redo class="size-3 touch:size-6 shrink-0 pointer-events-none" />
         </Button>
       </div>
     </Show>
@@ -159,9 +156,10 @@ function CanvasZoomMenu(props: ParentProps<CanvasZoomProps>) {
   return (
     <Dropdown placement="bottom-end">
       <Dropdown.Trigger
+        aria-label="Zoom options"
+        tooltip="Zoom options"
         variant="ghost"
         size="sm"
-        label="Zoom options"
         class="gap-1.5 tabular-nums"
       >
         <output aria-label="Zoom level">
@@ -220,14 +218,19 @@ export function CanvasZoomToolbar(props: CanvasZoomProps) {
       <Toolbar size="icon-sm" aria-label="Canvas zoom">
         <Toolbar.Group>
           <Toolbar.Button
-            label="Zoom out"
+            aria-label="Zoom out"
+            tooltip="Zoom out"
             onClick={() => props.onZoom(1 / 1.2)}
           >
-            <Minus />
+            <Minus class="size-4" />
           </Toolbar.Button>
           <CanvasZoomMenu {...props} />
-          <Toolbar.Button label="Zoom in" onClick={() => props.onZoom(1.2)}>
-            <Plus />
+          <Toolbar.Button
+            aria-label="Zoom in"
+            tooltip="Zoom in"
+            onClick={() => props.onZoom(1.2)}
+          >
+            <Plus class="size-4" />
           </Toolbar.Button>
         </Toolbar.Group>
       </Toolbar>

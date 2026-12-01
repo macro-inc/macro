@@ -21,7 +21,7 @@ use item_filters::ast::{
 };
 use predicate_index::{
     ExactValue, IndexQuery, PartitionPredicate, PredicateExpr, Profile, RangeBound, SortDirection,
-    Token, ValidatedIndexQuery, ValidationError, utc_timestamp_micros,
+    SortFactDerivation, Token, ValidatedIndexQuery, ValidationError, utc_timestamp_micros,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -29,7 +29,9 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
+pub mod calls;
 mod channels;
+pub mod crm;
 mod document;
 pub mod mail;
 pub mod properties;
@@ -45,6 +47,11 @@ pub const SOUP_FLAT_V4: &str = "soup-flat-v4";
 /// Host-composed profile with complete selectable property snapshots.
 pub const SOUP_FLAT_V6: &str = "soup-flat-v6";
 
+/// Every sort fact a projection here derives from its other facts; storage
+/// applies them to the documents it already holds when this list changes.
+pub const SORT_FACT_DERIVATIONS: &[SortFactDerivation] =
+    &[mail::INBOX_VIEW_DERIVATION, mail::IMPORTANT_VIEW_DERIVATION];
+
 // Keep this lightweight crate wasm-compatible instead of depending on the
 // native `system_properties` crate. A native test locks this stable UUID to
 // `SystemPropertyKey::STATUS_UUID`.
@@ -56,7 +63,7 @@ pub mod vocabulary {
 
     use crate::{SOUP_FLAT_V1, SOUP_FLAT_V2, SOUP_FLAT_V3};
 
-    fn token(value: &str) -> Token {
+    pub(crate) fn token(value: &str) -> Token {
         Token::new(value).expect("static item-filter-index token is valid")
     }
 
@@ -203,6 +210,8 @@ pub enum SoupIndexSort {
     CreatedAt,
     /// Update timestamp.
     UpdatedAt,
+    /// The viewer's last view, else the update sort key. Only CRM lists index it.
+    ViewedUpdated,
     /// A server sort not supported by the local flat Soup profiles.
     Unsupported,
 }
@@ -302,7 +311,10 @@ fn check_soup_flat(
     if request.has_cursor {
         return Eligibility::Unsupported(UnsupportedReason::Cursor);
     }
-    if request.sort == SoupIndexSort::Unsupported {
+    if matches!(
+        request.sort,
+        SoupIndexSort::Unsupported | SoupIndexSort::ViewedUpdated
+    ) {
         return Eligibility::Unsupported(UnsupportedReason::Sort);
     }
     if let Some(properties_filter) = ast.properties_filter.as_deref()
@@ -558,7 +570,9 @@ fn compile_soup_flat(
     let sort_attribute = match request.sort {
         SoupIndexSort::CreatedAt => vocabulary::created_at(),
         SoupIndexSort::UpdatedAt => vocabulary::updated_at(),
-        SoupIndexSort::Unsupported => unreachable!("eligibility checked sort"),
+        SoupIndexSort::ViewedUpdated | SoupIndexSort::Unsupported => {
+            unreachable!("eligibility checked sort")
+        }
     };
     let mut document_predicate =
         document::compile(ast.document_filter.as_deref(), compile_document_literal)?;
@@ -646,6 +660,37 @@ fn proves_none<T>(expr: &Expr<T>, is_positive_nil_id: impl Fn(&T) -> bool + Copy
         }
         Expr::Or(_, _) | Expr::Not(_) => false,
     }
+}
+
+/// Prove that a Soup filter excludes CRM records and CRM-derived email grants.
+/// Missing broad filters and negated exclusions cannot establish this proof.
+pub fn excludes_crm_content(ast: &EntityFilterAst) -> bool {
+    ast.crm_association.is_none()
+        && ast.email_filter.crm_scope.is_none()
+        && ast.email_filter.tree.as_deref().is_some_and(|expr| {
+            proves_none(
+                expr,
+                |literal| matches!(literal, EmailLiteral::ThreadId(id) if id.is_nil()),
+            )
+        })
+        && ast.crm_company_filter.as_deref().is_some_and(|expr| {
+            proves_none(
+                expr,
+                |literal| matches!(literal, CrmCompanyLiteral::Id(id) if id.is_nil()),
+            )
+        })
+        && ast.crm_contact_filter.as_deref().is_none_or(|expr| {
+            proves_none(
+                expr,
+                |literal| matches!(literal, CrmContactLiteral::Id(id) if id.is_nil()),
+            )
+        })
+        && ast.database_row_filter.as_deref().is_none_or(|expr| {
+            proves_none(
+                expr,
+                |literal| matches!(literal, DatabaseRowLiteral::Id(id) if id.is_nil()),
+            )
+        })
 }
 
 fn supported_expr<T>(expr: Option<&Expr<T>>, supported: impl Fn(&T) -> bool + Copy) -> bool {
@@ -827,6 +872,7 @@ fn compile_chat_literal(literal: &ChatLiteral) -> Result<PredicateExpr, CompileE
 
 fn compile_database_row_literal(literal: &DatabaseRowLiteral) -> PredicateExpr {
     match literal {
+        DatabaseRowLiteral::Include => PredicateExpr::All,
         DatabaseRowLiteral::TableId(id) => exact_uuid(vocabulary::table_id(), id),
         DatabaseRowLiteral::Id(id) => exact_uuid(vocabulary::id(), id),
     }

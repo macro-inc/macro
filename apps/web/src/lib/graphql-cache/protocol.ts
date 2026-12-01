@@ -7,7 +7,18 @@ export type IdentityBindingWire = {
   revalidationVariables?: string[];
 };
 
+import { CacheAuthoritySchema } from './authority.generated';
 import type { EntityResolverWire } from './exchange/entity-resolvers';
+import type {
+  ContactReconcile,
+  ContactSnapshotRequest,
+  PeopleContextUpdate,
+  PeopleReferenceRequest,
+  PeopleScope,
+  PeopleSearch,
+  PeopleSqlRequest,
+} from './people/generated';
+import type { SyncStartArgs } from './sync-protocol';
 
 /**
  * Wire protocol between page contexts and the cache worker (the `CacheHost`
@@ -58,13 +69,15 @@ export function parseCacheRevision(value: unknown): CacheRevision {
 export const INITIAL_CACHE_REVISION = '0' as CacheRevision;
 
 /** Validates the durable database-generation UUID shared by cache hosts. */
+export function isStorageGeneration(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+  );
+}
+
 export function parseStorageGeneration(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
-      value
-    )
-  ) {
+  if (!isStorageGeneration(value)) {
     throw new TypeError('invalid cache storage generation');
   }
   return value;
@@ -73,8 +86,42 @@ export function parseStorageGeneration(value: unknown): string {
 /** Scheduling hint for latency-sensitive cache reads. */
 export type CacheReadPriority = 'user-visible';
 
+/** Ranks a read with the typed search whose rows it loads or checks. */
+export type RecordReadPriority = 'typed-search';
+
 /** Recursive partial-variable object used to limit query inspection work. */
 export type QueryVariableFilter = Record<string, unknown>;
+
+/** Rust engine::HydrationScope: captured before fetching a background page. */
+export type HydrationScope = PeopleScope;
+
+/** Scope rejection is expected cancellation, not a storage failure. */
+export function isStaleHydrationScopeError(error: unknown): boolean {
+  return (
+    error instanceof Error && error.message === 'cache hydration scope changed'
+  );
+}
+
+export type PeopleRequest =
+  | {
+      kind: 'contact-snapshot';
+      request: ContactSnapshotRequest;
+      traceparent?: string;
+    }
+  | {
+      kind: 'contact-reconcile';
+      request: ContactReconcile;
+      traceparent?: string;
+    }
+  | { kind: 'people-sql'; request: PeopleSqlRequest; traceparent?: string }
+  | {
+      kind: 'people-references';
+      request: PeopleReferenceRequest;
+      traceparent?: string;
+    }
+  | { kind: 'people-context'; scope: PeopleScope; traceparent?: string }
+  | { kind: 'people-update'; update: PeopleContextUpdate; traceparent?: string }
+  | { kind: 'people-search'; request: PeopleSearch; traceparent?: string };
 
 export type SearchProfile = 'quick-access-v1';
 
@@ -103,9 +150,15 @@ export type SearchCacheArgs = {
 };
 
 export type SearchCachePage = {
+  /** Engine projection revision; absent on older native binaries. Contact
+   * ingestion/search requires revision 5 (including page-retention support). */
+  projectionVersion?: number;
   documents: SearchDocumentWire[];
   nextCursor: SearchCursor | null;
 };
+
+/** The live-view row names a host with `liveQueryRows` shapes. */
+export const CHANNEL_LIST_ROW_NAME = 'channel-list';
 
 /** Maximum server-page membership evidence in one reconciliation request. */
 export const MAX_RECONCILIATION_BASELINE = 5_000;
@@ -119,6 +172,11 @@ export type EntityFilterCacheArgs = {
     fragmentName: string;
     since?: CacheRevision;
     release?: boolean;
+    /**
+     * A row shape the engine sends instead of the selected record
+     * (`live_row_shape`); only on hosts with `liveQueryRows`.
+     */
+    row?: typeof CHANNEL_LIST_ROW_NAME;
   };
   filters: Record<string, unknown>;
   sortMethod: 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_AT' | 'VIEWED_UPDATED';
@@ -127,20 +185,33 @@ export type EntityFilterCacheArgs = {
   /** Omit for exact evaluation; even an empty array requests reconciliation. */
   baseline?: Array<{ key: string; sortTimestamp: string }>;
   /** Explicit cached-Mail pagination, independent of server cursors. */
-  mail?: { view: 'ALL' | 'INBOX' | 'DRAFTS' | 'SENT'; cursor?: string };
+  mail?: {
+    view: 'ALL' | 'INBOX' | 'DRAFTS' | 'SENT';
+    /** Continue after this row. Valid across writes; not with `through`. */
+    cursor?: string;
+    /** A page's `endCursor`: read from the top through that row instead of `limit` rows. */
+    through?: string;
+  };
 };
 
 export type EntityFilterCacheResult =
   | LiveQueryUpdate
   | {
       kind: 'mail-page';
+      /** Complete engine-owned window; absent on older native runtimes. */
+      observationId?: string;
       revision: CacheRevision;
       keys: string[];
+      /** Server members with incomplete local metadata; absent on older native hosts. */
+      retainedKeys?: string[];
       /** View-correct timestamps aligned with keys, independent of cached previews. */
       sortTimestamps: string[];
       nextCursor: string | null;
+      /** Position of the last row. Absent from native engines that predate `through`. */
+      endCursor?: string | null;
       optimistic: boolean;
     }
+  /** The cursor's engine generation or query changed; on native engines that predate `through`, any write. */
   | { kind: 'stale-cursor'; revision: CacheRevision }
   | {
       kind: 'reconciled';
@@ -161,6 +232,10 @@ export type EntityFilterCacheResult =
 
 export type LiveQueryUpdate = {
   kind: 'live-query';
+  /** Native specification identity; absent from older installed binaries. */
+  registrationId?: string;
+  /** Immutable observation of this exact evaluated window; legacy hosts omit it. */
+  observationId?: string;
   revision: CacheRevision;
   reset: boolean;
   /** Omitted when the existing order remains valid. */
@@ -174,7 +249,22 @@ export type LiveQueryUpdate = {
   removed: string[];
   retainedKeys: string[];
   optimistic: boolean;
+  /**
+   * The row shape the records are in, when the engine shaped them. The page's
+   * host sets it from the request it sent; no engine sends it.
+   */
+  row?: typeof CHANNEL_LIST_ROW_NAME;
 };
+
+/** Marks a live-view reply to a request that named a row shape as shaped. */
+export function withLiveRowShape<T extends EntityFilterCacheResult>(
+  result: T,
+  row: typeof CHANNEL_LIST_ROW_NAME | undefined
+): T {
+  return row !== undefined && result.kind === 'live-query'
+    ? { ...result, row }
+    : result;
+}
 
 /** Unit of a calendar span: UTC milliseconds, or local days since 1970-01-01. */
 export type CalendarSpanKind = 'timed' | 'allDay';
@@ -268,6 +358,8 @@ export type ReadRecordsByKeysArgs = {
   fragmentName: string;
   /** Canonical normalized entity keys; bounded by the selection page size. */
   keys: string[];
+  /** Set when the records are the rows of a typed search someone waits on. */
+  priority?: RecordReadPriority;
 };
 
 export type SelectedRecordByKeyWire = {
@@ -291,6 +383,8 @@ export type CacheRevisionResult = {
 };
 
 export const MAX_RECORD_SELECTION_PAGE_SIZE = 500;
+/** The most rows a Mail read `through` a position returns, as the engine caps it. */
+export const MAX_MAIL_THROUGH_ROWS = 5_000;
 export const MAX_CACHE_SEARCH_QUERY_BYTES = 512;
 export const MAX_NORMALIZED_RECORD_KEY_LENGTH = 1024;
 
@@ -468,6 +562,59 @@ export function isValidCalendarCommitArgs(
   );
 }
 
+const isStringArray = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const isStringRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  Object.values(value).every((item) => typeof item === 'string');
+
+const isValidSyncCalendar = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['timeZone']) &&
+    typeof value.timeZone === 'string');
+
+const isValidSyncClient = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['session', 'stream', 'platform']) &&
+    typeof value.session === 'string' &&
+    Number.isSafeInteger(value.stream) &&
+    (value.platform === 'browser' || value.platform === 'native'));
+
+/**
+ * Whether `value` has the shape of `SyncStartArgs`: checked once, where a
+ * request enters the coordinator. Values are the engine's and the server's
+ * to judge (lane ids, limits, the URL).
+ */
+export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
+  return (
+    isRecord(value) &&
+    hasOnlyCalendarKeys(value, [
+      'url',
+      'headers',
+      'pass',
+      'maxPages',
+      'calendar',
+      'completedSince',
+      'skipLanes',
+      'queries',
+      'client',
+    ]) &&
+    typeof value.url === 'string' &&
+    isStringRecord(value.headers) &&
+    (value.pass === 'first' || value.pass === 'second') &&
+    (value.maxPages === undefined || Number.isSafeInteger(value.maxPages)) &&
+    isValidSyncCalendar(value.calendar) &&
+    (value.completedSince === undefined ||
+      typeof value.completedSince === 'string') &&
+    (value.skipLanes === undefined || isStringArray(value.skipLanes)) &&
+    isStringRecord(value.queries) &&
+    isValidSyncClient(value.client)
+  );
+}
+
 export function validateRecordSelectionKeys(keys: string[]): string[] {
   if (keys.length > MAX_RECORD_SELECTION_PAGE_SIZE) {
     throw new RangeError(
@@ -587,12 +734,18 @@ export type CachedQueryInstanceWire = CachedQueryVariantWire & {
   value?: unknown;
 };
 
-/** Missing metadata means unknown (older runtimes); [] proves no search change. */
-export type HydrationSearchChanges = {
+/** Optional engine evidence. Missing fields preserve conservative invalidation. */
+export type CacheChangeHints = {
+  /** Windows proven unchanged. Missing IDs mean unknown, never unchanged. */
+  unchangedViews?: string[];
+  /** Known changed Quick Access buckets; [] proves no search change. */
   searchChangedBuckets?: string[];
 };
 
-export type HydrationResult = HydrationSearchChanges &
+/** Previous name, kept until the cache worker adopts CacheChangeHints. */
+export type HydrationSearchChanges = CacheChangeHints;
+
+export type HydrationResult = CacheChangeHints &
   (
     | { kind: 'data'; data: unknown; revision: CacheRevision }
     | { kind: 'void'; revision: CacheRevision }
@@ -606,12 +759,22 @@ export type RecordFieldChange =
     }
   | { kind: 'invalidate'; key: string };
 
-export type WriteResult = HydrationSearchChanges & {
+export type WriteResult = CacheChangeHints & {
   /** Effective view changes. Missing metadata requires a conservative reread. */
   fieldChanges?: RecordFieldChange[];
-  /** Bindings omitted while committing an otherwise normalizable response. */
+  /** Bindings omitted while committing a response. */
   identityErrors?: string[];
+  /**
+   * Why a confirmed response's content was not written: it did not normalize,
+   * so its write settled with only the identities it resolved. Nothing is
+   * applied from that response; its queries are revalidated instead.
+   */
+  unwritableResponse?: string;
   mutationUuid?: string;
+  /** How long proving `unchangedViews` took, on browser writes that ran the proof. */
+  proofMs?: number;
+  /** Set on a browser write whose proof failed: every live view reads again. */
+  proofFailed?: true;
   /** Effective-view revision installed by this logical mutation. */
   revision: CacheRevision;
   /** Whether this write advanced `revision`. */
@@ -628,7 +791,15 @@ export type WriteResult = HydrationSearchChanges & {
   reset: boolean;
   /** Recovery queries for terminal settlement; skip superseded outcomes. */
   revalidations?: QueryRevalidationWire[];
+  /**
+   * How long a queued mutation's enqueue or commit waited for the native
+   * engine and then held it. Absent from the browser engine and older binaries.
+   */
+  engine?: EngineLockTiming;
 };
+
+/** A native engine command's wait for the engine lock and its hold of it. */
+export type EngineLockTiming = { lockWaitMs: number; lockHoldMs: number };
 
 /**
  * Result of installing an optimistic layer. `changed`/`affectedOps` reflect
@@ -646,7 +817,11 @@ export type MutationUpsertKind =
   | { kind: 'replaced-pending'; removedTransactionId: string }
   | { kind: 'appended-after-active'; activeTransactionId: string };
 
-/** Read-only request snapshot; never contains a settlement lease token. */
+/**
+ * Read-only request snapshot. Its lease lets a runner release a claim whose
+ * owner has gone; every settlement still presents the owner and generation,
+ * which the engine checks. Native engines built before the lease omit it.
+ */
 export type MutationInspection = Pick<
   ClaimedMutation,
   | 'transactionId'
@@ -657,7 +832,13 @@ export type MutationInspection = Pick<
   | 'variables'
   | 'clientMetadata'
   | 'enqueuedAtMs'
-> & { optimisticData: unknown };
+> & { optimisticData: unknown; lease?: MutationLease };
+
+/** A queued mutation's current claim. */
+export type MutationLease = MutationClaim & {
+  /** When another runner may claim the mutation, in epoch milliseconds. */
+  expiresAtMs: number;
+};
 
 /** Claimed strict queue head, ready to be forwarded through urql. */
 export type ClaimedMutation = {
@@ -747,10 +928,21 @@ export type MutationSettlement = { mutationUuid?: string } & (
     }
 );
 
-export type CacheRequest = { id: number } & (
+export type CacheRequest = {
+  id: number;
+  generation?: string;
+} & (
   | { kind: 'init'; scope: string; hotCapacity?: number }
   | { kind: 'current-revision' }
   | { kind: 'current-storage-generation' }
+  | { kind: 'current-authority'; identity: string; traceparent?: string }
+  | {
+      kind: 'transition-authority';
+      traceparent?: string;
+      identity: string;
+      expected: string;
+      policy: string;
+    }
   | { kind: 'inspect-mutations' }
   | {
       kind: 'read';
@@ -786,6 +978,7 @@ export type CacheRequest = { id: number } & (
   | {
       /** Background cache warming; ordinary writes do not publish pushes. */
       kind: 'hydrate';
+      hydrationScope?: HydrationScope;
       query: string;
       operationName?: string;
       variables?: Record<string, unknown>;
@@ -851,7 +1044,10 @@ export type CacheRequest = { id: number } & (
       document: string;
       fragmentName: string;
       keys: string[];
+      /** May overtake reads, fences and queued network results, never a local change. */
+      priority?: RecordReadPriority;
     }
+  | PeopleRequest
   | {
       kind: 'search';
       request: SearchCacheArgs & { nowMs: number };
@@ -859,6 +1055,8 @@ export type CacheRequest = { id: number } & (
   | {
       kind: 'entity-filter';
       request: EntityFilterCacheArgs;
+      /** As a row read's, for a read without `liveQuery`, which registers nothing. */
+      priority?: RecordReadPriority;
     }
   | {
       kind: 'calendar-range';
@@ -891,12 +1089,28 @@ export type CacheRequest = { id: number } & (
   /** Apply explicit server-provided cache-deletion effects. */
   | { kind: 'delete-records'; keys: string[] }
   | { kind: 'clear' }
+  /**
+   * Streamed cache sync: the engine worker opens the stream and writes it.
+   * Replies with a `SyncRunOutcome` when the run ends; never replayed.
+   */
+  | { kind: 'sync-start'; args: SyncStartArgs }
+  /**
+   * Stops the run in progress, if any, after its current write. With `run`
+   * (the id its `sync-start` reached the engine with), only when that is the
+   * run in progress: the coordinator's stop for a lost tab's run must not
+   * stop a run another tab started since.
+   */
+  | { kind: 'sync-stop'; run?: number }
+  | { kind: 'sync-fence'; keys: string[] }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */
 export type CacheResponseErrorCode =
   | 'owner-epoch-lost'
   | 'owner-lock-unavailable'
+  | 'cache-superseded'
+  | 'owner-handoff-blocked'
+  | 'write-not-admitted'
   | 'admitted-enqueue-uncertain';
 
 /** Old-owner work was rejected after fenced engine loss and was not replayed. */
@@ -911,12 +1125,54 @@ export const OWNER_EPOCH_LOST_ERROR_CODE: CacheResponseErrorCode =
 export const OWNER_LOCK_UNAVAILABLE_ERROR_CODE: CacheResponseErrorCode =
   'owner-lock-unavailable';
 
+/**
+ * A newer app build took the database over. Like an unavailable owner lock the
+ * request never reached an engine, but this build never gets the cache back:
+ * only a reload into the newer build does.
+ */
+export const CACHE_SUPERSEDED_ERROR_CODE: CacheResponseErrorCode =
+  'cache-superseded';
+
+/** A text search someone is waiting on; an empty query only browses a list. */
+export function isTypedSearch(request: CacheRequest): boolean {
+  if (request.kind !== 'search') return false;
+
+  const query = request.request.query ?? '';
+  return query.trim() !== '';
+}
+
+/** The rows a typed search named, or a filter over them (which of its cached
+ * threads are shared with the viewer): the search is not answered until they
+ * load. */
+export function isTypedSearchRowRead(request: CacheRequest): boolean {
+  return (
+    (request.kind === 'read-records-by-keys' ||
+      request.kind === 'entity-filter') &&
+    request.priority === 'typed-search'
+  );
+}
+
+/**
+ * A read-only request was refused because the database was moving between
+ * owners and the foreground wait ran out. Storage is untouched and the engine
+ * keeps running, so the request can be retried once an owner is ready.
+ */
+export const OWNER_HANDOFF_BLOCKED_ERROR_CODE: CacheResponseErrorCode =
+  'owner-handoff-blocked';
+
+/**
+ * A write waited too long for an owner and was dropped before any engine got
+ * it: nothing of it is stored, and nobody will send it.
+ */
+export const WRITE_NOT_ADMITTED_ERROR_CODE: CacheResponseErrorCode =
+  'write-not-admitted';
+
 /** An admitted enqueue lost its reply and may already be durably queued. */
 export const ADMITTED_ENQUEUE_UNCERTAIN_ERROR_CODE: CacheResponseErrorCode =
   'admitted-enqueue-uncertain';
 
 export type CacheResponse =
-  | { id: number; ok: true; result: unknown }
+  | { id: number; ok: true; result: unknown; authorityGeneration?: string }
   | {
       id: number;
       ok: false;
@@ -929,7 +1185,11 @@ export type CacheResponse =
  * operations whose underlying records changed. The host filters by its own
  * clientId prefix and re-executes.
  */
-export type CachePush =
+export type CachePush = { authorityGeneration?: string } & (
+  | {
+      kind: 'authority-changed';
+      authority: import('./authority').CacheAuthority;
+    }
   | {
       kind: 'ops-affected';
       opIds: string[];
@@ -941,12 +1201,13 @@ export type CachePush =
       kind: 'cache-changed';
       revision: CacheRevision;
       reset?: boolean;
-    } & HydrationSearchChanges)
+    } & CacheChangeHints)
   | ({
       kind: 'cache-hydrated';
       revision: CacheRevision;
-    } & HydrationSearchChanges)
-  | { kind: 'mutation-settled'; settlement: MutationSettlement };
+    } & CacheChangeHints)
+  | { kind: 'mutation-settled'; settlement: MutationSettlement }
+);
 
 export type WorkerMessage = CacheResponse | CachePush;
 
@@ -969,6 +1230,9 @@ export const isCacheResponseErrorCode = (
 ): value is CacheResponseErrorCode =>
   value === OWNER_EPOCH_LOST_ERROR_CODE ||
   value === OWNER_LOCK_UNAVAILABLE_ERROR_CODE ||
+  value === CACHE_SUPERSEDED_ERROR_CODE ||
+  value === OWNER_HANDOFF_BLOCKED_ERROR_CODE ||
+  value === WRITE_NOT_ADMITTED_ERROR_CODE ||
   value === ADMITTED_ENQUEUE_UNCERTAIN_ERROR_CODE;
 
 /** Identifies a coordinator-fenced rejection from a lost owner epoch. */
@@ -979,13 +1243,56 @@ export const isOwnerEpochLostError = (
   'errorCode' in value &&
   value.errorCode === OWNER_EPOCH_LOST_ERROR_CODE;
 
-/** Identifies a request refused because another context holds the database. */
+/** Identifies a request no engine got or answered. A later engine serves the
+ * same host. */
+export const isEngineAbsentError = (value: unknown): boolean =>
+  isOwnerEpochLostError(value) || isCacheOutageError(value);
+
+/** Identifies a request refused because another context holds the database,
+ * including a newer build that took it over. */
 export const isOwnerLockUnavailableError = (
+  value: unknown
+): value is Error & {
+  errorCode: 'owner-lock-unavailable' | 'cache-superseded';
+} =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  (value.errorCode === OWNER_LOCK_UNAVAILABLE_ERROR_CODE ||
+    value.errorCode === CACHE_SUPERSEDED_ERROR_CODE);
+
+/** Identifies a request refused because nothing can open the database for now.
+ * The host that refused it serves again once something can. */
+export const isCacheOutageError = (
   value: unknown
 ): value is Error & { errorCode: 'owner-lock-unavailable' } =>
   value instanceof Error &&
   'errorCode' in value &&
   value.errorCode === OWNER_LOCK_UNAVAILABLE_ERROR_CODE;
+
+/** Identifies a request refused because a newer build took the database over;
+ * this page session never gets the cache back. */
+export const isCacheSupersededError = (
+  value: unknown
+): value is Error & { errorCode: 'cache-superseded' } =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  value.errorCode === CACHE_SUPERSEDED_ERROR_CODE;
+
+/** Identifies a read refused while the database moved between owners. */
+export const isOwnerHandoffBlockedError = (
+  value: unknown
+): value is Error & { errorCode: 'owner-handoff-blocked' } =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  value.errorCode === OWNER_HANDOFF_BLOCKED_ERROR_CODE;
+
+/** Identifies a write dropped before any engine got it. */
+export const isWriteNotAdmittedError = (
+  value: unknown
+): value is Error & { errorCode: 'write-not-admitted' } =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  value.errorCode === WRITE_NOT_ADMITTED_ERROR_CODE;
 
 /** Identifies an admitted enqueue whose durable outcome is unknown. */
 export const isAdmittedEnqueueUncertainError = (
@@ -1006,7 +1313,10 @@ export function isCacheResponse(value: unknown): value is CacheResponse {
   }
   if (value.ok === true) {
     return (
-      hasOnlyWireKeys(value, ['id', 'ok', 'result']) &&
+      hasOnlyWireKeys(value, ['id', 'ok', 'result', 'authorityGeneration']) &&
+      (value.authorityGeneration === undefined ||
+        (typeof value.authorityGeneration === 'string' &&
+          /^[0-9a-f-]{36}$/.test(value.authorityGeneration))) &&
       Object.hasOwn(value, 'result')
     );
   }
@@ -1047,7 +1357,21 @@ export function isRecordFieldChanges(
 /** Strictly validates a pushed cache notification. */
 export function isCachePush(value: unknown): value is CachePush {
   if (!isWireRecord(value)) return false;
+  if (Object.hasOwn(value, 'authorityGeneration')) {
+    const { authorityGeneration, ...push } = value;
+    return (
+      (authorityGeneration === undefined ||
+        (typeof authorityGeneration === 'string' &&
+          /^[0-9a-f-]{36}$/.test(authorityGeneration))) &&
+      isCachePush(push)
+    );
+  }
   switch (value.kind) {
+    case 'authority-changed':
+      return (
+        hasOnlyWireKeys(value, ['kind', 'authority']) &&
+        CacheAuthoritySchema.safeParse(value.authority).success
+      );
     case 'ops-affected':
       return (
         hasOnlyWireKeys(value, ['kind', 'opIds', 'keys', 'fieldChanges']) &&
@@ -1063,16 +1387,26 @@ export function isCachePush(value: unknown): value is CachePush {
           'revision',
           'reset',
           'searchChangedBuckets',
+          'unchangedViews',
         ]) &&
         isCacheRevision(value.revision) &&
         (value.reset === undefined || typeof value.reset === 'boolean') &&
+        (value.unchangedViews === undefined ||
+          isWireStringArray(value.unchangedViews)) &&
         (value.searchChangedBuckets === undefined ||
           isWireStringArray(value.searchChangedBuckets))
       );
     case 'cache-hydrated':
       return (
-        hasOnlyWireKeys(value, ['kind', 'revision', 'searchChangedBuckets']) &&
+        hasOnlyWireKeys(value, [
+          'kind',
+          'revision',
+          'searchChangedBuckets',
+          'unchangedViews',
+        ]) &&
         isCacheRevision(value.revision) &&
+        (value.unchangedViews === undefined ||
+          isWireStringArray(value.unchangedViews)) &&
         (value.searchChangedBuckets === undefined ||
           isWireStringArray(value.searchChangedBuckets))
       );

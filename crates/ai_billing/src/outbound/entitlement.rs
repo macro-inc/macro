@@ -1,13 +1,18 @@
 //! Resolves a user's plan and payer from their roles and team membership.
 
 use crate::domain::period::{PeriodBindingSource, SubscriptionPeriod};
-use crate::domain::{BillingError, Entitlement, EntitlementSource, PayerScope, PlanTier, Result};
+use crate::domain::{
+    BillingError, Entitlement, EntitlementSource, PayerScope, PlanTier, Result, UserPlan,
+};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
-use teams::domain::model::TeamError;
+use teams::domain::model::{Team, TeamError};
 use teams::domain::team_repo::TeamRepository;
+
+#[cfg(test)]
+mod test;
 
 /// [`EntitlementSource`] over the roles service and the teams repository.
 ///
@@ -47,6 +52,36 @@ where
             .map_err(entitlement_err)?;
         Ok(PlanTier::from_roles(&roles))
     }
+
+    /// Whether the team bills its members' seats: an enterprise team, or a
+    /// paying team with a subscription (`TeamService::team_bills_per_seat`).
+    /// A canceled subscription leaves its id on the team, so the id alone
+    /// does not mean the team pays.
+    #[tracing::instrument(
+        skip(self, team),
+        fields(team_id = %team.id(), bills_seats = tracing::field::Empty),
+        err
+    )]
+    async fn team_bills_seats(&self, team: &Team) -> Result<bool> {
+        let bills_seats = if team.enterprise() {
+            true
+        } else {
+            let paying = self
+                .teams
+                .get_team_payment_status(team.id())
+                .await
+                .map_err(entitlement_err)?;
+            paying
+                && self
+                    .teams
+                    .get_team_subscription_id(team.id())
+                    .await
+                    .map_err(entitlement_err)?
+                    .is_some()
+        };
+        tracing::Span::current().record("bills_seats", bills_seats);
+        Ok(bills_seats)
+    }
 }
 
 impl<P, T> PeriodBindingSource for RolesTeamsEntitlementSource<P, T>
@@ -81,14 +116,7 @@ where
                 .await
                 .map_err(entitlement_err)?
             {
-                if team.enterprise()
-                    || self
-                        .teams
-                        .get_team_subscription_id(team.id())
-                        .await
-                        .map_err(entitlement_err)?
-                        .is_some()
-                {
+                if self.team_bills_seats(&team).await? {
                     return Ok(None);
                 }
             }
@@ -115,15 +143,25 @@ where
         {
             return Ok(None);
         }
-        let seats: Vec<_> = self
+        let mut seats = Vec::new();
+        for member in self
             .teams
             .get_team_members(&team_id)
             .await
             .map_err(entitlement_err)?
-            .into_iter()
-            .filter(|member| member.plan == teams::domain::model::SeatPlan::Premium)
-            .map(|member| member.user_id.into_owned())
-            .collect();
+        {
+            // An agent teammate's included seat is not on the subscription.
+            if member.plan != teams::domain::model::SeatPlan::Premium
+                || self
+                    .teams
+                    .is_seat_included(&team_id, &member.user_id)
+                    .await
+                    .map_err(entitlement_err)?
+            {
+                continue;
+            }
+            seats.push(member.user_id.into_owned());
+        }
         if seats.is_empty() || seats.len() as u64 > observation.quantity {
             return Ok(None);
         }
@@ -150,13 +188,9 @@ where
             return Ok(Entitlement::personal(user_owned, own_tier));
         };
 
-        let subscription = self
-            .teams
-            .get_team_subscription_id(team.id())
-            .await
-            .map_err(entitlement_err)?;
-        if !team.enterprise() && subscription.is_none() {
-            // A free team: everyone pays for themself.
+        if !self.team_bills_seats(&team).await? {
+            // A free team, or one whose subscription ended: everyone pays for
+            // themself.
             return Ok(Entitlement::personal(user_owned, own_tier));
         }
 
@@ -211,6 +245,26 @@ where
                     team_id: *team.id(),
                 }
             },
+        })
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn user_plan(&self, user: &MacroUserIdStr<'_>) -> Result<UserPlan> {
+        if let Some(seat) = self
+            .teams
+            .get_user_billed_seat(user)
+            .await
+            .map_err(entitlement_err)?
+        {
+            return Ok(UserPlan {
+                tier: PlanTier::from(seat.plan),
+                unlimited: seat.enterprise,
+            });
+        }
+        let tier = self.tier_of(user).await?;
+        Ok(UserPlan {
+            tier,
+            unlimited: false,
         })
     }
 

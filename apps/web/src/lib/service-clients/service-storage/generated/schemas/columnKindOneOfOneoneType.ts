@@ -10,5 +10,5 @@ export type ColumnKindOneOfOneoneType =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const ColumnKindOneOfOneoneType = {
-  select: 'select',
+  date_range: 'date_range',
 } as const;

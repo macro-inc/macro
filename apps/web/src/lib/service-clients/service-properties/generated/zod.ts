@@ -46,6 +46,7 @@ export const listPropertiesResponseItem = zod
           .enum([
             'BOOLEAN',
             'DATE',
+            'DATE_RANGE',
             'NUMBER',
             'STRING',
             'SELECT_NUMBER',
@@ -137,6 +138,7 @@ export const listPropertiesResponseItem = zod
               .enum([
                 'BOOLEAN',
                 'DATE',
+                'DATE_RANGE',
                 'NUMBER',
                 'STRING',
                 'SELECT_NUMBER',
@@ -282,6 +284,11 @@ export const createPropertyDefinitionBody = zod
           .describe('Date and time values.'),
         zod
           .object({
+            type: zod.enum(['date_range']),
+          })
+          .describe('A span from a start date-time to an end one.'),
+        zod
+          .object({
             type: zod.enum(['number']),
           })
           .describe('Numeric values.'),
@@ -381,6 +388,7 @@ export const getPropertyDefinitionResponse = zod
       .enum([
         'BOOLEAN',
         'DATE',
+        'DATE_RANGE',
         'NUMBER',
         'STRING',
         'SELECT_NUMBER',
@@ -643,6 +651,7 @@ export const getBulkEntityPropertiesBody = zod
                 'CHANNEL',
                 'CHAT',
                 'COMPANY',
+                'CONTACT',
                 'DATABASE_ROW',
                 'DOCUMENT',
                 'INITIATIVE',
@@ -681,6 +690,7 @@ export const getBulkEntityPropertiesResponse = zod.record(
                   .enum([
                     'BOOLEAN',
                     'DATE',
+                    'DATE_RANGE',
                     'NUMBER',
                     'STRING',
                     'SELECT_NUMBER',
@@ -878,15 +888,36 @@ export const getBulkEntityPropertiesResponse = zod.record(
                       ),
                     zod
                       .object({
+                        has_time: zod
+                          .boolean()
+                          .optional()
+                          .describe(
+                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                          ),
                         type: zod.enum(['Date']),
                         value: zod.iso
                           .datetime({})
                           .describe(
-                            'Date\/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}'
+                            'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
                           ),
                       })
                       .describe(
-                        'Date\/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}'
+                        'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['DateRange']),
+                        value: zod
+                          .object({
+                            end: zod.iso.datetime({}),
+                            start: zod.iso.datetime({}),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. The end is never\nbefore the start: a range that would end earlier does not deserialize.'
+                          ),
+                      })
+                      .describe(
+                        'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
                       ),
                     zod
                       .object({
@@ -982,6 +1013,7 @@ export const getEntityPropertiesParams = zod.object({
       'CHANNEL',
       'CHAT',
       'COMPANY',
+      'CONTACT',
       'DATABASE_ROW',
       'DOCUMENT',
       'INITIATIVE',
@@ -1013,6 +1045,7 @@ export const getEntityPropertiesResponse = zod
                 .enum([
                   'BOOLEAN',
                   'DATE',
+                  'DATE_RANGE',
                   'NUMBER',
                   'STRING',
                   'SELECT_NUMBER',
@@ -1210,15 +1243,36 @@ export const getEntityPropertiesResponse = zod
                     ),
                   zod
                     .object({
+                      has_time: zod
+                        .boolean()
+                        .optional()
+                        .describe(
+                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                        ),
                       type: zod.enum(['Date']),
                       value: zod.iso
                         .datetime({})
                         .describe(
-                          'Date\/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}'
+                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
                         ),
                     })
                     .describe(
-                      'Date\/timestamp value\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}'
+                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                    ),
+                  zod
+                    .object({
+                      type: zod.enum(['DateRange']),
+                      value: zod
+                        .object({
+                          end: zod.iso.datetime({}),
+                          start: zod.iso.datetime({}),
+                        })
+                        .describe(
+                          'A span of time from `start` to `end`, both included. The end is never\nbefore the start: a range that would end earlier does not deserialize.'
+                        ),
+                    })
+                    .describe(
+                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
                     ),
                   zod
                     .object({
@@ -1319,6 +1373,7 @@ export const bulkUpdateEntityPropertyOptionsParams = zod.object({
       'CHANNEL',
       'CHAT',
       'COMPANY',
+      'CONTACT',
       'DATABASE_ROW',
       'DOCUMENT',
       'INITIATIVE',
@@ -1393,6 +1448,7 @@ export const setEntityPropertyParams = zod.object({
       'CHANNEL',
       'CHAT',
       'COMPANY',
+      'CONTACT',
       'DATABASE_ROW',
       'DOCUMENT',
       'INITIATIVE',
@@ -1420,10 +1476,26 @@ export const setEntityPropertyBody = zod
               .describe('Boolean true\/false value'),
             zod
               .object({
+                has_time: zod.boolean().optional(),
                 type: zod.enum(['date']),
                 value: zod.iso.datetime({}),
               })
-              .describe('Date and time value'),
+              .describe(
+                "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+              ),
+            zod
+              .object({
+                type: zod.enum(['date_range']),
+                value: zod
+                  .object({
+                    end: zod.iso.datetime({}),
+                    start: zod.iso.datetime({}),
+                  })
+                  .describe(
+                    'A span of time from `start` to `end`, both included. The end is never\nbefore the start: a range that would end earlier does not deserialize.'
+                  ),
+              })
+              .describe('Date range value'),
             zod
               .object({
                 type: zod.enum(['number']),
@@ -1565,6 +1637,7 @@ export const addEntityPropertyOptionParams = zod.object({
       'CHANNEL',
       'CHAT',
       'COMPANY',
+      'CONTACT',
       'DATABASE_ROW',
       'DOCUMENT',
       'INITIATIVE',
@@ -1591,6 +1664,7 @@ export const removeEntityPropertyOptionParams = zod.object({
       'CHANNEL',
       'CHAT',
       'COMPANY',
+      'CONTACT',
       'DATABASE_ROW',
       'DOCUMENT',
       'INITIATIVE',
@@ -1639,6 +1713,7 @@ export const bulkUpdateEntitiesPropertyOptionsBody = zod
                 'CHANNEL',
                 'CHAT',
                 'COMPANY',
+                'CONTACT',
                 'DATABASE_ROW',
                 'DOCUMENT',
                 'INITIATIVE',
@@ -1686,6 +1761,7 @@ export const bulkUpdateEntitiesPropertyOptionsResponse = zod
                 'CHANNEL',
                 'CHAT',
                 'COMPANY',
+                'CONTACT',
                 'DATABASE_ROW',
                 'DOCUMENT',
                 'INITIATIVE',
@@ -1771,6 +1847,7 @@ export const listTagsResponseItem = zod
                 .enum([
                   'BOOLEAN',
                   'DATE',
+                  'DATE_RANGE',
                   'NUMBER',
                   'STRING',
                   'SELECT_NUMBER',
@@ -1925,6 +2002,7 @@ export const ensureTagSetResponse = zod
                 .enum([
                   'BOOLEAN',
                   'DATE',
+                  'DATE_RANGE',
                   'NUMBER',
                   'STRING',
                   'SELECT_NUMBER',

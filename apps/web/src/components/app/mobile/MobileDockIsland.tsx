@@ -18,7 +18,9 @@ import type { JSX, ParentProps } from 'solid-js';
  *
  * The container re-enables pointer events for its children (the float-region
  * host is pointer-transparent); layout beyond the pill itself — height,
- * growth, distribution — is the caller's, via `class`.
+ * growth, distribution — is the caller's, via `class`. Place a floating
+ * island from a wrapper element, not with `absolute`/`fixed` on the island:
+ * `glass` sets `position: relative` for its rim.
  */
 export function MobileDockIsland(
   props: ParentProps<{

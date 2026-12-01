@@ -17,18 +17,24 @@ const VIEWER = 'macro|viewer@macro.com';
 
 const mocks = vi.hoisted(() => ({
   lists: {} as Record<string, () => QuickAccessItem[]>,
+  searchDms: (): QuickAccessItem[] => [],
+  team: (): string[] => [],
+}));
+vi.mock('@queries/team/members', () => ({
+  useTeamMembers: () => ({
+    users: () =>
+      mocks
+        .team()
+        .map((id) => ({ id, email: id.replace(/^macro\|/, ''), name: id })),
+    isLoading: () => false,
+    isError: () => false,
+  }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false, loading: false }),
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@macro.com',
-}));
-vi.mock('../projects/project-search', () => ({
-  useProjectSearchQuery: () => ({
-    rows: () => undefined,
-    error: () => undefined,
-  }),
 }));
 vi.mock('@app/constants/hotkeys', () => ({
   GO_TO_COMMAND_SCOPE: 'go-to',
@@ -42,7 +48,10 @@ vi.mock('@core/context/quickAccess', () => ({
         if (first.enabled && !first.enabled()) return [];
         const buckets = Array.isArray(first.buckets) ? first.buckets : [];
         return searchQuickAccessItems(
-          buckets.flatMap((bucket) => mocks.lists[bucket]?.() ?? []),
+          [
+            ...buckets.flatMap((bucket) => mocks.lists[bucket]?.() ?? []),
+            ...(buckets.includes('dm') ? mocks.searchDms() : []),
+          ],
           first.searchTerm?.() ?? ''
         );
       };
@@ -125,6 +134,8 @@ let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   mocks.lists = {};
+  mocks.searchDms = () => [];
+  mocks.team = () => [];
 });
 
 function setup(initialCategory: CategoryFilter = 'dms', crmEnabled = true) {
@@ -135,9 +146,13 @@ function setup(initialCategory: CategoryFilter = 'dms', crmEnabled = true) {
     const [contacts, setContacts] = createSignal<CrmContactEntity[]>([]);
     const [users, setUsers] = createSignal<UserItem[]>([]);
     const [dms, setDms] = createSignal<EntityItem[]>([]);
+    const [searchDms, setSearchDms] = createSignal<EntityItem[]>([]);
     const [hasMore, setHasMore] = createSignal(false);
     const [loading, setLoading] = createSignal(false);
     mocks.lists = { person: users, dm: dms };
+    mocks.searchDms = searchDms;
+    const [team, setTeam] = createSignal<string[]>([]);
+    mocks.team = team;
     const discovery = {
       search: undefined as Accessor<string> | undefined,
       active: undefined as Accessor<boolean> | undefined,
@@ -151,6 +166,14 @@ function setup(initialCategory: CategoryFilter = 'dms', crmEnabled = true) {
       discovery.active = active;
       return {
         contacts: () => (active() ? contacts() : []),
+        users: () =>
+          users().filter((user) =>
+            contacts().some(
+              (contact) =>
+                contact.email?.trim().toLowerCase() ===
+                user.data.email.toLowerCase()
+            )
+          ),
         isLoading: loading,
         hasMore,
         isLoadingMore: () => false,
@@ -171,13 +194,42 @@ function setup(initialCategory: CategoryFilter = 'dms', crmEnabled = true) {
       setContacts,
       setUsers,
       setDms,
+      setSearchDms,
       setHasMore,
       setLoading,
+      setTeam,
     };
   });
 }
 
 describe('command menu contact discovery', () => {
+  it.each(['all', 'dms'] as const)(
+    'merges a DM found beyond the recent list with its person and CRM alias in %s',
+    (category) => {
+      const t = setup(category);
+      const person = user('person@example.com', 'Sample Person');
+      const dm = directMessage('older-dm', 'Sample Person', person.id);
+      t.setUsers([person]);
+      t.setQuery('Sample');
+      expect(t.ids()).toEqual([`search:${category}:Sample`, person.id]);
+
+      // Typed cache search finds this DM without adding it to the browse list.
+      t.setSearchDms([dm]);
+      expect(t.ids()).toEqual([`search:${category}:Sample`, dm.id]);
+      t.setContacts([
+        contact('crm-person', 'Sample CRM alias', person.data.email),
+      ]);
+      expect(t.ids()).toEqual([`search:${category}:Sample`, dm.id]);
+      const result = t.result.items().find((item) => item.id === dm.id);
+      expect(result?.searchText).toContain(person.data.email);
+      expect(result?.searchText).toContain('Sample CRM alias');
+
+      // Hydrating the browse list later must not add a second row.
+      t.setDms([dm]);
+      expect(t.ids()).toEqual([`search:${category}:Sample`, dm.id]);
+    }
+  );
+
   it.each(['all', 'dms'] as const)(
     'finds a teammate without a DM or CRM contact in %s, including with CRM disabled',
     (category) => {
@@ -295,6 +347,51 @@ describe('command menu contact discovery', () => {
       expect(t.ids()).toEqual([dm.id]);
     }
   );
+
+  it('lists people outside the team after the team once its roster loads, typed or not', () => {
+    const t = setup('all', false);
+    const adams = user('adams@macro.com', 'Jacob Adams');
+    const rivera = user('rivera@example.com', 'Jacob Rivera');
+    const riveraDm = directMessage('dm-rivera', 'Jacob Rivera', rivera.id);
+    const adamsDm = {
+      ...directMessage('dm-adams', 'Jacob Adams', adams.id),
+      sortTimestamp: 0,
+    };
+    // Only contains the query mid-word, so it ranks below a DM whose name
+    // starts with it unless that DM is with someone outside the team.
+    const pair = directMessage('group-plan', 'Ajacobs plan', adams.id);
+    const groupDm: EntityItem = {
+      ...pair,
+      sortTimestamp: 0,
+      data: {
+        ...pair.data,
+        participantIds: [VIEWER, adams.id, rivera.id],
+      } as EntityItem['data'],
+    };
+    t.setUsers([adams, rivera]);
+    t.setDms([riveraDm, adamsDm, groupDm]);
+    t.setQuery('jacob');
+    // While the roster loads nobody is outside the team.
+    expect(t.ids()).toEqual([
+      'search:all:jacob',
+      'dm-rivera',
+      'dm-adams',
+      'group-plan',
+    ]);
+
+    // The roster arriving mid-search reorders the typed results.
+    t.setTeam([VIEWER, adams.id]);
+    expect(t.ids()).toEqual([
+      'search:all:jacob',
+      'dm-adams',
+      'group-plan',
+      'dm-rivera',
+    ]);
+    t.setQuery('');
+    expect(t.ids()).toEqual(['dm-adams', 'group-plan', 'dm-rivera']);
+    t.setTeam([]);
+    expect(t.ids()).toEqual(['dm-rivera', 'dm-adams', 'group-plan']);
+  });
 
   it('keeps contacts out of unrelated categories', () => {
     const t = setup('documents');

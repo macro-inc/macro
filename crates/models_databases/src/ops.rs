@@ -4,8 +4,9 @@
 //! A request's ops apply in order, in one transaction, so a later op may name
 //! what an earlier one created: tables, columns, options and views carry ids
 //! the client mints (UUIDv7, `TableId::new()` and the like). An id that
-//! already names something refuses the request. Rows keep server-minted ids,
-//! which an insert's result answers.
+//! already names something refuses the request. An insert's rows take ids
+//! the client mints too, or, left out, ones the server mints, which the
+//! insert's result answers.
 
 #[cfg(test)]
 mod test;
@@ -13,6 +14,7 @@ mod test;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::date_range::DateRange;
 use crate::formula::Formula;
 use crate::ids::{ColumnId, DatabaseId, OptionId, PropertyId, RowId, TableId, TableVersion};
 use crate::views::{
@@ -223,6 +225,13 @@ pub enum RowsChange {
         /// One entry per new row: the cells it starts with. Columns left out
         /// start empty.
         rows: Vec<Vec<CellWrite>>,
+        /// The new rows' ids, minted by the client (UUIDv7), one per row in
+        /// order, so later ops of the request and a retry can name them;
+        /// left out, the server mints them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schema(nullable = false, value_type = Option<Vec<Uuid>>)]
+        #[specta(optional)]
+        ids: Option<Vec<RowId>>,
     },
     /// Write cells of existing rows. Last write wins: there is no version
     /// check.
@@ -425,6 +434,8 @@ pub enum CellValue {
     Boolean(bool),
     /// A date-time.
     Date(DateTime<Utc>),
+    /// A span of time; its end may not come before its start.
+    DateRange(DateRange),
     /// Complete http or https URLs; at most one for a single-valued column.
     Link(Vec<String>),
     /// Options of a select or tag column; at most one for a single-valued
@@ -517,10 +528,14 @@ pub enum ColumnKind {
     Text,
     /// A number.
     Number,
+    /// A number shown as a percent: 0.25 displays as 25%.
+    Percentage,
     /// A checkbox.
     Boolean,
     /// A date-time.
     Date,
+    /// A span from one date-time to another.
+    DateRange,
     /// A URL.
     Link,
     /// Text options.
@@ -739,6 +754,9 @@ pub enum TakenId {
     /// A view's.
     #[schema(value_type = Uuid)]
     View(ViewId),
+    /// A row's.
+    #[schema(value_type = Uuid)]
+    Row(RowId),
 }
 
 /// A table and its version.

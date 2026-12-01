@@ -1,12 +1,20 @@
-use async_graphql::{Enum, ID};
+use async_graphql::ID;
 use graphql_common::{GraphqlPropertyEntityType, parse_id};
-use graphql_soup_filter_input::GraphqlEntityFilterAst;
+use graphql_soup_filter_input::{
+    GraphqlEmailView, GraphqlEntityFilterAst, GraphqlSimpleSortMethod,
+};
 use item_filters::ast::{EntityFilterAst, properties::PropertyEntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_grouping::{GroupByField, GroupingConfig};
-use models_pagination::{Base64Str, CursorWithValAndFilter, NotifiedAt, Query, SimpleSortMethod};
+
+/// Caller-defined property date-range inputs.
+mod date_ranges;
+use date_ranges::GraphqlPropertyBucketing;
+use models_pagination::{
+    Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
+};
 use soup::domain::models::{
-    GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
+    DynamicSort, GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
 };
 use uuid::Uuid;
 
@@ -26,15 +34,20 @@ pub struct SoupInitialInput {
     limit: Option<u16>,
     /// Whether to return expanded Soup items. Defaults to true.
     expand: Option<bool>,
-    /// Simple timestamp sort. Defaults to VIEWED_AT. Frecency is intentionally
-    /// not supported by this initial GraphQL adapter.
+    /// Timestamp or selected numeric property sort. Defaults to VIEWED_AT.
+    /// Frecency is not supported by this GraphQL adapter.
+    /// Flat PROPERTY reads omit calendar events, email, channels, calls, companies, and agent sessions.
     sort_method: Option<GraphqlSimpleSortMethod>,
+    /// Property definition selected for numeric property sorting.
+    sort_property_definition_id: Option<ID>,
     /// Email preview view used when hydrating email Soup items.
     email_view: Option<GraphqlEmailView>,
     /// AST-shaped filters applied to each Soup entity type.
     filters: Option<GraphqlEntityFilterAst>,
     /// Direction to order the page in. Defaults to DESC.
     sort_direction: Option<GraphqlSortDirection>,
+    /// Where the page reads its channels. Defaults to REPLICA.
+    channel_reads: Option<SoupChannelReads>,
 }
 
 /// Input for continuing a Soup query.
@@ -51,6 +64,33 @@ pub struct SoupContinuationInput {
     /// The cursor does not carry it, so re-send whatever the initial query
     /// used or the continuation flips order mid-list.
     sort_direction: Option<GraphqlSortDirection>,
+    /// Where the page reads its channels. Defaults to REPLICA. The cursor
+    /// does not carry it, so re-send whatever the initial query used.
+    channel_reads: Option<SoupChannelReads>,
+}
+
+/// Where a Soup page reads its channels.
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq, Default, Debug)]
+pub enum SoupChannelReads {
+    /// The default: the channel query reads the read replica, as ordinary
+    /// Soup lists do.
+    #[default]
+    Replica,
+    /// The channel query reads the primary, where the REST channel list reads
+    /// it, so the page's channels, with their members and activity, reflect
+    /// every membership change committed before it ran. Nothing else moves:
+    /// other entity types and per-item lookups keep the database they read.
+    /// Served only for channel directory pages: a timestamp sort (not NAME,
+    /// PROPERTY or NOTIFIED_AT), newest first, at most 100 items, channel
+    /// threads excluded by a nil-id filter, no `favoritesOnly: true`, no CRM
+    /// association of any kind (company, contact or activity), neither as
+    /// `crmAssociation` nor as a `crmAssociated` literal anywhere in the
+    /// document filter (a CRM email scope is allowed), and either no
+    /// channel filter or one that admits only
+    /// channels it names by id: at most 100 id literals, with nothing beside
+    /// them but at most two isParticipant literals in the whole tree. Any
+    /// other page is refused.
+    Primary,
 }
 
 /// Direction a Soup page is ordered in.
@@ -89,7 +129,12 @@ pub struct GroupedSoupInitialInput {
     /// Maximum number of items to return per bin. Defaults to 20, max 500.
     limit: Option<u16>,
     /// Sort order within each bin. Defaults to `VIEWED_UPDATED`.
+    /// Grouped PROPERTY reads retain calendar events; flat PROPERTY reads do not.
     sort_method: Option<GraphqlSimpleSortMethod>,
+    /// Property definition selected for numeric property sorting.
+    sort_property_definition_id: Option<ID>,
+    /// Direction of property values. Defaults to DESC.
+    sort_direction: Option<GraphqlSortDirection>,
     /// AST-shaped filters applied to each Soup entity type.
     filters: Option<GraphqlEntityFilterAst>,
 }
@@ -129,23 +174,24 @@ impl GroupedSoupInitialInput {
             .map(GraphqlEntityFilterAst::into_ast)
             .transpose()?
             .unwrap_or_default();
-        let sort_method = self
-            .sort_method
-            .map(GraphqlSimpleSortMethod::into_model)
-            .transpose()?
-            .unwrap_or(SimpleSortMethod::ViewedUpdated);
-        let limit = self.limit.unwrap_or(20).min(500);
-
-        Ok(GroupedSortRequest {
+        let sort_method = selected_sort(
+            self.sort_method
+                .unwrap_or(GraphqlSimpleSortMethod::ViewedUpdated),
+            self.sort_property_definition_id,
+            self.sort_direction,
+        )?;
+        let limit = self.limit.unwrap_or(20).clamp(1, 500);
+        Ok(GroupedSortRequest::initial(
+            macro_user_id,
             limit,
-            cursor: Query::Sort(sort_method, filters),
-            user_id: macro_user_id,
-            grouping: GroupingConfig {
+            sort_method,
+            filters,
+            GroupingConfig {
                 field: self.group_by.into_group_by_field()?,
                 group_key: None,
                 per_group_limit: Some(u32::from(limit)),
             },
-        })
+        ))
     }
 }
 
@@ -155,23 +201,16 @@ impl GroupedSoupContinuationInput {
         self,
         macro_user_id: MacroUserIdStr<'static>,
     ) -> async_graphql::Result<GroupedSortRequest<'static>> {
-        let cursor = Base64Str::<
-            CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>,
-        >::new_from_string(self.cursor)
-        .decode_json()
-        .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))?;
-        let limit = u16::try_from(cursor.limit).unwrap_or(500).min(500);
-
-        Ok(GroupedSortRequest {
-            limit,
-            cursor: Query::Cursor(cursor),
-            user_id: macro_user_id,
-            grouping: GroupingConfig {
+        Ok(GroupedSortRequest::continue_from(
+            macro_user_id,
+            self.cursor,
+            GroupingConfig {
                 field: self.group_by.into_group_by_field()?,
                 group_key: Some(self.group_key),
                 per_group_limit: None,
             },
-        })
+            None,
+        )?)
     }
 }
 
@@ -184,6 +223,8 @@ struct GraphqlGroupByInput {
     property_definition_id: Option<ID>,
     /// Optional property entity type restriction.
     entity_type: Option<GraphqlPropertyEntityType>,
+    /// Optional caller-defined date ranges; requires PROPERTY grouping.
+    bucketing: Option<GraphqlPropertyBucketing>,
 }
 
 impl GraphqlGroupByInput {
@@ -217,6 +258,7 @@ impl GraphqlGroupByInput {
                 Ok(GroupByField::Property {
                     property_definition_id,
                     entity_type,
+                    bucketing: self.bucketing.map(TryInto::try_into).transpose()?,
                 })
             }
         }
@@ -227,9 +269,12 @@ impl GraphqlGroupByInput {
         self,
         group_by: GroupByField,
     ) -> async_graphql::Result<GroupByField> {
-        if self.property_definition_id.is_some() || self.entity_type.is_some() {
+        if self.property_definition_id.is_some()
+            || self.entity_type.is_some()
+            || self.bucketing.is_some()
+        {
             return Err(async_graphql::Error::new(
-                "propertyDefinitionId and entityType require PROPERTY grouping",
+                "propertyDefinitionId, entityType and bucketing require PROPERTY grouping",
             ));
         }
         Ok(group_by)
@@ -243,13 +288,22 @@ enum GraphqlGroupByField {
     Date,
     /// Group by Soup entity type.
     EntityType,
-    /// Group by containing project.
+    /// Group by the Project property (initiative membership).
     Project,
     /// Group by a property value.
     Property,
 }
 
 impl SoupInput {
+    /// Where this page reads its channels.
+    pub(crate) fn channel_reads(&self) -> SoupChannelReads {
+        match self {
+            Self::Initial(input) => input.channel_reads,
+            Self::Continuation(input) => input.channel_reads,
+        }
+        .unwrap_or_default()
+    }
+
     /// Convert this value into the request representation.
     pub(crate) fn into_request(
         self,
@@ -259,6 +313,14 @@ impl SoupInput {
         match self {
             Self::Initial(input) => input.into_request(macro_user_id, link_ids),
             Self::Continuation(input) => input.into_request(macro_user_id, link_ids),
+        }
+    }
+
+    /// The cursor this input continues from, if it is a continuation.
+    pub(crate) fn continuation_cursor(&self) -> Option<&str> {
+        match self {
+            Self::Initial(_) => None,
+            Self::Continuation(input) => Some(&input.cursor),
         }
     }
 }
@@ -275,12 +337,28 @@ impl SoupInitialInput {
             .map(GraphqlEntityFilterAst::into_ast)
             .transpose()?
             .unwrap_or_default();
-        let cursor = match self
+        let method = self
             .sort_method
-            .unwrap_or(GraphqlSimpleSortMethod::ViewedAt)
-        {
-            GraphqlSimpleSortMethod::NotifiedAt => SoupQuery::new_sort_notified(filter),
-            sort => SoupQuery::new_sort_simple(sort.into_model()?, filter),
+            .unwrap_or(GraphqlSimpleSortMethod::ViewedAt);
+        let cursor = if matches!(
+            method,
+            GraphqlSimpleSortMethod::Property | GraphqlSimpleSortMethod::Name
+        ) {
+            SoupQuery::Property(models_pagination::Query::Sort(
+                selected_sort(
+                    method,
+                    self.sort_property_definition_id,
+                    self.sort_direction,
+                )?,
+                filter,
+            ))
+        } else {
+            if self.sort_property_definition_id.is_some() {
+                return Err(async_graphql::Error::new(
+                    "sortPropertyDefinitionId requires PROPERTY",
+                ));
+            }
+            sort_query(method, filter)?
         };
 
         Ok(SoupRequest {
@@ -302,20 +380,22 @@ impl SoupContinuationInput {
         macro_user_id: MacroUserIdStr<'static>,
         link_ids: Vec<Uuid>,
     ) -> async_graphql::Result<SoupRequest<EntityFilterAst>> {
-        // The sort tags never overlap, so at most one of these decodes.
-        let notified = Base64Str::<
-            CursorWithValAndFilter<String, NotifiedAt, EntityFilterAst>,
-        >::new_from_string(self.cursor.clone())
-        .decode_json();
-        let (limit, cursor) = match notified {
-            Ok(cursor) => (cursor.limit, SoupQuery::new_cursor_notified(cursor)),
-            Err(_) => {
-                let cursor = Base64Str::<
-                    CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>,
-                >::new_from_string(self.cursor)
-                .decode_json()
-                .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))?;
+        let cursor = Base64Str::<SoupContinuationCursor>::new_from_string(self.cursor)
+            .decode_json()
+            .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))?;
+        let (limit, cursor) = match cursor {
+            SoupContinuationCursor::Property(cursor) => (
+                cursor.limit,
+                SoupQuery::Property(models_pagination::Query::Cursor(cursor)),
+            ),
+            SoupContinuationCursor::Simple(cursor) => {
                 (cursor.limit, SoupQuery::new_cursor_simple(cursor))
+            }
+            SoupContinuationCursor::Notified(cursor) => {
+                (cursor.limit, SoupQuery::new_cursor_notified(cursor))
+            }
+            SoupContinuationCursor::Touched(cursor) => {
+                (cursor.limit, SoupQuery::new_cursor_touched(cursor))
             }
         };
         let limit = u16::try_from(limit).unwrap_or(500).min(500);
@@ -332,9 +412,38 @@ impl SoupContinuationInput {
     }
 }
 
+/// Decode an opaque timestamp-sort Soup cursor.
+pub(crate) fn decode_simple_cursor(
+    cursor: String,
+) -> async_graphql::Result<CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>> {
+    Base64Str::<CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>>::new_from_string(
+        cursor,
+    )
+    .decode_json()
+    .map_err(|err| async_graphql::Error::new(format!("invalid cursor: {err}")))
+}
+
+/// Decode ordinary timestamp, notification, touched, and property position cursors.
+/// Simple must stay before Property: a timestamp property position would also
+/// decode as a simple cursor. Notified (`"notified_at"`) and touched (`null`)
+/// sort markers decode only as their own kind.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum SoupContinuationCursor {
+    /// An existing timestamp-sorted continuation.
+    Simple(CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>),
+    /// A notification continuation, including channel-thread string identifiers.
+    Notified(CursorWithValAndFilter<String, NotifiedAt, EntityFilterAst>),
+    /// A touched-by-me continuation; entity ids stay raw strings, as the keyset
+    /// compares them byte-for-byte.
+    Touched(CursorWithValAndFilter<String, TouchedByMe, EntityFilterAst>),
+    /// Selected-property position through the ordinary query.
+    Property(CursorWithValAndFilter<Uuid, DynamicSort, EntityFilterAst>),
+}
+
 /// Convert the optional GraphQL sort direction into the domain representation.
-/// Notified pages are keyset-ordered newest first, so ascending is rejected
-/// rather than silently ignored.
+/// Notified and touched pages are keyset-ordered newest first, so ascending is
+/// rejected rather than silently ignored.
 fn sort_direction(
     cursor: &SoupQuery<EntityFilterAst>,
     direction: Option<GraphqlSortDirection>,
@@ -342,10 +451,20 @@ fn sort_direction(
     let direction = direction
         .map(GraphqlSortDirection::into_model)
         .unwrap_or_default();
-    if direction == SoupSortDirection::Asc && matches!(cursor, SoupQuery::Notified(_)) {
-        return Err(async_graphql::Error::new(
-            "sortDirection ASC is not supported with NOTIFIED_AT",
-        ));
+    if direction == SoupSortDirection::Asc {
+        match cursor {
+            SoupQuery::Notified(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with NOTIFIED_AT",
+                ));
+            }
+            SoupQuery::Touched(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with TOUCHED_BY_ME",
+                ));
+            }
+            SoupQuery::Simple(_) | SoupQuery::Frecency(_) | SoupQuery::Property(_) => {}
+        }
     }
     Ok(direction)
 }
@@ -358,85 +477,119 @@ fn soup_type(expand: Option<bool>) -> SoupType {
     }
 }
 
+/// The email preview view name of `view`.
+fn preview_view_str(view: GraphqlEmailView) -> &'static str {
+    match view {
+        GraphqlEmailView::Inbox => "inbox",
+        GraphqlEmailView::Drafts => "drafts",
+        GraphqlEmailView::Sent => "sent",
+        GraphqlEmailView::All => "all",
+        GraphqlEmailView::Starred => "starred",
+        GraphqlEmailView::Important => "important",
+        GraphqlEmailView::Other => "other",
+        GraphqlEmailView::Spam => "spam",
+        GraphqlEmailView::Trash => "trash",
+    }
+}
+
 /// Convert the optional GraphQL email view into the domain representation.
 fn email_preview_view(
     email_view: Option<GraphqlEmailView>,
 ) -> async_graphql::Result<email::domain::models::PreviewView> {
     email_view
-        .map(GraphqlEmailView::as_preview_view_str)
+        .map(preview_view_str)
         .unwrap_or("inbox")
         .parse()
         .map_err(async_graphql::Error::new)
 }
 
-/// GraphQL input representing the email view.
-#[derive(Enum, Copy, Clone, Eq, PartialEq)]
-enum GraphqlEmailView {
-    /// The inbox option.
-    Inbox,
-    /// The drafts option.
-    Drafts,
-    /// The sent option.
-    Sent,
-    /// The all option.
-    All,
-    /// The starred option.
-    Starred,
-    /// The important option.
-    Important,
-    /// The other option.
-    Other,
-}
-
-impl GraphqlEmailView {
-    /// Return the corresponding email preview view name.
-    fn as_preview_view_str(self) -> &'static str {
-        match self {
-            Self::Inbox => "inbox",
-            Self::Drafts => "drafts",
-            Self::Sent => "sent",
-            Self::All => "all",
-            Self::Starred => "starred",
-            Self::Important => "important",
-            Self::Other => "other",
-        }
-    }
-}
-
 // Filter input types and their authoritative materialization live in
 // `graphql_soup_filter_input`, shared with the browser cache composition root.
 
-/// GraphQL representation of supported Soup sorts.
-#[derive(Enum, Copy, Clone, Eq, PartialEq)]
-pub enum GraphqlSimpleSortMethod {
-    /// Sort by most recently viewed.
-    ViewedAt,
-    /// Sort by creation timestamp.
-    CreatedAt,
-    /// Sort by update timestamp.
-    UpdatedAt,
-    /// Sort by viewed timestamp, falling back to updated timestamp.
-    ViewedUpdated,
-    /// Only entities the caller holds a live notification for, most recently
-    /// notified first. Descending `soup` only; not supported by `groupSoup`.
-    NotifiedAt,
+/// Convert into a grouped sort, rejecting the flat-only notification mode.
+pub(crate) fn simple_sort_model(
+    method: GraphqlSimpleSortMethod,
+) -> async_graphql::Result<SimpleSortMethod> {
+    Ok(match method {
+        GraphqlSimpleSortMethod::ViewedAt => SimpleSortMethod::ViewedAt,
+        GraphqlSimpleSortMethod::CreatedAt => SimpleSortMethod::CreatedAt,
+        GraphqlSimpleSortMethod::UpdatedAt => SimpleSortMethod::UpdatedAt,
+        GraphqlSimpleSortMethod::ViewedUpdated => SimpleSortMethod::ViewedUpdated,
+        GraphqlSimpleSortMethod::Property => {
+            return Err(async_graphql::Error::new(
+                "property sort requires sortPropertyDefinitionId",
+            ));
+        }
+        GraphqlSimpleSortMethod::Name => {
+            return Err(async_graphql::Error::new("NAME is not a timestamp sort"));
+        }
+        GraphqlSimpleSortMethod::NotifiedAt => {
+            return Err(async_graphql::Error::new(
+                "NOTIFIED_AT is only supported by soup",
+            ));
+        }
+        GraphqlSimpleSortMethod::TouchedByMe => {
+            return Err(async_graphql::Error::new(
+                "TOUCHED_BY_ME is only supported by soup",
+            ));
+        }
+    })
 }
 
-impl GraphqlSimpleSortMethod {
-    /// Convert this GraphQL sort method into a timestamp sort, rejecting
-    /// `NOTIFIED_AT`, which is not one.
-    pub fn into_model(self) -> async_graphql::Result<SimpleSortMethod> {
-        match self {
-            Self::ViewedAt => Ok(SimpleSortMethod::ViewedAt),
-            Self::CreatedAt => Ok(SimpleSortMethod::CreatedAt),
-            Self::UpdatedAt => Ok(SimpleSortMethod::UpdatedAt),
-            Self::ViewedUpdated => Ok(SimpleSortMethod::ViewedUpdated),
-            Self::NotifiedAt => Err(async_graphql::Error::new(
-                "NOTIFIED_AT is only supported by soup",
-            )),
-        }
+/// Build an ordinary timestamp, notification, or touched query.
+fn sort_query<T>(
+    method: GraphqlSimpleSortMethod,
+    filters: T,
+) -> async_graphql::Result<SoupQuery<T>> {
+    match method {
+        GraphqlSimpleSortMethod::NotifiedAt => return Ok(SoupQuery::new_sort_notified(filters)),
+        GraphqlSimpleSortMethod::TouchedByMe => return Ok(SoupQuery::new_sort_touched(filters)),
+        _ => {}
     }
+    Ok(SoupQuery::new_sort_simple(
+        simple_sort_model(method)?,
+        filters,
+    ))
 }
 
 #[cfg(test)]
 mod tests;
+
+/// Select a numeric property or preserve the ordinary timestamp sort.
+fn selected_sort(
+    method: GraphqlSimpleSortMethod,
+    property: Option<ID>,
+    direction: Option<GraphqlSortDirection>,
+) -> async_graphql::Result<DynamicSort> {
+    if method == GraphqlSimpleSortMethod::Name {
+        if property.is_some() {
+            return Err(async_graphql::Error::new(
+                "sortPropertyDefinitionId requires PROPERTY",
+            ));
+        }
+        return Ok(DynamicSort::name(
+            direction
+                .map(GraphqlSortDirection::into_model)
+                .unwrap_or_default(),
+        ));
+    }
+    if method == GraphqlSimpleSortMethod::Property {
+        return Ok(DynamicSort::Property {
+            property_definition_id: parse_id(
+                property.ok_or_else(|| {
+                    async_graphql::Error::new("PROPERTY requires sortPropertyDefinitionId")
+                })?,
+                "sortPropertyDefinitionId",
+            )?,
+            direction: direction
+                .map(GraphqlSortDirection::into_model)
+                .unwrap_or_default(),
+        });
+    }
+    if property.is_some() {
+        return Err(async_graphql::Error::new(
+            "sortPropertyDefinitionId requires PROPERTY",
+        ));
+    }
+    simple_sort_model(method).map(Into::into)
+}

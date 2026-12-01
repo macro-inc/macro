@@ -82,12 +82,13 @@ function PullRequestPillFace(props: { pr: GithubPullRequest }): JSX.Element {
         fallback={<span class="min-w-0 truncate">{props.pr.displayName}</span>}
       >
         {(title) => (
-          <>
-            <span class="min-w-0 truncate text-ink">{title()}</span>
-            <span class="shrink-0 text-ink-extra-muted">
+          // One truncating run, so a narrow pill cuts owner/repo#n before the title.
+          <span class="min-w-0 truncate text-ink">
+            <span>{title()}</span>
+            <span class="ml-1.5 text-ink-extra-muted">
               {props.pr.displayName}
             </span>
-          </>
+          </span>
         )}
       </Show>
       <Show when={hasLineChanges(props.pr)}>
@@ -109,7 +110,7 @@ function PullRequestPillFace(props: { pr: GithubPullRequest }): JSX.Element {
  * Opens the pull request's Macro block in a new split once GitHub has synced
  * it; until then the pill links to GitHub.
  */
-function PullRequestPill(props: { pr: GithubPullRequest }): JSX.Element {
+export function PullRequestPill(props: { pr: GithubPullRequest }): JSX.Element {
   const { openWithSplit } = useSplitLayout();
   const foreignEntityId = () =>
     USE_MACRO_PR_SUMMARY_BLOCK ? props.pr.foreignEntityId : undefined;
@@ -174,13 +175,13 @@ function InlineTaskGithubPullRequestsContent(props: {
       <For each={pullRequests()}>{(pr) => <PullRequestPill pr={pr} />}</For>
       <Show when={!isWaitingForPullRequests() && pullRequests().length === 0}>
         <CopyButton
-          variant="outline"
+          variant="secondary"
           size="sm"
-          noTouchResize
-          depth={2}
-          tooltip="Copy branch name"
+          tooltip={{
+            content: 'Copy branch name',
+            hotkey: TOKENS.entity.action.copyBranchName,
+          }}
           aria-label="Copy branch name"
-          hotkey={TOKENS.entity.action.copyBranchName}
           class={badgeTriggerClasses({
             variant: 'outline',
             size: 'sm',
@@ -189,9 +190,8 @@ function InlineTaskGithubPullRequestsContent(props: {
           onClick={() =>
             copyBranchNameToClipboard(props.blockId, { silent: true })
           }
-        >
-          <GitBranch class="size-3 shrink-0" />
-        </CopyButton>
+          icon={<GitBranch class="size-3 shrink-0" />}
+        ></CopyButton>
       </Show>
     </>
   );

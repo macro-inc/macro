@@ -6,6 +6,8 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { createSignal, Show } from 'solid-js';
 import { EventReview } from '../components/event-review';
 import { SchedulingDrawerHeader } from '../components/scheduling-drawer-header';
+import { useScheduling } from '../context/scheduling-context';
+import { bookingAccountLabel } from '../core/booking-account';
 import type {
   AvailabilitySchedule,
   EventType,
@@ -26,6 +28,7 @@ type EventDetailsDialogProps = {
 };
 
 export function EventDetailsDialog(props: EventDetailsDialogProps) {
+  const accounts = useScheduling().bookingAccounts;
   const [open, setOpen] = createSignal(true);
   const active = () => props.event.enabled && !props.event.requiresConfirmation;
   let editing: EventType | undefined;
@@ -58,6 +61,9 @@ export function EventDetailsDialog(props: EventDetailsDialogProps) {
       draft={props.event}
       link={props.link}
       schedule={props.schedule}
+      account={
+        props.team ? undefined : bookingAccountLabel(props.event, accounts())
+      }
       members={props.members}
       team={props.team}
       active={active()}
@@ -68,9 +74,8 @@ export function EventDetailsDialog(props: EventDetailsDialogProps) {
   const editButton = () => (
     <Button
       type="button"
-      variant="strong"
+      variant="secondary"
       size="lg"
-      depth={2}
       class="touch:w-full"
       disabled={props.saving}
       onClick={edit}
@@ -100,11 +105,14 @@ export function EventDetailsDialog(props: EventDetailsDialogProps) {
                 Booking link details
               </Dialog.Title>
               <Button
+                aria-label="Close booking link details"
+                tooltip={{
+                  content: 'Close booking link details',
+                  disabled: true,
+                }}
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                label="Close booking link details"
-                tooltipDisabled
                 onClick={close}
               >
                 <X class="size-4" aria-hidden="true" />

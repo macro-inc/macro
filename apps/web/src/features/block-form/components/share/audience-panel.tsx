@@ -47,7 +47,7 @@ export function AudiencePanel(props: {
         <p class="text-xs text-ink-muted">Only the owner can change this.</p>
       </Show>
       <CopyButton
-        variant="outline"
+        variant="secondary"
         class="self-start"
         onClick={async () => {
           try {
@@ -58,8 +58,8 @@ export function AudiencePanel(props: {
             return false;
           }
         }}
+        icon={<Copy class="size-4" />}
       >
-        <Copy class="size-4" />
         Copy form link
       </CopyButton>
     </section>

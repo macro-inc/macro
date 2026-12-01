@@ -1,6 +1,6 @@
 import { ViewShell } from '@app/components/view-shell/ViewShell';
-import ArrowLeft from '@icon/system/regular/arrow-left.svg';
-import { Button } from '@ui';
+import { ViewSidebar } from '@app/components/view-shell/ViewSidebar';
+import { SplitBackButton } from '@components/app/split-layout/components/SplitBackButton';
 import { type JSX, Show } from 'solid-js';
 
 /** Shared workspace chrome for conversation and new-session pages. */
@@ -11,29 +11,28 @@ export function Topbar(props: {
   children?: JSX.Element;
 }) {
   return (
-    <ViewShell.TopBar class="touch:flex">
-      <Show when={props.onBack}>
-        <Button
-          variant="ghost"
-          size="icon-md"
-          label="Back to conversations"
-          onClick={props.onBack}
-        >
-          <ArrowLeft />
-        </Button>
-      </Show>
-      <div class="flex min-w-0 items-center gap-1">
-        {props.titleContent ?? (
-          <Show when={props.title}>
-            <h1 class="min-w-0 truncate text-sm font-semibold tracking-[-0.03em] text-ink">
-              {props.title}
-            </h1>
-          </Show>
-        )}
-      </div>
-      <div class="header-actions ml-auto flex shrink-0 items-center gap-2 touch:gap-1">
+    <ViewShell.TopBar
+      class="touch:flex"
+      navigation={
+        props.onBack ? (
+          <ViewShell.TopBarIsland>
+            <SplitBackButton onBack={props.onBack} />
+          </ViewShell.TopBarIsland>
+        ) : undefined
+      }
+    >
+      <ViewShell.TopBarTitle>
+        <div class="flex min-w-0 items-center gap-1">
+          {props.titleContent ?? (
+            <Show when={props.title}>
+              <ViewSidebar.Title caret={false}>{props.title}</ViewSidebar.Title>
+            </Show>
+          )}
+        </div>
+      </ViewShell.TopBarTitle>
+      <ViewShell.TopBarActions class="header-actions not-touch:gap-2">
         {props.children}
-      </div>
+      </ViewShell.TopBarActions>
     </ViewShell.TopBar>
   );
 }

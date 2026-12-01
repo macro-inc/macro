@@ -13,6 +13,9 @@ use models_permissions::share_permission::{
 };
 use sqlx::{Pool, Postgres, Row};
 
+mod email_import_deleted;
+mod email_link_trashed;
+
 use crate::domain::models::{
     CopyDocumentRepoArgs, CreateDocumentRepoArgs, EditDocumentRepoArgs, EmailImportRepoOutcome,
     FileTypeUpdate, GithubPullRequest, GithubPullRequestsResponse, ImportEmailAttachmentRepoArgs,
@@ -607,6 +610,7 @@ fn create_document_args(
             team_id,
             share_with_team: false,
             created_at: None,
+            updated_at: None,
             sub_type: is_task.then_some(document_sub_type::DocumentSubType::Task),
             skip_history: false,
             initial_link_share: InitialLinkShare::EntityDefault,
@@ -980,6 +984,122 @@ async fn test_soft_delete_document(pool: Pool<Postgres>) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
+async fn create_document_keeps_the_dates_it_is_given(pool: Pool<Postgres>) {
+    let repo = test_repo(pool.clone());
+    let mut args = create_document_args(TEST_DOCUMENT_OWNER_ID, false, None);
+    args.document.created_at = Some(
+        chrono::DateTime::parse_from_rfc3339("2021-03-01T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+    );
+    args.document.updated_at = Some(
+        chrono::DateTime::parse_from_rfc3339("2024-02-01T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+    );
+    let created = repo
+        .create_document(args, md_share_permission())
+        .await
+        .unwrap();
+
+    let row = sqlx::query!(
+        r#"SELECT "createdAt"::text AS "created_at!", "updatedAt"::text AS "updated_at!" FROM "Document" WHERE id = $1"#,
+        created.document_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (row.created_at.as_str(), row.updated_at.as_str()),
+        ("2021-03-01 00:00:00", "2024-02-01 00:00:00")
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn extend_project_dates_widens_the_project_and_those_above_it(pool: Pool<Postgres>) {
+    // child_project sits in test_project_name.
+    sqlx::query!(
+        r#"
+        UPDATE "Project"
+        SET "createdAt" = '2026-01-01 00:00:00', "updatedAt" = '2026-02-01 00:00:00'
+        WHERE id IN ('d0000000-0000-0000-0000-100000000001', 'd0000000-0000-0000-0000-100000000002')
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = test_repo(pool.clone());
+
+    // Inside the projects' span: nothing moves.
+    repo.extend_project_dates(
+        "d0000000-0000-0000-0000-100000000002",
+        chrono::DateTime::parse_from_rfc3339("2026-01-10T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+        chrono::DateTime::parse_from_rfc3339("2026-01-20T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+    )
+    .await
+    .unwrap();
+    // Wider: creation moves back and last edit forward, up the tree.
+    repo.extend_project_dates(
+        "d0000000-0000-0000-0000-100000000002",
+        chrono::DateTime::parse_from_rfc3339("2021-03-01T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+        chrono::DateTime::parse_from_rfc3339("2026-03-01T00:00:00Z")
+            .unwrap()
+            .to_utc(),
+    )
+    .await
+    .unwrap();
+
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, "createdAt"::text AS "created_at!", "updatedAt"::text AS "updated_at!"
+        FROM "Project"
+        WHERE id IN ('d0000000-0000-0000-0000-100000000001', 'd0000000-0000-0000-0000-100000000002')
+        ORDER BY id
+        "#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let rows: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.id.as_str(),
+                row.created_at.as_str(),
+                row.updated_at.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "d0000000-0000-0000-0000-100000000001",
+                "2021-03-01 00:00:00",
+                "2026-03-01 00:00:00"
+            ),
+            (
+                "d0000000-0000-0000-0000-100000000002",
+                "2021-03-01 00:00:00",
+                "2026-03-01 00:00:00"
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
 async fn test_update_document_modified(pool: Pool<Postgres>) {
     let document_id = "d0000000-0000-0000-0000-000000000001";
     sqlx::query!(
@@ -1011,6 +1131,52 @@ async fn test_update_document_modified(pool: Pool<Postgres>) {
         .updated_at
         .unwrap();
     assert!(after > before);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn initial_notion_ready_preserves_source_dates_and_ordinary_edit_advances_time(
+    pool: Pool<Postgres>,
+) {
+    use crate::domain::content::{DocumentContent, DocumentContentLocation};
+
+    let repo = test_repo(pool);
+    let document = "d0000000-0000-0000-0000-000000000001";
+    let source_edited = chrono::DateTime::parse_from_rfc3339("2019-03-02T12:00:00Z")
+        .unwrap()
+        .to_utc();
+    let created = repo
+        .get_document_metadata(document)
+        .await
+        .unwrap()
+        .created_at;
+    repo.set_document_content(document, DocumentContent::pending())
+        .await
+        .unwrap();
+
+    repo.ready_imported_document(document, source_edited)
+        .await
+        .unwrap();
+
+    let ready = repo.get_document_metadata(document).await.unwrap();
+    assert_eq!(ready.created_at, created);
+    assert_eq!(ready.updated_at, Some(source_edited));
+    assert_eq!(
+        repo.get_persisted_document_content(document).await.unwrap(),
+        Some(DocumentContent::ready(DocumentContentLocation::SyncService))
+    );
+
+    repo.update_document_modified(document).await.unwrap();
+    assert!(
+        repo.ready_imported_document(document, source_edited)
+            .await
+            .is_err()
+    );
+    let edited = repo.get_document_metadata(document).await.unwrap();
+    assert_eq!(edited.created_at, created);
+    assert!(edited.updated_at.unwrap() > source_edited);
 }
 
 #[sqlx::test(
@@ -2535,6 +2701,7 @@ fn import_email_document_args(
             team_id: None,
             share_with_team: false,
             created_at: None,
+            updated_at: None,
             sub_type: None,
             skip_history: true,
             initial_link_share: InitialLinkShare::EntityDefault,
@@ -2698,6 +2865,12 @@ async fn test_import_email_attachment_same_attachment_id_reuses_document(pool: P
 
     assert!(matches!(first, EmailImportRepoOutcome::Created(_)));
     assert!(matches!(second, EmailImportRepoOutcome::Reused(_)));
+    // A pending document's upload is signed again from this checksum and version.
+    assert_eq!(second.metadata().sha.as_deref(), Some(sha));
+    assert_eq!(
+        second.metadata().document_version_id,
+        first.metadata().document_version_id
+    );
     assert_eq!(first.metadata().document_id, second.metadata().document_id);
     assert_eq!(
         document_email_rows(&pool, &first.metadata().document_id).await,
@@ -3390,4 +3563,421 @@ async fn test_get_github_pull_request_task_links_returns_requested_keys_oldest_f
             ("macro/macro/pull/1".to_string(), other_task_short_id),
         ]
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postgres>) {
+    use activity::domain::ports::EntityActivityReads;
+    let repo = test_repo(pool.clone());
+    let original = repo
+        .create_document(
+            create_document_args(TEST_DOCUMENT_OWNER_ID, false, None),
+            md_share_permission(),
+        )
+        .await
+        .unwrap();
+    let appearance = model_entity::EntityAppearance {
+        icon: Some(model_entity::AppearanceIcon::Emoji {
+            value: "🌱".into()
+        }),
+        color: Some(model_entity::AppearanceColor::Green),
+    };
+    let update = activity::AppearanceUpdate {
+        appearance: appearance.clone(),
+        attribution: None,
+        event_id: uuid::Uuid::now_v7(),
+        occurred_at: chrono::Utc::now(),
+    };
+    assert_eq!(
+        repo.set_appearance(&original.document_id, &update)
+            .await
+            .unwrap(),
+        Some(model_entity::EntityAppearance::default())
+    );
+    assert_eq!(
+        repo.set_appearance(&original.document_id, &update)
+            .await
+            .unwrap(),
+        None
+    );
+    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    assert!(
+        history
+            .entity_feed(
+                EntityType::Document,
+                &original.document_id,
+                None,
+                std::num::NonZeroU32::new(10).unwrap()
+            )
+            .await
+            .unwrap()
+            .records
+            .is_empty()
+    );
+    let updated = repo
+        .get_document_metadata(&original.document_id)
+        .await
+        .unwrap();
+    assert_eq!(updated.appearance, Some(appearance.clone()));
+    assert_eq!(updated.updated_at, original.updated_at);
+    let copied = repo
+        .copy_document(
+            copy_args(&updated, original.owner.clone()),
+            md_share_permission(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.get_document_metadata(&copied.document_id)
+            .await
+            .unwrap()
+            .appearance,
+        Some(appearance)
+    );
+    repo.set_appearance(
+        &original.document_id,
+        &activity::AppearanceUpdate {
+            appearance: model_entity::EntityAppearance::default(),
+            ..update
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        repo.get_document_metadata(&original.document_id)
+            .await
+            .unwrap()
+            .appearance
+            .unwrap()
+            .is_default()
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Pool<Postgres>) {
+    use activity::domain::ports::EntityActivityReads;
+    let repo = test_repo(pool.clone());
+    let original = repo
+        .create_document(
+            create_document_args(TEST_DOCUMENT_OWNER_ID, false, None),
+            md_share_permission(),
+        )
+        .await
+        .unwrap();
+    let appearance = model_entity::EntityAppearance {
+        icon: None,
+        color: Some(model_entity::AppearanceColor::Blue),
+    };
+    let update = activity::AppearanceUpdate {
+        appearance: appearance.clone(),
+        attribution: Some(activity::Attribution::new(
+            activity::Actor::new_from_user(user_id(TEST_DOCUMENT_OWNER_ID)),
+            None,
+        )),
+        event_id: uuid::Uuid::now_v7(),
+        occurred_at: chrono::Utc::now(),
+    };
+    sqlx::query!("ALTER TABLE activity_events ADD CONSTRAINT refuse_appearance_test CHECK (action <> 'appearance_changed')")
+        .execute(&pool).await.unwrap();
+    assert!(
+        repo.set_appearance(&original.document_id, &update)
+            .await
+            .is_err()
+    );
+    assert!(
+        repo.get_document_metadata(&original.document_id)
+            .await
+            .unwrap()
+            .appearance
+            .unwrap_or_default()
+            .is_default()
+    );
+    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    assert!(
+        history
+            .entity_feed(
+                EntityType::Document,
+                &original.document_id,
+                None,
+                std::num::NonZeroU32::new(10).unwrap()
+            )
+            .await
+            .unwrap()
+            .records
+            .is_empty()
+    );
+    sqlx::query!("ALTER TABLE activity_events DROP CONSTRAINT IF EXISTS refuse_appearance_test")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.set_appearance(&original.document_id, &update)
+            .await
+            .unwrap(),
+        Some(model_entity::EntityAppearance::default())
+    );
+    assert_eq!(
+        repo.set_appearance(&original.document_id, &update)
+            .await
+            .unwrap(),
+        None
+    );
+    let page = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool)
+        .entity_feed(
+            EntityType::Document,
+            &original.document_id,
+            None,
+            std::num::NonZeroU32::new(10).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.records.len(), 1);
+    assert_eq!(
+        page.records[0].id,
+        activity::activity_id(update.event_id, 0)
+    );
+    assert_eq!(
+        page.records[0].occurred_at.timestamp_micros(),
+        update.occurred_at.timestamp_micros()
+    );
+    assert_eq!(page.records[0].subject_id, TEST_DOCUMENT_OWNER_ID);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn skill_descriptions_are_stored_replaced_and_read_by_id(pool: Pool<Postgres>) {
+    use crate::domain::skill_description::SkillDescription;
+    let repo = test_repo(pool);
+    let described = "d0000000-0000-0000-0000-000000000003";
+    let undescribed = "d0000000-0000-0000-0000-000000000004";
+
+    repo.set_skill_description(
+        described,
+        &SkillDescription::parse("Use when drafting notes").unwrap(),
+    )
+    .await
+    .unwrap();
+    repo.set_skill_description(
+        described,
+        &SkillDescription::parse("Use when drafting release notes; not changelogs").unwrap(),
+    )
+    .await
+    .unwrap();
+
+    let descriptions = repo
+        .get_skill_descriptions(&[described.to_owned(), undescribed.to_owned()])
+        .await
+        .unwrap();
+    assert_eq!(descriptions.len(), 1);
+    assert_eq!(
+        descriptions[described].as_str(),
+        "Use when drafting release notes; not changelogs"
+    );
+}
+
+const SHARED_PROJECT_ID: &str = "d0000000-0000-0000-0000-100000000001";
+
+fn assert_refused<T: std::fmt::Debug, E: std::fmt::Debug>(outcome: Result<T, E>) {
+    let error = format!("{:?}", outcome.expect_err("a sharing refusal"));
+    assert!(
+        error.contains(agent_correlation::context::SharingRefused::MESSAGE),
+        "expected a sharing refusal, got {error}"
+    );
+}
+
+async fn document_count(pool: &Pool<Postgres>) -> i64 {
+    sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM "Document""#)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Under a scope that may not share, a document can't be created shared with
+/// its team, or created in or moved into a folder whose grants would reach
+/// someone new, and a refused write leaves nothing behind. A folder only the
+/// owner can open still takes new documents.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn a_scoped_session_cant_share_a_document_through_creation_or_a_folder(pool: Pool<Postgres>) {
+    use agent_correlation::context::{Attribution, scope_attribution};
+    use agent_correlation::scope::SessionScope;
+
+    let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
+    sqlx::query!(
+        r#"INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ($1, 'project', $2, 'user', 'owner'), ($1, 'project', $3, 'team', 'view')"#,
+        project,
+        TEST_DOCUMENT_OWNER_ID,
+        TEST_TEAM_ID.to_string(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = test_repo(pool.clone());
+    let no_send = Attribution {
+        scope: Some(SessionScope::NoSend),
+        ..Attribution::default()
+    };
+    let in_project = || {
+        let mut args = create_document_args(TEST_DOCUMENT_OWNER_ID, false, None);
+        args.document.project_id = Some(project);
+        args
+    };
+    let documents_before = document_count(&pool).await;
+
+    scope_attribution(no_send, async {
+        let mut shared_task =
+            create_document_args(TEST_DOCUMENT_OWNER_ID, true, Some(TEST_TEAM_ID));
+        shared_task.document.share_with_team = true;
+        assert_refused(
+            repo.create_document(shared_task, md_share_permission())
+                .await,
+        );
+        assert_refused(
+            repo.create_document(in_project(), md_share_permission())
+                .await,
+        );
+        assert_refused(
+            repo.edit_document(EditDocumentRepoArgs {
+                document_id: TEST_DOCUMENT_ID.to_string(),
+                document_name: None,
+                project_id: Some(SHARED_PROJECT_ID.to_string()),
+                share_permission: None,
+                team_share: None,
+                revoke_non_owner_user_access: false,
+                file_type: None,
+            })
+            .await,
+        );
+    })
+    .await;
+    assert_eq!(document_count(&pool).await, documents_before);
+    let project_of_document = sqlx::query_scalar!(
+        r#"SELECT "projectId" FROM "Document" WHERE id = $1"#,
+        TEST_DOCUMENT_ID,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(project_of_document, None);
+
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND source_type = 'team'",
+        project,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    scope_attribution(
+        no_send,
+        repo.create_document(in_project(), md_share_permission()),
+    )
+    .await
+    .unwrap();
+}
+
+const UNREGISTERED_DOCUMENT_ID: &str = "unregistered-document";
+
+fn move_args(document_id: &str, project_id: &str) -> EditDocumentRepoArgs {
+    EditDocumentRepoArgs {
+        document_id: document_id.to_string(),
+        document_name: Some("renamed".to_string()),
+        project_id: Some(project_id.to_string()),
+        share_permission: None,
+        team_share: None,
+        revoke_non_owner_user_access: false,
+        file_type: None,
+    }
+}
+
+/// A document whose id isn't a UUID has no grant rows and reads its folders'
+/// grants. Under a scope that may not share, it can't be moved into a folder
+/// that reaches someone new; a folder only its owner reaches takes it, and an
+/// edit that keeps it where it is stays allowed once that folder is shared.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn a_scoped_session_cant_file_an_unregistered_document_in_a_shared_folder(
+    pool: Pool<Postgres>,
+) {
+    use agent_correlation::context::{Attribution, scope_attribution};
+    use agent_correlation::scope::SessionScope;
+
+    let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "Document" ("id", "name", "fileType", "owner") VALUES ($1, 'unregistered', 'pdf', $2)"#,
+        UNREGISTERED_DOCUMENT_ID,
+        TEST_DOCUMENT_OWNER_ID,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let share_project_with_team = || {
+        sqlx::query!(
+            r#"INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+            VALUES ($1, 'project', $2, 'team', 'view')"#,
+            project,
+            TEST_TEAM_ID.to_string(),
+        )
+        .execute(&pool)
+    };
+    share_project_with_team().await.unwrap();
+    let repo = test_repo(pool.clone());
+    let no_send = Attribution {
+        scope: Some(SessionScope::NoSend),
+        ..Attribution::default()
+    };
+    let folder_of_document = || {
+        sqlx::query_scalar!(
+            r#"SELECT "projectId" FROM "Document" WHERE id = $1"#,
+            UNREGISTERED_DOCUMENT_ID,
+        )
+        .fetch_one(&pool)
+    };
+
+    assert_refused(
+        scope_attribution(
+            no_send,
+            repo.edit_document(move_args(UNREGISTERED_DOCUMENT_ID, SHARED_PROJECT_ID)),
+        )
+        .await,
+    );
+    assert_eq!(folder_of_document().await.unwrap(), None);
+
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND source_type = 'team'",
+        project,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    scope_attribution(
+        no_send,
+        repo.edit_document(move_args(UNREGISTERED_DOCUMENT_ID, SHARED_PROJECT_ID)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        folder_of_document().await.unwrap().as_deref(),
+        Some(SHARED_PROJECT_ID)
+    );
+
+    share_project_with_team().await.unwrap();
+    scope_attribution(
+        no_send,
+        repo.edit_document(move_args(UNREGISTERED_DOCUMENT_ID, SHARED_PROJECT_ID)),
+    )
+    .await
+    .unwrap();
 }

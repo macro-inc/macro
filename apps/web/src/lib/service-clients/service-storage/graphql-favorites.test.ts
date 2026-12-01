@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   type Client,
   CombinedError,
@@ -89,6 +90,22 @@ describe('favorites GraphQL mutations', () => {
     });
   });
 
+  it('favorites an independent external chat without inventing a Soup entity', async () => {
+    await executeGraphqlSetFavoriteMutation(
+      client,
+      { entityType: 'external_chat', entityId: 'chat-1' },
+      true,
+      0
+    );
+    expect(mutationMock.mock.calls[0][1]).toMatchObject({
+      entity: { type: 'EXTERNAL_CHAT', id: 'chat-1' },
+    });
+    expect(
+      mutationMock.mock.calls[0][2].normalizedCacheOptimistic.optimisticResponse
+        .setFavorite.result.effects
+    ).toEqual([]);
+  });
+
   it.each([
     { entityType: 'email_thread', typename: 'GraphqlSoupEmailThread' },
     { entityType: 'initiative', typename: 'GraphqlSoupInitiative' },
@@ -132,6 +149,7 @@ describe('favorites GraphQL mutations', () => {
         { entity: { type: 'DOCUMENT', id: 'document-1' }, favorite },
         {
           normalizedCacheOptimistic: {
+            authorizationEpoch: cacheSessionGeneration.capture(),
             uuid: expect.any(String),
             optimisticResponse: {
               setFavorite: {
@@ -210,6 +228,7 @@ describe('favorites GraphQL mutations', () => {
       },
       {
         normalizedCacheOptimistic: {
+          authorizationEpoch: cacheSessionGeneration.capture(),
           uuid: '86cc4bfe-c45a-4e28-880a-6ba5ca921d35',
           optimisticResponse: reorderData,
           linkPatches: [],
@@ -243,18 +262,19 @@ describe('favorites GraphQL mutations', () => {
           },
         }),
       });
-      const result = await executeGraphqlReorderFavoritesMutation(client, args);
-      expect(graphqlReorderFavoritesResult(result)).toEqual({
+      const queued = {
         kind: 'queued',
         transactionId: kind === 'queued' ? 'transaction-1' : 'transaction-2',
-      });
+      };
+      const result = await executeGraphqlReorderFavoritesMutation(client, args);
+      expect(graphqlReorderFavoritesResult(result)).toEqual(queued);
       const toggle = await executeGraphqlSetFavoriteMutation(
         client,
         input,
         true,
         2
       );
-      expect(graphqlSetFavoriteResult(toggle)).toBeUndefined();
+      expect(graphqlSetFavoriteResult(toggle)).toEqual(queued);
     }
   );
 
@@ -280,4 +300,43 @@ describe('favorites GraphQL mutations', () => {
     expect(() => graphqlReorderFavoritesResult(reorder)).toThrow(error);
     expect(() => graphqlSetFavoriteResult(toggle)).toThrow(error);
   });
+
+  it.each([
+    ['commits', 200],
+    ['fails', 503],
+  ])(
+    '%s a favorite whose only error is in its returned rows, HTTP %i',
+    async (outcome, status) => {
+      const error = new CombinedError({
+        graphQLErrors: [
+          {
+            message: 'A changed item could not be read back',
+            path: ['setFavorite', 'result', 'effects', 0, 'item'],
+          },
+        ],
+        response: new Response(null, { status }),
+      });
+      mutationMock.mockReturnValue({
+        toPromise: async () => ({
+          data: {
+            setFavorite: {
+              __typename: 'SetFavoritePayload',
+              result: { __typename: 'GraphqlMutationSuccess', effects: [] },
+              favorite: null,
+            },
+          },
+          error,
+        }),
+      });
+      const toggle = await executeGraphqlSetFavoriteMutation(
+        client,
+        input,
+        false,
+        0
+      );
+      if (outcome === 'commits')
+        expect(graphqlSetFavoriteResult(toggle)).toEqual({ kind: 'committed' });
+      else expect(() => graphqlSetFavoriteResult(toggle)).toThrow(error);
+    }
+  );
 });

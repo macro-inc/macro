@@ -14,14 +14,16 @@ use crate::api::email::drafts::add_attachment::{
 use crate::api::email::drafts::add_forwarded_attachment::{
     AddForwardedAttachmentRequest, AddForwardedAttachmentResponse,
 };
-use crate::api::email::init::{InitErrorCodeResponse, InitResponse, SharedInboxConflictResponse};
+use crate::api::email::init::{InitConflictResponse, InitErrorCodeResponse, InitResponse};
 use crate::api::email::labels::create::CreateLabelRequest;
 use crate::api::email::labels::create::CreateLabelResponse;
 use crate::api::email::links::list::ListLinksResponse;
 use crate::api::email::links::resync::ResyncResponse;
 use crate::api::email::messages::labels::{UpdateLabelBatchRequest, UpdateLabelBatchResponse};
 use crate::api::email::settings::patch::{PatchSettingsRequest, PatchSettingsResponse};
-use crate::api::email::threads::archived::ArchiveThreadRequest;
+use crate::api::email::threads::archived::{
+    ArchiveThreadRequest, ArchiveThreadsRequest, ArchiveThreadsResponse,
+};
 use crate::api::{email, health};
 use ::email::inbound;
 use ::email::inbound::axum::api_types::{
@@ -32,7 +34,8 @@ use ::email::inbound::axum::api_types::{
 };
 use ::email::inbound::axum::axum_impls::GetPreviewsCursorParams;
 use ::email::inbound::axum::email_filter_router::{
-    ApiEmailFilter, ListEmailFiltersResponse, UpsertEmailFilterRequest, UpsertEmailFilterResponse,
+    ApiEmailFilter, EmailFilterDeletePushStatus, ListEmailFiltersResponse,
+    UpsertEmailFilterRequest, UpsertEmailFilterResponse,
 };
 use ::email::inbound::axum::list_labels_router::ListLabelsResponse as HexListLabelsResponse;
 use ::email::inbound::axum::thread_labels_router::{
@@ -61,8 +64,16 @@ use utoipa::OpenApi;
         terms_of_service = "https://macro.com/terms",
     ),
     paths(
+        agent_mailbox::inbound::axum_router::get_own_mailbox,
+        agent_mailbox::inbound::axum_router::list_messages,
+        agent_mailbox::inbound::axum_router::read_message,
+        agent_mailbox::inbound::axum_router::send_message,
+        agent_mailbox::inbound::axum_router::reply_to_message,
         crate::api::calendar_invitations::handler,
         crate::api::calendar_invitations::copy_handler,
+        crate::api::calendar_event_forward::handler,
+        crate::api::read_receipts::pixel,
+        crate::api::read_receipts::thread,
         health::health_handler,
         email::attachments::get::handler,
         email::attachments::get_document_id::handler,
@@ -86,12 +97,14 @@ use utoipa::OpenApi;
         email::drafts::add_forwarded_attachment::handler,
         email::drafts::remove_forwarded_attachment::handler,
         email::messages::get::handler,
+        email::messages::eml::handler,
         email::messages::get::batch_handler,
         email::messages::labels::handler,
         inbound::axum::send_router::send_message_handler,
         email::threads::seen::seen_handler,
         email::threads::get::get_thread_messages_handler,
         email::threads::archived::archived_handler,
+        email::threads::archived::archived_batch_handler,
         inbound::axum::thread_labels_router::update_thread_labels_handler,
         inbound::axum::thread_labels_router::update_thread_state_handler,
         inbound::axum::thread_labels_router::thread_operations_handler,
@@ -120,6 +133,13 @@ use utoipa::OpenApi;
     components(
         schemas(
             EmptyResponse,
+            agent_mailbox::wire::AgentMailboxResponse,
+            agent_mailbox::wire::AgentMailboxErrorBody,
+            agent_mailbox::wire::SendAgentMessageRequest,
+            agent_mailbox::wire::ReplyAgentMessageRequest,
+            agent_mailbox::domain::models::MessageList,
+            agent_mailbox::domain::models::MailMessage,
+            agent_mailbox::domain::models::SentMessage,
             // Backfill types
             CancelBackfillParams,
             GetBackfillJobResponse,
@@ -139,7 +159,7 @@ use utoipa::OpenApi;
             // Init types
             InitErrorCodeResponse,
             InitResponse,
-            SharedInboxConflictResponse,
+            InitConflictResponse,
             // Label types
             CreateLabelRequest,
             CreateLabelResponse,
@@ -153,6 +173,8 @@ use utoipa::OpenApi;
             ParsedMessage,
             // Thread types
             ArchiveThreadRequest,
+            ArchiveThreadsRequest,
+            ArchiveThreadsResponse,
             UpdateThreadLabelRequest,
             UpdateThreadLabelsResponse,
             UpdateThreadProjectRequest,
@@ -185,6 +207,7 @@ use utoipa::OpenApi;
             // Email filter types
             UpsertEmailFilterRequest,
             UpsertEmailFilterResponse,
+            EmailFilterDeletePushStatus,
             ListEmailFiltersResponse,
             ApiEmailFilter,
             // Sort/filter types

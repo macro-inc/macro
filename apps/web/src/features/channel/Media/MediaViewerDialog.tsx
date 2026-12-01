@@ -1,3 +1,4 @@
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { FileDownloadButton } from '@core/component/FileDownload';
 import { Lightbox, LightboxToolbar } from '@core/component/Lightbox';
 import { isMobile } from '@core/mobile/isMobile';
@@ -91,15 +92,27 @@ function VideoViewerContent(props: {
           }
         }}
       >
+        <div class="flex size-full items-center justify-center">
+          <video
+            class="max-h-[80vh] max-w-[90vw] rounded-2xl bg-[black]"
+            tabIndex={0}
+            controls
+            autoplay
+            playsinline
+            src={props.item().fullSrc}
+          />
+        </div>
+
         <LightboxToolbar isVisible={true}>
           <FileDownloadButton download={props.download} iconOnly />
           <Dialog.CloseButton
+            aria-label="Close"
+            tooltip="Close"
             as={Button}
             variant="ghost"
             size="icon-md"
-            label="Close"
           >
-            <XIcon />
+            <XIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
           </Dialog.CloseButton>
         </LightboxToolbar>
 
@@ -135,16 +148,6 @@ function VideoViewerContent(props: {
             <ChevronRightIcon class="size-5 text-ink" />
           </button>
         </Show>
-
-        <div class="flex size-full items-center justify-center">
-          <video
-            class="max-h-[80vh] max-w-[90vw] rounded-2xl bg-[black]"
-            controls
-            autoplay
-            playsinline
-            src={props.item().fullSrc}
-          />
-        </div>
       </Dialog.Content>
     </div>
   );
@@ -180,6 +183,7 @@ export function MediaViewerDialog(props: MediaViewerDialogProps) {
         props.onOpenChange(open);
       }}
     >
+      <DialogClosesOnNavigation />
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
         <Show when={currentItem()}>
@@ -200,6 +204,7 @@ export function MediaViewerDialog(props: MediaViewerDialogProps) {
               <Lightbox
                 src={() => item().fullSrc}
                 imageId={() => item().id}
+                getBlob={item().getBlob}
                 onPrevious={hasPrevious() ? navigatePrevious : undefined}
                 onNext={hasNext() ? navigateNext : undefined}
                 navigationHidden={!hasMultipleItems()}

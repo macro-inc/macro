@@ -1,5 +1,4 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
-import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel } from '@components/app/side-panel';
 import { EntityIcon } from '@core/component/EntityIcon';
 import {
@@ -9,7 +8,6 @@ import {
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, Tooltip } from '@ui';
 import {
@@ -25,25 +23,31 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
+import { CrmListSkeleton } from '../components/list-state';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
-import type { CrmCommentTarget } from '../context/workspace-context';
+import type {
+  CrmCommentTarget,
+  CrmRecordOpenOptions,
+} from '../context/workspace-context';
 import {
   COMPANY_SECTIONS,
   CONTACT_SECTIONS,
   type CompanySection,
   type ContactSection,
+  type CrmMergeSurvivor,
   type CrmRecordRef,
   type CrmRecordSection,
 } from '../core/record';
 import { Company } from './company-detail';
 import { Contact } from './contact-detail';
-import { CrmCopyLinkButton } from './copy-link-button';
+import { RecordHeaderActions } from './record-header-actions';
+import { useRecordTabKeys } from './record-tab-keys';
 import { useCompanyQuery, useContactQuery } from './use-crm';
 
 const recordKey = (record: CrmRecordRef) => `${record.type}:${record.id}`;
 
-function createRecordName(record: CrmRecordRef): () => string {
+export function createRecordName(record: CrmRecordRef): () => string {
   const fallback =
     record.name || (record.type === 'company' ? 'Company' : 'Contact');
   if (record.type === 'company') {
@@ -69,18 +73,25 @@ function sectionOf<T extends CrmRecordSection>(
  * breadcrumb after the originating view; reopening one already in the trail
  * returns to it.
  */
-export function CrmRecordDetail(props: {
+type CrmRecordDetailProps = {
   /** Opened records, oldest first; the last one is shown. */
   records: readonly CrmRecordRef[];
   section: CrmRecordSection | undefined;
   commentTarget?: CrmCommentTarget;
   viewName: string;
-  onOpen: (records: readonly CrmRecordRef[]) => void;
+  onOpen: (
+    records: readonly CrmRecordRef[],
+    options?: CrmRecordOpenOptions
+  ) => void;
   onSectionChange: (section: CrmRecordSection) => void;
   onClose: () => void;
+  /** Shows the company or contact the shown one was merged into, in its place. */
+  onMerged?: (survivor: CrmMergeSurvivor) => void;
   navigation: JSX.Element;
   onOpenPipeline?: (pipelineId: string) => void;
-}) {
+};
+
+export function CrmRecordDetail(props: CrmRecordDetailProps) {
   const trail = () => props.records;
   // Each navigation brings new record objects; only another record remounts.
   const current = createMemo(() => trail()[trail().length - 1]!, undefined, {
@@ -92,16 +103,23 @@ export function CrmRecordDetail(props: {
     sectionOf(COMPANY_SECTIONS, props.section);
   const contactSection = (): ContactSection =>
     sectionOf(CONTACT_SECTIONS, props.section);
-  const returnTo = (index: number) => {
+  const recordTabsRef = useRecordTabKeys<CrmRecordSection>({
+    sections: () =>
+      current().type === 'contact' ? CONTACT_SECTIONS : COMPANY_SECTIONS,
+    value: () =>
+      current().type === 'contact' ? contactSection() : companySection(),
+    onChange: (section) => props.onSectionChange(section),
+  });
+  const returnTo = (index: number, options?: CrmRecordOpenOptions) => {
     if (index === trail().length - 1) return;
-    props.onOpen(trail().slice(0, index + 1));
+    props.onOpen(trail().slice(0, index + 1), options);
   };
-  const open = (record: CrmRecordRef) => {
+  const open = (record: CrmRecordRef, options?: CrmRecordOpenOptions) => {
     const index = trail().findIndex(
       (entry) => recordKey(entry) === recordKey(record)
     );
-    if (index !== -1) return returnTo(index);
-    props.onOpen([...trail(), record]);
+    if (index !== -1) return returnTo(index, options);
+    props.onOpen([...trail(), record], options);
   };
   const back = () =>
     trail().length > 1 ? returnTo(trail().length - 2) : props.onClose();
@@ -175,15 +193,16 @@ export function CrmRecordDetail(props: {
         <div
           ref={container}
           tabindex={-1}
+          data-pane-focus=""
           class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
         >
-          <div class="flex h-12 min-w-0 shrink-0 items-center gap-2 px-3 touch:gap-3 touch:border-b touch:border-edge-muted touch:px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
+          <div class="flex h-12 min-w-0 shrink-0 items-center gap-2 px-3 touch:gap-3 touch:border-b touch:border-edge-muted touch:px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2 mobile:flex-wrap">
             {props.navigation}
             <ViewBreadcrumbs.Outlet
               aria-label="CRM record location"
-              class="min-w-0 shrink"
+              class="min-w-0 shrink mobile:flex-1"
             />
-            <div class="min-w-0 overflow-x-auto">
+            <div class="min-w-0 not-touch:overflow-x-auto mobile:order-last mobile:flex mobile:basis-full">
               <Show
                 when={current().type === 'contact'}
                 fallback={
@@ -192,6 +211,7 @@ export function CrmRecordDetail(props: {
                     compact={compactTabs()}
                     value={companySection()}
                     onChange={props.onSectionChange}
+                    tabsRef={recordTabsRef}
                   />
                 }
               >
@@ -200,15 +220,11 @@ export function CrmRecordDetail(props: {
                   compact={compactTabs()}
                   value={contactSection()}
                   onChange={props.onSectionChange}
+                  tabsRef={recordTabsRef}
                 />
               </Show>
             </div>
-            <div class="ml-auto flex shrink-0 items-center gap-2 touch:gap-1">
-              <HeaderActionGroup label="Sharing">
-                <CrmCopyLinkButton type={current().type} id={current().id} />
-              </HeaderActionGroup>
-              <SidePanel.Toggle />
-            </div>
+            <RecordHeaderActions record={current()} />
           </div>
           <div class="relative min-h-0 min-w-0 flex-1 touch:[--mobile-content-inset-top:0px]">
             <Show when={current()} keyed>
@@ -226,13 +242,15 @@ export function CrmRecordDetail(props: {
                         companyId={record.id}
                         section={companySection()}
                         headerToggle={false}
-                        onHidden={back}
                         onOpenPipeline={props.onOpenPipeline}
+                        onMerged={(id) =>
+                          props.onMerged?.({ type: 'company', id })
+                        }
                         onOpenContact={(contact) =>
                           open({
                             type: 'contact',
                             id: contact.id,
-                            name: contact.name ?? contact.email,
+                            name: contact.name ?? contact.email ?? '',
                           })
                         }
                       />
@@ -243,8 +261,14 @@ export function CrmRecordDetail(props: {
                       section={contactSection()}
                       headerToggle={false}
                       onOpenPipeline={props.onOpenPipeline}
+                      onMerged={(id) =>
+                        props.onMerged?.({ type: 'contact', id })
+                      }
                       onOpenCompany={(companyId) => {
-                        open({ type: 'company', id: companyId, name: '' });
+                        open(
+                          { type: 'company', id: companyId, name: '' },
+                          { followLink: true }
+                        );
                         return true;
                       }}
                     />
@@ -307,15 +331,7 @@ function RecordContent(props: {
         fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
       >
         <Suspense
-          fallback={
-            <div class="grid size-full place-items-center text-ink-muted">
-              <SpinnerIcon
-                aria-hidden={false}
-                aria-label={`Loading ${props.record.type}`}
-                class="size-5 animate-spin"
-              />
-            </div>
-          }
+          fallback={<CrmListSkeleton label={`Loading ${props.record.type}`} />}
         >
           <ParamsProvider state={params}>{props.children}</ParamsProvider>
         </Suspense>
@@ -334,7 +350,7 @@ function DetailError(props: {
     <div class="flex size-full flex-col items-center justify-center gap-3 text-sm text-ink-muted">
       <p>This {props.record} couldn’t be loaded.</p>
       <div class="flex gap-2">
-        <Button variant="outline" size="sm" onClick={props.onRetry}>
+        <Button variant="secondary" size="sm" onClick={props.onRetry}>
           Try again
         </Button>
         <Button variant="ghost" size="sm" onClick={props.onBack}>

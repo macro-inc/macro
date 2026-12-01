@@ -1,5 +1,4 @@
 import {
-  ListFilterCountBadge,
   ListFilterDropdown,
   useViewControlHotkeys,
 } from '@app/components/view-shell';
@@ -7,7 +6,13 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSignal } from 'solid-js';
 import { useDriveFilters } from '../filters/use-drive-filters';
 
-export function DriveFilterMenu() {
+export type DriveFilterMenuProps = {
+  grouped?: boolean;
+  /** The header hid the menu for lack of room, so its hotkey has nothing to open beside. */
+  hidden?: boolean;
+};
+
+export function DriveFilterMenu(props: DriveFilterMenuProps = {}) {
   const filters = useDriveFilters();
 
   const panel = useSplitPanelOrThrow();
@@ -20,6 +25,8 @@ export function DriveFilterMenu() {
     filter: {
       description: 'Filter files',
 
+      condition: () => !props.hidden,
+
       run: () => {
         setOpen(true);
 
@@ -29,18 +36,18 @@ export function DriveFilterMenu() {
   });
 
   return (
-    <div class="relative shrink-0">
-      <ListFilterDropdown
-        label="Filter files"
-        open={open()}
-        onOpenChange={setOpen}
-        groups={filters.groups()}
-        onClear={filters.clear}
-        isSelected={filters.isSelected}
-        selectedIds={filters.selectedIds}
-        onSelectionChange={filters.setSelected}
-      />
-      <ListFilterCountBadge count={filters.activeCount()} />
-    </div>
+    <ListFilterDropdown
+      grouped={props.grouped}
+      size={filters.activeCount() ? 'md' : 'icon-md'}
+      label="Filter files"
+      activeCount={filters.activeCount()}
+      open={open()}
+      onOpenChange={setOpen}
+      groups={filters.groups()}
+      onClear={filters.clear}
+      isSelected={filters.isSelected}
+      selectedIds={filters.selectedIds}
+      onSelectionChange={filters.setSelected}
+    />
   );
 }

@@ -1,9 +1,13 @@
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ContextMenuContent, MenuItem } from '@core/component/ContextMenu';
 import type { NotificationType } from '@core/types';
 import CheckIcon from '@icon/system/regular/check.svg';
+import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
+import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { openNotification, type UnifiedNotification } from '@notifications';
 import { Button, cn } from '@ui';
@@ -83,6 +87,11 @@ function NotificationRowContent(props: {
       <Match when={tag() === 'channel_invite'}>
         <span class="text-xs text-ink-muted/80 italic">
           to join the channel
+        </span>
+      </Match>
+      <Match when={tag() === 'channel_access_requested'}>
+        <span class="text-xs text-ink-muted/80 italic">
+          approve or deny it in the channel
         </span>
       </Match>
       <Match when={tag() === 'invite_to_team'}>
@@ -192,11 +201,12 @@ function HeaderTrailing(props: {
       </span>
       <Show when={props.canMarkDone}>
         <Button
+          variant="ghost"
           onClick={(e) => {
             e.stopPropagation();
             props.onMarkAsDone();
           }}
-          tooltip="Mark done"
+          tooltip={t('entityActions.markDoneCommand')}
           class="text-ink-muted hover:text-accent hover:bg-accent/10 hidden group-hover/notif:grid p-0 place-items-center size-5"
         >
           <CheckIcon class="size-3" />
@@ -374,10 +384,22 @@ export function NotificationRow(props: NotificationRowProps) {
         <div onClick={(e) => e.stopPropagation()}>
           <ContextMenuContent class="text-xs text-ink-muted">
             <Show when={canMarkDone()}>
-              <MenuItem text="Mark Done" onClick={() => handleMarkAsDone()} />
+              <MenuItem
+                text={t('entityActions.markDone')}
+                icon={CheckCircleIcon}
+                onClick={() => handleMarkAsDone()}
+              />
             </Show>
-            <MenuItem text="Mark Read" onClick={handleMarkAsRead} />
-            <MenuItem text="Copy Link" onClick={handleCopyLink} />
+            <MenuItem
+              text={t('entityActions.markRead')}
+              icon={EnvelopeOpenIcon}
+              onClick={handleMarkAsRead}
+            />
+            <MenuItem
+              text={t('entityActions.copyLink')}
+              icon={LinkIcon}
+              onClick={handleCopyLink}
+            />
           </ContextMenuContent>
         </div>
       </ContextMenu.Portal>

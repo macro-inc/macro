@@ -4,16 +4,14 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
-import type { CalendarEventJoinRequestMetadata } from './calendarEventJoinRequestMetadata';
+import type { AgentSessionMentionedMetadata } from './agentSessionMentionedMetadata';
 import type { NotifEventOneOfSixoneTag } from './notifEventOneOfSixoneTag';
 
 /**
- * A channel member asked to be added as a guest of an event the
-user shared with the channel.
+ * The user was named in a prompt to an agent session.
  */
 export type NotifEventOneOfSixone = {
-  /** A channel member asked to be added as a guest of an event the
-user shared with the channel. */
-  content: CalendarEventJoinRequestMetadata;
+  /** The user was named in a prompt to an agent session. */
+  content: AgentSessionMentionedMetadata;
   tag: NotifEventOneOfSixoneTag;
 };

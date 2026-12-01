@@ -1,5 +1,14 @@
+import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
+import {
+  AGENTS_ARCHIVE_ROUTE_ID,
+  AGENTS_ARCHIVE_VIEW_ID,
+} from '@app/features/agents-view/archive-navigation';
 import { agentsRouteSegments } from '@app/features/agents-view/core/route';
 import { agentDetailSearch } from '@app/features/block-agent/agent-route';
+import {
+  databaseDetailSearch,
+  withDatabaseLinkParams,
+} from '@app/features/block-database/database-route';
 import { SPREADSHEET_COMMENT_PARAMS } from '@app/features/block-spreadsheet/core/spreadsheet-comments';
 import {
   CALENDAR_ROUTE_ID,
@@ -11,12 +20,20 @@ import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { changesSearch } from '@app/features/changes/changes-search';
 import { mobileSearchRouteStateSchema } from '@app/features/command/mobile/mobile-search-route-state';
 import {
+  CRM_RETIRED_DATABASES_ROUTE_IDS,
+  crmItemBlockType,
+  crmItemParams,
+  crmItemStateSchema,
   crmPipelineParams,
   crmPipelineReference,
   crmRecordClaim,
+  crmRecordFileItemParams,
+  crmRecordItemParams,
   crmRecordParams,
   crmRecordReference,
   crmRecordTrailSchema,
+  crmRetiredDatabaseParams,
+  crmRetiredRecordDatabasesParams,
   crmViewReference,
 } from '@app/features/crm/crm-route';
 import { driveDetailTrailSchema } from '@app/features/drive-view/primitives/drive-detail-trail';
@@ -31,6 +48,7 @@ import {
   homeBaseBlockType,
   homePreviewRouteParams,
 } from '@app/features/home/home-route-schema';
+import { parseProjectRoute } from '@app/features/projects/core/route';
 import { reviewsTabSearch } from '@app/features/reviews-view/reviews-tab-search';
 import {
   ROUTINE_CREATE_ROUTE_ID,
@@ -38,7 +56,13 @@ import {
   ROUTINES_ROUTE_ID,
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
-import { defineRoute, type Entry, routeParams } from '@app/lib/split-router';
+import { forYouSearch } from '@app/features/suggestions/for-you-search';
+import {
+  defineRoute,
+  type Entry,
+  routeParams,
+  type SplitRouteInfo,
+} from '@app/lib/split-router';
 import { callDetailSearch } from '@block-call/call-route';
 import { URL_PARAMS as CALL_URL_PARAMS } from '@block-call/constants';
 import { URL_PARAMS as CHANNEL_URL_PARAMS } from '@block-channel/constants';
@@ -105,6 +129,35 @@ export const signupRoute = defineRoute({
   externalSearch: '*',
 });
 
+/** Signup for an AI agent: Google or email only, then its SDK token. */
+export const agentSignupRoute = defineRoute({
+  id: 'agent-signup',
+  path: 'signup/agent',
+  externalSearch: '*',
+});
+
+/** A new agent's SDK token and first steps, as a markdown page. */
+export const agentSetupRoute = defineRoute({
+  id: 'agent-setup',
+  path: 'agent-setup',
+  externalSearch: '*',
+});
+
+/** Confirms an agent saved its token, then opens the app. */
+export const agentSetupDoneRoute = defineRoute({
+  id: 'agent-setup-done',
+  path: 'agent-setup/done',
+  externalSearch: '*',
+});
+
+/** The one-time link in an account manager approval message. */
+export const accountManagerRoute = defineRoute({
+  id: 'account-manager',
+  path: 'account-manager/:grantId',
+  params: z.object({ grantId: z.string().uuid() }),
+  externalSearch: '*',
+});
+
 export const emailSignupCallbackRoute = defineRoute({
   id: 'email-signup-callback',
   path: EMAIL_SIGNUP_CALLBACK_PATH,
@@ -123,6 +176,17 @@ export const loginPopupSuccessRoute = defineRoute({
   externalSearch: '*',
 });
 
+/**
+ * GitHub's connect step: starts the Macro GitHub account link, which is
+ * GitHub's connection, then returns to Settings → Integrations. Registered
+ * with the sign-in pages so `:documentType/:documentId` never claims it.
+ */
+export const githubConnectRoute = defineRoute({
+  id: 'github-connect',
+  path: 'connect/github',
+  externalSearch: '*',
+});
+
 export const loginRoute = defineRoute({
   id: 'login',
   path: 'login',
@@ -136,9 +200,8 @@ export const welcomeRoute = defineRoute({
 });
 
 /**
- * Mobile-web visitors can't sign up on a phone, so instead of pushing them
- * through Google SSO + onboarding we capture their email and email them a
- * link to open on desktop. The marketing site redirects mobile browsers here.
+ * The retired phone email capture. Phones now sign up like desktop, so old
+ * links forward to /signup with their query.
  */
 export const mobileEmailSignupRoute = defineRoute({
   id: 'mobile-email-signup',
@@ -166,6 +229,13 @@ export const internalInviteLinksRoute = defineRoute({
   externalSearch: '*',
 });
 
+/** Macro staff only: set the status banner every user sees. */
+export const internalSystemStatusRoute = defineRoute({
+  id: 'internal-system-status',
+  path: 'internal/status',
+  externalSearch: '*',
+});
+
 export const teamInviteRoute = defineRoute({
   id: 'team-invite',
   path: 'team-invite',
@@ -189,7 +259,53 @@ export const appRoute = defineRoute({ id: APP_ROUTE_ID });
 
 // Pane routes.
 
+/**
+ * Agents may open this route for the person who prompted them
+ * (`macro.ui.open`). Routes are closed to agents unless they say this; keep
+ * routes with side effects (calls, auth and OAuth callbacks, composing mail,
+ * credential settings, debug views) closed.
+ */
+const OPEN_TO_AGENTS = {
+  navigableByAgent: true,
+} as const satisfies SplitRouteInfo;
+
+/** Legacy `type/id` links agents may open: items, never components or settings. */
+const LEGACY_TYPES_OPEN_TO_AGENTS = [
+  'md',
+  'pdf',
+  'code',
+  'image',
+  'canvas',
+  'spreadsheet',
+  'pptx',
+  'psd',
+  'fig',
+  'ai',
+  'write',
+  'csv',
+  'snippet',
+  'skill',
+  'video',
+  'unknown',
+  'task',
+  'database',
+  'chat',
+  'channel',
+  'project',
+  'initiative',
+  // Not `email`: `/email/new` becomes the mail composer. Threads open at
+  // `/mail/<id>`, which is what links to them use.
+  'contact',
+  'company',
+  'routine',
+  'automation',
+  'pr',
+  'call',
+  'agent',
+] as const;
+
 export const driveCallRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-call',
   path: 'call/:callId',
   params: z.object({ callId: z.string().min(1) }),
@@ -211,8 +327,13 @@ const documentRemountKey = ({
   `${driveDocumentBlockType(documentType)}:${documentId}`;
 
 export const driveRootDocumentRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-document',
-  search: [markdownDetailSearch.namespace, pdfDetailSearch.namespace],
+  search: [
+    markdownDetailSearch.namespace,
+    pdfDetailSearch.namespace,
+    databaseDetailSearch.namespace,
+  ],
   path: ':documentType/:documentId',
   params: driveDocumentParams,
   state: driveDetailTrailSchema,
@@ -221,13 +342,18 @@ export const driveRootDocumentRoute = defineRoute({
     namespace: 'block',
     id: `${driveDocumentBlockType(documentType)}:${documentId}`,
   }),
-  toReference: ({ documentId, documentType }) =>
-    uuidRouteReference(documentId, documentType),
+  toReference: ({ documentId, documentType }, query) =>
+    withDatabaseLinkParams(uuidRouteReference(documentId, documentType), query),
 });
 
 export const driveFolderDocumentRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-folder-document',
-  search: [markdownDetailSearch.namespace, pdfDetailSearch.namespace],
+  search: [
+    markdownDetailSearch.namespace,
+    pdfDetailSearch.namespace,
+    databaseDetailSearch.namespace,
+  ],
   path: ':documentType/:documentId',
   params: driveDocumentParams,
   state: driveDetailTrailSchema,
@@ -236,13 +362,18 @@ export const driveFolderDocumentRoute = defineRoute({
     namespace: 'block',
     id: `${driveDocumentBlockType(documentType)}:${documentId}`,
   }),
-  toReference: ({ documentId, documentType }) =>
-    uuidRouteReference(documentId, documentType),
+  toReference: ({ documentId, documentType }, query) =>
+    withDatabaseLinkParams(uuidRouteReference(documentId, documentType), query),
 });
 
 export const driveTabDocumentRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-tab-document',
-  search: [markdownDetailSearch.namespace, pdfDetailSearch.namespace],
+  search: [
+    markdownDetailSearch.namespace,
+    pdfDetailSearch.namespace,
+    databaseDetailSearch.namespace,
+  ],
   path: ':documentType/:documentId',
   params: driveDocumentParams,
   state: driveDetailTrailSchema,
@@ -251,11 +382,12 @@ export const driveTabDocumentRoute = defineRoute({
     namespace: 'block',
     id: `${driveDocumentBlockType(documentType)}:${documentId}`,
   }),
-  toReference: ({ documentId, documentType }) =>
-    uuidRouteReference(documentId, documentType),
+  toReference: ({ documentId, documentType }, query) =>
+    withDatabaseLinkParams(uuidRouteReference(documentId, documentType), query),
 });
 
 export const driveFolderRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-folder',
   path: 'folder/:folderId?',
   params: z
@@ -268,6 +400,7 @@ export const driveFolderRoute = defineRoute({
 });
 
 export const driveTabRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive-tab',
   path: ':tab',
   aliases: ['tab/:tab'],
@@ -276,6 +409,7 @@ export const driveTabRoute = defineRoute({
 });
 
 export const driveSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'drive',
   path: 'drive',
   aliases: ['drive/owned', 'drive/tab/owned'],
@@ -313,38 +447,54 @@ export const settingsRoute = defineRoute({
   externalSearch: ['pair', 'createAgent'],
 });
 
+// The Agents list and its conversations share one workspace mount, so picking
+// a conversation swaps the pane beside the sidebar instead of rebuilding both.
+const AGENTS_WORKSPACE_MOUNT = 'agents-workspace';
+
+export const agentsArchiveRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: AGENTS_ARCHIVE_ROUTE_ID,
+  path: 'agents/archive',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
+  search: '*' as const,
+  claim: () => ({ namespace: 'component', id: AGENTS_ARCHIVE_VIEW_ID }),
+});
 export const agentsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'agents',
   path: 'agents/:id',
   params: z.object({ id: z.string() }),
-  remountKey: ({ id }) => id,
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: ({ id }) => ({ namespace: 'agent', id }),
   search: [changesSearch.namespace, agentDetailSearch.namespace],
   toReference: ({ id }) => uuidRouteReference(id, 'agent'),
 });
 
 export const codersRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'coders',
   path: 'coders/:id',
   params: z.object({ id: z.string() }),
-  remountKey: ({ id }) => id,
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: ({ id }) => ({ namespace: 'agent', id }),
   search: [changesSearch.namespace, agentDetailSearch.namespace],
   toReference: ({ id }) => uuidRouteReference(id, 'agent'),
 });
 
 export const agentChatsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'agent-chats',
   path: 'agents/chat/:id',
   aliases: ['agent-chats/:id'],
   params: z.object({ id: z.string() }),
-  remountKey: ({ id }) => id,
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: ({ id }) => ({ namespace: 'chat', id }),
   search: [changesSearch.namespace],
   toReference: ({ id }) => uuidRouteReference(id, 'chat'),
 });
 
 export const channelDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'channels-channel',
   path: ':channelId',
   params: z.object({ channelId: z.string().min(1) }),
@@ -358,6 +508,7 @@ export const channelDetailRoute = defineRoute({
 });
 
 export const channelsSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-channels',
   path: 'channels',
   search: '*' as const,
@@ -365,6 +516,7 @@ export const channelsSplitRoute = defineRoute({
 
 /** The Calendar view inline in Home, at the Calendar route's own period path and search. */
 export const homeCalendarRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'home-calendar',
   path: 'calendar/:period',
   params: calendarPeriodParams,
@@ -404,6 +556,7 @@ export const homeDocumentRoute = defineRoute({
 });
 
 export const homePreviewRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'home-preview',
   path: ':blockType/:previewId',
   params: homePreviewRouteParams,
@@ -440,28 +593,64 @@ export const homePreviewRoute = defineRoute({
 });
 
 export const homeSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-home',
   path: 'home',
   search: '*' as const,
 });
 
 export const recentRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-recent',
   path: 'recent',
   search: '*' as const,
   claim: () => ({ namespace: 'component', id: 'recent' }),
 });
 
+export const forYouRoute = defineRoute({
+  id: 'view-for-you',
+  path: 'for-you',
+  search: [forYouSearch.namespace],
+  claim: () => ({ namespace: 'component', id: 'for-you' }),
+});
+
+export const passwordsRoute = defineRoute({
+  id: 'view-passwords',
+  path: 'passwords',
+  claim: () => ({ namespace: 'component', id: 'passwords' }),
+});
+
 export const activityRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-activity',
   path: 'activity',
   search: '*' as const,
   claim: () => ({ namespace: 'component', id: 'activity' }),
 });
 
+export const notificationsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-notifications',
+  path: 'notifications',
+  search: '*' as const,
+  claim: () => ({ namespace: 'component', id: 'notifications' }),
+});
+
+/** The Calendar view inline in Notifications, at the Calendar route's own period path and search. */
+export const notificationsCalendarRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'notifications-calendar',
+  path: 'calendar/:period',
+  params: calendarPeriodParams,
+  serializeParams: ({ period }) => ({ period: calendarPeriodPath(period) }),
+  search: [CALENDAR_SEARCH_NAMESPACE],
+});
+
 export const routinesRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -469,10 +658,11 @@ export const routineCreateRoute = defineRoute({
   id: ROUTINE_CREATE_ROUTE_ID,
   path: 'routines/new',
   aliases: ['routine/new', 'automation/new'],
-  claim: () => ({ namespace: 'component', id: 'routine-compose' }),
+  claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
 export const routineDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: ROUTINE_DETAIL_ROUTE_ID,
   path: 'routines/:routineId',
   aliases: ['routine/:routineId', 'automation/:routineId'],
@@ -483,14 +673,25 @@ export const routineDetailRoute = defineRoute({
 });
 
 export const agentsViewRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-agents',
   path: 'agents',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   search: '*' as const,
   externalSearch: ['createAgent'],
   claim: () => ({ namespace: 'component', id: 'agents' }),
 });
 
+/** A new email, composed beside the list on desktop. */
+export const emailComposeRoute = defineRoute({
+  id: 'mail-compose',
+  path: 'new',
+  // Each open is a fresh composer, even in a Mail view already composing.
+  remountKey: (_params, { entryId }) => entryId,
+});
+
 export const emailThreadRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'mail-thread',
   path: ':threadId',
   params: z.object({ threadId: z.string().min(1) }),
@@ -504,12 +705,14 @@ export const emailThreadRoute = defineRoute({
 });
 
 export const emailSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-mail',
   path: 'mail',
   search: '*' as const,
 });
 
 export const taskDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'tasks-task',
   path: ':taskId',
   params: z.object({ taskId: z.string().min(1) }),
@@ -523,6 +726,7 @@ export const taskDetailRoute = defineRoute({
 });
 
 export const projectTaskRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'tasks-project-task',
   path: 'task/:taskId',
   params: z.object({ taskId: z.string().min(1) }),
@@ -533,11 +737,12 @@ export const projectTaskRoute = defineRoute({
 });
 
 export const projectDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'tasks-project',
   path: 'projects/:projectId/:section',
   params: z.object({
     projectId: z.string().uuid(),
-    section: z.enum(['overview', 'tasks']),
+    section: z.enum(['overview', 'tasks', 'time']),
   }),
   remountKey: ({ projectId }) => projectId,
   claim: ({ projectId }) => ({
@@ -548,18 +753,41 @@ export const projectDetailRoute = defineRoute({
 });
 
 export const tasksProjectsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'tasks-projects',
   path: 'projects',
   params: z.object({}).transform(() => ({ projectsTab: 'projects' as const })),
 });
 
+/** Time across projects: the viewer's week, or their team's. */
+export const tasksTimeRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'tasks-time',
+  path: 'time/:timeView',
+  params: z.object({ timeView: z.enum(['week', 'team']) }),
+});
+
+/** A task opened from My week or Team, shown in their place. */
+export const tasksTimeTaskRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'tasks-time-task',
+  path: 'task/:taskId',
+  params: z.object({ taskId: z.string().min(1) }),
+  remountKey: ({ taskId }) => taskId,
+  claim: ({ taskId }) => ({ namespace: 'block', id: `md:${taskId}` }),
+  toReference: ({ taskId }) => uuidRouteReference(taskId, 'task'),
+  externalSearch: Object.values(MARKDOWN_URL_PARAMS),
+});
+
 export const tasksSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-tasks',
   path: 'tasks',
   search: '*' as const,
 });
 
 export const reviewsPrRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'reviews-pr',
   path: 'pr/:foreignEntityId',
   params: z.object({ foreignEntityId: z.string().min(1) }),
@@ -573,9 +801,29 @@ export const reviewsPrRoute = defineRoute({
 });
 
 export const reviewsSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-reviews',
   path: 'reviews',
   search: [reviewsTabSearch.namespace],
+});
+
+/** A shareable external chat (any provider) in External's main pane, with no channel or legacy block. */
+export const externalChatRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'external-chat',
+  path: 'chat/:chatId',
+  params: z.object({ chatId: z.string().uuid() }),
+  remountKey: ({ chatId }) => chatId,
+  claim: ({ chatId }) => ({ namespace: 'external-chat', id: chatId }),
+});
+
+/** External: outside messaging accounts (WhatsApp) linked into Macro. */
+export const externalRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-external',
+  path: 'external',
+  // A WhatsApp pairing handed off to Macro desktop, by id only.
+  externalSearch: ['whatsappPairing'],
 });
 
 export const bookingLinksRoute = defineRoute({
@@ -583,7 +831,19 @@ export const bookingLinksRoute = defineRoute({
   path: 'scheduling',
   search: [bookingLinksSearch.namespace],
 });
+// Native views use the view- prefix for the split-content round trip.
+export const calendarSearchRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-calendar-search',
+  path: 'calendar/search',
+});
+export const calendarSettingsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'view-calendar-settings',
+  path: 'calendar/settings',
+});
 export const calendarSplitRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: CALENDAR_ROUTE_ID,
   path: 'calendar/:period',
   params: calendarPeriodParams,
@@ -596,6 +856,7 @@ export const calendarSplitRoute = defineRoute({
 });
 
 export const callsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-calls',
   path: 'calls',
   search: '*' as const,
@@ -603,6 +864,7 @@ export const callsRoute = defineRoute({
 });
 
 export const callsCallRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'calls-call',
   path: 'call/:callId',
   params: z.object({ callId: z.string().min(1) }),
@@ -614,6 +876,7 @@ export const callsCallRoute = defineRoute({
 });
 
 export const callDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'call-detail',
   path: 'call/:callId',
   params: z.object({ callId: z.string().min(1) }),
@@ -623,7 +886,20 @@ export const callDetailRoute = defineRoute({
   claim: ({ callId }) => ({ namespace: 'block', id: `call:${callId}` }),
 });
 
+/** An agent teammate's computer screen: watch it, and take over (`agent-screen`). */
+export const agentScreenRoute = defineRoute({
+  id: AGENT_SCREEN_ROUTE_ID,
+  path: 'screen/:harnessId',
+  params: z.object({ harnessId: z.string().min(1) }),
+  remountKey: ({ harnessId }) => harnessId,
+  claim: ({ harnessId }) => ({
+    namespace: 'component',
+    id: `${AGENT_SCREEN_ROUTE_ID}:${harnessId}`,
+  }),
+});
+
 export const companiesRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-companies',
   path: 'companies',
   search: '*' as const,
@@ -635,6 +911,7 @@ export const companiesRoute = defineRoute({
 
 /** A company or contact opened from a Customers list. */
 export const crmRecordRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'companies-record',
   path: ':recordType/:recordId/:section?',
   params: crmRecordParams,
@@ -652,7 +929,82 @@ export const crmPipelineRecordRoute = defineRoute({
   toReference: crmRecordReference,
 });
 
+/** An item opened from a Customers activity view or record section. */
+export const crmItemRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'companies-item',
+  path: ':itemType/:itemId/:itemFileType?/:itemSubType?',
+  params: crmItemParams,
+  state: crmItemStateSchema,
+  claim: (params) => ({
+    namespace: 'block',
+    id: `${driveDocumentBlockType(crmItemBlockType(params))}:${params.itemId}`,
+  }),
+  toReference: (params) =>
+    uuidRouteReference(params.itemId, crmItemBlockType(params)),
+});
+
+export const crmPipelineItemRoute = defineRoute({
+  ...crmItemRoute,
+  id: 'companies-pipeline-item',
+});
+
+/** A typed record section already identifies the selected item's renderer. */
+export const crmRecordItemRoute = defineRoute({
+  ...crmItemRoute,
+  id: 'companies-record-item',
+  path: ':recordType/:recordId/:section/:itemId',
+  params: crmRecordItemParams,
+});
+
+export const crmPipelineRecordItemRoute = defineRoute({
+  ...crmRecordItemRoute,
+  id: 'companies-pipeline-record-item',
+});
+
+export const crmRecordFileItemRoute = defineRoute({
+  ...crmItemRoute,
+  id: 'companies-record-file-item',
+  path: ':recordType/:recordId/:section?/:itemType/:itemId/:itemFileType?/:itemSubType?',
+  params: crmRecordFileItemParams,
+});
+
+export const crmPipelineRecordFileItemRoute = defineRoute({
+  ...crmRecordFileItemRoute,
+  id: 'companies-pipeline-record-file-item',
+});
+
+/** A database opened from the retired Customers Databases view; redirects to it. */
+export const crmRetiredDatabaseRoute = defineRoute({
+  id: CRM_RETIRED_DATABASES_ROUTE_IDS.database,
+  path: 'database/:databaseId',
+  params: crmRetiredDatabaseParams,
+  toReference: ({ databaseId }) => uuidRouteReference(databaseId, 'database'),
+});
+
+export const crmPipelineRetiredDatabaseRoute = defineRoute({
+  ...crmRetiredDatabaseRoute,
+  id: CRM_RETIRED_DATABASES_ROUTE_IDS.pipelineDatabase,
+});
+
+/** A record's retired Databases section, or a database opened from it; redirects. */
+export const crmRetiredRecordDatabasesRoute = defineRoute({
+  id: CRM_RETIRED_DATABASES_ROUTE_IDS.record,
+  path: ':recordType/:recordId/databases/:databaseId?',
+  params: crmRetiredRecordDatabasesParams,
+  toReference: ({ recordType, recordId, databaseId }) =>
+    databaseId
+      ? uuidRouteReference(databaseId, 'database')
+      : uuidRouteReference(recordId, recordType),
+});
+
+export const crmPipelineRetiredRecordDatabasesRoute = defineRoute({
+  ...crmRetiredRecordDatabasesRoute,
+  id: CRM_RETIRED_DATABASES_ROUTE_IDS.pipelineRecord,
+});
+
 export const crmPipelineRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'companies-pipeline',
   path: 'pipeline/:pipelineId',
   params: crmPipelineParams,
@@ -665,6 +1017,7 @@ export const crmPipelineRoute = defineRoute({
 });
 
 export const foldersRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-folders',
   path: 'folders',
   search: '*' as const,
@@ -672,6 +1025,7 @@ export const foldersRoute = defineRoute({
 });
 
 export const searchRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'view-search',
   path: 'search',
   search: '*' as const,
@@ -682,6 +1036,7 @@ export const searchRoute = defineRoute({
 });
 
 export const prDetailRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
   id: 'pr-detail',
   path: 'pr/:foreignEntityId',
   params: z.object({ foreignEntityId: z.string().min(1) }),
@@ -705,9 +1060,7 @@ const debugComponentIds = [
         'md',
         'data',
         'chat',
-        'chat-attachment',
         'chat-tool',
-        'http-stream',
         'static-markdown-stream',
         'resize',
         'notifications-playground',
@@ -718,7 +1071,7 @@ const debugComponentIds = [
         'user-icon',
         'dynamic-ui',
         'agent-ui',
-        'agent-replay',
+        'agent-progress',
         'agent-changes-ui',
         'diff-view-ui',
       ]
@@ -727,7 +1080,6 @@ const debugComponentIds = [
   ...(DEV_MODE_ENV
     ? [
         'document-where-playground',
-        'projection-playground',
         'md-parse',
         'md-builder',
         'collab-surface-demo',
@@ -751,6 +1103,9 @@ export const debugRoutes = debugComponentIds.map((componentId) => ({
 /** Pre-router `type/id` URLs; the middleware upgrades the ones that have a route now. */
 export const legacyContentRoute = defineRoute({
   id: 'legacy-content',
+  info: {
+    navigableByAgent: { params: { type: LEGACY_TYPES_OPEN_TO_AGENTS } },
+  } satisfies SplitRouteInfo,
   path: ':type/:id',
   search: '*',
   params: z
@@ -784,6 +1139,14 @@ export const legacyContentRoute = defineRoute({
       namespace: 'block',
       id: `${content.aliasContext?.baseType ?? content.type}:${id}`,
     };
+  },
+  toReference: ({ type, id }, query) => {
+    const project = type === 'component' ? parseProjectRoute(id) : undefined;
+    // A project mention opens the project, not one of its discussions.
+    if (project?.discussionId) return;
+    return project
+      ? uuidRouteReference(project.id, 'initiative')
+      : withDatabaseLinkParams(uuidRouteReference(id, type), query);
   },
 });
 

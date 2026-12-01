@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::api::error::{
     PropertyDefinitionValidationError, PropertyOptionValidationError, PropertyValueValidationError,
 };
-use crate::shared::{DataType, EntityReference, EntityType};
+use crate::shared::{DataType, DateRange, EntityReference, EntityType};
 
 // ===== Property Definition Requests =====
 
@@ -34,6 +34,8 @@ pub enum PropertyDataType {
     Boolean,
     /// Date and time values.
     Date,
+    /// A span from a start date-time to an end one.
+    DateRange,
     /// Numeric values.
     Number,
     /// String/text values.
@@ -67,6 +69,7 @@ impl PropertyDataType {
         match self {
             PropertyDataType::Boolean => DataType::Boolean,
             PropertyDataType::Date => DataType::Date,
+            PropertyDataType::DateRange => DataType::DateRange,
             PropertyDataType::Number => DataType::Number,
             PropertyDataType::String => DataType::String,
             PropertyDataType::SelectNumber { .. } => DataType::SelectNumber,
@@ -144,6 +147,17 @@ impl CreatePropertyDefinitionRequest {
     /// Validate all property definition constraints
     pub fn validate(&self) -> Result<(), PropertyDefinitionValidationError> {
         self.validate_display_name()?;
+        self.validate_seed_options()?;
+        Ok(())
+    }
+
+    /// Refuse a blank seed option, as adding one later is refused.
+    pub fn validate_seed_options(&self) -> Result<(), PropertyDefinitionValidationError> {
+        if let PropertyDataType::SelectString { options, .. } = &self.data_type
+            && options.iter().any(|option| option.value.trim().is_empty())
+        {
+            return Err(PropertyDefinitionValidationError::EmptyOptionValue);
+        }
         Ok(())
     }
 }
@@ -244,8 +258,16 @@ pub fn is_valid_hex_color(color: &str) -> bool {
 pub enum SetPropertyValue {
     /// Boolean true/false value
     Boolean { value: bool },
-    /// Date and time value
-    Date { value: DateTime<Utc> },
+    /// Date value. `has_time: true` makes it an exact instant; `false` or no
+    /// flag makes it a whole day, shown as the day its instant falls on in the
+    /// viewer's time zone.
+    Date {
+        value: DateTime<Utc>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        has_time: bool,
+    },
+    /// Date range value
+    DateRange { value: DateRange },
     /// Numeric value
     Number { value: f64 },
     /// String/text value
@@ -288,6 +310,16 @@ impl SetPropertyValue {
                 }
                 if is_multi_select {
                     return Err(PropertyValueValidationError::DateMultiSelect);
+                }
+                Ok(())
+            }
+
+            SetPropertyValue::DateRange { .. } => {
+                if !matches!(data_type, DataType::DateRange) {
+                    return Err(PropertyValueValidationError::DateRangeWrongType);
+                }
+                if is_multi_select {
+                    return Err(PropertyValueValidationError::DateRangeMultiSelect);
                 }
                 Ok(())
             }

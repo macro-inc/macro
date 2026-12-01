@@ -6,6 +6,45 @@ use serde_json::{Value, json};
 
 use super::*;
 
+#[test]
+fn open_date_ranges_materialize_without_invented_boundaries() {
+    let ast = materialize_graphql_filter(json!({"propertiesFilter": {"literal": {
+        "propertyDefinitionId": "00000001-0000-0000-0000-000000000004",
+        "value": {"dateRange": {"end": "2026-10-21T00:00:00+05:30"}}
+    }}}))
+    .unwrap();
+    assert!(
+        matches!(ast.properties_filter.as_deref(), Some(Expr::Literal(PropertiesLiteral {
+        value: PropertyMatchValue::DateRange(range), ..
+    })) if range.start.is_none() && range.end.unwrap().to_rfc3339() == "2026-10-20T18:30:00+00:00")
+    );
+    assert!(
+        materialize_graphql_filter(json!({"propertiesFilter": {"literal": {
+            "propertyDefinitionId": "00000001-0000-0000-0000-000000000004",
+            "value": {"dateRange": {"start": "invalid"}}
+        }}}))
+        .is_err()
+    );
+}
+
+#[test]
+fn document_missing_dates_preserve_negation() {
+    let ast =
+        materialize_graphql_filter(json!({"documentFilter": {"not": {"literal": {"property": {
+            "propertyDefinitionId": "00000001-0000-0000-0000-000000000004",
+            "value": {"dateRange": {}}
+        }}}}}))
+        .unwrap();
+    assert!(matches!(
+        ast.document_filter.as_deref(),
+        Some(Expr::Not(inner)) if matches!(inner.as_ref(),
+            Expr::Literal(DocumentLiteral::Property(PropertiesLiteral {
+                value: PropertyMatchValue::DateRange(item_filters::ast::properties::DateRange { start: None, end: None }), ..
+            }))
+        )
+    ));
+}
+
 fn generated_filter_fixture() -> Value {
     serde_json::from_str(include_str!("../fixtures/generated-soup-filter.json")).unwrap()
 }
@@ -122,9 +161,17 @@ fn property_entity_type_conversion_rejects_unsupported_variants() {
         })
     };
 
-    let error = materialize_graphql_filter(property_filter(json!("CALL_RECORD"))).unwrap_err();
+    let error = materialize_graphql_filter(property_filter(json!("CONTACT"))).unwrap_err();
     assert!(matches!(error, MaterializeError::Conversion(_)));
 
+    let calls = materialize_graphql_filter(property_filter(json!("CALL_RECORD"))).unwrap();
+    assert!(matches!(
+        calls.properties_filter.as_deref(),
+        Some(Expr::Literal(PropertiesLiteral {
+            entity_type: Some(PropertyEntityType::CallRecord),
+            ..
+        }))
+    ));
     let ast = materialize_graphql_filter(property_filter(Value::Null)).unwrap();
     let Some(Expr::Literal(literal)) = ast.properties_filter.as_deref() else {
         panic!("expected property literal")
@@ -142,6 +189,7 @@ fn initiative_filters_materialize_for_browser_and_server() {
         json!({"nameContains": "Launch"}),
         json!({"dueBefore": "2026-10-01T00:00:00Z"}),
         json!({"dueAfter": "2026-09-01T00:00:00Z"}),
+        json!({"notificationState": "UNSEEN"}),
     ] {
         let value = json!({"initiativeFilter": {"literal": literal}});
         let ast = materialize_graphql_filter(value.clone()).unwrap();
@@ -187,6 +235,33 @@ fn initiative_property_filters_preserve_entity_scope() {
             ..
         }))
     ));
+}
+
+#[test]
+fn database_row_include_materializes_and_false_is_rejected() {
+    let input = json!({"databaseRowFilter": {"literal": {"include": true}}});
+    let ast = materialize_graphql_filter(input.clone()).unwrap();
+    assert_eq!(
+        ast.database_row_filter.as_deref(),
+        Some(&Expr::val(DatabaseRowLiteral::Include))
+    );
+    let graphql: GraphqlEntityFilterAst = serde_json::from_value(input).unwrap();
+    assert_eq!(
+        serde_json::to_value(ast).unwrap(),
+        serde_json::to_value(graphql.into_ast().unwrap()).unwrap()
+    );
+    assert!(
+        materialize_graphql_filter(json!({
+            "databaseRowFilter": {"literal": {"include": false}}
+        }))
+        .is_err()
+    );
+    assert!(
+        materialize_graphql_filter(json!({}))
+            .unwrap()
+            .database_row_filter
+            .is_none()
+    );
 }
 
 #[test]
@@ -347,4 +422,130 @@ fn contacts_are_opt_in_and_normalize_full_email_filters() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn activity_association_accepts_only_true() {
+    let ast = materialize_graphql_filter(json!({"crmAssociation": {"activity": true}})).unwrap();
+    assert_eq!(ast.crm_association, Some(CrmAssociation::Activity));
+    assert_eq!(
+        serde_json::to_value(CrmAssociation::Activity).unwrap(),
+        json!("activity")
+    );
+    assert!(materialize_graphql_filter(json!({"crmAssociation": {"activity": false}})).is_err());
+}
+
+#[test]
+fn email_subject_is_trimmed_and_blank_subjects_are_rejected() {
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"subject": " FYI "}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Subject(query))) if query.as_str() == "FYI"
+    ));
+
+    assert!(
+        materialize_graphql_filter(
+            json!({"emailFilter": {"tree": {"literal": {"subject": "  "}}}})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn email_attachment_kinds_materialize() {
+    use item_filters::ast::email::AttachmentKind;
+
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"attachment": "PDF"}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Attachment(AttachmentKind::Pdf)))
+    ));
+}
+
+#[test]
+fn email_labels_materialize_and_reject_malformed_ids() {
+    let id = Uuid::from_u128(7);
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"label": id.to_string()}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Label(label))) if *label == id
+    ));
+    assert!(
+        materialize_graphql_filter(
+            json!({"emailFilter": {"tree": {"literal": {"label": "not-a-uuid"}}}})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn crm_scope_input_is_validated_and_lowercased_like_the_typed_filters() {
+    let ast =
+        materialize_graphql_filter(json!({"emailFilter": {"crmScope": {"domains": ["Acme.COM"]}}}))
+            .unwrap();
+    assert_eq!(
+        ast.email_filter.crm_scope,
+        Some(item_filters::ast::CrmScope::Domains(vec![
+            "acme.com".to_string()
+        ]))
+    );
+    for scope in [
+        json!({"domains": ["not a domain"]}),
+        json!({"addresses": ["not-an-address"]}),
+        json!({"domains": []}),
+    ] {
+        assert!(
+            materialize_graphql_filter(json!({"emailFilter": {"crmScope": scope}})).is_err(),
+            "{scope} is rejected"
+        );
+    }
+}
+
+/// The CRM email filters the web app sends over GraphQL (written by its
+/// translator tests) must read exactly what REST reads for the same lists:
+/// the same scope tag, and the scope's tree ANDed after the caller's tree.
+#[test]
+fn web_crm_scoped_email_filters_match_the_rest_expansion() {
+    use item_filters::ast::{CrmScope, email::EmailLiteral, email::expand_crm_scope};
+
+    let cases = [
+        (
+            include_str!("../fixtures/web-crm-domains-email-filter.json"),
+            expand_crm_scope(
+                vec!["Acme.example.com".into(), "acme.example.org".into()],
+                vec![],
+            ),
+            Some(Expr::Literal(EmailLiteral::Importance(true))),
+            CrmScope::Domains(vec!["acme.example.com".into(), "acme.example.org".into()]),
+        ),
+        (
+            include_str!("../fixtures/web-crm-addresses-email-filter.json"),
+            expand_crm_scope(vec![], vec!["Person@Example.com".into()]),
+            None,
+            CrmScope::Addresses(vec!["person@example.com".into()]),
+        ),
+    ];
+    for (fixture, expanded, caller_tree, scope) in cases {
+        let ast = materialize_graphql_filter(serde_json::from_str(fixture).unwrap()).unwrap();
+        let (scope_tree, rest_scope) = expanded.unwrap().unwrap();
+        let rest_tree = match caller_tree {
+            Some(tree) => Expr::and(tree, scope_tree),
+            None => scope_tree,
+        };
+        assert_eq!(rest_scope, scope);
+        assert_eq!(ast.email_filter.crm_scope, Some(scope));
+        assert_eq!(
+            serde_json::to_value(ast.email_filter.tree.as_deref()).unwrap(),
+            serde_json::to_value(Some(&rest_tree)).unwrap()
+        );
+    }
 }
