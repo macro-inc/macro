@@ -135,6 +135,23 @@ export const react = async (
 };
 
 /**
+ * A DM, held to a reply run's one answer like a post: in the run answering
+ * that DM, a DM to the same person after its answer is refused.
+ */
+const dmOnce = async (
+  context: ChatContext,
+  userId: string,
+  body: string
+): Promise<Posted> => {
+  const channelId = await context.chat.dmChannel(userId);
+  const posted = await answerOnce(context.receipts, channelId, undefined, () =>
+    context.chat.send(channelId, body)
+  );
+  await context.receipts.record({ kind: 'post', ...posted });
+  return posted;
+};
+
+/**
  * DM your owner. It notifies them, so only for what needs them. `text`
  * mustn't be empty or a flag.
  */
@@ -142,9 +159,7 @@ export const dmOwner = async (
   context: ChatContext,
   { text }: { readonly text: string }
 ): Promise<Posted> => {
-  const posted = await context.chat.dm(context.config.owner, message(text));
-  await context.receipts.record({ kind: 'post', ...posted });
-  return posted;
+  return dmOnce(context, context.config.owner, message(text));
 };
 
 /**
@@ -159,9 +174,7 @@ export const dmPerson = async (
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
     throw new Error('userId: must start with "macro|"');
-  const posted = await context.chat.dm(userId, message(text));
-  await context.receipts.record({ kind: 'post', ...posted });
-  return posted;
+  return dmOnce(context, userId, message(text));
 };
 
 /**

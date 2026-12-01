@@ -5,7 +5,7 @@ import { answeringPost } from '../../later/context.ts';
 import { later } from '../../later/index.ts';
 import type { ChatContext } from '../context.ts';
 import { conversationChannel } from '../entry.ts';
-import { postMessage, replyInThread } from '../index.ts';
+import { dmOwner, dmPerson, postMessage, replyInThread } from '../index.ts';
 import { AlreadyAnswered, receipts } from '../receipts.ts';
 
 /**
@@ -40,6 +40,9 @@ const wake = (options: { readonly failSends?: number } = {}) => {
       sent.push({ channelId, root, text });
       return { channelId, messageId: `p${sent.length}` };
     },
+    // The owner's DM is dm1.
+    dmChannel: async (userId: string) =>
+      userId === 'macro|owner@example.com' ? 'dm1' : `dm-${userId}`,
   };
   // What a script's capabilities are given: chat, its wake's receipts, typing.
   const script = (wakeId: string) =>
@@ -47,6 +50,7 @@ const wake = (options: { readonly failSends?: number } = {}) => {
       chat,
       receipts: store(wakeId),
       typing: { stop: async () => undefined },
+      config: { owner: 'macro|owner@example.com' },
     }) as unknown as ChatContext;
   return { disk, clock, store, sent, chat, script };
 };
@@ -216,6 +220,51 @@ test('a disk that cannot claim lets the answer go, as an unmarked run does', asy
     {
       chat,
       receipts: broken,
+      typing: { stop: async () => undefined },
+    } as unknown as ChatContext,
+    { channelId: 'dm1', text: 'hi' }
+  );
+  expect(sent.map(({ text }) => text)).toEqual(['hi']);
+});
+
+test('a DM to the person the run is answering is that one answer too', async () => {
+  const { store, sent, script } = wake();
+  await store(undefined).replying('w1', 'dm1');
+
+  await postMessage(script('w1'), { channelId: 'dm1', text: 'Done.' });
+  await expect(
+    dmOwner(script('w1'), { text: 'Also, the Slack token…' })
+  ).rejects.toBeInstanceOf(AlreadyAnswered);
+  // Someone else's DM isn't this conversation.
+  await dmPerson(script('w1'), {
+    userId: 'macro|eric@example.com',
+    text: 'Hi Eric',
+  });
+  expect(sent.map(({ channelId }) => channelId)).toEqual([
+    'dm1',
+    'dm-macro|eric@example.com',
+  ]);
+});
+
+test('a mark that cannot be read lets the answer go, as an unmarked run does', async () => {
+  const { disk, sent, chat } = wake();
+  const unreadable = receipts({
+    disk: {
+      ...disk,
+      read: async () => {
+        throw new Error('EIO');
+      },
+    },
+    join,
+    directory: 'run/chat/receipts',
+    clock: fixedClock('2026-12-01T18:19:40Z'),
+    wakeId: 'w1',
+    id: () => crypto.randomUUID(),
+  });
+  await postMessage(
+    {
+      chat,
+      receipts: unreadable,
       typing: { stop: async () => undefined },
     } as unknown as ChatContext,
     { channelId: 'dm1', text: 'hi' }

@@ -132,7 +132,12 @@ export const receipts = ({
   const answering = async (channelId: string): Promise<string | undefined> => {
     if (wakeId === undefined || !safe(wakeId)) return undefined;
     const folder = join(directory, wakeId);
-    const run = await readJson(disk, join(folder, replyRunFile), ReplyRun);
+    // A mark that can't be read lets the run post, as an unmarked one does.
+    const run = await readJson(
+      disk,
+      join(folder, replyRunFile),
+      ReplyRun
+    ).catch(() => undefined);
     return run?.channelId === channelId ? folder : undefined;
   };
   const answerName = (root: string | undefined): string | undefined =>
