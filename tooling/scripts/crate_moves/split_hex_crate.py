@@ -70,6 +70,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SPLITS = os.path.join(HERE, "hex_splits")
 LAYERS = ("domain", "inbound", "outbound")
 PART_OF = {"domain": "core", "inbound": "inbound", "outbound": "outbound"}
+LAYER_OF = {part: layer for layer, part in PART_OF.items()}
 PARTS = ("core", "inbound", "outbound")
 ROLE = {
     "core": "the domain: models, ports and services. No I/O",
@@ -397,6 +398,19 @@ class Resolver:
 # ---------------------------------------------------------------- main
 
 
+def layer_snapshot_name(name, old_lib, new_lib, layer):
+    """The name insta gives `name`, a snapshot `<old_lib>__<module path>__<test>`,
+    once its module runs in `new_lib`. A module that was the `layer` module
+    itself loses that segment (`demo__domain__x` becomes `demo_core__x`)."""
+    prefix = old_lib + "__"
+    if not name.endswith(".snap") or not name.startswith(prefix):
+        return None
+    rest = name[len(prefix):]
+    if rest.startswith(layer + "__"):
+        rest = rest[len(layer) + 2:]
+    return f"{new_lib}__{rest}"
+
+
 def require_clean(package, replay_settings=False):
     command = ["git", "diff", "--quiet", "HEAD", "--", "."]
     if replay_settings:
@@ -618,6 +632,14 @@ def main():
         run(sys.executable, os.path.join(HERE, "move_crates.py"), map_path, stdout=subprocess.DEVNULL)
     finally:
         os.remove(map_path)
+
+    # insta names a snapshot after the crate that ran it, so the snapshots
+    # of each moved module follow it into its layer crate.
+    for part in parts:
+        for f in git_files(f"{D}/{part}"):
+            name = layer_snapshot_name(os.path.basename(f), lib_name(pkg), lib_name(names[part]), LAYER_OF[part])
+            if name:
+                run("git", "mv", f, os.path.join(os.path.dirname(f), name))
 
     # 2. Libs.
     if any(l.strip().startswith("//") and not l.strip().startswith(("//!", "///")) for l in header):
