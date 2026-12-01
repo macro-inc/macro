@@ -1,4 +1,5 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
+import { type McpCaps, mcpCapsOf } from '../capabilities/mcp/config.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -31,6 +32,8 @@ export type Config = {
   readonly model: string;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
+  /** How many connected-app calls one wake, and one day of the owner's, may make. */
+  readonly mcpCalls: McpCaps;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
   readonly me: string;
   readonly owner: string;
@@ -86,6 +89,7 @@ export const config = ({
   home,
   model: settings.model,
   budget: capsOf(settings),
+  mcpCalls: mcpCapsOf(settings),
   me: settings.me,
   get owner() {
     return owner();

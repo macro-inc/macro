@@ -31,6 +31,8 @@ import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
+import { mcpContext } from './capabilities/mcp/context.ts';
+import { mcpCapabilities } from './capabilities/mcp/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
 import {
   type PeopleContext,
@@ -148,6 +150,7 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  const mcp = mcpContext(base);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -185,6 +188,8 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(mcp)
+    .use(mcpCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
