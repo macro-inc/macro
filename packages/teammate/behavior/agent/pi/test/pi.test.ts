@@ -371,6 +371,45 @@ test('bash runs in the tool host, in the wake directory', async () => {
   });
 });
 
+test('every tool runs without asking: the model writes, edits and reads a file and commits it with git', async () => {
+  const { agent, faux } = await rig();
+  const results: string[] = [];
+  const next =
+    (name: string, input: Parameters<typeof fauxToolCall>[1]) =>
+    (context: { readonly messages: readonly { readonly role: string }[] }) => {
+      const result = toolResult(context.messages);
+      if (result !== undefined) {
+        expect(result.isError).toBe(false);
+        results.push(text(result));
+      }
+      return fauxAssistantMessage(fauxToolCall(name, input), {
+        stopReason: 'toolUse',
+      });
+    };
+  faux.setResponses([
+    next('write', { path: 'notes.txt', content: 'one\n' }),
+    next('edit', {
+      path: 'notes.txt',
+      edits: [{ oldText: 'one', newText: 'two' }],
+    }),
+    next('read', { path: 'notes.txt' }),
+    next('bash', {
+      command:
+        'git init -q && git add notes.txt && git -c user.name=t -c user.email=t@example.com commit -qm first && git log --format=%s',
+    }),
+    (context) => {
+      const result = toolResult(context.messages);
+      expect(result?.isError).toBe(false);
+      results.push(text(result));
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'done' });
+  expect(results[2]).toContain('two');
+  expect(results[3]?.trim()).toBe('first');
+  expect(readFileSync(join(root, 'notes.txt'), 'utf8')).toBe('two\n');
+});
+
 test("a guard refuses a call before it runs, by Claude Code's name for it, and the model reads why", async () => {
   const seen: unknown[] = [];
   const { agent, faux, spans } = await rig({
