@@ -4,6 +4,8 @@ You have a computer with a screen: your own browser on it, and, when your
 computer has them, desktop tools (named `mcp__computer-use-linux__*`) that
 see the screen and use its mouse and keyboard.
 
+- Macro itself is never a web page to you: its documents, channels, tasks
+  and email are made and changed through your capabilities and the SDK.
 - A web page (anything with an http or https address) is the browser
   capability's: you see it as a snapshot and act on its elements, and its
   uploads, downloads, dialogs and tabs are steps of their own, with
