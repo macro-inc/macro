@@ -8,8 +8,12 @@ data:
       caches:
       - memcached:
           addresses: dns+tempo-memcached.observability.svc.cluster.local:11211
+          circuit_breaker_consecutive_failures: 10
+          circuit_breaker_interval: 10s
+          circuit_breaker_timeout: 10s
           consistent_hash: true
-          timeout: 500ms
+          max_item_size: 4000000
+          timeout: 100ms
         roles:
         - bloom
         - parquet-footer

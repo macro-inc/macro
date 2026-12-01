@@ -157,7 +157,16 @@ in
               # Every replica, through the headless Service.
               addresses = "dns+${memcached.name}.${shared.namespace}.svc.cluster.local:${toString memcached.port}";
               consistent_hash = true;
-              timeout = "500ms";
+              # Bloom checks wait on the cache inside trace-by-ID's 10 workers,
+              # so a stalled cache must fail fast and then be skipped: after
+              # 10 failures in a row Tempo goes to S3 alone for 10s.
+              timeout = "100ms";
+              circuit_breaker_consecutive_failures = 10;
+              circuit_breaker_timeout = "10s";
+              circuit_breaker_interval = "10s";
+              # Below memcached's own item limit (below), so Tempo doesn't send
+              # what the server would refuse.
+              max_item_size = 4000000;
             };
             roles = [
               "bloom"
