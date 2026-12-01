@@ -222,6 +222,7 @@ export {
   wrapXml,
 } from './mentions';
 export type { RequestActivity } from './utils/activity';
+export { MacroRateLimitedError } from './utils/unwrap';
 /**
  * The authenticated SDK client; every namespace hangs off it.
  *

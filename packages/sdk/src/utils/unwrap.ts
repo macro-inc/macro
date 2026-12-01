@@ -69,11 +69,41 @@ export class MacroForbiddenError extends MacroApiError {
   }
 }
 
-/** The API error class for an HTTP status. */
-function apiError(status: number, data: unknown): MacroApiError {
-  return status === 403
-    ? new MacroForbiddenError(data)
-    : new MacroApiError(status, data);
+/**
+ * A 429: the service, or the source behind it, asked to slow down.
+ * `retryAfterSeconds` is how long it asked to wait, when it said; retry the
+ * same call no sooner.
+ */
+export class MacroRateLimitedError extends MacroApiError {
+  constructor(
+    data: unknown,
+    readonly retryAfterSeconds: number | undefined,
+  ) {
+    super(429, data);
+    this.name = 'MacroRateLimitedError';
+  }
+}
+
+/** The whole seconds a `Retry-After` header asks to wait, if it names any. */
+function retryAfterSeconds(response: Response | undefined): number | undefined {
+  const seconds = Number(response?.headers.get('Retry-After'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** The API error class for a failed response. */
+function apiError(
+  status: number,
+  data: unknown,
+  response: Response | undefined,
+): MacroApiError {
+  return match(status)
+    .returnType<MacroApiError>()
+    .with(403, () => new MacroForbiddenError(data))
+    .with(
+      429,
+      () => new MacroRateLimitedError(data, retryAfterSeconds(response)),
+    )
+    .otherwise(() => new MacroApiError(status, data));
 }
 
 /** The API succeeded but the addressed entity doesn't exist in the result. */
@@ -86,7 +116,8 @@ export class MacroNotFoundError extends MacroError {
 
 /**
  * Turn a hey-api `{ data, error, response? }` result into either the success
- * payload or a thrown MacroApiError (MacroForbiddenError for a 403).
+ * payload or a thrown MacroApiError (MacroForbiddenError for a 403,
+ * MacroRateLimitedError for a 429).
  */
 export function unwrap<TData, TError>(res: {
   data?: TData;
@@ -94,6 +125,6 @@ export function unwrap<TData, TError>(res: {
   response?: Response;
 }): TData {
   if (res.error !== undefined)
-    throw apiError(res.response?.status ?? 0, res.error);
+    throw apiError(res.response?.status ?? 0, res.error, res.response);
   return res.data as TData;
 }

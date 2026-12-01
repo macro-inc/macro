@@ -6,7 +6,11 @@ import type {
 } from '../generated/storage/types.gen';
 import { DatabaseTable } from '../src/entities/databases/table';
 import { DatabaseView } from '../src/entities/databases/view';
-import { Macro, MacroOpRefusedError } from '../src/macro';
+import {
+  Macro,
+  MacroOpRefusedError,
+  MacroRateLimitedError,
+} from '../src/macro';
 
 const originalFetch = globalThis.fetch;
 const databaseId = '0198a4cc-e138-7670-a308-a6b766602700';
@@ -1307,14 +1311,6 @@ describe('Database syncs', () => {
         });
       if (request.url === `${host}/databases`)
         return Response.json(support.database, { status: 201 });
-      if (request.url === `${host}/databases/${databaseId}`)
-        return Response.json(support);
-      if (request.url === `${host}/databases/${databaseId}/ops`)
-        return Response.json({
-          results: [
-            { kind: 'table', table: tableId, change: { kind: 'deleted' } },
-          ],
-        });
       const syncsMade = requests.filter(
         ({ url }) => url === `${cognition}/databases/${databaseId}/syncs`,
       ).length;
@@ -1368,13 +1364,12 @@ describe('Database syncs', () => {
         url: `${cognition}/databases/syncs/sources`,
         body: undefined,
       },
-      // The client makes the database, adds the sync, then drops the first
-      // table the synced one stands in for.
-      { method: 'POST', url: `${host}/databases`, body: { name: 'Roadmap' } },
+      // The client makes the database under an id it chose, then adds the
+      // sync; the database keeps its first table.
       {
-        method: 'GET',
-        url: `${host}/databases/${databaseId}`,
-        body: undefined,
+        method: 'POST',
+        url: `${host}/databases`,
+        body: { name: 'Roadmap', id: expect.any(String) },
       },
       {
         method: 'POST',
@@ -1389,17 +1384,80 @@ describe('Database syncs', () => {
       },
       {
         method: 'POST',
-        url: `${host}/databases/${databaseId}/ops`,
-        body: {
-          ops: [{ kind: 'table', table: tableId, change: { kind: 'delete' } }],
-          baseVersions: { [tableId]: ticketsTable.version },
-        },
-      },
-      {
-        method: 'POST',
         url: `${cognition}/databases/${databaseId}/syncs`,
         body: { id: expect.any(String), source: { kind: 'granola_meetings' } },
       },
+    ]);
+  });
+
+  test('repeats a create whose response was lost under the same ids, making one database and one sync', async () => {
+    const requests: { url: string; body: { id?: string } }[] = [];
+    intercept(async (request) => {
+      const body = (await request.json()) as { id?: string };
+      requests.push({ url: request.url, body });
+      const tries = requests.filter(({ url }) => url === request.url).length;
+      if (request.url === `${host}/databases`) {
+        if (tries === 1) return new Response(null, { status: 503 });
+        return Response.json(
+          { ...support.database, id: databaseId },
+          { status: 201 },
+        );
+      }
+      if (tries === 1)
+        return Response.json(
+          { message: 'busy' },
+          { status: 429, headers: { 'Retry-After': '1' } },
+        );
+      return Response.json(notionSync, { status: 201 });
+    });
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: host, cognition },
+    });
+
+    const sync = await macro.databases.createSynced({
+      kind: 'granola_meetings',
+    });
+
+    expect(sync.database.id).toBe(databaseId);
+    const databaseCreates = requests.filter(
+      ({ url }) => url === `${host}/databases`,
+    );
+    const syncCreates = requests.filter(
+      ({ url }) => url === `${cognition}/databases/${databaseId}/syncs`,
+    );
+    expect(databaseCreates).toHaveLength(2);
+    expect(databaseCreates[1]?.body.id).toBe(databaseCreates[0]?.body.id);
+    expect(syncCreates).toHaveLength(2);
+    expect(syncCreates[1]?.body.id).toBe(syncCreates[0]?.body.id);
+  });
+
+  test('keeps the database when its sync cannot be added, and throws the typed rate limit', async () => {
+    const requests: { method: string; url: string }[] = [];
+    intercept(async (request) => {
+      requests.push({ method: request.method, url: request.url });
+      if (request.url === `${host}/databases`)
+        return Response.json(support.database, { status: 201 });
+      return Response.json(
+        { message: 'busy' },
+        { status: 429, headers: { 'Retry-After': '120' } },
+      );
+    });
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: host, cognition },
+    });
+
+    const error = await macro.databases
+      .createSynced({ kind: 'granola_meetings' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(MacroRateLimitedError);
+    expect((error as MacroRateLimitedError).retryAfterSeconds).toBe(120);
+    // Nothing is deleted or trashed: one create each, no cleanup.
+    expect(requests).toEqual([
+      { method: 'POST', url: `${host}/databases` },
+      { method: 'POST', url: `${cognition}/databases/${databaseId}/syncs` },
     ]);
   });
 

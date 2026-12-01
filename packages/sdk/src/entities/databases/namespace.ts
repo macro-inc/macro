@@ -171,6 +171,9 @@ export class DatabaseNamespace {
    * a schedule, acting as the caller. The sync's `database` is the new
    * database.
    *
+   * Failed requests repeat with the same ids, so no duplicate is made. If the
+   * sync still fails, the database stays; `addSync` on it finishes.
+   *
    * @write
    * @openworld
    * @mcp-exclude Takes a source handle built from a listing record, which an MCP call can't reference.
