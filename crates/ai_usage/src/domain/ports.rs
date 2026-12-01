@@ -87,6 +87,11 @@ pub enum AiFeature {
     /// An agent session its opener made non-billable: background work the
     /// user didn't ask for turn by turn. Recorded, never billed.
     NonBillableAgentSession,
+    /// Checking an event routine's trigger condition before it runs.
+    RoutineCondition,
+    /// Rewriting a routine's code for a newer SDK before it runs: upkeep
+    /// Macro owes the user, so it is recorded and never billed.
+    RoutineCodeUpgrade,
 }
 
 /// Strip a provider prefix from a routing id, yielding the bare model api id
