@@ -319,7 +319,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     }
     const holder = projectHeldElsewhere(target);
     if (holder) {
-      holder.activate();
+      guard.bringForward(holder.activate);
       toast.alert(t('nav.contentAlreadyOpen'));
       return;
     }

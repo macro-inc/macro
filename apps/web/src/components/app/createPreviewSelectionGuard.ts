@@ -1,6 +1,7 @@
 import type { NavigationStackChangeReason } from '@app/components/navigation-stack/NavigationStack';
 import { goToChannelMessage } from '@block-channel/utils/link';
 import { toast } from '@core/component/Toast/Toast';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { createSignal, onCleanup, untrack, useContext } from 'solid-js';
@@ -24,6 +25,11 @@ type SelectPreview = (
 export type PreviewSelectionGuard = SelectPreview & {
   /** Checks a requested selection without claiming it before navigation commits. */
   canSelect: SelectPreview;
+  /**
+   * Brings forward a pane the guard can't see that already shows the
+   * requested selection, with keyboard focus, as a yielded selection does.
+   */
+  bringForward: (activate: () => void) => void;
 };
 
 /** Call after changing selection. Use canSelect before cancellable navigation. */
@@ -51,6 +57,13 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     if (!target) return;
     return { type: target.blockType, id: target.blockId };
   };
+  // The press that asked for the selection put focus in this pane, and the
+  // split focus tracker would hand activation back to it, so focus follows
+  // the pane that shows the item, as after opening it from Cmd+K.
+  const bringForward = (activate: () => void) => {
+    activate();
+    if (!isTouchDevice()) manager.returnFocus();
+  };
   const canSelect: SelectPreview = (selection, reason = 'navigate') =>
     untrack(() => {
       const target = targetFor(selection);
@@ -58,7 +71,7 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
       const existing = next && manager.findOpenView(next);
       if (existing && existing.owner !== owner) {
         if (reason === 'navigate') {
-          existing.activate?.();
+          if (existing.activate) bringForward(existing.activate);
           const params = target?.params;
           const messageId =
             params && 'channel_message_id' in params
@@ -114,5 +127,5 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     return true;
   };
 
-  return Object.assign(select, { canSelect });
+  return Object.assign(select, { canSelect, bringForward });
 }
