@@ -198,7 +198,10 @@ instead.
 - **No model at run time.** A routine's code steps reach the owner's
   connected apps directly, so an agent writes the feed's code once and
   each run is plain code. Before this design, only agent steps could reach
-  connected apps. That is a Routines feature, usable outside artifacts.
+  connected apps. That is a Routines feature, usable outside artifacts: a
+  code step's `apps` reaches the apps its routine lists, under the rules
+  its Ask AI step runs under, and a dry run calls none
+  (`crates/routine_program/src/code_steps.md`).
 - **A model only where it is wanted.** A part of the page written in
   natural language comes from an agent step in the same routine, writing
   its text into the database. It costs one model call per run, not per

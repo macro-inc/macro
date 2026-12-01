@@ -128,12 +128,13 @@ each run.
   the `DraftApps` port the harness sets with `RoutineDrafts::with_apps`);
   without the port, or when it fails, the draft goes on without the list.
   The session requires (`apps`, the task's `mcp_servers`) the listed ones
-  its Ask AI step uses, and names in its check (`missingApps`, kept as
+  its steps use (code steps call them through `apps`, the Ask AI step as
+  tools), and names in its check (`missingApps`, kept as
   `RoutineCheck::missing_apps` by `named_missing_apps`: well-formed, not
   already required, at most ten) those it needs that aren't connected; a
   check never fails for them. The draft holds both (`apps`,
   `missing_apps`), sorted again against the listed apps so a required one
-  is always connected, and neither when it has no Ask AI step. The
+  is always connected. The
   required apps that aren't connected join the missing ones unbounded, so
   the drafter bounds the list again (`service::missing_apps`) before it
   asks which of them a routine of the owner's can require once connected

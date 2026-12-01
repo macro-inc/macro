@@ -18,7 +18,7 @@ no I/O.
   (`src/code_steps.md`, how to write a code step: the one description
   CreateRoutine, the scheduler's drafter and the Compose Routines skill read),
   `STEP_CONTEXT` (the type of
-  `main`'s argument: `run`, `routine`, `trigger`, `steps`, `knobs`), `code_version`
+  `main`'s argument: `run`, `routine`, `trigger`, `steps`, `knobs`, `apps`), `code_version`
   (the SDK fingerprint plus a hash of `STEP_CONTEXT`, recorded as `sdk`),
   `assign_step_ids` (ids from titles, on save) and `check_files` (each code
   step's file, with `steps` typed from the code steps before it).
@@ -95,7 +95,10 @@ no I/O.
   `type StepContext` to each file, after its source so diagnostics keep their
   lines, and a step reads earlier steps' return types by importing their
   files. A change to one step's return can fail a later step.
-- A program with `mcp_servers` needs an agent step (`AppsWithoutAgent`).
+- A program's `mcp_servers` (the apps it lists) serve its code steps and
+  its Ask AI step alike: code reaches them through `apps`, which
+  `check_files` types with the union of their slugs (`never` with none), so
+  code can name no other app.
 - `dangerously_operate_as_user` only changes code steps' attribution; agent
   steps keep their agent's. Only the owner sets it: drafts never carry it and
   sharing a routine as a template drops it.

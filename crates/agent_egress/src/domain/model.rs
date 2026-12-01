@@ -226,6 +226,32 @@ pub fn is_macro_staff(user: &MacroUserIdStr<'_>) -> bool {
     user.email_part().domain_part() == STAFF_EMAIL_DOMAIN
 }
 
+/// Whose work an MCP exchange is: the upstream connections it opens are
+/// kept apart by it, so one session's or run's MCP state never reaches
+/// another's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum McpCaller {
+    /// An agent session's sandbox or code execution.
+    Session(AgentSessionId),
+    /// A routine run's code step, by the run's id.
+    RoutineRun(uuid::Uuid),
+}
+
+/// What a routine run's code step may reach: the apps its program declares,
+/// in its owner's accounts. There is no session and no person behind it; it
+/// runs as its owner's program, as the routine's Ask AI step does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoutineAppGrant {
+    /// The routine's owner, whose connections it spends.
+    pub owner: MacroUserIdStr<'static>,
+    /// The agent the run writes as; connected apps ignore it.
+    pub agent: bot_id::BotId,
+    /// The run in progress.
+    pub run: uuid::Uuid,
+    /// The apps the routine declares (its program's `mcp_servers`).
+    pub apps: Vec<ConnectorId>,
+}
+
 /// What a verified session token entitles its holder to.
 ///
 /// A session spends the credentials of the person who opened it, and nobody
@@ -294,7 +320,7 @@ impl SessionGrant {
 
 /// `google_sheets` → `Google Sheets`: the fallback name for an app nobody
 /// gave a display name.
-fn readable_slug(slug: &McpServerSlug) -> String {
+pub(crate) fn readable_slug(slug: &McpServerSlug) -> String {
     slug.as_str()
         .split(['_', '-'])
         .filter(|word| !word.is_empty())

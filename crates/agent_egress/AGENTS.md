@@ -59,6 +59,15 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   `tools/call` is `EgressError::RateLimited` (with its `Retry-After`), which
   `exchange_as` returns as an error, never as an `isError` result (the
   sandbox proxy answers a tool result saying the call did not run).
+- `RoutineMcpExchange` (same file): in-process `tools/list`/`tools/call` for
+  a routine's code step, which has no session (`RoutineAppGrant`: the
+  owner, the run, the apps the routine lists as the `Selection`). Same
+  credential resolution and not-connected answers; its prompter is the
+  owner's own program, as for the routine's Ask AI step, so nothing is held
+  except a write the owner confirms (`owner_confirms`), which it refuses as
+  an `isError` result since a code step has nobody to ask. The actor
+  transport keeps upstream MCP sessions apart by `McpCaller` (a session or
+  a routine run).
 
 ## Scope
 

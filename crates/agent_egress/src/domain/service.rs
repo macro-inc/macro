@@ -58,6 +58,21 @@ pub trait SessionMcpExchange: Send + Sync {
     ) -> impl Future<Output = Result<serde_json::Value, EgressError>> + Send;
 }
 
+/// MCP exchanges for a routine run's code step, which the caller admitted
+/// against the run itself. There is no session: it reaches only the apps
+/// its routine declares, in its owner's accounts.
+pub trait RoutineMcpExchange: Send + Sync {
+    /// One `tools/list` or `tools/call` on `app` for `grant`'s run. Returns
+    /// the MCP `result` payload; an app it may not reach, or a tool it may
+    /// not call unattended, answers with an `isError` result saying why.
+    fn routine_exchange(
+        &self,
+        grant: &crate::domain::model::RoutineAppGrant,
+        app: &crate::domain::model::McpServerSlug,
+        request: serde_json::Value,
+    ) -> impl Future<Output = Result<serde_json::Value, EgressError>> + Send;
+}
+
 /// The service, over its ports.
 ///
 /// Held tool calls are refused until [`Self::with_owner_approvals`] says how
