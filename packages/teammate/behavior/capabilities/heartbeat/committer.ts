@@ -10,7 +10,10 @@
  * Pacing: an urgent change (a job created, blocked, reporting or ending)
  * commits within `settle` of the first ask, once at least `gap` has passed
  * since the last commit; anything else waits for the next `idle` beat.
- * Asks that arrive while one waits or runs join the next batch.
+ * Asks that arrive while one waits or runs join the next batch. A batch
+ * that doesn't reach the remote (a refused push, a pull that couldn't run,
+ * a busy lock, an error) is tried again, waiting twice as long each time,
+ * up to five minutes.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { CommitResult } from './commit.ts';
@@ -33,6 +36,9 @@ export const pacing = {
   /** How long a change that isn't urgent waits. */
   idle: Temporal.Duration.from({ seconds: 60 }),
 } as const;
+
+/** The longest a failing batch waits between tries. */
+const longest = Temporal.Duration.from({ minutes: 5 });
 
 export type Pacing = {
   readonly settle: Temporal.Duration;
@@ -114,6 +120,15 @@ export const committer = ({
   /** When the commit now waited for will run; a sooner ask replaces it. */
   let target: Temporal.Instant | undefined;
   let running: Promise<CommitResult | undefined> = Promise.resolve(undefined);
+  /** Batches that failed in a row: each doubles the wait, up to `longest`. */
+  let failures = 0;
+  const backoff = (): Temporal.Duration => {
+    const seconds = Math.min(
+      pace.gap.total('seconds') * 2 ** failures,
+      longest.total('seconds')
+    );
+    return Temporal.Duration.from({ seconds: Math.round(seconds) });
+  };
 
   /** Commits the pending batch after whatever commit is running. */
   const run = (): Promise<CommitResult | undefined> => {
@@ -122,19 +137,28 @@ export const committer = ({
       pending = [];
       firstAsked = undefined;
       if (batch.length === 0) return undefined;
-      try {
-        const result = await commit(batchMessage(batch));
-        lastCommit = clock.now();
-        // A push refused (rate, race, no network) stays committed locally,
-        // and the next batch pushes it.
-        if (result !== 'pushed' && result !== 'clean' && result !== 'committed')
-          log(`committer: ${result}; the next batch retries`);
-        return result;
-      } catch (error) {
-        // The changes are still in the tree: ask again so they aren't stranded.
+      const retry = (why: string): void => {
+        // The changes are still in the tree, or committed but not pushed:
+        // ask again, backing off, so they aren't stranded.
         pending = [...batch, ...pending];
         firstAsked ??= clock.now();
-        log(`committer: failed: ${String(error)}`);
+        failures += 1;
+        lastCommit = clock.now();
+        log(`committer: ${why}; retrying in ${backoff().total('seconds')} s`);
+      };
+      try {
+        const result = await commit(batchMessage(batch));
+        if (
+          result === 'pushed' ||
+          result === 'clean' ||
+          result === 'committed'
+        ) {
+          failures = 0;
+          lastCommit = clock.now();
+        } else retry(result);
+        return result;
+      } catch (error) {
+        retry(`failed: ${String(error)}`);
         return undefined;
       }
     });
@@ -152,7 +176,7 @@ export const committer = ({
           lastCommit,
           now,
         },
-        pace
+        { ...pace, gap: backoff() }
       )
     );
     // One already waits for as soon or sooner: it takes this change too.

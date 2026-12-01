@@ -164,18 +164,40 @@ describe('committer', () => {
     expect(git.messages).toHaveLength(1);
   });
 
-  test('a failed push is logged and the next batch carries on', async () => {
+  test('a batch that did not reach the remote is tried again, backing off', async () => {
     const clock = manualClock(start);
-    const git = recording('push-failed');
+    const results: CommitResult[] = ['push-failed', 'pull-failed', 'pushed'];
+    const messages: string[] = [];
     const lines: string[] = [];
     const commits = committer({
-      commit: git.commit,
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
       clock,
       log: (line) => lines.push(line),
     });
-    commits.soon({ what: 'created', job: 'a', urgent: true });
+    commits.soon({ what: 'done', job: 'a', urgent: true });
     await clock.advance(2);
-    expect(lines).toEqual(['committer: push-failed; the next batch retries']);
+    expect(messages).toHaveLength(1);
+    // 20 s after the first failure, then 40 s after the second.
+    await clock.advance(19);
+    expect(messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(messages).toHaveLength(2);
+    await clock.advance(40);
+    expect(messages).toEqual([
+      'teammate: job "a" done',
+      'teammate: job "a" done',
+      'teammate: job "a" done',
+    ]);
+    expect(lines).toEqual([
+      'committer: push-failed; retrying in 20 s',
+      'committer: pull-failed; retrying in 40 s',
+    ]);
+    // Through: nothing more to commit.
+    await clock.advance(600);
+    expect(messages).toHaveLength(3);
   });
 
   test('a commit that throws keeps its changes for the next try', async () => {
@@ -194,7 +216,7 @@ describe('committer', () => {
     commits.soon({ what: 'created', job: 'a', urgent: true });
     await clock.advance(2);
     fail = false;
-    await clock.advance(pacing.gap.total('seconds'));
+    await clock.advance(pacing.gap.total('seconds') * 2);
     expect(messages).toEqual([
       'teammate: job "a" created',
       'teammate: job "a" created',
