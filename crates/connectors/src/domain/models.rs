@@ -690,7 +690,8 @@ impl ApiResponse {
         if let Ok(seconds) = value.parse() {
             return Some(std::time::Duration::from_secs(seconds));
         }
-        let at = std::time::SystemTime::from(chrono::DateTime::parse_from_rfc2822(value).ok()?);
+        // Any HTTP-date form RFC 9110 has recipients accept.
+        let at = httpdate::parse_http_date(value).ok()?;
         Some(at.duration_since(now).unwrap_or_default())
     }
 }

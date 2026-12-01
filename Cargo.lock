@@ -5464,6 +5464,7 @@ dependencies = [
  "feature_flags",
  "futures",
  "http 1.4.0",
+ "httpdate",
  "macro_authorization",
  "macro_db_migrator",
  "macro_env",

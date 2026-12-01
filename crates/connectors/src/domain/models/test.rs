@@ -66,6 +66,35 @@ fn api_response_reads_retry_after_in_seconds() {
 }
 
 #[test]
+fn api_response_reads_retry_after_in_every_http_date_form() {
+    // RFC 9110 section 5.6.7: recipients accept the preferred IMF-fixdate and
+    // both obsolete forms, RFC 850 and asctime.
+    let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_684_852_921);
+    for date in [
+        "Tue, 23 May 2023 14:42:03 GMT",
+        "Tuesday, 23-May-23 14:42:03 GMT",
+        "Tue May 23 14:42:03 2023",
+    ] {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            http::header::RETRY_AFTER,
+            http::HeaderValue::from_static(date),
+        );
+        let response = ApiResponse {
+            status: http::StatusCode::TOO_MANY_REQUESTS,
+            headers,
+            body: String::new(),
+        };
+
+        assert_eq!(
+            response.retry_after_from(now),
+            Some(std::time::Duration::from_secs(2)),
+            "{date}"
+        );
+    }
+}
+
+#[test]
 fn api_response_reads_retry_after_as_an_http_date() {
     let mut headers = http::HeaderMap::new();
     headers.insert(
