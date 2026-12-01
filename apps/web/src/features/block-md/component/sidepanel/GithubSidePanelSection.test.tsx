@@ -54,7 +54,9 @@ it('opens a synced pull request beside the task, as the header pill does', () =>
   mocks.pullRequests = [{ ...pullRequest, foreignEntityId: 'pr-entity' }];
   render(() => <GithubSidePanelSection documentId="task-1" isTask />);
 
-  const title = screen.getByRole('button', { name: pullRequest.name });
+  const title = screen.getByRole('button', {
+    name: 'fix(tasks): keep the draft',
+  });
   expect(fireEvent.mouseDown(title)).toBe(false);
   fireEvent.click(title);
   fireEvent.click(title, { shiftKey: true });
@@ -77,7 +79,9 @@ it('opens a pull request Macro has not synced on GitHub', () => {
   mocks.pullRequests = [pullRequest];
   render(() => <GithubSidePanelSection documentId="task-1" isTask />);
 
-  fireEvent.click(screen.getByRole('button', { name: pullRequest.name }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'fix(tasks): keep the draft' })
+  );
 
   expect(mocks.openExternalUrl).toHaveBeenCalledWith(pullRequest.url);
   expect(mocks.openWithSplit).not.toHaveBeenCalled();
