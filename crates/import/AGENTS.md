@@ -586,8 +586,8 @@ as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
 and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
 the source, so a run adopted after its flag went off reads nothing. The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
-same key gates the web catalog row (`ImportProvider.flag`) and the
-connectors listing (`Importable::with_flagged`).
+same key gates the web catalog row (`ImportProvider.flag`); the connectors
+listing's `importAvailable` does not read rollout flags.
 
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed
