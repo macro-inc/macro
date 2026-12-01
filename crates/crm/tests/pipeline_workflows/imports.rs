@@ -1014,8 +1014,19 @@ async fn a_member_moved_while_their_pipeline_is_provisioned_makes_nothing(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    // The writer waits on the team row inside its provisioning transaction,
-    // after every check outside it.
+    // The request is reserved already, so the writer's reservation takes no
+    // lock on the team row (it inserts nothing), and the first wait on that
+    // row is inside its provisioning transaction, after every check outside
+    // it.
+    sqlx::query!(
+        "INSERT INTO crm_import_requests (team_id, request_id, kind, record_id) VALUES ($1, $2, 'pipeline', $3)",
+        request.team_id,
+        request.id,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut held = pool.begin().await.unwrap();
     sqlx::query!(
         "SELECT id FROM team WHERE id = $1 FOR UPDATE",
