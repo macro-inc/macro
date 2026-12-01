@@ -51,11 +51,16 @@ describe('offered import providers', () => {
   });
 
   it('hides Attio while its rollout flag is off', () => {
-    // No env override and no PostHog answer: the flag reads off.
+    const attio = crm.providers.find(
+      (provider) => provider.appSlug === 'attio'
+    );
+    expect(attio?.flag?.key).toBe('enable-attio-import');
     expect(enableAttioImport.override).toBeUndefined();
 
-    expect(slugs(crm)).not.toContain('attio');
-    expect(importSourceFor('attio')).toBeUndefined();
-    expect(importSourceFor('hubspot')?.provider.name).toBe('HubSpot');
+    expect(slugs(crm, off)).not.toContain('attio');
+    expect(slugs(crm, () => true)).toContain('attio');
+    expect(importSourceFor('attio', off)).toBeUndefined();
+    expect(importSourceFor('attio', () => true)?.provider.name).toBe('Attio');
+    expect(importSourceFor('hubspot', off)?.provider.name).toBe('HubSpot');
   });
 });
