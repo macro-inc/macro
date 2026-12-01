@@ -79,6 +79,8 @@ fn skill_only_filter() -> EntityFilterAst {
         // Agent sessions and database rows are opt-in as well.
         agent_session_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
     }
 }

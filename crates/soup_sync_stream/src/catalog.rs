@@ -507,6 +507,8 @@ fn non_email_excluded() -> Filters {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
     }
 }
@@ -597,6 +599,8 @@ fn core_rest_filters() -> Filters {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
     }
 }
