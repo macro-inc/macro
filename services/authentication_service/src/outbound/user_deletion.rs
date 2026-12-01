@@ -30,6 +30,7 @@ pub struct UserDeletionAdapter<T: TeamService, O: OnboardingRepo, C: ContactList
     internal_key: String,
     harness_url: String,
     scheduled_action_url: String,
+    agent_mailboxes: crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
 }
 
 impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionAdapter<T, O, C> {
@@ -53,6 +54,7 @@ impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionAdapt
         internal_key: String,
         harness_url: String,
         scheduled_action_url: String,
+        agent_mailboxes: crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
     ) -> Result<Self, Report> {
         Ok(Self {
             db,
@@ -68,6 +70,7 @@ impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionAdapt
             internal_key,
             harness_url,
             scheduled_action_url,
+            agent_mailboxes,
         })
     }
 
@@ -111,6 +114,14 @@ impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionGatew
     async fn delete_agent_sessions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.delete_owned(&self.harness_url, "agent-sessions", user)
             .await
+    }
+
+    async fn delete_agent_mailbox(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+        self.agent_mailboxes
+            .release(user)
+            .await
+            .context("failed to delete the agent mailbox")?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self, user), fields(user = %user), err)]

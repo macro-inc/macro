@@ -161,6 +161,7 @@ function refusalText(refusal: MergeRefusal, copy: MergeCopy): string {
   return match(refusal.code)
     .with('merge_permission_required', () => copy.refusePermission())
     .with('merge_unavailable', () => copy.refuseUnavailable())
+    .with('merge_availability_unknown', () => t('crm.mergeAvailabilityUnknown'))
     .with('record_unavailable', () => copy.refuseMissing())
     .with('record_hidden', () => copy.refuseArchived())
     .with('record_already_merged', () => copy.refuseMerged())
@@ -250,6 +251,16 @@ export function MergeDialog(props: MergeDialogProps) {
       await load();
       return;
     }
+    // Nothing ran this time: the review stays for another try under the same
+    // key. An earlier unconfirmed try may still have merged, so its notice stays.
+    if (answer.refusal.code === 'merge_availability_unknown') {
+      setNotice(
+        attempted() === undefined
+          ? t('crm.mergeAvailabilityUnknown')
+          : t('crm.mergeUnconfirmed')
+      );
+      return;
+    }
     // The merge may have gone through: merging again sends the same key,
     // which answers with the first result instead of merging twice.
     if (answer.refusal.code === 'merge_unconfirmed') {
@@ -261,6 +272,13 @@ export function MergeDialog(props: MergeDialogProps) {
   };
 
   const close = () => !pending() && props.onOpenChange(false);
+  const retryableReview = () => {
+    const current = review();
+    return (
+      current.t === 'refused' &&
+      current.refusal.code === 'merge_availability_unknown'
+    );
+  };
   const size = () => (isMobile() ? 'xl' : 'md');
   const ready = () => {
     const current = review();
@@ -457,9 +475,22 @@ export function MergeDialog(props: MergeDialogProps) {
               <Show
                 when={ready() || review().t === 'loading'}
                 fallback={
-                  <Button variant="primary" size={size()} onClick={close}>
-                    {t('common.close')}
-                  </Button>
+                  <Show
+                    when={retryableReview()}
+                    fallback={
+                      <Button variant="primary" size={size()} onClick={close}>
+                        {t('common.close')}
+                      </Button>
+                    }
+                  >
+                    <Button
+                      variant="primary"
+                      size={size()}
+                      onClick={openReview}
+                    >
+                      {t('crm.tryAgain')}
+                    </Button>
+                  </Show>
                 }
               >
                 <Button

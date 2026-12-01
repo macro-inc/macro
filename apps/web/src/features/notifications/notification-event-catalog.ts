@@ -2,11 +2,20 @@
  * Event types the notification service lets a user disable.
  * Keep this list aligned with `BLOCKABLE_NOTIFICATIONS` in
  * `services/notification_service/src/api/user_notification.rs`.
- * `email-digest-notification` is a delivery control, not an inbox event.
+ * `email-digest-notification` and `whatsapp-mobile-notification` are
+ * delivery controls, not inbox events.
  */
 
 export const EMAIL_DIGEST_NOTIFICATION_TYPE =
   'email-digest-notification' as const;
+
+/**
+ * Turned off, WhatsApp messages stop pushing to the Macro mobile app. Desktop
+ * notifications and the Inbox are unchanged. Matches the backend's
+ * `MobilePushPreference::WhatsappMobileNotification`.
+ */
+export const WHATSAPP_MOBILE_NOTIFICATION_TYPE =
+  'whatsapp-mobile-notification' as const;
 
 export type NotificationEventGroupId =
   | 'channels'
