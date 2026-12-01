@@ -40,6 +40,7 @@ mod check_deploy_nix_sources;
 mod check_generated;
 mod check_node_modules_nix;
 mod check_tauri_lockfiles;
+mod check_teammate_runtime_version;
 mod checks_lock;
 mod ci_gate_fork;
 mod ci_gate_label;
@@ -579,6 +580,13 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "agent_runtime_rollout",
         file_name: "agent-runtime-rollout.yml",
         render_yaml: || render_gh_workflow(agent_runtime_rollout::agent_runtime_rollout)(),
+    },
+    WorkflowFile {
+        slug: "check_teammate_runtime_version",
+        file_name: "check_teammate_runtime_version.yml",
+        render_yaml: || {
+            render_gh_workflow(check_teammate_runtime_version::check_teammate_runtime_version)()
+        },
     },
     WorkflowFile {
         slug: "teammate_runtime_release",

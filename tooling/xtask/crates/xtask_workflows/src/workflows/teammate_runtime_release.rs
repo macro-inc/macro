@@ -25,35 +25,46 @@ use crate::workflows::{runners, steps, vars};
 mod test;
 
 /// The files `.#macro-agent-runtime` is built from
-/// (`nix/macro-box/_agent-runtime.nix`). Keep them in step with its filesets.
-pub const RUNTIME_PATHS: &[RepoGlob<'static>] = &[
-    xtask_paths::repo_glob!("packages/teammate/**"),
-    xtask_paths::repo_glob!("packages/muppet/**"),
-    xtask_paths::repo_glob!("packages/observability/package.json"),
-    xtask_paths::repo_glob!("packages/observability/src/**"),
-    xtask_paths::repo_glob!("packages/sdk/package.json"),
-    xtask_paths::repo_glob!("packages/sdk/tsconfig.json"),
-    xtask_paths::repo_glob!("packages/sdk/tsconfig.build.json"),
-    xtask_paths::repo_glob!("packages/sdk/scripts/build.ts"),
-    xtask_paths::repo_glob!("packages/sdk/src/**"),
-    xtask_paths::repo_glob!("packages/sdk/generated/**"),
-    xtask_paths::repo_glob!("packages/starter-agent/package.json"),
-    xtask_paths::repo_glob!("nix/macro-box/_agent-runtime.nix"),
-];
+/// (`nix/macro-box/_agent-runtime.nix`), then `$extra`. Keep them in step with
+/// its filesets.
+macro_rules! runtime_paths {
+    ($($extra:literal),* $(,)?) => {
+        &[
+            xtask_paths::repo_glob!("packages/teammate/**"),
+            xtask_paths::repo_glob!("packages/muppet/**"),
+            xtask_paths::repo_glob!("packages/observability/package.json"),
+            xtask_paths::repo_glob!("packages/observability/src/**"),
+            xtask_paths::repo_glob!("packages/sdk/package.json"),
+            xtask_paths::repo_glob!("packages/sdk/tsconfig.json"),
+            xtask_paths::repo_glob!("packages/sdk/tsconfig.build.json"),
+            xtask_paths::repo_glob!("packages/sdk/scripts/build.ts"),
+            xtask_paths::repo_glob!("packages/sdk/src/**"),
+            xtask_paths::repo_glob!("packages/sdk/generated/**"),
+            xtask_paths::repo_glob!("packages/starter-agent/package.json"),
+            xtask_paths::repo_glob!("nix/macro-box/_agent-runtime.nix"),
+            $(xtask_paths::repo_glob!($extra),)*
+        ]
+    };
+}
+pub(crate) use runtime_paths;
+
+/// The runtime's inputs.
+pub const RUNTIME_PATHS: &[RepoGlob<'static>] = runtime_paths!();
+
+/// Pushes to `main` that touch these run the workflow.
+const PATHS: &[RepoGlob<'static>] =
+    runtime_paths!(".github/workflows/teammate-runtime-release.yml");
 
 const ARTIFACT_DIR: xtask_paths::RuntimePath<'static> =
     xtask_paths::runtime_path!("target/teammate-runtime-release");
 
 /// Build the workflow.
 pub fn teammate_runtime_release() -> Workflow {
-    let push = RUNTIME_PATHS.iter().fold(
-        Push::default()
-            .add_branch("main")
-            .add_path(xtask_paths::repo_glob!(
-                ".github/workflows/teammate-runtime-release.yml"
-            )),
-        |push, path| push.add_path(*path),
-    );
+    let push = PATHS
+        .iter()
+        .fold(Push::default().add_branch("main"), |push, path| {
+            push.add_path(*path)
+        });
     Workflow::new("Teammate runtime release")
         .permissions(Permissions {
             contents: Some(Level::Read),

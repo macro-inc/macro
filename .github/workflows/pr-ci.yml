@@ -27,6 +27,7 @@ jobs:
       node_modules_nix: ${{ steps.filter.outputs.node_modules_nix }}
       deploy_nix_sources: ${{ steps.filter.outputs.deploy_nix_sources }}
       tauri_lockfiles: ${{ steps.filter.outputs.tauri_lockfiles }}
+      teammate_runtime_version: ${{ steps.filter.outputs.teammate_runtime_version }}
       desktop: ${{ steps.filter.outputs.desktop }}
       sdk: ${{ steps.filter.outputs.sdk }}
       observability_aws: ${{ steps.filter.outputs.observability_aws }}
@@ -568,6 +569,20 @@ jobs:
               - 'flake.nix'
               - 'flake.lock'
               - '.github/workflows/check_tauri_lockfiles.yml'
+            teammate_runtime_version:
+              - 'packages/teammate/**'
+              - 'packages/muppet/**'
+              - 'packages/observability/package.json'
+              - 'packages/observability/src/**'
+              - 'packages/sdk/package.json'
+              - 'packages/sdk/tsconfig.json'
+              - 'packages/sdk/tsconfig.build.json'
+              - 'packages/sdk/scripts/build.ts'
+              - 'packages/sdk/src/**'
+              - 'packages/sdk/generated/**'
+              - 'packages/starter-agent/package.json'
+              - 'nix/macro-box/_agent-runtime.nix'
+              - '.github/workflows/check_teammate_runtime_version.yml'
             desktop:
               - 'apps/web/tauri/**'
               - 'crates/bot_id/**'
@@ -713,6 +728,12 @@ jobs:
     name: Tauri lockfiles
     uses: ./.github/workflows/check_tauri_lockfiles.yml
     secrets: inherit
+  teammate-runtime-version:
+    needs:
+      - start
+    if: needs.start.outputs.teammate_runtime_version == 'true'
+    name: Teammate runtime version
+    uses: ./.github/workflows/check_teammate_runtime_version.yml
   desktop:
     needs:
       - start
@@ -776,6 +797,7 @@ jobs:
       - node-modules-nix
       - deploy-nix-sources
       - tauri-lockfiles
+      - teammate-runtime-version
       - desktop
       - sdk
       - observability-aws

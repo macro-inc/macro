@@ -34,16 +34,17 @@ use xtask_paths::RepoGlob;
 use crate::workflows::actions::{
     CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
     CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
-    CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage, CallCodeCheckConventions,
-    CallCodeCheckInfra, CallDesktopCheck, CallDesktopWindows, CallObservabilityAws,
-    CallObservabilityCluster, CallObservabilityImage, CallSdkCheck, CallTestMacrodUpdate,
-    CallWebAppCheckMain, DornyPathsFilter,
+    CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
+    CallCodeCheckConventions, CallCodeCheckInfra, CallDesktopCheck, CallDesktopWindows,
+    CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage, CallSdkCheck,
+    CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
     cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
-    check_node_modules_nix, check_tauri_lockfiles, code_check_analytics_proxy,
-    code_check_conventions, code_check_infra, desktop_check, desktop_windows, observability_aws,
-    observability_cluster, observability_image, runners, sdk_check, steps, test_macrod_update,
+    check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
+    code_check_analytics_proxy, code_check_conventions, code_check_infra, desktop_check,
+    desktop_windows, observability_aws, observability_cluster, observability_image, runners,
+    sdk_check, steps, test_macrod_update,
 };
 
 #[cfg(test)]
@@ -171,6 +172,13 @@ const CALLS: &[Call] = &[
         name: "Tauri lockfiles",
         workflow: || CallCheckTauriLockfiles::new().job().inherit_secrets(),
         paths: Some(check_tauri_lockfiles::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "teammate-runtime-version",
+        name: "Teammate runtime version",
+        workflow: || CallCheckTeammateRuntimeVersion::new().job(),
+        paths: Some(check_teammate_runtime_version::PATHS),
         gating: true,
     },
     Call {
