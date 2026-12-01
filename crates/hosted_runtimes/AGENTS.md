@@ -89,7 +89,8 @@ read it before changing behaviour.
   (`unavailable_ms`, `offline_ms`); see the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 - `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
-  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest` by SemVer) and
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest` by SemVer,
+  prereleases excluded) and
   `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
   runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
   which the Teammate runtime release workflow writes. Malformed records are

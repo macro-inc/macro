@@ -172,18 +172,22 @@ not shared across `zfs send`.
 
 ### Service-only runtime updates in dev
 
-Runtime releases publish themselves. A pull request that changes
-`.#macro-agent-runtime` must raise `packages/teammate`'s `version`, and its
-major when the starter template's dependency fields change; the
-`teammate runtime version` PR check names the version to set. When it
-lands, **Teammate runtime release** builds the runtime on `main` and
-publishes the bundle under `agent-runtime-bundles/<sha>/`, then the
-immutable record `agent-runtime-bundles/releases/<version>.json`
-(`version`, `sourceSha`, `digest`, `muppetApi`, `major`, `packages`). It
-writes no database and updates no computer. A version is released once,
-from the first commit that published it; a later commit with the same
-version passes only when it builds the same runtime, and otherwise fails
-and asks for a bump. To retry a failed release, dispatch the workflow from
+Runtime releases publish themselves. Every push to `main` that touches
+the runtime's inputs runs **Teammate runtime release**. It evaluates
+`.#macro-agent-runtime`'s derivation and stops without building when a
+release already has it (`agent-runtime-bundles/derivations/<drv>.json`
+maps it to the version). Otherwise it builds the runtime and stops when a
+release of the same major.minor holds the same archive. Otherwise it
+publishes the bundle under `agent-runtime-bundles/<sha>/` and the immutable
+record `agent-runtime-bundles/releases/<version>.json` (`version`,
+`sourceSha`, `digest`, `drvPath`, `muppetApi`, `major`, `packages`) at the
+next free patch. `packages/teammate`'s `version` owns major.minor: the
+first release of a major.minor takes it as written, and later ones count
+up the patch; nothing is committed back. Raise the major when the starter
+template's dependency fields or `muppetApi` change (the
+`teammate runtime version` PR check says so), and the minor when you
+choose. Prerelease versions are refused. The workflow writes no database
+and updates no computer. To retry a failed release, dispatch it from
 `main`. The harness does not read the catalog yet
 (`hosted_runtimes::domain::runtime_release`).
 
