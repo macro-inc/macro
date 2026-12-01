@@ -114,6 +114,11 @@ export function CalendarColorPicker(props: {
     <Popover
       placement={props.compact ? 'bottom-start' : 'bottom-end'}
       gutter={props.compact ? 6 : 10}
+      // Flip only to the other side, and let overlap slide the picker over
+      // its square when neither side has room for all of it, so its heading
+      // and Reset stay in the window.
+      flip={props.compact ? 'top-start' : 'top-end'}
+      overlap
       open={open()}
       onOpenChange={(value) => {
         if (value) {
