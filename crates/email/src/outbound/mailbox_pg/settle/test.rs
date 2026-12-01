@@ -24,19 +24,19 @@ async fn folders_rechecked(db: &PgPool, link: Uuid) -> bool {
     .unwrap()
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_imports_attachment_recheck_runs_on_one_worker_once(db: PgPool) {
-    let (repo, link) = super::super::test::fixture(&db).await;
+/// A mailbox whose import completed while another worker held the recheck's
+/// advisory lock: its only message has an attachment whose file was never
+/// stored, and its attachment recheck is still due.
+async fn completed_with_recheck_due(db: &PgPool) -> (PgMailboxSync, MailboxKey) {
+    let (repo, link) = super::super::test::fixture(db).await;
     sqlx::query!(
         "INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id,initial_complete) VALUES ($1,$2,1,'folder_catalog','mail',true)",
         macro_uuid::generate_uuid_v7(),
         link
     )
-    .execute(&db)
+    .execute(db)
     .await
     .unwrap();
-    // The folder's only page lists one message, stored with an attachment
-    // whose file never was; completing it completes the import.
     let stream = repo
         .claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
         .await
@@ -74,7 +74,6 @@ async fn an_imports_attachment_recheck_runs_on_one_worker_once(db: PgPool) {
     message.content.message.has_attachments = true;
     repo.ingest(&read, message).await.unwrap();
 
-    // Another worker is rechecking the mailbox when this one completes it.
     let mut elsewhere = db.begin().await.unwrap();
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtextextended('email.outlook.attachment-recheck:' || $1::uuid::text, 0)) AS locked",
@@ -84,17 +83,39 @@ async fn an_imports_attachment_recheck_runs_on_one_worker_once(db: PgPool) {
     .await
     .unwrap();
     let completed = repo.complete_message(&read).await.unwrap();
+    elsewhere.rollback().await.unwrap();
 
     assert!(completed.is_some(), "the import completes all the same");
-    assert_eq!(queued_rechecks(&db, link).await, 0);
-    assert!(!folders_rechecked(&db, link).await, "the recheck stays due");
+    assert_eq!(queued_rechecks(db, link).await, 0);
+    assert!(!folders_rechecked(db, link).await, "the recheck stays due");
+    (repo, read.mailbox)
+}
 
-    // That worker gave up; the next settles queue the recheck, then find it done.
-    elsewhere.rollback().await.unwrap();
-    let mailbox = read.mailbox;
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_imports_attachment_recheck_runs_on_one_worker_once(db: PgPool) {
+    let (repo, mailbox) = completed_with_recheck_due(&db).await;
+
+    // The next settles queue the recheck, then find it done.
     repo.recheck_attachments(mailbox).await.unwrap();
     repo.recheck_attachments(mailbox).await.unwrap();
 
-    assert_eq!(queued_rechecks(&db, link).await, 1);
-    assert!(folders_rechecked(&db, link).await);
+    assert_eq!(queued_rechecks(&db, mailbox.link_id).await, 1);
+    assert!(folders_rechecked(&db, mailbox.link_id).await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_recheck_for_a_mailbox_reconnected_since_queues_nothing(db: PgPool) {
+    let (repo, mailbox) = completed_with_recheck_due(&db).await;
+    sqlx::query!(
+        "UPDATE email_links SET sync_generation = sync_generation + 1 WHERE id = $1",
+        mailbox.link_id
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    repo.recheck_attachments(mailbox).await.unwrap();
+
+    assert_eq!(queued_rechecks(&db, mailbox.link_id).await, 0);
+    assert!(!folders_rechecked(&db, mailbox.link_id).await);
 }

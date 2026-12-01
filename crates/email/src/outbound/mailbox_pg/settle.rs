@@ -105,10 +105,10 @@ impl PgMailboxSync {
     ///
     /// Every settle that finds the recheck due calls this, so one at a time
     /// does it, under a transaction-scoped advisory lock the others skip on,
-    /// and it checks again that the recheck is still due: a settle that
-    /// decided before the last recheck committed finds it done. A folder that
-    /// started a new round meanwhile is left unmarked, so the settle after its
-    /// round queues the recheck again.
+    /// and it checks again that the recheck is still due, as `settle_import`
+    /// decides it: a settle that decided before the last recheck committed
+    /// finds it done. A folder that started a new round meanwhile is left
+    /// unmarked, so the settle after its round queues the recheck again.
     #[tracing::instrument(
         name = "outlook.import.attachment_recheck",
         skip_all,
@@ -138,6 +138,8 @@ impl PgMailboxSync {
             r#"SELECT
                 EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='mail_folder' AND NOT attachments_rechecked)
                 AND NOT EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind IN ('mail_folder','folder_catalog') AND NOT initial_complete)
+                AND NOT EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND NOT is_import AND available_at <> 'infinity')
+                AND NOT EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND is_import AND available_at <> 'infinity')
                 AS "due!"
         "#,
             mailbox.link_id,
@@ -156,6 +158,25 @@ impl PgMailboxSync {
             FROM email_messages m WHERE m.link_id=$1 AND m.provider_id IS NOT NULL AND NOT m.is_draft
                 AND EXISTS(SELECT 1 FROM email_attachments a WHERE a.message_id=m.id AND a.reference_url IS NULL)
         "#,mailbox.link_id,mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
+        // Webhooks and page commits update the folders' streams while they
+        // hold the link exclusively. Taking the link's key-share lock before
+        // marking them keeps those writers out until this commits, so neither
+        // waits on stream rows the other holds, and it fences the mark to the
+        // mailbox's current generation. Taken only now, it is held for the
+        // mark alone, never for the scan above.
+        let current = sqlx::query_scalar!(
+            "SELECT id FROM email_links WHERE id=$1 AND sync_generation=$2 AND grant_generation=$3 AND is_sync_active FOR KEY SHARE",
+            mailbox.link_id,
+            mailbox.sync_generation,
+            mailbox.grant_generation
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        if current.is_none() {
+            span.record("outlook.outcome", "stale");
+            return Ok(());
+        }
         sqlx::query!(
             "UPDATE email_sync_streams SET attachments_rechecked=true WHERE link_id=$1 AND generation=$2 AND kind='mail_folder' AND initial_complete",
             mailbox.link_id,
