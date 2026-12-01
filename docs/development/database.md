@@ -115,7 +115,8 @@ compatible with the service code currently deployed, not just the code in its PR
    **Use compile-time checked queries** (`query!`, `query_as!`, `query_scalar!`,
    `query_file!`) by default. Dynamic SQL is only for genuinely dynamic queries;
    bind values and allowlist dynamic identifiers. Check macro use and
-   access-control predicates with the [SQLx query validator](../../.agents/skills/sqlx-query-validator/SKILL.md).
+   access-control predicates with the security pass in the
+   [Postgres pattern skill](../../.agents/skills/postgres-pattern/SKILL.md).
 
 3. **Apply schema changes** to the local database:
 

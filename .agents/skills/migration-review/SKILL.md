@@ -13,7 +13,7 @@ length of the deploy.
 
 This review reads each statement, names the lock it takes and the table's
 size, and checks the deployed code against the new schema. Writing a migration
-is the [`sqlx-migration`](../sqlx-migration/SKILL.md) skill; the rule is CS-70
+is the [`postgres-pattern`](../postgres-pattern/SKILL.md) skill; the rule is CS-70
 in [`rust/db.md`](../../rules/rust/db.md).
 
 Never run a migration against a hosted dev or production database for this.

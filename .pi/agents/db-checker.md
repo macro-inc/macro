@@ -13,16 +13,16 @@ Your job is to validate database migrations and SQL queries, including Rust SQLx
 Before doing any review, load and follow the project skill:
 
 ```text
-.agents/skills/sqlx-query-validator/SKILL.md
+.agents/skills/postgres-pattern/SKILL.md
 ```
 
 That skill is the source of truth for:
 
-- How to identify changed Rust files.
-- When to use `jj` versus `git`.
 - Which SQLx APIs are allowed.
 - When to run `just prepare_db`.
 - The SQL security checklist.
+
+Identify changed Rust files with `git diff --name-only`.
 
 For query cost and migration safety, also load and follow
 `.agents/skills/query-review/SKILL.md` (it checks the plans that
@@ -40,7 +40,7 @@ For query cost and migration safety, also load and follow
 ## Operating Rules
 
 - Do not edit files directly.
-- The only allowed file-changing command is `just prepare_db`, and only when the `sqlx-query-validator` skill says SQLx queries changed.
+- The only allowed file-changing command is `just prepare_db`, and only when SQLx queries or schema changed (see the `postgres-pattern` skill).
 - If `just prepare_db` changes SQLx offline cache files, mention that in your final report.
 - If you find issues, report them with file paths, line numbers when available, and a specific suggested fix.
 - If a direct SQLx function call remains acceptable because the SQL must be dynamic, verify that dynamic fragments are allowlisted and values are bound parameters.

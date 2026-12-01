@@ -1,6 +1,6 @@
 ---
 name: query-writing
-description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro and cache checks are sqlx-query-validator; SQL in the on-device cache engine (crates/client/cache-turso) is cache-query-review.
+description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro, security, and cache checks are postgres-pattern; SQL in the on-device cache engine (crates/client/cache-turso) is cache-query-review.
 ---
 
 # Query writing
@@ -176,7 +176,7 @@ after checking that no existing index already leads with those columns
 (CS-06). Every index is paid for on each write to the table.
 
 - Create it in its own migration, generated with the
-  [`sqlx-migration`](../sqlx-migration/SKILL.md) skill: a single
+  [`postgres-pattern`](../postgres-pattern/SKILL.md) skill: a single
   `CREATE INDEX CONCURRENTLY` in a `-- no-transaction` file, like
   `crates/macro_db_client/migrations/20261006151520_email_threads_non_spam_link_sort.sql`.
 - Match the query: equality columns first, then the sort columns in the
@@ -192,8 +192,8 @@ after checking that no existing index already leads with those columns
 1. Measure, as above, and fix until the plan passes all four checks in every
    run. If no rewrite can pass without a schema change, stop and report that
    with the plans instead of committing.
-2. Run the [`sqlx-query-validator`](../sqlx-query-validator/SKILL.md) skill
-   for macro use and the `.sqlx` cache.
+2. Run the security pass and `.sqlx` refresh in the
+   [`postgres-pattern`](../postgres-pattern/SKILL.md) skill.
 3. Record the evidence listed in
    [Measuring a query plan](../query-review/measuring-plans.md#8-record). It
    goes in the PR body's `## Database review` section, where the

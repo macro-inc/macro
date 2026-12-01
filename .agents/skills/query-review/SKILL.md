@@ -13,8 +13,8 @@ one helper function, a scope widened from a user to a team.
 
 This review finds each changed query, works out how many rows it touches at
 production size, and records the evidence. It reviews cost only. Macro usage,
-the `.sqlx` cache, and injection are the
-[`sqlx-query-validator`](../sqlx-query-validator/SKILL.md)'s job. How to write
+the `.sqlx` cache, and injection are covered by the
+[`postgres-pattern`](../postgres-pattern/SKILL.md) skill. How to write
 a query so it passes is the [`query-writing`](../query-writing/SKILL.md)
 skill, which the author follows before committing.
 
