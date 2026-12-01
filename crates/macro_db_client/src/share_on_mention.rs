@@ -42,14 +42,18 @@ pub async fn share_link_shared_document_with_mentioned_users(
     // Insert one access row per mentioned user when the document has a PUBLIC
     // or TEAM link. The query deliberately does not filter recipients by team
     // membership. `DO NOTHING` preserves pre-existing (possibly higher) access.
+    // An artifact is left alone: a person's own grant there also opens the
+    // artifact's database, which its link never does.
     sqlx::query!(
         r#"
         INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
         SELECT dp."documentId"::uuid, 'document', u.user_id, 'user', sp."linkShareAccessLevel"::"AccessLevel"
         FROM "DocumentPermission" dp
         JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
+        JOIN "Document" d ON d.id = dp."documentId"
         CROSS JOIN UNNEST($2::text[]) AS u(user_id)
         WHERE dp."documentId" = $1
+          AND d."fileType" IS DISTINCT FROM 'artifact'
           AND sp."linkShare" IN ('PUBLIC', 'TEAM')
           AND sp."linkShareAccessLevel" IS NOT NULL
         ON CONFLICT (entity_id, entity_type, source_id, source_type)

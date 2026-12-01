@@ -195,6 +195,39 @@ async fn document_mentions_inherit_link_sharing_for_uuid_parents() {
     assert_eq!(*shares.0.lock().unwrap(), vec![document]);
 }
 
+struct ArtifactContext;
+impl DiscussionContextReader for ArtifactContext {
+    async fn context(
+        &self,
+        parent: &MessageParent,
+        root: Uuid,
+    ) -> Result<DiscussionContext, rootcause::Report> {
+        let mut context = Context.context(parent, root).await?;
+        context.file_type = Some("artifact".into());
+        Ok(context)
+    }
+}
+
+#[tokio::test]
+async fn mentions_on_a_link_shared_artifact_grant_no_access() {
+    let log = DeliveryLog::default();
+    let shares = Shares::default();
+    let delivery = DiscussionDelivery::new(ArtifactContext, Access, log.clone(), log.clone())
+        .with_sharing(shares.clone());
+    let mut artifact_event = event();
+    artifact_event.parent =
+        MessageParent::parse("document", &Uuid::from_u128(23).to_string()).unwrap();
+    delivery.publish(artifact_event).await.unwrap();
+    assert!(shares.0.lock().unwrap().is_empty());
+    // The mention still notifies.
+    assert!(
+        log.notices
+            .lock()
+            .unwrap()
+            .contains(&("viewer".into(), CommentNotificationReason::Mention))
+    );
+}
+
 #[tokio::test]
 async fn initiative_mentions_recheck_access_without_granting_document_shares() {
     let log = DeliveryLog::default();
