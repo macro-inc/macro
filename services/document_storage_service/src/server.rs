@@ -2061,9 +2061,7 @@ async fn run_server() -> anyhow::Result<()> {
                 ),
                 artifacts::outbound::pg_runtime::PgViewerConsents::new(db.clone()),
                 artifacts::outbound::pg_runtime::PgRailPins::new(db.clone()),
-                crate::outbound::artifacts::DssArtifactAccess::new(
-                    entity_access::outbound::PgAccessRepository::new(db.clone()),
-                ),
+                crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
             ),
         ),
         documents: Arc::clone(&artifacts_state.documents),

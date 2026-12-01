@@ -26,8 +26,16 @@ export type ConsentState =
   /** The person chose Not now; nothing asks again until they review. */
   | 'declined';
 
+/**
+ * What the server answered a person outside the owner's organization whom
+ * only the artifact's link lets in: no credential, the visitor's view.
+ */
+export const LINK_ONLY = 'link_only';
+
 export type SessionDeps = {
-  fetchCredential: (documentId: string) => Promise<ArtifactCredential>;
+  fetchCredential: (
+    documentId: string
+  ) => Promise<ArtifactCredential | typeof LINK_ONLY>;
   grantConsent: (documentId: string) => Promise<unknown>;
   /** Show the consent dialog; `true` for Allow. */
   confirmConsent: () => Promise<boolean>;
@@ -41,6 +49,12 @@ export type ArtifactSession = {
   /** A fresh credential, after a host refused the current one. */
   renew: () => Promise<ArtifactCredential>;
   level: Accessor<ArtifactViewerLevel | undefined>;
+  /**
+   * Only the artifact's link lets the person in, from outside its owner's
+   * organization, so the page gets the visitor's view: shared reads, and
+   * nothing runs as them.
+   */
+  linkOnly: Accessor<boolean>;
   consent: Accessor<ConsentState>;
   /**
    * Whether the page may act as the viewer. A page host asks at once; an
@@ -57,6 +71,7 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
   const now = deps.now ?? (() => Date.now());
   const [level, setLevel] = createSignal<ArtifactViewerLevel>();
   const [consent, setConsent] = createSignal<ConsentState>('unknown');
+  const [linkOnly, setLinkOnly] = createSignal(false);
   let current: { value: ArtifactCredential; renewAt: number } | undefined;
   let inflight: Promise<ArtifactCredential> | undefined;
   let waiting: Promise<boolean> | undefined;
@@ -66,7 +81,13 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
   const load = () => {
     inflight ??= deps
       .fetchCredential(documentId)
-      .then((value) => {
+      .then((answer) => {
+        if (answer === LINK_ONLY) {
+          setLinkOnly(true);
+          throw new Error('only a link opens this artifact for this person');
+        }
+        const value = answer;
+        setLinkOnly(false);
         const issued = now();
         const life = Math.max(0, Date.parse(value.expiresAt) - issued);
         current = { value, renewAt: issued + life * RENEW_AFTER_SHARE };
@@ -126,6 +147,7 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
       return await load();
     },
     level,
+    linkOnly,
     consent,
     async ensureConsent(host) {
       if (consent() === 'unknown') await load();

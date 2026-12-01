@@ -30,7 +30,10 @@ fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap()
 }
 
-fn receipt_with(auth: EntityAccessAuth, level: AccessLevel) -> EntityAccessReceipt<ViewAccessLevel> {
+fn receipt_with(
+    auth: EntityAccessAuth,
+    level: AccessLevel,
+) -> EntityAccessReceipt<ViewAccessLevel> {
     EntityAccessReceipt::try_new(
         auth,
         Entity {
@@ -159,9 +162,16 @@ impl RailPins for Pins {
     }
 }
 
-/// Opens everything but the ids it names.
-#[derive(Default)]
-struct Access(HashSet<String>);
+/// Opens everything but the ids it names, grants its level on every
+/// document (`None`: only a link opens it), and says whether the viewer is in
+/// the owner's organization.
+struct Access(HashSet<String>, Option<AccessLevel>, bool);
+
+impl Default for Access {
+    fn default() -> Self {
+        Self(HashSet::new(), Some(AccessLevel::Owner), true)
+    }
+}
 
 impl ArtifactAccess for Access {
     async fn openable(
@@ -174,6 +184,22 @@ impl ArtifactAccess for Access {
             .filter(|id| !self.0.contains(*id))
             .cloned()
             .collect())
+    }
+
+    async fn granted_level(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _document_id: &str,
+    ) -> Result<Option<AccessLevel>, ArtifactError> {
+        Ok(self.1)
+    }
+
+    async fn in_owner_organization(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _document_id: &str,
+    ) -> Result<bool, ArtifactError> {
+        Ok(self.2)
     }
 }
 
@@ -220,7 +246,10 @@ async fn can_view_gets_a_view_credential_and_can_use_up_a_use_credential() {
 #[tokio::test]
 async fn only_a_signed_in_person_gets_a_credential() {
     let service = service();
-    for auth in [EntityAccessAuth::Unauthenticated, EntityAccessAuth::Internal] {
+    for auth in [
+        EntityAccessAuth::Unauthenticated,
+        EntityAccessAuth::Internal,
+    ] {
         let refused = service
             .credential(&receipt_with(auth, AccessLevel::Owner))
             .await;
@@ -273,10 +302,13 @@ async fn pins_show_only_what_the_person_can_still_open() {
     let gone = "8d6a1c2b-0000-4000-8000-000000000001".to_owned();
     let service = service_with(
         Limiter(Admission::Admitted),
-        Access(HashSet::from([gone.clone()])),
+        Access(HashSet::from([gone.clone()]), Some(AccessLevel::View), true),
     );
     service.pins.pin(&ava(), &gone, now()).await.unwrap();
-    service.pin(&receipt(AccessLevel::View), now()).await.unwrap();
+    service
+        .pin(&receipt(AccessLevel::View), now())
+        .await
+        .unwrap();
 
     let shown = service.pins(&ava()).await.unwrap();
     assert_eq!(
@@ -305,7 +337,90 @@ async fn a_full_rail_refuses_another_pin_but_not_one_already_there() {
     assert!(matches!(refused, Err(ArtifactError::TooManyPins(_))));
 
     service.unpin(&ava(), "other-0").await.unwrap();
-    service.pin(&receipt(AccessLevel::View), now()).await.unwrap();
-    service.pin(&receipt(AccessLevel::View), now()).await.unwrap();
+    service
+        .pin(&receipt(AccessLevel::View), now())
+        .await
+        .unwrap();
+    service
+        .pin(&receipt(AccessLevel::View), now())
+        .await
+        .unwrap();
     assert_eq!(service.pins(&ava()).await.unwrap().len(), MAX_RAIL_PINS);
+}
+
+#[tokio::test]
+async fn a_link_only_viewer_in_the_owners_organization_gets_view_and_never_use() {
+    // No grant: only the artifact's link opens it, whatever level it claims.
+    let service = service_with(
+        Limiter(Admission::Admitted),
+        Access(HashSet::new(), None, true),
+    );
+    for opened in [
+        AccessLevel::View,
+        AccessLevel::Comment,
+        AccessLevel::Edit,
+        AccessLevel::Owner,
+    ] {
+        let credential = service.credential(&receipt(opened)).await.unwrap();
+        assert_eq!(credential.level, ViewerLevel::View);
+        assert_eq!(credential.scope, CredentialScope::View);
+    }
+    let issued = service.issuer.issued.lock().unwrap().clone();
+    assert!(
+        issued
+            .iter()
+            .all(|(_, scope, _)| *scope == CredentialScope::View)
+    );
+
+    // They are asked for consent like any viewer.
+    let viewer = receipt(AccessLevel::View);
+    service.grant_consent(&viewer, now()).await.unwrap();
+    assert!(service.credential(&viewer).await.unwrap().consent.is_some());
+}
+
+#[tokio::test]
+async fn a_link_only_viewer_outside_the_owners_organization_is_a_visitor() {
+    let service = service_with(
+        Limiter(Admission::Admitted),
+        Access(HashSet::new(), None, false),
+    );
+    let viewer = receipt(AccessLevel::View);
+    assert!(matches!(
+        service.credential(&viewer).await,
+        Err(ArtifactError::LinkOnly)
+    ));
+    assert!(matches!(
+        service.grant_consent(&viewer, now()).await,
+        Err(ArtifactError::LinkOnly)
+    ));
+    assert!(service.issuer.issued.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_grant_to_someone_outside_the_owners_organization_still_works() {
+    let service = service_with(
+        Limiter(Admission::Admitted),
+        Access(HashSet::new(), Some(AccessLevel::Comment), false),
+    );
+    let credential = service
+        .credential(&receipt(AccessLevel::Comment))
+        .await
+        .unwrap();
+    assert_eq!(credential.level, ViewerLevel::Use);
+    assert_eq!(credential.scope, CredentialScope::Use);
+}
+
+#[tokio::test]
+async fn a_link_never_raises_the_level_a_grant_gives() {
+    // A public link that opens it for editing, over a grant to view.
+    let service = service_with(
+        Limiter(Admission::Admitted),
+        Access(HashSet::new(), Some(AccessLevel::View), true),
+    );
+    let credential = service
+        .credential(&receipt(AccessLevel::Edit))
+        .await
+        .unwrap();
+    assert_eq!(credential.level, ViewerLevel::View);
+    assert_eq!(credential.scope, CredentialScope::View);
 }

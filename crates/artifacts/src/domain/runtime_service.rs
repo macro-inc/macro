@@ -6,7 +6,7 @@ mod test;
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_permissions::share_permission::access_level::ViewAccessLevel;
+use models_permissions::share_permission::access_level::{AccessLevel, ViewAccessLevel};
 
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_api::ArtifactRuntimeApi;
@@ -59,12 +59,42 @@ fn person(
 }
 
 /// The receipt's level on the artifact document.
-fn level(receipt: &EntityAccessReceipt<ViewAccessLevel>) -> Result<ViewerLevel, ArtifactError> {
+fn receipt_level(
+    receipt: &EntityAccessReceipt<ViewAccessLevel>,
+) -> Result<AccessLevel, ArtifactError> {
     match receipt.entity_permission() {
-        EntityPermission::AccessLevel { access_level } => {
-            Ok(ViewerLevel::from_access(*access_level))
-        }
+        EntityPermission::AccessLevel { access_level } => Ok(*access_level),
         _ => Err(ArtifactError::NotFound),
+    }
+}
+
+impl<Issuer, Limiter, Consents, Pins, Access>
+    ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access>
+where
+    Access: ArtifactAccess,
+{
+    /// The receipt's person's level for the page.
+    ///
+    /// - A grant (to them, a channel or a team) gives its level.
+    /// - A person whom only the artifact's link lets in gets "Can view" when
+    ///   they are in the owner's organization, and never "Can use".
+    /// - Anyone else the link lets in is a visitor: no credential, shared
+    ///   reads only ([`ArtifactError::LinkOnly`]).
+    async fn viewer_level(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<ViewerLevel, ArtifactError> {
+        let opened = receipt_level(receipt)?;
+        let document_id = &receipt.entity().entity_id;
+        let level = match self.access.granted_level(user, document_id).await? {
+            Some(granted) => granted.min(opened),
+            None if self.access.in_owner_organization(user, document_id).await? => {
+                AccessLevel::View
+            }
+            None => return Err(ArtifactError::LinkOnly),
+        };
+        Ok(ViewerLevel::from_access(level))
     }
 }
 
@@ -96,7 +126,7 @@ where
         let span = tracing::Span::current();
         let document_id = &receipt.entity().entity_id;
         let user = person(receipt)?;
-        let level = level(receipt)?;
+        let level = self.viewer_level(receipt, user).await?;
         let scope = level.scope();
         span.record("level", level.as_str());
         span.record("scope", scope.as_str());
@@ -151,6 +181,8 @@ where
         now: DateTime<Utc>,
     ) -> Result<ViewerConsent, ArtifactError> {
         let user = person(receipt)?;
+        // Consent lends the page a person's access; a visitor has none.
+        self.viewer_level(receipt, user).await?;
         self.consents
             .grant(&receipt.entity().entity_id, user, now)
             .await

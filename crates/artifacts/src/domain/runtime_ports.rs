@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
+use models_permissions::share_permission::access_level::AccessLevel;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_models::{
@@ -96,4 +97,21 @@ pub trait ArtifactAccess: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         document_ids: &[String],
     ) -> impl Future<Output = Result<HashSet<String>, ArtifactError>> + Send;
+
+    /// The highest level `user` holds on `document_id` from grants alone: to
+    /// them, a channel or a team they are in. A link-share policy counts for
+    /// nothing, so someone who can open it only by its link has `None`.
+    fn granted_level(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<AccessLevel>, ArtifactError>> + Send;
+
+    /// Whether `user` is in the organization of `document_id`'s owner: the
+    /// owner's team, as a team link finds it (`owner_team`).
+    fn in_owner_organization(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
 }

@@ -16,22 +16,38 @@ fn at(hour: u32) -> DateTime<Utc> {
 }
 
 async fn person(pool: &PgPool) {
+    person_named(pool, "ava@example.com").await;
+}
+
+async fn person_named(pool: &PgPool, email: &str) -> MacroUserIdStr<'static> {
     let macro_user_id = uuid::Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)",
         macro_user_id,
-        "ava@example.com",
+        email,
         format!("stripe_{macro_user_id}"),
     )
     .execute(pool)
     .await
     .unwrap();
-    let user = ava();
+    let user = MacroUserIdStr::try_from(format!("macro|{email}")).unwrap();
     sqlx::query!(
         r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#,
         user.as_ref(),
-        "ava@example.com",
+        email,
         macro_user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    user
+}
+
+async fn join_team(pool: &PgPool, team_id: uuid::Uuid, user: &MacroUserIdStr<'static>) {
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        user.as_ref(),
+        team_id,
     )
     .execute(pool)
     .await
@@ -120,4 +136,48 @@ async fn pins_list_live_artifacts_in_pinned_order(pool: PgPool) {
     let listed = pins.list(&ava()).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].document_id, ARTIFACT);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_owners_organization_is_the_owners_team(pool: PgPool) {
+    person(&pool).await;
+    let teammate = person_named(&pool, "bo@example.com").await;
+    let outsider = person_named(&pool, "cy@example.com").await;
+    document(&pool, ARTIFACT, "Pipeline", "artifact").await;
+
+    // Before the owner has a team, nobody is in their organization.
+    assert!(
+        !in_owner_organization(&pool, &teammate, ARTIFACT)
+            .await
+            .unwrap()
+    );
+
+    let team_id = uuid::Uuid::now_v7();
+    let owner = ava();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2)",
+        team_id,
+        owner.as_ref(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    join_team(&pool, team_id, &owner).await;
+    join_team(&pool, team_id, &teammate).await;
+
+    assert!(
+        in_owner_organization(&pool, &teammate, ARTIFACT)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !in_owner_organization(&pool, &outsider, ARTIFACT)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !in_owner_organization(&pool, &teammate, OTHER)
+            .await
+            .unwrap()
+    );
 }

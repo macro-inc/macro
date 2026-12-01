@@ -2,7 +2,11 @@ import type { ArtifactCredential } from '@service-storage/artifacts';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { RequestLimiter } from './limiter';
-import { createArtifactSessionForTest, type SessionDeps } from './session';
+import {
+  createArtifactSessionForTest,
+  LINK_ONLY,
+  type SessionDeps,
+} from './session';
 
 const credential = (
   overrides: Partial<ArtifactCredential> = {}
@@ -86,6 +90,17 @@ describe('artifact session', () => {
 
     expect(await created.review()).toBe(true);
     expect(created.consent()).toBe('granted');
+  });
+});
+
+describe('a person outside the owner’s organization whom only the link lets in', () => {
+  it('gets no credential and is marked link-only, for the visitor’s view', async () => {
+    const { created } = session({
+      fetchCredential: vi.fn(async (): Promise<typeof LINK_ONLY> => LINK_ONLY),
+    });
+    await expect(created.credential()).rejects.toThrow();
+    expect(created.linkOnly()).toBe(true);
+    expect(created.level()).toBeUndefined();
   });
 });
 

@@ -179,3 +179,30 @@ impl RailPins for PgRailPins {
         Ok(())
     }
 }
+
+/// Whether `user` is in the organization of `document_id`'s owner: a team the
+/// owner belongs to, found as a team link finds it (`owner_team`).
+pub async fn in_owner_organization(
+    pool: &PgPool,
+    user: &MacroUserIdStr<'static>,
+    document_id: &str,
+) -> Result<bool, ArtifactError> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM "Document" d
+            CROSS JOIN LATERAL owner_team(d.owner) owner_team
+            JOIN team_user tu
+              ON tu.team_id = owner_team.team_id
+             AND tu.user_id = $2
+            WHERE d.id = $1
+        ) AS "same!"
+        "#,
+        document_id,
+        user.as_ref(),
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(internal)
+}

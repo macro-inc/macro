@@ -408,7 +408,9 @@ impl IntoResponse for ArtifactError {
             }
             Self::StaleBase { .. } | Self::TooManyPins(_) => StatusCode::CONFLICT,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::NoActingUser | Self::NotEnabled | Self::PersonOnly => StatusCode::FORBIDDEN,
+            Self::NoActingUser | Self::NotEnabled | Self::PersonOnly | Self::LinkOnly => {
+                StatusCode::FORBIDDEN
+            }
             Self::InvalidToken => StatusCode::UNAUTHORIZED,
             Self::Internal(error) => {
                 tracing::error!(error = ?error, "artifact request failed");

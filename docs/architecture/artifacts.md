@@ -100,6 +100,14 @@ and takes the receipt from the document access extractor.
 | `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
 | `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
 
+A person's level for the page comes from a grant to them, a channel or a
+team. When only the artifact's link lets a signed-in person in, a member of
+the owner's organization (the owner's team, as `owner_team` finds it) gets
+"Can view", an `artifact_view` credential and the usual consent prompt, and
+never "Can use"; anyone else is refused (403), and the frame falls back to the
+visitor's view: shared reads only. A link never raises a grant's level.
+Consent follows the same rule.
+
 The runtime routes (`inbound/runtime_router.rs`, merged into the same
 `/artifacts` router) take `AccountHolderOrInternal`, need a directly signed-in
 caller and refuse any program (`is_program_run`): a scoped credential, an
@@ -320,9 +328,11 @@ each request, with every routing rule in one place, `bridge/routing.ts`:
   consent. A "Can use" viewer's `POST /databases/<id>/ops` goes to
   `POST /artifacts/{id}/database/ops`, which takes the same batch; Edit and
   Owner reach the database itself.
-- **Visitors.** A surface marked `visitor` (a public link) gets no
+- **Visitors.** A surface marked `visitor` (a signed-out public link) gets no
   credential: shared reads are sent without one, and every other request
-  answers `sign_in_required`.
+  answers `sign_in_required`. So does a signed-in person whose credential is
+  refused because only the link lets them in from outside the owner's
+  organization (`session.linkOnly`).
 
 `POST /artifacts/{id}/database/ops` and `GET /artifacts/{id}/shared/{name}`
 belong to the phases that build them. Until they land, the bridge's calls get

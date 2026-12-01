@@ -99,7 +99,13 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
               title={t('artifacts.frameTitle')}
               onLoad={frame.attach}
             />
-            <Show when={!props.visitor && frame.runtime() === '2'}>
+            <Show
+              when={
+                !props.visitor &&
+                !session().linkOnly() &&
+                frame.runtime() === '2'
+              }
+            >
               <ConsentNotice
                 host={props.host}
                 state={session().consent()}

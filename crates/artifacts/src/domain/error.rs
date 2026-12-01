@@ -45,6 +45,13 @@ pub enum ArtifactError {
     /// page's credential, consent to a page, or a rail pin.
     #[error("only a person in Macro can do this, not an agent's program or an artifact's page")]
     PersonOnly,
+    /// Only the artifact's link lets the person in, and they are outside its
+    /// owner's organization: they get the visitor's view, shared reads only,
+    /// and nothing runs as them.
+    #[error(
+        "only this artifact's link lets you in, so the page can't act as you; ask its owner to share it with you"
+    )]
+    LinkOnly,
     /// Too many credentials for one artifact and viewer in a short time.
     #[error("too many requests; try again in {retry_after_seconds} seconds")]
     RateLimited {
