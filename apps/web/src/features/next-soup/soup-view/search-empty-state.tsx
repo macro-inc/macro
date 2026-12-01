@@ -23,17 +23,22 @@ export function SearchEmptyState() {
   const unmatched = createMemo(() => {
     const lookup = soup.searchOperatorLookup();
     if (!soup.typedSearch() || !lookup) return undefined;
-    return unmatchedSearchOperator(soup.searchText(), lookup);
+    return unmatchedSearchOperator(
+      soup.searchText(),
+      lookup,
+      soup.searchBindings()
+    );
   });
   const values = createSearchOperatorValues(() => {
     const operator = unmatched();
     return operator?.kind === 'person' ? operator.name : undefined;
   });
-  const fix = () => {
+  // Matching a name against every channel is work, read more than once.
+  const fix = createMemo(() => {
     const operator = unmatched();
     if (!operator) return undefined;
     return searchOperatorFix(soup.searchText(), operator, values());
-  };
+  });
 
   const description = () => {
     const operator = unmatched();

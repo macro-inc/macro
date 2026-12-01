@@ -24,17 +24,20 @@ describe('unmatchedSearchOperator', () => {
     expect(unmatchedSearchOperator('tag:nonexistenttag', LOOKUP)).toEqual({
       kind: 'tag',
       name: 'nonexistenttag',
-      term: 'tag:nonexistenttag',
+      start: 0,
+      end: 18,
     });
     expect(unmatchedSearchOperator('budget in:#battle', LOOKUP)).toEqual({
       kind: 'channel',
       name: 'battle',
-      term: 'in:#battle',
+      start: 7,
+      end: 17,
     });
     expect(unmatchedSearchOperator('assignee:pine', LOOKUP)).toEqual({
       kind: 'person',
       name: 'pine',
-      term: 'assignee:pine',
+      start: 0,
+      end: 13,
     });
   });
 
@@ -46,6 +49,19 @@ describe('unmatchedSearchOperator', () => {
       )
     ).toBeUndefined();
     expect(unmatchedSearchOperator('budget', LOOKUP)).toBeUndefined();
+  });
+
+  it('reads a bound token as what it stands for', () => {
+    expect(
+      unmatchedSearchOperator('in:#general budget', LOOKUP, [
+        { token: 'in:#general', channelIds: ['c9'] },
+      ])
+    ).toBeUndefined();
+  });
+
+  it('waits while a value may still become me', () => {
+    expect(unmatchedSearchOperator('assignee:m', LOOKUP)).toBeUndefined();
+    expect(unmatchedSearchOperator('author:ME', LOOKUP)).toBeUndefined();
   });
 });
 
@@ -76,7 +92,7 @@ describe('searchWaitReason', () => {
 
 const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
-  tags: ['Finance', 'Legal'],
+  tags: ['Finance', 'Legal', 'Q3 plan'],
   inboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'general' },
@@ -107,5 +123,25 @@ describe('searchOperatorFix', () => {
 
   it('offers nothing when no name is close', () => {
     expect(fix('tag:nonexistenttag')).toBeUndefined();
+    // Two letters held inside a longer name are too loose to offer.
+    expect(fix('in:#le')).toBeUndefined();
+  });
+
+  it('writes over the token that names nothing, wherever it sits', () => {
+    expect(fix('tag:finance OR tag:fin')).toEqual({
+      label: 'Finance',
+      text: 'tag:finance OR tag:Finance',
+    });
+    expect(fix('tag:"Q3 planz" budget')).toEqual({
+      label: 'Q3 plan',
+      text: 'tag:"Q3 plan" budget',
+    });
+    expect(
+      searchOperatorFix(
+        'tag:$',
+        { kind: 'tag', name: '$', start: 0, end: 5 },
+        { ...VALUES, tags: ['$$'] }
+      )
+    ).toEqual({ label: '$$', text: 'tag:$$' });
   });
 });
