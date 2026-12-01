@@ -68,9 +68,10 @@ minutes and Notion every 30.
   deletes, the rows no part of it read. A cursor Notion refuses starts a new
   scan.
 - Table writes run inside `while_holding`: a transaction holding the sync
-  row `FOR SHARE` (lease id and expiry) until the write commits, so a delete
-  waits and a takeover skips. Row-ledger writes and `finish` check the lease
-  the same way.
+  row `FOR KEY SHARE` (lease id and expiry) until the write commits (at most
+  90 s), so a delete waits and a takeover skips, while marking the sync due
+  does not wait. It uses two pooled connections per write. Row-ledger writes
+  and `finish` check the lease the same way.
 - `POST /databases/syncs` claims its sync id in `database_sync_creates`,
   then makes the database under an id derived from the sync id
   (`create_database_with_id`), so retries, parallel attempts and the worker

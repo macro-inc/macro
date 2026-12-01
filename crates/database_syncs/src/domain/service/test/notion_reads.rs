@@ -50,7 +50,7 @@ fn titles(tables: &FakeTables, sync: &DatabaseSync) -> Vec<String> {
 }
 
 fn status(repository: &FakeRepo) -> SyncStatus {
-    repository.syncs.lock().unwrap()[0].status.clone()
+    repository.syncs.lock().unwrap()[0].status
 }
 
 #[tokio::test(start_paused = true)]

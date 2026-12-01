@@ -645,6 +645,15 @@ async fn a_write_under_the_lease_holds_off_a_takeover_and_a_delete_until_it_comm
         None,
         "a takeover skips a sync whose write is in flight"
     );
+    assert!(
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            repository.mark_due(database, new.id)
+        )
+        .await
+        .expect("marking the sync due does not wait for the write")
+        .unwrap()
+    );
     let deleting = {
         let repository = repository.clone();
         tokio::spawn(async move { repository.delete_sync(database, new.id).await.unwrap() })
