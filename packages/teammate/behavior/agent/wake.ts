@@ -17,6 +17,7 @@ import {
   desktopActions,
   type ScreenDriver,
 } from './computer.ts';
+import { type ToolContent, toolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
@@ -64,11 +65,27 @@ export const wakePrompt = (
         JSON.stringify(event.payload, null, 2),
       ].join('\n\n');
 
-/** What a tool answers the model: text, and whether it failed. */
+/**
+ * What a tool answers the model: its content (text, then any images a
+ * capability showed, `content.ts`), and whether it failed. Every brain's
+ * tool result takes these blocks as they are.
+ */
 export type ToolAnswer = {
-  readonly text: string;
+  readonly content: readonly ToolContent[];
   readonly isError: boolean;
 };
+
+/** A tool answer that is only text. */
+const textAnswer = (text: string, isError = false): ToolAnswer => ({
+  content: [{ type: 'text', text }],
+  isError,
+});
+
+/** A tool answer's text, its images left out (a failure's message). */
+export const answerText = ({ content }: ToolAnswer): string =>
+  content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n');
 
 /** A tool of the agent's own, described once for every brain. */
 export type WakeTool<Shape extends z.ZodRawShape> = {
@@ -98,7 +115,7 @@ export const capabilityTools = (state: AgentState, wakeId: string) => {
         ...(invocationId === undefined ? {} : { invocationId }),
       });
       return {
-        text: JSON.stringify(executed),
+        content: toolContent(executed),
         isError: executed.kind === 'failed',
       };
     },
@@ -108,10 +125,7 @@ export const capabilityTools = (state: AgentState, wakeId: string) => {
     description:
       'Read the full docs of capabilities in your catalog, or of single functions by name, several at once.',
     shape: { names: z.array(z.string()) },
-    run: async ({ names }) => ({
-      text: await state.code.describe(names),
-      isError: false,
-    }),
+    run: async ({ names }) => textAnswer(await state.code.describe(names)),
   };
   return [runScript, describe] as const;
 };

@@ -475,7 +475,7 @@ export type BrainNeeds = {
 };
 
 const said = (text: string, isError = false): ToolAnswer => ({
-  text,
+  content: [{ type: 'text', text }],
   isError,
 });
 
