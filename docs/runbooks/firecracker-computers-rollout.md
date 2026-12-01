@@ -125,8 +125,8 @@ not shared across `zfs send`.
 
 - **Release unit**: a `macro-box` image version, fetched by each host from the
   signed Nix binary cache.
-- **First image**: build the first published `macro-box` image (and the agent
-  image `COMPUTERS_AGENT_IMAGE` names) from a commit that includes #11336, and
+- **First image**: build the first published `macro-box` image from a commit
+  that includes #11336, and
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
@@ -194,10 +194,31 @@ not shared across `zfs send`.
   stages each channel's image target and candidate on every admitting
   Firecracker host, and only those, and makes a candidate every such host
   holds the channel's image. With no admitting Firecracker host a
-  candidate stays a candidate (`held_back`). New computers still boot the images
-  `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` name, and existing computers
-  move only through the image rollout above; both follow the channel's
-  image in a later change.
+  candidate stays a candidate (`held_back`). A new computer is created from
+  its channel's image target: the channel it is pinned to, else the default
+  channel, for agent teammates' computers and everyone else's alike (an
+  agent computer differs by role, not image). A pinned channel without a
+  target refuses the creation for good (the team is told the setup
+  failed); it never falls back to the default's image. A host that lacks
+  the image refuses the creation too (`imageMissing`), which the image pass
+  above makes rare: hosts open only once they hold every channel image.
+  The harness refuses to start a Firecracker fleet without a default
+  channel that has an image target. Existing computers move only through
+  the image rollout above. Local Docker computers run the locally built
+  `macro-box:latest` / `macro-box-agent:latest`, not releases.
+- **Moving an environment off the Doppler image keys** (`COMPUTERS_IMAGE`,
+  `COMPUTERS_AGENT_IMAGE`), in this order:
+  1. Give the environment a default channel with an image target:
+     `release-channel $db create <channel> --major <n> --default --yes`
+     (or `edit <channel> --default`), then `release-channel $db
+     promote-image <channel> <x.y.z> --yes` for a released image, and wait
+     until the channel image pass has made it the target (every admitting
+     host holds it).
+  2. Deploy the harness that reads images from channels. It refuses to
+     start until step 1 is done.
+  3. Only then delete `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` from
+     the environment's Doppler config: a harness still running the
+     previous release requires them until it is replaced.
 
 ### Service-only runtime updates in dev
 
@@ -363,6 +384,16 @@ resume (`release_channel.resumed_at`) does not pause it again: the computer
 that rolled back is retried, and the batch whose downtime was too long is
 taken as passed. To give up on a candidate instead, promote another
 release (or edit the channel to follow the newest) and then unpause.
+
+**Who sees an update.** People never see runtime updates. An applied update
+leaves only the teammate's own lifecycle-log row, written by the teammate on
+its first boot after the update ("Updated to x.y.z from w, down N s",
+`bootLine` in `packages/teammate`, #12623). `rolled_back`,
+`rollback_failed` and a held computer reach only the team: the pause above,
+its one `rollout.halted` event and the `teammate-release-channel-halted-{dev,prod}`
+monitor, then the resume steps above. A held computer always pauses the
+channel; `rolled_back` and `rollback_failed` pause it only while the channel
+pauses on rollback (the default), and otherwise are retried with no page.
 
 Local stacks run the pass too, but their S3 is a local stand-in: its presigned
 URLs fail `RuntimeBundle::valid` (not HTTPS on `*.amazonaws.com`), so no

@@ -427,17 +427,19 @@ attempt, so a busy database never fails a computer or abandons a removal.
   behind a destroyed computer: a retried Create reuses the volume an earlier
   attempt made.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
-  `macro-box:<tag>` on Docker); `COMPUTERS_IMAGE` names the one new computers
-  get, `COMPUTERS_AGENT_IMAGE` the agent-mode build of the same guest
-  (`macro-box-agent/<version>`, `macro-box-agent:<tag>`) for agent teammates'
-  computers. Both are required; there is no fallback to the regular image.
-  Fleets hold them as `image::GuestImages` and pick with
-  `GuestImages::for_enrollment`: the agent image when the enrollment carries
-  an agent, so a recreated agent computer stays on it. An existing guest
+  `macro-box:<tag>` on Docker). A new Firecracker computer is created from its
+  release channel's image target (`image::ChannelImage`: the channel it is
+  pinned to, else the default channel), the same image for every role: an
+  agent teammate's computer differs by the `role` the host applies. A channel
+  without a target refuses the creation; nothing stands in. Docker computers
+  run the local builds `macro-box:latest` and `macro-box-agent:latest`
+  (`docker_fleet::DOCKER_IMAGES`, picked with `GuestImages::for_enrollment`:
+  the agent image when the enrollment carries an agent, so a recreated agent
+  computer stays on it). An existing guest
   keeps the image it records. `hosted_runtime.image` records the image each computer was created
   from (`Fleet::create` returns it, stamped as `user.macro.image` /
-  `macro.image` on the guest). Updating running computers to a new image is
-  not built yet; it will be a fleet-wide rollout, not a per-computer API.
+  `macro.image` on the guest). Existing computers move to another image
+  only through an image upgrade.
 - **Enrollment**: `Enrollment { computer_id, generation, pairing_id, device_secret, name, deployment, traceparent }`
   is the one-time `user.macro.enrollment` JSON or Docker file. `deployment`
   (agent harness, document storage, app and egress URLs) comes from the
