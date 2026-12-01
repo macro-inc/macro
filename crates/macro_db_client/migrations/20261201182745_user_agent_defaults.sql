@@ -1,6 +1,11 @@
 -- The agent and model a user's new conversations start on, one pair per
 -- composer mode. A missing row, or a NULL agent, is no default for that mode.
 -- A NULL model with an agent follows the agent's own default model.
+
+-- The foreign key locks "User" against writes until commit; don't queue
+-- behind a long transaction on it.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE user_agent_defaults (
     user_id TEXT PRIMARY KEY REFERENCES "User"("id") ON DELETE CASCADE,
     chat_agent_id TEXT,
