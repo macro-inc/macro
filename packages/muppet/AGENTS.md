@@ -93,8 +93,10 @@ in `packages/sdk`:
   code that needs a level runs on any image at or above it, and a removal is
   never allowed. The snapshot holds names, not signatures: a changed signature
   is a breaking change it doesn't catch. Raise `apiLevel` with any change to
-  what the library exports, in its own change, ahead of the template that
-  uses it: an image ships this
-  library, and `start-agent` refuses code whose `muppetApi` is higher than
-  the image's `apiLevel` (a Nix assert in `_agent-runtime.nix` also stops an
-  image whose template needs more than its muppet).
+  what the library exports, in its own change, ahead of the
+  `packages/teammate` change that uses it: the teammate package declares
+  the level it needs (`muppetApi`) and ships in the same runtime as this
+  library, so a Nix assert in `_agent-runtime.nix` stops a runtime whose
+  teammate needs more than its muppet. `start-agent` and the runtime
+  updater still refuse an agent repository whose own `package.json`
+  declares a higher `muppetApi`; the thin starter declares none.
