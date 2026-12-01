@@ -191,8 +191,10 @@ pub enum Billing {
 pub enum Charger {
     /// The purchase request, while the guest is created beside it.
     Request,
-    /// The billing worker ([`Effect::Charge`]), after the request could not
-    /// answer it: the outcome was unknown, or the request died.
+    /// The billing worker ([`Effect::Charge`]): from the start for an agent
+    /// teammate's computer, whose purchase answers before its charge, or
+    /// after the request could not answer it (the outcome was unknown, or
+    /// the request died).
     Worker,
 }
 
@@ -440,9 +442,10 @@ pub struct Context {
 }
 
 /// The first state of a just-bought computer, with the effects that start
-/// provisioning it. A [`Billing::Charging`] computer is charged by its
-/// purchase request beside the creation; its [`TimerKind::ChargeUnsettled`]
-/// hands the charge to the billing worker if the request never answers.
+/// provisioning it. A [`Billing::Charging`] computer charged by its
+/// purchase request gets a [`TimerKind::ChargeUnsettled`] that hands the
+/// charge to the billing worker if the request never answers; one bought
+/// for the worker to charge queues [`Effect::Charge`] at once.
 pub fn provision(
     billing: Billing,
     setup: crate::domain::setup::SetupTimeline,
@@ -478,11 +481,19 @@ pub fn provision(
         start,
         context.enrollment_generation,
     );
-    if state.billing.is_charging() {
-        effects.push(Effect::ScheduleTimer {
+    match state.billing {
+        Billing::Charging {
+            charger: Charger::Request,
+            ..
+        } => effects.push(Effect::ScheduleTimer {
             kind: TimerKind::ChargeUnsettled,
             at: context.now + CHARGE_TAKEOVER,
-        });
+        }),
+        Billing::Charging {
+            charger: Charger::Worker,
+            ..
+        } => effects.push(Effect::Charge),
+        _ => {}
     }
     (state, effects)
 }

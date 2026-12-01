@@ -157,6 +157,9 @@ pub struct ComputerService<Repo, Bill, Time, Attachment, Policy = NoComps> {
     billing: Bill,
     clock: Time,
     attachment: Attachment,
+    /// Wakes the billing worker before its next tick, for a charge queued
+    /// by a purchase that answers before it ([`Self::billing_wake`]).
+    billing_wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl<Repo, Bill, Time, Attachment> ComputerService<Repo, Bill, Time, Attachment>
@@ -176,6 +179,7 @@ where
             billing,
             clock,
             attachment,
+            billing_wake: Default::default(),
         }
     }
 
@@ -192,6 +196,7 @@ where
             attachment: self.attachment,
             comp_policy,
             catalog: self.catalog,
+            billing_wake: self.billing_wake,
         }
     }
 }
@@ -254,6 +259,12 @@ impl<
     ) -> Result<ComputerStatus, ComputerError> {
         self.apply_for_team(team_id, computer_id, Event::ReleaseNow)
             .await
+    }
+
+    /// Notified when a charge is queued for the billing worker; the worker
+    /// waits on it beside its tick so the charge starts at once.
+    pub fn billing_wake(&self) -> std::sync::Arc<tokio::sync::Notify> {
+        self.billing_wake.clone()
     }
 
     /// Configure the fail-closed rollout at the composition root.

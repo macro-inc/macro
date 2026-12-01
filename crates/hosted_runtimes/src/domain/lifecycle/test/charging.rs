@@ -80,6 +80,31 @@ fn a_charged_purchase_provisions_at_once_and_arms_the_takeover() {
 }
 
 #[test]
+fn an_agent_purchase_provisions_at_once_and_queues_its_charge() {
+    let (state, effects) = provision(
+        charging_by(Charger::Worker),
+        SetupTimeline::started(now()),
+        None,
+        true,
+        context(true),
+    );
+
+    assert_eq!(state.billing, charging_by(Charger::Worker));
+    assert!(state.awaiting_agent);
+    assert_eq!(
+        effects,
+        vec![
+            Effect::Create {
+                host: HOST,
+                start: true,
+                generation: crate::domain::enrollment::EnrollmentGeneration::new(1),
+            },
+            Effect::Charge,
+        ]
+    );
+}
+
+#[test]
 fn a_comped_purchase_provisions_without_a_charge() {
     let (state, effects) = provision(
         Billing::Comped {

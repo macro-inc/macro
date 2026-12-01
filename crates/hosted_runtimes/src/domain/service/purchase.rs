@@ -2,7 +2,9 @@
 //! converted into a computer at once. A charged one is
 //! [`ComputerBilling::Charging`] while the request charges it beside the
 //! guest's creation: success bills it, a definite refusal releases it, and
-//! an unknown outcome hands the charge to the billing worker. A reservation
+//! an unknown outcome hands the charge to the billing worker. An agent
+//! teammate's computer is charged by the billing worker from the start, so
+//! its invite answers before the charge. A reservation
 //! the request never converted is left to the confirm worker.
 
 use chrono::Duration;
@@ -193,6 +195,11 @@ impl<
             }
             Funding::Stripe { price_id } => price_id.clone(),
         };
+        if reservation.agent.is_some() {
+            let outcome = self.charge_in_worker(&reservation).await;
+            span.record("outcome", outcome.outcome());
+            return Ok(outcome);
+        }
         let outcome = self
             .charge_while_provisioning(&reservation, &price_id)
             .await;
@@ -300,6 +307,29 @@ impl<
                 Ok(confirming)
             }
         }
+    }
+
+    /// Convert an agent teammate's purchase into a computer that provisions
+    /// at once and leave its charge to the billing worker
+    /// ([`Charger::Worker`]), so the invite answers without waiting on the
+    /// subscription update. Nothing is billed until the charge lands, the
+    /// charge is never abandoned, and a refusal releases the computer and
+    /// takes the agent back ([`DeclineSeen::Later`]). The worker is woken
+    /// now rather than at its next tick.
+    async fn charge_in_worker(&self, reservation: &Reservation) -> Purchase {
+        let billing = ComputerBilling::Charging {
+            extra_items: reservation.extra_items.clone(),
+            charger: Charger::Worker,
+        };
+        // One that didn't convert is left to the confirm worker, which
+        // charges it in place.
+        if let Err(error) = self.convert(reservation, billing).await {
+            tracing::error!(computer_id = %reservation.id, error = ?error,
+                "computer conversion failed; confirming later");
+            return Purchase::Confirming(reservation.id);
+        }
+        self.billing_wake.notify_one();
+        Purchase::Confirming(reservation.id)
     }
 
     /// Convert a reservation whose charge succeeded. Another worker may have
