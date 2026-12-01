@@ -200,6 +200,7 @@ where
             self.check_crm_access(user).await?;
             NotionSharing::Team
         } else {
+            self.check_rolled_out(user).await?;
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
                 (None, None) => NotionSharing::Personal,

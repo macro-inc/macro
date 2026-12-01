@@ -440,14 +440,17 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         }
     }
 
-    /// Register the read-only Linear and Jira adapters supplied by the host.
+    /// Register the read-only Linear, Jira and Asana adapters supplied by
+    /// the host.
     pub fn with_tracker_connections(
         mut self,
         linear: Arc<dyn import_tracker::domain::model::TrackerConnections>,
         jira: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        asana: Arc<dyn import_tracker::domain::model::TrackerConnections>,
     ) -> Self {
         self.trackers.insert(ImportSource::Linear, linear);
         self.trackers.insert(ImportSource::Jira, jira);
+        self.trackers.insert(ImportSource::Asana, asana);
         self
     }
 
@@ -779,9 +782,13 @@ where
                 }
                 .await
             }
-            // Notion rows go through the agent session, never here; Jira and
-            // HubSpot rows only through their reviewed workspace writes.
-            ImportSource::Notion | ImportSource::Jira | ImportSource::Hubspot => return,
+            // Notion rows go through the agent session, never here; Jira,
+            // Asana and HubSpot rows only through their reviewed workspace
+            // writes.
+            ImportSource::Notion
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Hubspot => return,
         };
 
         let persisted = match created {
@@ -1007,7 +1014,8 @@ where
     ) -> Result<RunImportOutcome> {
         for id in &import_ids {
             if let Some(row) = self.repo.get(&user, *id).await?
-                && (row.metadata.get("plan").is_some() || row.source == ImportSource::Jira)
+                && (row.metadata.get("plan").is_some()
+                    || matches!(row.source, ImportSource::Jira | ImportSource::Asana))
             {
                 return Err(ImportError::NotReady(
                     "Workspace plans must be approved through their review.",
@@ -1418,6 +1426,11 @@ where
             ImportSource::Jira => {
                 return Err(ImportError::NotReady(
                     "Jira imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Asana => {
+                return Err(ImportError::NotReady(
+                    "Asana imports require an approved workspace review.",
                 ));
             }
             ImportSource::Hubspot => {

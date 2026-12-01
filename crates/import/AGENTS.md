@@ -13,8 +13,8 @@ the external system; an `ImportEntity` here is a ledger row for an item being
 copied in, moving `staged` → `importing` → `imported` (or `discarded`). Rows
 carry their source `kind`, an optional `parent_id` (the row they were imported
 under), and an optional `review_id`; a team keeps one `importing`/`imported`
-row per Notion or Linear object (`import_entity_team_object_key`), with a
-separate equivalent Jira index.
+row per Notion or Linear object (`import_entity_team_object_key`), with
+separate equivalent Jira, HubSpot and Asana indexes.
 
 Notion workspace imports go through a reviewed plan: `ImportFromNotion`
 (`plan`) reads the workspace over Notion's REST API (`import_notion`, through
@@ -134,7 +134,7 @@ from this import's other databases into it are not linked.
   `FakeConnectors`.
 - `src/domain/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
   leases, adoption, reviews, notifications and the `Importer` plan/write contract.
-- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira
+- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana
   group decisions, frozen source snapshots, task/project writes and relationships.
 - `src/domain/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
@@ -335,8 +335,9 @@ tuple; stale statistics must not turn a small batch into a user-wide ledger scan
 
 ## Issue tracker workspace imports
 
-`ImportFromLinear` and `ImportFromJira` use the same reviewed lifecycle as Notion.
-Hosts register their read-only `import_linear`/`import_jira` connections with
+`ImportFromLinear`, `ImportFromJira` and `ImportFromAsana` use the same reviewed
+lifecycle as Notion. Hosts register their read-only
+`import_linear`/`import_jira`/`import_asana` connections with
 `with_tracker_connections`. `WorkspaceImporter` scopes every operation to the
 selected source; `/import/workspaces/{source}` and its `/cancel` route back the
 review card. The legacy Notion method and repository names remain for callers.
@@ -361,7 +362,11 @@ Optional task properties and tags follow the existing best-effort enrichment
 contract; original source values remain in the task body.
 
 Jira ids include the cloud id. Epic groups have a separate identity from their
-issue task. Tracker imports never use the generic accept/finalize paths; those
+issue task. Asana gids are global and used as they are; Asana rows are
+`asana_task` and `asana_project` (teams, workspaces and projects). An Asana
+task's status category is `completed` or `incomplete`: only `completed`
+completes it, and an open task's section maps like a status name, else Not
+Started. Tracker imports never use the generic accept/finalize paths; those
 paths reject workspace-plan rows so approval cannot be bypassed.
 
 ## Inline and linked Notion databases
@@ -552,10 +557,13 @@ host's `ImportRollout` (`with_import_rollout`: `outbound/import_rollout.rs`
 `FlaggedImports` over its flag client, `ImportsOff` without one, where a
 failed flag load is off) decides per user, and `check_crm_access` and
 `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
-the source, so a run adopted after its flag went off reads nothing. The CRM
-tools answer it with `not_rolled_out_message`, calm and without a retry. The
-same key gates the web catalog row (`ImportProvider.flag`) and the
-connectors listing (`Importable::with_flagged`).
+the source, so a run adopted after its flag went off reads nothing; tracker
+plans (Asana waits on `enable-asana-import`) are refused the same way when
+the run would start and again in `plan_tracker`. The CRM and tracker tools
+answer it with `not_rolled_out_message`, calm and without a retry. The
+same key gates the web catalog row (`ImportProvider.flag`, or `ledgerFlag`
+for a row that stays an agent-led import while the flag is off, as Asana
+does) and the connectors listing (`Importable::with_flagged`).
 
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed

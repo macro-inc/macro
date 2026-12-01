@@ -196,6 +196,7 @@ where
             ImportSource::Hubspot => self.check_hubspot_connected(user).await,
             ImportSource::Linear
             | ImportSource::Jira
+            | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack => Err(NOT_AVAILABLE),
         }
@@ -204,7 +205,7 @@ where
     /// Refuse a source whose import is not rolled out to the user. Checked
     /// before a run starts and again before planning reads the source, so a
     /// run adopted after its flag went off reads nothing.
-    async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+    pub(super) async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
         if self.rollout.enabled_for(user, self.workspace_source).await {
             Ok(())
         } else {

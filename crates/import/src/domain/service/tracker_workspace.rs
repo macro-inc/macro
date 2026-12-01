@@ -74,6 +74,7 @@ where
         sharing: NotionSharing,
         control: &JobControl,
     ) -> Result<()> {
+        self.check_rolled_out(user).await?;
         let connection = self
             .trackers
             .get(&self.workspace_source)

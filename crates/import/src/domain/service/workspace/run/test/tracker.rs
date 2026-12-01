@@ -157,78 +157,70 @@ async fn failed_relationships_are_reported_and_retry_reuses_the_created_task(poo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn linking_a_teammates_copy_never_rewrites_its_relationships(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let alice = teammate(&pool, "tracker-alice", team).await;
-    let bob = teammate(&pool, "tracker-bob", team).await;
-    let tracker = TaskTracker::new();
-    let service = service(
-        &pool,
-        Writer::default(),
-        CancellationToken::new(),
-        tracker.clone(),
-    )
-    .scoped(ImportSource::Jira);
-    let rows =
-        tracker_plan::rows(ImportSource::Jira, &snapshot(), NotionSharing::Team, true).unwrap();
-    let rows = tracker_plan::decide(
-        &rows,
-        &std::collections::HashMap::new(),
-        NotionSharing::Team,
-        true,
-    )
-    .unwrap();
-    for owner in [&alice, &bob] {
-        service
-            .repo
-            .start_run(owner, ImportSource::Jira, &[])
-            .await
-            .unwrap();
-        let (review, _) = approved_source(&pool, owner, &rows, ImportSource::Jira).await;
-        service
-            .repo
-            .finish_run(owner, ImportSource::Jira, RunStatus::Ready, None)
-            .await
-            .unwrap();
-        service
-            .start_workspace_write(
-                owner,
-                ImportSource::Jira,
-                review,
-                NotionWriteChoices::default(),
-            )
-            .await
-            .unwrap();
-        // Each run uses its own tracker so its completion is a real sync point.
-        tracker.close();
-        tracker.wait().await;
-    }
-    assert_eq!(service.creator.tracker_tasks.lock().unwrap().len(), 1);
-    assert_eq!(service.creator.tracker_projects.lock().unwrap().len(), 1);
-    assert_eq!(service.creator.tracker_links.lock().unwrap().len(), 1);
-    let a = service
-        .repo
-        .list(
-            &alice,
-            Some(ImportSource::Jira),
-            Some(ImportStatus::Imported),
+    // Asana, like Jira, keeps one team copy through its own team index.
+    for (source, issue_kind) in [
+        (ImportSource::Jira, ImportKind::JiraIssue),
+        (ImportSource::Asana, ImportKind::AsanaTask),
+    ] {
+        let team = Uuid::now_v7();
+        let alice = teammate(&pool, &format!("tracker-alice-{}", source.as_ref()), team).await;
+        let bob = teammate(&pool, &format!("tracker-bob-{}", source.as_ref()), team).await;
+        let tracker = TaskTracker::new();
+        let service = service(
+            &pool,
+            Writer::default(),
+            CancellationToken::new(),
+            tracker.clone(),
         )
-        .await
+        .scoped(source);
+        let rows = tracker_plan::rows(source, &snapshot(), NotionSharing::Team, true).unwrap();
+        let rows = tracker_plan::decide(
+            &rows,
+            &std::collections::HashMap::new(),
+            NotionSharing::Team,
+            true,
+        )
         .unwrap();
-    let b = service
-        .repo
-        .list(&bob, Some(ImportSource::Jira), Some(ImportStatus::Imported))
-        .await
-        .unwrap();
-    let a = a
-        .iter()
-        .find(|row| row.user_id == alice.as_ref() && row.kind == ImportKind::JiraIssue)
-        .unwrap();
-    let b = b
-        .iter()
-        .find(|row| row.user_id == bob.as_ref() && row.kind == ImportKind::JiraIssue)
-        .unwrap();
-    assert_eq!(a.entity_id, b.entity_id);
-    assert_eq!(b.team_id, None);
+        for owner in [&alice, &bob] {
+            service.repo.start_run(owner, source, &[]).await.unwrap();
+            let (review, _) = approved_source(&pool, owner, &rows, source).await;
+            service
+                .repo
+                .finish_run(owner, source, RunStatus::Ready, None)
+                .await
+                .unwrap();
+            service
+                .start_workspace_write(owner, source, review, NotionWriteChoices::default())
+                .await
+                .unwrap();
+            // Each run uses its own tracker so its completion is a real sync point.
+            tracker.close();
+            tracker.wait().await;
+        }
+        assert_eq!(service.creator.tracker_tasks.lock().unwrap().len(), 1);
+        assert_eq!(service.creator.tracker_projects.lock().unwrap().len(), 1);
+        assert_eq!(service.creator.tracker_links.lock().unwrap().len(), 1);
+        let a = service
+            .repo
+            .list(&alice, Some(source), Some(ImportStatus::Imported))
+            .await
+            .unwrap();
+        let b = service
+            .repo
+            .list(&bob, Some(source), Some(ImportStatus::Imported))
+            .await
+            .unwrap();
+        let a = a
+            .iter()
+            .find(|row| row.user_id == alice.as_ref() && row.kind == issue_kind)
+            .unwrap();
+        let b = b
+            .iter()
+            .find(|row| row.user_id == bob.as_ref() && row.kind == issue_kind)
+            .unwrap();
+        assert_eq!(a.entity_id, b.entity_id);
+        assert_eq!(b.team_id, None);
+    }
 }
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn failed_projects_keep_child_relationships_retryable(pool: PgPool) {
@@ -344,7 +336,11 @@ async fn failed_projects_keep_child_relationships_retryable(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reviewed_tracker_visibility_controls_deferred_sharing(pool: PgPool) {
     use crate::domain::ports::ImportVisibility;
-    for source in [ImportSource::Linear, ImportSource::Jira] {
+    for source in [
+        ImportSource::Linear,
+        ImportSource::Jira,
+        ImportSource::Asana,
+    ] {
         for (sharing, expected) in [
             (NotionSharing::Personal, ImportVisibility::Personal),
             (NotionSharing::Team, ImportVisibility::Shared),
@@ -423,7 +419,11 @@ async fn reviewed_tracker_visibility_controls_deferred_sharing(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_teamless_shared_verdict_still_reaches_each_tracker_writer(pool: PgPool) {
-    for source in [ImportSource::Linear, ImportSource::Jira] {
+    for source in [
+        ImportSource::Linear,
+        ImportSource::Jira,
+        ImportSource::Asana,
+    ] {
         let owner = user(&format!("teamless-{}", source.as_ref()));
         let tracker = TaskTracker::new();
         let service = service(

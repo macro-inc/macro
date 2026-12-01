@@ -3,7 +3,11 @@ use crate::domain::models::RunErrorKind;
 
 #[test]
 fn each_source_presents_its_own_review_before_writing() {
-    for source in [ImportSource::Linear, ImportSource::Jira] {
+    for source in [
+        ImportSource::Linear,
+        ImportSource::Jira,
+        ImportSource::Asana,
+    ] {
         let report = NotionImportReport {
             status: Some(RunStatus::Ready),
             issues: 7,

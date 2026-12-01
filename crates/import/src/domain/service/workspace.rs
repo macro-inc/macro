@@ -126,6 +126,7 @@ fn workspace_source(source: ImportSource) -> Result<()> {
         ImportSource::Notion
         | ImportSource::Linear
         | ImportSource::Jira
+        | ImportSource::Asana
         | ImportSource::Hubspot => Ok(()),
         ImportSource::Slack => Err(ImportError::NotReady(
             "Slack uses channel discovery, not workspace plans.",
@@ -248,7 +249,7 @@ where
     ) -> Result<()> {
         match self.workspace_source {
             ImportSource::Notion => self.try_plan_workspace(user, scope, sharing, control).await,
-            ImportSource::Linear | ImportSource::Jira => {
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
                 self.plan_tracker(user, sharing, control).await
             }
             ImportSource::Hubspot => self.plan_hubspot(user, control).await,
@@ -266,7 +267,7 @@ where
                 self.try_write_plan(user, &self.resumable_write(user, review).await?, control)
                     .await
             }
-            ImportSource::Linear | ImportSource::Jira => {
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
                 self.write_tracker(user, review, control).await
             }
             ImportSource::Hubspot => self.write_hubspot(user, review, control).await,

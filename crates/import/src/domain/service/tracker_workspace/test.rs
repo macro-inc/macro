@@ -124,3 +124,32 @@ fn target_ids_are_stable_random_uuids() {
     // Project descriptions are collab surfaces, which reject non-random ids.
     assert_eq!(id.get_version(), Some(uuid::Version::Random));
 }
+
+/// Asana's `completed` flag decides completion; an open task's section maps
+/// like a status name where it can, and is Not Started otherwise.
+#[test]
+fn an_asana_task_status_comes_from_completed_then_its_section() {
+    let status = |section: &str, category: &str| {
+        let mut task = issue("1301", None, None);
+        task.status = section.into();
+        task.status_category = category.into();
+        values::properties(&task).status
+    };
+    assert_eq!(
+        status("Untitled section", "completed").as_deref(),
+        Some("Completed")
+    );
+    assert_eq!(
+        status("In progress", "incomplete").as_deref(),
+        Some("In Progress")
+    );
+    assert_eq!(
+        status("Ideas", "incomplete").as_deref(),
+        Some("Not Started")
+    );
+    assert_eq!(
+        status("Done", "incomplete").as_deref(),
+        Some("Not Started"),
+        "an open task in a Done section is not complete"
+    );
+}

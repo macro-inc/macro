@@ -66,6 +66,8 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// Asana tasks and projects.
+    Asana,
 }
 
 impl ImportSource {
@@ -77,17 +79,19 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::Asana => "Asana",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 5] {
+    pub fn all() -> [ImportSource; 6] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::Asana,
         ]
     }
 
@@ -102,6 +106,7 @@ impl ImportSource {
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
+            ImportSource::Asana => Some("enable-asana-import"),
         }
     }
 
@@ -115,6 +120,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::Asana => "asana",
         })
     }
 
@@ -127,6 +133,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Asana => ImportKind::AsanaTask,
         }
     }
 
@@ -134,7 +141,7 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira => "task",
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -153,7 +160,10 @@ impl ImportSource {
             return None;
         }
         Some(match self {
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Hubspot => raw.to_string(),
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::Asana => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -223,6 +233,10 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// An Asana task or subtask.
+    AsanaTask,
+    /// An Asana project, team or workspace.
+    AsanaProject,
 }
 
 impl ImportKind {
@@ -241,6 +255,7 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::AsanaTask | ImportKind::AsanaProject => ImportSource::Asana,
         }
     }
 }
@@ -852,7 +867,7 @@ pub fn validate_metadata(
     metadata: serde_json::Value,
 ) -> Result<serde_json::Value, serde_json::Error> {
     match source {
-        ImportSource::Linear | ImportSource::Jira => {
+        ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
             serde_json::to_value(serde_json::from_value::<LinearIssueMeta>(metadata)?.capped())
         }
         ImportSource::Notion => {
@@ -876,7 +891,8 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         ImportSource::Linear
         | ImportSource::Jira
         | ImportSource::Notion
-        | ImportSource::Hubspot => "title",
+        | ImportSource::Hubspot
+        | ImportSource::Asana => "title",
         ImportSource::Slack => "name",
     };
     metadata

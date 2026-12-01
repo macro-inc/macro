@@ -85,10 +85,13 @@ fn row(
 ) -> Result<PlanRow> {
     let (kind, title, url) = match &object {
         TrackerObject::Issue(issue) => (
-            if source == ImportSource::Jira {
-                ImportKind::JiraIssue
-            } else {
-                ImportKind::Issue
+            match source {
+                ImportSource::Jira => ImportKind::JiraIssue,
+                ImportSource::Asana => ImportKind::AsanaTask,
+                ImportSource::Linear
+                | ImportSource::Notion
+                | ImportSource::Slack
+                | ImportSource::Hubspot => ImportKind::Issue,
             },
             issue.title.clone(),
             Some(issue.url.clone()),
@@ -97,6 +100,7 @@ fn row(
             match (source, group.kind) {
                 (ImportSource::Jira, GroupKind::Epic) => ImportKind::JiraEpic,
                 (ImportSource::Jira, _) => ImportKind::JiraProject,
+                (ImportSource::Asana, _) => ImportKind::AsanaProject,
                 _ => ImportKind::Project,
             },
             group.title.clone(),

@@ -739,6 +739,9 @@ pub async fn build(
             Arc::new(import_jira::outbound::client::JiraConnections::new(
                 Arc::clone(&connections),
             )),
+            Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                Arc::clone(&connections),
+            )),
         )
         .with_notion_connections(Arc::new(
             import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
@@ -1034,6 +1037,8 @@ pub async fn build(
 /// The apps Macro imports from, and what each import reads: Linear, Jira and
 /// Notion through the app's REST API, Slack's channels and the agent-led
 /// imports (the web's connector-import catalog) through the app's MCP tools.
+/// Asana's reviewed import reads its REST API where its rollout flag is on;
+/// elsewhere it stays an agent-led import.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1064,5 +1069,10 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
             surface,
         );
     }
-    Ok(importable)
+    let asana = import::domain::models::ImportSource::Asana;
+    let app = asana.connector()?;
+    Ok(match asana.rollout_flag() {
+        Some(flag) => importable.with_flagged(app, ImportSurface::Api, flag),
+        None => importable.with(app, ImportSurface::Api),
+    })
 }

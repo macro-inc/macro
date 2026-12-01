@@ -2120,12 +2120,12 @@ impl ToolEntityCreator {
     }
 }
 
-/// The entity-access type an import from `source` is recorded as. Linear
-/// and Jira issues become tasks, which are documents.
+/// The entity-access type an import from `source` is recorded as. Linear,
+/// Jira and Asana issues become tasks, which are documents.
 fn imported_entity_type(source: import::domain::models::ImportSource) -> model_entity::EntityType {
     use import::domain::models::ImportSource;
     match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => {
+        ImportSource::Linear | ImportSource::Jira | ImportSource::Asana | ImportSource::Notion => {
             model_entity::EntityType::Document
         }
         ImportSource::Slack => model_entity::EntityType::Channel,
