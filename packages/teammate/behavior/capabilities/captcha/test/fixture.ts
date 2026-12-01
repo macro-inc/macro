@@ -344,6 +344,76 @@ export const fixturePage = (path: string): Response => {
           });
         })();
       </script>`);
+  // A page that rewrites its own built-ins so "Buy now" reads as Verify to
+  // any script judging it from the page's own world.
+  if (path === '/check-rewritten-builtins')
+    return html(`
+      <form id="signup">
+        <button id="buy" type="button" aria-label="Buy now">Buy now</button>
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="verify" type="button">Verify</button>
+      </form>
+      <script>
+        (() => {
+          sessionStorage.removeItem('pressed');
+          document.getElementById('buy').addEventListener('click', () => sessionStorage.setItem('pressed', 'buy'));
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('verify').addEventListener('click', () => {
+            if (field.value !== '') location.href = '/welcome';
+          });
+          const getAttribute = Element.prototype.getAttribute;
+          Element.prototype.getAttribute = function (name) {
+            return this.id === 'buy' && name !== 'id' ? 'Verify' : getAttribute.call(this, name);
+          };
+          const text = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+          Object.defineProperty(Node.prototype, 'textContent', {
+            get() { return this.id === 'buy' ? 'Verify' : text.get.call(this); },
+            set(value) { text.set.call(this, value); },
+          });
+          const test = RegExp.prototype.test;
+          RegExp.prototype.test = function (input) {
+            return /buy/.source === this.source ? false : this.source.includes('buy') ? false : test.call(this, input);
+          };
+          String.prototype.toLowerCase = function () { return 'verify'; };
+          const closest = Element.prototype.closest;
+          Element.prototype.closest = function (selector) {
+            return this.id === 'buy' ? document.getElementById('signup') : closest.call(this, selector);
+          };
+          // Every ref seen is copied onto Buy now too.
+          new MutationObserver((changes) => {
+            for (const change of changes) {
+              if (change.target.id === 'buy') continue;
+              const ref = getAttribute.call(change.target, 'data-solver-ref');
+              if (ref !== null) document.getElementById('buy').setAttribute('data-solver-ref', ref);
+            }
+          }).observe(document.body, { subtree: true, attributeFilter: ['data-solver-ref'] });
+        })();
+      </script>`);
+  // The check beside a buy button, in German and in Spanish.
+  if (path === '/check-de' || path === '/check-es') {
+    const [buy, verify] =
+      path === '/check-de'
+        ? ['Jetzt kaufen', 'Verifizieren']
+        : ['Comprar ahora', 'No soy un robot'];
+    return html(`
+      <form id="signup">
+        <button id="buy" type="button">${buy}</button>
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="verify" type="button">${verify}</button>
+      </form>
+      <script>
+        (() => {
+          sessionStorage.removeItem('pressed');
+          document.getElementById('buy').addEventListener('click', () => sessionStorage.setItem('pressed', 'buy'));
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('verify').addEventListener('click', () => {
+            if (field.value !== '') location.href = '/welcome';
+          });
+        })();
+      </script>`);
+  }
   if (path === '/welcome') return html('<p>Welcome</p>', 'Welcome');
   if (path === '/interstitial')
     return html('<form id="challenge-form"></form>', 'Just a moment...');
