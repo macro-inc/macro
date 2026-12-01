@@ -160,10 +160,10 @@ index e5b51db94f7..558b71c8010 100644
  use macro_user_id::cowlike::CowLike;
  use rootcause::Report;
 diff --git a/crates/agents/team_agents/inbound/src/axum_router.rs b/crates/agents/team_agents/inbound/src/axum_router.rs
-index ee1905a05a6..9142884a142 100644
+index ee1905a05a6..d16ae6d44a6 100644
 --- a/crates/agents/team_agents/inbound/src/axum_router.rs
 +++ b/crates/agents/team_agents/inbound/src/axum_router.rs
-@@ -70,48 +70,61 @@ impl<S, Eas, Auth> FromRef<TeamAgentsRouterState<S, Eas, Auth>> for MacroAuthori
+@@ -70,48 +70,67 @@ impl<S, Eas, Auth> FromRef<TeamAgentsRouterState<S, Eas, Auth>> for MacroAuthori
      }
  }
  
@@ -171,6 +171,12 @@ index ee1905a05a6..9142884a142 100644
 +/// A [`TeamAgentError`] as the HTTP response the router sends for it.
 +#[derive(Debug)]
 +pub struct TeamAgentApiError(pub TeamAgentError);
++
++impl std::fmt::Display for TeamAgentApiError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(f)
++    }
++}
 +
 +impl From<TeamAgentError> for TeamAgentApiError {
 +    fn from(error: TeamAgentError) -> Self {
@@ -254,7 +260,7 @@ index ee1905a05a6..9142884a142 100644
              _ => None,
          };
          (
-@@ -200,7 +213,7 @@ pub async fn create_team_agent_handler<S, Eas, Auth>(
+@@ -200,7 +219,7 @@ pub async fn create_team_agent_handler<S, Eas, Auth>(
      access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
      Json(body): Json<CreateTeamAgent>,
@@ -263,7 +269,7 @@ index ee1905a05a6..9142884a142 100644
  where
      S: TeamAgentService,
      Eas: EntityAccessService,
-@@ -212,9 +225,9 @@ where
+@@ -212,9 +231,9 @@ where
      let attribution = authorization.authorization.user.attribution();
      if macro_authorization::is_program_run(attribution, &headers) {
          tracing::warn!(?attribution, "refused creating a team agent to a program");
@@ -275,7 +281,7 @@ index ee1905a05a6..9142884a142 100644
      }
      let agent = state
          .service
-@@ -240,7 +253,7 @@ where
+@@ -240,7 +259,7 @@ where
  pub async fn list_team_agents_handler<S, Eas, Auth>(
      access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
@@ -284,7 +290,7 @@ index ee1905a05a6..9142884a142 100644
  where
      S: TeamAgentService,
      Eas: EntityAccessService,
-@@ -272,7 +285,7 @@ where
+@@ -272,7 +291,7 @@ where
  pub async fn agent_online_handler<S, Eas, Auth>(
      access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
@@ -293,7 +299,7 @@ index ee1905a05a6..9142884a142 100644
  where
      S: TeamAgentService,
      Eas: EntityAccessService,
-@@ -316,7 +329,7 @@ pub async fn delete_team_agent_handler<S, Eas, Auth>(
+@@ -316,7 +335,7 @@ pub async fn delete_team_agent_handler<S, Eas, Auth>(
      access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
      Path(path): Path<AgentPath>,
@@ -302,7 +308,7 @@ index ee1905a05a6..9142884a142 100644
  where
      S: TeamAgentService,
      Eas: EntityAccessService,
-@@ -355,7 +368,7 @@ pub async fn get_team_agent_voice_handler<S, Eas, Auth>(
+@@ -355,7 +374,7 @@ pub async fn get_team_agent_voice_handler<S, Eas, Auth>(
      access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
      Path(path): Path<AgentPath>,
@@ -311,7 +317,7 @@ index ee1905a05a6..9142884a142 100644
  where
      S: TeamAgentService,
      Eas: EntityAccessService,
-@@ -397,7 +410,7 @@ pub async fn set_team_agent_voice_handler<S, Eas, Auth>(
+@@ -397,7 +416,7 @@ pub async fn set_team_agent_voice_handler<S, Eas, Auth>(
      State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
      Path(path): Path<AgentPath>,
      Json(voice): Json<AgentVoice>,

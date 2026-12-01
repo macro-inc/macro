@@ -74,6 +74,12 @@ impl<S, Eas, Auth> FromRef<TeamAgentsRouterState<S, Eas, Auth>> for MacroAuthori
 #[derive(Debug)]
 pub struct TeamAgentApiError(pub TeamAgentError);
 
+impl std::fmt::Display for TeamAgentApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl From<TeamAgentError> for TeamAgentApiError {
     fn from(error: TeamAgentError) -> Self {
         Self(error)
