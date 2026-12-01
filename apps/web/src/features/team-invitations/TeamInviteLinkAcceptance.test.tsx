@@ -2,9 +2,19 @@
  * @vitest-environment jsdom
  */
 
+import { TraceFlow, useFlow } from '@app/observability/flow';
+import { initializeUiOperationTelemetry } from '@app/observability/ui-operation';
 import { ThrownResultError } from '@core/util/result';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { TeamInviteLinkAcceptance } from './TeamInviteLinkAcceptance';
 
 const state = vi.hoisted(() => ({
@@ -169,6 +179,33 @@ describe('TeamInviteLinkAcceptance', () => {
     expect(
       screen.getByRole('heading', { name: 'Invite Link Not Valid' })
     ).toBeTruthy();
+  });
+
+  it('times the wait for the viewer’s team in the page’s view trace', () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.currentTeamId = 'team-1';
+    state.currentTeamFetching = true;
+    const disposeTelemetry = initializeUiOperationTelemetry();
+    onTestFinished(disposeTelemetry);
+    const waited = new Map<string, unknown>();
+    function RecordWaits() {
+      const span = useFlow().span;
+      const setAttr = span.setAttr.bind(span);
+      vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
+        setAttr(key, value);
+        if (key.endsWith('.waited')) waited.set(key, value);
+      });
+      return null;
+    }
+    render(() => (
+      <TraceFlow name="view.team-invite">
+        <RecordWaits />
+        <TeamInviteLinkAcceptance token="abc-123" />
+      </TraceFlow>
+    ));
+
+    expect(waited.get('team_invite.link.waited')).toBe(false);
+    expect(waited.get('team_invite.membership.waited')).toBe(true);
   });
 
   it('still offers to join a member of another team', () => {
