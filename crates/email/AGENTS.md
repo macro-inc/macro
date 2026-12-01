@@ -814,7 +814,10 @@ tools — hexagonal, heavily feature-gated.
   import slots, which waits the 10 s pace too. `enumerate_once` then goes on
   to the next due stream of the same claim (up to `PACED_CLAIMS_PER_TURN`);
   otherwise a large import's waiting rounds, due again within seconds, would
-  take the polls' turns.
+  take the polls' turns. An import-first turn whose claims all wait goes on as
+  a longest-due turn with as many claims again: while every importing mailbox
+  has its import queued, an import-first turn that gave up read nothing, and
+  the polls got only half the turns.
   The discovery that creates a folder's stream makes its first round due a
   little early by role (`import_round_lead_seconds`: Inbox, then Sent, then
   the rest): the rounds that read an import's first pages stay ahead of those

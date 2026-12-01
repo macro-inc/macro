@@ -596,11 +596,18 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
     /// stream of the same claim. A waiting round is due again seconds later:
     /// without moving on, a large mailbox's waiting rounds would take the
     /// turns every other mailbox's new mail needs.
+    ///
+    /// An import-first turn whose claims all wait for room goes on as a
+    /// longest-due turn. While every importing mailbox has its import
+    /// queued, every import-first turn would otherwise read nothing, and the
+    /// polls of finished folders would get only the other half of the turns.
     pub async fn enumerate_once(&self) -> Result<bool, MailboxError> {
         // Chosen at the turn's first mail folder claim and kept for its
         // retries, so a live pass doesn't use up an import-first turn.
         let mut folder_claim = None;
-        for _ in 0..PACED_CLAIMS_PER_TURN {
+        let mut claims_left = PACED_CLAIMS_PER_TURN;
+        while claims_left > 0 {
+            claims_left -= 1;
             let Some((lease, claim)) = self
                 .claim_folder_stream(&mut folder_claim)
                 .await
@@ -613,6 +620,10 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             // Only an import round waiting for room comes back without reading.
             if self.enumerate(&lease).instrument(span).await? {
                 return Ok(true);
+            }
+            if claims_left == 0 && folder_claim == Some(StreamClaim::ImportFirst) {
+                folder_claim = Some(StreamClaim::LongestDue);
+                claims_left = PACED_CLAIMS_PER_TURN;
             }
         }
         Ok(false)
@@ -1034,8 +1045,9 @@ const NO_MAILBOX_FIRST_PROBE_SECONDS: u32 = 30;
 const NO_MAILBOX_PROBE_MAX_SECONDS: u32 = 12 * 60 * 60;
 
 /// Waiting import rounds one `enumerate_once` passes over before it gives up
-/// its turn. Each costs a claim, a count or a gate check, and a release, and
-/// no Graph request.
+/// its turn, or, on an import-first turn, before it goes on as a longest-due
+/// turn. Each costs a claim, a count or a gate check, and a release, and no
+/// Graph request.
 const PACED_CLAIMS_PER_TURN: u32 = 8;
 
 /// Claims in a row that may end without an outcome before a message, or a
