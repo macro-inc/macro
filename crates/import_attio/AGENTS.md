@@ -73,9 +73,14 @@ belong to `import`; credentials belong to `connectors`.
   warning; companies and people still import), deals still listed fails the
   read with `DealStagesNotFound`, since a missing attribute or a proxy also
   answers 404.
-- A field the docs mark required is required in `wire.rs` (`values`, member
-  `email_address`, status flags); never `#[serde(default)]` one. Values with
-  `active_until` set are history and are skipped.
+- A field the docs mark required is required in `wire.rs` (`values`,
+  `created_at`, member `email_address`, status flags, object `api_slug`, which
+  is required but nullable); never `#[serde(default)]` one. Every value must
+  carry a timestamp `active_from`, an `active_until` (`null` while active; a
+  timestamp marks history, which is skipped) and the `attribute_type` of the
+  attribute read; a value missing one is left empty with a warning naming the
+  record id and slug. A record whose `workspace_id` or `object_id` is not the
+  workspace's object fails the read.
 - Deals are off by default in Attio: no `deals` in `GET /v2/objects` warns
   and still imports companies and people, with no deals requests.
 - Warnings and span fields carry ids, slugs and counts only, never names,

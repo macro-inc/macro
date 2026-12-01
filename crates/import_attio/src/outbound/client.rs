@@ -1,7 +1,7 @@
 //! Attio REST v2 reads through the user's connected Attio app (Pipedream's
 //! `attio` app, whose Connect proxy forwards to `https://api.attio.com`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +14,7 @@ use import_tracker::outbound::connection::{Connections, Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
+use uuid::Uuid;
 
 use crate::domain::{
     AttioCode, AttioConnections, AttioError, Company, CustomAttributes, Deal, Inventory, Member,
@@ -289,6 +290,20 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
 
         let objects: List<WireObject> = read.request(AttioRead::Objects).await?;
         let mut deals_active = lists_deals(&objects);
+        let object_ids: HashMap<String, Uuid> = objects
+            .data
+            .iter()
+            .filter_map(|object| Some((object.api_slug.clone()?, object.id.object_id)))
+            .collect();
+        let envelope = |object: Object| -> Result<Envelope, AttioError> {
+            let object_id = object_ids.get(object.slug()).copied().ok_or_else(|| {
+                AttioError::Decode(format!("Attio's objects answer lists no {}", object.slug()))
+            })?;
+            Ok(Envelope {
+                workspace_id: workspace.id,
+                object_id,
+            })
+        };
 
         let members: List<WireMember> = read.request(AttioRead::WorkspaceMembers).await?;
         let members: Vec<Member> = members.data.into_iter().map(Member::from).collect();
@@ -328,7 +343,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
 
         let mut counts = ReadProgress::default();
         let companies: Vec<Company> = read
-            .records(Object::Companies, |count| {
+            .records(Object::Companies, envelope(Object::Companies)?, |count| {
                 counts.companies = count;
                 progress(counts);
             })
@@ -337,7 +352,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
             .map(|record| wire::company(record, &mut read.warnings))
             .collect();
         let people: Vec<Person> = read
-            .records(Object::People, |count| {
+            .records(Object::People, envelope(Object::People)?, |count| {
                 counts.people = count;
                 progress(counts);
             })
@@ -347,7 +362,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
             .collect();
         let deals: Vec<Deal> = match deals_active {
             true => read
-                .records(Object::Deals, |count| {
+                .records(Object::Deals, envelope(Object::Deals)?, |count| {
                     counts.deals = count;
                     progress(counts);
                 })
@@ -375,6 +390,13 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
             warnings: read.warnings,
         })
     }
+}
+
+/// The workspace and object a records query's answers must belong to.
+#[derive(Debug, Clone, Copy)]
+struct Envelope {
+    workspace_id: Uuid,
+    object_id: Uuid,
 }
 
 /// Whether an object listing includes deals.
@@ -473,6 +495,7 @@ impl<S: ApiConnectionsService> Read<S> {
     async fn records(
         &self,
         object: Object,
+        envelope: Envelope,
         mut progress: impl FnMut(usize),
     ) -> Result<Vec<WireRecord>, AttioError> {
         let span = tracing::info_span!(
@@ -501,6 +524,12 @@ impl<S: ApiConnectionsService> Read<S> {
                 let mut newest = since;
                 let mut fresh = 0_usize;
                 for record in page.data {
+                    if !record.belongs_to(envelope.workspace_id, envelope.object_id) {
+                        return Err(AttioError::Decode(format!(
+                            "Attio's records answer for {} holds a record of another workspace or object",
+                            object.slug()
+                        )));
+                    }
                     newest = newest.max(Some(record.created_at()));
                     if seen.insert(record.id()) {
                         fresh += 1;

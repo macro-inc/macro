@@ -23,17 +23,14 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
 
 use crate::domain::{
     AttioError, Company, Deal, Member, MemberId, Money, Object, Person, RecordId, Stage, StageId,
     Workspace,
 };
-
-/// The actor type of a workspace member in an actor reference.
-const MEMBER_ACTOR: &str = "workspace-member";
 
 /// Decode one answer into its documented shape.
 pub(super) fn decode<T: DeserializeOwned>(
@@ -83,10 +80,25 @@ impl WireSelf {
     }
 }
 
-/// One `GET /v2/objects` entry. `api_slug` is documented as nullable.
+/// One `GET /v2/objects` entry. `api_slug` is required and nullable.
 #[derive(Debug, Deserialize)]
 pub(super) struct WireObject {
+    pub id: WireObjectId,
+    #[serde(deserialize_with = "present")]
     pub api_slug: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct WireObjectId {
+    pub object_id: Uuid,
+}
+
+/// A required field that may be `null`: absent fails the decode, where a
+/// plain `Option` field would read absent as `null`.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::deserialize(deserializer)
 }
 
 /// One `GET /v2/workspace_members` entry; `email_address` is required.
@@ -161,10 +173,18 @@ pub(super) struct WireRecord {
 
 #[derive(Debug, Deserialize)]
 struct WireRecordId {
+    workspace_id: Uuid,
+    object_id: Uuid,
     record_id: Uuid,
 }
 
 impl WireRecord {
+    /// Whether the record belongs to this workspace's object, as a records
+    /// query for it must answer.
+    pub fn belongs_to(&self, workspace: Uuid, object: Uuid) -> bool {
+        self.id.workspace_id == workspace && self.id.object_id == object
+    }
+
     pub fn id(&self) -> RecordId {
         RecordId(self.id.record_id)
     }
@@ -175,11 +195,43 @@ impl WireRecord {
     }
 }
 
-/// Every value carries `active_until`: `null` while it is active.
-#[derive(Debug, Deserialize)]
-struct Activity {
-    active_until: Option<String>,
+/// Where a value stands, from the fields every value carries: a timestamp
+/// `active_from`, an `active_until` that is `null` while the value is active
+/// or the timestamp it ended, and its `attribute_type`. `None` when one is
+/// missing or malformed, or the type is not the attribute's.
+fn activity(value: &serde_json::Value, attribute_type: &str) -> Option<Activity> {
+    let timestamp = |value: &serde_json::Value| {
+        value
+            .as_str()
+            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+    };
+    timestamp(value.get("active_from")?)?;
+    if value.get("attribute_type")?.as_str()? != attribute_type {
+        return None;
+    }
+    match value.get("active_until")? {
+        serde_json::Value::Null => Some(Activity::Active),
+        until => timestamp(until).map(|_| Activity::Ended),
+    }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Activity {
+    Active,
+    /// History: the value stopped being active.
+    Ended,
+}
+
+/// Attribute types, as values name them
+/// (<https://docs.attio.com/rest-api/attribute-types/attribute-types>).
+const TEXT: &str = "text";
+const DOMAIN: &str = "domain";
+const PERSONAL_NAME: &str = "personal-name";
+const EMAIL_ADDRESS: &str = "email-address";
+const RECORD_REFERENCE: &str = "record-reference";
+const STATUS: &str = "status";
+const CURRENCY: &str = "currency";
+const ACTOR_REFERENCE: &str = "actor-reference";
 
 /// A `text` value.
 #[derive(Debug, Deserialize)]
@@ -235,8 +287,20 @@ struct CurrencyValue {
 /// An `actor-reference` value; the id is nullable.
 #[derive(Debug, Deserialize)]
 struct ActorReference {
-    referenced_actor_type: String,
+    referenced_actor_type: ActorType,
     referenced_actor_id: Option<Uuid>,
+}
+
+/// Who an actor reference names; Attio documents these three and says the
+/// list may grow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum ActorType {
+    WorkspaceMember,
+    ApiToken,
+    System,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A record's values being read, warning (by record id and slug only) about
@@ -258,18 +322,17 @@ impl<'a> Values<'a> {
         }
     }
 
-    /// Every readable active value of `slug`.
-    fn all<T: DeserializeOwned>(&mut self, slug: &str) -> Vec<T> {
+    /// Every readable active value of `slug`, an attribute of
+    /// `attribute_type`.
+    fn all<T: DeserializeOwned>(&mut self, slug: &str, attribute_type: &str) -> Vec<T> {
         let values = self.values.remove(slug).unwrap_or_default();
         let mut read = Vec::with_capacity(values.len());
         let mut unreadable = false;
         for value in values {
-            match serde_json::from_value::<Activity>(value.clone()) {
-                Ok(Activity {
-                    active_until: Some(_),
-                }) => continue,
-                Ok(Activity { active_until: None }) => {}
-                Err(_) => {
+            match activity(&value, attribute_type) {
+                Some(Activity::Ended) => continue,
+                Some(Activity::Active) => {}
+                None => {
                     unreadable = true;
                     continue;
                 }
@@ -286,9 +349,9 @@ impl<'a> Values<'a> {
         read
     }
 
-    /// The first active value of `slug`.
-    fn first<T: DeserializeOwned>(&mut self, slug: &str) -> Option<T> {
-        self.all(slug).into_iter().next()
+    /// The first active value of `slug`, an attribute of `attribute_type`.
+    fn first<T: DeserializeOwned>(&mut self, slug: &str, attribute_type: &str) -> Option<T> {
+        self.all(slug, attribute_type).into_iter().next()
     }
 
     fn warn(&mut self, slug: &str) {
@@ -312,10 +375,10 @@ pub(super) fn company(record: WireRecord, warnings: &mut Vec<String>) -> Company
     let mut values = Values::new(Object::Companies, record, warnings);
     Company {
         name: values
-            .first::<TextValue>("name")
+            .first::<TextValue>("name", TEXT)
             .and_then(|name| text(Some(name.value))),
         domains: values
-            .all::<DomainValue>("domains")
+            .all::<DomainValue>("domains", DOMAIN)
             .into_iter()
             .filter_map(|domain| text(Some(domain.domain)))
             .collect(),
@@ -325,7 +388,7 @@ pub(super) fn company(record: WireRecord, warnings: &mut Vec<String>) -> Company
 
 pub(super) fn person(record: WireRecord, warnings: &mut Vec<String>) -> Person {
     let mut values = Values::new(Object::People, record, warnings);
-    let name = values.first::<PersonNameValue>("name");
+    let name = values.first::<PersonNameValue>("name", PERSONAL_NAME);
     let (full_name, first_name, last_name) = match name {
         Some(name) => (
             text(Some(name.full_name)),
@@ -340,45 +403,47 @@ pub(super) fn person(record: WireRecord, warnings: &mut Vec<String>) -> Person {
         first_name,
         last_name,
         emails: values
-            .all::<EmailValue>("email_addresses")
+            .all::<EmailValue>("email_addresses", EMAIL_ADDRESS)
             .into_iter()
             .filter_map(|email| text(Some(email.email_address)))
             .collect(),
-        company: company_reference(values.all("company")),
+        company: company_reference(values.all("company", RECORD_REFERENCE)),
         id: values.id,
     }
 }
 
 pub(super) fn deal(record: WireRecord, warnings: &mut Vec<String>) -> Deal {
     let mut values = Values::new(Object::Deals, record, warnings);
-    let value = values.first::<CurrencyValue>("value").and_then(|value| {
-        if !value.currency_value.is_finite() {
-            values.warn("value");
-            return None;
-        }
-        Some(Money {
-            amount: value.currency_value,
-            currency: text(value.currency_code).map(|code| code.to_uppercase()),
-        })
-    });
+    let value = values
+        .first::<CurrencyValue>("value", CURRENCY)
+        .and_then(|value| {
+            if !value.currency_value.is_finite() {
+                values.warn("value");
+                return None;
+            }
+            Some(Money {
+                amount: value.currency_value,
+                currency: text(value.currency_code).map(|code| code.to_uppercase()),
+            })
+        });
     let owner = values
-        .first::<ActorReference>("owner")
-        .filter(|actor| actor.referenced_actor_type == MEMBER_ACTOR)
+        .first::<ActorReference>("owner", ACTOR_REFERENCE)
+        .filter(|actor| actor.referenced_actor_type == ActorType::WorkspaceMember)
         .and_then(|actor| actor.referenced_actor_id)
         .map(MemberId);
 
     Deal {
         name: values
-            .first::<TextValue>("name")
+            .first::<TextValue>("name", TEXT)
             .and_then(|name| text(Some(name.value))),
         stage: values
-            .first::<StatusValue>("stage")
+            .first::<StatusValue>("stage", STATUS)
             .map(|stage| StageId(stage.status.id.status_id)),
         value,
         owner,
-        company: company_reference(values.all("associated_company")),
+        company: company_reference(values.all("associated_company", RECORD_REFERENCE)),
         people: values
-            .all::<RecordReference>("associated_people")
+            .all::<RecordReference>("associated_people", RECORD_REFERENCE)
             .into_iter()
             .filter(|reference| reference.target_object == Object::People.slug())
             .map(|reference| RecordId(reference.target_record_id))

@@ -964,3 +964,101 @@ async fn an_attributes_page_repeated_by_an_ignored_offset_fails_the_read() {
 
     assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
 }
+
+/// Read the documented workspace without deals, with its companies answer
+/// changed by `edit`.
+async fn read_companies(
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> Result<Inventory, AttioError> {
+    let mut companies: serde_json::Value =
+        serde_json::from_str(fixture("records_companies")).unwrap();
+    edit(&mut companies);
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        ok("attributes_companies"),
+        ok("attributes_people"),
+        answer(StatusCode::OK, &companies.to_string()),
+        ok("records_people"),
+    ]);
+    connections(service).inventory(&user(), &|_| {}).await
+}
+
+const NAME_LEFT_EMPTY: &str = "Attio company 891dcbfc-9141-415d-9b2a-2238a6cc0101: its name value could not be read, so it is left empty.";
+
+#[tokio::test(start_paused = true)]
+async fn a_value_missing_its_required_activity_fields_is_left_empty_with_a_warning() {
+    for missing in ["active_from", "active_until", "attribute_type"] {
+        let inventory = read_companies(|companies| {
+            companies["data"][0]["values"]["name"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove(missing);
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(inventory.companies[0].name, None, "without {missing}");
+        assert!(
+            inventory
+                .warnings
+                .iter()
+                .any(|warning| warning == NAME_LEFT_EMPTY),
+            "without {missing}: {:?}",
+            inventory.warnings
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_value_with_an_unparseable_active_from_or_another_type_is_left_empty() {
+    for (field, value) in [("active_from", "yesterday"), ("attribute_type", "number")] {
+        let inventory = read_companies(|companies| {
+            companies["data"][0]["values"]["name"][0][field] = value.into();
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(inventory.companies[0].name, None, "{field} {value}");
+        assert!(
+            inventory
+                .warnings
+                .iter()
+                .any(|warning| warning == NAME_LEFT_EMPTY),
+            "{field} {value}: {:?}",
+            inventory.warnings
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_record_from_another_workspace_or_object_fails_the_read() {
+    for field in ["workspace_id", "object_id"] {
+        let error = read_companies(|companies| {
+            companies["data"][0]["id"][field] = Uuid::from_u128(7).to_string().into();
+        })
+        .await
+        .unwrap_err();
+
+        assert!(matches!(error, AttioError::Decode(_)), "{field}: {error:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_object_listing_entry_without_api_slug_fails_the_read() {
+    let mut objects: serde_json::Value = serde_json::from_str(fixture("objects")).unwrap();
+    objects["data"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("api_slug");
+    let mut responses = whole_workspace();
+    responses[1] = answer(StatusCode::OK, &objects.to_string());
+    let (_, service) = connected(responses);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
+}
