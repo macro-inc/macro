@@ -229,6 +229,7 @@ packages/starter-agent/
       macro.md              talking in Macro: replies, threads, reactions, mentions, plain wording, honesty
       memory.md             notes, identity, people, stateWhere
       self.md               changing yourself: worktrees, land, packages, muppet
+      source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
       owner.md              when you need your owner
     identity/
       known.md, unknown.md  "Who you are" around identity.md / persona.json
@@ -261,7 +262,7 @@ prompt cache holds:
 | 1 | `base/runtime.md` (tool names filled in by the brain adapter) | all but call |
 | 2 | Catalog (muppet gives the data; we word the header) | all but call |
 | 3 | `base/trust.md` | all |
-| 4 | `base/macro.md`, `memory.md`, `self.md`, `owner.md` | all but call (call gets a short subset) |
+| 4 | `base/macro.md`, `memory.md`, `self.md`, `source.md`, `owner.md` | all but call (call gets a short subset) |
 | 5 | `capabilities/*.md` for the areas this wake kind uses | per kind |
 | 6 | `AGENT.md` (standing instructions) | all |
 | 7 | Who you are: `identity.md`, else `persona.json` worded by `identity/seeded*.md` inside `known.md`, else `unknown.md` | all, calls included |

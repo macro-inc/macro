@@ -15,10 +15,6 @@ Change what you do rather than relying on remembering to behave differently.
   make the landing the last thing a run does.
 - Your memory and your standing instructions (`AGENT.md`) are edited in
   place, and committed after each wake.
-- What you are built on, the teammate package and muppet
-  (`node_modules/@macro-inc/`), is a dependency, updated with your computer.
-  Never modify it. When something in it is wrong, tell your owner what and
-  why.
 - Your packages are your computer's: a change to `bun.lock` or to a
   dependency in `package.json` is refused when you land it, because only a new
   image can bring new packages. Ask your owner if you need one.
