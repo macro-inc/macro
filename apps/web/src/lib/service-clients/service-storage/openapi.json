@@ -1018,6 +1018,154 @@
         }
       }
     },
+    "/artifacts/reports": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "Open reports of public pages the caller's team's members own. Team\nadmins and owners only.",
+        "operationId": "list_artifact_reports",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactReportsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/reports/{document_id}/review": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Take a reported page down, turning its link off, or keep it; either\ncloses its open reports. Team admins and owners of the owner's team only.",
+        "operationId": "review_artifact_reports",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewArtifactReportsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/team-settings": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The caller's team's artifact settings. Any member may read them.",
+        "operationId": "get_artifact_team_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTeamSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["artifacts"],
+        "summary": "Change the caller's team's artifact settings. Team admins and owners\nonly. Turning public links off stops every public page the team's\nmembers own.",
+        "operationId": "put_artifact_team_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactTeamSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTeamSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{document_id}": {
       "get": {
         "tags": ["artifacts"],
@@ -1056,6 +1204,239 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/database/ops": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "Apply a batch of row inserts, updates and deletes to the artifact's own\ndatabase, as the database's op batch does, for anyone who can use the\nartifact (\"Can use\", stored as Comment). Any op that is not a row change\nrefuses the whole batch: tables, columns, options and views need edit\naccess to the database itself. Writes stop when the artifact is trashed.",
+        "operationId": "apply_artifact_database_ops",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyOpsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyOpsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An op was refused; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpRefusalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller cannot use the artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such artifact, it keeps no database, or it is trashed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A table moved from its base version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/public": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "The visitor's view of a public page: its current version, with a content\ntoken that names nobody, while its link is public and the owner's team\nallows public links. Everyone gets this view here, signed in or not;\nnothing on the page runs as them. Anything else is 404.",
+        "operationId": "view_public_artifact",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVisitorViewResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/reports": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "\"Report this page\": a visitor's report of a public page, for the owner's\nteam admins to review. Only a page that serves can be reported.",
+        "operationId": "report_artifact",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportArtifactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "",
             "content": {
               "application/json": {
@@ -1457,6 +1838,76 @@
             }
           },
           "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/artifacts/{document_id}/visitor-preview": {
+      "post": {
+        "tags": ["artifacts"],
+        "summary": "\"View as visitor\": the page as a visitor on its public link gets it,\nfor its owner, whether or not the link is on yet.",
+        "operationId": "preview_artifact_as_visitor",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorViewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactVisitorViewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -35374,14 +35825,34 @@
           }
         }
       },
+      "ArtifactDatabaseDeclaration": {
+        "oneOf": [
+          {
+            "type": "string",
+            "format": "uuid",
+            "description": "The database with this id."
+          },
+          {
+            "type": "boolean",
+            "description": "`true`: a database of the artifact's own. `false` declares nothing\nand is refused; leave the field out instead."
+          }
+        ],
+        "description": "The database a version declares the artifact keeps its own data in.\n\nOn the wire it is `true`, for a database of the artifact's own, created\nat the first save that declares one, or the id of a database the\nartifact's owner owns. Either way the choice is fixed once made: every\nstored version names, by id, the database the artifact keeps."
+      },
       "ArtifactDeclares": {
         "type": "object",
         "description": "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration.",
         "properties": {
           "database": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "The artifact's own database, when it keeps data."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ArtifactDatabaseDeclaration",
+                "description": "The artifact's own database, when it keeps data."
+              }
+            ]
           },
           "modelCalls": {
             "type": "boolean",
@@ -35581,14 +36052,78 @@
           }
         }
       },
+      "ArtifactReportDecision": {
+        "type": "string",
+        "description": "What a team admin decides about an artifact's open reports.",
+        "enum": ["take_down", "dismiss"]
+      },
+      "ArtifactReportResponse": {
+        "type": "object",
+        "description": "An open report of a public page.",
+        "required": [
+          "id",
+          "documentId",
+          "name",
+          "version",
+          "reason",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was made."
+          },
+          "documentId": {
+            "type": "string",
+            "description": "The artifact reported."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The report."
+          },
+          "name": {
+            "type": "string",
+            "description": "The artifact's name."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What the visitor said is wrong."
+          },
+          "version": {
+            "$ref": "#/components/schemas/u32",
+            "description": "The version the visitor was shown."
+          }
+        }
+      },
+      "ArtifactReportsResponse": {
+        "type": "object",
+        "description": "`GET /artifacts/reports`.",
+        "required": ["reports"],
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactReportResponse"
+            },
+            "description": "Open reports of pages the team's members own, newest first."
+          }
+        }
+      },
       "ArtifactResponse": {
         "type": "object",
         "description": "An artifact and the version it serves.",
-        "required": ["documentId", "name", "current"],
+        "required": ["documentId", "name", "databaseId", "current"],
         "properties": {
           "current": {
             "$ref": "#/components/schemas/ArtifactVersionResponse",
             "description": "The served version."
+          },
+          "databaseId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The database it keeps its own data in, when it has one. Its owner\nopens it like any other database; everyone else reaches it through\nthe artifact."
           },
           "documentId": {
             "type": "string",
@@ -35642,6 +36177,17 @@
             "format": "int64",
             "description": "Size in bytes.",
             "minimum": 0
+          }
+        }
+      },
+      "ArtifactTeamSettings": {
+        "type": "object",
+        "description": "A team's artifact settings.",
+        "required": ["publicLinksEnabled"],
+        "properties": {
+          "publicLinksEnabled": {
+            "type": "boolean",
+            "description": "Whether an artifact a member owns may be shared with anyone who has\nthe link. Off by default; turning it off stops every public page the\nteam's members own."
           }
         }
       },
@@ -35789,6 +36335,25 @@
             "description": "The version shown."
           }
         }
+      },
+      "ArtifactVisitorViewResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArtifactViewResponse",
+            "description": "The frame, the page and the token, as for a signed-in viewer."
+          },
+          {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The artifact's name."
+              }
+            }
+          }
+        ],
+        "description": "What the public page shows: the artifact's name, and the frame for its\ncurrent version with a content token that names nobody."
       },
       "AttachmentChange": {
         "oneOf": [
@@ -63460,6 +64025,17 @@
           }
         }
       },
+      "ReportArtifactRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/reports`.",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "What is wrong with the page, in 1 to 2000 characters."
+          }
+        }
+      },
       "RequestAccess": {
         "type": "object",
         "description": "Requester submission; an existing pending request requires its revision.",
@@ -63791,6 +64367,17 @@
                 "description": "Table whose rows the result identities refer to; absent for aggregates."
               }
             ]
+          }
+        }
+      },
+      "ReviewArtifactReportsRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/reports/{document_id}/review`.",
+        "required": ["decision"],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ArtifactReportDecision",
+            "description": "Take the page down or keep it. Either closes its open reports."
           }
         }
       },
@@ -73325,6 +73912,16 @@
             "items": {
               "$ref": "#/components/schemas/View"
             }
+          }
+        }
+      },
+      "VisitorViewRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/public` and\n`POST /artifacts/{document_id}/visitor-preview`.",
+        "properties": {
+          "scene": {
+            "type": ["string", "null"],
+            "description": "The scene to open; `index.html` when omitted. A visitor always gets\nthe current version."
           }
         }
       },

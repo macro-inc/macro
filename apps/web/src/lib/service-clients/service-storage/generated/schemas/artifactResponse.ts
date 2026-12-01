@@ -4,6 +4,8 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { ArtifactResponseDatabaseId } from './artifactResponseDatabaseId';
 import type { ArtifactVersionResponse } from './artifactVersionResponse';
 
 /**
@@ -12,6 +14,10 @@ import type { ArtifactVersionResponse } from './artifactVersionResponse';
 export interface ArtifactResponse {
   /** The served version. */
   current: ArtifactVersionResponse;
+  /** The database it keeps its own data in, when it has one. Its owner
+opens it like any other database; everyone else reaches it through
+the artifact. */
+  databaseId: ArtifactResponseDatabaseId;
   /** The artifact document. */
   documentId: string;
   /** Its name. */
