@@ -14,7 +14,6 @@ import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
-import { t } from '@app/lib/i18n';
 import { SplitRouter } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { ChannelDetailLayout } from '@channel/Channel/ChannelDetailLayout';
@@ -597,7 +596,7 @@ export function ChannelsView(props: ChannelsViewProps) {
         <SplitPanel.Body>
           <ViewShell.Root
             asidePreferenceKey="channels"
-            title={t('nav.chat')}
+            titledLeftPane
             mainEmpty={empty()?.()}
             aside={
               inlinePreviewLayout() ? { preserveDuringResize: false } : false

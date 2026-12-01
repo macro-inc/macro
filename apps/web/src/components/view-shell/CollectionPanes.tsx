@@ -11,7 +11,7 @@ import {
   on,
   Show,
 } from 'solid-js';
-import { BelowLeftPaneTitle, LeftPaneTitleRow } from './LeftPaneControls';
+import { LeftPaneCanCollapseContext } from './LeftPaneControls';
 import {
   createTouchTopBarInset,
   TouchTopBarFade,
@@ -64,7 +64,6 @@ export function CollectionPanes(props: {
     !!props.onBack;
   // A collapsed list stays mounted, keeping its rows and state for its return.
   const listMounted = () => listVisible() || stacked() || listCollapsed();
-  const titled = () => ws.leftPane.kind() === 'list';
   const returnToList = () => {
     if (stacked() && panel?.isPanelActive() !== false) return props.onBack;
   };
@@ -124,16 +123,15 @@ export function CollectionPanes(props: {
                 inert={!listVisible()}
                 aria-hidden={!listVisible()}
               >
-                <Show when={titled()}>
-                  <LeftPaneTitleRow canCollapse={props.hasDetail} />
-                </Show>
-                <BelowLeftPaneTitle titled={titled()}>
+                <LeftPaneCanCollapseContext.Provider
+                  value={() => props.hasDetail}
+                >
                   <Show when={listMounted()}>
                     <ViewShellListActiveContext.Provider value={listVisible}>
                       {props.list}
                     </ViewShellListActiveContext.Provider>
                   </Show>
-                </BelowLeftPaneTitle>
+                </LeftPaneCanCollapseContext.Provider>
               </div>
             </FloatRegionScope>
           </ViewShellPaneContext.Provider>

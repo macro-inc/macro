@@ -136,17 +136,20 @@ The sheet occupies no resize track and does not resize or remount the list or
 preview. Detail headers add no sidebar trigger; floating channel headers keep
 their measured local chrome.
 
-A shell given a `title` (the view's mobile dock label) heads its left pane on
-wide touch with that title and a **Hide side pane** control: a collection's
-list (`CollectionPanes`) or an aside docked beside Main. Collapsing gives the
-right pane the width, and that pane's first top bar leads with **Show side
-pane** (`ViewShell.TopBar` adds it before its navigation, so hosted headers get
-it too). The choice is saved per view (`asidePreferenceKey`): a list's in its
-own preference, an aside's in the shared navigation preference. A list stays
-while nothing is selected, and an aside while the shell's `mainEmpty` is true,
-since each then holds the only next step. The title row takes the top safe
-area, and the pane's content below it sees `--safe-top: 0px`. Narrow layouts
-and desktop are unchanged, and the list's Show sidebar sheet stays.
+A shell with `titledLeftPane` names and collapses its left pane on wide touch:
+a collection's list (`CollectionPanes`) or an aside docked beside Main. The
+pane's own floating header places the parts, so the list scrolls beneath them:
+`ViewShell.PaneTitle` after Show sidebar, holding the name of what the pane
+shows (the current view, folder, or mailbox, as the desktop header names it),
+and `ViewShell.HidePaneButton` as the row's last island. Both render nothing
+elsewhere; `useLeftPaneTitled` says when they show. Collapsing gives the right
+pane the width, and that pane's first top bar leads with **Show side pane**
+(`ViewShell.TopBar` adds it before its navigation, so hosted headers get it
+too). The choice is saved per view (`asidePreferenceKey`): a list's in its own
+preference, an aside's in the shared navigation preference. A list stays while
+nothing is selected, and an aside while the shell's `mainEmpty` is true, since
+each then holds the only next step; Hide side pane is absent then. Narrow
+layouts and desktop are unchanged, and the list's Show sidebar sheet stays.
 
 Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
 caller-owned responsive visibility classes. It retains the same measured islands

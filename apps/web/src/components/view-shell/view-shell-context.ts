@@ -29,13 +29,12 @@ export type ViewShellLayout = {
     toggle: () => void;
   };
   /**
-   * Wide touch only, for a shell with a `title`: the pane on the left (a
+   * Wide touch only, for a shell with `titledLeftPane`: the pane on the left (a
    * collection's list, or a docked aside) collapses so the right pane takes
    * the width. `kind` is undefined everywhere else.
    */
   leftPane: {
     kind: Accessor<'list' | 'aside' | undefined>;
-    title: Accessor<string | undefined>;
     /** The saved choice. A collection's list still shows with no detail. */
     isCollapsed: Accessor<boolean>;
     /** A docked aside stays while it's pinned or Main shows nothing. */

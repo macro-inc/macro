@@ -49,6 +49,8 @@ vi.mock('@app/components/list', () => ({
 vi.mock('@app/components/view-shell', () => {
   const Pass = (props: ParentProps) => <>{props.children}</>;
   return {
+    useLeftPaneTitled: () => () => false,
+    ViewShell: { PaneTitle: () => null, HidePaneButton: () => null },
     useViewControlHotkeys: () => {},
     useViewTabHotkeys: () => {},
     ViewBreadcrumbs: {},
@@ -502,7 +504,7 @@ describe('phone tab strip', () => {
     'shows the search’s view in place of the pills for $search',
     ({ search, title }) => {
       mocks.touch = true;
-      const view = mount(() => <EmailMobileTabs />);
+      const view = mount(() => <EmailMobileTabs paneTitle="Inbox" />);
       fireEvent.click(screen.getByRole('tab', { name: 'Noise' }));
       expect(pills()).toEqual(['Focus', 'Signal', 'Noise']);
 

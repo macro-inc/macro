@@ -465,8 +465,10 @@ its mounted editor; existing narrow-touch standalone route transitions still
 apply. Ordinary wide-touch selections stay inline; modifier actions retain
 new-split behavior.
 
-On wide touch, Email, Files, Tasks, Chat, and Notifications head their left
-pane with the view's name and **Hide side pane**. Hiding it gives the open item the width; **Show side pane**, the
+On wide touch, Email, Files, Tasks, Chat, and Notifications name what their
+left pane shows (the current view, folder, or mailbox, such as My tasks) after
+Show sidebar in the pane's floating header row, which ends with **Hide side
+pane**. Hiding it gives the open item the width; **Show side pane**, the
 first island of that item's top bar, brings it back. The choice is saved per
 view, and the pane stays while nothing is open beside it. Narrow touch and
 desktop have neither control.

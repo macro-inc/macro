@@ -110,6 +110,7 @@ vi.mock('@app/lib/split-router', () => ({
 }));
 vi.mock('@app/features/tours/ViewTour', () => ({ ViewTour: () => null }));
 vi.mock('@app/components/view-shell', () => ({
+  useLeftPaneTitled: () => () => false,
   useViewShell: () => ({
     breakpoints: { narrow: () => mocks.mobileLayout() },
     aside: { isCollapsed: () => mocks.mobileLayout() },

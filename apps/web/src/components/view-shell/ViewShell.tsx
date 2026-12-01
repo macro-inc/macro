@@ -36,9 +36,9 @@ import {
 import { createFrameWidth } from './create-frame-width';
 import { createSidebarMotion } from './create-sidebar-motion';
 import {
-  BelowLeftPaneTitle,
   LeftPaneExpandButton,
-  LeftPaneTitleRow,
+  LeftPaneHideButton,
+  LeftPaneTitle,
 } from './LeftPaneControls';
 import { NavigationSheet } from './NavigationSheet';
 import {
@@ -149,11 +149,11 @@ export type ViewShellRootProps = Omit<
    */
   asideList?: { open: boolean; onBack: () => void };
   /**
-   * The view's name, as the mobile dock shows it. On wide touch a shell with
-   * a title heads its left pane (a collection's list or a docked aside) with
-   * it, beside a control that collapses that pane.
+   * On wide touch, the left pane (a collection's list or a docked aside)
+   * names what it shows with `ViewShell.PaneTitle` and collapses with
+   * `ViewShell.HidePaneButton`, both placed in the pane's floating header.
    */
-  title?: string;
+  titledLeftPane?: boolean;
   /**
    * Main shows nothing selected. On wide touch a docked aside then stays
    * open, since it holds the only next step.
@@ -186,7 +186,7 @@ function Root(props: ViewShellRootProps) {
     'asideRequired',
     'asidePinned',
     'asideList',
-    'title',
+    'titledLeftPane',
     'mainEmpty',
     'main',
     'detail',
@@ -354,7 +354,7 @@ function Root(props: ViewShellRootProps) {
   // or an aside docked beside Main.
   const leftPaneKind = (): 'list' | 'aside' | undefined => {
     if (
-      local.title === undefined ||
+      !local.titledLeftPane ||
       local.asidePreferenceKey === undefined ||
       !isTouchDevice() ||
       atLayoutBreakpoint()
@@ -503,7 +503,6 @@ function Root(props: ViewShellRootProps) {
     narrowList,
     leftPane: {
       kind: leftPaneKind,
-      title: () => local.title,
       isCollapsed: () => {
         const kind = leftPaneKind();
         if (kind === 'list') return listCollapsed();
@@ -762,12 +761,7 @@ function AsideHost(props: JSX.HTMLAttributes<HTMLDivElement>) {
             aria-hidden={ws.atLayoutBreakpoint() || ws.aside.isCollapsed()}
           >
             <div class="flex size-full min-h-0 min-w-0 flex-col">
-              <Show when={ws.leftPane.kind() === 'aside'}>
-                <LeftPaneTitleRow canCollapse={ws.leftPane.canCollapse()} />
-              </Show>
-              <BelowLeftPaneTitle titled={ws.leftPane.kind() === 'aside'}>
-                {local.children}
-              </BelowLeftPaneTitle>
+              {local.children}
             </div>
           </div>
         </Resize.Panel>
@@ -1120,4 +1114,6 @@ export const ViewShell = Object.assign(Root, {
   Header,
   Content,
   Detail,
+  PaneTitle: LeftPaneTitle,
+  HidePaneButton: LeftPaneHideButton,
 });

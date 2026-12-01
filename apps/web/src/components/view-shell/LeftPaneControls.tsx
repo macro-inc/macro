@@ -1,41 +1,82 @@
 import { t } from '@app/lib/i18n';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Button } from '@ui';
-import { type JSX, Show } from 'solid-js';
+import {
+  type Accessor,
+  createContext,
+  type JSX,
+  Show,
+  useContext,
+} from 'solid-js';
 import { TopBarIsland } from './touch-top-bar';
 import { ViewSidebar } from './ViewSidebar';
-import { useViewShellInternal } from './view-shell-context';
+import { useViewShellInternal, ViewShellContext } from './view-shell-context';
 
 /**
- * Heads a wide-touch left pane with the view's name, in the style of the
- * navigation sheet's header, and ends with the control that collapses the
- * pane. It takes the top safe area, so the pane's content below starts
- * beneath it.
+ * A collection's list says here whether something is open beside it, which
+ * it needs before it can collapse.
  */
-export function LeftPaneTitleRow(props: { canCollapse: boolean }) {
-  const ws = useViewShellInternal();
+export const LeftPaneCanCollapseContext = createContext<Accessor<boolean>>();
+
+/**
+ * Whether this is a titled wide-touch left pane, where `ViewShell.PaneTitle`
+ * names the view; false outside a shell.
+ */
+export function useLeftPaneTitled(): Accessor<boolean> {
+  const ws = useContext(ViewShellContext);
+  return () => ws?.leftPane.kind() !== undefined;
+}
+
+/**
+ * The name of what a wide-touch left pane shows (the current view, folder,
+ * or mailbox), placed in the pane's floating header after its Show sidebar
+ * control. Renders nothing outside a titled wide-touch left pane.
+ */
+export function LeftPaneTitle(props: { children: JSX.Element }) {
+  const titled = useLeftPaneTitled();
   return (
-    <div
-      class="flex h-[calc(var(--safe-top,0px)+3rem)] min-w-0 shrink-0 items-center justify-between gap-3 pt-(--safe-top) pr-(--sidebar-header-action-inset) pl-(--sidebar-content-inset)"
-      data-view-shell-left-pane-title=""
-    >
-      <ViewSidebar.Title caret={false}>{ws.leftPane.title()}</ViewSidebar.Title>
-      <Show when={props.canCollapse}>
+    <Show when={titled()}>
+      <ViewSidebar.Title
+        caret={false}
+        class="flex-initial px-1 text-base"
+        data-view-shell-left-pane-title=""
+      >
+        {props.children}
+      </ViewSidebar.Title>
+    </Show>
+  );
+}
+
+/**
+ * Collapses a wide-touch left pane, as the last island of the pane's floating
+ * header. Renders nothing where the pane can't collapse.
+ */
+export function LeftPaneHideButton() {
+  const ws = useContext(ViewShellContext);
+  const listCanCollapse = useContext(LeftPaneCanCollapseContext);
+  if (!ws) return null;
+  const canCollapse = () =>
+    ws.leftPane.kind() !== undefined &&
+    ws.leftPane.canCollapse() &&
+    (listCanCollapse?.() ?? true);
+  return (
+    <Show when={canCollapse()}>
+      <TopBarIsland class="pointer-events-auto shrink-0">
         <Button
           aria-label={t('nav.hideSidePane')}
           variant="ghost"
           size="icon-xs"
-          class="ml-auto shrink-0"
+          class="shrink-0"
           data-view-shell-left-pane-toggle="collapse"
           onClick={() => {
             ws.leftPane.collapse();
             focusToggle(ws.root(), 'expand');
           }}
         >
-          <SidebarIcon class="size-4" />
+          <SidebarIcon class="size-4 touch:size-6" />
         </Button>
-      </Show>
-    </div>
+      </TopBarIsland>
+    </Show>
   );
 }
 
@@ -72,23 +113,5 @@ export function LeftPaneExpandButton() {
         <SidebarIcon class="size-4 touch:size-6" />
       </Button>
     </TopBarIsland>
-  );
-}
-
-/**
- * Content below a left pane's title row, which has taken the top safe area:
- * the content's own chrome starts at the row's bottom edge.
- */
-export function BelowLeftPaneTitle(props: {
-  titled: boolean;
-  children: JSX.Element;
-}) {
-  return (
-    <div
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col"
-      style={props.titled ? { '--safe-top': '0px' } : undefined}
-    >
-      {props.children}
-    </div>
   );
 }

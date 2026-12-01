@@ -49,7 +49,7 @@ import { EmailList } from './components/EmailList';
 import { EmailReader, EmailReaderEmpty } from './components/EmailReader';
 import { EmailSearchSuggestionList } from './components/EmailSearchSuggestionList';
 import { EmailSidebar } from './components/EmailSidebar';
-import { canSearchEmailTab } from './constants';
+import { canSearchEmailTab, emailShownViewTitle } from './constants';
 import { focusEmailSearchResults } from './email-search-focus';
 import { EmailViewProvider, useEmailView } from './email-view-context';
 import { EMAIL_SAVED_VIEW_KIND } from './filters/email-saved-view';
@@ -71,6 +71,7 @@ import {
 import {
   EmailSavedViewUnavailable,
   EmailSavedViewWarning,
+  useEmailSavedViewTitle,
 } from './views/email-saved-views';
 import {
   EmailMobileSearchField,
@@ -292,7 +293,7 @@ function EmailLayout(props: {
     <ViewShell.Root
       contentLayout="collection"
       asidePreferenceKey="email"
-      title={t('nav.email')}
+      titledLeftPane
       resizable
       aside={{ preserveDuringResize: false }}
       main={{
@@ -344,8 +345,23 @@ function EmailLayout(props: {
 }
 
 export function EmailMobileLayout(props: ParentProps) {
-  const { state, setState, registerSearchField, source, openedFromList } =
-    useEmailView();
+  const {
+    state,
+    setState,
+    registerSearchField,
+    source,
+    openedFromList,
+    shownTab,
+    showsInboxTabs,
+    filterViewTitle,
+  } = useEmailView();
+  const savedViewTitle = useEmailSavedViewTitle();
+  // A titled wide-touch list names the view the navigation shows, as the
+  // desktop header does; the Inbox's pills then pick within it.
+  const paneTitle = () =>
+    savedViewTitle() ??
+    filterViewTitle() ??
+    emailShownViewTitle(showsInboxTabs() ? 'inbox' : shownTab());
   const userId = useUserId();
   const wideSearchFlag = useFeatureFlag(enableEmailWideSearch);
   const suggestions = createEmailSearchSuggestions({
@@ -397,7 +413,7 @@ export function EmailMobileLayout(props: ParentProps) {
           when={searching()}
           fallback={
             <div class="flex min-w-0 items-center gap-2">
-              <EmailMobileTabs />
+              <EmailMobileTabs paneTitle={paneTitle()} />
               <Show
                 when={wideSearchFlag().enabled && canSearchEmailTab(state.tab)}
               >
@@ -411,6 +427,7 @@ export function EmailMobileLayout(props: ParentProps) {
                 </PillButton>
               </Show>
               <EmailFilterDrawer />
+              <ViewShell.HidePaneButton />
             </div>
           }
         >

@@ -26,16 +26,39 @@ test('a collection list collapses beside an open item and comes back', async ({
   await page.goto(`${FIXTURE}?workspace`);
   const listFrame = page.locator('[data-view-shell-list]');
   const detail = page.locator('[data-view-shell-detail]');
-  const title = listFrame.locator('[data-view-shell-left-pane-title]');
-  await expect(title).toHaveText('Items');
-  // The row takes the safe area and the list's own controls start below it.
-  const titleBox = (await title.boundingBox())!;
-  expect(titleBox.y).toBe(0);
-  expect(titleBox.height).toBe(24 + 48);
-  const listHeader = (await listFrame
-    .locator('[data-mobile-list-header]')
+  const header = listFrame.locator('[data-mobile-list-header]');
+  const title = header.locator('[data-view-shell-left-pane-title]');
+  await expect(title).toHaveText('All items');
+  // The view's name follows Show sidebar in the list's own floating row.
+  const toggle = (await header
+    .locator('[data-view-sidebar-toggle="expand"]')
     .boundingBox())!;
-  expect(listHeader.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+  const titleBox = (await title.boundingBox())!;
+  expect(titleBox.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
+  expect(
+    Math.abs(titleBox.y + titleBox.height / 2 - toggle.y - toggle.height / 2)
+  ).toBeLessThan(1);
+  // The list fills the pane and scrolls beneath that row.
+  const headerBox = (await header.boundingBox())!;
+  const headerBottom = headerBox.y + headerBox.height;
+  const scroller = page.getByTestId('workspace-list');
+  expect((await scroller.boundingBox())!.y).toBe(0);
+  const firstRow = page.locator('[data-workspace-row="0"]');
+  expect((await firstRow.boundingBox())!.y).toBeGreaterThanOrEqual(
+    headerBottom
+  );
+  await scroller.evaluate((element) => element.scrollTo(0, 120));
+  await expect
+    .poll(async () => (await firstRow.boundingBox())!.y)
+    .toBeLessThan(headerBottom);
+  await scroller.evaluate((element) => element.scrollTo(0, 0));
+
+  // The title names the view chosen in the sidebar sheet.
+  await header.locator('[data-view-sidebar-toggle="expand"]').tap();
+  const recent = page.getByRole('button', { name: 'Recent items' });
+  await recent.tap();
+  await expect(title).toHaveText('Recent items');
+  await expect(recent).toBeHidden();
 
   // With nothing open the list holds the only next step: it stays.
   await expect(hide(page)).toHaveCount(0);
@@ -108,9 +131,24 @@ test('a docked list aside collapses beside an open conversation and comes back',
     name: 'Chat navigation',
   });
   const aside = page.locator('[data-view-shell-aside]');
-  await expect(aside.locator('[data-view-shell-left-pane-title]')).toHaveText(
+  const header = aside.locator('[data-mobile-list-header]');
+  await expect(header.locator('[data-view-shell-left-pane-title]')).toHaveText(
     'Chat'
   );
+  // The feed starts below the title's row and scrolls beneath it.
+  const headerBox = (await header.boundingBox())!;
+  const headerBottom = headerBox.y + headerBox.height;
+  const feed = page.getByTestId('channel-scroll');
+  expect((await feed.boundingBox())!.y).toBe(0);
+  const firstRow = page.locator('[data-channel-row="0"]');
+  expect((await firstRow.boundingBox())!.y).toBeGreaterThanOrEqual(
+    headerBottom
+  );
+  await feed.evaluate((element) => element.scrollTo(0, 80));
+  await expect
+    .poll(async () => (await firstRow.boundingBox())!.y)
+    .toBeLessThan(headerBottom);
+  await feed.evaluate((element) => element.scrollTo(0, 0));
   await expect(hide(page)).toHaveCount(0);
 
   await navigation

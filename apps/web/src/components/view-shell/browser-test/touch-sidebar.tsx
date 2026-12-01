@@ -148,7 +148,7 @@ function ChannelsWorkspaceFixture() {
       >
         <ViewShell.Root
           asidePreferenceKey="channels-fixture"
-          title="Chat"
+          titledLeftPane
           mainEmpty={selected() === undefined}
           aside={wide() ? {} : false}
           resizable
@@ -311,7 +311,7 @@ function CollectionWorkspaceFixture(
         <ViewShell.Root
           contentLayout="collection"
           asidePreferenceKey="collection-workspace-fixture"
-          title="Items"
+          titledLeftPane
           resizable
         >
           <ViewShell.Aside>
@@ -355,6 +355,9 @@ function CollectionWorkspaceFixture(
                 header={
                   <div class="flex h-10 items-center gap-2">
                     <ViewSidebar.Toggle action="expand" presentation="pill" />
+                    <ViewShell.PaneTitle>
+                      {view() === 'all' ? 'All items' : 'Recent items'}
+                    </ViewShell.PaneTitle>
                     <span class="island flex h-10 items-center rounded-full px-3">
                       {view()}
                     </span>
@@ -364,6 +367,9 @@ function CollectionWorkspaceFixture(
                     >
                       {inbox()}
                     </span>
+                    <div class="ml-auto">
+                      <ViewShell.HidePaneButton />
+                    </div>
                   </div>
                 }
               >
