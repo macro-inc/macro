@@ -29,6 +29,8 @@ use crate::solver_runs::{
 const MAX_QUESTION_CHARS: usize = 256;
 /// Longest `module` name.
 const MAX_MODULE_CHARS: usize = 64;
+/// How many times a finished recognition's outcome is written.
+const FINISH_TRIES: usize = 3;
 
 /// What the fallback solver asks CapSolver to read. Its `Debug` shows only
 /// its kind: never an image or a question.
@@ -261,6 +263,19 @@ impl RecognitionTask {
                 tracing::warn!("capsolver read no distance, angle or box");
                 Err(SolverError::Unsolvable)
             }
+            (
+                Recognition::Vision { .. },
+                RecognitionAnswer::Vision {
+                    bounding_box: Some(bounding_box),
+                    ..
+                },
+            ) if bounding_box.len() != 4 => {
+                tracing::warn!(
+                    coordinates = bounding_box.len(),
+                    "capsolver answered a box without four coordinates"
+                );
+                Err(SolverError::Vendor(VendorErrorKind::Unavailable))
+            }
             (Recognition::Vision { .. }, answer @ RecognitionAnswer::Vision { .. }) => Ok(answer),
             (Recognition::ImageToText { .. }, RecognitionAnswer::ImageToText { text }) => {
                 if text.trim().is_empty() {
@@ -320,6 +335,10 @@ pub(crate) enum RecognitionAnswer {
         text: String,
     },
 }
+
+/// A task CapSolver answered, read as its kind: an unreadable answer is
+/// still an answered (and charged) task.
+pub(crate) type ReadAnswer = Result<RecognitionAnswer, SolverError>;
 
 /// What `/brain/captcha/recognize` answers; a finished one is stored as JSON
 /// and replayed, whole, for a repeated `recognizeId`.
@@ -451,12 +470,24 @@ impl<Solver: CaptchaSolver> Recognitions<Solver> {
                             RecognizeOutcome::VendorError { kind } => Some(kind),
                             _ => None,
                         });
-                        let _ = ledger
-                            .finish_recognition(recognize_id, &outcome, task_id.as_ref().map(TaskId::as_str))
-                            .await
-                            .inspect_err(|error| {
-                                tracing::error!(error = ?error, "the recognition's outcome was not recorded");
-                            });
+                        // A repeat replays the kept outcome, so keeping it is
+                        // worth a few tries.
+                        for _ in 0..FINISH_TRIES {
+                            match ledger
+                                .finish_recognition(
+                                    recognize_id,
+                                    &outcome,
+                                    task_id.as_ref().map(TaskId::as_str),
+                                )
+                                .await
+                            {
+                                Ok(()) => break,
+                                Err(error) => tracing::error!(
+                                    error = ?error,
+                                    "the recognition's outcome was not recorded"
+                                ),
+                            }
+                        }
                         // CapSolver charges every answer, even one this
                         // gateway could not use.
                         if let (true, Some(task_id)) = (answered, &task_id) {
@@ -562,8 +593,8 @@ async fn run_recognition<Solver: CaptchaSolver>(
 }
 
 /// An answered task's outcome: its answer, if the task can use it.
-fn recognized(task: &RecognitionTask, task_id: TaskId, answer: RecognitionAnswer) -> Ran {
-    let outcome = match task.checked(answer) {
+fn recognized(task: &RecognitionTask, task_id: TaskId, answer: ReadAnswer) -> Ran {
+    let outcome = match answer.and_then(|answer| task.checked(answer)) {
         Ok(answer) => RecognizeOutcome::Recognized {
             task_id: task_id.clone(),
             answer,

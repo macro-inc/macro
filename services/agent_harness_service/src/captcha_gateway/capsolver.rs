@@ -8,7 +8,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
-use super::recognitions::{Recognition, RecognitionAnswer, RecognitionTask};
+use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{
     CaptchaSolver, CaptchaTask, CaptchaToken, Challenge, Created, Polled, Solution, SolverError,
     TaskId, VendorErrorKind,
@@ -150,7 +150,7 @@ impl CaptchaSolver for Capsolver {
     async fn create_recognition(
         &self,
         task: &RecognitionTask,
-    ) -> Result<Created<RecognitionAnswer>, SolverError> {
+    ) -> Result<Created<ReadAnswer>, SolverError> {
         let body = CreateTask {
             client_key: &self.key.0,
             task: WireRecognition::from(task),
@@ -161,7 +161,7 @@ impl CaptchaSolver for Capsolver {
             .map(TaskId::new)
             .ok_or(SolverError::Vendor(VendorErrorKind::Unavailable))?;
         match wire.status.as_deref() {
-            Some("ready") => Ok(Created::Ready(task_id, answer(task, wire.solution)?)),
+            Some("ready") => Ok(Created::Ready(task_id, answer(task, wire.solution))),
             Some("failed") => Err(SolverError::Unsolvable),
             _ => Ok(Created::Pending(task_id)),
         }
@@ -171,14 +171,14 @@ impl CaptchaSolver for Capsolver {
         &self,
         task: &RecognitionTask,
         task_id: &TaskId,
-    ) -> Result<Polled<RecognitionAnswer>, SolverError> {
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
         let body = GetTaskResult {
             client_key: &self.key.0,
             task_id: task_id.as_str(),
         };
         let wire = self.call("getTaskResult", &body).await?;
         match wire.status.as_deref() {
-            Some("ready") => Ok(Polled::Ready(answer(task, wire.solution)?)),
+            Some("ready") => Ok(Polled::Ready(answer(task, wire.solution))),
             Some("failed") => Err(SolverError::Unsolvable),
             _ => Ok(Polled::Pending),
         }

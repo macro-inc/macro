@@ -321,12 +321,12 @@ async fn a_single_image_without_the_object_reads_as_no_tiles() {
     assert_eq!(task_id.as_str(), "task-1");
     assert_eq!(
         answer,
-        RecognitionAnswer::RecaptchaTiles { tiles: Vec::new() }
+        Ok(RecognitionAnswer::RecaptchaTiles { tiles: Vec::new() })
     );
 }
 
 #[tokio::test]
-async fn a_failed_or_unreadable_recognition_is_never_an_answer() {
+async fn a_failed_or_unreadable_recognition_is_never_an_answer_but_keeps_its_task() {
     let failed = creating(json!({ "errorId": 0, "status": "failed", "taskId": "task-1" })).await;
     let neither = creating(json!({
         "errorId": 0, "status": "ready", "taskId": "task-1", "solution": { "type": "multi" },
@@ -341,9 +341,16 @@ async fn a_failed_or_unreadable_recognition_is_never_an_answer() {
         failed.create_recognition(&text_task()).await.unwrap_err(),
         SolverError::Unsolvable
     );
+    // Answered, so charged: the task stays, its answer can't be read.
+    let Created::Ready(task_id, unreadable) =
+        neither.create_recognition(&tiles_task()).await.unwrap()
+    else {
+        panic!("an answered task is ready");
+    };
+    assert_eq!(task_id.as_str(), "task-1");
     assert_eq!(
-        neither.create_recognition(&tiles_task()).await.unwrap_err(),
-        SolverError::Vendor(VendorErrorKind::Unavailable)
+        unreadable,
+        Err(SolverError::Vendor(VendorErrorKind::Unavailable))
     );
     assert_eq!(
         no_task_id

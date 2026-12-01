@@ -20,7 +20,7 @@ use tokio::time::Instant;
 use tracing::{Instrument, Span};
 use uuid::Uuid;
 
-use super::recognitions::{RecognitionAnswer, RecognitionTask};
+use super::recognitions::{ReadAnswer, RecognitionTask};
 use crate::anthropic_gateway::brain::BrainCaller;
 use crate::solver_runs::{
     self, BudgetLimit, Claimed, LedgerError, RunRefusal, SolveCaps, SolveClaim, SolveLedger,
@@ -308,14 +308,14 @@ pub(crate) trait CaptchaSolver: Send + Sync + 'static {
     fn create_recognition(
         &self,
         task: &RecognitionTask,
-    ) -> impl Future<Output = Result<Created<RecognitionAnswer>, SolverError>> + Send;
+    ) -> impl Future<Output = Result<Created<ReadAnswer>, SolverError>> + Send;
 
     /// A recognition's state now; `task` says how to read its answer.
     fn recognition_result(
         &self,
         task: &RecognitionTask,
         task_id: &TaskId,
-    ) -> impl Future<Output = Result<Polled<RecognitionAnswer>, SolverError>> + Send;
+    ) -> impl Future<Output = Result<Polled<ReadAnswer>, SolverError>> + Send;
 }
 
 /// What `/brain/captcha/solve` answers; a finished one is stored as JSON

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::recognitions::RecognitionAnswer;
+use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};
 use super::*;
 use crate::anthropic_gateway::brain::{
@@ -656,14 +656,14 @@ impl CaptchaSolver for GatedSolver {
     async fn create_recognition(
         &self,
         _: &RecognitionTask,
-    ) -> Result<Created<RecognitionAnswer>, SolverError> {
+    ) -> Result<Created<ReadAnswer>, SolverError> {
         self.entered.notify_one();
         self.gate.notified().await;
         Ok(Created::Ready(
             TaskId::new("task-1".to_owned()),
-            RecognitionAnswer::ImageToText {
+            Ok(RecognitionAnswer::ImageToText {
                 text: "read".to_owned(),
-            },
+            }),
         ))
     }
 
@@ -671,7 +671,7 @@ impl CaptchaSolver for GatedSolver {
         &self,
         _: &RecognitionTask,
         _: &TaskId,
-    ) -> Result<Polled<RecognitionAnswer>, SolverError> {
+    ) -> Result<Polled<ReadAnswer>, SolverError> {
         unreachable!("every recognition is answered at once")
     }
 }
@@ -1546,6 +1546,11 @@ async fn unread_images_and_vendor_errors_are_reported_and_only_answers_are_bille
         scripted(Outcome::Ready, Some(json!({ "points": [[123, 88]] }))),
     );
     let (_, no_reading) = answer(&app, recognize_request("mak_agent", &run, slider(5))).await;
+    emulator.set_recognition(
+        RecognitionType::VisionEngine,
+        scripted(Outcome::Ready, Some(json!({ "box": [1, 2, 3] }))),
+    );
+    let (_, short_box) = answer(&app, recognize_request("mak_agent", &run, slider(6))).await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(unread, json!({ "outcome": "unrecognized" }));
@@ -1562,7 +1567,11 @@ async fn unread_images_and_vendor_errors_are_reported_and_only_answers_are_bille
         json!({ "outcome": "vendorError", "kind": "unavailable" })
     );
     assert_eq!(no_reading, json!({ "outcome": "unrecognized" }));
-    // CapSolver charged the two it answered, usable or not.
+    assert_eq!(
+        short_box,
+        json!({ "outcome": "vendorError", "kind": "unavailable" })
+    );
+    // CapSolver charged the three it answered, usable or not.
     let models: Vec<String> = usage
         .events()
         .iter()
@@ -1572,7 +1581,8 @@ async fn unread_images_and_vendor_errors_are_reported_and_only_answers_are_bille
         models,
         [
             "capsolver-recaptcha-classification",
-            "capsolver-vision-engine"
+            "capsolver-vision-engine",
+            "capsolver-vision-engine",
         ]
     );
 }

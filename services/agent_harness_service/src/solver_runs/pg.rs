@@ -429,9 +429,10 @@ impl RecognitionLedger for PgSolverRuns {
         }
 
         // Another agent may hold this id: its claim locks a different agent.
+        // Its age starts now, not at the transaction's start before the lock.
         let inserted = sqlx::query!(
-            r#"INSERT INTO agent_captcha_recognitions (recognize_id, run_id, user_id, kind)
-               VALUES ($1, $2, $3, $4) ON CONFLICT (recognize_id) DO NOTHING"#,
+            r#"INSERT INTO agent_captcha_recognitions (recognize_id, run_id, user_id, kind, created_at)
+               VALUES ($1, $2, $3, $4, clock_timestamp()) ON CONFLICT (recognize_id) DO NOTHING"#,
             claim.recognize_id,
             claim.run.0,
             agent,
