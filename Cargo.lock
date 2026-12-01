@@ -5489,8 +5489,10 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
+ "wiremock",
  "workspace-hack",
 ]
 

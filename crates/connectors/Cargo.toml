@@ -55,3 +55,5 @@ proptest.workspace = true
 rmcp = { workspace = true, features = ["server"] }
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 tower = { workspace = true }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

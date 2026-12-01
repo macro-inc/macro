@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod capabilities;
+#[cfg(test)]
+mod test;
 
 /// Default base URL of the Pipedream REST API.
 pub const DEFAULT_API_URL: &str = "https://api.pipedream.com";
@@ -436,8 +438,10 @@ impl PipedreamClient {
     /// Call `connection`'s app API with the account's credentials, which
     /// Pipedream injects server-side. A non-2xx answer from the app is a
     /// response, not an error, so callers can read its status and back off.
-    /// Never log the body: some apps return secrets.
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// Never log the body: some apps return secrets. Never record the user:
+    /// their id is an email, and it rides in the proxy URL's query, so a
+    /// transport error is recorded without its URL.
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method))]
     pub(crate) async fn proxy(
         &self,
         connection: &PipedreamConnection,
@@ -470,12 +474,14 @@ impl PipedreamClient {
         let response = request
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("calling the Pipedream Connect proxy")?;
         let status = response.status();
         let headers = response.headers().clone();
         let body = response
             .text()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("reading the Pipedream Connect proxy response")?;
         Ok(ApiResponse {
             status,
