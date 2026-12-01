@@ -550,23 +550,7 @@ impl ImportRepo for PgImportRepo {
         error: &str,
     ) -> Result<bool> {
         let mut transaction = self.pool.begin().await?;
-        let result = sqlx::query!(
-            r#"
-            UPDATE import_entity
-            SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
-                updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            id,
-            error,
-        )
-        .execute(&mut *transaction)
-        .await?;
-        let moved = result.rows_affected() > 0;
-        if moved {
-            release_waiters(&mut transaction, &[id]).await?;
-        }
+        let moved = fail_importing_in(&mut transaction, user, id, error).await?;
         transaction.commit().await?;
         Ok(moved)
     }
@@ -779,6 +763,35 @@ impl From<sqlx::Error> for ImportError {
 }
 
 /// The sources whose reviewed workspace runs the discovery reapers skip.
+/// Move the user's `importing` row `id` back to `staged` with `error`,
+/// dropping its team claim, and release the rows waiting on it, in the
+/// caller's transaction. Returns whether it moved.
+async fn fail_importing_in(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+    id: Uuid,
+    error: &str,
+) -> Result<bool> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE import_entity
+        SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
+            updated_at = NOW()
+        WHERE user_id = $1 AND id = $2 AND status = 'importing'
+        "#,
+        user.as_ref(),
+        id,
+        error,
+    )
+    .execute(&mut **transaction)
+    .await?;
+    let moved = result.rows_affected() > 0;
+    if moved {
+        release_waiters(transaction, &[id]).await?;
+    }
+    Ok(moved)
+}
+
 fn workspace_sources() -> Vec<String> {
     ImportSource::all()
         .into_iter()

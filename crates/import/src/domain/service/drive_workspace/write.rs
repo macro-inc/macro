@@ -2,8 +2,7 @@
 //! resumable Docs and files, and settlement.
 
 use super::*;
-use crate::domain::models::RunStatus;
-use crate::domain::ports::{DriveCopy, RunAttempt};
+use crate::domain::ports::{DriveCopy, DriveRowFailure, RunAttempt};
 use documents::domain::content::DocumentContentLocation;
 
 /// Kinds in write order: folders before what is filed in them.
@@ -44,19 +43,10 @@ where
             .copied()
             .filter(|row| row.review_id == Some(review) && row.status == ImportStatus::Importing)
             .collect();
-        // The attempt this write is: every copy it publishes or removes is
-        // fenced on it, so a writer whose run another process took over
-        // changes nothing.
-        let Some(attempt) = self
-            .repo
-            .run_attempt(
-                user,
-                self.workspace_source,
-                self.jobs.instance,
-                RunStatus::Importing,
-            )
-            .await?
-        else {
+        // The attempt that took or adopted the run for this write: every
+        // copy it publishes or removes, and every row it marks failed, is
+        // fenced on it, so a writer that lost the run changes nothing.
+        let Some(attempt) = control.attempt().map(RunAttempt) else {
             control.superseded();
             return Ok(0);
         };
@@ -125,34 +115,49 @@ where
                         // the process that adopts the run.
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
-                            // A row of a run another process took over is
-                            // that process's to mark: stop, mark nothing.
-                            if self.superseded(user, &state).await {
-                                return Ok(phase_failed);
-                            }
-                            phase_failed += 1;
-                            state.failed.insert(row.id);
                             let reason = write_failure(&error, row);
-                            if let Some(stop) = stops_the_write(&error) {
-                                // Nothing more can be read: the run fails with
-                                // why (reconnect for a lost connection, which
-                                // includes one that disappeared mid-write; try
-                                // tomorrow for the daily quota); what is
-                                // written stays, and the next approval
-                                // resumes. A row that cannot be marked keeps
-                                // that reason for the run.
-                                if let Err(marking) =
-                                    self.repo.mark_import_failed(user, row.id, reason).await
-                                {
-                                    tracing::warn!(error = %marking, "a Drive row could not be marked failed");
-                                }
-                                return Err(stop.into());
-                            }
-                            if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
+                            let stop = stops_the_write(&error);
+                            if stop.is_none()
+                                && !matches!(
+                                    error,
+                                    ImportError::Drive(_) | ImportError::NotReady(_)
+                                )
+                            {
                                 // Macro's own failure; Drive's are typed and textless.
                                 tracing::warn!(error = %error, "a Drive item could not be written");
                             }
-                            self.repo.mark_import_failed(user, row.id, reason).await?;
+                            // Marked in one transaction with the attempt
+                            // check: a row of a run another attempt holds is
+                            // that attempt's, so this write stops and marks
+                            // nothing.
+                            let marked = self
+                                .repo
+                                .fail_drive_row(user, state.attempt, row.id, reason)
+                                .await;
+                            match (marked, stop) {
+                                (Ok(DriveRowFailure::Superseded), _) => {
+                                    control.superseded();
+                                    return Ok(phase_failed);
+                                }
+                                // Nothing more can be read: the run fails
+                                // with why (reconnect for a lost connection,
+                                // which includes one that disappeared
+                                // mid-write; try tomorrow for the daily
+                                // quota); what is written stays, and the next
+                                // approval resumes. A row that cannot be
+                                // marked keeps that reason for the run.
+                                (marked, Some(stop)) => {
+                                    if let Err(marking) = marked {
+                                        tracing::warn!(error = %marking, "a Drive row could not be marked failed");
+                                    }
+                                    return Err(stop.into());
+                                }
+                                (Ok(_), None) => {
+                                    phase_failed += 1;
+                                    state.failed.insert(row.id);
+                                }
+                                (Err(marking), None) => return Err(marking),
+                            }
                         }
                     }
                     self.notify(user).await;
@@ -347,31 +352,17 @@ where
         Ok(true)
     }
 
-    /// Whether another attempt holds the write's run now (which stops the
-    /// write); `false` when that cannot be read.
-    async fn superseded(&self, user: &MacroUserIdStr<'static>, state: &WriteState<'_>) -> bool {
-        matches!(
-            self.check_attempt(user, state).await,
-            Err(ImportError::NotReady(SUPERSEDED))
-        )
-    }
-
     /// Stop the write when another attempt holds its run now.
     async fn check_attempt(
         &self,
         user: &MacroUserIdStr<'static>,
         state: &WriteState<'_>,
     ) -> Result<()> {
-        let current = self
+        if !self
             .repo
-            .run_attempt(
-                user,
-                self.workspace_source,
-                state.attempt.owner,
-                RunStatus::Importing,
-            )
-            .await?;
-        if current != Some(state.attempt) {
+            .holds_attempt(user, self.workspace_source, state.attempt)
+            .await?
+        {
             state.control.superseded();
             return Err(ImportError::NotReady(SUPERSEDED));
         }

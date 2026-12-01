@@ -1411,14 +1411,16 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. Returns whether it was.
+    /// `importing`, held by nobody) can be taken. Returns the attempt it
+    /// starts (`import_run.attempt_id`, new on every take, adoption and
+    /// admitted retry) when it was taken.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<Option<Uuid>>> + Send;
 
     /// Extend `owner`'s lease on the user's Notion run to `lease` from now.
     /// Returns `false` once the run stopped or another process holds it.
@@ -1527,22 +1529,31 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         summary: serde_json::Value,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// The attempt this process holds on `source`'s run in `status`: the
-    /// run's lease owner (`owner`, this process) and its adoption count,
-    /// which every takeover changes. `None` when the run is not held by
-    /// `owner` in that status.
-    fn run_attempt(
+    /// Whether `attempt` still holds `source`'s run, `importing`.
+    fn holds_attempt(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
-        owner: Uuid,
-        status: crate::domain::models::RunStatus,
-    ) -> impl Future<Output = Result<Option<RunAttempt>>> + Send;
+        attempt: RunAttempt,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Mark Drive row `row` failed with `error` (back to `staged`), fenced
+    /// like [`publish_drive_copy`](Self::publish_drive_copy) in one
+    /// transaction: the run row locked and still `importing` under
+    /// `attempt`, then the row updated. `false` when another attempt holds
+    /// the run (nothing changed) or the row is not `importing`.
+    fn fail_drive_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        error: &str,
+    ) -> impl Future<Output = Result<DriveRowFailure>> + Send;
 
     /// Publish a Drive copy and settle its row in one transaction, fenced on
     /// `attempt`: locks the run row, then the ledger row, then the document,
-    /// and changes anything only while the run is `importing` under
-    /// `attempt`, the row is `importing`, and `copy.document` is the row's
+    /// and changes anything only while the run is `importing` with
+    /// `attempt_id = attempt`, the row is `importing`, and `copy.document` is the row's
     /// latest `WrittenKind::Document` marker. With `copy.publish` the
     /// document must be the user's, untrashed and not ready, and becomes
     /// ready at `copy.location`; without it, it must already be ready.
@@ -1746,15 +1757,21 @@ impl ImportRollout for ImportsOff {
 #[error("the destination folder is shared, so a private import cannot be filed there")]
 pub struct PrivateFilingRefused;
 
-/// One attempt on a run: its lease owner and its adoption count, which
-/// every takeover changes (`take_run` sets the owner, `adopt_stalled_runs` a
-/// new owner and the next count).
+/// One attempt on a run (`import_run.attempt_id`): new each time a process
+/// takes the run, adopts it or is admitted to retry it, so a writer that
+/// lost the run can tell however the run came back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RunAttempt {
-    /// The process holding the run's lease.
-    pub owner: Uuid,
-    /// How many times the run was adopted.
-    pub adoptions: i16,
+pub struct RunAttempt(pub Uuid);
+
+/// What a fenced Drive row failure did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveRowFailure {
+    /// The row is marked failed.
+    Marked,
+    /// The row was not `importing`; nothing changed.
+    NotImporting,
+    /// Another attempt holds the run; nothing changed.
+    Superseded,
 }
 
 /// A Drive copy to settle: the ledger row, its document, and whether this

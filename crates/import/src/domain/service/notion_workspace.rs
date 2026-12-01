@@ -235,7 +235,8 @@ where
                 NotionJob::TrackerPlan { sharing }
             },
         )
-        .await?;
+        .await
+        .map(|_| ())?;
         self.notify(user).await;
         let service = self.clone();
         let owner = user.clone();
@@ -359,9 +360,9 @@ where
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
-    ) -> Result<()> {
-        if self.take_run(user, job).await? {
-            return Ok(());
+    ) -> Result<Uuid> {
+        if let Some(attempt) = self.take_run(user, job).await? {
+            return Ok(attempt);
         }
         self.repo
             .transition_reviewed_run(
@@ -579,9 +580,11 @@ where
         Ok(())
     }
 
-    /// Write the plan's pending objects and record the outcome on the run.
+    /// Write the plan's pending objects as `attempt` (the attempt that took
+    /// or adopted the run for it, `import_run.attempt_id`) and record the
+    /// outcome on the run.
     #[tracing::instrument(
-        skip(self, user, set),
+        skip(self, user, set, attempt),
         fields(
             review_id = %set.review_id,
             items = set.all.len(),
@@ -591,8 +594,14 @@ where
         ),
         name = "workspace_import.write"
     )]
-    pub(super) async fn write_plan(&self, user: &MacroUserIdStr<'static>, set: WriteSet) {
+    pub(super) async fn write_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        set: WriteSet,
+        attempt: Uuid,
+    ) {
         let (control, _held) = self.hold_run(user);
+        control.start_as(attempt);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());

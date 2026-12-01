@@ -932,7 +932,7 @@ async fn fence_reviewed_write(
         r#"
         UPDATE import_run AS run
         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
-            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0, attempt_id = NULL,
             write_review_id = $3
         FROM import_run AS prior
         WHERE prior.user_id = run.user_id AND prior.source = run.source

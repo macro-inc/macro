@@ -19,7 +19,7 @@ use crate::domain::models::{
 use documents::import_copies;
 
 use crate::domain::ports::{
-    DriveCopy, ImportError, NotionRunRepo, Result, RunAttempt, WrittenObjects,
+    DriveCopy, DriveRowFailure, ImportError, NotionRunRepo, Result, RunAttempt, WrittenObjects,
 };
 
 mod outage;
@@ -66,7 +66,7 @@ impl NotionRunRepo for PgImportRepo {
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<Uuid>> {
         let (scope, sharing, review_id) = match job {
             NotionJob::Plan { scope, sharing } => (
                 Some(serde_json::to_value(scope)?),
@@ -80,14 +80,16 @@ impl NotionRunRepo for PgImportRepo {
             ),
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
-        let result = sqlx::query!(
+        let attempt = sqlx::query_scalar!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
-                scope = $4, review_id = $5, sharing = $6, updated_at = NOW()
+                scope = $4, review_id = $5, sharing = $6, updated_at = NOW(),
+                attempt_id = gen_random_uuid()
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
+            RETURNING attempt_id AS "attempt_id!"
             "#,
             user.as_ref(),
             owner,
@@ -97,9 +99,9 @@ impl NotionRunRepo for PgImportRepo {
             sharing,
             self.workspace_source.as_ref(),
         )
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(result.rows_affected() > 0)
+        Ok(attempt)
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -171,12 +173,13 @@ impl NotionRunRepo for PgImportRepo {
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 adoptions = run.adoptions + 1,
+                attempt_id = gen_random_uuid(),
                 updated_at = NOW()
             FROM stalled
             WHERE run.user_id = stalled.user_id AND run.source = $6
             RETURNING run.user_id, run.status::text AS "status!", run.scope, run.sharing,
                       run.review_id,
-                      run.adoptions
+                      run.adoptions, run.attempt_id AS "attempt_id!"
             "#,
             user.map(|user| user.as_ref().to_string()) as Option<String>,
             owner,
@@ -218,6 +221,7 @@ impl NotionRunRepo for PgImportRepo {
                 status,
                 job,
                 adoptions: u16::try_from(row.adoptions).unwrap_or(0),
+                attempt: row.attempt_id,
             });
         }
         Ok(adopted)
@@ -463,26 +467,49 @@ impl NotionRunRepo for PgImportRepo {
         Ok(updated.rows_affected() == 1)
     }
 
-    async fn run_attempt(
+    async fn holds_attempt(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
-        owner: Uuid,
-        status: RunStatus,
-    ) -> Result<Option<RunAttempt>> {
-        let adoptions = sqlx::query_scalar!(
+        attempt: RunAttempt,
+    ) -> Result<bool> {
+        Ok(sqlx::query_scalar!(
             r#"
-            SELECT adoptions FROM import_run
-            WHERE user_id = $1 AND source = $2 AND lease_owner = $3 AND status::text = $4
+            SELECT EXISTS (
+                SELECT 1 FROM import_run
+                WHERE user_id = $1 AND source = $2 AND status = 'importing' AND attempt_id = $3
+            ) AS "held!"
             "#,
             user.as_ref(),
             source.as_ref(),
-            owner,
-            status.as_ref(),
+            attempt.0,
         )
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(adoptions.map(|adoptions| RunAttempt { owner, adoptions }))
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(import_id = %row, outcome = tracing::field::Empty), err)]
+    async fn fail_drive_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        error: &str,
+    ) -> Result<DriveRowFailure> {
+        let mut tx = self.pool.begin().await?;
+        // Run first, then the ledger row: the same order as a publish.
+        let outcome = if !lock_attempt(&mut tx, user, attempt).await? {
+            DriveRowFailure::Superseded
+        } else if super::fail_importing_in(&mut tx, user, row, error).await? {
+            DriveRowFailure::Marked
+        } else {
+            DriveRowFailure::NotImporting
+        };
+        if outcome == DriveRowFailure::Marked {
+            tx.commit().await?;
+        }
+        tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+        Ok(outcome)
     }
 
     #[tracing::instrument(skip_all, fields(import_id = %copy.row, document_id = %copy.document, publish = copy.publish, settled = tracing::field::Empty), err)]
@@ -1139,12 +1166,11 @@ async fn lock_attempt(
         r#"
         SELECT 1 AS "one!" FROM import_run
         WHERE user_id = $1 AND source = 'google_drive' AND status = 'importing'
-          AND lease_owner = $2 AND adoptions = $3
+          AND attempt_id = $2
         FOR UPDATE
         "#,
         user.as_ref(),
-        attempt.owner,
-        attempt.adoptions,
+        attempt.0,
     )
     .fetch_optional(&mut **tx)
     .await?;

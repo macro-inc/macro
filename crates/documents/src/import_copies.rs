@@ -13,6 +13,9 @@ use crate::domain::content::{DocumentContent, DocumentContentLocation};
 #[cfg(test)]
 mod test;
 
+#[cfg(feature = "import_copies_test_support")]
+pub mod test_support;
+
 /// Why a copy statement failed.
 #[derive(Debug, thiserror::Error)]
 pub enum ImportCopyError {

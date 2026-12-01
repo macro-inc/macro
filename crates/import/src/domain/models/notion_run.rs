@@ -42,6 +42,9 @@ pub struct AdoptedRun {
     pub job: Option<NotionJob>,
     /// How many times the run has been adopted, this time included.
     pub adoptions: u16,
+    /// The attempt this adoption is (`import_run.attempt_id`): new on every
+    /// take, adoption and admitted retry.
+    pub attempt: Uuid,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.

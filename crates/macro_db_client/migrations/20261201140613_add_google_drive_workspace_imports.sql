@@ -39,3 +39,7 @@ ALTER TABLE import_run ADD CONSTRAINT import_run_error_kind_check
 -- already imported counts), kept with that run and cleared when a new plan
 -- starts. A nullable column without a default is a catalog-only change.
 ALTER TABLE import_run ADD COLUMN plan_summary JSONB;
+-- The attempt holding a run: a new id each time a process takes, adopts or
+-- is admitted to retry it, so a writer that lost the run can tell, however
+-- the run came back. Nullable, no default: a catalog-only change.
+ALTER TABLE import_run ADD COLUMN attempt_id UUID;

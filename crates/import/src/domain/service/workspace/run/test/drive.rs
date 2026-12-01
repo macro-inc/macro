@@ -23,6 +23,7 @@ use crate::domain::ports::{
     DriveImportWriter, DriveTarget, ImportError, ImportVisibility, PrivateFilingRefused,
 };
 use crate::domain::service::WorkspaceImporter;
+use documents::import_copies::test_support as copies;
 use model_file_type::FileType;
 
 const ROOT: &str = "0AFakeRootFolder01Uk9PVA";
@@ -158,6 +159,8 @@ struct Reader {
     listing_error: Option<fn() -> DriveError>,
     /// Listing My Drive takes this long.
     listing_delay: Option<Duration>,
+    /// Downloading the file with this id pauses here, once.
+    download_pauses: Mutex<HashMap<String, Arc<Pause>>>,
 }
 
 fn reader() -> Reader {
@@ -188,6 +191,7 @@ fn reader() -> Reader {
         lost_with: || DriveError::AccessLost,
         listing_error: None,
         listing_delay: None,
+        download_pauses: Mutex::default(),
     }
 }
 
@@ -263,6 +267,11 @@ impl DriveConnections for Reader {
         file: &FileId,
         limit: u64,
     ) -> std::result::Result<Vec<u8>, DriveError> {
+        let pause = self.download_pauses.lock().unwrap().remove(file.as_str());
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.release.notified().await;
+        }
         self.fetch(file)?;
         let bytes = self.downloads[file.as_str()].clone();
         assert!(bytes.len() as u64 <= limit);
@@ -314,6 +323,17 @@ impl Pause {
             .entry(name.to_owned())
             .or_default()
             .push_back(pause.clone());
+        pause
+    }
+
+    /// Hold the next download of Drive file `file` on `reader`.
+    fn on_download(reader: &Reader, file: &str) -> Arc<Self> {
+        let pause = Arc::new(Self::default());
+        reader
+            .download_pauses
+            .lock()
+            .unwrap()
+            .insert(file.to_owned(), pause.clone());
         pause
     }
 }
@@ -446,18 +466,12 @@ impl Macro {
     async fn refresh(&self) {
         let ids: Vec<Uuid> = self.documents.lock().unwrap().keys().copied().collect();
         for id in ids {
-            let state = sqlx::query_scalar!(
-                r#"SELECT "contentState" AS "state?" FROM "Document" WHERE id = $1"#,
-                id.to_string()
-            )
-            .fetch_optional(self.pool())
-            .await
-            .unwrap();
+            let row = copies::read(self.pool(), id).await.unwrap();
             let mut documents = self.documents.lock().unwrap();
-            match state {
-                Some(state) => {
+            match row {
+                Some(row) => {
                     if let Some(made) = documents.get_mut(&id) {
-                        made.ready = state.as_deref() == Some("ready");
+                        made.ready = row.ready;
                     }
                 }
                 None => {
@@ -478,10 +492,7 @@ impl Macro {
     async fn orphan(&self, id: Uuid) {
         self.documents.lock().unwrap().remove(&id);
         self.orphans.lock().unwrap().insert(id);
-        sqlx::query!(r#"DELETE FROM "Document" WHERE id = $1"#, id.to_string())
-            .execute(self.pool())
-            .await
-            .unwrap();
+        copies::remove_row(self.pool(), id).await.unwrap();
     }
 
     /// Store `made` under `id`, Pending, as the import's create does.
@@ -521,15 +532,7 @@ impl Macro {
         if self.documents.lock().unwrap().contains_key(&id) {
             anyhow::bail!("conflict: a document already has this id");
         }
-        sqlx::query!(
-            r#"INSERT INTO "Document" (id, name, owner, "fileType", "contentState") VALUES ($1, $2, $3, $4, 'pending')"#,
-            id.to_string(),
-            made.name,
-            user.as_ref(),
-            made.file_type,
-        )
-        .execute(self.pool())
-        .await?;
+        copies::insert_pending(self.pool(), id, &made.name, user.as_ref(), &made.file_type).await?;
         self.documents.lock().unwrap().insert(id, made);
         if let Some(pause) = pause {
             pause.reached.notify_one();
@@ -572,12 +575,7 @@ impl DriveImportWriter for Macro {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<DriveTarget> {
-        let row = sqlx::query!(
-            r#"SELECT owner, "deletedAt" IS NOT NULL AS "trashed!", "contentState" AS "state?" FROM "Document" WHERE id = $1"#,
-            id.to_string()
-        )
-        .fetch_optional(self.pool())
-        .await?;
+        let row = copies::read(self.pool(), id).await?;
         let Some(row) = row else {
             return Ok(if self.orphans.lock().unwrap().contains(&id) {
                 DriveTarget::Unfinished
@@ -589,7 +587,7 @@ impl DriveImportWriter for Macro {
         if row.trashed {
             return Ok(DriveTarget::Trashed);
         }
-        if row.state.as_deref() == Some("ready") {
+        if row.ready {
             return Ok(DriveTarget::Complete);
         }
         let documents = self.documents.lock().unwrap();

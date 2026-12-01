@@ -30,15 +30,26 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     };
 
     assert!(
-        !repo.take_run(&alice, owner, LEASE, &job).await.unwrap(),
+        repo.take_run(&alice, owner, LEASE, &job)
+            .await
+            .unwrap()
+            .is_none(),
         "no run to take yet"
     );
     repo.start_run(&alice, ImportSource::Notion, &[])
         .await
         .unwrap();
-    assert!(repo.take_run(&alice, owner, LEASE, &job).await.unwrap());
     assert!(
-        !repo.take_run(&alice, other, LEASE, &job).await.unwrap(),
+        repo.take_run(&alice, owner, LEASE, &job)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        repo.take_run(&alice, other, LEASE, &job)
+            .await
+            .unwrap()
+            .is_none(),
         "a held run is not taken again"
     );
     assert!(repo.renew_lease(&alice, owner, LEASE).await.unwrap());
@@ -68,6 +79,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
             status: RunStatus::Running,
             job: Some(job),
             adoptions: 1,
+            attempt: adopted[0].attempt,
         }],
         "a released run is adopted at once, with its job"
     );
@@ -105,6 +117,7 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         )
         .await
         .unwrap()
+        .is_some()
     );
     repo.take_run(&bob, dead, Duration::ZERO, &NotionJob::Write { review_id })
         .await
@@ -513,8 +526,19 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
     let job = NotionJob::TrackerPlan {
         sharing: NotionSharing::Personal,
     };
-    assert!(linear.take_run(&owner, holder, LEASE, &job).await.unwrap());
-    assert!(jira.take_run(&owner, holder, LEASE, &job).await.unwrap());
+    assert!(
+        linear
+            .take_run(&owner, holder, LEASE, &job)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        jira.take_run(&owner, holder, LEASE, &job)
+            .await
+            .unwrap()
+            .is_some()
+    );
     let root = Uuid::now_v7();
     linear.set_root_folder(&owner, root).await.unwrap();
     assert_eq!(jira.root_folder(&owner).await.unwrap(), None);

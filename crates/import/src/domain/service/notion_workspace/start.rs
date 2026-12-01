@@ -154,7 +154,8 @@ where
                 item.shared = false;
             }
         }
-        self.hold_new_run(user, RunStatus::Importing, &NotionJob::Write { review_id })
+        let attempt = self
+            .hold_new_run(user, RunStatus::Importing, &NotionJob::Write { review_id })
             .await?;
 
         let mut to_write = Vec::new();
@@ -197,7 +198,7 @@ where
         };
         self.jobs
             .tracker
-            .spawn(async move { service.write_plan(&owner, set).await }.in_current_span());
+            .spawn(async move { service.write_plan(&owner, set, attempt).await }.in_current_span());
         Ok(self.report_after_start(user).await)
     }
 }

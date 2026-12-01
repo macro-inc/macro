@@ -68,6 +68,9 @@ pub(in crate::domain::service) struct JobControl {
     stopped: CancellationToken,
     /// Set together with `stopped`, for the write's checkpoints.
     pub cancel: Arc<write::Cancel>,
+    /// The attempt this job runs as (`import_run.attempt_id`), when the
+    /// process that started it took or adopted the run.
+    attempt: OnceLock<Uuid>,
 }
 
 impl JobControl {
@@ -77,7 +80,18 @@ impl JobControl {
             stopped: shutdown.child_token(),
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
+            attempt: OnceLock::new(),
         }
+    }
+
+    /// Run as `attempt` (the first call wins).
+    pub(in crate::domain::service) fn start_as(&self, attempt: Uuid) {
+        let _ = self.attempt.set(attempt);
+    }
+
+    /// The attempt this job runs as, set once when the job starts.
+    pub(in crate::domain::service) fn attempt(&self) -> Option<Uuid> {
+        self.attempt.get().copied()
     }
 
     fn stop(&self, reason: Stop) {
@@ -140,7 +154,7 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
-    ) -> Result<bool> {
+    ) -> Result<Option<Uuid>> {
         self.repo
             .take_run(user, self.jobs.instance, LEASE, job)
             .await
@@ -307,8 +321,9 @@ where
                             let pending = set.pending.iter().filter(|item| item.writes()).count();
                             span.record("done", writes.saturating_sub(pending));
                             let service = self.clone();
+                            let attempt = run.attempt;
                             self.jobs.tracker.spawn(
-                                async move { service.write_plan(&user, set).await }
+                                async move { service.write_plan(&user, set, attempt).await }
                                     .in_current_span(),
                             );
                         }

@@ -2,13 +2,14 @@
 //! attempt it started as, so it publishes, settles and removes nothing.
 
 use super::*;
-use crate::domain::ports::{DriveCopy, NotionRunRepo, RunAttempt};
+use crate::domain::ports::{DriveCopy, DriveRowFailure, NotionRunRepo, RunAttempt};
 
 const PLAN_DOC: &str = "1DocPlan00000000001";
+const BRIEF: &str = "1PdfBrief0000000001";
 
 /// Plan, present and approve `owner`'s Drive on `service`; its write runs
 /// on the service's job tracker.
-async fn begin_write(pool: &PgPool, service: &Service, owner: &MacroUserIdStr<'static>) {
+async fn begin_write(pool: &PgPool, service: &Service, owner: &MacroUserIdStr<'static>) -> Uuid {
     service
         .prepare_workspace_import(
             owner,
@@ -28,6 +29,7 @@ async fn begin_write(pool: &PgPool, service: &Service, owner: &MacroUserIdStr<'s
         )
         .await
         .unwrap();
+    review
 }
 
 /// Let `owner`'s run lease lapse, as a writer that stopped beating does.
@@ -41,15 +43,39 @@ async fn expire_lease(pool: &PgPool, owner: &MacroUserIdStr<'static>) {
     .unwrap();
 }
 
+/// The attempt holding `owner`'s Drive run now.
+async fn current_attempt(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> RunAttempt {
+    RunAttempt(
+        sqlx::query_scalar!(
+            "SELECT attempt_id FROM import_run WHERE user_id = $1 AND source = 'google_drive'",
+            owner.as_ref()
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        .unwrap(),
+    )
+}
+
 /// The Doc's ledger row: its id, status and the document it points at.
 async fn plan_row(
     pool: &PgPool,
     owner: &MacroUserIdStr<'static>,
 ) -> (Uuid, String, Option<String>) {
+    ledger_row(pool, owner, PLAN_DOC).await
+}
+
+/// Drive item `file`'s ledger row: its id, status and the document it
+/// points at.
+async fn ledger_row(
+    pool: &PgPool,
+    owner: &MacroUserIdStr<'static>,
+    file: &str,
+) -> (Uuid, String, Option<String>) {
     let row = sqlx::query!(
         "SELECT id, status, entity_id FROM import_entity WHERE user_id = $1 AND source = 'google_drive' AND foreign_id = $2",
         owner.as_ref(),
-        PLAN_DOC
+        file
     )
     .fetch_one(pool)
     .await
@@ -70,13 +96,12 @@ async fn generation(pool: &PgPool, row: Uuid, object: &str) -> Uuid {
 }
 
 async fn document_rows(pool: &PgPool, id: Uuid) -> i64 {
-    sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "count!" FROM "Document" WHERE id = $1"#,
-        id.to_string()
+    i64::from(
+        documents::import_copies::test_support::read(pool, id)
+            .await
+            .unwrap()
+            .is_some(),
     )
-    .fetch_one(pool)
-    .await
-    .unwrap()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -226,25 +251,8 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
     a_upload.reached.notified().await;
     let (row, _, _) = plan_row(&pool, &owner).await;
     let copy = generation(&pool, row, "").await;
-    let instance = sqlx::query_scalar!(
-        "SELECT lease_owner FROM import_run WHERE user_id = $1 AND source = 'google_drive'",
-        owner.as_ref()
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap()
-    .unwrap();
     let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
-    let attempt = repo
-        .run_attempt(
-            &owner,
-            ImportSource::GoogleDrive,
-            instance,
-            RunStatus::Importing,
-        )
-        .await
-        .unwrap()
-        .unwrap();
+    let attempt = current_attempt(&pool, &owner).await;
     expire_lease(&pool, &owner).await;
 
     // A publish in flight: its transaction is open, holding the run, the
@@ -285,16 +293,11 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
     assert_eq!(adopt().await.unwrap().len(), 1);
 
     // The old attempt is fenced from now on.
-    assert_eq!(
-        repo.run_attempt(
-            &owner,
-            ImportSource::GoogleDrive,
-            instance,
-            RunStatus::Importing
-        )
-        .await
-        .unwrap(),
-        None
+    assert!(
+        !repo
+            .holds_attempt(&owner, ImportSource::GoogleDrive, attempt)
+            .await
+            .unwrap()
     );
     assert!(
         !repo
@@ -302,10 +305,7 @@ async fn adoption_never_overtakes_an_in_flight_publish_and_then_fences_the_old_a
             .await
             .unwrap()
     );
-    let stale = RunAttempt {
-        owner: attempt.owner,
-        adoptions: attempt.adoptions,
-    };
+    let stale = attempt;
     assert!(
         !repo
             .publish_drive_copy(
@@ -409,4 +409,139 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
     .unwrap()
     .unwrap();
     assert_eq!(summary["items"], 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_retry_by_the_same_process_fences_the_writer_it_replaced(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-retry", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    // A is held mid-upload of the PDF, its row made, nothing stored.
+    let a_upload = Pause::on(&writer, "Brief.pdf");
+    let a_jobs = TaskTracker::new();
+    let a = drive_service(&pool, reader.clone(), writer.clone(), a_jobs.clone());
+    let review = begin_write(&pool, &a, &owner).await;
+    a_upload.reached.notified().await;
+
+    // Meanwhile the run failed (another process adopted it and failed): its
+    // lease is gone and its unfinished rows are back to staged.
+    sqlx::query!(
+        "UPDATE import_run SET status = 'failed', error_kind = 'interrupted', lease_owner = NULL, lease_expires_at = NULL WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_entity SET status = 'staged' WHERE user_id = $1 AND source = 'google_drive' AND status = 'importing'",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The owner retries the same review through A's own process, which takes
+    // the run again; the retry is held reading the PDF, before it records
+    // its replacement.
+    let retry_read = Pause::on_download(&reader, BRIEF);
+    let retry_jobs = TaskTracker::new();
+    let retry = a
+        .clone()
+        .with_job_shutdown(CancellationToken::new(), retry_jobs.clone());
+    retry
+        .start_workspace_write(
+            &owner,
+            ImportSource::GoogleDrive,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await
+        .unwrap();
+    retry_read.reached.notified().await;
+
+    // A's upload lands now. Its attempt is not the retry's, however alike
+    // the process and the adoption count: it publishes and settles nothing.
+    a_upload.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    let (row, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+    assert_eq!(status, "importing");
+    assert_eq!(entity, None);
+    let first = generation(&pool, row, "").await;
+    writer.refresh().await;
+    assert!(!writer.documents.lock().unwrap()[&first].ready);
+
+    retry_read.release.notify_one();
+    retry_jobs.close();
+    retry_jobs.wait().await;
+    writer.refresh().await;
+    let report = retry
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let second = generation(&pool, row, "generation:1").await;
+    let (_, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
+    assert_eq!(status, "imported");
+    assert_eq!(entity, Some(second.to_string()));
+    assert!(writer.documents.lock().unwrap()[&second].ready);
+    assert_eq!(document_rows(&pool, first).await, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failure_is_marked_only_by_the_attempt_holding_the_run(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-mark", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let a_upload = Pause::on(&writer, "Launch plan");
+    let a_jobs = TaskTracker::new();
+    let a = drive_service(&pool, reader.clone(), writer.clone(), a_jobs.clone());
+    begin_write(&pool, &a, &owner).await;
+    a_upload.reached.notified().await;
+    let (row, _, _) = plan_row(&pool, &owner).await;
+    let attempt = current_attempt(&pool, &owner).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+
+    // An adoption in flight holds the run row while A marks the row failed:
+    // whichever goes first, A's mark finds the run held by another attempt
+    // once the adoption commits, and changes nothing.
+    let mut adoption = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, adoptions = adoptions + 1, attempt_id = gen_random_uuid() WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref(),
+        Uuid::now_v7()
+    )
+    .execute(&mut *adoption)
+    .await
+    .unwrap();
+    let marking = tokio::spawn({
+        let repo = repo.clone();
+        let owner = owner.clone();
+        async move {
+            repo.fail_drive_row(&owner, attempt, row, "the upload failed")
+                .await
+        }
+    });
+    adoption.commit().await.unwrap();
+    assert_eq!(marking.await.unwrap().unwrap(), DriveRowFailure::Superseded);
+    let (_, status, _) = plan_row(&pool, &owner).await;
+    assert_eq!(status, "importing", "the adopter's row stays its own");
+
+    // The attempt holding the run marks it, once.
+    let holder = current_attempt(&pool, &owner).await;
+    assert_eq!(
+        repo.fail_drive_row(&owner, holder, row, "the upload failed")
+            .await
+            .unwrap(),
+        DriveRowFailure::Marked
+    );
+    assert_eq!(
+        repo.fail_drive_row(&owner, holder, row, "the upload failed")
+            .await
+            .unwrap(),
+        DriveRowFailure::NotImporting
+    );
+    a_upload.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
 }
