@@ -232,4 +232,47 @@ describe('committer', () => {
     expect(git.messages).toEqual(['teammate: sessions']);
     expect(await commits.flush()).toBeUndefined();
   });
+  test('a failed batch that was not urgent retries after its backoff, not another beat', async () => {
+    const clock = manualClock(start);
+    const results: CommitResult[] = ['push-failed', 'pushed'];
+    const messages: string[] = [];
+    const commits = committer({
+      commit: async (message) => {
+        messages.push(message);
+        return results.shift() ?? 'clean';
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'session', urgent: false });
+    await clock.advance(60);
+    expect(messages).toHaveLength(1);
+    await clock.advance(19);
+    expect(messages).toHaveLength(1);
+    await clock.advance(1);
+    expect(messages).toHaveLength(2);
+  });
+
+  test('a wait that a commit in between made too early waits again, keeping the gap', async () => {
+    const clock = manualClock(start);
+    const at: number[] = [];
+    const began = Temporal.Instant.from(start);
+    const commits = committer({
+      // Each commit takes 2 s.
+      commit: async () => {
+        at.push(clock.now().since(began).total('seconds'));
+        await clock.sleep(2_000);
+        return 'pushed';
+      },
+      clock,
+      log: () => {},
+    });
+    commits.soon({ what: 'created', job: 'a', urgent: true });
+    // The first commit starts at 2 s and ends at 4 s; an ask at 3 s is due
+    // 10 s after that commit ended, not 2 s after it was asked.
+    await clock.advance(3);
+    commits.soon({ what: 'reported', job: 'a', urgent: true });
+    await clock.advance(30);
+    expect(at).toEqual([2, 14]);
+  });
 });

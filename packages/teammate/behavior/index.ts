@@ -21,8 +21,8 @@ import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
-import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
+import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
@@ -107,7 +107,11 @@ export const assistant = (
         limits.commitLockWait
       ),
     clock: base.clock,
-    log: (line) => void base.log.event(logs.heartbeat, { line }),
+    // The log is where the committer reports; a line that can't be written
+    // has nowhere else to go, and must not reject unobserved.
+    log: (line) => {
+      base.log.event(logs.heartbeat, { line }).catch(() => undefined);
+    },
   });
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(

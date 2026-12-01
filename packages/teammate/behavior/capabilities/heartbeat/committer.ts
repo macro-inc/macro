@@ -122,6 +122,8 @@ export const committer = ({
   let running: Promise<CommitResult | undefined> = Promise.resolve(undefined);
   /** Batches that failed in a row: each doubles the wait, up to `longest`. */
   let failures = 0;
+  /** After a failed batch, no commit before this: the backoff, apart from any batching delay. */
+  let retryAt: Temporal.Instant | undefined;
   const backoff = (): Temporal.Duration => {
     const seconds = Math.min(
       pace.gap.total('seconds') * 2 ** failures,
@@ -144,7 +146,9 @@ export const committer = ({
         firstAsked ??= clock.now();
         failures += 1;
         lastCommit = clock.now();
-        log(`committer: ${why}; retrying in ${backoff().total('seconds')} s`);
+        const wait = backoff();
+        retryAt = clock.now().add(wait);
+        log(`committer: ${why}; retrying in ${wait.total('seconds')} s`);
       };
       try {
         const result = await commit(batchMessage(batch));
@@ -154,6 +158,7 @@ export const committer = ({
           result === 'committed'
         ) {
           failures = 0;
+          retryAt = undefined;
           lastCommit = clock.now();
         } else retry(result);
         return result;
@@ -165,10 +170,18 @@ export const committer = ({
     return running;
   };
 
-  const schedule = (): void => {
-    if (firstAsked === undefined) return;
-    const now = clock.now();
-    const at = now.add(
+  /**
+   * When what is pending may be committed: its batching delay (a short
+   * settle if urgent, a beat if not) and the gap since the last commit, or,
+   * after a failure, its backoff.
+   */
+  const dueAt = (now: Temporal.Instant): Temporal.Instant | undefined => {
+    if (firstAsked === undefined) return undefined;
+    // A failed batch has served its batching delay: it waits out its
+    // backoff only (which is never shorter than the gap), and anything new
+    // joins it.
+    if (retryAt !== undefined) return retryAt;
+    return now.add(
       waitFor(
         {
           firstAsked,
@@ -176,22 +189,45 @@ export const committer = ({
           lastCommit,
           now,
         },
-        { ...pace, gap: backoff() }
+        pace
       )
     );
-    // One already waits for as soon or sooner: it takes this change too.
+  };
+
+  const schedule = (): void => {
+    const now = clock.now();
+    const at = dueAt(now);
+    if (at === undefined) return;
+    // One already waits for as soon or sooner: it takes this change too,
+    // and checks again when it wakes.
     if (target !== undefined && Temporal.Instant.compare(target, at) <= 0)
       return;
     target = at;
     const mine = at;
-    void clock.sleep(at.since(now).total('milliseconds')).then(async () => {
-      // A sooner ask replaced this wait, and its commit took the batch.
-      if (target !== mine) return;
-      target = undefined;
-      await run();
-      // What arrived while committing goes in the next batch.
-      schedule();
-    });
+    clock
+      .sleep(Math.max(0, at.since(now).total('milliseconds')))
+      .then(async () => {
+        // A sooner ask replaced this wait, and its commit took the batch.
+        if (target !== mine) return;
+        target = undefined;
+        // A commit or a failure since this wait began can make the batch
+        // due later (the gap, the backoff): wait again instead.
+        const due = dueAt(clock.now());
+        if (
+          due !== undefined &&
+          Temporal.Instant.compare(due, clock.now()) > 0
+        ) {
+          schedule();
+          return;
+        }
+        await run();
+        // What arrived while committing goes in the next batch.
+        schedule();
+      })
+      .catch((error: unknown) => {
+        target = undefined;
+        log(`committer: scheduling failed: ${String(error)}`);
+      });
   };
 
   return {
