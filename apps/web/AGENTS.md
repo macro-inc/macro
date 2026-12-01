@@ -2091,7 +2091,7 @@ The same suite opens a tool group in the real `Transcript` while a reply streams
 below it (`transcript.browser.e2e.ts`): the press must land and the group must
 stay put, which `ThreadList`'s `holdOnDisclosure` provides.
 
-Reuse the responsive import review for Notion, Linear and Jira; scope report
+Reuse the responsive import review for Notion, Linear, Jira and Asana; scope report
 queries and cancellation to the saved draft source. Compare edits with the latest
 queued draft, including a reversion to the saved value while a save is in flight.
 Approval flushes those edits before submitting their acknowledged revision; keep
