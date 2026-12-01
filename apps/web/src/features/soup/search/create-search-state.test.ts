@@ -204,3 +204,34 @@ it('keeps the last results while the next search waits and loads, only where ask
     dispose();
   }
 });
+
+it('keeps the rows a search has through its refetch, and one that fails, only where asked', () => {
+  for (const keep of [false, true]) {
+    setQuery({ isSuccess: false, isFetching: false, data: [] });
+    const [text, setText] = createSignal('');
+    let state: ReturnType<typeof createSearchState> | undefined;
+    const dispose = createRoot((dispose) => {
+      state = createSearchState({
+        surface: () => 'search',
+        text,
+        disableLocalSearch: () => true,
+        keepRowsWhileSearching: () => keep,
+        buildRequest: ({ query, matchType }) => ({
+          params: {},
+          body: { query, match_type: matchType },
+        }),
+      });
+      return dispose;
+    });
+    const shown = () => state?.data().map((entity) => entity.id) ?? [];
+
+    setText('birds');
+    vi.advanceTimersByTime(300);
+    land(2);
+    setQuery({ isFetching: true });
+    expect(shown()).toEqual(keep ? ['0', '1'] : []);
+    setQuery({ isFetching: false, isSuccess: false });
+    expect(shown()).toEqual(keep ? ['0', '1'] : []);
+    dispose();
+  }
+});

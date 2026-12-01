@@ -177,14 +177,25 @@ export function createSearchState(options: CreateSearchStateOptions) {
   const serviceSearchResults = createMemo<EntityData[]>((previous) => {
     if (isServiceDisabled()) return [];
 
-    const waiting =
-      !isServiceDebounceSettled() ||
-      searchQuery.isPending ||
-      searchQuery.isPlaceholderData ||
-      (searchQuery.isFetching && !searchQuery.isFetchingNextPage);
-    if (waiting) return options.keepRowsWhileSearching?.() ? previous : [];
+    if (options.keepRowsWhileSearching?.()) {
+      // Until the next search has rows of its own, the last ones stay; rows
+      // it already has stay through a refetch, and through one that fails.
+      const waiting =
+        !isServiceDebounceSettled() ||
+        searchQuery.isPending ||
+        searchQuery.isPlaceholderData;
+      return waiting ? previous : (searchQuery.data ?? []);
+    }
 
-    if (!searchQuery.isSuccess) return [];
+    if (
+      !isServiceDebounceSettled() ||
+      !searchQuery.isSuccess ||
+      searchQuery.isPlaceholderData
+    )
+      return [];
+
+    if (searchQuery.isFetching && !searchQuery.isFetchingNextPage) return [];
+
     return searchQuery.data ?? [];
   }, []);
 
