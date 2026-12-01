@@ -173,11 +173,14 @@ impl std::fmt::Debug for GeminiReplaySession {
 struct ReplaySession {
     /// The model the turn runs on, once the engine has chosen it.
     model: Option<String>,
-    /// History offered to the turn, before it chose a model.
-    offered: Vec<GeminiReplay>,
-    historical: usize,
-    historical_bytes: usize,
-    responses: Vec<ReplayResponse>,
+    /// For each earlier prompt, oldest first, the state of the assistant
+    /// turn that answered it, offered before the turn chose a model.
+    offered: Vec<Option<GeminiReplay>>,
+    /// For each earlier prompt, the responses that may restore the model
+    /// messages answering it. Empty for a turn that replays unsigned.
+    history: Vec<Vec<ReplayResponse>>,
+    /// This turn's responses already sent back to the provider.
+    current: Vec<ReplayResponse>,
     pending: Option<(ReplayResponse, Vec<CapturedCall>)>,
     /// The latest response carried signatures it could not record.
     lost: bool,
@@ -207,8 +210,9 @@ pub struct GeminiReplayApplied {
 }
 
 impl GeminiReplaySession {
-    /// Begin a turn with each earlier assistant turn's state, oldest first.
-    pub fn new(history: Vec<GeminiReplay>) -> Self {
+    /// Begin a turn with, for each earlier prompt in the conversation the
+    /// request sends, the state of the assistant turn that answered it.
+    pub fn new(history: Vec<Option<GeminiReplay>>) -> Self {
         Self(Arc::new(Mutex::new(ReplaySession {
             offered: history,
             ..ReplaySession::default()
@@ -224,28 +228,34 @@ impl GeminiReplaySession {
         let model = model.trim().to_owned();
         let offered = std::mem::take(&mut state.offered);
         let mut start = GeminiReplayStart::default();
-        let mut kept = Vec::new();
+        let mut history = Vec::with_capacity(offered.len());
         let mut bytes = 0usize;
         // Newest first, so the budget keeps the turns nearest the prompt.
         for turn in offered.into_iter().rev() {
+            let Some(turn) = turn else {
+                history.push(Vec::new());
+                continue;
+            };
             if !turn.is_for_model(&model) {
                 start.other_model_turns += 1;
+                history.push(Vec::new());
                 continue;
             }
             let size = serde_json::to_vec(&turn).map_or(usize::MAX, |json| json.len());
             match bytes.checked_add(size) {
                 Some(total) if total <= MAX_GEMINI_SESSION_REPLAY_BYTES => {
                     bytes = total;
-                    kept.push(turn);
+                    start.signed_turns += 1;
+                    history.push(turn.responses);
                 }
-                _ => start.over_budget_turns += 1,
+                _ => {
+                    start.over_budget_turns += 1;
+                    history.push(Vec::new());
+                }
             }
         }
-        kept.reverse();
-        start.signed_turns = kept.len();
-        state.responses = kept.into_iter().flat_map(|turn| turn.responses).collect();
-        state.historical = state.responses.len();
-        state.historical_bytes = bytes;
+        history.reverse();
+        state.history = history;
         state.model = Some(model);
         start
     }
@@ -253,6 +263,13 @@ impl GeminiReplaySession {
     /// Whether the turn chose a Gemini model and started replay.
     pub fn started(&self) -> bool {
         self.0.lock().is_ok_and(|state| state.model.is_some())
+    }
+
+    /// Whether the provider sent the turn any response replay recorded.
+    pub fn responded(&self) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|state| !state.current.is_empty() || state.pending.is_some())
     }
 
     /// Persist nothing for this turn: its reply holds text the provider did
@@ -268,8 +285,11 @@ impl GeminiReplaySession {
         self.0.lock().is_ok_and(|state| state.discarded)
     }
 
-    /// Restore each model message the state recognizes, in order. Messages it
-    /// does not recognize stay unsigned; this never fails the request.
+    /// Restore each model message the state recognizes. A saved turn only
+    /// restores messages answering its own prompt, and this turn's responses
+    /// only messages after the last prompt, so identical content in another
+    /// turn never takes a signature. Unrecognized messages stay unsigned;
+    /// this never fails the request.
     pub(super) fn apply(&self, body: &mut Value) -> GeminiReplayApplied {
         let mut applied = GeminiReplayApplied::default();
         let Ok(mut state) = self.0.lock() else {
@@ -278,39 +298,43 @@ impl GeminiReplaySession {
         let Some(messages) = body.get_mut("contents").and_then(Value::as_array_mut) else {
             return applied;
         };
-        let mut candidates: Vec<&ReplayResponse> = state.responses.iter().collect();
-        candidates.extend(state.pending.as_ref().map(|(response, _)| response));
-        let mut cursor = 0;
-        for index in 0..messages.len() {
-            if messages[index]["role"] != "model" {
-                continue;
-            }
-            let restored = (|| {
-                let parts = messages[index].get("parts")?.as_array()?;
-                let digest = digest(&visible_parts(parts)?)?;
-                let offset = candidates[cursor..]
-                    .iter()
-                    .position(|response| response.digest == digest)?;
-                let replay = candidates[cursor + offset];
-                let mut parts = parts.clone();
-                let mut next = messages.get(index + 1).cloned();
-                let sent_ids = restore(&mut parts, replay)?;
-                restore_result_ids(next.as_mut(), sent_ids, &replay.parts)?;
-                messages[index]["parts"] = Value::Array(parts);
-                if let Some(next) = next {
-                    messages[index + 1] = next;
-                }
-                cursor += offset + 1;
-                Some(())
-            })();
-            if restored.is_some() {
-                applied.restored += 1;
+        let prompts: Vec<usize> = (0..messages.len())
+            .filter(|index| is_prompt(&messages[*index]))
+            .collect();
+        let Some((&last, earlier)) = prompts.split_last() else {
+            applied.unsigned = messages.iter().filter(|message| is_model(message)).count();
+            return applied;
+        };
+        // A history that does not line up with the request replays unsigned.
+        let aligned = earlier.len() == state.history.len();
+        let mut segments: Vec<(std::ops::Range<usize>, Vec<&ReplayResponse>)> = Vec::new();
+        segments.push((0..prompts[0], Vec::new()));
+        for (turn, window) in prompts.windows(2).enumerate() {
+            let candidates = if aligned {
+                state.history[turn].iter().collect()
             } else {
-                applied.unsigned += 1;
+                Vec::new()
+            };
+            segments.push((window[0]..window[1], candidates));
+        }
+        let mut current: Vec<&ReplayResponse> = state.current.iter().collect();
+        current.extend(state.pending.as_ref().map(|(response, _)| response));
+        segments.push((last..messages.len(), current));
+        for (range, candidates) in segments {
+            let mut cursor = 0;
+            for index in range {
+                if !is_model(&messages[index]) {
+                    continue;
+                }
+                if restore_message(messages, index, &candidates, &mut cursor).is_some() {
+                    applied.restored += 1;
+                } else {
+                    applied.unsigned += 1;
+                }
             }
         }
         if let Some((replay, _)) = state.pending.take() {
-            state.responses.push(replay);
+            state.current.push(replay);
         }
         applied
     }
@@ -349,16 +373,16 @@ impl GeminiReplaySession {
             return None;
         }
         let model = state.model.clone()?;
-        let mut responses = state.responses[state.historical..].to_vec();
+        let mut responses = state.current.clone();
         responses.extend(state.pending.as_ref().map(|(response, _)| response.clone()));
         if responses.is_empty() {
             return None;
         }
         let replay = GeminiReplay { model, responses };
+        // Older turns make way for this one: loads and saves keep the newest
+        // state within the session budget.
         let bytes = serde_json::to_vec(&replay).ok()?.len();
-        (bytes <= MAX_GEMINI_TURN_REPLAY_BYTES
-            && state.historical_bytes + bytes <= MAX_GEMINI_SESSION_REPLAY_BYTES)
-            .then_some(replay)
+        (bytes <= MAX_GEMINI_TURN_REPLAY_BYTES).then_some(replay)
     }
 }
 
@@ -442,6 +466,47 @@ impl Capture {
             None => self.settle_lost(),
         }
     }
+}
+
+/// A user message that carries a prompt rather than only tool results.
+fn is_prompt(message: &Value) -> bool {
+    message["role"] == "user"
+        && message["parts"].as_array().is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|part| part.get("functionResponse").is_none())
+        })
+}
+
+fn is_model(message: &Value) -> bool {
+    message["role"] == "model"
+}
+
+/// Restore `messages[index]` from the first candidate at or after `cursor`
+/// whose visible content matches, and the tool results after it.
+fn restore_message(
+    messages: &mut [Value],
+    index: usize,
+    candidates: &[&ReplayResponse],
+    cursor: &mut usize,
+) -> Option<()> {
+    let parts = messages[index].get("parts")?.as_array()?;
+    let digest = digest(&visible_parts(parts)?)?;
+    let offset = candidates
+        .get(*cursor..)?
+        .iter()
+        .position(|response| response.digest == digest)?;
+    let replay = *candidates.get(*cursor + offset)?;
+    let mut parts = parts.clone();
+    let mut next = messages.get(index + 1).cloned();
+    let sent_ids = restore(&mut parts, replay)?;
+    restore_result_ids(next.as_mut(), sent_ids, &replay.parts)?;
+    messages[index]["parts"] = Value::Array(parts);
+    if let Some(next) = next {
+        messages[index + 1] = next;
+    }
+    *cursor += offset + 1;
+    Some(())
 }
 
 fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)> {

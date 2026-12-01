@@ -49,52 +49,60 @@ fn plain(history: &[HistoryEntry], prompt: &UserPrompt) -> Vec<String> {
     })
 }
 
+const MODELS: [&str; 3] = [HYDROGEN, agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON];
+
 #[test]
 fn turns_without_valid_state_replay_unsigned_beside_signed_ones() {
-    let history = [
-        // From before replay state existed.
-        user("one", 1),
-        answer("first"),
-        // State that no longer matches what the log recorded.
-        user("two", 2),
-        answer("second"),
-        saved(HYDROGEN, "something else"),
-        user("three", 3),
-        answer("third"),
-        saved(HYDROGEN, "third"),
-    ];
-    let turn = GeminiTurn::new(&history, &UserPrompt::text("four"));
-    assert_eq!(turn.assistant_turns, 3);
-    assert_eq!(turn.latest, LatestTurn::Saved(HYDROGEN.to_owned()));
-    assert_eq!(texts(&turn).len(), 7);
-    let start = turn.replay.start(HYDROGEN);
-    assert_eq!(start.signed_turns, 1);
+    for model in MODELS {
+        let history = [
+            // From before replay state existed.
+            user("one", 1),
+            answer("first"),
+            // State that no longer matches what the log recorded.
+            user("two", 2),
+            answer("second"),
+            saved(model, "something else"),
+            user("three", 3),
+            answer("third"),
+            saved(model, "third"),
+        ];
+        let turn = GeminiTurn::new(&history, &UserPrompt::text("four"));
+        assert_eq!(turn.assistant_turns, 3);
+        assert_eq!((turn.missing, turn.invalid), (1, 1));
+        assert_eq!(texts(&turn).len(), 7);
+        // The latest turn is signed, but earlier ones still fall back.
+        assert_eq!(
+            turn.start(AgentSessionId::new(), model),
+            Some(ReplayFallback::Invalid)
+        );
 
-    let missing = GeminiTurn::new(&history[..2], &UserPrompt::text("two"));
-    assert_eq!(
-        missing.latest,
-        LatestTurn::Unsigned(ReplayFallback::Missing)
-    );
-    let invalid = GeminiTurn::new(&history[..5], &UserPrompt::text("three"));
-    assert_eq!(
-        invalid.latest,
-        LatestTurn::Unsigned(ReplayFallback::Invalid)
-    );
+        let latest = GeminiTurn::new(&history[5..], &UserPrompt::text("four"));
+        assert_eq!(latest.start(AgentSessionId::new(), model), None);
+        let missing = GeminiTurn::new(&history[..2], &UserPrompt::text("two"));
+        assert_eq!(
+            missing.start(AgentSessionId::new(), model),
+            Some(ReplayFallback::Missing)
+        );
+    }
 }
 
 #[test]
 fn a_model_switch_replays_the_other_models_turns_unsigned() {
-    let history = [
-        user("one", 1),
-        answer("first"),
-        saved("google/gemini-4-neon", "first"),
-    ];
-    let turn = GeminiTurn::new(&history, &UserPrompt::text("two"));
-    let start = turn.replay.start(HYDROGEN);
-    assert_eq!(start.signed_turns, 0);
-    assert_eq!(start.other_model_turns, 1);
-    // The turn still runs, and saves state for the new model.
-    turn.start(AgentSessionId::new(), HYDROGEN);
+    for (from, to) in [
+        (agent::GEMINI_4_NEON, HYDROGEN),
+        (HYDROGEN, agent::GEMINI_4_CARBON),
+        (agent::GEMINI_4_CARBON, agent::GEMINI_4_NEON),
+    ] {
+        let history = [user("one", 1), answer("first"), saved(from, "first")];
+        let turn = GeminiTurn::new(&history, &UserPrompt::text("two"));
+        // The turn still runs, and saves state for the new model.
+        assert_eq!(
+            turn.start(AgentSessionId::new(), to),
+            Some(ReplayFallback::OtherModel)
+        );
+        let again = GeminiTurn::new(&history, &UserPrompt::text("two"));
+        assert_eq!(again.start(AgentSessionId::new(), from), None);
+    }
 }
 
 #[test]
@@ -102,23 +110,39 @@ fn a_summary_replays_unsigned_and_keeps_the_plain_history_shape() {
     let history = [
         HistoryEntry::Summary("Earlier work.".to_owned()),
         user("one", 1),
+        answer("first"),
+        saved(HYDROGEN, "first"),
     ];
     let prompt = UserPrompt::text("two");
     let turn = GeminiTurn::new(&history, &prompt);
-    assert_eq!(turn.latest, LatestTurn::Unsigned(ReplayFallback::Compacted));
     assert_eq!(texts(&turn), plain(&history, &prompt));
+    assert_eq!(
+        turn.start(AgentSessionId::new(), HYDROGEN),
+        Some(ReplayFallback::Compacted)
+    );
 }
 
 #[test]
 fn a_history_without_state_matches_the_plain_history() {
-    let history = [
-        user("one", 1),
-        answer("first"),
-        user("two", 2),
-        answer("second"),
-    ];
-    let prompt = UserPrompt::text("three");
-    let turn = GeminiTurn::new(&history, &prompt);
-    assert_eq!(texts(&turn), plain(&history, &prompt));
-    assert_eq!(turn.replay.start(HYDROGEN).signed_turns, 0);
+    for model in MODELS {
+        let history = [
+            user("one", 1),
+            answer("first"),
+            user("two", 2),
+            answer("second"),
+        ];
+        let prompt = UserPrompt::text("three");
+        let turn = GeminiTurn::new(&history, &prompt);
+        assert_eq!(texts(&turn), plain(&history, &prompt));
+        assert_eq!(
+            turn.start(AgentSessionId::new(), model),
+            Some(ReplayFallback::Missing)
+        );
+    }
+}
+
+#[test]
+fn a_new_session_has_nothing_to_fall_back_from() {
+    let turn = GeminiTurn::new(&[], &UserPrompt::text("hello"));
+    assert_eq!(turn.start(AgentSessionId::new(), HYDROGEN), None);
 }

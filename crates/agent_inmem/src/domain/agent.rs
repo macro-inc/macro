@@ -1291,9 +1291,18 @@ async fn save_gemini_replay(
     cancel: &CancellationToken,
 ) -> Option<agent::GeminiReplay> {
     let replay = replay?;
-    // A session that never started replay ran on a model other than Gemini;
-    // a discarded one opened with a line Gemini did not write.
-    if !replay.started() || replay.discarded() || turn_parts.is_empty() {
+    // A session that never started replay ran on a model other than Gemini,
+    // and one Gemini never answered (the opener's line stood alone) has
+    // nothing to save.
+    if !replay.started() || !replay.responded() || turn_parts.is_empty() {
+        return None;
+    }
+    if replay.discarded() {
+        tracing::debug!(
+            agent_session_id = %state.session_id,
+            gemini.replay.fallback = <&'static str>::from(ReplayFallback::Discarded),
+            "Gemini turn saved no replay state"
+        );
         return None;
     }
     let Some(completed) = replay

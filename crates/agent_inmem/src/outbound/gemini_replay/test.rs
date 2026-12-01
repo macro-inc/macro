@@ -198,3 +198,40 @@ async fn a_session_keeps_only_its_newest_state_within_the_budget(pool: PgPool) {
     assert_eq!(loaded.len(), 9);
     assert!(!loaded.contains_key(&request(1)));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_saves_share_the_expiry_backlog_without_failing(pool: PgPool) {
+    let session = seed_session(&pool).await;
+    let store = PgGeminiReplayStore(pool.clone());
+    let retention = f64::from(RETENTION_DAYS) * DAY_SECONDS;
+    // More expired rows than one save prunes.
+    let expired = PRUNE_BATCH + 10;
+    for id in 1..=expired {
+        store
+            .save(session, &owner(OWNER), &request(id), &replay(10))
+            .await
+            .unwrap();
+    }
+    for id in 1..=expired {
+        age(&pool, session, &request(id), retention + DAY_SECONDS).await;
+    }
+    let saves = (0..8).map(|offset| {
+        let store = PgGeminiReplayStore(pool.clone());
+        async move {
+            store
+                .save(
+                    session,
+                    &owner(OWNER),
+                    &request(1_000 + offset),
+                    &replay(10),
+                )
+                .await
+        }
+    });
+    for result in futures::future::join_all(saves).await {
+        result.unwrap();
+    }
+    // Every fresh row survives; the expired backlog is gone, split between
+    // the saves that skipped each other's locked rows.
+    assert_eq!(rows(&pool).await, 8);
+}

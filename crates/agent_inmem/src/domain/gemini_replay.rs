@@ -50,17 +50,11 @@ pub enum ReplayFallback {
     CaptureFailed,
     /// The turn's state could not be saved.
     SaveFailed,
-}
-
-/// How the latest assistant turn stands for replay.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LatestTurn {
-    /// No assistant turn yet.
-    Empty,
-    /// It has valid state from this model.
-    Saved(String),
-    /// It replays unsigned.
-    Unsigned(ReplayFallback),
+    /// The state fell outside the session's replay budget.
+    OverBudget,
+    /// The turn's reply holds text Gemini did not write, such as the
+    /// opener's line, so its state could never match it.
+    Discarded,
 }
 
 /// A session's history as a Gemini turn replays it, and the turn's replay
@@ -73,24 +67,33 @@ pub struct GeminiTurn {
     pub replay: agent::GeminiReplaySession,
     /// Earlier assistant turns, signed or not.
     assistant_turns: usize,
-    /// How the turn nearest the prompt replays.
-    latest: LatestTurn,
+    /// Earlier turns without usable state, before the model is known.
+    missing: usize,
+    invalid: usize,
+    compacted: usize,
+    /// Why the most recent unsigned turn replays unsigned, before the model
+    /// is known.
+    recent: Option<ReplayFallback>,
+    /// The model of the latest assistant turn's state, when it has some.
+    latest_model: Option<String>,
 }
 
 impl GeminiTurn {
     /// Build from recorded history and the prompt being answered.
     #[must_use]
     pub fn new(history: &[HistoryEntry], prompt: &UserPrompt) -> Self {
-        let mut messages = Vec::new();
-        let mut replays = Vec::new();
-        let mut assistant_turns = 0;
-        let mut latest = LatestTurn::Empty;
+        let mut turn = Self::empty();
+        // One entry per prompt the request sends before this one.
+        let mut offered: Vec<Option<GeminiReplay>> = Vec::new();
         let mut entries = history.iter().peekable();
         while let Some(entry) = entries.next() {
             match entry {
-                HistoryEntry::User { prompt, .. } => messages.push(prompt.to_chat_message()),
+                HistoryEntry::User { prompt, .. } => {
+                    turn.messages.push(prompt.to_chat_message());
+                    offered.push(None);
+                }
                 HistoryEntry::Assistant(parts) => {
-                    assistant_turns += 1;
+                    turn.assistant_turns += 1;
                     let saved = match entries.peek() {
                         Some(HistoryEntry::GeminiReplay(replay)) => {
                             entries.next();
@@ -99,39 +102,46 @@ impl GeminiTurn {
                         _ => None,
                     };
                     let rounds = saved.map(|replay| (replay, replay.assistant_rounds(parts)));
+                    turn.latest_model = None;
                     match rounds {
                         Some((replay, Some(rounds))) => {
-                            messages.extend(rounds.into_iter().map(assistant_message));
-                            replays.push(replay.clone());
-                            latest = LatestTurn::Saved(replay.model().to_owned());
+                            turn.messages
+                                .extend(rounds.into_iter().map(assistant_message));
+                            turn.latest_model = Some(replay.model().to_owned());
+                            if let Some(slot) = offered.last_mut() {
+                                *slot = Some(replay.clone());
+                            }
                         }
                         Some((_, None)) => {
-                            messages.push(assistant_message(parts.clone()));
-                            latest = LatestTurn::Unsigned(ReplayFallback::Invalid);
+                            turn.messages.push(assistant_message(parts.clone()));
+                            turn.invalid += 1;
+                            turn.recent = Some(ReplayFallback::Invalid);
                         }
                         None => {
-                            messages.push(assistant_message(parts.clone()));
-                            latest = LatestTurn::Unsigned(ReplayFallback::Missing);
+                            turn.messages.push(assistant_message(parts.clone()));
+                            turn.missing += 1;
+                            turn.recent = Some(ReplayFallback::Missing);
                         }
                     }
                 }
                 HistoryEntry::Summary(_) => {
-                    messages.extend(messages_for_turn(std::slice::from_ref(entry), prompt));
+                    turn.messages
+                        .extend(messages_for_turn(std::slice::from_ref(entry), prompt));
                     // That call appends the prompt after the summary.
-                    messages.pop();
-                    latest = LatestTurn::Unsigned(ReplayFallback::Compacted);
+                    turn.messages.pop();
+                    // The summary's preamble is a prompt of its own.
+                    offered.push(None);
+                    turn.compacted += 1;
+                    turn.recent = Some(ReplayFallback::Compacted);
+                    turn.latest_model = None;
                 }
                 // State without the assistant turn before it is never used.
                 HistoryEntry::GeminiReplay(_) => {}
             }
         }
-        messages.push(prompt.to_chat_message());
-        Self {
-            messages,
-            replay: agent::GeminiReplaySession::new(replays),
-            assistant_turns,
-            latest,
-        }
+        turn.messages.push(prompt.to_chat_message());
+        turn.replay = agent::GeminiReplaySession::new(offered);
+        turn
     }
 
     /// A turn with no history to replay, such as a summary.
@@ -141,43 +151,40 @@ impl GeminiTurn {
             messages: Vec::new(),
             replay: agent::GeminiReplaySession::new(Vec::new()),
             assistant_turns: 0,
-            latest: LatestTurn::Empty,
+            missing: 0,
+            invalid: 0,
+            compacted: 0,
+            recent: None,
+            latest_model: None,
         }
     }
 
-    /// Bind the turn to `model`. When the turn nearest the prompt replays
-    /// unsigned, log why once: later turns carry their own state again.
-    pub fn start(&self, session: AgentSessionId, model: &str) {
+    /// Bind the turn to `model`, and log one warning when any earlier turn
+    /// replays unsigned. Its reason is the most recent such turn's.
+    pub fn start(&self, session: AgentSessionId, model: &str) -> Option<ReplayFallback> {
         let start = self.replay.start(model);
-        let fallback = match &self.latest {
-            LatestTurn::Empty => None,
-            LatestTurn::Saved(saved) if saved == model.trim() => None,
-            LatestTurn::Saved(_) => Some(ReplayFallback::OtherModel),
-            LatestTurn::Unsigned(reason) => Some(*reason),
-        };
-        let Some(reason) = fallback else {
-            return;
-        };
-        macro_rules! fallback {
-            ($level:ident) => {
-                tracing::$level!(
-                    agent_session_id = %session,
-                    gemini.replay.fallback = <&'static str>::from(reason),
-                    gemini.replay.signed_turns = start.signed_turns,
-                    gemini.replay.other_model_turns = start.other_model_turns,
-                    gemini.replay.over_budget_turns = start.over_budget_turns,
-                    gemini.replay.assistant_turns = self.assistant_turns,
-                    "Gemini history replays unsigned"
-                )
-            };
-        }
-        // Missing state is the steady state for turns from before replay,
-        // past its retention, or opened by another model's line.
-        if reason == ReplayFallback::Missing {
-            fallback!(debug);
-        } else {
-            fallback!(warn);
-        }
+        let latest_other = self
+            .latest_model
+            .as_deref()
+            .is_some_and(|saved| saved != model.trim());
+        let reason = latest_other
+            .then_some(ReplayFallback::OtherModel)
+            .or(self.recent)
+            .or((start.other_model_turns > 0).then_some(ReplayFallback::OtherModel))
+            .or((start.over_budget_turns > 0).then_some(ReplayFallback::OverBudget))?;
+        tracing::warn!(
+            agent_session_id = %session,
+            gemini.replay.fallback = <&'static str>::from(reason),
+            gemini.replay.assistant_turns = self.assistant_turns,
+            gemini.replay.signed_turns = start.signed_turns,
+            gemini.replay.missing_turns = self.missing,
+            gemini.replay.invalid_turns = self.invalid,
+            gemini.replay.compacted = self.compacted,
+            gemini.replay.other_model_turns = start.other_model_turns,
+            gemini.replay.over_budget_turns = start.over_budget_turns,
+            "Gemini history replays unsigned"
+        );
+        Some(reason)
     }
 }
 

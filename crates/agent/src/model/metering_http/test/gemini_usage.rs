@@ -438,7 +438,8 @@ async fn the_chat_span_records_the_final_chunks_cache_read_for_gemini() {
 
 /// A turn's replay state, started on `model`.
 fn started(model: &str, history: Vec<crate::GeminiReplay>) -> crate::GeminiReplaySession {
-    let replay = crate::GeminiReplaySession::new(history);
+    // Each saved turn answers one earlier prompt.
+    let replay = crate::GeminiReplaySession::new(history.into_iter().map(Some).collect());
     replay.start(model);
     replay
 }

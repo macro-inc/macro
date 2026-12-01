@@ -134,7 +134,7 @@ fn usage_sent_without_candidates_is_not_overwritten_by_a_replay() {
 
 fn started_capture() -> (crate::GeminiReplaySession, InterimUsageFilter) {
     use crate::model::gemini_replay::Capture;
-    let replay = crate::GeminiReplaySession::new(vec![]);
+    let replay = crate::GeminiReplaySession::new(Vec::new());
     replay.start("google/gemini-4-hydrogen");
     let filter = InterimUsageFilter {
         capture: Some(Capture::new(replay.clone())),
