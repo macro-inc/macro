@@ -212,7 +212,8 @@ pub trait RuntimeUpdates: Send + Sync {
     /// rolls `scope.version` (its candidate, or with none its target). A
     /// start stops being recorded once the rollout has `max_in_flight`
     /// unsettled updates; a computer new to the rollout is skipped once
-    /// `through` of the channel's current computers have updates of it.
+    /// `through` of the channel's current computers have updates of it. A
+    /// computer no longer on the channel is skipped.
     /// Returns the computers started.
     fn request_rollout_updates(
         &self,

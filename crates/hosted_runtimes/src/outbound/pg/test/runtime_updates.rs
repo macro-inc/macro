@@ -498,6 +498,13 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
         .set_computer_channel(first, Some(&ChannelName::try_new("canary").unwrap()))
         .await
         .unwrap();
+    // Nor does it start on this channel any more.
+    assert!(
+        repo.request_rollout_updates(&scope("stable", true), 9, 4, &[start(first, 1)])
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         repo.request_rollout_updates(&scope("stable", true), 1, 4, &[start(second, 2)])
             .await

@@ -172,7 +172,8 @@ impl RuntimeUpdates for PgComputerRepo {
         }
         // Read once per pass: computers of the channel the rollout holds
         // (one that left the channel no longer fills a batch), its
-        // unsettled updates, and which of these computers it already holds.
+        // unsettled updates, which of these computers it already holds, and
+        // which are still on the channel (only those start).
         let computers: Vec<Uuid> = starts
             .iter()
             .map(|start| start.computer.as_uuid())
@@ -190,7 +191,10 @@ impl RuntimeUpdates for PgComputerRepo {
                  WHERE channel = $1 AND release_version = $2 AND outcome IS NULL) AS "in_flight!",
                 (SELECT array_agg(DISTINCT computer_id) FROM agent_runtime_update
                  WHERE channel = $1 AND release_version = $2
-                   AND computer_id = ANY($4)) AS "held_computers"
+                   AND computer_id = ANY($4)) AS "held_computers",
+                (SELECT array_agg(id) FROM hosted_runtime
+                 WHERE id = ANY($4)
+                   AND (runtime_channel = $1 OR ($3 AND runtime_channel IS NULL))) AS "on_channel"
             "#,
             scope.channel.as_str(),
             version,
@@ -206,6 +210,8 @@ impl RuntimeUpdates for PgComputerRepo {
             .unwrap_or_default()
             .into_iter()
             .collect();
+        let on_channel: std::collections::HashSet<Uuid> =
+            counts.on_channel.unwrap_or_default().into_iter().collect();
 
         let mut started = Vec::new();
         for start in starts {
@@ -213,7 +219,10 @@ impl RuntimeUpdates for PgComputerRepo {
                 break;
             }
             let new = !holds.contains(&start.computer.as_uuid());
-            if (new && members >= i64::from(through)) || !start.bundle.valid() {
+            let refused = (new && members >= i64::from(through))
+                || !on_channel.contains(&start.computer.as_uuid())
+                || !start.bundle.valid();
+            if refused {
                 continue;
             }
             let rollout = RolloutBatch {
