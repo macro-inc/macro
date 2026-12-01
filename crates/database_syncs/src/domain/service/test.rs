@@ -2,6 +2,7 @@ mod fakes;
 mod notion_reads;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use call::domain::imports::ImportedCallRecord;
@@ -979,28 +980,6 @@ async fn a_retried_create_after_its_sync_was_stopped_and_replaced_answers_the_re
     assert_eq!(repository.syncs.lock().unwrap().len(), 1);
 }
 
-#[tokio::test]
-async fn a_create_that_loses_the_source_to_a_parallel_create_answers_the_winner() {
-    let (service, repository, _, _, _, _) = service();
-    let winner = Uuid::from_u128(32);
-    *repository.racing_sync.lock().unwrap() = Some(NewSyncRecord {
-        id: winner,
-        database_id: DATABASE,
-        table_id: crate::domain::source::table_id(winner),
-        created_by: MacroUserIdStr::parse_from_str(ALICE).unwrap(),
-        source: SyncSource::GranolaMeetings,
-        columns: vec![],
-    });
-
-    let created = service
-        .create_sync(alice_edits(DATABASE), granola_sync())
-        .await
-        .unwrap();
-
-    assert_eq!(created.id, winner);
-    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
-}
-
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
     NotionPage {
         id: NotionId::parse(id).unwrap(),
@@ -1032,6 +1011,102 @@ fn tasks_source(properties: Vec<NotionPropertySchema>) -> NotionDataSource {
         in_trash: false,
         properties,
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn parallel_creates_of_one_source_make_one_table_and_answer_one_sync() {
+    let (service, repository, tables, _, _, _) = service();
+    let release = Arc::new(tokio::sync::Notify::new());
+    // The first create stops inside its table write until released.
+    *tables.hold_next_apply.lock().unwrap() = Some(release.clone());
+    let second = NewSync {
+        id: Uuid::from_u128(32),
+        source: SyncSource::GranolaMeetings,
+    };
+
+    let (first, second, ()) = tokio::join!(
+        service.create_sync(alice_edits(DATABASE), granola_sync()),
+        service.create_sync(alice_edits(DATABASE), second),
+        async {
+            // Paused time advances only once both creates wait.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            release.notify_one();
+        },
+    );
+
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_eq!(first, second);
+    assert_eq!(tables.batches.lock().unwrap().len(), 1);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn each_editor_syncs_their_own_granola_meetings_into_one_database() {
+    let (service, repository, tables, access, _, _) = service();
+    access
+        .editors
+        .lock()
+        .unwrap()
+        .push((BOB.to_string(), DATABASE));
+    let alices = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+
+    let bobs = service
+        .create_sync(
+            EntityAccessReceipt::dangerously_assert_authenticated_user(
+                MacroUserIdStr::parse_from_str(BOB).unwrap(),
+                &DATABASE.to_string(),
+                EntityType::Database,
+            ),
+            NewSync {
+                id: Uuid::from_u128(33),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_ne!(bobs.id, alices.id);
+    assert_eq!(bobs.created_by.as_ref(), BOB);
+    assert_eq!(tables.batches.lock().unwrap().len(), 2);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_notion_data_source_is_one_source_however_its_id_is_written() {
+    let (service, repository, _, _, _, notion) = service();
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![]));
+    let undashed = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: SYNC,
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+    let dashed = service
+        .create_sync(
+            alice_edits(DATABASE),
+            NewSync {
+                id: Uuid::from_u128(34),
+                source: SyncSource::NotionDataSource {
+                    data_source_id: NotionId::parse("01234567-89AB-CDEF-0123-456789ABCDEF")
+                        .unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(dashed, undashed);
+    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]

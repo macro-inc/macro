@@ -28,7 +28,8 @@ use crate::domain::models::{
     NotionAvailability, NotionDataSourceSummary, SourceKind, SyncId, SyncSource,
 };
 use crate::domain::ports::{
-    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables, TeamDirectory,
+    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SourceClaim, SyncTables,
+    TeamDirectory,
 };
 use crate::domain::source::{
     GRANOLA_TABLE_NAME, NotionColumns, SourceItem, granola_columns, granola_item, table_id,
@@ -250,14 +251,15 @@ where
         }
     }
 
-    /// The database's live sync of `source`, if any.
+    /// The database's live sync of `source` (for Granola, `creator`'s), if any.
     async fn source_sync(
         &self,
         database_id: DatabaseId,
         source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
     ) -> Result<Option<DatabaseSync>, DatabaseSyncError> {
         self.repository
-            .source_sync(database_id, source)
+            .source_sync(database_id, source, creator)
             .await
             .map_err(DatabaseSyncError::Repository)
     }
@@ -440,6 +442,7 @@ where
         sync: NewSync,
         name: String,
         wanted: Vec<WantedColumn>,
+        claim: Repository::SourceClaim,
     ) -> Result<DatabaseSync, DatabaseSyncError> {
         let viewer = Viewer {
             user_id: creator.clone(),
@@ -493,7 +496,7 @@ where
         // A table made here whose sync cannot be stored stays: a retry under
         // the same id takes it up, and nothing here guesses whether the
         // store failed before or after it committed.
-        self.repository
+        claim
             .insert_sync(NewSyncRecord {
                 id: sync.id,
                 database_id,
@@ -514,12 +517,8 @@ where
             .await
             .map_err(DatabaseSyncError::Repository)?
         else {
-            // Not stored: a parallel create of the source won (answer its
-            // sync), or the id was deleted, meanwhile or before.
-            return self
-                .source_sync(database_id, &source)
-                .await?
-                .ok_or(DatabaseSyncError::IdTaken);
+            // Not stored: the id was deleted, meanwhile or before.
+            return Err(DatabaseSyncError::IdTaken);
         };
         if stored.database_id != database_id
             || stored.source != source
@@ -556,14 +555,40 @@ where
         if let Some(existing) = self.retried(&sync, &creator, Some(database_id)).await? {
             return Ok(existing);
         }
-        // A database keeps one live sync per source: a create for a source it
-        // already mirrors, under any id, answers that sync.
-        if let Some(existing) = self.source_sync(database_id, &sync.source).await? {
+        // A database keeps one live sync per source (for Granola, per
+        // creator): a create for a source it already mirrors, under any id,
+        // answers that sync.
+        if let Some(existing) = self
+            .source_sync(database_id, &sync.source, &creator)
+            .await?
+        {
             return Ok(existing);
         }
 
         let (name, wanted) = self.source_columns(&creator, sync.id, &sync.source).await?;
-        self.create_table(receipt, &creator, database_id, sync, name, wanted)
+        // Held from here until the sync is stored: a parallel create of the
+        // source waits, then answers this one's sync without making a table.
+        let mut claim = self
+            .repository
+            .claim_source(database_id, &sync.source, &creator)
+            .await
+            .map_err(DatabaseSyncError::Repository)?;
+        if let Some(existing) = claim
+            .live_sync()
+            .await
+            .map_err(DatabaseSyncError::Repository)?
+        {
+            return Ok(existing);
+        }
+        // A deleted id is never stored again: refuse before making a table.
+        if claim
+            .id_deleted(sync.id)
+            .await
+            .map_err(DatabaseSyncError::Repository)?
+        {
+            return Err(DatabaseSyncError::IdTaken);
+        }
+        self.create_table(receipt, &creator, database_id, sync, name, wanted, claim)
             .await
     }
 

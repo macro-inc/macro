@@ -5,7 +5,7 @@ use models_databases::ColumnId;
 
 use super::*;
 use crate::domain::models::{GranolaField, SyncField, SyncedColumn};
-use crate::domain::ports::WrittenRow;
+use crate::domain::ports::{SourceClaim, WrittenRow};
 
 const ALICE: &str = "macro|alice@syncs-repo.example.com";
 const BOB: &str = "macro|bob@syncs-repo.example.com";
@@ -56,22 +56,6 @@ async fn insert_database(pool: &PgPool, owner: &str) -> (DatabaseId, TableId) {
     .await
     .unwrap();
     (DatabaseId::from_uuid(database), TableId::from_uuid(table))
-}
-
-/// Another table in the database.
-async fn insert_table(pool: &PgPool, database: DatabaseId) -> TableId {
-    let table = Uuid::now_v7();
-    sqlx::query!(
-        r#"INSERT INTO database_tables (id, database_id, name, position) VALUES ($1, $2, $3, $4)"#,
-        table,
-        database.as_uuid(),
-        table.to_string(),
-        format!("b{}", table.simple()),
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    TableId::from_uuid(table)
 }
 
 fn new_sync(
@@ -678,42 +662,67 @@ async fn a_deleted_sync_is_never_stored_again(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_database_keeps_one_live_sync_per_source(pool: PgPool) {
+async fn a_source_claim_holds_off_a_parallel_create_until_the_sync_is_stored(pool: PgPool) {
     insert_user(&pool, ALICE).await;
+    insert_user(&pool, BOB).await;
     let (database, first_table) = insert_database(&pool, ALICE).await;
-    let second_table = insert_table(&pool, database).await;
-    let third_table = insert_table(&pool, database).await;
     let repository = PgSyncsRepo::new(pool);
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let bob = MacroUserIdStr::parse_from_str(BOB).unwrap();
     let first = new_sync(database, first_table, ALICE, SyncSource::GranolaMeetings);
-    let second = new_sync(database, second_table, ALICE, SyncSource::GranolaMeetings);
-    let notion = new_sync(
-        database,
-        third_table,
-        ALICE,
-        SyncSource::NotionDataSource {
-            data_source_id: NotionId::parse("1a44be12-0953-4631-a1d6-7d4c2b1b4a2f").unwrap(),
-        },
-    );
 
-    repository.insert_sync(first.clone()).await.unwrap();
-    repository.insert_sync(second.clone()).await.unwrap();
-    repository.insert_sync(notion.clone()).await.unwrap();
+    let mut claim = repository
+        .claim_source(database, &SyncSource::GranolaMeetings, &alice)
+        .await
+        .unwrap();
+    assert_eq!(claim.live_sync().await.unwrap(), None);
+    // Bob's Granola is another source: his claim does not wait.
+    let mut bobs = repository
+        .claim_source(database, &SyncSource::GranolaMeetings, &bob)
+        .await
+        .unwrap();
+    assert_eq!(bobs.live_sync().await.unwrap(), None);
+    drop(bobs);
+    let parallel = tokio::spawn({
+        let repository = repository.clone();
+        let alice = alice.clone();
+        async move {
+            let mut claim = repository
+                .claim_source(database, &SyncSource::GranolaMeetings, &alice)
+                .await
+                .unwrap();
+            claim.live_sync().await.unwrap().map(|sync| sync.id)
+        }
+    });
+    claim.insert_sync(first.clone()).await.unwrap();
 
-    assert_eq!(repository.sync(second.id).await.unwrap(), None);
+    assert_eq!(parallel.await.unwrap(), Some(first.id));
     assert_eq!(
         repository
-            .source_sync(database, &SyncSource::GranolaMeetings)
+            .source_sync(database, &SyncSource::GranolaMeetings, &bob)
             .await
-            .unwrap()
-            .map(|sync| sync.id),
-        Some(first.id)
+            .unwrap(),
+        None
     );
-    assert!(repository.sync(notion.id).await.unwrap().is_some());
+}
 
-    // Once stopped, the source can be synced again under a new id.
-    assert!(repository.delete_sync(database, first.id).await.unwrap());
-    repository.insert_sync(second.clone()).await.unwrap();
-    assert!(repository.sync(second.id).await.unwrap().is_some());
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_sees_a_deleted_id(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool);
+    let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    assert!(repository.delete_sync(database, new.id).await.unwrap());
+
+    let mut claim = repository
+        .claim_source(database, &SyncSource::GranolaMeetings, &alice)
+        .await
+        .unwrap();
+
+    assert!(claim.id_deleted(new.id).await.unwrap());
+    assert!(!claim.id_deleted(Uuid::now_v7()).await.unwrap());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -62,11 +62,33 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
     fn run_due(&self) -> impl Future<Output = Result<bool, DatabaseSyncError>> + Send;
 }
 
+/// A database's slot for one source, held from the lookup until a new sync
+/// is stored; dropping it releases the slot and stores nothing.
+pub trait SourceClaim: Send {
+    /// The database's live sync of the source, seen under the claim.
+    fn live_sync(
+        &mut self,
+    ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
+
+    /// Whether a sync under `sync_id` was deleted. The id stays locked until
+    /// the claim ends, so a delete of it cannot slip in before the store.
+    fn id_deleted(
+        &mut self,
+        sync_id: SyncId,
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+
+    /// Store the new sync as [`DatabaseSyncsRepo::insert_sync`] does, and
+    /// release the slot.
+    fn insert_sync(
+        self,
+        sync: NewSyncRecord,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+}
+
 /// Where syncs and the rows they wrote are kept.
 pub trait DatabaseSyncsRepo: Send + Sync + 'static {
-    /// Store a new sync, due at once. A sync already stored under its id,
-    /// one deleted under it, or another live sync of the same source in the
-    /// database is left as it is, and this one is not stored.
+    /// Store a new sync, due at once. A sync already stored under its id, or
+    /// one deleted under it, is left as it is, and this one is not stored.
     fn insert_sync(
         &self,
         sync: NewSyncRecord,
@@ -78,13 +100,28 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         sync_id: SyncId,
     ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
 
-    /// The database's live sync of `source`, if it has one: a database keeps
-    /// at most one per source.
+    /// The database's live sync of `source` for `creator`, if it has one: a
+    /// database keeps at most one per source, and a Granola source is its
+    /// creator's own meetings.
     fn source_sync(
         &self,
         database_id: DatabaseId,
         source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
+
+    /// Hold the database's slot for `source` (for `creator`, when it is
+    /// Granola) until the claim stores a sync or is dropped, so parallel
+    /// creates of one source run one at a time.
+    fn claim_source(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Self::SourceClaim, rootcause::Report>> + Send;
+
+    /// A held slot for one source of one database.
+    type SourceClaim: SourceClaim;
 
     /// A database's syncs, oldest first.
     fn database_syncs(

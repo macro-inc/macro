@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, database_id, table_id, created_by, source, source_config, columns,\n                detached_columns, last_synced_at, last_failure, last_skipped_rows,\n                last_read_complete, created_at\n            FROM database_syncs\n            WHERE database_id = $1 AND source = $2 AND source_config = $3\n            ",
+  "query": "\n        SELECT id, database_id, table_id, created_by, source, source_config, columns,\n            detached_columns, last_synced_at, last_failure, last_skipped_rows,\n            last_read_complete, created_at\n        FROM database_syncs\n        WHERE database_id = $1 AND source = $2 AND source_config = $3\n            AND (NOT $4 OR created_by = $5)\n        ORDER BY created_at, id\n        LIMIT 1\n        ",
   "describe": {
     "columns": [
       {
@@ -73,7 +73,9 @@
       "Left": [
         "Uuid",
         "Text",
-        "Jsonb"
+        "Jsonb",
+        "Bool",
+        "Text"
       ]
     },
     "nullable": [
@@ -92,5 +94,5 @@
       false
     ]
   },
-  "hash": "af31f356918db8005eda3a49330040ba5c5a001ca8e0737e538afbfde286628d"
+  "hash": "78176715c9c48f549cae887a214fa5f4f7dba4f16c07d67925f0632cee54dd7e"
 }

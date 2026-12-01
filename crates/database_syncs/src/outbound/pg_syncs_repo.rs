@@ -19,7 +19,7 @@ use crate::domain::models::{
     SyncScan, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
-use crate::domain::ports::DatabaseSyncsRepo;
+use crate::domain::ports::{DatabaseSyncsRepo, SourceClaim};
 use crate::trace_context;
 
 /// A sync's status from its stored outcome columns.
@@ -202,38 +202,171 @@ async fn unlink(
     Ok(deleted.rows_affected() > 0)
 }
 
+/// The advisory-lock key of a database's slot for one source: a Notion data
+/// source by its canonical id, Granola by its creator, whose meetings it is.
+fn source_slot(
+    database_id: DatabaseId,
+    source: &SyncSource,
+    creator: &MacroUserIdStr<'static>,
+) -> Result<String, rootcause::Report> {
+    let (kind, config) = stored_source(source)?;
+    let owner = match source {
+        SyncSource::GranolaMeetings => creator.as_ref(),
+        SyncSource::NotionDataSource { .. } => "",
+    };
+    Ok(format!(
+        "database_sync_source:{database_id}:{}:{config}:{owner}",
+        kind.as_ref()
+    ))
+}
+
+/// Store a new sync under its id's lock, unless the id is stored or was
+/// deleted.
+async fn store_sync(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sync: NewSyncRecord,
+) -> Result<(), rootcause::Report> {
+    let (kind, config) = stored_source(&sync.source)?;
+    // After the id's lock, so a delete of it has committed its tombstone or
+    // not begun: this statement's snapshot sees it either way.
+    lock_sync_id(transaction, sync.id).await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO database_syncs
+            (id, database_id, table_id, created_by, source, source_config, columns,
+                due_traceparent)
+        SELECT $1, $2, $3, $4, $5, $6, $7, $8
+        WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
+        ON CONFLICT DO NOTHING
+        "#,
+        sync.id,
+        sync.database_id.as_uuid(),
+        sync.table_id.as_uuid(),
+        sync.created_by.as_ref(),
+        kind.as_ref(),
+        config,
+        serde_json::to_value(&sync.columns)?,
+        trace_context::current(),
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// The database's live sync of `source`; for Granola, `creator`'s.
+async fn live_source_sync(
+    connection: &mut sqlx::PgConnection,
+    database_id: DatabaseId,
+    source: &SyncSource,
+    creator: &MacroUserIdStr<'static>,
+) -> Result<Option<DatabaseSync>, rootcause::Report> {
+    let (kind, config) = stored_source(source)?;
+    let granola = matches!(source, SyncSource::GranolaMeetings);
+    sqlx::query_as!(
+        SyncRow,
+        r#"
+        SELECT id, database_id, table_id, created_by, source, source_config, columns,
+            detached_columns, last_synced_at, last_failure, last_skipped_rows,
+            last_read_complete, created_at
+        FROM database_syncs
+        WHERE database_id = $1 AND source = $2 AND source_config = $3
+            AND (NOT $4 OR created_by = $5)
+        ORDER BY created_at, id
+        LIMIT 1
+        "#,
+        database_id.as_uuid(),
+        kind.as_ref(),
+        config,
+        granola,
+        creator.as_ref(),
+    )
+    .fetch_optional(connection)
+    .await?
+    .map(DatabaseSync::try_from)
+    .transpose()
+}
+
+/// A database's slot for one source, held by a transaction-scoped advisory
+/// lock until the claim stores a sync or is dropped (which rolls back).
+pub struct PgSourceClaim {
+    transaction: sqlx::Transaction<'static, sqlx::Postgres>,
+    database_id: DatabaseId,
+    source: SyncSource,
+    creator: MacroUserIdStr<'static>,
+}
+
+impl SourceClaim for PgSourceClaim {
+    async fn live_sync(&mut self) -> Result<Option<DatabaseSync>, rootcause::Report> {
+        live_source_sync(
+            &mut self.transaction,
+            self.database_id,
+            &self.source,
+            &self.creator,
+        )
+        .await
+    }
+
+    async fn id_deleted(&mut self, sync_id: SyncId) -> Result<bool, rootcause::Report> {
+        lock_sync_id(&mut self.transaction, sync_id).await?;
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1) AS "deleted!""#,
+            sync_id,
+        )
+        .fetch_one(&mut *self.transaction)
+        .await?)
+    }
+
+    async fn insert_sync(mut self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
+        store_sync(&mut self.transaction, sync).await?;
+        self.transaction.commit().await?;
+        Ok(())
+    }
+}
+
 impl DatabaseSyncsRepo for PgSyncsRepo {
     #[tracing::instrument(skip_all, fields(sync_id = %sync.id), err)]
     async fn insert_sync(&self, sync: NewSyncRecord) -> Result<(), rootcause::Report> {
-        let (kind, config) = stored_source(&sync.source)?;
         let mut transaction = self.pool.begin().await?;
-        // After the id's lock, so a delete of it has committed its tombstone
-        // or not begun: this statement's snapshot sees it either way.
-        lock_sync_id(&mut transaction, sync.id).await?;
-        sqlx::query!(
-            r#"
-            INSERT INTO database_syncs
-                (id, database_id, table_id, created_by, source, source_config, columns,
-                    due_traceparent)
-            SELECT $1, $2, $3, $4, $5, $6, $7, $8
-            WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
-            -- The id, or the database's one live sync of the source
-            -- (database_syncs_database_source_key), is already taken.
-            ON CONFLICT DO NOTHING
-            "#,
-            sync.id,
-            sync.database_id.as_uuid(),
-            sync.table_id.as_uuid(),
-            sync.created_by.as_ref(),
-            kind.as_ref(),
-            config,
-            serde_json::to_value(&sync.columns)?,
-            trace_context::current(),
-        )
-        .execute(&mut *transaction)
-        .await?;
+        store_sync(&mut transaction, sync).await?;
         transaction.commit().await?;
         Ok(())
+    }
+
+    type SourceClaim = PgSourceClaim;
+
+    #[tracing::instrument(skip(self, source, creator), fields(source = source.kind().as_ref()), err)]
+    async fn claim_source(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+    ) -> Result<PgSourceClaim, rootcause::Report> {
+        let mut transaction = self.pool.begin().await?;
+        // Held until the claim commits or is dropped: a parallel create of
+        // the source waits here, then sees this one's sync.
+        sqlx::query_scalar!(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text",
+            source_slot(database_id, source, creator)?,
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        Ok(PgSourceClaim {
+            transaction,
+            database_id,
+            source: source.clone(),
+            creator: creator.clone(),
+        })
+    }
+
+    #[tracing::instrument(skip(self, source, creator), fields(source = source.kind().as_ref()), err)]
+    async fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+    ) -> Result<Option<DatabaseSync>, rootcause::Report> {
+        let mut connection = self.pool.acquire().await?;
+        live_source_sync(&mut connection, database_id, source, creator).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -248,32 +381,6 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             WHERE id = $1
             "#,
             sync_id,
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .map(DatabaseSync::try_from)
-        .transpose()
-    }
-
-    #[tracing::instrument(skip(self, source), fields(source = source.kind().as_ref()), err)]
-    async fn source_sync(
-        &self,
-        database_id: DatabaseId,
-        source: &SyncSource,
-    ) -> Result<Option<DatabaseSync>, rootcause::Report> {
-        let (kind, config) = stored_source(source)?;
-        sqlx::query_as!(
-            SyncRow,
-            r#"
-            SELECT id, database_id, table_id, created_by, source, source_config, columns,
-                detached_columns, last_synced_at, last_failure, last_skipped_rows,
-                last_read_complete, created_at
-            FROM database_syncs
-            WHERE database_id = $1 AND source = $2 AND source_config = $3
-            "#,
-            database_id.as_uuid(),
-            kind.as_ref(),
-            config,
         )
         .fetch_optional(&self.pool)
         .await?

@@ -94,10 +94,17 @@ minutes and Notion every 30.
   take the id's advisory lock first, so the tombstone check never reads a
   stale snapshot. A synced table whose sync could not
   be stored stays; a retry under the same id takes it up.
-- A database keeps one live sync per source (`database_syncs_database_source_key`
-  on `(database_id, source, source_config)`): `create_sync` answers the live
-  sync of the source under any id, so `IdTaken` means the id is someone else's
-  or was deleted with no live replacement.
+- A database keeps one live sync per source: a Notion data source by its
+  canonical id (`NotionId` normalizes case and dashes), Granola per creator
+  (it is their meetings). `create_sync` answers the live sync of the source
+  under any id. It reads the source first, then holds `claim_source` (a
+  transaction-scoped advisory lock on the database and source key) across the
+  lookup, the tombstone check, the table write and the insert, so a parallel
+  create waits and answers the winner without making a table. `IdTaken` means
+  the id is someone else's or was deleted with no live replacement, refused
+  before any table is made. The service enforces this; no unique index backs
+  it yet (it would 500 the old writer during a rollout or rollback; follow-up
+  adds it once this code is everywhere).
 - `claim_due` starts a scan (new `scan_generation`) whenever the sync has no
   `read_cursor`, so an interrupted scan never shares a generation.
 - People Notion's directory does not place (guests, no email, or a 403) leave
