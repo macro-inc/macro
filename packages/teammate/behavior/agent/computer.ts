@@ -121,6 +121,9 @@ export const desktopRefusal = (
   | { readonly outcome: ComputerOutcome; readonly reason: string }
   | undefined => (driving === 'agent' ? undefined : blocked[driving]);
 
+/** The longest a read of who drives may take (two small local files) before it counts as unknown. */
+export const driverReadTimeoutMs = 2_000;
+
 /** How long the event loop must have stood still to count as the process being stopped. */
 export const stopThresholdMs = 5_000;
 
@@ -168,20 +171,32 @@ export const desktopActions = ({
   driver,
   stopped = () => 0,
   parent,
+  driverTimeoutMs = driverReadTimeoutMs,
 }: {
   readonly trace: Trace;
   /** Who drives the screen now. */
   readonly driver: () => Promise<ScreenDriver>;
+  /** How long a read of who drives may take before it counts as unknown. */
+  readonly driverTimeoutMs?: number;
   /** How many times the agent's process was stopped so far (`processStops`). */
   readonly stopped?: () => number;
   /** The wake span's `traceparent`: hooks run from the SDK's stream reader, so the parent is explicit. */
   readonly parent: string | undefined;
 }) => {
+  /** Who drives, or unknown when the read fails or hangs: a hung read never holds a call, a span or the wake. */
   const driverOrUnknown = async (): Promise<Driving> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await driver();
+      return await Promise.race([
+        driver(),
+        new Promise<'unknown'>((resolve) => {
+          timer = setTimeout(() => resolve('unknown'), driverTimeoutMs);
+        }),
+      ]);
     } catch {
       return 'unknown';
+    } finally {
+      clearTimeout(timer);
     }
   };
   const open = new Map<string, Started>();
@@ -213,10 +228,12 @@ export const desktopActions = ({
           span.set(computerAttributes.action, action);
           span.set(computerAttributes.driver, driving);
           const outcome = await ended;
+          // Whether a stop came during the call, as it ends: not after the read below.
+          const paused = stopped() !== stopsBefore;
           span.set(computerAttributes.outcome, outcome);
           if (ran) {
+            span.set(computerAttributes.paused, paused);
             span.set(computerAttributes.driverEnd, await driverOrUnknown());
-            span.set(computerAttributes.paused, stopped() !== stopsBefore);
           }
           if (outcome === 'error') span.fail?.('desktop_action_failed');
         },

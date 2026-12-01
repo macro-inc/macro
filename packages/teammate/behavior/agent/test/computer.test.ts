@@ -506,6 +506,53 @@ test('the same call held twice gets one span and the first verdict', async () =>
   expect(spans).toHaveLength(1);
 });
 
+test('a read of who drives that hangs counts as unknown: the call is refused and its span still ends, so the wake can return', async () => {
+  const { spans, trace } = recording();
+  const actions = desktopActions({
+    trace,
+    driver: () => new Promise<ScreenDriver>(() => undefined),
+    parent: undefined,
+    driverTimeoutMs: 10,
+  });
+  expect(
+    await actions.start('toolu_a', desktopTool('click'), undefined)
+  ).toContain("can't be read");
+  await actions.settle();
+  expect(spans[0]?.fields['computer.driver']).toBe('unknown');
+  expect(spans[0]?.fields['computer.outcome']).toBe('refused');
+});
+
+test('a call whose ending read of who drives hangs still ends its span, with the driver unknown and the pause taken as it ended', async () => {
+  const { spans, trace } = recording();
+  let reads = 0;
+  let stops = 0;
+  const actions = desktopActions({
+    trace,
+    driver: () => {
+      reads += 1;
+      return reads === 1
+        ? Promise.resolve<ScreenDriver>('agent')
+        : new Promise<ScreenDriver>(() => {
+            // The ending read never answers; a stop counted during it doesn't belong to the call.
+            stops += 1;
+          });
+    },
+    stopped: () => stops,
+    parent: undefined,
+    driverTimeoutMs: 10,
+  });
+  expect(
+    await actions.start('toolu_a', desktopTool('click'), undefined)
+  ).toBeUndefined();
+  actions.finish('toolu_a', 'ok');
+  await actions.settle();
+  expect(spans[0]?.fields).toMatchObject({
+    'computer.outcome': 'ok',
+    'computer.paused': false,
+    'computer.driver_end': 'unknown',
+  });
+});
+
 test('any other tool passes its guard verdict through without a span or a driver read', async () => {
   const { spans, trace } = recording();
   let reads = 0;
