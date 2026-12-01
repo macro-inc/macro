@@ -3,7 +3,7 @@
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
+    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch,
     PipelineSharing,
 };
 use chrono::{DateTime, Utc};
@@ -224,6 +224,100 @@ where
                 pipeline_id: row.pipeline_id,
                 row_id: RowId::from_uuid(row.row_id),
                 record_id: row.record_id,
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(skip(self, entity_ids), err, fields(kind = kind.name(), entities = span_count(entity_ids.len())))]
+    async fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<PipelineRowMatch>, Self::Error> {
+        if entity_ids.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        // Starts from each id's references in the partial
+        // `idx_ep_database_row_references_gin`, as `referencing_rows` does:
+        // the literal predicates on `ep` let the index apply, the probe is
+        // fenced so each id probes it, and the row is joined by the guarded
+        // cast, never by `r.id::text`. Any column of a pipeline counts, not
+        // only its primary one, and every other database's rows are left
+        // out. The CTE stays materialized so ranking and the primary cells
+        // are read for the matches only.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '10s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query!(
+            r#"WITH reference AS MATERIALIZED (
+                   SELECT DISTINCT referenced.id AS referenced_id, r.id AS row_id, r.table_id,
+                          r.position
+                   FROM UNNEST($2::text[]) AS referenced(id)
+                   CROSS JOIN LATERAL (
+                       SELECT ep.entity_id, ep.property_definition_id
+                       FROM entity_properties ep
+                       WHERE ep.entity_type = 'DATABASE_ROW'
+                         AND ep.values ->> 'type' = 'EntityReference'
+                         AND ep.values -> 'value' @> jsonb_build_array(
+                             jsonb_build_object('entity_type', $1::text, 'entity_id', referenced.id)
+                         )
+                       OFFSET 0
+                   ) AS cell
+                   -- A row cell's entity id is its row id's canonical text;
+                   -- anything else names no row, and must not abort the statement.
+                   JOIN database_rows r
+                     ON r.id = (CASE
+                         WHEN cell.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                         THEN cell.entity_id
+                     END)::uuid
+                   JOIN database_columns c
+                     ON c.table_id = r.table_id AND c.property_definition_id = cell.property_definition_id
+               ),
+               ranked AS (
+                   SELECT reference.referenced_id, reference.row_id, p.id AS pipeline_id,
+                          p.primary_column_id,
+                          row_number() OVER (
+                              PARTITION BY reference.referenced_id
+                              ORDER BY p.name, p.id, reference.position, reference.row_id
+                          ) AS rank
+                   FROM reference
+                   JOIN crm_pipeline_entities p
+                     ON p.table_id = reference.table_id AND p.trashed_at IS NULL
+               )
+               SELECT ranked.referenced_id AS "referenced_id!", ranked.pipeline_id AS "pipeline_id!",
+                      ranked.row_id AS "row_id!",
+                      CASE WHEN primary_cell.values ->> 'type' = 'EntityReference'
+                           THEN primary_cell.values -> 'value' -> 0 ->> 'entity_id'
+                      END AS record_id,
+                      CASE WHEN primary_cell.values ->> 'type' = 'String'
+                           THEN primary_cell.values ->> 'value'
+                      END AS title
+               FROM ranked
+               -- A generic pipeline's primary column can be deleted.
+               LEFT JOIN database_columns pc ON pc.id = ranked.primary_column_id
+               LEFT JOIN entity_properties primary_cell
+                 ON primary_cell.entity_id = ranked.row_id::text
+                AND primary_cell.entity_type = 'DATABASE_ROW'
+                AND primary_cell.property_definition_id = pc.property_definition_id
+               WHERE ranked.rank <= $3
+               ORDER BY ranked.referenced_id, ranked.rank"#,
+            kind.name(),
+            entity_ids,
+            i64::from(limit),
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| PipelineRowMatch {
+                referenced_id: row.referenced_id,
+                pipeline_id: row.pipeline_id,
+                row_id: RowId::from_uuid(row.row_id),
+                record_id: row.record_id.and_then(|id| id.parse().ok()),
+                title: row.title.filter(|title| !title.trim().is_empty()),
             })
             .collect())
     }
