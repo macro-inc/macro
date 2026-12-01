@@ -625,12 +625,14 @@ mod lifecycle;
 
 /// Where an approval stopped before its process went away: after the fence
 /// alone or partway through the exclusions (both only as an older binary
-/// orders them), or after the whole approval committed.
+/// orders them), or after the whole approval committed, for a run that
+/// records its review or an older one whose rows alone name it.
 #[derive(Clone, Copy, Debug)]
 enum Stop {
     AfterFence,
     DuringExclusions,
     AfterApproval,
+    AfterApprovalOfAnUnattachedRun,
 }
 
 /// An approval cut off by a stopped process is picked up by the real adopter
@@ -647,6 +649,7 @@ async fn an_adopted_write_resumes_only_from_the_committed_approval(pool: PgPool)
         Stop::AfterFence,
         Stop::DuringExclusions,
         Stop::AfterApproval,
+        Stop::AfterApprovalOfAnUnattachedRun,
     ];
     for (source, stop) in [ImportSource::Asana, ImportSource::Clickup]
         .into_iter()
@@ -736,7 +739,17 @@ async fn an_adopted_write_resumes_only_from_the_committed_approval(pool: PgPool)
                     .unwrap();
                 repo.discard(&owner, row("drop").await.id).await.unwrap();
             }
-            Stop::AfterApproval => {
+            Stop::AfterApproval | Stop::AfterApprovalOfAnUnattachedRun => {
+                if matches!(stop, Stop::AfterApprovalOfAnUnattachedRun) {
+                    // A plan presented before runs recorded their review.
+                    sqlx::query!(
+                        "UPDATE import_run SET review_id = NULL, review_session_id = NULL WHERE user_id = $1",
+                        owner.as_ref(),
+                    )
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                }
                 repo.approve_reviewed_write(
                     &owner,
                     source,
@@ -790,7 +803,7 @@ async fn an_adopted_write_resumes_only_from_the_committed_approval(pool: PgPool)
             Stop::AfterFence | Stop::DuringExclusions => {
                 assert!(tasks.is_empty(), "{stop:?}: {tasks:?}");
             }
-            Stop::AfterApproval => {
+            Stop::AfterApproval | Stop::AfterApprovalOfAnUnattachedRun => {
                 let keep = row("keep").await;
                 assert_eq!(keep.status, ImportStatus::Imported, "{keep:?} {tasks:?}");
                 assert_eq!(row("private").await.status, ImportStatus::Imported);
