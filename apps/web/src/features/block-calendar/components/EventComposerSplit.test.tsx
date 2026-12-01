@@ -28,6 +28,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
   useCalendarGuestInvitesFlag: () => () => false,
   useCalendarInvitationForwardFlag: () => () => true,
+  useCalendarTimeZoneSettingFlag: () => () => false,
+}));
+vi.mock('@app/features/calendar-time-zone/calendar-time-zone', () => ({
+  useDefaultTimeZone: () => () =>
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
 }));
 vi.mock('@app/features/calendar/hooks/create-guest-invite-controller', () => ({
   createGuestInviteController: (

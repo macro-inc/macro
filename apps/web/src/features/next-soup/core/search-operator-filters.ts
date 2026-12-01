@@ -86,9 +86,13 @@ export const NO_SEARCH_OPERATOR_NAMES: SearchOperatorLookup = {
 
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
-  /** The types left to search, or undefined when the operators keep all. */
+  /**
+   * The types left to list, or undefined when the operators keep all. A name
+   * the lookup can't resolve narrows them, so they fit what the client lists
+   * itself; the search service's results go by `searchResultIndexes`.
+   */
   indexes: SearchIndexId[] | undefined;
-  /** The operators ask for something no item can be. */
+  /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
   /**
    * An `in:` name without a `#` names a Mail label too, which the view's
@@ -147,6 +151,20 @@ const boundInboxes = (group: SearchOperatorGroup) =>
   group.values.flatMap((value) =>
     value.kind === 'inboxes' ? value.inboxIds : []
   );
+
+/**
+ * The types the search service's results can hold: those the typed operators
+ * reach, or undefined when they keep all. The service resolves every name the
+ * operators give itself, so a name this client's lookup hasn't resolved yet
+ * (a channel list still loading) never narrows them, as it does `indexes`.
+ */
+export function searchResultIndexes(
+  read: SearchOperators
+): SearchIndexId[] | undefined {
+  if (read.operators === 0) return undefined;
+  const indexes = searchOperatorIndexes(read);
+  return indexes.length === SEARCH_OPERATOR_TYPES.length ? undefined : indexes;
+}
 
 /**
  * The filters `read` sets. Values joined by `OR` widen a filter; repeated

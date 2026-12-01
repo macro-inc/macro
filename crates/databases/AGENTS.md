@@ -28,6 +28,13 @@ service with Axum, agent-tool and Postgres adapters.
   `project_team_link_access_to_filed_databases_and_documents` exercises this.
 
 - `set_appearance` updates `database_entities` presentation under Edit access, preserving content dates and committing history-only activity in the same transaction.
+- `src/domain/service/references.rs`: `DatabaseReferenceReads::rows_referencing`,
+  the rows of live databases the viewer holds a grant on whose cells (in a
+  column of their table) reference an entity, for a project's Referenced by.
+  It starts from the references (`pg_databases_repo/references.rs`, through
+  `idx_ep_database_row_references_gin`) and checks a grant only on the
+  databases that hold a match; CRM pipelines have no `database_entities` row
+  and are read by `crm` instead.
 
 ## Scope
 

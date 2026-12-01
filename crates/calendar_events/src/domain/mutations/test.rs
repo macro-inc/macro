@@ -603,11 +603,19 @@ impl CalendarRepository for FakeRepo {
         Ok(self.calendar_color_write)
     }
 
-    async fn primary_time_zone(
+    async fn time_zone_facts(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<String>, rootcause::Report> {
-        Ok(None)
+    ) -> Result<crate::domain::time_zone::TimeZoneFacts, rootcause::Report> {
+        Ok(crate::domain::time_zone::TimeZoneFacts::default())
+    }
+
+    async fn set_time_zone_settings(
+        &self,
+        _requester_id: &str,
+        _change: crate::domain::time_zone::TimeZoneSettingsChange,
+    ) -> Result<(), rootcause::Report> {
+        unreachable!("mutations never change time zone settings")
     }
 
     async fn event_copies(

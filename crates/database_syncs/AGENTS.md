@@ -65,7 +65,17 @@ minutes and Notion every 30.
   and a stop stores `read_cursor` as the page cursor plus the rows of that
   page already read; a failed run keeps it. A row's cut-off references get
   `ROW_BUDGET`; a row past it is unread for that scan (cells kept, no
-  deletes). A transient failure after rows were read keeps them. A
+  deletes), as is a row whose references keep failing (5xx, transport). A
+  failed query page or a rate limit after rows were read keeps them.
+- `skippedRows` is counted from the ledger at finish (rows refused,
+  reserved and never written, or deferred past a batch's refusal budget
+  (`deferred_at`), in any part of the scan), not from the last run. A row
+  the source holds as written is settled (`settle_rows`: refusal and
+  deferral cleared, revision forward) even with nothing to write.
+- Database errors reach logs, traces and responses by class only
+  (`database_error_class`, 409 for refusals): a refusal can quote a source's
+  values or titles. A synced table's create picks its name again when
+  another table takes it meanwhile. A
   scan can span runs: rows are stamped with `scan_generation`
   (`database_sync_rows.seen_generation`), and only the run ending a clean scan
   deletes, the rows no part of it read. A cursor Notion refuses starts a new
@@ -80,7 +90,9 @@ minutes and Notion every 30.
   writes outside a table write (`reserve_rows`, `park_rows`, `forget_rows`,
   `mark_seen`, `advance_revisions`) and `finish` check the lease the same way.
 - A deleted sync's id goes to `database_sync_tombstones`, so a create of it
-  still in flight cannot store it again. A synced table whose sync could not
+  still in flight cannot store it again; `insert_sync` and `delete_sync` both
+  take the id's advisory lock first, so the tombstone check never reads a
+  stale snapshot. A synced table whose sync could not
   be stored stays; a retry under the same id takes it up.
 - `claim_due` starts a scan (new `scan_generation`) whenever the sync has no
   `read_cursor`, so an interrupted scan never shares a generation.

@@ -127,7 +127,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       'getAvailabilityCalendars listCalendars listBookings listBookingRescheduleSlots listBookingLinks',
     read: `
       calendarEventProviderUrl calendarReplacementStatus getManagedBooking getBookingInsights
-      getBookingSettings getTeamSharing
+      getBookingSettings getTeamSharing getTimeZone
     `,
     checked: 'prepareCalendarReplacement',
     created: 'createCalendarEvent createBookingLink',
@@ -135,7 +135,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     deleted: 'deleteCalendarEvent',
     edited: `
       setAvailabilityCalendar updateCalendarEvent changeBooking editBookingLink saveBookingSettings
-      setCalendarColor setTeamSharing
+      setCalendarColor setTeamSharing setTimeZone
     `,
     invited: 'inviteCalendarEventGuests',
     confirmed: 'rsvpCalendarEvent confirmCalendarReplacement',

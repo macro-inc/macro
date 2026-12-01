@@ -7961,6 +7961,7 @@ dependencies = [
  "doppleganger",
  "email_utils",
  "futures",
+ "item_filters",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
@@ -10007,7 +10008,9 @@ dependencies = [
  "model-entity",
  "models_databases",
  "rootcause",
+ "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -11655,6 +11658,7 @@ dependencies = [
  "import_hubspot",
  "import_notion",
  "import_tracker",
+ "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
@@ -11677,6 +11681,7 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "uuid",
  "workspace-hack",

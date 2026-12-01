@@ -128,13 +128,24 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         rows: &[(String, RowId)],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Move rows' recorded source revisions forward to these, never back:
-    /// rows the source still holds as written, read at a newer revision.
-    fn advance_revisions(
+    /// Settle rows the table holds as the source has them: no longer
+    /// refused or deferred, and their recorded source revision moved forward
+    /// to the one read, never back.
+    fn settle_rows(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
-        rows: &[(String, chrono::DateTime<chrono::Utc>)],
+        rows: &[(String, Option<chrono::DateTime<chrono::Utc>>)],
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+
+    /// Mark rows whose writes a run left untried, after their batch's
+    /// refusal budget ran out, so the sync counts them until they are
+    /// written.
+    fn defer_rows(
+        &self,
+        sync_id: SyncId,
+        lease: uuid::Uuid,
+        external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
     /// Stamp source rows as read by scan `generation`.

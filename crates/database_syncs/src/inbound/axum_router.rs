@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use databases::domain::models::DatabaseError;
 use entity_access::domain::models::EditAccessLevel;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DatabaseAccessLevelExtractor;
@@ -126,7 +127,32 @@ pub struct ListDatabaseSyncsResponse {
 impl IntoResponse for DatabaseSyncError {
     fn into_response(self) -> axum::response::Response {
         let (status, message) = match self {
-            DatabaseSyncError::Database(error) => return error.into_response(),
+            // By class only: a refusal can quote the source's values or titles.
+            DatabaseSyncError::Database(error) => match error {
+                DatabaseError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
+                DatabaseError::Unauthorized => (
+                    StatusCode::FORBIDDEN,
+                    "the database is not editable by the caller".to_string(),
+                ),
+                DatabaseError::Repo(ref report) => {
+                    tracing::error!(error = ?report, "database syncs internal server error");
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "internal server error".to_string(),
+                    )
+                }
+                DatabaseError::RowInUse
+                | DatabaseError::OptionInUse
+                | DatabaseError::InvalidAppearance(_)
+                | DatabaseError::InvalidSchemaOperation(_)
+                | DatabaseError::InvalidSharing(_)
+                | DatabaseError::VersionConflict
+                | DatabaseError::InvalidOp(_)
+                | DatabaseError::SyncLeaseLost => (
+                    StatusCode::CONFLICT,
+                    "the database changed while the synced table was made; try again".to_string(),
+                ),
+            },
             DatabaseSyncError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
             DatabaseSyncError::Forbidden(reason) => (StatusCode::FORBIDDEN, reason.to_string()),
             DatabaseSyncError::IdTaken => (
@@ -229,7 +255,7 @@ where
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
         (status = 403, description = "No edit access to the database", body = ErrorResponse),
         (status = 404, description = "The source was not found, or the connection may not read it", body = ErrorResponse),
-        (status = 409, description = "The source is not connected, or the id names another sync", body = ErrorResponse),
+        (status = 409, description = "The source is not connected, the id names another sync, or the database changed while the table was made", body = ErrorResponse),
         (status = 429, description = "The source is rate limiting the connection; retry after `Retry-After`", body = ErrorResponse),
         (status = 502, description = "The source could not be read", body = ErrorResponse),
         (status = 500, body = ErrorResponse),

@@ -49,7 +49,7 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
         return Ok(None);
     }
     let user_id = MacroUserIdStr::try_from(user_context.user_id.clone())
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?;
+        .map_err(|_| SearchError::InvalidUserId)?;
     let Some(team) = ctx
         .entity_access_service
         .get_user_team(&user_id)

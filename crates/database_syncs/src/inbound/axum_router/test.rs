@@ -109,3 +109,21 @@ fn a_sync_serializes_its_source_and_status_tagged() {
         })
     );
 }
+
+#[tokio::test]
+async fn a_databases_refusal_answers_by_class_without_quoting_the_source() {
+    let refusal = DatabaseError::InvalidOp(databases::domain::models::OpRefusal {
+        op: 0,
+        row: None,
+        column: None,
+        taken: None,
+        reason: "a table named Sentinel-4b2c exists".to_string(),
+    });
+    let error = DatabaseSyncError::Database(refusal);
+    assert!(!error.to_string().contains("Sentinel-4b2c"), "{error}");
+
+    let (status, body) = answer(error).await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(!body.to_string().contains("Sentinel-4b2c"), "{body}");
+}

@@ -574,6 +574,12 @@ let
   ini = lib.recursiveUpdate (import "${host}/grafana.nix") {
     server = server // {
       http_addr = "0.0.0.0";
+      # A "Request Completed" line for every request, not only failures: its
+      # time_ms and referer (the page that asked) are how the Grafana
+      # performance dashboard breaks panel-query latency down by dashboard.
+      # The node Alloy strips the user's email and the referer's query string
+      # from these lines (platform/alloy-node.alloy).
+      router_logging = true;
     };
     security.secret_key = secretFile "grafana" "grafana_secret_key";
     # The on-call page (grafana-provisioning/slo/dashboards.nix) for everyone

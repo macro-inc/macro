@@ -167,6 +167,8 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   all nil, read from the extract because it unions `And`ed ids; a
   hidden-company request keeps the leg so the admin check still answers it.
   Prove a new pin impossible the same way; `nil OR real id` must keep its leg.
+  A company `Search` literal reaches the CRM listing as its `search` text;
+  two different texts, or a search under `Or`, skip the leg (fail closed).
 - `expanded/` vs `unexpanded/` queries exist because hydrating full entities
   is expensive — don't widen `unexpanded` to return hydrated data; add a new
   `expanded` path instead.

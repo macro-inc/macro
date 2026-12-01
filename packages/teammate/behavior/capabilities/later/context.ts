@@ -1,6 +1,8 @@
 import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
+import { BootRecord } from '@macro-inc/muppet/utilities/boot';
+import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 import type { Chat } from '../chat/macro.ts';
@@ -62,7 +64,9 @@ export const laterContext = (
   },
   chat: Pick<Chat, 'send' | 'reply'>,
   receipts: Pick<Receipts, 'record'>,
-  lock: Lock
+  lock: Lock,
+  /** The running agent's boot record, which a script's process reads to know whose runs are live. */
+  bootRecord: string
 ) => {
   const jobs = jobStore({
     disk,
@@ -104,6 +108,8 @@ export const laterContext = (
       .decorate({
         jobs,
         post,
+        agentBoot: async () =>
+          (await readJson(disk, bootRecord, BootRecord))?.bootId,
         tasks,
         /** What was done to each job's Macro task, so it follows the job once per change. */
         synced: new Map<string, Synced>(),

@@ -429,7 +429,7 @@ async fn a_first_row_that_outlasts_its_budget_is_given_up_and_the_rest_are_read(
 }
 
 #[tokio::test(start_paused = true)]
-async fn rows_read_before_a_transient_failure_are_written_and_the_read_resumes_there() {
+async fn rows_read_before_a_rate_limit_are_written_and_the_read_resumes_there() {
     let (service, repository, tables, notion) = paged(None);
     *notion.source.lock().unwrap() = Some(tasks_source(vec![title_property()]));
     notion.rows.lock().unwrap().extend([
@@ -442,7 +442,7 @@ async fn rows_read_before_a_transient_failure_are_written_and_the_read_resumes_t
         .lock()
         .unwrap()
         .insert(two.clone(), vec![two.clone()]);
-    notion.failing_rows.lock().unwrap().insert(two);
+    notion.limited_rows.lock().unwrap().insert(two);
     let sync = service
         .create_sync(alice_edits(DATABASE), notion_sync())
         .await
@@ -458,7 +458,7 @@ async fn rows_read_before_a_transient_failure_are_written_and_the_read_resumes_t
         }
     );
 
-    notion.failing_rows.lock().unwrap().clear();
+    notion.limited_rows.lock().unwrap().clear();
     assert!(service.run_due().await.unwrap());
     assert_eq!(
         *repository.claimed_cursors.lock().unwrap(),
@@ -519,4 +519,72 @@ async fn a_newer_read_of_an_unchanged_row_still_keeps_an_older_one_out() {
     assert!(service.run_due().await.unwrap());
 
     assert_eq!(titles(&tables, &sync), vec!["Plan"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_whose_references_keep_failing_never_holds_back_the_rows_after_it() {
+    let (service, repository, tables, notion) = paged(None);
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title_property()]));
+    notion.rows.lock().unwrap().extend([
+        notion_page(TASK_ONE, "One", "Doing", TASK_TWO),
+        notion_page(TASK_TWO, "Two", "Doing", TASK_TWO),
+    ]);
+    let sync = service
+        .create_sync(alice_edits(DATABASE), notion_sync())
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+    // Every later read of the first row's references fails.
+    let one = NotionId::parse(TASK_ONE).unwrap();
+    notion
+        .cut_relations
+        .lock()
+        .unwrap()
+        .insert(one.clone(), vec![one.clone()]);
+    notion.failing_rows.lock().unwrap().insert(one);
+    notion.rows.lock().unwrap()[0].title = "One, edited".to_string();
+    notion.rows.lock().unwrap()[1].title = "Two, edited".to_string();
+
+    for _ in 0..2 {
+        service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
+        assert!(service.run_due().await.unwrap());
+        assert_eq!(titles(&tables, &sync), vec!["One", "Two, edited"]);
+        assert_eq!(
+            status(&repository),
+            SyncStatus::Partial {
+                skipped_rows: 0,
+                read_complete: false
+            }
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_refused_in_an_earlier_part_of_a_scan_keeps_it_partial() {
+    let (service, repository, tables, notion) = paged(Some(1));
+    *notion.source.lock().unwrap() = Some(tasks_source(vec![title_property()]));
+    notion.rows.lock().unwrap().extend([
+        notion_page(TASK_ONE, REFUSED, "Doing", TASK_TWO),
+        notion_page(TASK_TWO, "Two", "Doing", TASK_TWO),
+        notion_page(THREE, "Three", "Doing", TASK_TWO),
+        notion_page(FOUR, "Four", "Doing", TASK_TWO),
+    ]);
+    let sync = service
+        .create_sync(alice_edits(DATABASE), notion_sync())
+        .await
+        .unwrap();
+    // Every run reads two pages: the refused row is in the first part only.
+    *notion.page_delay.lock().unwrap() = READ_BUDGET / 2 - Duration::from_secs(1);
+
+    assert!(service.run_due().await.unwrap());
+    assert!(service.run_due().await.unwrap());
+
+    assert_eq!(titles(&tables, &sync), vec!["Four", "Three", "Two"]);
+    assert_eq!(
+        status(&repository),
+        SyncStatus::Partial {
+            skipped_rows: 1,
+            read_complete: true
+        }
+    );
 }

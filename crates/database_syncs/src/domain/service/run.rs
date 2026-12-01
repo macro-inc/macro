@@ -20,7 +20,7 @@ use super::{DatabaseSyncsServiceImpl, LEASE, SourceError, cadence};
 use crate::domain::columns::reconcile;
 use crate::domain::models::{
     ClaimedSync, DatabaseSync, DatabaseSyncError, DetachedColumn, FinishedRun, SyncFailure,
-    SyncField, SyncId, SyncScan, SyncedColumn,
+    SyncField, SyncId, SyncScan, SyncedColumn, database_error_class,
 };
 use crate::domain::plan::{RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan};
 use crate::domain::ports::{
@@ -72,23 +72,6 @@ fn lease_lost() -> RunFailure {
         SyncFailure::Internal,
         rootcause::report!("the run no longer holds the sync's lease"),
     )
-}
-
-/// A content-free name for a databases service error.
-pub(super) fn database_error_class(error: &DatabaseError) -> &'static str {
-    match error {
-        DatabaseError::RowInUse => "row_in_use",
-        DatabaseError::OptionInUse => "option_in_use",
-        DatabaseError::NotFound => "not_found",
-        DatabaseError::Unauthorized => "unauthorized",
-        DatabaseError::InvalidAppearance(_) => "invalid_appearance",
-        DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
-        DatabaseError::InvalidSharing(_) => "invalid_sharing",
-        DatabaseError::VersionConflict => "version_conflict",
-        DatabaseError::InvalidOp(_) => "invalid_op",
-        DatabaseError::SyncLeaseLost => "sync_lease_lost",
-        DatabaseError::Repo(_) => "repository",
-    }
 }
 
 fn database_failure(error: DatabaseError) -> RunFailure {
@@ -275,11 +258,19 @@ impl Pending<'_> {
         }
     }
 
-    /// Leave every row from `index` on untried: how many.
-    fn leave_from(&mut self, index: usize) -> usize {
+    /// Leave every row from `index` on untried: their source ids.
+    fn leave_from(&mut self, index: usize) -> Vec<String> {
         match self {
-            Pending::Inserts(rows) => rows.split_off(index).len(),
-            Pending::Updates(rows) => rows.split_off(index).len(),
+            Pending::Inserts(rows) => rows
+                .split_off(index)
+                .into_iter()
+                .map(|(insert, _)| insert.external_id.clone())
+                .collect(),
+            Pending::Updates(rows) => rows
+                .split_off(index)
+                .into_iter()
+                .map(|update| update.external_id.clone())
+                .collect(),
         }
     }
 
@@ -379,7 +370,6 @@ where
                     columns: columns.columns,
                     detached_columns: columns.detached,
                     failure: None,
-                    skipped_rows: u32::try_from(counts.skipped).unwrap_or(u32::MAX),
                     read_complete: counts.complete,
                     next_run_in: if counts.scan.cursor.is_some() {
                         RESUME_AFTER
@@ -402,7 +392,6 @@ where
                     columns: columns.columns,
                     detached_columns: columns.detached,
                     failure: Some(run_failure.failure),
-                    skipped_rows: 0,
                     read_complete: true,
                     // A failed run read nothing for the scan: the next one
                     // resumes it where the last good part stopped, unless
@@ -590,10 +579,10 @@ where
         // Rows the source still holds as written, read at a newer revision:
         // the ledger keeps the newest revision seen, so an older read later
         // changes nothing.
-        for revisions in planned.revisions.chunks(BATCH) {
+        for settled in planned.settled.chunks(BATCH) {
             self.fenced(
                 self.repository
-                    .advance_revisions(target.sync_id, target.lease, revisions)
+                    .settle_rows(target.sync_id, target.lease, settled)
                     .await,
             )?;
         }
@@ -744,8 +733,15 @@ where
             refusals += 1;
             if refusals >= REFUSALS_PER_BATCH {
                 // The table checks rows in order, so those before the refused
-                // one passed; the rest wait for the next run.
-                counts.skipped += rows.leave_from(index);
+                // one passed; the rest wait for the next run, counted until
+                // written.
+                let deferred = rows.leave_from(index);
+                counts.skipped += deferred.len();
+                self.fenced(
+                    self.repository
+                        .defer_rows(target.sync_id, target.lease, &deferred)
+                        .await,
+                )?;
             }
         }
 

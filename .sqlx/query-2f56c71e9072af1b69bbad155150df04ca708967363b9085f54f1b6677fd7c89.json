@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO calendar_time_zone_preferences (user_id, time_zone, ask_to_update)\n            VALUES ($1, $2, COALESCE($3, true))\n            ON CONFLICT (user_id) DO UPDATE SET\n                time_zone = CASE\n                    WHEN $4 THEN EXCLUDED.time_zone\n                    ELSE calendar_time_zone_preferences.time_zone\n                END,\n                ask_to_update = COALESCE($3, calendar_time_zone_preferences.ask_to_update),\n                updated_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f56c71e9072af1b69bbad155150df04ca708967363b9085f54f1b6677fd7c89"
+}

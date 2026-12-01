@@ -414,6 +414,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 refused_at: None,
                 revision: None,
                 seen_generation: 0,
+                deferred: false,
             },
         ),
         (
@@ -425,6 +426,7 @@ async fn an_unfinished_insert_is_resumed_under_its_reserved_ids_without_duplicat
                 refused_at: None,
                 revision: None,
                 seen_generation: 0,
+                deferred: false,
             },
         ),
     ]);
@@ -524,6 +526,96 @@ async fn run_again(service: &Service, tables: &FakeTables) -> usize {
     service.sync_now(alice_edits(DATABASE), SYNC).await.unwrap();
     assert!(service.run_due().await.unwrap());
     *tables.refusals.lock().unwrap() - before
+}
+
+fn sync_status(repository: &FakeRepo) -> SyncStatus {
+    repository.syncs.lock().unwrap()[0].status
+}
+
+#[tokio::test]
+async fn a_refused_update_whose_source_goes_back_to_what_was_written_is_settled() {
+    let (service, repository, tables, _, granola, _) = service();
+    granola.meetings.lock().unwrap().push(kickoff());
+    service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+
+    granola.meetings.lock().unwrap()[0].title = Some(REFUSED.to_string());
+    assert_eq!(run_again(&service, &tables).await, 1);
+    assert_eq!(
+        sync_status(&repository),
+        SyncStatus::Partial {
+            skipped_rows: 1,
+            read_complete: true
+        }
+    );
+
+    // The source goes back to the title already in the table: nothing to
+    // write, and nothing left refused.
+    granola.meetings.lock().unwrap()[0].title = kickoff().title;
+    assert_eq!(run_again(&service, &tables).await, 0);
+    assert_eq!(sync_status(&repository), SyncStatus::Synced);
+    assert!(
+        repository
+            .rows
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(_, mapping)| mapping.refused_at.is_none())
+    );
+}
+
+#[tokio::test]
+async fn updates_left_untried_after_the_refusal_budget_count_until_written() {
+    let (service, repository, tables, _, granola, _) = service();
+    let meeting = |n: u128, title: &str| ImportedCallRecord {
+        id: Uuid::from_u128(2_000 + n),
+        title: Some(title.to_string()),
+        external_id: ExternalCallId(format!("note_{n:02}")),
+        ..review()
+    };
+    granola
+        .meetings
+        .lock()
+        .unwrap()
+        .extend((0..17).map(|n| meeting(n, &format!("Meeting {n}"))));
+    service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(service.run_due().await.unwrap());
+    assert_eq!(sync_status(&repository), SyncStatus::Synced);
+
+    // Sixteen updates the table refuses, ahead of a valid one in the same
+    // batch: the valid one is left untried.
+    {
+        let mut meetings = granola.meetings.lock().unwrap();
+        for meeting in meetings.iter_mut().take(16) {
+            meeting.title = Some(REFUSED.to_string());
+        }
+        meetings[16].title = Some("Meeting 16, renamed".to_string());
+    }
+    assert_eq!(run_again(&service, &tables).await, 16);
+    assert_eq!(
+        sync_status(&repository),
+        SyncStatus::Partial {
+            skipped_rows: 17,
+            read_complete: true
+        }
+    );
+
+    // Once the table takes them, everything is written.
+    {
+        let mut meetings = granola.meetings.lock().unwrap();
+        for (n, meeting) in meetings.iter_mut().take(16).enumerate() {
+            meeting.title = Some(format!("Meeting {n}, fixed"));
+        }
+    }
+    run_again(&service, &tables).await;
+    run_again(&service, &tables).await;
+    assert_eq!(sync_status(&repository), SyncStatus::Synced);
 }
 
 #[tokio::test]
@@ -776,6 +868,38 @@ async fn a_creator_who_loses_access_while_the_source_is_read_writes_nothing() {
         SyncStatus::Failed {
             failure: SyncFailure::CreatorLostAccess
         }
+    );
+}
+
+#[tokio::test]
+async fn a_table_name_another_table_takes_meanwhile_is_picked_again_and_never_shown() {
+    let (service, _, tables, _, _, _) = service();
+    *tables.taken_names.lock().unwrap() = 1;
+
+    let sync = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(
+        tables.databases.lock().unwrap()[&DATABASE]
+            .iter()
+            .any(|table| table.id == sync.table_id)
+    );
+
+    // Taken every time: the error says what failed, not the name.
+    let (service, _, tables, _, _, _) = self::service();
+    *tables.taken_names.lock().unwrap() = usize::MAX;
+    let refused = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, DatabaseSyncError::Database(_)),
+        "{refused:?}"
+    );
+    assert!(
+        !refused.to_string().contains("Granola meetings"),
+        "{refused}"
     );
 }
 

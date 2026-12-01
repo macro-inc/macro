@@ -326,9 +326,6 @@ pub struct FinishedRun {
     pub detached_columns: Vec<DetachedColumn>,
     /// `None` when the run succeeded.
     pub failure: Option<SyncFailure>,
-    /// The source rows a successful run left unwritten because the table
-    /// refused them.
-    pub skipped_rows: u32,
     /// Whether a successful run read the whole source.
     pub read_complete: bool,
     /// Where the sync's scan of its source stands after the run.
@@ -378,10 +375,28 @@ pub enum DatabaseSyncError {
         /// How long the source asked to wait, when it said.
         retry_after: Option<std::time::Duration>,
     },
-    /// The databases service refused or failed.
-    #[error("{0}")]
+    /// The databases service refused or failed. Shown and logged by class
+    /// only: a refusal can quote the synced source's values or titles.
+    #[error("the databases service refused or failed ({})", database_error_class(.0))]
     Database(DatabaseError),
     /// Persistence failure.
     #[error("repository error: {0}")]
     Repository(rootcause::Report),
+}
+
+/// A content-free name for a databases service error.
+pub fn database_error_class(error: &DatabaseError) -> &'static str {
+    match error {
+        DatabaseError::RowInUse => "row_in_use",
+        DatabaseError::OptionInUse => "option_in_use",
+        DatabaseError::NotFound => "not_found",
+        DatabaseError::Unauthorized => "unauthorized",
+        DatabaseError::InvalidAppearance(_) => "invalid_appearance",
+        DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
+        DatabaseError::InvalidSharing(_) => "invalid_sharing",
+        DatabaseError::VersionConflict => "version_conflict",
+        DatabaseError::InvalidOp(_) => "invalid_op",
+        DatabaseError::SyncLeaseLost => "sync_lease_lost",
+        DatabaseError::Repo(_) => "repository",
+    }
 }

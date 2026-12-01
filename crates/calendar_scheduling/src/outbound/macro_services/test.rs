@@ -226,7 +226,10 @@ impl CalendarOccurrenceService for FakeOccurrences {
         unreachable!("busy time reads no teammate")
     }
 
-    async fn primary_time_zone(&self, _requester_id: &str) -> Result<Option<String>, Report> {
+    async fn time_zone(
+        &self,
+        _requester_id: &str,
+    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("busy time needs no zone")
     }
 

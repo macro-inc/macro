@@ -33,6 +33,7 @@ use super::models::{
     MeetingCopy, OccurrenceListing, OccurrenceRange, OwnedInbox, ProviderCalendar,
     ProviderCalendarTarget, StoredGoogleCalendar, TeamOutOfOffice, VisibleCalendar,
 };
+use super::time_zone::{ResolvedTimeZone, TimeZoneFacts, TimeZoneSettings, TimeZoneSettingsChange};
 
 /// Classification supplied by provider adapters to backfill policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -576,13 +577,13 @@ pub trait CalendarOccurrenceService: Send + Sync + 'static {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<TeamOutOfOffice>, Report>> + Send;
 
-    /// The IANA time zone of the requester's primary calendar, resolved the
-    /// same way event creation picks its default target. `None` when no
-    /// calendar is connected or the provider reported no zone.
-    fn primary_time_zone(
+    /// The requester's time zone: the default they chose in calendar
+    /// settings, else their primary calendar's. Every reader of "this
+    /// person's zone" asks here. `None` when neither names one.
+    fn time_zone(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send;
+    ) -> impl Future<Output = Result<Option<ResolvedTimeZone>, Report>> + Send;
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
     /// their own inboxes, so a caller can tell when one meeting sits on
@@ -654,6 +655,24 @@ pub struct RetiredCalendarEvent {
     /// Whether teammates' out-of-office rows may have changed. `false`
     /// certifies that nothing retired here fed that overlay.
     pub team_ooo_changed: bool,
+}
+
+/// Inbound service port for a person's own time zone settings.
+pub trait CalendarTimeZoneService: Send + Sync + 'static {
+    /// The requester's zone and prompt switch, as calendar settings show
+    /// them.
+    fn time_zone_settings(
+        &self,
+        requester_id: &str,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send;
+
+    /// Store the requester's settings, keeping what `change` leaves out, and
+    /// return them as they now read.
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send;
 }
 
 /// Persistence operations used by calendar business logic.
@@ -965,13 +984,23 @@ pub trait CalendarRepository: Send + Sync + 'static {
         color: Option<&CalendarColor>,
     ) -> impl Future<Output = Result<CalendarColorWrite, Report>> + Send;
 
-    /// The IANA time zone of the requester's primary calendar, resolved the
-    /// same way [`get_creation_target`](Self::get_creation_target) picks its
-    /// default target.
-    fn primary_time_zone(
+    /// What decides the requester's time zone, in one read: their stored
+    /// setting and prompt switch, and, only while no zone is stored, the zone
+    /// of their primary calendar, resolved the same way
+    /// [`get_creation_target`](Self::get_creation_target) picks its default
+    /// target.
+    fn time_zone_facts(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send;
+    ) -> impl Future<Output = Result<TimeZoneFacts, Report>> + Send;
+
+    /// Store the requester's time zone settings, keeping what `change`
+    /// leaves out.
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// The copies `event_ids` name, whoever asks: a caller resolves who may
     /// see them first. An id with no event is absent.
