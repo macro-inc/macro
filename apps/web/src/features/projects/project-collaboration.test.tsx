@@ -298,15 +298,19 @@ describe('project discussion uses the task conversation', () => {
     expect(mocks.scroll).toHaveBeenCalledOnce();
   });
 
-  it('gives up waiting for the description after ten seconds', () => {
+  it('still scrolls when the description lays out after ten seconds', () => {
     vi.useFakeTimers();
     try {
       const view = setup();
       view.setScrollReady(false);
       view.setTargetId(oldId);
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(30_000);
       view.setScrollReady(true);
-      expect(mocks.scroll).not.toHaveBeenCalled();
+      expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        oldId,
+        expect.anything()
+      );
     } finally {
       vi.useRealTimers();
     }
