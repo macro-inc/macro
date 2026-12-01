@@ -29,6 +29,10 @@ to YAML, plus the files derived from them (`checks.lock`,
   commit and publishes an immutable bundle from the selected `main` commit on
   Namespace. The in-VPC migrator verifies the CLI's SHA-256 and submits one dev
   computer request using the image rollout's bucket and database credentials.
+- `teammate_runtime_release.rs` publishes the teammate runtime release catalog
+  from `main`; `check_teammate_runtime_version.rs` is its PR check. Both
+  embed `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead
+  of their own script, and share the runtime's inputs in `runtime_paths!`.
 
 ## Checks
 

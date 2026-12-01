@@ -172,7 +172,23 @@ not shared across `zfs send`.
 
 ### Service-only runtime updates in dev
 
-Dispatch **Agent runtime rollout** from `main` with `environment=dev`, one
+Runtime releases publish themselves. A pull request that changes
+`.#macro-agent-runtime` must raise `packages/teammate`'s `version`, and its
+major when the starter template's dependency fields change; the
+`teammate runtime version` PR check names the version to set. When it
+lands, **Teammate runtime release** builds the runtime on `main` and
+publishes the bundle under `agent-runtime-bundles/<sha>/`, then the
+immutable record `agent-runtime-bundles/releases/<version>.json`
+(`version`, `sourceSha`, `digest`, `muppetApi`, `major`, `packages`). It
+writes no database and updates no computer. A version is released once,
+from the first commit that published it; a later commit with the same
+version passes only when it builds the same runtime, and otherwise fails
+and asks for a bump. To retry a failed release, dispatch the workflow from
+`main`. The harness does not read the catalog yet
+(`hosted_runtimes::domain::runtime_release`).
+
+To put one dev computer on one commit's runtime, dispatch
+**Agent runtime rollout** from `main` with `environment=dev`, one
 computer ID and a full commit SHA on `main`. The workflow publishes the
 `macro-agent-runtime` built with that commit's pinned Bun lock. Its version
 is the commit SHA. The immutable manifest records the archive SHA-256, the

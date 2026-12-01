@@ -450,6 +450,12 @@ existing credentials: no new pairing and no Claude login.
   ships with the image. A compatible dev teammate can select a versioned
   runtime bundle. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
+- A change to `.#macro-agent-runtime` needs a greater `packages/teammate`
+  `version` (a new major when the starter's dependency fields change): the
+  `teammate runtime version` PR check compares the derivation with the
+  base's, and `main` publishes the release. Keep `runtime_paths!` in
+  `tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs`
+  in step with `_agent-runtime.nix`'s filesets.
 - After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in
