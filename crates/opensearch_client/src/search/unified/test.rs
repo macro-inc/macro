@@ -1467,6 +1467,18 @@ fn every_searched_index_is_named_by_a_filter_on_its_own_index() -> anyhow::Resul
             }),
             "{name} must be named by a filter on its own index"
         );
+        let own_filters = clause["bool"]["filter"]
+            .as_array()
+            .expect("an entity clause filters");
+        assert!(
+            own_filters.contains(&serde_json::json!({ "bool": name_clause })),
+            "{name} must sit in the filter of the clause it names"
+        );
+        assert!(
+            own_filters.contains(&serde_json::json!({ "term": { "_index": entity.index_name() } })),
+            "{name} must name the clause that searches {}",
+            entity.index_name()
+        );
         names.insert(entity.query_name());
     }
 

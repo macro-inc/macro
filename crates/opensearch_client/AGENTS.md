@@ -73,7 +73,7 @@ projects.
   text and searches at the term cap inside the unified request; it needs the
   emails index empty too. `tests/content_search/entity_kinds.rs` seeds one
   item of every kind and checks one search of all of them returns each hit
-  as its own kind.
+  as its own kind; it needs every search index empty.
 - On a cluster whose host disk is past the high watermark, a local node
   refuses to create the indices (`index_create_block_exception`); on your
   own test node, set `cluster.routing.allocation.disk.threshold_enabled` to

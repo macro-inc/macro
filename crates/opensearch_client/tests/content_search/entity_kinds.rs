@@ -42,7 +42,7 @@ use crate::{SEARCH_INDICES, UPDATED_AT_MILLIS, VIEWER, count_documents, refresh,
 const WORD: &str = "quokka";
 
 fn id(n: u128) -> Uuid {
-    Uuid::from_u128(0x5ea4_c400_0000_4000_8000_0000_0000_e100 + n)
+    Uuid::from_u128(0x5ea4_c400_0000_4000_8000_0000_0000_f100 + n)
 }
 
 const DOCUMENT: u128 = 1;
@@ -348,6 +348,9 @@ async fn seed_and_search(
         .collect())
 }
 
+/// Remove everything this test wrote. Every delete is tried even when one
+/// fails, so one transient error leaves no other kind behind to fail the
+/// next test's empty-index check.
 async fn remove(
     client: &OpensearchClient,
     raw: &OpenSearch,
@@ -356,32 +359,52 @@ async fn remove(
     for entity in OpenSearchEntityType::iter() {
         refresh(raw, entity.index_name()).await?;
     }
-    client
-        .delete_document(&id(DOCUMENT).to_string(), None)
-        .await?;
-    client.delete_chat(&id(CHAT).to_string(), None).await?;
-    client
-        .delete_call_record(&id(CALL).to_string(), None)
-        .await?;
-    client
-        .delete_project(&id(PROJECT).to_string(), None)
-        .await?;
-    client
-        .delete_calendar_event(&id(CALENDAR_EVENT).to_string(), None)
-        .await?;
-    client
-        .delete_agent_session(&id(AGENT_SESSION).to_string(), None, session_version + 1)
-        .await?;
+    let document = id(DOCUMENT).to_string();
+    let chat = id(CHAT).to_string();
+    let call = id(CALL).to_string();
+    let project = id(PROJECT).to_string();
+    let calendar_event = id(CALENDAR_EVENT).to_string();
+    let agent_session = id(AGENT_SESSION).to_string();
+    let deletes = [
+        ("document", client.delete_document(&document, None).await),
+        ("chat", client.delete_chat(&chat, None).await),
+        ("call", client.delete_call_record(&call, None).await),
+        ("project", client.delete_project(&project, None).await),
+        (
+            "calendar event",
+            client.delete_calendar_event(&calendar_event, None).await,
+        ),
+        (
+            "agent session",
+            client
+                .delete_agent_session(&agent_session, None, session_version + 1)
+                .await,
+        ),
+    ];
+    let mut failures: Vec<String> = deletes
+        .into_iter()
+        .filter_map(|(kind, result)| result.err().map(|error| format!("{kind}: {error}")))
+        .collect();
+
     for index in ["emails", "channels"] {
-        raw.delete_by_query(DeleteByQueryParts::Index(&[index]))
-            .refresh(true)
-            .body(serde_json::json!({ "query": { "terms": { "entity_id": written_ids() } } }))
-            .send()
-            .await?
-            .error_for_status_code()?;
+        let deleted = async {
+            raw.delete_by_query(DeleteByQueryParts::Index(&[index]))
+                .refresh(true)
+                .body(serde_json::json!({ "query": { "terms": { "entity_id": written_ids() } } }))
+                .send()
+                .await?
+                .error_for_status_code()?;
+            anyhow::Ok(())
+        };
+        if let Err(error) = deleted.await {
+            failures.push(format!("{index}: {error:#}"));
+        }
     }
     for entity in OpenSearchEntityType::iter() {
         refresh(raw, entity.index_name()).await?;
+    }
+    if !failures.is_empty() {
+        bail!("removing what was seeded failed: {}", failures.join("; "));
     }
     Ok(())
 }
