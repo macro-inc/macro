@@ -11,13 +11,17 @@ pub struct ArtifactSharedReadWaitingMetadata {
     pub artifact_name: String,
     /// The names of the reads that wait.
     pub reads: Vec<String>,
+    /// Who the notice is from when it has no sender: the owner's own agent,
+    /// which the inbox would not tell the owner about as the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_display_name: Option<String>,
 }
 impl Notification for ArtifactSharedReadWaitingMetadata {
     const TYPE_NAME: &'static str = "artifact_shared_read_waiting";
 }
 impl NotificationTitle for ArtifactSharedReadWaitingMetadata {
     fn format_title(&self, sender: Option<MacroUserIdStr<'_>>) -> Result<String, Report> {
-        let sender = comment_sender_label(sender, None);
+        let sender = comment_sender_label(sender, self.sender_display_name.as_deref());
         Ok(format!(
             "{sender} asked to share data through {}",
             self.artifact_name

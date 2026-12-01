@@ -1010,6 +1010,11 @@ impl GraphqlArtifactSharedReadWaitingMetadata {
     async fn reads(&self) -> &[String] {
         &self.0.reads
     }
+
+    /// Who the notice is from when it has no sender: the owner's own agent.
+    async fn sender_display_name(&self) -> Option<&str> {
+        self.0.sender_display_name.as_deref()
+    }
 }
 
 /// GraphQL wrapper for removed runtime access metadata.

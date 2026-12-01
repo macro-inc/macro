@@ -48,3 +48,24 @@ describe('who a ping is from', () => {
     expect(getNotificationUserSenderId(comment)).toBe('macro|ana@example.com');
   });
 });
+
+describe('who a shared read notice is from', () => {
+  it('is the owner’s own agent when it has no sender', () => {
+    const notice = {
+      id: 'n',
+      sender_id: null,
+      notification_metadata: {
+        tag: 'artifact_shared_read_waiting',
+        content: {
+          artifactName: 'Quotas',
+          reads: ['quotas'],
+          senderDisplayName: 'Your agent',
+        },
+      },
+    } as unknown as UnifiedNotification;
+    expect(getNotificationAgentSender(notice)).toEqual({
+      name: 'Your agent',
+      avatarUrl: undefined,
+    });
+  });
+});

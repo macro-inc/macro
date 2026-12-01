@@ -66,6 +66,7 @@ export function getNotificationSenderFallbackName(
       'mentioned_in_document_comment',
       'replied_to_document_comment_thread',
       'crm_discussion',
+      'artifact_shared_read_waiting',
       () => content?.senderDisplayName ?? undefined
     )
     .with(
@@ -118,6 +119,7 @@ export function getNotificationAgentSender(
       'mentioned_in_document_comment',
       'replied_to_document_comment_thread',
       'crm_discussion',
+      'artifact_shared_read_waiting',
       () => {
         const name = getNotificationSenderFallbackName(notification)?.trim();
         if (!name) return undefined;

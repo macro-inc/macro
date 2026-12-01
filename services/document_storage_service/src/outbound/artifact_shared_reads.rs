@@ -243,6 +243,9 @@ impl SharedReadPeople for DssSharedReadPeople {
     }
 }
 
+/// How a notice names the owner's own agent, which it can't name as its sender.
+const OWNERS_AGENT: &str = "Your agent";
+
 /// The owner's inbox notification that a shared read waits for them.
 #[derive(Clone)]
 pub(crate) struct DssSharedReadNotices {
@@ -268,6 +271,8 @@ impl SharedReadNotices for DssSharedReadNotices {
             notification: ArtifactSharedReadWaitingMetadata {
                 artifact_name: document_name.to_owned(),
                 reads: names.to_vec(),
+                // No sender means the owner's own agent made the change.
+                sender_display_name: actor.is_none().then(|| OWNERS_AGENT.to_owned()),
             },
         }
         .into_request()
