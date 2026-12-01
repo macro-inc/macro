@@ -101,7 +101,8 @@ pub async fn get_team_share(
 }
 
 /// Apply the canonical conditional update and commit before reporting success.
-#[tracing::instrument(err, skip(pool))]
+/// The command names the owner, whose id is an email: never recorded.
+#[tracing::instrument(err, skip(pool, command), fields(entity_id = %command.expected().entity.entity_id))]
 pub async fn set_team_share(
     pool: &PgPool,
     command: AuthorizedTeamShareCommand,

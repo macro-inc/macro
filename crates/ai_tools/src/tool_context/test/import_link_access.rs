@@ -713,3 +713,112 @@ async fn an_assignee_replay_roster_outage_remains_retryable(pool: PgPool) -> any
     );
     Ok(())
 }
+
+/// Every trace line written while a test runs.
+#[derive(Clone, Default)]
+struct Captured(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'writer> tracing_subscriber::fmt::MakeWriter<'writer> for Captured {
+    type Writer = Captured;
+
+    fn make_writer(&'writer self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// An imported tracker task whose assignee matches a teammate records
+/// neither the importer's nor the assignee's email (user ids are emails) in
+/// any span or event the real tracker writer opens: a project, then a task
+/// in it with a label.
+// Uses `EnvFilter` from `tracing-subscriber`'s `env-filter` feature.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyhow::Result<()> {
+    let users = users(&pool).await?;
+    let host = host::host(&pool).await;
+    let captured = Captured::default();
+    // Production records INFO; Macro's own crates are captured to DEBUG too.
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(captured.clone())
+        .with_env_filter(tracing_subscriber::EnvFilter::new(
+            "info,ai_tools=debug,import=debug,documents=debug,properties=debug,entity_access_db_utils=debug,model=debug",
+        ))
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let project = host
+        .creator
+        .create_tracker_project(
+            &users.owner,
+            Uuid::now_v7(),
+            "Launch",
+            "Notes",
+            ImportVisibility::Shared,
+        )
+        .await?;
+    let id = Uuid::now_v7();
+    let task = host
+        .creator
+        .create_tracker_task(
+            &users.owner,
+            id,
+            "Ship the launch",
+            "Body",
+            &import::domain::ports::ImportedTaskProperties {
+                assignee_email: Some(users.teammate.email_str().to_string()),
+                ..Default::default()
+            },
+            None,
+            ImportVisibility::Shared,
+        )
+        .await?;
+    assert_eq!(task.id, id.to_string());
+    host.creator
+        .link_tracker_task(
+            &users.owner,
+            id,
+            &import::domain::ports::TrackerTaskRelations {
+                project: Some(project),
+                parent: None,
+                labels: vec!["launch".into()],
+            },
+        )
+        .await?;
+    // The teammate matched and was assigned, so the writer handled their id.
+    let assigned: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM entity_properties
+           WHERE entity_id = $1 AND values::text LIKE '%' || $2 || '%'"#,
+        id.to_string(),
+        users.teammate.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(assigned, 1, "the teammate was not assigned");
+    let text = String::from_utf8_lossy(
+        &captured
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+    .to_string();
+    assert!(!text.is_empty(), "nothing was traced");
+    for email in [users.owner.email_str(), users.teammate.email_str()] {
+        let lines: Vec<&str> = text.lines().filter(|line| line.contains(email)).collect();
+        assert!(lines.is_empty(), "{email} traced:\n{}", lines.join("\n"));
+    }
+    Ok(())
+}

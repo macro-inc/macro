@@ -705,8 +705,10 @@ where
             .await
     }
 
+    // The value is never recorded: a user reference carries a user id,
+    // which is an email.
     #[tracing::instrument(
-        skip(self, access, source),
+        skip(self, access, value, source),
         fields(
             entity_id = %access.entity_id(),
             entity_type = ?access.entity_type(),
