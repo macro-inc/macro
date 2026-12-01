@@ -1,0 +1,130 @@
+import type { ConversationState } from './conversation-state';
+import type { RosterAgent } from './roster';
+import type { SessionStatus } from './session-status';
+
+/** How many agents the sidebar lists before folding the rest into "N more". */
+export const AGENT_ROW_LIMIT = 5;
+
+/** What the sidebar needs to know about one of an agent's conversations. */
+export type AgentConversationFact = {
+  id: string;
+  /** The bot the conversation runs as; plain chats have none. */
+  botId: string | undefined;
+  state: ConversationState;
+  unread: boolean;
+  /** When the conversation last moved, as epoch millis. */
+  updatedAt: number;
+  /** The conversation's own name; empty while it is untitled. */
+  title: string;
+};
+
+/** The face an agent's badge wears, summed over all of its conversations. */
+export type AgentPresence = Extract<
+  SessionStatus,
+  'waiting' | 'working' | 'unread' | 'idle'
+>;
+
+/** Why an agent cannot run right now, from the states the roster reports. */
+export type AgentUnavailability =
+  | 'offline'
+  | 'poweredOff'
+  | 'needsAccess'
+  | 'needsCursor';
+
+/** Sessions store the bare bot id; mentions and principals carry `bot|`. */
+export function bareBotId(botId: string): string {
+  return botId.startsWith('bot|') ? botId.slice('bot|'.length) : botId;
+}
+
+/**
+ * The agents a person made or was given: their own and their team's saved
+ * agents. The first-party personas are left out; they are runtimes the
+ * composer offers, not teammates with a history of their own.
+ */
+export function personifiedAgents(
+  roster: readonly RosterAgent[]
+): RosterAgent[] {
+  return roster.filter((agent) => agent.share !== 'system' && !!agent.botId);
+}
+
+/** Agents whose name contains the search, as conversation search matches names. */
+export function matchAgents(
+  agents: readonly RosterAgent[],
+  search: string
+): RosterAgent[] {
+  const query = search.trim().toLocaleLowerCase();
+  if (!query) return [...agents];
+  return agents.filter((agent) =>
+    agent.name.toLocaleLowerCase().includes(query)
+  );
+}
+
+/** Each agent's conversations, newest first, keyed by bare bot id. */
+export function conversationsByAgent(
+  conversations: readonly AgentConversationFact[]
+): Map<string, AgentConversationFact[]> {
+  const byAgent = new Map<string, AgentConversationFact[]>();
+
+  for (const conversation of conversations) {
+    if (!conversation.botId) continue;
+    const botId = bareBotId(conversation.botId);
+    const own = byAgent.get(botId);
+    if (own) own.push(conversation);
+    else byAgent.set(botId, [conversation]);
+  }
+
+  for (const own of byAgent.values()) {
+    own.sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  return byAgent;
+}
+
+/**
+ * One badge for all of an agent's conversations. What needs the viewer wins
+ * over what is running, which wins over what is merely unread.
+ */
+export function agentPresence(
+  conversations: readonly AgentConversationFact[]
+): AgentPresence {
+  if (conversations.some((conversation) => conversation.state === 'waiting'))
+    return 'waiting';
+
+  const running = conversations.some(
+    (conversation) =>
+      conversation.state === 'working' || conversation.state === 'starting'
+  );
+  if (running) return 'working';
+
+  if (conversations.some((conversation) => conversation.unread))
+    return 'unread';
+  return 'idle';
+}
+
+/**
+ * Why the agent cannot run, or nothing when it can. While runtime and Cursor
+ * status are still loading every paired machine reads as disconnected, so
+ * nothing is reported until they are known.
+ */
+export function agentUnavailability(
+  agent: RosterAgent,
+  availabilityLoading: boolean
+): AgentUnavailability | undefined {
+  if (availabilityLoading) return undefined;
+  if (agent.needsRuntimeAccess) return 'needsAccess';
+  if (agent.poweredOff) return 'poweredOff';
+  if (agent.offline) return 'offline';
+  if (agent.harness === 'cursor' && !agent.runtime.connected)
+    return 'needsCursor';
+  return undefined;
+}
+
+/** The rows on show and how many more wait behind the "N more" row. */
+export function foldAgents<Agent>(
+  agents: readonly Agent[],
+  expanded: boolean,
+  limit = AGENT_ROW_LIMIT
+): { shown: Agent[]; hidden: number } {
+  if (expanded || agents.length <= limit)
+    return { shown: [...agents], hidden: 0 };
+  return { shown: agents.slice(0, limit), hidden: agents.length - limit };
+}
