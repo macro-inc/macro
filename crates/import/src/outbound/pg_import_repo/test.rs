@@ -1904,13 +1904,8 @@ async fn a_second_review_while_planning_is_refused(pool: PgPool) {
 }
 
 /// During a rollout an older binary reads rows a newer one wrote for a
-<<<<<<< HEAD
-/// source it does not know (as Attio rows were). They are skipped, not a
-/// failure of the whole tray or of a by-id read.
-=======
 /// source it does not know (as ClickUp rows are to a build before it). They
 /// are skipped, not a failure of the whole tray or of a by-id read.
->>>>>>> e8f948387e9
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
     let actor = ledger_actor(&pool, "future-source").await;
@@ -1934,11 +1929,7 @@ async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
         .await
         .unwrap();
     sqlx::query!(
-<<<<<<< HEAD
-        "INSERT INTO import_run (user_id, source, status) VALUES ($1, 'future_crm', 'running')",
-=======
         "INSERT INTO import_run (user_id, source, status) VALUES ($1, 'future_tracker', 'running')",
->>>>>>> e8f948387e9
         actor.as_ref(),
     )
     .execute(&pool)
@@ -1947,11 +1938,7 @@ async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
     let row = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata) \
-<<<<<<< HEAD
-         VALUES ($1, $2, 'future_crm', 'future_record', 'x:1', 'staged', 'chat', '{}'::jsonb)",
-=======
          VALUES ($1, $2, 'future_tracker', 'future_task', 'x:1', 'staged', 'chat', '{}'::jsonb)",
->>>>>>> e8f948387e9
         row,
         actor.as_ref(),
     )
@@ -1967,8 +1954,6 @@ async fn rows_of_a_source_this_build_does_not_know_are_skipped(pool: PgPool) {
     );
     assert!(repo.get(&actor, row).await.unwrap().is_none());
 }
-<<<<<<< HEAD
-=======
 
 /// An account with Slack, ClickUp and a source this build does not know,
 /// all left active an hour ago: stale-row repair fails only the Slack run
@@ -2071,4 +2056,3 @@ async fn stale_repair_touches_only_sources_this_build_manages(pool: PgPool) {
     .unwrap();
     assert_eq!(future_run, "running");
 }
->>>>>>> e8f948387e9
