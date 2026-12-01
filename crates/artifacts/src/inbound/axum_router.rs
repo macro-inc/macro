@@ -12,6 +12,7 @@ pub mod public;
 
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, FromRef, Path, Request, State};
@@ -876,6 +877,28 @@ async fn spend<L: RateLimitService>(
         Err(report) => Err(ArtifactError::Internal(anyhow::anyhow!(
             "rate limit check failed: {report:?}"
         ))),
+    }
+}
+
+/// A rate limiter a router state holds without a type parameter, for the
+/// public routes outside this router (a visitor's shared reads).
+pub trait PublicLimiter: Send + Sync + 'static {
+    /// Count a request against `key`, refusing it once the window's count
+    /// is spent.
+    fn spend(
+        &self,
+        key: RateLimitKey,
+        config: RateLimitConfig,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ArtifactError>> + Send + '_>>;
+}
+
+impl<L: RateLimitService> PublicLimiter for L {
+    fn spend(
+        &self,
+        key: RateLimitKey,
+        config: RateLimitConfig,
+    ) -> Pin<Box<dyn Future<Output = Result<(), ArtifactError>> + Send + '_>> {
+        Box::pin(spend(self, key, config))
     }
 }
 

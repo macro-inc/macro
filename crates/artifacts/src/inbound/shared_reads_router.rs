@@ -35,9 +35,13 @@ use crate::domain::shared_reads::models::{
     SharedReadStatus, SharedReadsOverview,
 };
 use crate::domain::token::ContentTokens;
+use crate::inbound::axum_router::PublicLimiter;
+use crate::inbound::axum_router::public::SHARED_READS;
 use crate::inbound::axum_router::{
     ArtifactDocumentContext, SharedReadErrorCode, SharedReadErrorResponse,
 };
+use ip_extractor::ClientIp;
+use rate_limit::RateLimitKey;
 
 /// State for the shared-read routes.
 pub struct SharedReadsRouterState<T, D, Svc, Auth> {
@@ -52,6 +56,9 @@ pub struct SharedReadsRouterState<T, D, Svc, Auth> {
     /// Verifies a public-link visitor's content token, their only claim to
     /// the artifact's shared reads.
     pub tokens: ContentTokens,
+    /// Limits a visitor's shared reads per artifact and address, as the
+    /// public link's other routes are limited.
+    pub limiter: Arc<dyn PublicLimiter>,
 }
 
 impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
@@ -62,6 +69,7 @@ impl<T, D, Svc, Auth> Clone for SharedReadsRouterState<T, D, Svc, Auth> {
             access_service: Arc::clone(&self.access_service),
             authorization_state: self.authorization_state.clone(),
             tokens: self.tokens.clone(),
+            limiter: Arc::clone(&self.limiter),
         }
     }
 }
@@ -441,12 +449,14 @@ pub struct VisitorSharedReadRequest {
         (status = 401, description = "The token is not a live visitor token for this artifact", body = ErrorResponse),
         (status = 404, description = "Not shared", body = SharedReadErrorResponse),
         (status = 409, description = "Waiting for the owner's approval", body = SharedReadErrorResponse),
+        (status = 429, body = ErrorResponse),
     )
 )]
 #[tracing::instrument(skip_all, fields(document_id = %path.document_id))]
 async fn visitor_shared_read_handler<T, D, Svc, Auth>(
     State(state): State<SharedReadsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<VisitorReadPath>,
+    address: ClientIp,
     Json(request): Json<VisitorSharedReadRequest>,
 ) -> Response
 where
@@ -454,6 +464,13 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    let key = RateLimitKey::builder(&"artifact-public-shared-reads")
+        .append(&path.document_id)
+        .append(&address.origin_ip())
+        .finish();
+    if let Err(error) = state.limiter.spend(key, SHARED_READS).await {
+        return error.into_response();
+    }
     if let Err(error) = state
         .tokens
         .verify_visitor(&request.token, &path.document_id, Utc::now())

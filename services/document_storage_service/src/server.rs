@@ -2192,6 +2192,7 @@ async fn run_server() -> anyhow::Result<()> {
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),
         tokens: artifact_content_tokens.clone(),
+        limiter: Arc::new(call_public_rate_limiter.clone()),
     };
     // Stored answers follow their databases: changes make reads due, a
     // purge stops them, and the refresher re-runs what is due.
