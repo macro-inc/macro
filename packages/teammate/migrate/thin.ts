@@ -235,18 +235,16 @@ export const plan = async (
   // One that would not load would fail every boot: it stays in history.
   for (const root of ownRoots) {
     const reason = await toPort(root, entries, read);
-    if (reason === undefined) continue;
-    porting.push({ path: root, reason });
-    for (const move of moved.filter((item) => item.to.startsWith(`${root}/`))) {
-      entries.delete(move.to);
-      dropped.push(move.from);
-      changed.push(move.from);
-    }
+    if (reason !== undefined) porting.push({ path: root, reason });
   }
-  const keptMoves = moved.filter(
-    (move) => !porting.some((item) => move.to.startsWith(`${item.path}/`))
-  );
-  moved.splice(0, moved.length, ...keptMoves);
+  const unported = (move: { readonly to: string }) =>
+    porting.some((item) => move.to.startsWith(`${item.path}/`));
+  for (const move of moved.filter(unported)) {
+    entries.delete(move.to);
+    dropped.push(move.from);
+    changed.push(move.from);
+  }
+  moved.splice(0, moved.length, ...moved.filter((move) => !unported(move)));
 
   for (const file of template) {
     if (file.path === 'AGENT.md' || !templated(file.path)) continue;
