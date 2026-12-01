@@ -28,3 +28,16 @@ index fee2b12e7ee..86361dd7cf3 100644
      let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
      let config: RoutineConfiguration = serde_json::from_value(serde_json::json!({
          "name": "Inbox triage",
+diff --git a/services/agent_harness_service/src/routine_code/test.rs b/services/agent_harness_service/src/routine_code/test.rs
+index af9be865a42..e37d51971e2 100644
+--- a/services/agent_harness_service/src/routine_code/test.rs
++++ b/services/agent_harness_service/src/routine_code/test.rs
+@@ -1145,7 +1145,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
+             let problems = code.check_program(&program).await.unwrap();
+             assert_eq!(problems, Vec::new(), "catalog routine {}", routine.key);
+         }
+-        let doc = include_str!("../../../../crates/agents/routines/src/create_routine.md");
++        let doc = include_str!("../../../../crates/agents/routines/inbound/src/create_routine.md");
+         let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
+         let steps: serde_json::Value = serde_json::from_str(example.trim()).unwrap();
+         let problems = code.check_program(&program(steps)).await.unwrap();
