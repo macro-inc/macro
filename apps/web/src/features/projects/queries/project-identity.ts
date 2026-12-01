@@ -4,6 +4,7 @@ import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalize
 import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
+import { Telemetry } from '@macro-inc/observability';
 import { createQueryAuthorization } from '@queries/authorization';
 import { refetchGraphqlInitiativeProperties } from '@queries/properties/graphql/entity';
 import {
@@ -268,6 +269,14 @@ function createAuthorizedProjectQuery<
   };
 }
 
+/** Rereads a project's tags after an activity push, as its own trace phase. */
+function refreshProjectTags(projectId: string) {
+  return Telemetry.span('project.tags.refresh', async (span) => {
+    span.setAttr('project.id', projectId);
+    return refetchGraphqlInitiativeProperties(projectId);
+  });
+}
+
 /** The project view's read: counts, task ids, members, sharing, and properties. */
 export function createProjectDetailQuery(
   client: () => Client,
@@ -281,7 +290,7 @@ export function createProjectDetailQuery(
   registerProjectRevalidation(
     client,
     () => enabled() && Boolean(userId() && projectId()),
-    () => refetchGraphqlInitiativeProperties(projectId()),
+    () => refreshProjectTags(projectId()),
     projectId
   );
   return createAuthorizedProjectQuery(
