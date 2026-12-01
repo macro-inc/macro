@@ -17,8 +17,7 @@ import {
   calendarMonthLabel,
   calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
-import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
 import { calendarSearchRoute } from '@app/routes/routes';
@@ -31,16 +30,13 @@ import {
 } from '@components/app/split-layout/components/SplitHeader';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { TOKENS } from '@core/hotkey/tokens';
-import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import { mergeRefs } from '@solid-primitives/refs';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, ButtonGroup, cn } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -64,9 +60,7 @@ import {
 } from './CalendarCreateItems';
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { CalendarSearch } from './CalendarSearch';
-
-/** What the period controls give up, in order, when they would not fit their row. */
-const CONTROLS_COLLAPSE_ORDER = ['todayLabel'] as const;
+import './header.css';
 
 export function Header(props: {
   presentation: 'workspace' | 'preview';
@@ -83,35 +77,23 @@ export function Header(props: {
   const initialDate = new Date();
   const [headerElement, setHeaderElement] = createSignal<HTMLElement>();
   const paneSize = createElementSize(() =>
-    headerElement()?.closest<HTMLElement>('[data-view-shell-main]')
+    props.presentation === 'preview'
+      ? headerElement()?.parentElement
+      : headerElement()?.closest<HTMLElement>('[data-view-shell-main]')
   );
-  // Keep the redesigned desktop breakpoint independent of toolbar content.
+  // Collapse by pane width, including inline previews with their own shell.
   const breakpoints = createSizeBreakpoints(
     () => paneSize.width ?? 0,
     () => ({
       fullHeader: { min: 760 },
+      labeledActions: { min: 600 },
+      fullTitle: { min: 420 },
+      titleWithYear: { min: 340 },
       inlineSearch: { min: 1040 },
     })
   );
-  // A narrow pane (the desktop window has no minimum width) shows Today as
-  // its icon, then wraps Search below the other controls, then wraps those
-  // too, rather than push any control past the pane's edge.
-  const [controls, setControls] = createSignal<HTMLElement>();
-  const collapsed = createLabelCollapse(
-    controls,
-    () => CONTROLS_COLLAPSE_ORDER,
-    { watchContent: true }
-  );
   const isCompactHeader = () => !breakpoints.fullHeader();
   const searchOverlaysControls = () => !breakpoints.inlineSearch();
-  // A wrapped search field covers only its own row, not the date controls.
-  const [periodControls, setPeriodControls] = createSignal<HTMLElement>();
-  const controlsSize = createElementSize(controls);
-  const periodControlsSize = createElementSize(periodControls);
-  const searchOnOwnRow = () =>
-    (controlsSize.height ?? 0) > (periodControlsSize.height ?? 0);
-  const searchCoversControls = () =>
-    searchOverlaysControls() && searchExpanded() && !searchOnOwnRow();
   const today = createLocalToday();
   const [searchExpanded, setSearchExpandedInternal] = createSignal(false);
   const [searchPopupReady, setSearchPopupReady] = createSignal(false);
@@ -180,7 +162,13 @@ export function Header(props: {
     ).toLowerCase();
   });
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
-  const showBookingLinks = () => isMobile() || !shell?.breakpoints.narrow?.();
+  const title = () => {
+    if (breakpoints.fullTitle()) return calendarMonthLabel(currentDate());
+    return new Intl.DateTimeFormat(formatLocale(), {
+      month: 'short',
+      ...(breakpoints.titleWithYear() ? { year: 'numeric' as const } : {}),
+    }).format(currentDate());
+  };
   const usesTouchHeader = () => isTouchDevice();
   function TouchHeader(props: ParentProps) {
     return (
@@ -270,6 +258,7 @@ export function Header(props: {
     );
   };
   const todayButton = (mobile: boolean) => {
+    const dateOnly = () => !mobile && !breakpoints.labeledActions();
     return (
       <Button
         aria-label="Go to today"
@@ -278,11 +267,11 @@ export function Header(props: {
           hotkey: TOKENS.calendar.period.today,
         }}
         variant={mobile ? 'ghost' : 'secondary'}
-        size={mobile ? 'icon-lg' : 'md'}
+        size={mobile ? 'icon-lg' : dateOnly() ? 'icon-md' : 'md'}
         class={mobile ? 'rounded-full' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show when={mobile} fallback="Today">
+        <Show when={mobile} fallback={dateOnly() ? today().getDate() : 'Today'}>
           <span
             class="relative size-5 mobile:size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
@@ -338,88 +327,41 @@ export function Header(props: {
         <ViewShell.TopBar
           ref={setHeaderElement}
           navigation={false}
-          class="h-auto min-h-12 flex-wrap items-start gap-x-2 not-touch:gap-y-4 py-2 [--view-search-height:2rem]"
+          class={cn(
+            'min-h-12 gap-2 py-2 [--view-search-height:2rem]',
+            !breakpoints.fullTitle() && 'gap-1'
+          )}
         >
           <div
-            class="relative flex min-w-0 flex-1 flex-wrap items-center gap-2"
+            class="relative flex min-w-0 flex-1 items-center gap-2 @max-[420px]/split-header:gap-1"
             data-calendar-period-controls=""
-            ref={mergeRefs(setControls, tourTarget(CALENDAR_TOUR.period))}
+            ref={tourTarget(CALENDAR_TOUR.period)}
             onClick={() => setSearchExpanded(false)}
           >
-            <ViewNavigationControls size="icon-md" />
             <div
-              ref={setPeriodControls}
-              class="flex grow flex-wrap items-center gap-2"
+              class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
               classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
+                invisible: searchOverlaysControls() && searchExpanded(),
+                'pointer-events-none':
+                  searchOverlaysControls() && searchExpanded(),
               }}
             >
+              <ViewNavigationControls size="icon-md" />
               {props.leading}
               <HeaderActionGroup label="Calendar navigation" size="md">
                 {previous()}
                 {next()}
               </HeaderActionGroup>
-              {todayButton(collapsed('todayLabel'))}
-              <div class="flex-1" />
-              <Show
-                when={!isCompactHeader()}
-                fallback={
-                  <HeaderActionGroup label="Calendar view" size="md">
-                    <PeriodSelector isNarrow={isNarrow()} compact grouped />
-                  </HeaderActionGroup>
-                }
-              >
-                <CalendarViewTabs
-                  value={navigation.periodView()}
-                  onChange={navigation.changeView}
-                />
-              </Show>
+              {todayButton(false)}
             </div>
-            {/* In a narrow pane this slot wraps onto its own last row; the
-                overlay hangs from the row box's bottom so it stays over it. */}
-            <div
-              onTransitionEnd={handleSearchTransitionEnd}
-              onClick={(event) => event.stopPropagation()}
-              class={cn(
-                'h-8 shrink-0',
-                searchOverlaysControls() ? 'w-8' : 'w-52'
-              )}
+            <h1
+              class="min-w-0 shrink truncate"
+              classList={{
+                invisible: searchOverlaysControls() && searchExpanded(),
+                'pointer-events-none':
+                  searchOverlaysControls() && searchExpanded(),
+              }}
             >
-              <div
-                onTransitionEnd={handleSearchTransitionEnd}
-                class={cn(
-                  'h-8',
-                  searchOverlaysControls() &&
-                    'absolute bottom-0 right-0 transition-[width] duration-200 ease-out motion-reduce:transition-none'
-                )}
-                style={
-                  searchOverlaysControls()
-                    ? {
-                        width: searchExpanded() ? 'min(100%, 28rem)' : '2rem',
-                      }
-                    : undefined
-                }
-              >
-                <CalendarSearch
-                  compact={searchOverlaysControls()}
-                  expanded={
-                    searchOverlaysControls() ? searchExpanded() : undefined
-                  }
-                  popupReady={!searchOverlaysControls() || searchPopupReady()}
-                  onExpand={() => setSearchExpanded(true)}
-                  onOpenChange={setSearchExpanded}
-                  onDismiss={
-                    searchOverlaysControls()
-                      ? () => setSearchExpanded(false)
-                      : undefined
-                  }
-                />
-              </div>
-            </div>
-          </div>
-          <div class="flex min-h-9 min-w-0 basis-full items-center gap-2">
-            <h1 class="-ml-1 min-w-0 flex-1">
               <MonthYearPickerPopover
                 value={currentDate()}
                 open={monthPicker.open}
@@ -433,20 +375,79 @@ export function Header(props: {
                 triggerSize="md"
               >
                 <span class="min-w-0 truncate text-xl font-semibold text-ink">
-                  {calendarMonthLabel(currentDate())}
+                  {title()}
                 </span>
-                <CaretDownIcon class="size-3 text-ink-muted" />
+                <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
               </MonthYearPickerPopover>
             </h1>
+            <div class="min-w-0 flex-1" />
             <div
-              class="flex shrink-0 items-center gap-2"
-              onClick={() => setSearchExpanded(false)}
+              class="flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
+              classList={{
+                invisible: searchOverlaysControls() && searchExpanded(),
+                'pointer-events-none':
+                  searchOverlaysControls() && searchExpanded(),
+              }}
             >
-              <Show when={showBookingLinks()}>
-                <CalendarSchedulingActions compact />
+              <Show
+                when={!isCompactHeader()}
+                fallback={<PeriodSelector isNarrow={isNarrow()} compact />}
+              >
+                <CalendarViewTabs
+                  value={navigation.periodView()}
+                  onChange={navigation.changeView}
+                />
               </Show>
-              {headerCreateMenu()}
+              <span
+                class="calendar-header-create"
+                data-compact={!breakpoints.labeledActions()}
+              >
+                {headerCreateMenu()}
+              </span>
             </div>
+            <Show when={searchEnabled()}>
+              <div
+                data-calendar-header-search=""
+                class={cn(
+                  'relative h-8 shrink-0',
+                  searchOverlaysControls() ? 'w-8' : 'w-52'
+                )}
+                onTransitionEnd={handleSearchTransitionEnd}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div
+                  class={cn(
+                    'h-8',
+                    searchOverlaysControls() &&
+                      'absolute right-0 top-0 transition-[width] duration-200 ease-out motion-reduce:transition-none'
+                  )}
+                  style={
+                    searchOverlaysControls()
+                      ? {
+                          width: searchExpanded()
+                            ? 'min(100cqw, 28rem)'
+                            : '2rem',
+                        }
+                      : undefined
+                  }
+                >
+                  <CalendarSearch
+                    compact={searchOverlaysControls()}
+                    expanded={
+                      searchOverlaysControls() ? searchExpanded() : undefined
+                    }
+                    popupReady={!searchOverlaysControls() || searchPopupReady()}
+                    onExpand={() => setSearchExpanded(true)}
+                    onOpenChange={setSearchExpanded}
+                    onDismiss={
+                      searchOverlaysControls()
+                        ? () => setSearchExpanded(false)
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            </Show>
           </div>
         </ViewShell.TopBar>
       </Match>
