@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT DISTINCT entity_id\n        FROM entity_properties\n        WHERE entity_type = $1\n        ORDER BY entity_id\n        LIMIT $2 OFFSET $3\n        ",
+  "query": "\n            SELECT DISTINCT entity_id\n            FROM entity_properties\n            WHERE entity_id > COALESCE($2, '')\n              AND entity_type = $1\n            ORDER BY entity_id\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -33,7 +33,7 @@
             }
           }
         },
-        "Int8",
+        "Text",
         "Int8"
       ]
     },
@@ -41,5 +41,5 @@
       false
     ]
   },
-  "hash": "4cc83ea0dfe3d47bf30c18701f37f77a52760d279c5dbdeae68b88d329d8c124"
+  "hash": "7ea1992a8d6a3e04a6609bae4bd9ff49ca1fa6bdffd50f1708f1017fed04ce8e"
 }

@@ -217,8 +217,31 @@ search refused during that restart is repeated as soon as the engine is back.
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else
 replies. It returns one row per thread and never matches only a snippet or body.
-Coverage is existing cached mail: automatic backfill includes 90 days of signal
-mail and 30 days of noise mail, plus other cached threads. Use full-text search
+Coverage is cached mail in the viewer's own inboxes (owned or delegated, the
+inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
+days of noise mail, plus other cached threads from those inboxes. A cached
+thread from another member's inbox (the Shared backfill caches threads
+shared with the viewer; opening a teammate's thread from a CRM record caches
+it) shows, in results and recents, only while the cache holds it as shared with the
+viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
+share drops out once the cache learns of it: when the thread's record is
+rewritten without the share, or when the Shared backfill's next full scan no
+longer returns it and invalidates it; until then the thread keeps showing.
+A typed query takes the cache's 500 best hits across every kind of result
+before this filter, so a broad query can list fewer than 500 rows while more of
+the viewer's threads match; those past the 500 were never listed.
+When more than 499 hits come from other members' inboxes, the first 499 in
+engine search order (the order the cache search returned them, before Quick
+Access ranks names) are checked and the rest stay out. That check never holds
+back the other rows: the viewer's own threads and other kinds of result list
+first, and shared threads join in rank order when it answers; a shared thread
+already on screen stays put while a cache change or a longer query checks it
+again. Before the inbox list loads (a cold start or offline), the viewer's own
+cached threads still show, from the inboxes the cache last held for them, once
+that read answers; other kinds of result do not wait for it, and a teammate's
+thread never shows. A device that
+has never loaded the viewer's inboxes shows no cached thread until they load.
+Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).

@@ -1177,26 +1177,55 @@ async fn another_agents_end_changes_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_unknown_observed_outcome_is_refused_and_the_run_stays_live(pool: PgPool) {
+async fn an_outcome_the_harness_cannot_read_still_ends_the_run_as_unknown(pool: PgPool) {
     let _callsites = agents(&pool).await;
     let emulator = CapsolverEmulator::start().await.unwrap();
     let (app, _) = gateway_on(&pool, &emulator, FAST);
-    let run = start_run(&app, "mak_agent").await;
 
-    let mut statuses = Vec::new();
+    let mut ended = Vec::new();
     for body in [
         r#"{"observed":{"outcome":"probablySolved"}}"#,
         r#"{"observed":{"outcome":"solved"}}"#,
         r#"{"observed":{"outcome":"solved","evidence":"callbackRan"}}"#,
         r#"{"observed":"injected"}"#,
+        r#"{"observed":{"outcome":"drop table; --"}}"#,
         "not json",
     ] {
-        let (status, refused) = answer(&app, end_request("mak_agent", &run, body)).await;
-        statuses.push((status, refused["error"].is_string()));
+        // Each end must free the agent's one live run for the next start.
+        let run = start_run(&app, "mak_agent").await;
+        let (status, answered) = answer(&app, end_request("mak_agent", &run, body)).await;
+        ended.push((status, answered, ended_run(&pool, &run).await));
     }
 
-    assert_eq!(statuses, vec![(StatusCode::BAD_REQUEST, true); 5]);
-    assert_eq!(ended_run(&pool, &run).await, (false, None, None));
+    // Past both the route's 64 KiB limit and axum's default 2 MB one.
+    let run = start_run(&app, "mak_agent").await;
+    let oversized = Request::post(format!("/brain/captcha/runs/{run}/end"))
+        .header("authorization", "Bearer mak_agent")
+        .header("content-type", "application/json")
+        .body(Body::from(" ".repeat(3 * 1024 * 1024)))
+        .unwrap();
+    let (status, answered) = answer(&app, oversized).await;
+    ended.push((status, answered, ended_run(&pool, &run).await));
+
+    let unknown = |kind: &str| {
+        (
+            StatusCode::OK,
+            json!({ "outcome": "ended" }),
+            (true, Some("unknown".to_owned()), Some(kind.to_owned())),
+        )
+    };
+    assert_eq!(
+        ended,
+        vec![
+            unknown("probablySolved"),
+            unknown("solved"),
+            unknown("solved"),
+            unknown("injected"),
+            unknown("droptable"),
+            unknown("unparsed"),
+            unknown("unparsed"),
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

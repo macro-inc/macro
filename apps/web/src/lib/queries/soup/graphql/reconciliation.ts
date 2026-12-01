@@ -36,6 +36,17 @@ function soupSortTimestamp(
     const value = fields[field];
     return typeof value === 'string' ? value : undefined;
   };
+  if (record.__typename === 'GraphqlSoupCall') {
+    // Match Soup's call ordering. Only an explicit null end time permits
+    // falling back to the start time.
+    return match(sortMethod)
+      .with('CREATED_AT', () => text('startedAt'))
+      .with('UPDATED_AT', () =>
+        fields.endedAt === null ? text('startedAt') : text('endedAt')
+      )
+      .with('VIEWED_UPDATED', () => undefined)
+      .exhaustive(() => undefined);
+  }
   const [created, updated] = SORT_FIELDS[record.__typename] ?? [
     'createdAt',
     'updatedAt',

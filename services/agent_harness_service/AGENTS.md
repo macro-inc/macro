@@ -156,8 +156,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   "evidence"?}}` (`ObservedOutcome`: what the agent saw the page do; `{}` or
   no body from older agents) is kept in `observed_outcome` /
   `observed_evidence`, the first one sent, even on a run its last solve
-  ended; an unknown kind is a 400 that ends nothing, another agent's run
-  changes nothing. `track` delivers `ai_usage` tracking
+  ended; a kind it can't read (newer agent, malformed body) still ends the
+  run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
+  64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent

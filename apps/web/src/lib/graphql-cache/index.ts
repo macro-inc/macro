@@ -54,6 +54,7 @@ export type {
   CacheHost,
   CacheReadArgs,
   CacheWriteArgs,
+  EntityFilterOptions,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
 } from './host/types';
