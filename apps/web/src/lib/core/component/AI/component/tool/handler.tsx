@@ -123,9 +123,9 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromAsanaHandler,
   importFromHubspotHandler,
   importFromJiraHandler,
-  importFromAsanaHandler,
   importFromLinearHandler,
   importFromNotionHandler,
   importNotionPageHandler,

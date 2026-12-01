@@ -1,6 +1,6 @@
 import { isMobile } from '@core/mobile/isMobile';
-import IconHubSpot from '@icon/import/hubspot.svg';
 import IconAsana from '@icon/import/asana.svg';
+import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
 import IconLinear from '@icon/mcp-linear.svg';

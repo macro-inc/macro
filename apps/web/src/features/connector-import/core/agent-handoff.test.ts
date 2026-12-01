@@ -50,7 +50,10 @@ describe('agent import handoff', () => {
     expect(agentImportHandoff(tasks, asana).instructions).toContain(
       'ImportFromAsana'
     );
-    const handedOff = agentImportHandoff(tasks, { ...asana, ledger: undefined });
+    const handedOff = agentImportHandoff(tasks, {
+      ...asana,
+      ledger: undefined,
+    });
     expect(handedOff.instructions).toContain('Asana connector tools');
     expect(handedOff.instructions).not.toContain('ImportFromAsana');
   });

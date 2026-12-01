@@ -127,7 +127,9 @@ function WorkspaceImportTool(
     | 'ImportFromAsana'
     | 'ImportFromHubspot'
   > &
-    RenderContext & { source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' }
+    RenderContext & {
+      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana';
+    }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const hasResponse = () => ctx.response !== undefined;

@@ -56,7 +56,9 @@ export function decodePlanEntries(
   );
   return entities.flatMap((entity): ImportPlanEntry[] => {
     if (
-      !['notion', 'linear', 'jira', 'hubspot', 'asana'].includes(entity.source) ||
+      !['notion', 'linear', 'jira', 'hubspot', 'asana'].includes(
+        entity.source
+      ) ||
       entity.review_id !== reviewId
     )
       return [];
