@@ -16,8 +16,8 @@ use serde::de::DeserializeOwned;
 use tracing::Instrument;
 
 use crate::domain::{
-    AttioConnections, AttioError, Company, CustomAttributes, Deal, Inventory, Member, Object,
-    Person, ReadProgress, RecordId, Scope, Stage, Workspace,
+    AttioCode, AttioConnections, AttioError, Company, CustomAttributes, Deal, Inventory, Member,
+    Object, Person, ReadProgress, RecordId, Scope, Stage, Workspace,
 };
 
 mod wire;
@@ -42,8 +42,6 @@ const CREATED_AT: &str = "created_at";
 /// The deals attribute whose statuses are the pipeline's stages
 /// (<https://docs.attio.com/docs/standard-objects/standard-objects-deals>).
 const STAGE_ATTRIBUTE: &str = "stage";
-/// Longest provider explanation kept in an error.
-const MESSAGE_CHARS: usize = 200;
 /// Spacing between requests on one user's connection: 10 a second, well
 /// inside Attio's 100 reads a second per workspace
 /// (<https://docs.attio.com/rest-api/guides/rate-limiting>), leaving room for
@@ -93,17 +91,16 @@ impl AttioRead {
         }
     }
 
-    /// The scope Attio checks for this read, as its reference page names it.
-    /// Identify needs none; a records query also needs object configuration,
-    /// which the earlier reads already prove.
-    pub fn scope(&self) -> Option<Scope> {
+    /// The scopes Attio checks for this read, as its reference page names
+    /// them. Identify needs none.
+    pub fn scopes(&self) -> &'static [Scope] {
         match self {
-            Self::Identify => None,
+            Self::Identify => &[],
             Self::Objects | Self::Attributes { .. } | Self::DealStages => {
-                Some(Scope::ObjectConfiguration)
+                &[Scope::ObjectConfiguration]
             }
-            Self::WorkspaceMembers => Some(Scope::UserManagement),
-            Self::Records { .. } => Some(Scope::RecordPermission),
+            Self::WorkspaceMembers => &[Scope::UserManagement],
+            Self::Records { .. } => &[Scope::RecordPermission, Scope::ObjectConfiguration],
         }
     }
 
@@ -171,32 +168,61 @@ impl AttioRead {
     }
 }
 
-/// Map the shared transport's failure for one read. Attio answers 401 for a
-/// token it no longer accepts and 403 (`auth_error`) for a missing scope.
-fn map_error(read: AttioRead, error: TrackerError) -> AttioError {
+/// Map the shared transport's failure for one read, keeping no provider text.
+///
+/// Attio answers 401 for a token it no longer accepts. Its 403 (`auth_error`)
+/// codes say nothing about scopes, so a refusal is `MissingScope` only when the
+/// token's granted scopes (from identify) lack one the read needs, and
+/// `Forbidden` otherwise. A 429 that outlasts the retries is `RateLimited`; a
+/// server error that does is an `Outage`.
+fn map_error(read: AttioRead, error: TrackerError, granted: Option<&Granted>) -> AttioError {
     match error {
         TrackerError::NotConnected => AttioError::NotConnected,
         TrackerError::Forbidden { status: 401, .. } => AttioError::NeedsReauth,
-        TrackerError::Forbidden { status, .. } => match read.scope() {
-            Some(scope) => AttioError::MissingScope(scope),
-            None => AttioError::Upstream {
-                status,
-                message: "Attio refused this read.".into(),
-            },
-        },
-        TrackerError::Upstream { status, .. }
-            if status == StatusCode::TOO_MANY_REQUESTS.as_u16() || status >= 500 =>
-        {
-            AttioError::Unavailable
+        TrackerError::Forbidden { code, .. } => {
+            let missing = granted.and_then(|granted| {
+                read.scopes()
+                    .iter()
+                    .copied()
+                    .find(|scope| !granted.contains(<&str>::from(*scope)))
+            });
+            match missing {
+                Some(scope) => AttioError::MissingScope(scope),
+                None => AttioError::Forbidden {
+                    code: code.and_then(|code| code.parse().ok()),
+                },
+            }
         }
+        TrackerError::Upstream { status, .. }
+            if status == StatusCode::TOO_MANY_REQUESTS.as_u16() =>
+        {
+            AttioError::RateLimited
+        }
+        TrackerError::Upstream { status, .. } if status >= 500 => AttioError::Outage { status },
         TrackerError::Upstream { status, message } => AttioError::Upstream {
             status,
-            message: message.chars().take(MESSAGE_CHARS).collect(),
+            code: attio_code(&message),
         },
-        TrackerError::Decode(message) => AttioError::Decode(message),
-        TrackerError::Transport(report) => AttioError::Transport(report),
+        TrackerError::Decode(_) => {
+            AttioError::Decode(format!("Attio's {} answer is not JSON", read.name()))
+        }
+        TrackerError::Transport(_) => AttioError::Transport,
     }
 }
+
+/// The documented `code` of an Attio error answer, if it has one.
+fn attio_code(body: &str) -> Option<AttioCode> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .get("code")?
+        .as_str()?
+        .parse()
+        .ok()
+}
+
+/// The scopes the connection's token was granted, as `GET /v2/self` lists
+/// them.
+type Granted = HashSet<String>;
 
 /// Opens Attio inventories through users' Attio connections that give API
 /// access.
@@ -220,7 +246,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         match self.0.open(user).await {
             Ok(_) => Ok(true),
             Err(TrackerError::NotConnected) => Ok(false),
-            Err(error) => Err(map_error(AttioRead::Identify, error)),
+            Err(error) => Err(map_error(AttioRead::Identify, error, None)),
         }
     }
 
@@ -248,17 +274,17 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
             .0
             .open(user)
             .await
-            .map_err(|error| map_error(AttioRead::Identify, error))?;
+            .map_err(|error| map_error(AttioRead::Identify, error, None))?;
         let mut read = Read {
             session,
+            granted: None,
             warnings: Vec::new(),
         };
         let span = tracing::Span::current();
 
-        let workspace: Workspace = read
-            .request::<WireSelf>(AttioRead::Identify)
-            .await?
-            .workspace()?;
+        let identify: WireSelf = read.request(AttioRead::Identify).await?;
+        read.granted = identify.granted();
+        let workspace: Workspace = identify.workspace()?;
         span.record("workspace_id", tracing::field::display(workspace.id));
 
         let objects: List<WireObject> = read.request(AttioRead::Objects).await?;
@@ -362,6 +388,8 @@ fn lists_deals(objects: &List<WireObject>) -> bool {
 /// One inventory read through one connection.
 struct Read<S> {
     session: Session<S>,
+    /// The token's scopes, once identify has answered.
+    granted: Option<Granted>,
     /// Ids and fixed words only, never names, emails or domains.
     warnings: Vec<String>,
 }
@@ -378,7 +406,7 @@ impl<S: ApiConnectionsService> Read<S> {
                 read = read.name()
             ))
             .await
-            .map_err(|error| map_error(read, error))?;
+            .map_err(|error| map_error(read, error, self.granted.as_ref()))?;
         wire::decode(read.name(), value)
     }
 

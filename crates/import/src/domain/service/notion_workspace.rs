@@ -1052,16 +1052,14 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
     match error {
         AttioError::NotConnected => RunErrorKind::NotConnected,
         AttioError::NeedsReauth => RunErrorKind::AccessLost,
-        AttioError::MissingScope(_) => RunErrorKind::Forbidden,
-        AttioError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
-        AttioError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
-        AttioError::Upstream { status: 404, .. } | AttioError::DealStagesNotFound => {
+        AttioError::MissingScope(_) | AttioError::Forbidden { .. } => RunErrorKind::Forbidden,
+        AttioError::DealStagesNotFound | AttioError::Upstream { status: 404, .. } => {
             RunErrorKind::NotFound
         }
-        AttioError::Unavailable | AttioError::Upstream { status: 429, .. } => {
-            RunErrorKind::RateLimited
+        AttioError::RateLimited => RunErrorKind::RateLimited,
+        AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
+            RunErrorKind::Unreachable
         }
-        AttioError::Upstream { .. } | AttioError::Transport(_) => RunErrorKind::Unreachable,
         AttioError::Decode(_) => RunErrorKind::Internal,
     }
 }

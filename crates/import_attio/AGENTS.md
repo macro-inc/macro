@@ -58,15 +58,21 @@ belong to `import`; credentials belong to `connectors`.
 - Rate limits (<https://docs.attio.com/rest-api/guides/rate-limiting>): 100
   reads a second, plus a score-based limit on records queries. A 429 always
   carries `Retry-After` as an HTTP date, which `connectors::ApiResponse::
-  retry_after` reads; the shared transport retries a bounded number of times
-  and the read ends in `Unavailable`.
-- Errors: 401 is `NeedsReauth`, 403 (`auth_error`) is `MissingScope` with the
-  scope the read's reference page names, 404 on the deal stages is read again
+  retry_after` reads; the shared transport retries a bounded number of times.
+- Errors keep no provider text (`AttioError`'s `Display` and `Debug` are safe
+  to record): only the status and an allowlisted Attio error `code`
+  (`AttioCode`). 401 is `NeedsReauth`. Attio's 403 codes (`unauthorized`,
+  `billing_error`) say nothing about scopes, so a 403 is `MissingScope` only
+  when the token's scopes from `GET /v2/self` lack one the read needs (records
+  need `record_permission:read` and `object_configuration:read`), else
+  `Forbidden`. A 429 that outlasts the retries is `RateLimited`, a server
+  error that does is an `Outage`; the last 429's `Retry-After` hold is kept for
+  the next read. A transport failure is `Transport` with its cause dropped (it
+  can carry the proxy URL). A 404 on the deal stages is read again
   against a fresh `GET /v2/objects`: deals gone from it means deals are off (a
   warning; companies and people still import), deals still listed fails the
   read with `DealStagesNotFound`, since a missing attribute or a proxy also
-  answers 404. `Upstream`'s
-  `Display` omits Attio's text.
+  answers 404.
 - A field the docs mark required is required in `wire.rs` (`values`, member
   `email_address`, status flags); never `#[serde(default)]` one. Values with
   `active_until` set are history and are skipped.

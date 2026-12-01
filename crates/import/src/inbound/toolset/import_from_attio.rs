@@ -83,6 +83,14 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
                     .into(),
                 error,
             ),
+            ImportError::Attio(import_attio::domain::AttioError::MissingScope(scope)) => {
+                tool_error(
+                    format!(
+                        "The Attio connection was not granted the {scope} scope. Ask the user to reconnect Attio and allow it, then plan again."
+                    ),
+                    error,
+                )
+            }
             other => import_error("Attio import failed", other),
         })?;
         let message = message(self.action, &report);

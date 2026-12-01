@@ -214,7 +214,33 @@ pub enum Scope {
     RecordPermission,
 }
 
-/// Reading a workspace failed. Nothing partial is returned.
+/// One of the error codes Attio's OpenAPI document gives its error answers
+/// (`code`), the only part of an error answer an import keeps: the message
+/// can name the workspace or a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
+#[strum(serialize_all = "snake_case")]
+pub enum AttioCode {
+    /// 403: the token may not do this.
+    Unauthorized,
+    /// 403: the workspace's plan does not allow it.
+    BillingError,
+    /// 404.
+    NotFound,
+    /// 404: a referenced value does not exist.
+    ValueNotFound,
+    /// 400: the filter is invalid.
+    FilterError,
+    /// 400 or 413: a value has the wrong type.
+    ValidationType,
+    /// 400: a standard object is turned off.
+    StandardObjectDisabled,
+    /// 400: a workspace quota is used up.
+    QuotaExceeded,
+}
+
+/// Reading a workspace failed. Nothing partial is returned. No variant holds
+/// provider text or a request URL, so its `Display` and `Debug` are safe to
+/// record in spans and logs.
 #[derive(Debug, thiserror::Error)]
 pub enum AttioError {
     /// The user has no Attio connection that gives API access.
@@ -224,33 +250,47 @@ pub enum AttioError {
     /// again.
     #[error("The Attio connection must be signed in to again")]
     NeedsReauth,
-    /// The connection's grant lacks a scope a read needs.
+    /// The token's granted scopes, as `GET /v2/self` lists them, lack one a
+    /// refused read needs.
     #[error("The Attio connection may not read with the {0} scope")]
     MissingScope(Scope),
+    /// Attio refused a read the token's scopes should allow (a permission or
+    /// plan refusal, or one from the proxy).
+    #[error("Attio refused this read{}", code.map(|code| format!(" ({code})")).unwrap_or_default())]
+    Forbidden {
+        /// Attio's error code, when it is one Attio documents.
+        code: Option<AttioCode>,
+    },
     /// Attio's object listing has deals but their stage statuses are not
     /// found, so the deals cannot be imported with their stages.
     #[error("Attio's deal stages were not found while deals are turned on")]
     DealStagesNotFound,
-    /// Attio kept refusing for rate limits or failing after every retry.
-    #[error("Attio is rate limiting or unavailable; try again later")]
-    Unavailable,
-    /// Attio refused a read. Its explanation is kept out of the error's
-    /// `Display`, which spans and logs record: it can name the workspace or
-    /// a record.
-    #[error("Attio refused a read ({status})")]
+    /// Attio kept answering 429 after every retry.
+    #[error("Attio is rate limiting this connection; try again later")]
+    RateLimited,
+    /// Attio (or the proxy in front of it) kept failing with a server error
+    /// after every retry.
+    #[error("Attio is unavailable ({status}); try again later")]
+    Outage {
+        /// The last HTTP status.
+        status: u16,
+    },
+    /// Attio refused a read for another reason.
+    #[error("Attio refused a read ({status}{})", code.map(|code| format!(", {code}")).unwrap_or_default())]
     Upstream {
         /// HTTP status.
         status: u16,
-        /// Bounded provider explanation, for a caller that shows it.
-        message: String,
+        /// Attio's error code, when it is one Attio documents.
+        code: Option<AttioCode>,
     },
     /// An answer that does not match Attio's documented shape, or a
-    /// repeated page.
+    /// repeated page. The text is fixed, never quoted from the answer.
     #[error("Invalid Attio response: {0}")]
     Decode(String),
-    /// The connection lookup or the call through it failed.
-    #[error("Attio transport failed: {0}")]
-    Transport(rootcause::Report),
+    /// The connection lookup or the call through it failed. The cause is
+    /// dropped: it can carry the proxy URL, which names the user.
+    #[error("Attio could not be reached")]
+    Transport,
 }
 
 /// Reads a user's connected Attio workspace. Object-safe so the durable

@@ -55,11 +55,20 @@ pub(super) struct List<T> {
 #[derive(Debug, Deserialize)]
 pub(super) struct WireSelf {
     active: bool,
+    /// Space-separated granted scopes.
+    scope: Option<String>,
     workspace_id: Option<Uuid>,
     workspace_slug: Option<String>,
 }
 
 impl WireSelf {
+    /// The token's granted scopes, when Attio lists them.
+    pub fn granted(&self) -> Option<std::collections::HashSet<String>> {
+        self.scope
+            .as_deref()
+            .map(|scope| scope.split_whitespace().map(str::to_owned).collect())
+    }
+
     /// The token's workspace, or `NeedsReauth` for an inactive token.
     pub fn workspace(self) -> Result<Workspace, AttioError> {
         if !self.active {

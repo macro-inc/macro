@@ -4,7 +4,7 @@
 //! page as `wire.rs` cites them; none is a capture.
 
 use super::*;
-use crate::domain::{MemberId, Money, StageId};
+use crate::domain::{AttioCode, MemberId, Money, StageId};
 use crate::standin::AttioStandin;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ApiResponse, Connectors};
@@ -503,13 +503,29 @@ async fn a_page_within_one_moment_that_brings_nothing_new_fails_the_read() {
     assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_rate_limit_waits_for_retry_after_and_retries() {
+/// A 429 as Attio sends it: `Retry-After` as an HTTP date
+/// (<https://docs.attio.com/rest-api/guides/rate-limiting>), `seconds` from
+/// now.
+fn rate_limited(seconds: i64) -> ApiResponse {
     let mut limited = answer(StatusCode::TOO_MANY_REQUESTS, fixture("rate_limited"));
+    let at = chrono::Utc::now() + chrono::Duration::seconds(seconds);
+    limited.headers.insert(
+        http::header::RETRY_AFTER,
+        HeaderValue::from_str(&at.format("%a, %d %b %Y %H:%M:%S GMT").to_string()).unwrap(),
+    );
     limited
-        .headers
-        .insert(http::header::RETRY_AFTER, HeaderValue::from_static("2"));
-    let mut responses = vec![limited];
+}
+
+/// The documented self answer with only these scopes granted.
+fn self_with_scopes(scopes: &str) -> ApiResponse {
+    let mut identify: serde_json::Value = serde_json::from_str(fixture("self")).unwrap();
+    identify["scope"] = scopes.into();
+    answer(StatusCode::OK, &identify.to_string())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_limit_waits_for_its_retry_after_date_and_retries() {
+    let mut responses = vec![rate_limited(30)];
     responses.extend(whole_workspace());
     let (fake, service) = connected(responses);
     let started = tokio::time::Instant::now();
@@ -520,26 +536,77 @@ async fn a_rate_limit_waits_for_retry_after_and_retries() {
 
     assert_eq!(inventory.companies.len(), 2);
     assert_eq!(fake.api_calls().len(), 11);
-    assert!(started.elapsed() >= Duration::from_secs(2));
+    assert!(
+        started.elapsed() >= Duration::from_secs(28),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_rate_limit_that_never_lifts_is_unavailable() {
-    let limited = answer(StatusCode::TOO_MANY_REQUESTS, fixture("rate_limited"));
-    let (fake, service) = connected(vec![limited; 5]);
+async fn a_rate_limit_that_never_lifts_is_rate_limited_and_its_last_hold_is_kept() {
+    let mut responses = vec![rate_limited(1); 4];
+    responses.push(rate_limited(60));
+    responses.push(ok("self"));
+    let (fake, service) = connected(responses);
+    let attio = connections(service);
+    let error = attio.inventory(&user(), &|_| {}).await.unwrap_err();
+
+    assert!(matches!(error, AttioError::RateLimited), "{error:?}");
+    assert_eq!(fake.api_calls().len(), 5);
+
+    // The next read on this connection waits out the last answer's date.
+    let started = tokio::time::Instant::now();
+    let _ = attio.inventory(&user(), &|_| {}).await;
+    assert!(
+        started.elapsed() >= Duration::from_secs(58),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn server_errors_that_never_stop_are_an_outage_not_a_rate_limit() {
+    let failing = answer(StatusCode::SERVICE_UNAVAILABLE, "{}");
+    let (_, service) = connected(vec![failing; 5]);
     let error = connections(service)
         .inventory(&user(), &|_| {})
         .await
         .unwrap_err();
 
-    assert!(matches!(error, AttioError::Unavailable), "{error:?}");
-    assert_eq!(fake.api_calls().len(), 5);
+    assert!(
+        matches!(error, AttioError::Outage { status: 503 }),
+        "{error:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_refused_scope_is_named() {
+async fn a_refusal_with_every_scope_granted_is_forbidden_with_attios_code() {
     let (_, service) = connected(vec![
         ok("self"),
+        ok("objects"),
+        answer(StatusCode::FORBIDDEN, fixture("forbidden")),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            AttioError::Forbidden {
+                code: Some(AttioCode::Unauthorized)
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_for_a_scope_the_token_lacks_names_that_scope() {
+    let (_, service) = connected(vec![
+        self_with_scopes("object_configuration:read"),
         ok("objects"),
         answer(StatusCode::FORBIDDEN, fixture("forbidden")),
     ]);
@@ -552,6 +619,109 @@ async fn a_refused_scope_is_named() {
         matches!(error, AttioError::MissingScope(Scope::UserManagement)),
         "{error:?}"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_records_refusal_names_whichever_records_scope_is_missing() {
+    let mut responses: Vec<ApiResponse> = [
+        "objects_without_deals",
+        "workspace_members",
+        "attributes_companies",
+        "attributes_people",
+    ]
+    .into_iter()
+    .map(ok)
+    .collect();
+    responses.insert(
+        0,
+        self_with_scopes("object_configuration:read user_management:read"),
+    );
+    responses.push(answer(StatusCode::FORBIDDEN, fixture("forbidden")));
+    let (_, service) = connected(responses);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, AttioError::MissingScope(Scope::RecordPermission)),
+        "{error:?}"
+    );
+    assert_eq!(
+        AttioRead::Records {
+            object: Object::People,
+            since: None,
+            offset: 0
+        }
+        .scopes(),
+        [Scope::RecordPermission, Scope::ObjectConfiguration]
+    );
+}
+
+#[test]
+fn an_error_keeps_no_provider_text_or_proxy_url() {
+    const BODY_SENTINEL: &str = "sentinel-body-ada@example.org";
+    const URL_SENTINEL: &str = "external_user_id=sentinel-user";
+    let read = AttioRead::Objects;
+    let body = serde_json::json!({
+        "status_code": 400,
+        "type": "invalid_request_error",
+        "code": "filter_error",
+        "message": BODY_SENTINEL,
+    })
+    .to_string();
+    let errors = [
+        map_error(
+            read,
+            TrackerError::Upstream {
+                status: 400,
+                message: body,
+            },
+            None,
+        ),
+        map_error(
+            read,
+            TrackerError::Upstream {
+                status: 418,
+                message: BODY_SENTINEL.into(),
+            },
+            None,
+        ),
+        map_error(
+            read,
+            TrackerError::Transport(rootcause::report!(
+                "error sending request for url (https://api.pipedream.com/v1/connect/proxy/x?{}): {}",
+                URL_SENTINEL,
+                BODY_SENTINEL
+            )),
+            None,
+        ),
+        map_error(
+            read,
+            TrackerError::Decode(format!("expected value at line 1: {BODY_SENTINEL}")),
+            None,
+        ),
+    ];
+
+    for error in &errors {
+        for shown in [error.to_string(), format!("{error:?}")] {
+            assert!(!shown.contains("sentinel"), "{shown}");
+        }
+    }
+    assert!(matches!(
+        errors[0],
+        AttioError::Upstream {
+            status: 400,
+            code: Some(AttioCode::FilterError)
+        }
+    ));
+    assert!(matches!(
+        errors[1],
+        AttioError::Upstream {
+            status: 418,
+            code: None
+        }
+    ));
 }
 
 #[tokio::test(start_paused = true)]
