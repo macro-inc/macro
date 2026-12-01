@@ -12,7 +12,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::domain::activity::{
-    Activity, ActivityChange, ActivityChanges, ActivityKind, ActivityLine, ActivityStore,
+    Activity, ActivityChange, ActivityChanges, ActivityEvent, ActivityKind, ActivityLine,
+    ActivityStore,
 };
 
 #[cfg(test)]
@@ -125,10 +126,11 @@ impl ActivityStore for PgActivityStore {
 
 /// Changed lines this process hears, its own included (Postgres delivers a
 /// `NOTIFY` to the sending session's listeners too). A change sent while
-/// the connection is down is lost; the next change carries the line again.
+/// the connection is down is lost, so every reconnect sends
+/// [`ActivityEvent::Resync`] and the subscribers read their lines again.
 #[derive(Clone)]
 pub struct PgActivityChanges {
-    changed: broadcast::Sender<ActivityChange>,
+    events: broadcast::Sender<ActivityEvent>,
 }
 
 impl PgActivityChanges {
@@ -137,30 +139,40 @@ impl PgActivityChanges {
     /// change made after it is heard; a failed attempt is retried in the
     /// background.
     pub async fn listen(pool: PgPool, tracker: &TaskTracker, shutdown: CancellationToken) -> Self {
-        let (changed, _) = broadcast::channel(256);
-        let sender = changed.clone();
+        let (events, _) = broadcast::channel(256);
+        let sender = events.clone();
         let first = subscribe(&pool).await;
         tracker.spawn(async move {
             let mut listener = first;
             loop {
-                let error = match listener {
+                let failure = match listener {
                     Ok(listener) => tokio::select! {
                         biased;
                         () = shutdown.cancelled() => return,
-                        error = relay(listener, &sender) => error,
+                        failure = relay(listener, &sender) => failure,
                     },
-                    Err(error) => error,
+                    Err(error) => Some(error),
                 };
-                tracing::warn!(error = %error, "agent activity listener failed; reconnecting");
-                tokio::select! {
-                    biased;
-                    () = shutdown.cancelled() => return,
-                    () = tokio::time::sleep(RECONNECT_DELAY) => {}
+                if let Some(error) = &failure {
+                    tracing::warn!(error = %error, "agent activity listener failed; reconnecting");
+                    tokio::select! {
+                        biased;
+                        () = shutdown.cancelled() => return,
+                        () = tokio::time::sleep(RECONNECT_DELAY) => {}
+                    }
+                } else {
+                    tracing::warn!("agent activity listener lost its connection; reconnecting");
                 }
                 listener = subscribe(&pool).await;
+                // Listening again before the resync, so a line written
+                // after a subscriber's re-read is heard.
+                if listener.is_ok() {
+                    // Nobody subscribed is not an error: nothing shows a line.
+                    let _ = sender.send(ActivityEvent::Resync);
+                }
             }
         });
-        Self { changed }
+        Self { events }
     }
 }
 
@@ -170,29 +182,32 @@ async fn subscribe(pool: &PgPool) -> Result<PgListener, sqlx::Error> {
     Ok(listener)
 }
 
+/// Relay notifications until the connection is lost (`None`) or fails
+/// (the error). `try_recv`, not `recv`: `recv` reconnects a lost
+/// connection without saying so, and changes sent meanwhile would be lost
+/// unnoticed.
 async fn relay(
     mut listener: PgListener,
-    changed: &broadcast::Sender<ActivityChange>,
-) -> sqlx::Error {
+    events: &broadcast::Sender<ActivityEvent>,
+) -> Option<sqlx::Error> {
     loop {
-        match listener.recv().await {
-            Ok(notification) => {
-                match serde_json::from_str::<ActivityChange>(notification.payload()) {
-                    // Nobody subscribed is not an error: nothing shows it.
-                    Ok(change) => {
-                        let _ = changed.send(change);
-                    }
-                    // The error would quote the payload, which holds the line.
-                    Err(_) => tracing::warn!("unreadable agent activity notification"),
-                }
+        let notification = match listener.try_recv().await {
+            Ok(Some(notification)) => notification,
+            Ok(None) => return None,
+            Err(error) => return Some(error),
+        };
+        match serde_json::from_str::<ActivityChange>(notification.payload()) {
+            Ok(change) => {
+                let _ = events.send(ActivityEvent::Changed(change));
             }
-            Err(error) => return error,
+            // The error would quote the payload, which holds the line.
+            Err(_) => tracing::warn!("unreadable agent activity notification"),
         }
     }
 }
 
 impl ActivityChanges for PgActivityChanges {
-    fn subscribe(&self) -> broadcast::Receiver<ActivityChange> {
-        self.changed.subscribe()
+    fn subscribe(&self) -> broadcast::Receiver<ActivityEvent> {
+        self.events.subscribe()
     }
 }

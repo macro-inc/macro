@@ -63,7 +63,10 @@ impl ActivityStore for FakeStore {
 struct FakeAudience {
     screen: bool,
     viewers: Vec<(Uuid, Option<Vec<&'static str>>)>,
-    pushed: Mutex<Vec<(Vec<String>, DmActivity)>>,
+    /// Each push call's batch.
+    pushed: Mutex<Vec<Vec<DmPush>>>,
+    /// How many times anything was looked up.
+    lookups: Mutex<Vec<&'static str>>,
 }
 
 impl ActivityAudience for FakeAudience {
@@ -75,10 +78,12 @@ impl ActivityAudience for FakeAudience {
         _agent: &MacroUserIdStr<'_>,
     ) -> Result<bool, FakeError> {
         assert_eq!(team_id, TEAM);
+        self.lookups.lock().unwrap().push("screen");
         Ok(self.screen)
     }
 
     async fn direct_messages(&self, _agent: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, FakeError> {
+        self.lookups.lock().unwrap().push("direct_messages");
         Ok(self.viewers.iter().map(|(channel, _)| *channel).collect())
     }
 
@@ -94,8 +99,8 @@ impl ActivityAudience for FakeAudience {
             .ok_or(FakeError)
     }
 
-    async fn push(&self, users: Vec<String>, activity: &DmActivity) -> Result<(), FakeError> {
-        self.pushed.lock().unwrap().push((users, activity.clone()));
+    async fn push(&self, pushes: Vec<DmPush>) -> Result<(), FakeError> {
+        self.pushed.lock().unwrap().push(pushes);
         Ok(())
     }
 }
@@ -221,7 +226,8 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
             dm_channels: 2,
             failed_lookups: 0,
             pushed: 1,
-            failed_pushes: 0,
+            push_failed: false,
+            reused: false,
         }
     );
     assert_eq!(
@@ -232,18 +238,19 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
                 dm: true
             },
             changed: false,
-            dm_channels: 2,
+            dm_channels: 0,
             failed_lookups: 0,
             pushed: 0,
-            failed_pushes: 0,
+            push_failed: false,
+            reused: true,
         }
     );
     let pushed = reports.audience.pushed.lock().unwrap().clone();
     assert_eq!(
         pushed,
-        vec![(
-            vec!["macro|ada@example.com".to_owned()],
-            DmActivity {
+        vec![vec![DmPush {
+            users: vec!["macro|ada@example.com".to_owned()],
+            activity: DmActivity {
                 team_agent_id: agent(),
                 channel_id: WITH_ADA,
                 activity: Activity {
@@ -251,11 +258,11 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
                     kind: ActivityKind::Working,
                     at: DateTime::UNIX_EPOCH,
                 },
-            }
-        )]
+            },
+        }]]
     );
     assert_eq!(
-        serde_json::to_value(&pushed[0].1).unwrap(),
+        serde_json::to_value(&pushed[0][0].activity).unwrap(),
         serde_json::json!({
             "team_agent_id": "macro|bot@agents.macro.invalid",
             "channel_id": WITH_ADA,
@@ -305,9 +312,63 @@ async fn a_direct_message_only_the_agent_views_or_whose_viewers_cannot_be_read_i
             dm_channels: 2,
             failed_lookups: 1,
             pushed: 0,
-            failed_pushes: 0,
+            push_failed: false,
+            reused: false,
         }
     );
     assert!(!reported.watching.watched());
     assert!(reports.audience.pushed.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn unchanged_reports_reuse_who_watched_for_a_moment_and_direct_messages_for_a_minute() {
+    let reports = ActivityReports::new(
+        FakeStore::default(),
+        FakeAudience {
+            screen: true,
+            viewers: vec![(WITH_ADA, Some(vec![]))],
+            ..FakeAudience::default()
+        },
+    );
+    let ask = ActivityReport {
+        line: None,
+        kind: ActivityKind::Working,
+    };
+
+    let first = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
+    let soon = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
+    tokio::time::advance(WATCHING_REUSED_FOR).await;
+    let later = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
+    tokio::time::advance(DIRECT_MESSAGES_KEPT_FOR).await;
+    let much_later = reports.report(&agent(), TEAM, ask).await.unwrap();
+    let changed = reports
+        .report(
+            &agent(),
+            TEAM,
+            ActivityReport {
+                line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
+                kind: ActivityKind::Working,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(!first.reused);
+    assert!(soon.reused);
+    assert_eq!(soon.watching, first.watching);
+    assert!(!later.reused);
+    assert!(!much_later.reused);
+    // A changed line always looks, however recent the last report.
+    assert!(!changed.reused);
+    assert_eq!(
+        *reports.audience.lookups.lock().unwrap(),
+        vec![
+            "screen",
+            "direct_messages",
+            "screen",
+            "screen",
+            "direct_messages",
+            "screen",
+        ]
+    );
 }

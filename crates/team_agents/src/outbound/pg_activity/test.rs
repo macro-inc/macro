@@ -94,17 +94,17 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     // Notifications arrive in commit order: the unchanged write sent none.
     assert_eq!(
         heard.recv().await.unwrap(),
-        ActivityChange {
+        ActivityEvent::Changed(ActivityChange {
             user_id: bot(),
             activity: first,
-        }
+        })
     );
     assert_eq!(
         heard.recv().await.unwrap(),
-        ActivityChange {
+        ActivityEvent::Changed(ActivityChange {
             user_id: bot(),
             activity: idle,
-        }
+        })
     );
 
     shutdown.cancel();
@@ -135,4 +135,50 @@ async fn the_team_agent_carries_its_last_line_until_its_seat_is_removed(pool: Pg
     );
     agents.remove_seat(&bot()).await.unwrap();
     assert_eq!(store.read(&bot()).await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_again(pool: PgPool) {
+    insert_agent(&pool).await;
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let changes = PgActivityChanges::listen(pool.clone(), &tasks, shutdown.clone()).await;
+    let mut heard = changes.subscribe();
+
+    let terminated = sqlx::query_scalar!(
+        r#"
+        SELECT pg_terminate_backend(pid) AS "terminated!"
+        FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND query LIKE 'LISTEN %team_agent_activity_changed%'
+          AND pid <> pg_backend_pid()
+        "#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(terminated, vec![true]);
+
+    assert_eq!(heard.recv().await.unwrap(), ActivityEvent::Resync);
+    // The reconnected listener hears what is written next.
+    let written = PgActivityStore::new(pool.clone())
+        .write(
+            &bot(),
+            &ActivityLine::try_new("Back at it").unwrap(),
+            ActivityKind::Working,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        heard.recv().await.unwrap(),
+        ActivityEvent::Changed(ActivityChange {
+            user_id: bot(),
+            activity: written,
+        })
+    );
+
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
 }

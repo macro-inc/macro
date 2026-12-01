@@ -9,12 +9,16 @@
 //! sockets pass it on, and the report pushes it to the people who have a
 //! 1:1 direct message with the agent open.
 
+use std::collections::HashMap;
 use std::future::Future;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -25,6 +29,14 @@ pub const MAX_LINE_CHARS: usize = 80;
 
 /// How many 1:1 direct messages' viewers are looked up at once.
 const VIEWER_LOOKUPS_IN_FLIGHT: usize = 8;
+
+/// How long an unchanged report answers who watched at the last report
+/// that looked, instead of looking again.
+pub const WATCHING_REUSED_FOR: Duration = Duration::from_secs(3);
+
+/// How long an agent's 1:1 direct messages are kept before they are read
+/// again; a new one is seen within it.
+pub const DIRECT_MESSAGES_KEPT_FOR: Duration = Duration::from_secs(60);
 
 /// Whether the agent is at work or waiting.
 #[derive(
@@ -167,10 +179,13 @@ pub struct Reported {
     pub dm_channels: usize,
     /// Direct messages whose viewers couldn't be read; counted as unwatched.
     pub failed_lookups: usize,
-    /// Direct messages the changed line was pushed to.
+    /// Direct messages the changed line was pushed to, in one batch.
     pub pushed: usize,
-    /// Pushes that failed.
-    pub failed_pushes: usize,
+    /// Whether that batch failed.
+    pub push_failed: bool,
+    /// Whether the answer is the one a report a moment ago computed: an
+    /// unchanged line within [`WATCHING_REUSED_FOR`] looks nothing up.
+    pub reused: bool,
 }
 
 /// A changed line, pushed to the people viewing one of the agent's 1:1
@@ -183,6 +198,25 @@ pub struct DmActivity {
     pub channel_id: Uuid,
     /// The new line.
     pub activity: Activity,
+}
+
+/// A changed line and the people viewing one direct message, who get it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DmPush {
+    /// The direct message's viewers, the agent left out.
+    pub users: Vec<String>,
+    /// What they get.
+    pub activity: DmActivity,
+}
+
+/// What every replica hears about agents' lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActivityEvent {
+    /// An agent's line changed.
+    Changed(ActivityChange),
+    /// Changes may have been missed (the listener reconnected): read the
+    /// lines shown again.
+    Resync,
 }
 
 /// Why a report failed.
@@ -216,9 +250,9 @@ pub trait ActivityStore: Send + Sync + 'static {
 
 /// Changed lines from every replica.
 pub trait ActivityChanges: Send + Sync + 'static {
-    /// Every change from now on. A lagging receiver reads again what it
-    /// shows.
-    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<ActivityChange>;
+    /// Every change from now on. A lagging receiver, or one told
+    /// [`ActivityEvent::Resync`], reads again what it shows.
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<ActivityEvent>;
 }
 
 /// Who watches the agent, and how to reach them.
@@ -235,7 +269,8 @@ pub trait ActivityAudience: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// The agent's 1:1 direct messages (it and one other member), a bounded
-    /// number of them.
+    /// number of them. The reports keep the answer for
+    /// [`DIRECT_MESSAGES_KEPT_FOR`].
     fn direct_messages(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -245,28 +280,36 @@ pub trait ActivityAudience: Send + Sync + 'static {
     fn viewers(&self, channel: Uuid)
     -> impl Future<Output = Result<Vec<String>, Self::Err>> + Send;
 
-    /// Push the changed line to `users`.
-    fn push(
-        &self,
-        users: Vec<String>,
-        activity: &DmActivity,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    /// Push the changed line to every direct message's viewers, in one
+    /// call.
+    fn push(&self, pushes: Vec<DmPush>) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Reports from agents.
 pub struct ActivityReports<Store, Audience> {
     store: Store,
     audience: Audience,
+    /// Per agent: who watched at the last report that looked, and when.
+    watching: Mutex<HashMap<String, (Instant, Watching)>>,
+    /// Per agent: its 1:1 direct messages, and when they were read.
+    direct_messages: Mutex<HashMap<String, (Instant, Vec<Uuid>)>>,
 }
 
 impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Audience> {
     /// Build on storage and the audience.
     pub fn new(store: Store, audience: Audience) -> Self {
-        Self { store, audience }
+        Self {
+            store,
+            audience,
+            watching: Mutex::default(),
+            direct_messages: Mutex::default(),
+        }
     }
 
     /// Store the agent's line when it changed, push a changed line to the
-    /// viewers of its 1:1 direct messages, and say who watches.
+    /// viewers of its 1:1 direct messages, and say who watches. An
+    /// unchanged report within [`WATCHING_REUSED_FOR`] of one that looked
+    /// answers what that one found, so a chatty agent costs one write.
     pub async fn report(
         &self,
         agent: &MacroUserIdStr<'static>,
@@ -282,16 +325,26 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             None => None,
         };
 
+        if changed.is_none()
+            && let Some(watching) = recent(&self.watching, agent, WATCHING_REUSED_FOR)
+        {
+            return Ok(Reported {
+                watching,
+                changed: false,
+                dm_channels: 0,
+                failed_lookups: 0,
+                pushed: 0,
+                push_failed: false,
+                reused: true,
+            });
+        }
+
         let screen = self
             .audience
             .screen_watched(team_id, agent)
             .await
             .map_err(internal)?;
-        let channels = self
-            .audience
-            .direct_messages(agent)
-            .await
-            .map_err(internal)?;
+        let channels = self.direct_messages(agent).await?;
 
         let lookups: Vec<_> = channels
             .iter()
@@ -308,8 +361,10 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             dm_channels: channels.len(),
             failed_lookups: 0,
             pushed: 0,
-            failed_pushes: 0,
+            push_failed: false,
+            reused: false,
         };
+        let mut pushes = Vec::new();
         for (channel, viewers) in viewed {
             let Some(viewers) = viewers else {
                 reported.failed_lookups += 1;
@@ -320,24 +375,63 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             }
             reported.watching.dm = true;
 
-            let Some(activity) = &changed else {
-                continue;
-            };
-            let pushed = DmActivity {
-                team_agent_id: agent.clone(),
-                channel_id: channel,
-                activity: activity.clone(),
-            };
-            match self.audience.push(viewers, &pushed).await {
-                Ok(()) => reported.pushed += 1,
+            if let Some(activity) = &changed {
+                pushes.push(DmPush {
+                    users: viewers,
+                    activity: DmActivity {
+                        team_agent_id: agent.clone(),
+                        channel_id: channel,
+                        activity: activity.clone(),
+                    },
+                });
+            }
+        }
+
+        // A failed push is logged, not answered: the line is stored, and
+        // the viewers get it on their next load.
+        if !pushes.is_empty() {
+            let count = pushes.len();
+            match self.audience.push(pushes).await {
+                Ok(()) => reported.pushed = count,
                 Err(error) => {
                     tracing::warn!(error = ?error, "could not push an agent's line");
-                    reported.failed_pushes += 1;
+                    reported.push_failed = true;
                 }
             }
         }
 
+        remember(
+            &self.watching,
+            agent,
+            reported.watching,
+            WATCHING_REUSED_FOR,
+        );
         Ok(reported)
+    }
+
+    /// The agent's 1:1 direct messages, read at most every
+    /// [`DIRECT_MESSAGES_KEPT_FOR`]: the read grows with the agent's
+    /// memberships, the reports come every few seconds.
+    async fn direct_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<Uuid>, ActivityError> {
+        if let Some(channels) = recent(&self.direct_messages, agent, DIRECT_MESSAGES_KEPT_FOR) {
+            return Ok(channels);
+        }
+
+        let channels = self
+            .audience
+            .direct_messages(agent)
+            .await
+            .map_err(internal)?;
+        remember(
+            &self.direct_messages,
+            agent,
+            channels.clone(),
+            DIRECT_MESSAGES_KEPT_FOR,
+        );
+        Ok(channels)
     }
 
     /// The direct message's viewers, the agent itself left out; `None` when
@@ -364,6 +458,32 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
     }
 }
 
+/// The agent's entry in `kept` if it is younger than `fresh_for`.
+fn recent<Value: Clone>(
+    kept: &Mutex<HashMap<String, (Instant, Value)>>,
+    agent: &MacroUserIdStr<'_>,
+    fresh_for: Duration,
+) -> Option<Value> {
+    let kept = kept.lock().ok()?;
+    let (at, value) = kept.get(agent.as_ref())?;
+    (at.elapsed() < fresh_for).then(|| value.clone())
+}
+
+/// Keep `value` for the agent, dropping every entry older than `fresh_for`
+/// so agents that stopped reporting don't pile up.
+fn remember<Value>(
+    kept: &Mutex<HashMap<String, (Instant, Value)>>,
+    agent: &MacroUserIdStr<'_>,
+    value: Value,
+    fresh_for: Duration,
+) {
+    let Ok(mut kept) = kept.lock() else {
+        return;
+    };
+    kept.retain(|_, (at, _)| at.elapsed() < fresh_for);
+    kept.insert(agent.as_ref().to_owned(), (Instant::now(), value));
+}
+
 /// The current line and its changes, for the screen viewer.
 pub struct ActivityFeed<Store, Changes> {
     store: Store,
@@ -384,8 +504,8 @@ impl<Store: ActivityStore, Changes: ActivityChanges> ActivityFeed<Store, Changes
         self.store.read(agent).await.map_err(internal)
     }
 
-    /// Every changed line from now on, of every agent.
-    pub fn changes(&self) -> tokio::sync::broadcast::Receiver<ActivityChange> {
+    /// Every changed line from now on, of every agent, and the resyncs.
+    pub fn changes(&self) -> tokio::sync::broadcast::Receiver<ActivityEvent> {
         self.changes.subscribe()
     }
 }

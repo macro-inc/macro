@@ -28,9 +28,6 @@ pub enum PgTeamAgentsError {
     /// A stored user id is malformed; the value is not repeated.
     #[error("a stored user id is malformed")]
     MalformedUserId,
-    /// A stored status line is malformed; the value is not repeated.
-    #[error("a stored status line is malformed")]
-    MalformedActivity,
     /// The invite with this purchase key was taken back while this one
     /// waited on it; a retry starts afresh.
     #[error("the invite with this purchase key was taken back")]
@@ -68,6 +65,20 @@ struct AgentRow {
     activity_at: Option<DateTime<Utc>>,
 }
 
+/// A stored status line, or none with a warning when it doesn't parse: a
+/// bad line never fails the agent's listing.
+fn stored_activity(line: &str, kind: &str, at: DateTime<Utc>) -> Option<Activity> {
+    let parsed = ActivityLine::try_new(line)
+        .ok()
+        .zip(ActivityKind::from_str(kind).ok());
+    let Some((line, kind)) = parsed else {
+        // The line itself is not logged.
+        tracing::warn!("a stored agent status line is malformed; showing none");
+        return None;
+    };
+    Some(Activity { line, kind, at })
+}
+
 impl TryFrom<AgentRow> for TeamAgentRecord {
     type Error = PgTeamAgentsError;
 
@@ -80,13 +91,7 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             created_at: row.created_at,
             first_online_at: row.first_online_at,
             activity: match (row.activity_line, row.activity_kind, row.activity_at) {
-                (Some(line), Some(kind), Some(at)) => Some(Activity {
-                    line: ActivityLine::try_new(&line)
-                        .map_err(|_| PgTeamAgentsError::MalformedActivity)?,
-                    kind: ActivityKind::from_str(&kind)
-                        .map_err(|_| PgTeamAgentsError::MalformedActivity)?,
-                    at,
-                }),
+                (Some(line), Some(kind), Some(at)) => stored_activity(&line, &kind, at),
                 _ => None,
             },
         })
