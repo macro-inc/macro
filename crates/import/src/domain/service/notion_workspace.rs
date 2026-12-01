@@ -1015,6 +1015,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
         ImportError::WriteNeverStarted => RunErrorKind::Interrupted,
+        ImportError::CopyNotRecorded => RunErrorKind::Internal,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {

@@ -194,6 +194,12 @@ async fn a_copy_whose_row_could_not_be_marked_is_settled_later_never_copied_twic
     let first = import(&pool, reader.clone(), writer.clone(), &owner).await;
     assert_eq!(first.failures.len(), 1, "{first:?}");
     assert_eq!(first.failures[0].title, "Launch plan");
+    // Reported as a copy that is present, not a failed save.
+    assert_eq!(
+        first.failures[0].reason.as_deref(),
+        Some(crate::domain::service::drive_workspace::COPY_NOT_RECORDED),
+        "{first:?}"
+    );
     let fetched = reader.fetched.lock().unwrap().len();
 
     let second = import(&pool, reader.clone(), writer.clone(), &owner).await;

@@ -74,6 +74,10 @@ pub enum ImportError {
     /// stopped between admitting the write and claiming them.
     #[error("the approved import was never started; start it again")]
     WriteNeverStarted,
+    /// An item's copy is in Macro, but recording it in the ledger failed;
+    /// the next run settles it without copying it again.
+    #[error("the copy was made but could not be recorded yet")]
+    CopyNotRecorded,
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,

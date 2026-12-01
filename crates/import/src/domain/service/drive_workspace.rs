@@ -375,10 +375,7 @@ where
             match earlier_target(user, row, drive).await? {
                 Earlier::Done => {
                     let id = document_id(row.id);
-                    let marked = self
-                        .repo
-                        .mark_imported(user, row.id, &id.to_string(), entity_type(row.kind), None)
-                        .await?;
+                    let marked = self.settle(user, row, id).await?;
                     return Ok(marked.map(|_| id));
                 }
                 Earlier::Unfinished => true,
@@ -428,10 +425,7 @@ where
         match drive.writer.clear_unfinished(user, id).await? {
             DriveTarget::Free => Ok(None),
             DriveTarget::Complete => {
-                let marked = self
-                    .repo
-                    .mark_imported(user, row.id, &id.to_string(), entity_type(row.kind), None)
-                    .await?;
+                let marked = self.settle(user, row, id).await?;
                 Ok(Some(marked.map(|_| id)))
             }
             DriveTarget::Trashed => Err(ImportError::NotReady(IN_TRASH)),
@@ -667,11 +661,27 @@ where
                 ));
             }
         };
-        let marked = self
-            .repo
-            .mark_imported(user, row.id, &id.to_string(), entity_type(row.kind), None)
-            .await?;
+        let marked = self.settle(user, row, id).await?;
         Ok(marked.map(|_| id))
+    }
+
+    /// Mark `row` imported as `id`, whose copy is in Macro. A failure here is
+    /// [`ImportError::CopyNotRecorded`], never a failed save: the copy stays
+    /// and the next run settles it.
+    async fn settle(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        id: Uuid,
+    ) -> Result<Option<()>> {
+        self.repo
+            .mark_imported(user, row.id, &id.to_string(), entity_type(row.kind), None)
+            .await
+            .map(|marked| marked.map(|_| ()))
+            .map_err(|error| {
+                tracing::warn!(error = %error, "a Drive copy could not be recorded");
+                ImportError::CopyNotRecorded
+            })
     }
 }
 
@@ -792,6 +802,8 @@ async fn earlier_target(
     }
 }
 
+/// The reason a row whose copy was made could not be marked imported.
+pub(super) const COPY_NOT_RECORDED: &str = "Its copy is in Macro, but Macro could not record it yet; the next run settles it without copying it again.";
 /// The reason a row waits on a copy in the user's trash.
 const IN_TRASH: &str =
     "Its earlier copy is in your trash; restore it, or empty the trash and plan again.";
@@ -808,6 +820,7 @@ fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static str {
             ImportError::NotRolledOut(_) => {
                 "The Google Drive import is not turned on for this account."
             }
+            ImportError::CopyNotRecorded => COPY_NOT_RECORDED,
             _ => "Macro could not save this item; plan again to retry it.",
         };
     };
