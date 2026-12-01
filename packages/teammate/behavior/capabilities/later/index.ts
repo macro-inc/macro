@@ -197,11 +197,12 @@ export const later = ({
  * once. You work on one task at a time: a task handed over while another
  * runs waits its turn, and `listLater` says where it is in line.
  *
- * Use it for anything longer than a lookup, and for anything on your
- * computer (the browser, a CAPTCHA, the desktop): a reply run or a call only
- * talks, and is ended after a few minutes. `task` must stand alone (what
- * was asked, by whom, the facts you found, what done looks like), because
- * the run that does it won't remember this one. `label` is a few words
+ * Use it for anything longer than a few quick reads, first, before looking
+ * anything up, and for anything on your computer (the browser, a CAPTCHA,
+ * the desktop): a reply run or a call only talks, and is ended after a few
+ * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * already have, what done looks like), because the run that does it won't
+ * remember this one. `label` is a few words
  * naming it. With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
