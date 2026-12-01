@@ -38,6 +38,7 @@ vi.mock('@core/block', () => ({
   useBlockAliasedName: () => 'database',
 }));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
 vi.mock('@core/signal/load', () => ({ blockMetadataSignal: () => undefined }));
 vi.mock('@core/signal/permissions', () => ({
   useIsDocumentOwner: () => () => true,

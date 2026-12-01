@@ -160,14 +160,47 @@ export type SyncedDatabaseAttempt = {
 };
 
 const ATTEMPT_STORAGE_PREFIX = 'macro.synced-database-attempt.';
+const TABLE_SYNC_ATTEMPT_STORAGE_PREFIX = 'macro.table-sync-attempt.';
 
 function attemptStorageKey(userId: string, sourceKey: string) {
   return `${ATTEMPT_STORAGE_PREFIX}${userId}.${sourceKey}`;
 }
 
+function tableSyncAttemptStorageKey(
+  userId: string,
+  databaseId: string,
+  sourceKey: string
+) {
+  return `${TABLE_SYNC_ATTEMPT_STORAGE_PREFIX}${userId}.${databaseId}.${sourceKey}`;
+}
+
+function readStorage(storageKey: string): unknown {
+  try {
+    const stored = sessionStorage.getItem(storageKey);
+    return stored ? JSON.parse(stored) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStorage(storageKey: string, value: unknown) {
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify(value));
+  } catch {
+    // No storage: the attempt lasts as long as the dialog.
+  }
+}
+
+function removeStorage(storageKey: string) {
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    // No storage: nothing kept.
+  }
+}
+
 function storedAttempt(storageKey: string): SyncedDatabaseAttempt | undefined {
-  const stored = sessionStorage.getItem(storageKey);
-  const parsed: unknown = stored ? JSON.parse(stored) : undefined;
+  const parsed = readStorage(storageKey);
   if (
     parsed &&
     typeof parsed === 'object' &&
@@ -185,57 +218,93 @@ function storedAttempt(storageKey: string): SyncedDatabaseAttempt | undefined {
   return undefined;
 }
 
+/** Whether `stored` is the same attempt as `attempt`, not one begun since. */
+function sameAttempt(
+  stored: SyncedDatabaseAttempt | undefined,
+  attempt: SyncedDatabaseAttempt
+) {
+  return (
+    stored?.databaseId === attempt.databaseId &&
+    stored.syncId === attempt.syncId
+  );
+}
+
 /**
  * The attempt for `userId` creating a synced database from the source keyed
  * `sourceKey`: one left unfinished in this tab, or new ids. It is kept in
- * session storage before any request, so a reload mid-create retries the
- * same ids instead of making a second database.
+ * session storage before any request, so a reload or a reopened dialog
+ * mid-create retries the same ids instead of making a second database.
  */
 export function beginSyncedDatabaseAttempt(
   userId: string,
   sourceKey: string
 ): SyncedDatabaseAttempt {
   const storageKey = attemptStorageKey(userId, sourceKey);
-  let attempt: SyncedDatabaseAttempt | undefined;
-  try {
-    attempt = storedAttempt(storageKey);
-  } catch {
-    // Unreadable storage: start a new attempt.
-  }
-  attempt ??= { databaseId: uuidv7(), syncId: uuidv7() };
-  keepSyncedDatabaseAttempt(userId, sourceKey, attempt);
+  const attempt = storedAttempt(storageKey) ?? {
+    databaseId: uuidv7(),
+    syncId: uuidv7(),
+  };
+  writeStorage(storageKey, attempt);
   return attempt;
 }
 
-/** Save an unfinished attempt's progress for its retry. */
+/**
+ * Save an unfinished attempt's progress for its retry, but only while it is
+ * still the saved attempt: one another dialog finished or replaced since is
+ * never brought back.
+ */
 export function keepSyncedDatabaseAttempt(
   userId: string,
   sourceKey: string,
   attempt: SyncedDatabaseAttempt
 ) {
-  try {
-    sessionStorage.setItem(
-      attemptStorageKey(userId, sourceKey),
-      JSON.stringify(attempt)
-    );
-  } catch {
-    // No storage: the attempt lasts as long as the dialog.
+  const storageKey = attemptStorageKey(userId, sourceKey);
+  if (sameAttempt(storedAttempt(storageKey), attempt)) {
+    writeStorage(storageKey, attempt);
   }
 }
 
 /**
- * Forget an attempt: once it finished, or to start over. A database it made
- * stays where it is.
+ * Forget `attempt`, once it finished or to start over, unless another
+ * attempt was saved since. A database it made stays where it is.
  */
 export function discardSyncedDatabaseAttempt(
   userId: string,
-  sourceKey: string
+  sourceKey: string,
+  attempt: SyncedDatabaseAttempt
 ) {
-  try {
-    sessionStorage.removeItem(attemptStorageKey(userId, sourceKey));
-  } catch {
-    // No storage: nothing kept.
+  const storageKey = attemptStorageKey(userId, sourceKey);
+  if (sameAttempt(storedAttempt(storageKey), attempt)) {
+    removeStorage(storageKey);
   }
+}
+
+/**
+ * The sync id for `userId` adding a table synced with the source keyed
+ * `sourceKey` to `databaseId`: one left unsettled in this tab, or a new one,
+ * saved before the request so a reopened dialog retries it.
+ */
+export function beginTableSyncAttempt(
+  userId: string,
+  databaseId: string,
+  sourceKey: string
+): string {
+  const storageKey = tableSyncAttemptStorageKey(userId, databaseId, sourceKey);
+  const stored = readStorage(storageKey);
+  const id = typeof stored === 'string' ? stored : uuidv7();
+  writeStorage(storageKey, id);
+  return id;
+}
+
+/** Forget the add-table attempt `id` once it succeeded, unless another was saved since. */
+export function finishTableSyncAttempt(
+  userId: string,
+  databaseId: string,
+  sourceKey: string,
+  id: string
+) {
+  const storageKey = tableSyncAttemptStorageKey(userId, databaseId, sourceKey);
+  if (readStorage(storageKey) === id) removeStorage(storageKey);
 }
 
 /** Why a synced database was not finished. */

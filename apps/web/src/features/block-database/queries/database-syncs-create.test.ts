@@ -286,7 +286,7 @@ describe('createSyncedDatabase', () => {
     );
     expect(refused.isErr() && refused.error.stale).toBe(true);
 
-    discardSyncedDatabaseAttempt('user-1', 'granola');
+    discardSyncedDatabaseAttempt('user-1', 'granola', stale);
     const fresh = beginSyncedDatabaseAttempt('user-1', 'granola');
     const created = await createSyncedDatabase(
       fresh,

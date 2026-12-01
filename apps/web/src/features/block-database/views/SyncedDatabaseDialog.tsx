@@ -17,6 +17,7 @@ import {
   createSyncedDatabase,
   discardSyncedDatabaseAttempt,
   keepSyncedDatabaseAttempt,
+  type SyncedDatabaseAttempt,
   type SyncedDatabaseFailure,
   useDatabaseSyncSources,
 } from '../queries/database-syncs';
@@ -48,7 +49,10 @@ export function SyncedDatabaseDialog(
   const [pendingKey, setPendingKey] = createSignal<string>();
   const userId = useUserId();
   const [failed, setFailed] = createSignal<
-    SyncedDatabaseFailure & { sourceKey: string }
+    SyncedDatabaseFailure & {
+      sourceKey: string;
+      attempt: SyncedDatabaseAttempt;
+    }
   >();
   let disposed = false;
   onCleanup(() => {
@@ -58,6 +62,8 @@ export function SyncedDatabaseDialog(
   const loadedSources = () => (sources.isPending ? undefined : sources.data);
 
   function openConnections() {
+    // Leaving mid-create would orphan the request's outcome.
+    if (pendingKey()) return;
     props.onOpenChange(false);
     openSettings('Connected');
   }
@@ -89,14 +95,14 @@ export function SyncedDatabaseDialog(
     if (result.isOk() || result.error.stale) {
       // A finished attempt is done; a stale one can't finish, so the next
       // choice starts a new database.
-      discardSyncedDatabaseAttempt(user, key);
+      discardSyncedDatabaseAttempt(user, key, attempt);
     } else {
       keepSyncedDatabaseAttempt(user, key, attempt);
     }
     if (disposed) return;
     setPendingKey(undefined);
     if (result.isErr()) {
-      setFailed({ ...result.error, sourceKey: key });
+      setFailed({ ...result.error, sourceKey: key, attempt });
       return;
     }
     props.onOpenChange(false);
@@ -162,7 +168,8 @@ export function SyncedDatabaseDialog(
                       onClick={() => {
                         discardSyncedDatabaseAttempt(
                           userId() ?? '',
-                          failure().sourceKey
+                          failure().sourceKey,
+                          failure().attempt
                         );
                         setFailed(undefined);
                       }}

@@ -1,0 +1,194 @@
+import { queryClient } from '@queries/client';
+import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { QueryClientProvider } from '@tanstack/solid-query';
+import { err, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SyncDialog } from '../component/SyncDialog';
+import { SyncedDatabaseDialog } from './SyncedDatabaseDialog';
+
+/** Requests the stand-in services saw, and the answers they still owe. */
+const world = vi.hoisted(() => ({
+  databaseCreates: [] as string[],
+  syncCreates: [] as { databaseId: string; id: string }[],
+  /** Sync creates held until the test settles them; others succeed at once. */
+  heldSyncCreates: 0,
+  settle: [] as ((outcome: 'ok' | 'lost') => void)[],
+}));
+
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
+vi.mock('@core/constant/SettingsState', () => ({
+  useSettingsState: () => ({ openSettings: vi.fn() }),
+}));
+vi.mock('@app/lib/analytics', () => ({ analytics: { track: vi.fn() } }));
+vi.mock('@queries/storage/databases', () => ({
+  invalidateDatabase: () => Promise.resolve(),
+}));
+vi.mock('../../../lib/core/component/Toast/Toast', () => ({
+  toast: { failure: vi.fn(), success: vi.fn() },
+}));
+vi.mock('@service-storage/databases', () => ({
+  databasesClient: {
+    create: (request: { id: string }) => {
+      world.databaseCreates.push(request.id);
+      return okAsync({ id: request.id });
+    },
+  },
+}));
+vi.mock('@service-cognition/database-syncs', async (original) => ({
+  ...(await original<object>()),
+  databaseSyncsClient: {
+    listSources: () =>
+      okAsync({
+        granola: { connected: true },
+        notion: { connected: false, dataSources: [] },
+      }),
+    list: () => okAsync({ syncs: [] }).map(({ syncs }) => syncs),
+    create: (databaseId: string, request: { id: string }) => {
+      world.syncCreates.push({ databaseId, id: request.id });
+      const sync = {
+        id: request.id,
+        databaseId,
+        tableId: `table-${request.id}`,
+        source: { kind: 'granola_meetings' },
+        status: { state: 'pending' },
+        columns: [],
+        detachedColumns: [],
+        lastSyncedAt: null,
+      };
+      if (world.heldSyncCreates === 0) return okAsync(sync);
+      world.heldSyncCreates -= 1;
+      return new ResultAsync(
+        new Promise<Result<typeof sync, { code: string; message: string }[]>>(
+          (resolve) => {
+            world.settle.push((outcome) =>
+              resolve(
+                outcome === 'ok'
+                  ? ok(sync)
+                  : err([{ code: 'NETWORK_ERROR', message: 'lost' }])
+              )
+            );
+          }
+        )
+      );
+    },
+  },
+}));
+
+const detail = {
+  database: { id: 'database-existing', name: 'Roadmap' },
+  tables: [],
+} as unknown as DatabaseDetail;
+
+function picker() {
+  return render(() => (
+    <QueryClientProvider client={queryClient}>
+      <SyncedDatabaseDialog
+        open
+        onOpenChange={vi.fn()}
+        createdFrom="test"
+        onCreated={vi.fn()}
+      />
+    </QueryClientProvider>
+  ));
+}
+
+function syncDialog() {
+  return render(() => (
+    <QueryClientProvider client={queryClient}>
+      <SyncDialog detail={detail} onTableAdded={vi.fn()} onClose={vi.fn()} />
+    </QueryClientProvider>
+  ));
+}
+
+async function chooseGranola() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Sync' }));
+}
+
+const storedAttempts = () =>
+  Object.keys(sessionStorage).filter((key) =>
+    key.startsWith('macro.synced-database-attempt.')
+  );
+
+beforeEach(() => {
+  world.databaseCreates = [];
+  world.syncCreates = [];
+  world.heldSyncCreates = 0;
+  world.settle = [];
+  sessionStorage.clear();
+  queryClient.clear();
+});
+
+afterEach(() => cleanup());
+
+describe('sync pickers while a choice is pending', () => {
+  it('keeps the integrations link from leaving mid-create', async () => {
+    const onOpenChange = vi.fn();
+    world.heldSyncCreates = 1;
+    render(() => (
+      <QueryClientProvider client={queryClient}>
+        <SyncedDatabaseDialog
+          open
+          onOpenChange={onOpenChange}
+          createdFrom="test"
+          onCreated={vi.fn()}
+        />
+      </QueryClientProvider>
+    ));
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+
+    const link = screen.getByRole('button', {
+      name: 'Connect it in Settings → Integrations',
+    });
+    fireEvent.click(link);
+
+    expect((link as HTMLButtonElement).disabled).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('never brings back an attempt another picker finished, so the next create is new', async () => {
+    world.heldSyncCreates = 1;
+    const first = picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+
+    const second = picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(2));
+    await waitFor(() => expect(storedAttempts()).toEqual([]));
+    second.unmount();
+
+    world.settle[0]?.('lost');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(storedAttempts()).toEqual([]);
+
+    picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.databaseCreates).toHaveLength(3));
+    expect(world.databaseCreates[1]).toBe(world.databaseCreates[0]);
+    expect(world.databaseCreates[2]).not.toBe(world.databaseCreates[0]);
+  });
+
+  it('retries a pending add-table sync id when the dialog is reopened', async () => {
+    world.heldSyncCreates = 1;
+    const first = syncDialog();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+
+    syncDialog();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(2));
+
+    expect(world.syncCreates[1]).toEqual(world.syncCreates[0]);
+    world.settle[0]?.('ok');
+  });
+});

@@ -913,8 +913,10 @@ last run stopped before reading the whole source), when they last succeeded,
 and any columns that stopped syncing. **Sync now** asks for a run; **Stop syncing** removes the sync and keeps
 the table and rows. **Add a synced table** offers Granola meetings and each
 readable Notion database; a source that isn't connected links to
-**Settings → Integrations**, and a source the database already mirrors reads
-**Already synced**. Choosing one adds the table and switches to it; the list
+**Settings → Integrations** (disabled, like closing, while a choice is
+pending), and a source the database already mirrors reads **Already
+synced**. The new sync's id is saved per user, database and source before
+the request, so reopening the dialog mid-add retries it. Choosing one adds the table and switches to it; the list
 polls until its first run finishes. **Create → Synced database** (in the
 launcher and command menu) opens the same source choice, creates a database
 named after the source, adds the sync to it, and opens it; the database keeps

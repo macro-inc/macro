@@ -3,6 +3,7 @@ import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { useSettingsState } from '@core/constant/SettingsState';
+import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import NotionIcon from '@icon/mcp-notion.svg';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
@@ -18,7 +19,6 @@ import { Dialog } from '@ui/components/Dialog';
 import { Panel } from '@ui/components/Panel';
 import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { match, P } from 'ts-pattern';
-import { v7 as uuidv7 } from 'uuid';
 import { toViewColumn } from '../../database/queries/column-detail';
 import {
   GRANOLA_APP_SLUG,
@@ -26,8 +26,10 @@ import {
 } from '../../granola-connect/core/granola';
 import { formatTimeAgo, syncSourceKey } from '../core/database-syncs';
 import {
+  beginTableSyncAttempt,
   createTableSync,
   deleteTableSync,
+  finishTableSyncAttempt,
   runTableSync,
   useDatabaseSyncSources,
   useDatabaseSyncs,
@@ -65,9 +67,8 @@ export function SyncDialog(props: {
   const syncs = useDatabaseSyncs(databaseId);
   const sources = useDatabaseSyncSources();
   const { openSettings } = useSettingsState();
+  const userId = useUserId();
   const [pendingKey, setPendingKey] = createSignal<string>();
-  /** One id per source until its create succeeds, so a retry answers the first attempt. */
-  const attemptIds: Record<string, string> = {};
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -79,6 +80,8 @@ export function SyncDialog(props: {
     loadedSyncs().map((sync) => syncSourceKey(sync.source));
 
   function openConnections() {
+    // Leaving mid-add would orphan the request's outcome.
+    if (pendingKey()) return;
     props.onClose();
     openSettings('Connected');
   }
@@ -86,9 +89,9 @@ export function SyncDialog(props: {
   async function create(source: DatabaseSyncSource) {
     if (pendingKey()) return;
     const key = syncSourceKey(source);
-    attemptIds[key] ??= uuidv7();
-    const id = attemptIds[key];
     const forDatabase = databaseId();
+    const user = userId() ?? '';
+    const id = beginTableSyncAttempt(user, forDatabase, key);
     setPendingKey(key);
     const result = await Telemetry.span(
       'database.sync.create',
@@ -101,6 +104,7 @@ export function SyncDialog(props: {
         return created;
       }
     );
+    if (result.isOk()) finishTableSyncAttempt(user, forDatabase, key, id);
     if (disposed) return;
     setPendingKey(undefined);
     if (result.isErr()) {
@@ -118,7 +122,6 @@ export function SyncDialog(props: {
       );
       return;
     }
-    delete attemptIds[key];
     if (databaseId() === forDatabase) props.onTableAdded(result.value.tableId);
   }
 

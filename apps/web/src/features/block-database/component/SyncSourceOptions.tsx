@@ -50,7 +50,10 @@ export function SyncSourceOptions(props: SyncSourceOptionsProps) {
           }
         />
         <Show when={!props.sources.granola.connected}>
-          <ConnectHint onOpenConnections={props.onOpenConnections}>
+          <ConnectHint
+            disabled={props.pendingKey !== undefined}
+            onOpenConnections={props.onOpenConnections}
+          >
             {t('databaseSyncs.granolaNotConnected')}
           </ConnectHint>
         </Show>
@@ -86,7 +89,10 @@ export function SyncSourceOptions(props: SyncSourceOptionsProps) {
           }
         >
           <Match when={!props.sources.notion.connected}>
-            <ConnectHint onOpenConnections={props.onOpenConnections}>
+            <ConnectHint
+              disabled={props.pendingKey !== undefined}
+              onOpenConnections={props.onOpenConnections}
+            >
               {t('databaseSyncs.notionNotConnected')}
             </ConnectHint>
           </Match>
@@ -123,6 +129,8 @@ function SourceHeading(props: {
 
 function ConnectHint(props: {
   children: JSX.Element;
+  /** While a choice is pending, leaving for settings would orphan it. */
+  disabled: boolean;
   onOpenConnections: () => void;
 }) {
   return (
@@ -132,6 +140,7 @@ function ConnectHint(props: {
         type="button"
         variant="link"
         size="xs"
+        disabled={props.disabled}
         onClick={props.onOpenConnections}
       >
         {t('databaseSyncs.openIntegrations')}
