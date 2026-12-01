@@ -6,7 +6,7 @@ import {
   type Recording,
   replay,
 } from '../../../behavior/capabilities/skills/replay.ts';
-import { logIn } from '../skill.ts';
+import { codeSource, logIn } from '../skill.ts';
 
 const skills: readonly Listed[] = [{ source: 'macro', skill: logIn }];
 const item = {
@@ -47,7 +47,7 @@ const secret = (at: Stepped, detail: string) => ({
 });
 
 const start: readonly Recorded[] = [
-  { call: 'vault.find', name: 'Linear', result: { ...item, access: 'usable' } },
+  { call: 'vault.usable', item, result: true },
   { call: 'open', url: site, result: form },
   {
     call: 'subgoal',
@@ -97,7 +97,7 @@ test('signs in with a pasted username and password, and proves it on the page', 
       {
         call: 'verify',
         claim: 'signed in',
-        proof: { urlIncludes: 'linear.app', noField: 'password' },
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
         page: home,
       },
     ])
@@ -124,7 +124,11 @@ test('takes an emailed code for the second step', async () => {
         request: submit,
         result: secret(code, 'a password or code goes in e7: paste it'),
       },
-      { call: 'mailbox.code', query: { since: at }, result: '482913' },
+      {
+        call: 'mailbox.code',
+        query: { from: 'linear', since: at },
+        result: '482913',
+      },
       { call: 'enter', value: '482913', where: 'the code field', result: code },
       {
         call: 'subgoal',
@@ -135,7 +139,7 @@ test('takes an emailed code for the second step', async () => {
       {
         call: 'verify',
         claim: 'signed in',
-        proof: { urlIncludes: 'linear.app', noField: 'password' },
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
         page: home,
       },
     ])
@@ -169,7 +173,7 @@ test('pastes an authenticator code from the vault when the page asks for one', a
       {
         call: 'verify',
         claim: 'signed in',
-        proof: { urlIncludes: 'linear.app', noField: 'password' },
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
         page: home,
       },
     ])
@@ -188,7 +192,7 @@ test('fails when the site still shows the password field', async () => {
       {
         call: 'verify',
         claim: 'signed in',
-        proof: { urlIncludes: 'linear.app', noField: 'password' },
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
         page: password,
       },
     ])
@@ -202,7 +206,7 @@ test('fails when the site still shows the password field', async () => {
 test('is blocked before any step when the vault item is not usable', async () => {
   const replayed = await replay(
     skills,
-    recording([{ call: 'vault.find', name: 'Linear', result: undefined }])
+    recording([{ call: 'vault.usable', item, result: false }])
   );
   expect(replayed.ran.outcome).toEqual({
     kind: 'blocked',
@@ -238,4 +242,41 @@ test('is blocked by a human check it could not pass', async () => {
     ])
   );
   expect(replayed.ran.outcome.kind).toBe('blocked');
+});
+
+test('takes an emailed code even when the page offers an authenticator instead', () => {
+  expect(
+    codeSource(
+      '- text "We emailed you a code"\n- button "Use authenticator app instead"'
+    )
+  ).toBe('mailbox');
+  expect(
+    codeSource('- text "Enter the code from your authenticator app"')
+  ).toBe('authenticator');
+  expect(codeSource('- textbox "Code"')).toBe('mailbox');
+});
+
+test('fails while the page still asks for the code', async () => {
+  const wrong = page(
+    'https://linear.app/login/code',
+    '- text "Incorrect code"\n- textbox "Code" [ref=e7]'
+  );
+  const replayed = await replay(
+    skills,
+    recording([
+      ...start,
+      { call: 'subgoal', request: submit, result: done(wrong) },
+      { call: 'page', result: wrong },
+      {
+        call: 'verify',
+        claim: 'signed in',
+        proof: { urlIncludes: 'linear.app', noFields: ['password', 'code'] },
+        page: wrong,
+      },
+    ])
+  );
+  expect(replayed.ran.outcome).toMatchObject({
+    kind: 'failed',
+    error: 'not signed in: the page still has a "code" field',
+  });
 });

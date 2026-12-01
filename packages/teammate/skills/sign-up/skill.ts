@@ -6,7 +6,15 @@
  */
 import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
-import { hostOf, reach, VaultItem } from '../common.ts';
+import {
+  domainOf,
+  hasField,
+  hostOf,
+  nameOf,
+  onSite,
+  reach,
+  VaultItem,
+} from '../common.ts';
 import guidance from './guidance.md' with { type: 'text' };
 
 /** Password fields a sign-up form may show in a row: the password, and its confirmation. */
@@ -53,7 +61,8 @@ export const signUp = skill({
       step.reason === 'secret_field' && pasted < mostPasswordFields;
       pasted += 1
     ) {
-      if (/\bcode\b/i.test(step.detail)) break;
+      // The field it stopped at, by its name on the page: a code waits for mail.
+      if (!hasField(step.page, /password/i)) break;
       await s.paste(
         { item, field: 'password' },
         pasted === 0
@@ -68,14 +77,17 @@ export const signUp = skill({
         ['secret_field']
       );
     }
-    const link = await s.mailbox.link({ since });
+    // Only the site's own mail, and only a link to the site itself.
+    const mail = { from: nameOf(host), since };
+    const found = await s.mailbox.link(mail);
+    const link = found !== undefined && onSite(found, host) ? found : undefined;
     if (link !== undefined) {
       await s.open(link);
       await reach(s, {
         goal: 'Confirm the email if the page asks you to press a button; stop when it says the email is confirmed or shows the account.',
       });
     } else {
-      const code = await s.mailbox.code({ since });
+      const code = await s.mailbox.code(mail);
       if (code === undefined)
         return s.chat.ask(
           `I signed up to ${host} as ${address}, but no confirmation email came. Should I try again later?`
@@ -87,7 +99,7 @@ export const signUp = skill({
     }
     return s.verify(
       'signed up',
-      { urlIncludes: host.replace(/^www\./, ''), noField: 'password' },
+      { urlIncludes: domainOf(host), noFields: ['password', 'code'] },
       { item }
     );
   },

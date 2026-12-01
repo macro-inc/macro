@@ -5,11 +5,25 @@
  */
 import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
-import { hostOf, reach, usable, VaultItem } from '../common.ts';
+import {
+  domainOf,
+  hostOf,
+  nameOf,
+  reach,
+  usable,
+  VaultItem,
+} from '../common.ts';
 import guidance from './guidance.md' with { type: 'text' };
 
-/** Words on a page that asks for an authenticator app's code rather than an emailed one. */
+/** Words on a page whose code was emailed: these win, since such pages often offer an authenticator instead. */
+const emailed =
+  /\bemail(?:ed)?\b|sent (?:you |a )?(?:a )?code|check your (?:inbox|mail)/i;
+/** Words on a page that asks for an authenticator app's code. */
 const authenticator = /authenticator|authentication app|2fa app|totp/i;
+
+/** Where the code the page asks for comes from: the mailbox unless only an authenticator is named. */
+export const codeSource = (page: string): 'mailbox' | 'authenticator' =>
+  !emailed.test(page) && authenticator.test(page) ? 'authenticator' : 'mailbox';
 
 const Input = z.object({ site: z.url(), item: VaultItem });
 
@@ -51,10 +65,10 @@ export const logIn = skill({
       ['secret_field']
     );
     if (submitted.reason === 'secret_field') {
-      if (authenticator.test(submitted.page.snapshot ?? ''))
+      if (codeSource(submitted.page.snapshot ?? '') === 'authenticator')
         await s.paste({ item, code: true }, 'the code field');
       else {
-        const code = await s.mailbox.code({ since });
+        const code = await s.mailbox.code({ from: nameOf(host), since });
         if (code === undefined)
           return s.chat.ask(
             `${host} asked for a sign-in code for ${item.name} and none came to my mailbox. Where does it go?`
@@ -68,7 +82,8 @@ export const logIn = skill({
     const page = await s.page();
     return s.verify(
       'signed in',
-      { urlIncludes: host.replace(/^www\./, ''), noField: 'password' },
+      // Signed in: on the site, with no password or code still asked for.
+      { urlIncludes: domainOf(host), noFields: ['password', 'code'] },
       { url: page.url, account: item.name }
     );
   },

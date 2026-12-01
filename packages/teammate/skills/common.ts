@@ -4,6 +4,7 @@
  */
 import { match } from 'ts-pattern';
 import { z } from 'zod';
+import type { Stepped } from '../behavior/capabilities/browser/browse.ts';
 import type {
   Kit,
   Subgoal,
@@ -65,13 +66,37 @@ export const usable = <
   Input extends { readonly item: VaultItem },
 >(): Precondition<Input> => ({
   name: 'the vault item is usable',
-  check: async (s, { item }) => {
-    const found = await s.vault.find(item.name);
-    return found?.itemId === item.itemId
+  check: async (s, { item }) =>
+    (await s.vault.usable(item))
       ? undefined
-      : `"${item.name}" isn't usable: ask your owner with requestSecretAccess`;
-  },
+      : `"${item.name}" isn't usable: ask your owner with requestSecretAccess`,
 });
 
 /** The host of a site's address, for proof and names. */
 export const hostOf = (site: string): string => new URL(site).host;
+
+/** The site's own domain: its host's last two labels (`linear.app` for `www.linear.app`). */
+export const domainOf = (host: string): string =>
+  host.split('.').slice(-2).join('.');
+
+/** The site's name as its mail's sender shows it: `linear` for `linear.app`. */
+export const nameOf = (host: string): string =>
+  domainOf(host).split('.')[0] ?? host;
+
+/** Whether a link goes to the site itself (its domain or a subdomain). */
+export const onSite = (link: string, host: string): boolean => {
+  const domain = domainOf(host);
+  try {
+    const linked = new URL(link).host;
+    return linked === domain || linked.endsWith(`.${domain}`);
+  } catch {
+    return false;
+  }
+};
+
+/** Whether the page has a text field whose accessible name matches. */
+export const hasField = (page: Stepped, name: RegExp): boolean =>
+  (page.snapshot ?? '').split('\n').some((line) => {
+    const named = /\btextbox\s+"([^"]*)"/i.exec(line);
+    return named?.[1] !== undefined && name.test(named[1]);
+  });

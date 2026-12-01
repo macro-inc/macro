@@ -76,7 +76,7 @@ const steps: readonly Recorded[] = [
   { call: 'subgoal', request: goOn, result: done(welcome) },
   {
     call: 'mailbox.link',
-    query: { since: at },
+    query: { from: 'example', since: at },
     result: 'https://www.example.com/confirm?t=1',
   },
   { call: 'open', url: 'https://www.example.com/confirm?t=1', result: welcome },
@@ -90,7 +90,7 @@ const steps: readonly Recorded[] = [
   {
     call: 'verify',
     claim: 'signed up',
-    proof: { urlIncludes: 'example.com', noField: 'password' },
+    proof: { urlIncludes: 'example.com', noFields: ['password', 'code'] },
     page: welcome,
   },
 ];
@@ -114,8 +114,16 @@ test('asks the owner when no confirmation email comes', async () => {
     at,
     steps: [
       ...steps.slice(0, 8),
-      { call: 'mailbox.link', query: { since: at }, result: undefined },
-      { call: 'mailbox.code', query: { since: at }, result: undefined },
+      {
+        call: 'mailbox.link',
+        query: { from: 'example', since: at },
+        result: undefined,
+      },
+      {
+        call: 'mailbox.code',
+        query: { from: 'example', since: at },
+        result: undefined,
+      },
       {
         call: 'chat.ask',
         question: `I signed up to www.example.com as ${address}, but no confirmation email came. Should I try again later?`,
@@ -123,4 +131,44 @@ test('asks the owner when no confirmation email comes', async () => {
     ],
   });
   expect(replayed.ran.outcome.kind).toBe('needs_owner');
+});
+
+test("doesn't open a link to another site: it looks for a code instead", async () => {
+  const replayed = await replay(skills, {
+    skill: 'sign-up',
+    input: { site },
+    at,
+    steps: [
+      ...steps.slice(0, 8),
+      {
+        call: 'mailbox.link',
+        query: { from: 'example', since: at },
+        result: 'https://tracker.mail.test/confirm?t=1',
+      },
+      {
+        call: 'mailbox.code',
+        query: { from: 'example', since: at },
+        result: '552211',
+      },
+      {
+        call: 'enter',
+        value: '552211',
+        where: 'the verification code field',
+        result: welcome,
+      },
+      {
+        call: 'subgoal',
+        request: { goal: 'Submit the code; stop when the account shows.' },
+        result: done(welcome),
+      },
+      {
+        call: 'verify',
+        claim: 'signed up',
+        proof: { urlIncludes: 'example.com', noFields: ['password', 'code'] },
+        page: welcome,
+      },
+    ],
+  });
+  expect(replayed.divergence).toBeUndefined();
+  expect(replayed.ran.outcome.kind).toBe('ok');
 });
