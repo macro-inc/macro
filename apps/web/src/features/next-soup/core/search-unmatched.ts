@@ -117,8 +117,8 @@ const namesAlone = (term: string, name: string) =>
  * no name reaches, or a person or inbox written by a name rather than an
  * address, which the search leaves out. The query is read whole, as the
  * search reads it (with `type:email`, `in:#` names a label, not a channel),
- * and tokens bound to ids name what they stand for. A value on its way to
- * `me` names nothing yet.
+ * and tokens bound to ids name what they stand for. A person on their way
+ * to `me` names nothing yet; an inbox has no `me`.
  */
 export function unmatchedSearchOperator(
   text: string,
@@ -160,10 +160,17 @@ export function unmatchedSearchOperator(
   for (const { term, start, end } of tokens) {
     if (bound.has(term)) continue;
     const value = ADDRESS_VALUE.exec(term);
-    if (!value || !isUnfinishedSearchOperator(term)) continue;
+    if (!value) continue;
     const name = value[2] ?? '';
-    if ('me'.startsWith(name.toLowerCase())) continue;
+    // A quoted name (`author:"Pine Martin"`) keeps its spaces, so the search
+    // reads it as words rather than as an operator still being typed; neither
+    // is an address. A whole quoted phrase (`"author: Jane Doe"`) is words.
+    const raw = text.slice(start, end);
+    const quotedName = isPhraseQuote(raw.charAt(raw.indexOf(':') + 1));
+    if (!isUnfinishedSearchOperator(term) && !(quotedName && /\s/.test(name)))
+      continue;
     const kind = value[1]?.toLowerCase() === 'inbox' ? 'inbox' : 'person';
+    if (kind === 'person' && 'me'.startsWith(name.toLowerCase())) continue;
     found.push({ kind, name, start, end });
     break;
   }
@@ -282,7 +289,8 @@ export function searchOperatorFix(
     .with('person', () => {
       const person = values.people[0];
       if (!person) return undefined;
-      const operator = token.split(':')[0]?.toLowerCase();
+      // A token quoted whole (`"author:pine"`) opens with its quote.
+      const operator = token.split(':')[0]?.replace(/^\W+/, '').toLowerCase();
       return {
         label: person.name ?? person.email,
         insert: `${operator}:${person.email}`,

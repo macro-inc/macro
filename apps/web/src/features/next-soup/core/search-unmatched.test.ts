@@ -39,6 +39,17 @@ describe('unmatchedSearchOperator', () => {
       start: 0,
       end: 13,
     });
+    // A whole quoted phrase is words, though it starts like an operator.
+    expect(
+      unmatchedSearchOperator('"author: Jane Doe"', LOOKUP)
+    ).toBeUndefined();
+    // Quoted, a full name keeps its space and reads as words, not an address.
+    expect(unmatchedSearchOperator('author:"Pine Martin"', LOOKUP)).toEqual({
+      kind: 'person',
+      name: 'Pine Martin',
+      start: 0,
+      end: 20,
+    });
   });
 
   it('names nothing when every operator reaches something', () => {
@@ -68,9 +79,21 @@ describe('unmatchedSearchOperator', () => {
     ).toBeUndefined();
   });
 
-  it('waits while a value may still become me', () => {
+  it('waits while a person may still become me', () => {
     expect(unmatchedSearchOperator('assignee:m', LOOKUP)).toBeUndefined();
     expect(unmatchedSearchOperator('author:ME', LOOKUP)).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('assignee:pine@example.com', LOOKUP)
+    ).toBeUndefined();
+  });
+
+  it('names an inbox written as me, which inbox: does not take', () => {
+    expect(unmatchedSearchOperator('inbox:me', LOOKUP)).toEqual({
+      kind: 'inbox',
+      name: 'me',
+      start: 0,
+      end: 8,
+    });
   });
 });
 
@@ -126,6 +149,15 @@ describe('searchOperatorFix', () => {
     expect(fix('Assignee:pine')).toEqual({
       label: 'Pine Martin',
       text: 'assignee:pine.martin@example.com',
+    });
+    // Quotes go with the token they surround.
+    expect(fix('budget author:"Pine Martin" q3')).toEqual({
+      label: 'Pine Martin',
+      text: 'budget author:pine.martin@example.com q3',
+    });
+    expect(fix('"author:pine"')).toEqual({
+      label: 'Pine Martin',
+      text: 'author:pine.martin@example.com',
     });
   });
 
