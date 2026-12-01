@@ -169,7 +169,7 @@ test("hand_off hands the agent a task that outlives the call, reporting back in 
     work: {
       start: async (request: WorkRequest) => {
         started.push(request);
-        return { id: `w${started.length}` };
+        return { id: `w${started.length}`, ack: 'none' as const };
       },
     },
     emit: (type: string, data?: unknown) => events.push([type, data]),

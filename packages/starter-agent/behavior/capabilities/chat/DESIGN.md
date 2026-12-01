@@ -45,9 +45,23 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    it, and is batched with the rest of its channel. One conversation at a time per channel;
    channels don't wait on each other.
 4. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
-   shows as typing. The run only talks: anything longer it hands to itself with `doLater`. If the
-   run dies before answering anything, the conversation is pushed to `unanswered`, and the later
-   area hands a run of its own the task of answering it.
+   shows as typing. The run only talks: the `reply-run` guard (`agent/guards/reply-run.ts`)
+   refuses the browser, CAPTCHA and desktop tools, subagents and long shell commands in it, so
+   the next message in the conversation never waits behind computer work. Anything longer it
+   hands to itself with `doLater`, which saves the task and only then posts the `ack` line. Every
+   post, reply or reaction a wake's scripts make leaves a receipt under the wake's id
+   (`receipts.ts`, `state/run/chat/receipts`); the turn reads its own wake's receipts
+   (`agent/wakes.ts` joins the conversation to its wake), so another wake posting in the same DM
+   never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
+   an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
+   the task of answering it.
+5. **Tasks** (`capabilities/later`). A task's record (`state/run/later/tasks/<id>`) holds the
+   acknowledgement, the run's state and its reports. Its run reports a blocker or a milestone
+   with `reportProgress` (milestones at most every ten minutes) and ends with one `finishTask`.
+   A run that ends without a delivered final word has one posted for it; a run silent for ten
+   minutes gets a "still on it" notice (again every thirty); one lost to a restart is reported
+   as such when its quiet check fires. Every wake's system prompt lists each task's live state
+   and latest update, so "what's going on" is answered from the record.
 
 ## Rules the code keeps
 
