@@ -9,7 +9,7 @@ use entity_kind::Entity;
 use notification::domain::models::NotificationState;
 
 use super::*;
-use crate::domain::models::{WorkFeedItemType, WorkFeedMode, WorkFeedStackKind};
+use crate::models::{WorkFeedItemType, WorkFeedMode, WorkFeedStackKind};
 
 const DOC: u128 = 0xD0;
 const OTHER_DOC: u128 = 0xD1;

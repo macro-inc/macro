@@ -36,6 +36,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`soup_types`](soup_types/AGENTS.md) | Part of the Soup feed (Home/Recent, the unified activity feed). |
 | [`source_items`](source_items/AGENTS.md) | Backfill, audit and tests for the `source_items` listing projection: one row per (source, document/chat/project) that soup reads newest first. |
 | [`work_feed`](work_feed/AGENTS.md) | Part of Home — the combined work feed: one paginated, stacked, live-updating list of things that need the viewer's attention plus work they recently did. |
+| [`work_feed/core`](work_feed/core/AGENTS.md) (package `work_feed_core`) | Part of `work_feed`: the domain: models, ports and services. No I/O. |
 
 ## Recipes
 

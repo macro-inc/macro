@@ -1,7 +1,7 @@
 use attention_feed::test_support::viewer_id;
 
 use super::*;
-use crate::domain::models::WorkFeedMode;
+use crate::models::WorkFeedMode;
 
 #[test]
 fn no_types_means_every_type() {

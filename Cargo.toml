@@ -538,6 +538,7 @@ members = [
   "crates/search/soup/core",
   "crates/search/soup/inbound",
   "crates/search/soup/outbound",
+  "crates/search/work_feed/core",
 ]
 
 [workspace.dependencies]
@@ -1473,6 +1474,7 @@ whatsmeow = { path = "crates/whatsapp/whatsmeow" }
 whatsmeow_proto = { path = "crates/whatsapp/whatsmeow_proto" }
 whatsmeow_signal = { path = "crates/whatsapp/whatsmeow_signal" }
 work_feed = { path = "crates/search/work_feed" }
+work_feed_core = { path = "crates/search/work_feed/core", default-features = false }
 worker_rs_otel = { path = "crates/platform/worker_rs_otel" }
 xtask_graph = { path = "tooling/xtask/crates/xtask_graph" }
 xtask_local_telemetry = { path = "tooling/xtask/crates/xtask_local_telemetry" }
