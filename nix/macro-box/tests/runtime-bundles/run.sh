@@ -25,8 +25,9 @@ install -m 644 "$repo/nix/macro-box/files/agent-runtime-update" "$base/docker/up
 install -m 644 "$repo/nix/macro-box/files/"{start-agent,agent-env-setting,agent-runtime-files.py} "$base/docker/"
 install -m 644 "$test_dir"/{setup.sh,service.ts,land.sh} "$base/docker/"
 # A migrate runs the bundle's own @macro-inc/teammate migration.
-mkdir -p "$base/teammate"
+mkdir -p "$base/teammate/behavior/capabilities"
 cp -r "$repo/packages/teammate/package.json" "$repo/packages/teammate/migrate" "$base/teammate/"
+cp -r "$repo/packages/teammate/behavior/capabilities/migration" "$base/teammate/behavior/capabilities/"
 
 docker run -d --name "$fixture" --privileged --cgroupns=private --tmpfs /run \
   --tmpfs /run/lock --network none \
@@ -280,7 +281,8 @@ test "$(runuser -u macro -- git log -1 --format=%s)" = "Move to @macro-inc/teamm
 test "$(runuser -u macro -- git rev-parse HEAD^)" = '"$fat"'
 test ! -e behavior
 grep -qx -- "- Be brief." AGENT.md
-jq -e .teammate package.json >/dev/null'
+jq -e .teammate package.json >/dev/null
+jq -e ".dropped | index(\"behavior/index.ts\")" state/memory/migration/moved.json >/dev/null'
 migrated=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
 guest "jq -e '.head == \"$migrated\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
 
