@@ -30,6 +30,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `agent_harness`).
 - `src/model_providers/`: per-harness runtime adapters — `cursor.rs`,
   `macrod.rs`, `in_memory.rs`.
+- The paid Macro Gemini 4 catalog is off by default. Its startup inputs are
+  `ENABLE_GEMINI_4_MODELS` and `GOOGLE_GEMINI_FRONTIER_API_KEY`. Stage
+  `agent-harness-service/dev` before considering `agent-harness-service/prd`.
+  The service evaluates Carbon's December 1, 2026 UTC cutoff at startup.
+  A process started before the cutoff needs a restart afterward to offer
+  Carbon. Keep both models gated until persisted signature replay,
+  entitlement, and effective Developer API billing are verified in that
+  environment. The frontier runtime keeps native signatures outside the ACP
+  log and refuses inference while `rig::streaming` TRACE would log requests.
+- Gemini 4 uses the existing per-attempt `ai_usage_observation` journal and
+  session-level `ai_usage` recorder. The offline authorization fixture
+  injects activated mode for its test run. The pricing
+  seed is visible to the existing recorder through `ai_effective_pricing` on
+  subsequent writes after the migration commits. Verify each model, owner,
+  and prompt, candidate, and thought token evidence in the existing recorder
+  in dev first and then in production before enabling customer access.
 - `src/containers.rs`: Daytona sandbox lifecycle; local Docker opt-in.
 - `src/runtime_gauges.rs`: one task recording, every minute, what the process
   holds per session as OTel gauges (`ahs.harness.workers`,
@@ -141,8 +157,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
   admission as the speech gateway (`brain::BrainAccess`). `/runs` answers
-  `started` (`runId`, `expiresAt`, `modelCalls`, `solves`), `budgetExceeded`
-  or `notConfigured` (either key missing). `solves.rs` owns the
+  `started` (`runId`, `expiresAt`, `modelCalls`, `solves`) or
+  `budgetExceeded`. `solves.rs` owns the
   `CaptchaSolver` port, the challenge (`recaptchaV2`/`recaptchaV3`/`turnstile`;
   the page URL loses its query, fragment and credentials; non-http(s) is a
   400), idempotency through the solves ledger (a finished `solveId` replays
@@ -155,8 +171,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   a caller that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
-  process for five minutes. `CAPSOLVER_API_KEY` is optional: unset or empty
-  answers `notConfigured` (no run needed). Only `solved` costs anything: a
+  process for five minutes. `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are
+  required and non-blank (`Config::validate_captcha_keys`, run at startup and
+  by `doppler_config`): solving is never off, and there is no
+  `notConfigured` answer. The no-Doppler local stack runs
+  `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
   `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
@@ -168,8 +187,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
-  `FIREWORK_API_KEY` (Doppler `shared_ai`, optional: unset or empty answers
-  503 `{"error":{"type":"not_configured"}}`). Same brain check; each call takes
+  `FIREWORK_API_KEY` (Doppler `shared_ai`, required). Same brain check; each call takes
   one model call from its solver run (refusals in the OpenAI shape with
   `error.code`); only `accounts/fireworks/models/kimi-k3`, output cap at most
   2048 (also when unset or null), and a stream gets `stream_options.include_usage`.
@@ -187,7 +205,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `"User"` id, default a fixed fake agent), rollout and admission always on,
   solver runs in the migrated MacroDB at `--database-url` (required), usage
   printed as JSON lines and served at `GET /_bench/usage`. `FIREWORK_API_KEY`
-  and `CAPSOLVER_API_KEY` optional (`OVERRIDE_CAPSOLVER_API_URL` for the
+  and `CAPSOLVER_API_KEY` required (`OVERRIDE_CAPSOLVER_API_URL` for the
   emulator); `--listen` defaults to loopback `127.0.0.1:8490`, since it
   holds real keys behind one bench key. Never deployed.
   `capsolver_live_contract` (ignored) solves the Turnstile and reCAPTCHA v2

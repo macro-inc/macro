@@ -3,6 +3,7 @@ import {
   searchNameBeingTyped,
   searchOperatorBeingTyped,
   searchOperatorCompletions,
+  searchOperatorTypedWhole,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
 import type {
@@ -279,11 +280,6 @@ export function SearchbarInput(
     .onChange(publish)
     .onEnter((event) => {
       if (editor.controls.isInlineMenuOpen()) return false;
-      const row = operatorRows()[activeIndex()];
-      if (row) {
-        pickOperator(row);
-        return true;
-      }
       if (props.keys) {
         props.keys.enter(event);
         return true;
@@ -297,11 +293,6 @@ export function SearchbarInput(
       return true;
     })
     .onEscape(() => {
-      if (operatorRows().length > 0) {
-        setDismissedFor(fieldText());
-        setActiveRow({ text: '', index: -1 });
-        return true;
-      }
       if (props.keys) {
         props.keys.escape();
         return true;
@@ -338,15 +329,13 @@ export function SearchbarInput(
         KEY_ARROW_DOWN_COMMAND,
         (event) => {
           if (editor.controls.isInlineMenuOpen()) return false;
-          if (activeIndex() < operatorRows().length - 1) {
-            moveActive(1);
-            return true;
-          }
           if (props.keys) {
             event?.preventDefault();
             if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
+          // Shift or Alt with it extends the selection, as in any field.
+          if (event?.shiftKey || event?.altKey) return false;
           // Past the last row the keyboard goes on to the results, as Mail's.
           lex.getRootElement()?.blur();
           return true;
@@ -358,14 +347,10 @@ export function SearchbarInput(
       lex.registerCommand(
         KEY_ARROW_UP_COMMAND,
         (event) => {
-          if (props.keys && operatorRows().length === 0) {
-            if (editor.controls.isInlineMenuOpen()) return false;
-            event?.preventDefault();
-            props.keys.arrow('up');
-            return true;
-          }
-          if (operatorRows().length === 0 || activeIndex() < 0) return false;
-          moveActive(-1);
+          if (!props.keys || operatorRows().length > 0) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
+          event?.preventDefault();
+          props.keys.arrow('up');
           return true;
         },
         COMMAND_PRIORITY_HIGH
@@ -398,6 +383,69 @@ export function SearchbarInput(
       // in Mail's field; an operator's name waits for its value.
       selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
     });
+  };
+  const dismissRows = () => {
+    setDismissedFor(fieldText());
+    setActiveRow({ text: '', index: -1 });
+  };
+  // The row Enter and Tab take: the highlighted one, or the first while an
+  // operator is still being typed. A plain word, or an operator typed whole,
+  // is a search already, so Enter runs it and Tab moves on.
+  const rowToTake = () => {
+    const rows = operatorRows();
+    const highlighted = rows[activeIndex()];
+    if (highlighted) return highlighted;
+    const typed = typing();
+    if (!typed || 'prefix' in typed || !operatorValues) return undefined;
+    if (searchOperatorTypedWhole(fieldText(), operatorValues())) {
+      return undefined;
+    }
+    return rows[0];
+  };
+  // An arrow the rows don't take goes on to the results, so they close. A
+  // host that owns the arrows (find in a channel) keeps the keyboard in the
+  // field, and the rows with it.
+  const leaveRows = () => {
+    if (!props.keys) dismissRows();
+    return false;
+  };
+  /** Does what `event` does to the open rows; false when they don't take it. */
+  const takeRowKey = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return false;
+    }
+    const rows = operatorRows();
+    const active = activeIndex();
+    switch (event.key) {
+      case 'ArrowDown':
+        if (active >= rows.length - 1) return leaveRows();
+        moveActive(1);
+        return true;
+      case 'ArrowUp':
+        if (active < 0) return leaveRows();
+        moveActive(-1);
+        return true;
+      case 'Enter': {
+        const row = rowToTake();
+        if (!row) return false;
+        pickOperator(row);
+        return true;
+      }
+      case 'Tab': {
+        const row = rowToTake();
+        if (!row) {
+          dismissRows();
+          return false;
+        }
+        pickOperator(row);
+        return true;
+      }
+      case 'Escape':
+        dismissRows();
+        return true;
+      default:
+        return false;
+    }
   };
   const hasContent = () => !!markdown().trim();
   const inline = () => props.variant === 'inline';
@@ -433,6 +481,29 @@ export function SearchbarInput(
       window.removeEventListener('scroll', measure, true);
     });
   });
+  // Open rows take their keys before the browser moves the cursor and before
+  // the surface around the field: global Search's results and its Escape are
+  // hotkeys, which read keys on the document as they go down, so the rows
+  // read them on the window, ahead of it.
+  const rowsOpen = createMemo(() => operatorRows().length > 0);
+  createEffect(
+    on(rowsOpen, (open) => {
+      if (!open) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        const target = event.target;
+        if (!(target instanceof Node) || !wrapper?.contains(target)) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (editor.controls.isInlineMenuOpen()) return;
+        if (!takeRowKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('keydown', onKeyDown, { capture: true });
+      onCleanup(() =>
+        window.removeEventListener('keydown', onKeyDown, { capture: true })
+      );
+    })
+  );
   createEffect(
     on(
       () => editor.controls.isInlineMenuOpen(),
@@ -453,7 +524,12 @@ export function SearchbarInput(
       )}
       data-search-bar-wrapper
       data-no-focus-restore
-      onFocusIn={() => setFocused(true)}
+      onFocusIn={() => {
+        // Focus coming back from outside offers the rows again, even for
+        // text whose rows were closed.
+        if (!focused()) setDismissedFor(undefined);
+        setFocused(true);
+      }}
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) return;

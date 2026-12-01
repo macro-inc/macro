@@ -8,7 +8,7 @@ import type { QueryClient } from '@tanstack/solid-query';
 type PrRefetch = { trailing: boolean };
 const ACTIVE_PR_REFETCHES = new WeakMap<QueryClient, Map<string, PrRefetch>>();
 
-async function invalidateActivePrQuery(
+export async function invalidateActivePrQuery(
   client: QueryClient,
   queryKey: readonly string[]
 ): Promise<void> {

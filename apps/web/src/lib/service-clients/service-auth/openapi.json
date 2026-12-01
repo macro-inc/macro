@@ -2816,7 +2816,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/TooManyPendingLinksResponse"
                 }
               }
             }
@@ -2984,7 +2984,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/TooManyPendingLinksResponse"
                 }
               }
             }
@@ -11615,6 +11615,21 @@
           "allow_non_admin_invites": {
             "type": "boolean",
             "description": "Whether non-admin members may invite users to the team after the\ntoggle."
+          }
+        }
+      },
+      "TooManyPendingLinksResponse": {
+        "type": "object",
+        "description": "A Gmail or Outlook connect refused because the user already has as many\nconnect attempts pending as they may.",
+        "required": ["message", "retry_at"],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "retry_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When enough pending attempts lapse for a new connect to start."
           }
         }
       },
