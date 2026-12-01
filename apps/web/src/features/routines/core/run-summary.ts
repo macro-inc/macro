@@ -368,12 +368,13 @@ function runKey(record: HistoryRecord, index: number): string {
 /**
  * Runs as list rows. Of three or more consecutive skips the first shows, and
  * the rest fold into one row after it, listed below that row while `isOpen`
- * holds for its key and runs. Two in a row both show: folding one would save
- * no row.
+ * holds for the runs in it. Two in a row both show: folding one would save
+ * no row. A fold is keyed by its oldest run, so a newer skip arriving above
+ * it keeps its row.
  */
 export function foldSkips(
   records: readonly HistoryRecord[],
-  isOpen: (key: string, folded: readonly HistoryRecord[]) => boolean,
+  isOpen: (folded: readonly HistoryRecord[]) => boolean,
   fold = true
 ): RunListEntry[] {
   const groups: HistoryRecord[][] = [];
@@ -386,8 +387,7 @@ export function foldSkips(
   let index = 0;
   for (const [first, ...rest] of groups) {
     if (!first) continue;
-    const firstKey = runKey(first, index);
-    entries.push({ kind: 'run', key: firstKey, record: first });
+    entries.push({ kind: 'run', key: runKey(first, index), record: first });
     index += 1;
     if (rest.length < 2) {
       for (const record of rest) {
@@ -396,9 +396,10 @@ export function foldSkips(
       }
       continue;
     }
-    const key = `skips:${firstKey}`;
+    const oldest = rest.at(-1) ?? first;
+    const key = `skips:${runKey(oldest, index + rest.length - 1)}`;
     entries.push({ kind: 'moreSkipped', key, records: rest });
-    const open = isOpen(key, rest);
+    const open = isOpen(rest);
     for (const record of rest) {
       if (open)
         entries.push({ kind: 'run', key: runKey(record, index), record });

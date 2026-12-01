@@ -162,6 +162,7 @@ function RunRow(props: {
     <RunTitle record={props.record} history={props.history}>
       {(title, conversation) => (
         <RunListRow
+          runId={props.record.id ?? undefined}
           outcome={runOutcome(props.record)}
           title={title()}
           summary={summary().text}
@@ -207,10 +208,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     visible: PAGE_SIZE,
     /** The run someone chose; until then the newest that ran shows. */
     chosenId: undefined as string | undefined,
-    /** Folded skips someone opened, by the key of their row. */
-    openSkips: [] as string[],
-    /** Folded skips someone closed, by the key of their row. */
-    closedSkips: [] as string[],
+    /** The run row keyboard focus last landed on in the list. */
+    focusedId: undefined as string | undefined,
+    /** Folded skips someone opened (true) or closed (false), by run. */
+    folds: {} as Record<string, boolean>,
   });
   const chooseFilter = (filter: RunFilter) =>
     setState({ filter, visible: PAGE_SIZE });
@@ -218,7 +219,16 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   const filtered = createMemo(() =>
     props.records.filter((record) => matchesFilter(record, state.filter))
   );
-  const visibleRecords = createMemo(() => filtered().slice(0, state.visible));
+  // Newer runs arriving never push the chosen or focused run off the page.
+  const visibleRecords = createMemo(() => {
+    const records = filtered();
+    const through = (id: string | undefined) =>
+      id ? records.findIndex((record) => record.id === id) + 1 : 0;
+    return records.slice(
+      0,
+      Math.max(state.visible, through(state.chosenId), through(state.focusedId))
+    );
+  });
   const chosen = () =>
     state.chosenId
       ? visibleRecords().find((record) => record.id === state.chosenId)
@@ -226,11 +236,21 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   const selected = () => chosen() ?? defaultRun(visibleRecords());
   const isSelected = (record: HistoryRecord) =>
     Boolean(record.id) && selected()?.id === record.id;
-  // A fold holding the chosen run shows it unless someone closed that fold,
-  // so loading more runs or a new skip arriving never hides the chosen row.
-  const skipsOpen = (key: string, folded: readonly HistoryRecord[]) =>
-    state.openSkips.includes(key) ||
-    (!state.closedSkips.includes(key) && folded.some(isSelected));
+  // A fold keeps what someone last did to it, read from its newest run that
+  // remembers, so runs arriving or loading around it don't undo that. Until
+  // then it opens around the chosen or focused run, so a refetch that forms a
+  // fold never hides either.
+  const skipsOpen = (folded: readonly HistoryRecord[]) => {
+    for (const record of folded) {
+      const open = record.id ? state.folds[record.id] : undefined;
+      if (open !== undefined) return open;
+    }
+    return folded.some(
+      (record) =>
+        isSelected(record) ||
+        (Boolean(record.id) && record.id === state.focusedId)
+    );
+  };
   // Skips fold everywhere but under Skipped, which is asking for them.
   const days = createMemo((): ListDay[] =>
     runDays(visibleRecords()).map((day) => {
@@ -248,15 +268,45 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     })
   );
   const dayKeys = createMemo(() => days().map((day) => day.key));
-  const toggleSkips = (key: string, folded: readonly HistoryRecord[]) => {
-    const open = skipsOpen(key, folded);
-    const without = (keys: string[]) => keys.filter((each) => each !== key);
+  const toggleSkips = (folded: readonly HistoryRecord[]) => {
+    const open = !skipsOpen(folded);
+    setState(
+      'folds',
+      Object.fromEntries(
+        folded.flatMap((record) => (record.id ? [[record.id, open]] : []))
+      )
+    );
+  };
+  let list: HTMLDivElement | undefined;
+  // Focus on a run row is remembered; a fold's toggle or the filters keep
+  // the last one, and leaving the list forgets it.
+  const trackFocus = (event: FocusEvent) => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(
+      '[data-run-id]'
+    );
+    if (row?.dataset.runId) setState('focusedId', row.dataset.runId);
+  };
+  const forgetFocus = (event: FocusEvent) => {
+    if (!list?.contains(event.relatedTarget as Node | null))
+      setState('focusedId', undefined);
+  };
+  // The last page takes its button away, so focus moves to the first run it
+  // added, opening the fold that run is in.
+  const loadMore = () => {
+    const shown = visibleRecords().length;
+    const first = filtered()[shown];
+    const last = filtered().length <= shown + PAGE_SIZE;
+    const target = last && first?.id ? first.id : undefined;
     setState({
-      openSkips: open ? without(state.openSkips) : [...state.openSkips, key],
-      closedSkips: open
-        ? [...state.closedSkips, key]
-        : without(state.closedSkips),
+      visible: shown + PAGE_SIZE,
+      ...(target ? { focusedId: target } : {}),
     });
+    if (!target || !list) return;
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-run-id]')];
+    rows
+      .find((row) => row.dataset.runId === target)
+      ?.querySelector('button')
+      ?.focus();
   };
   // Shift opens a run's conversation in a new split, as other lists do.
   const choose = (
@@ -319,9 +369,12 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
               }
             >
               <div
+                ref={list}
                 role="list"
                 aria-label={t('routineRuns.listLabel')}
                 class={cn(!selected() && 'mx-auto w-full max-w-3xl')}
+                onFocusIn={trackFocus}
+                onFocusOut={forgetFocus}
               >
                 {/* Keyed by date and run, so a new page or run keeps the rows it has. */}
                 <For each={dayKeys()}>
@@ -374,10 +427,8 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                                       time={
                                         records()[0] && runTime(records()[0])
                                       }
-                                      open={skipsOpen(entryKey, records())}
-                                      onToggle={() =>
-                                        toggleSkips(entryKey, records())
-                                      }
+                                      open={skipsOpen(records())}
+                                      onToggle={() => toggleSkips(records())}
                                     />
                                   )}
                                 </Match>
@@ -391,14 +442,12 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 </For>
               </div>
             </Show>
-            <Show when={filtered().length > state.visible}>
+            <Show when={filtered().length > visibleRecords().length}>
               <Button
                 variant="ghost"
                 size="sm"
                 class={cn('m-1.5 self-start', !selected() && 'self-center')}
-                onClick={() =>
-                  setState('visible', (count) => count + PAGE_SIZE)
-                }
+                onClick={loadMore}
               >
                 {t('routineRuns.loadMore')}
               </Button>
