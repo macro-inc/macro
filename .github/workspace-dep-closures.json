@@ -1931,6 +1931,8 @@
       "crates/agents/codex_cloud_agents",
       "crates/agents/codex_connection",
       "crates/agents/computer_screen",
+      "crates/agents/computer_screen/core",
+      "crates/agents/computer_screen/outbound",
       "crates/agents/cursor_api_key",
       "crates/agents/cursor_cloud_agents",
       "crates/agents/dynamic_ui",
@@ -8510,6 +8512,25 @@
     ],
     "computer_screen": [
       "crates/agents/computer_screen",
+      "crates/agents/computer_screen/core",
+      "crates/agents/computer_screen/outbound",
+      "crates/types/computer_id",
+      "crates/types/cowlike",
+      "crates/types/harness_id",
+      "crates/types/macro_user_id",
+      "crates/workspace-hack"
+    ],
+    "computer_screen_core": [
+      "crates/agents/computer_screen/core",
+      "crates/types/computer_id",
+      "crates/types/cowlike",
+      "crates/types/harness_id",
+      "crates/types/macro_user_id",
+      "crates/workspace-hack"
+    ],
+    "computer_screen_outbound": [
+      "crates/agents/computer_screen/core",
+      "crates/agents/computer_screen/outbound",
       "crates/types/computer_id",
       "crates/types/cowlike",
       "crates/types/harness_id",

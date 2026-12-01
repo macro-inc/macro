@@ -60,6 +60,8 @@ members = [
   "crates/agents/codex_connection",
   "crates/agents/codex_fold",
   "crates/agents/computer_screen",
+  "crates/agents/computer_screen/core",
+  "crates/agents/computer_screen/outbound",
   "crates/agents/cursor_api_key",
   "crates/agents/cursor_cloud_agents",
   "crates/agents/dynamic_ui",
@@ -511,8 +513,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/computer_screen/core",
-  "crates/agents/computer_screen/outbound",
 ]
 
 [workspace.dependencies]
