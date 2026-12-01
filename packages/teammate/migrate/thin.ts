@@ -83,6 +83,7 @@ export const blobId = (content: Uint8Array): string =>
     .digest('hex');
 
 const knownBlobs = new Set(history.blobs);
+const knownManifests = new Set(history.manifests);
 const starterTop = new Set(history.topLevel);
 const starterCapabilities = new Set(history.capabilities);
 
@@ -145,24 +146,38 @@ export const standingOf = (
   };
 };
 
+const transpiler = new Bun.Transpiler({ loader: 'ts' });
+
+/** A static import or export statement, type-only ones included. */
+const statement =
+  /^[ \t]*(?:import|export)\b[^'";]*?\bfrom[ \t]*['"]([^'"]+)['"]|^[ \t]*import[ \t]*['"]([^'"]+)['"]/gm;
+
+/**
+ * What a moved file imports: what it loads at run time (the transpiler's own
+ * scan), plus type-only imports, which the repository's check still needs.
+ */
+const importsOf = (source: string): string[] => [
+  ...new Set([
+    ...transpiler.scanImports(source).map((item) => item.path),
+    ...[...source.matchAll(statement)].map(
+      (match) => match[1] ?? match[2] ?? ''
+    ),
+  ]),
+];
+
+const relative = (specifier: string): boolean =>
+  specifier.startsWith('./') || specifier.startsWith('../');
+
 /** Relative imports in a moved capability that reach outside it. */
-const escapes = (path: string, source: string, root: string): string[] =>
-  [...source.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]*)['"]/g)]
-    .map((match) => match[1] ?? '')
+const escapes = (path: string, specifiers: readonly string[], root: string) =>
+  specifiers
+    .filter(relative)
     .filter(
       (specifier) =>
         !posix
           .normalize(posix.join(posix.dirname(path), specifier))
           .startsWith(`${root}/`)
     );
-
-/** Packages a moved capability imports for more than types. */
-const packages = (source: string): string[] =>
-  [
-    ...source
-      .replace(/^\s*(?:import|export)\s+type\b[^;]*;?/gm, '')
-      .matchAll(/(?:from|import)\s*\(?\s*['"]([^'"./][^'"]*)['"]/g),
-  ].map((match) => match[1] ?? '');
 
 /** Why a moved capability won't load as it is, if it won't. */
 const toPort = async (
@@ -184,18 +199,26 @@ const toPort = async (
       entry.type === 'blob' &&
       /\.[cm]?tsx?$/.test(path)
     ) {
-      const source = decoder.decode(await read(entry.sha));
-      const outside = escapes(path, source, root);
+      const name = path.slice(root.length + 1);
+      let specifiers: string[];
+      try {
+        specifiers = importsOf(decoder.decode(await read(entry.sha)));
+      } catch {
+        reasons.push(`${name} does not parse`);
+        continue;
+      }
+      const outside = escapes(path, specifiers, root);
       if (outside.length > 0)
-        reasons.push(
-          `${path.slice(root.length + 1)} imports ${outside.join(', ')}`
-        );
-      const missing = packages(source).filter(
-        (specifier) => !resolves(specifier)
+        reasons.push(`${name} imports ${outside.join(', ')}`);
+      const missing = specifiers.filter(
+        (specifier) =>
+          !relative(specifier) &&
+          !specifier.startsWith('/') &&
+          !resolves(specifier)
       );
       if (missing.length > 0)
         reasons.push(
-          `${path.slice(root.length + 1)} imports ${missing.join(', ')}, which the runtime lacks`
+          `${name} imports ${missing.join(', ')}, which the runtime lacks`
         );
     }
   return reasons.length > 0 ? reasons.join('; ') : undefined;
@@ -227,24 +250,8 @@ export const plan = async (
   };
 
   // A repository already moved names its teammate version in package.json.
-  const manifest = template.find((file) => file.path === 'package.json');
-  const repinned = async (sha: string): Promise<boolean> => {
-    if (manifest === undefined) return false;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(decoder.decode(await read(sha)));
-    } catch {
-      return false;
-    }
-    const teammate =
-      typeof parsed === 'object' && parsed !== null
-        ? Reflect.get(parsed, 'teammate')
-        : undefined;
-    return (
-      typeof teammate === 'string' &&
-      blobId(pinned(manifest.content, teammate)) === sha
-    );
-  };
+  const repinned = async (sha: string): Promise<boolean> =>
+    knownManifests.has(manifestId(await read(sha)));
 
   let standing = `## Standing instructions\n\n${noneYet}\n`;
   let charterEdited = false;
@@ -318,7 +325,7 @@ export const plan = async (
   dropped.splice(0, dropped.length, ...dropped.filter((path) => !same(path)));
   changed.splice(0, changed.length, ...changed.filter((path) => !same(path)));
   // What was left out, for the teammate to tell its owner and itself.
-  if (dropped.length > 0) {
+  if (dropped.length > 0 || charterEdited) {
     const unloadable = porting.map((item) => item.path);
     const record: MovedRecord = {
       from,
@@ -360,6 +367,15 @@ const pinned = (content: Uint8Array, version: string): Uint8Array => {
   return encoder.encode(
     `${JSON.stringify({ ...manifest, teammate: version }, null, 2)}\n`
   );
+};
+
+/** A `package.json` whatever teammate version it names (none if not JSON). */
+export const manifestId = (content: Uint8Array): string => {
+  try {
+    return blobId(pinned(content, ''));
+  } catch {
+    return '';
+  }
 };
 
 /** What `agent_git` seeds from the template (`crates/agent_git/build.rs`). */

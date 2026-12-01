@@ -10,6 +10,7 @@
  * fails until you do.
  */
 import { join } from 'node:path';
+import { manifestId } from './thin.ts';
 
 const prefixes = ['packages/starter-agent/', 'agent-teammates/starter-agent/'];
 /** Paths an agent's own repository keeps: never counted as the template's. */
@@ -43,6 +44,8 @@ export type StarterHistory = {
   readonly topLevel: readonly string[];
   /** The capabilities the old template carried in `behavior/capabilities`. */
   readonly capabilities: readonly string[];
+  /** Every template `package.json`, whatever teammate version it names. */
+  readonly manifests: readonly string[];
 };
 
 export const starterHistory = async (): Promise<StarterHistory> => {
@@ -59,6 +62,7 @@ export const starterHistory = async (): Promise<StarterHistory> => {
   const blobs = new Set<string>();
   const topLevel = new Set<string>();
   const capabilities = new Set<string>();
+  const manifests = new Set<string>();
   for (const commit of commits) {
     const listing = await git('ls-tree', '-r', '-z', commit, '--', ...prefixes);
     for (const record of listing.split('\0')) {
@@ -73,12 +77,19 @@ export const starterHistory = async (): Promise<StarterHistory> => {
       if (!owned.has(top)) topLevel.add(top);
       const capability = /^behavior\/capabilities\/([^/]+)\//.exec(path)?.[1];
       if (capability !== undefined) capabilities.add(capability);
+      if (path === 'package.json')
+        manifests.add(
+          manifestId(
+            new TextEncoder().encode(await git('cat-file', 'blob', blob))
+          )
+        );
     }
   }
   return {
     blobs: [...blobs].sort(),
     topLevel: [...topLevel].sort(),
     capabilities: [...capabilities].sort(),
+    manifests: [...manifests].filter((id) => id !== '').sort(),
   };
 };
 
