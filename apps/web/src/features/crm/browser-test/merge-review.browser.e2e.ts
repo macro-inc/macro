@@ -1,0 +1,160 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+
+// A cold Vite server compiles the app's shared modules for the first page.
+test.setTimeout(120_000);
+
+const DEVICES = [
+  { name: 'desktop', width: 1280, height: 800, hasTouch: false },
+  { name: 'phone', width: 390, height: 844, hasTouch: true },
+] as const;
+
+type Device = (typeof DEVICES)[number];
+
+async function open(page: Page, query: string) {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.route(/^http:\/\/localhost:\d+\//, async (route) => {
+    await route.fulfill({ response: await route.fetch({ maxRetries: 2 }) });
+  });
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  // Local container network changes can cancel Vite's initial module requests.
+  // Retry only that startup failure, never an interaction.
+  let networkChanged = false;
+  page.on('requestfailed', (request) => {
+    if (request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED')
+      networkChanged = true;
+  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    networkChanged = false;
+    await page.goto(
+      `/src/features/crm/browser-test/merge-review.html?${query}`
+    );
+    await page.waitForLoadState('networkidle');
+    if (!networkChanged) break;
+  }
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 30_000 });
+}
+
+// The open dialog hides the page from the accessibility tree on desktop.
+const calls = (page: Page) => page.getByLabel('Merge calls').locator('li');
+
+async function press(device: Device, target: Locator) {
+  if (device.hasTouch) await target.tap();
+  else await target.click();
+}
+
+async function reviewKeeping(page: Page, device: Device, name: string) {
+  // The radio input is visually hidden; its label covers the card and takes
+  // the press.
+  await press(
+    device,
+    page.getByRole('dialog').locator('label', { hasText: name })
+  );
+  await expect(
+    page.getByRole('radio', { name: new RegExp(name) })
+  ).toBeChecked();
+  await press(device, page.getByRole('button', { name: 'Review merge' }));
+}
+
+for (const device of DEVICES) {
+  test.describe(device.name, () => {
+    test.use({
+      viewport: { width: device.width, height: device.height },
+      hasTouch: device.hasTouch,
+      isMobile: device.hasTouch,
+    });
+
+    test('a company review that gets no answer offers Try again, and a confirm that gets none merges on the next try', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&drop=review,commit');
+      if (device.name === 'phone')
+        expect(await page.evaluate(() => innerWidth)).toBe(390);
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      await expect(
+        dialog.getByText('We couldn’t load the review. Try again.')
+      ).toBeVisible();
+      await expect(dialog.getByText('Nothing has changed.')).toBeVisible();
+      await expect(
+        dialog.getByText('These companies couldn’t be merged.')
+      ).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(
+        0
+      );
+      await page.screenshot({
+        path: test.info().outputPath('company-review-unanswered.png'),
+      });
+
+      await press(device, dialog.getByRole('button', { name: 'Try again' }));
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+      await expect(dialog).toContainText('Northwind Ltd goes away.');
+      await expect(calls(page)).toHaveText(['review:dropped', 'review:ok']);
+
+      await press(device, confirm);
+      await expect(
+        dialog.getByText(
+          'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.'
+        )
+      ).toBeVisible();
+      await expect(confirm).toBeEnabled();
+      await page.screenshot({
+        path: test.info().outputPath('company-confirm-unanswered.png'),
+      });
+
+      await press(device, confirm);
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel('Merged')).toHaveText(
+        'Northwind Ltd into Northwind Ceramics'
+      );
+      // Merging again sends the request key of the try that got no answer.
+      const [, , first, second] = await calls(page).allTextContents();
+      expect(first).toMatch(/^commit:dropped:/);
+      expect(second).toMatch(/^commit:ok:/);
+      expect(second?.split(':')[2]).toBe(first?.split(':')[2]);
+    });
+
+    test('a review of people that gets no answer offers Try again', async ({
+      page,
+    }) => {
+      await open(page, 'kind=contact&drop=review');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Imani Oduya');
+
+      await expect(
+        dialog.getByText('We couldn’t load the review. Try again.')
+      ).toBeVisible();
+      await expect(
+        dialog.getByText('These people couldn’t be merged.')
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath('people-review-unanswered.png'),
+      });
+
+      await press(device, dialog.getByRole('button', { name: 'Try again' }));
+      await expect(
+        dialog.getByRole('button', { name: 'Merge 2 people' })
+      ).toBeEnabled();
+      await expect(dialog).toContainText('Imani O. goes away.');
+    });
+
+    test('a refused review keeps its message, with Close and no Try again', async ({
+      page,
+    }) => {
+      await open(page, 'kind=contact&refuse=record_hidden');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Imani Oduya');
+
+      await expect(
+        dialog.getByText('One of these people is archived. Restore them first.')
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: 'Try again' })
+      ).toHaveCount(0);
+      await press(device, dialog.getByRole('button', { name: 'Close' }));
+      await expect(dialog).toBeHidden();
+    });
+  });
+}
