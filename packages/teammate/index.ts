@@ -32,7 +32,12 @@ import { packagedSkills } from './behavior/agent/skills.ts';
 import { capabilityServer } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
-import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
+import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
+import {
+  conversationChannel,
+  conversationsSource,
+} from './behavior/capabilities/chat/entry.ts';
+import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -249,6 +254,15 @@ setInterval(stops.tick, 1_000).unref();
 
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
+/** Marks each reply run before it runs, so its scripts answer its conversation once. */
+const replyRuns = receipts({
+  disk: base.disk,
+  join: base.join,
+  directory: receiptsDirectoryOf(base.state, base.join),
+  clock: base.clock,
+  wakeId: undefined,
+  id: () => crypto.randomUUID(),
+});
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
 // way back into this agent with no key, and its git identity: nothing else
@@ -345,7 +359,11 @@ const piAgent = agentPi({
   clock: base.clock,
   guards,
   wakeId: () => Bun.randomUUIDv7(),
-  started: wakeIds.started,
+  started: async (event, id) => {
+    wakeIds.started(event, id);
+    const channelId = conversationChannel(event);
+    if (channelId !== undefined) await replyRuns.replying(id, channelId);
+  },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.

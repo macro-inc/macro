@@ -1,0 +1,62 @@
+# brain_gateway
+
+## What it is
+
+Part of agent teammates: the harness routes a teammate's brain (Pi, in
+`@macro-inc/teammate`) calls for providers other than Anthropic, on Macro
+credits. Today `/brain/openai/v1/responses`. `/brain/anthropic` is still
+`services/agent_harness_service/src/anthropic_gateway.rs`.
+
+## How it works
+
+`inbound/axum_router.rs` reads the bearer key, `x-macro-agent-loop` and
+`x-macro-invocation` → `domain/service.rs` authorizes the agent
+(`BrainCallers`), holds the body to `domain/request.rs`'s policy, puts the
+agent's screen notices in a main-loop request (`domain/notices.rs`,
+`ScreenNotices`), forwards through `ProviderWire` (`outbound/openai.rs`), and
+streams the answer back unchanged while `domain/metering.rs` reads its usage
+with `agent::PassthroughUsage` and prices it with `agent::price_call`.
+
+## Scope
+
+- Owns: the closed model list (`BrainModel`), what a request may ask a
+  provider for, notice placement per wire format, metering a passed-through
+  answer, the provider error shapes of refusals.
+- Not here: agent keys, rollout, admission and holds → the host's
+  `BrainCallers` (`agent_harness_service::brain_gateways`, over
+  `anthropic_gateway::brain::BrainAccess`); notice storage and framing →
+  `computer_screen` and `anthropic_gateway/screen_notices.rs`; usage
+  parsing and pricing → `crates/agent` (`metering_http/passthrough.rs`,
+  `metering/per_call.rs`).
+
+## Recipes
+
+- Add a model: `BrainModel` (variant, `provider`, `wire_id`) → its
+  `ai_pricing` rows exist → `request/test.rs`'s allowlist message.
+- Add a provider: `Provider` → `request::Target`/`Operation` and its policy →
+  `notices::insert` → an outbound adapter → a router in `inbound` → the
+  error shape in `axum_router::refusal`.
+
+## Checks
+
+- `cargo test -p brain_gateway`
+
+## Gotchas
+
+- Every OpenAI call is forced to `store: false` and `service_tier: default`;
+  `previous_response_id`, `conversation`, `prompt`, `item_reference` items,
+  reasoning items without `encrypted_content`, any `file_id`, `background`
+  and hosted tools are refused: they reach state on Macro's shared OpenAI account or
+  bill outside the token meter.
+- The caller's headers never go upstream, and no `traceparent` goes to a
+  vendor.
+- A caller that hangs up mid-stream gives its notices back at once; the rest
+  of the stream is drained (up to ten minutes) for its usage.
+- Usage bills once, through the legacy `UsageRecorder` event; the tracking
+  journal row (run = `x-macro-invocation` when it is a UUID) only observes,
+  and records why when usage is missing.
+
+## Related
+
+- Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/observability.md`
+- Spec: "Spec: Brain on Pi" (agent teammates train, step 32)

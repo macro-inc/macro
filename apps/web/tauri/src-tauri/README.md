@@ -727,6 +727,23 @@ connection, advertises the default Open action, and forwards activation tokens t
 GTK before the existing frontend notification callback navigates. Dismissal never
 navigates. This supports the running app, not relaunch after the process exits.
 
+Windows notification activation requires `send_windows_notification`, which
+shows a toast whose launch URI is the same `macro:///notification?notificationId=`
+link macOS uses, with protocol activation. A click, from the banner or from
+Action Center after Macro quit, makes Windows open that URI through the
+`macro://` handler the installer registers: a closed Macro starts with it and the
+buffered deep-link bridge delivers it, and a running one receives it from the
+second instance through the single-instance plugin, which reveals the window.
+The second instance passes its foreground right on first
+(`AllowSetForegroundWindow`), or the window would only flash in the taskbar.
+Toasts are shown under the app identifier, the AppUserModelID the installer puts
+on the Start menu shortcut; Windows shows nothing for an id no shortcut carries.
+`windows/installer-hooks.nsh` also gives that shortcut a toast activator CLSID,
+which no COM server registers: without one, Windows drops the toasts from Action
+Center once their banner goes.
+An older native build without the command keeps the notification plugin's toast,
+which shows but opens nothing; no `MIN_NATIVE_BUILD` change is needed.
+
 Extraction writes a sibling `<directory>.complete` record only after checksum,
 extraction, manifest, and entrypoint validation succeed. Directories without a
 matching completion record cannot be reused or restored. Previously cached OTA
@@ -760,8 +777,7 @@ differs from the shared config:
   installer replaces or removes it, since Windows cannot replace a running
   executable.
 
-Not yet on Windows: notification clicks open the app but not the conversation,
-and there are no desktop tabs or app menu. The title bar is the native one.
+Not yet on Windows: desktop tabs and the app menu. The title bar is the native one.
 
 Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 `desktop_windows.rs`). A Linux job builds the frontend in Nix
@@ -770,13 +786,20 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
 checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
+checks the Start menu shortcut carries the app identifier as its AppUserModelID
+and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
 unsigned pull request build (`Desktop Windows smoke`, never published) is the
 only one that opens WebView2's DevTools port, through the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
-loaded over the DevTools protocol. A build that may be signed fails if any
+loaded over the DevTools protocol, and launches Macro the way a notification
+click does: cold, with a notification's `macro://` URI as its one argument, and
+warm, by opening another through the shell while Macro runs. Each must reach
+the page (the app logs `Opening notification` with the id), and the warm one
+must leave a single Macro running. The warm URI is read from a real toast in the
+notification history when the runner keeps it. A build that may be signed fails if any
 config it merges opens the port, and the release launch check fails if WebView2
 started with it. A Windows failure leaves
 the macOS and Linux release alone; Windows users stay on their version, and
@@ -996,20 +1019,20 @@ adds the src-tauri `cargo test`, linked with the DMG build's Apple linker
 
 Public download links never name a version. While `desktop-stable` serves a
 release's `latest.json`, the next step of the same job copies that release's
-installers onto `desktop-stable` as `Macro-macos-arm64.dmg` and
-`Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
+installers onto `desktop-stable` as `Macro-macos-arm64.dmg`,
+`Macro-macos-x86_64.dmg` and `Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
 copy is uploaded under a staging name and then renamed over the old one, so the
 link is never missing for the length of an upload; an installer whose bytes are
 already there is skipped, and reruns of an older tag change nothing. Customers
-use `https://macro.com/download/mac` and `/download/linux`, which the website's
+use `https://macro.com/download/mac`, `/download/mac-intel` and
+`/download/linux`, which the website's
 edge redirects to those assets (`apps/marketing/seo/download-redirects.json`), so
 the hosting can move without changing the links. A new platform (Windows) adds a
 fixed name in `publish_desktop_download_links.sh` and a redirect in that
-manifest. The Intel Mac installer becomes `Macro-macos-x86_64.dmg` only from a
-release that built it; one without it leaves the previous copy, which installs
-and then updates itself. Its redirect, `/download/mac-intel`, is added to the
-manifest after the first release that publishes it, and both download pages
-offer Intel only while the manifest has it.
+manifest. The Intel Mac installer is replaced only by a release that built
+it; one without it leaves the previous copy, which installs and then updates
+itself. Both download pages offer Intel only while the manifest has
+`/download/mac-intel`.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
 posts when any job of `Build Desktop on Tag` fails or times out, or when a tag's
