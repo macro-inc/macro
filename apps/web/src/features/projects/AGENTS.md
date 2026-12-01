@@ -14,6 +14,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - `views/projects-list.tsx`: the list body (rows, group headers, keyboard model, selection, paging) with its host's loading, error and empty states; `views/project-row-menus.tsx` gives list rows and Gantt bars their menus and rename/delete dialogs. `CrmRecordProjectsList` in `projects.tsx` mounts the same list for a CRM record's Projects tab, scoped by `ProjectFilters.crmRecord` (Soup's `crmAssociation`).
 - `add-project-tasks.tsx`: shared creation/assignment composition; `primitives/add-project-tasks.ts` owns eligible selection, retry state, lifetime guards, and assignment tracing; platform views compose the menus.
 - `project-detail.tsx` and `project-title-menu.tsx`: shared sources and actions above desktop/mobile header compositions.
+- `project-property-creation.ts` and `create-project-dialog.tsx`: creating a project from a task's Project picker (`EntityEditor`) through `createProjectMutation`, and the project composer in a dialog that stays open until the server answers; a refused create opens a new dialog with the draft and reason rather than remounting the composer in place.
 - `project-row.tsx`: row entry; `views/project-row.tsx`, `views/mobile/project-row.tsx`, and `views/shared/` own responsive presentation.
 
 ## Gotchas
@@ -51,6 +52,7 @@ Run from `apps/web`:
 - `bun run test src/features/projects src/features/tasks-view src/features/saved-views src/components/app/mobile`
 - `bun run type-check`
 - `bunx playwright test --config src/lib/core/internal/browser-test/playwright.config.ts task-filters.browser.e2e.ts`
+- `bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts` when the Project picker's creation or the composer dialog changes
 
 Run `just check` from the repository root.
 

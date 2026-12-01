@@ -40,6 +40,7 @@ mod check_deploy_nix_sources;
 mod check_generated;
 mod check_node_modules_nix;
 mod check_tauri_lockfiles;
+mod check_teammate_runtime_version;
 mod checks_lock;
 mod ci_gate_fork;
 mod ci_gate_label;
@@ -106,6 +107,7 @@ mod runners;
 mod sdk_check;
 pub mod semantic_diff;
 mod steps;
+mod teammate_runtime_release;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
@@ -578,6 +580,18 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "agent_runtime_rollout",
         file_name: "agent-runtime-rollout.yml",
         render_yaml: || render_gh_workflow(agent_runtime_rollout::agent_runtime_rollout)(),
+    },
+    WorkflowFile {
+        slug: "check_teammate_runtime_version",
+        file_name: "check_teammate_runtime_version.yml",
+        render_yaml: || {
+            render_gh_workflow(check_teammate_runtime_version::check_teammate_runtime_version)()
+        },
+    },
+    WorkflowFile {
+        slug: "teammate_runtime_release",
+        file_name: "teammate-runtime-release.yml",
+        render_yaml: || render_gh_workflow(teammate_runtime_release::teammate_runtime_release)(),
     },
     WorkflowFile {
         slug: "firecracker_image_rollout",

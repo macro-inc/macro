@@ -8,9 +8,11 @@ import {
   readSearchOperators,
   readsAsSearchOperator,
   type SearchOperatorBinding,
+  type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
   searchOperatorSpans,
+  searchOperatorTypeNamed,
   splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
 import { type TranslationKey, t } from '@app/lib/i18n';
@@ -176,8 +178,8 @@ export function searchStarterLabel(
   if (starter === 'from' && set.value.toLowerCase() === 'me')
     return t('searchOperators.you');
   if (starter === 'type') {
-    const key = TYPE_KEYS[set.value.toLowerCase()];
-    return key ? t(key) : set.value;
+    const type = searchOperatorTypeNamed(set.value);
+    return type ? t(TYPE_KEYS[type]) : set.value;
   }
   if (starter === 'date') {
     if (set.name === 'newer_than') {
@@ -203,7 +205,7 @@ const STARTER_KEYS: Record<SearchStarter, TranslationKey> = {
   unread: 'searchOperators.starterUnread',
 };
 
-const TYPE_KEYS: Partial<Record<string, TranslationKey>> = {
+const TYPE_KEYS: Record<SearchOperatorType, TranslationKey> = {
   doc: 'searchOperators.typeDoc',
   task: 'searchOperators.typeTask',
   email: 'searchOperators.typeEmail',

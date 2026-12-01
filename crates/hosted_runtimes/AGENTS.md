@@ -88,6 +88,30 @@ read it before changing behaviour.
   `back_online_at` and emits `computer.runtime_update.back_online`
   (`unavailable_ms`, `offline_ms`); see the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+- `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest_in_major` by SemVer,
+  prereleases excluded) and
+  `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
+  runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
+  which the Teammate runtime release workflow writes. Malformed records are
+  skipped with a warning. Not wired into a service yet; bucket and region
+  are constructor arguments.
+- `src/domain/release_channel.rs`, port `ports/release_channels.rs`
+  (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
+  (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
+  runtime release channels, rows in each environment's `release_channel`
+  (none seeded; with none, nothing rolls), each computer's
+  `hosted_runtime.runtime_channel` (NULL: the default channel) and
+  `runtime_version` (NULL: the image's runtime). A channel's major is
+  fixed; its candidate becomes its target only through `promote_candidate`;
+  storage never checks a version against the release catalog, so callers
+  of `set_candidate` and `promote_candidate` do;
+  `mark_pause_notified` names the pause it paged about (`paused_at`);
+  `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
+  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
+  `release-channel-cli`; writes need `--yes`); no operator acts on
+  channels yet. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
 
@@ -99,6 +123,7 @@ read it before changing behaviour.
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+  `aws-sdk-s3` via `macro_aws_config` (the release catalog),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).

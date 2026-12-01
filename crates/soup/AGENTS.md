@@ -151,9 +151,12 @@ rows, initiatives, ...) and get back a single unified, paginated result.
   public or team link share, matching `entity_access`. Broad lists use
   session grants only, and leave out
   `hidden` sessions (thread-started, DM contexts) except for their followers
-  (`agent_session_follower`, people who prompted the session from the session
-  itself), who may also read them through the thread's parent. The notified
-  and work feeds share that rule through `notified::agent_session_gate`.
+  (`agent_session_follower`: people who prompted the session from the session
+  itself, and the owner of a session a task assignment opened, from its
+  creation), who may also read them through the thread's parent. A session a
+  thread mention opened stays out until someone follows it. The notified and
+  work feeds, and so the ping check, share that rule through
+  `notified::agent_session_gate`.
 - A source pinned to the nil id (how CRM tabs, Home, Tasks, and GraphQL
   hydration leave a source out) runs no statement: `exclusions.rs` drops the
   email, channel, channel-thread (by thread or channel id), call, and

@@ -108,6 +108,13 @@ function callRoomOptions(
         new VideoPreset(1280, 720, 625_000, 15, 'medium'),
       ],
     },
+    // LiveKit's page-leave handling also disconnects on `beforeunload`,
+    // which fires when a navigation starts, before anything decides the
+    // page will unload. The desktop app's native layer cancels most page
+    // navigations and routes them in-app, and browsers keep the page for
+    // mailto:, downloads and declined leave prompts, so the call dropped
+    // while the user stayed. The controller disconnects on `pagehide`.
+    disconnectOnPageLeave: false,
   };
 }
 
@@ -123,6 +130,7 @@ export function createLivekitJsCallController(
     room: options.room,
     play: options.playSound,
   });
+  window.addEventListener('pagehide', disconnectOnPageHide);
 
   function isCurrentRoom(room: Room) {
     return !disposed && options.room() === room;
@@ -406,10 +414,24 @@ export function createLivekitJsCallController(
     }
   }
 
-  function disconnectBeforeUnload() {
+  /**
+   * Ends the call only when the page really goes away (unload or the
+   * back-forward cache). Never `beforeunload`: see the Room options.
+   */
+  function disconnectOnPageHide(event: PageTransitionEvent) {
     connectGeneration += 1;
     const room = options.room();
     if (!room) return;
+    // LiveKit reports every client-side disconnect as CLIENT_INITIATED; this
+    // tells a page leave apart from a hangup in the call's trace.
+    Telemetry.recordSample(
+      'call.connection.page_leave',
+      {
+        'call.id': options.state().activeCallId ?? undefined,
+        'page.persisted': event.persisted,
+      },
+      Date.now()
+    );
 
     options.cancelPendingMediaSetup();
     stopReceiverStats();
@@ -421,6 +443,7 @@ export function createLivekitJsCallController(
 
   function dispose() {
     disposed = true;
+    window.removeEventListener('pagehide', disconnectOnPageHide);
     options.cancelPendingMediaSetup();
     stopReceiverStats();
     stopSpeakers();
@@ -436,7 +459,6 @@ export function createLivekitJsCallController(
   return {
     connect,
     disconnect,
-    disconnectBeforeUnload,
     dispose,
     isSpeaking: (identity: string) => speakingParticipants.has(identity),
   };
