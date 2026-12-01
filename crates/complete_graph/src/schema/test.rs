@@ -1733,7 +1733,7 @@ impl TestHarness {
                 self.email_content_reader.clone(),
             ))
             .data(graphql_email::email_thread_mail_projection_loader(
-                user_id,
+                user_id.clone(),
                 None,
                 self.email_content_reader.clone(),
             ))
@@ -1744,6 +1744,8 @@ impl TestHarness {
                 as Arc<dyn activity::ActivityPayloadVisibility>)
             .data(graphql_activity::entity_activity_loader(
                 self.activity_reader.clone(),
+                Some(user_id),
+                Arc::new(PassThroughActivityPayloads),
             ))
     }
 }
