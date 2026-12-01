@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO teammate_repo_migration (\n                    agent_user_id, migration_id, status, requested_at, decided_at,\n                    decided_by, reason, commit_sha, manifest_blob\n                )\n                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n                ON CONFLICT (agent_user_id, migration_id) DO UPDATE SET\n                    status = EXCLUDED.status,\n                    requested_at = EXCLUDED.requested_at,\n                    decided_at = EXCLUDED.decided_at,\n                    decided_by = EXCLUDED.decided_by,\n                    reason = EXCLUDED.reason,\n                    commit_sha = EXCLUDED.commit_sha,\n                    manifest_blob = EXCLUDED.manifest_blob,\n                    indexed_at = now()\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09d27a35d1d7953e54a30b23b1e04082ef79bc7e7d61ce5dda0e5eef581f8145"
+}

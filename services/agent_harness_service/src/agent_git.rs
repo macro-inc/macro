@@ -10,9 +10,17 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
+use agent_git::domain::migrations::service::{
+    BrainMigrationAdapters, BrainMigrationService, WakeOutcome,
+};
+use agent_git::domain::migrations::{BRAIN_MIGRATIONS, MigrationCatalog};
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
+use agent_git::domain::ports::TeammateWake;
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
+use agent_git::inbound::http::migrations::{
+    BrainMigrationsRouterState, IndexAfterPush, brain_migrations_router,
+};
 use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
@@ -23,6 +31,7 @@ use agent_git::outbound::team_admins::TeamRepositoryAdmins;
 use axum::Router;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use macro_service_urls::AgentGitServiceUrl;
+use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use tokio_util::task::TaskTracker;
 use tower_http::trace::TraceLayer;
@@ -69,6 +78,18 @@ where
         );
     }
     let directories = RepoDirectories::new(settings.repo_storage_root.to_path_buf());
+    // A migration in packages/teammate/.migrations that can't be asked for
+    // fails startup, not the first request.
+    let catalog = MigrationCatalog::new(BRAIN_MIGRATIONS)
+        .map_err(|error| anyhow::anyhow!("invalid brain migration: {error}"))?;
+    let migrations = Arc::new(BrainMigrationService::new(
+        BrainMigrationAdapters {
+            records: PgRepoRepository::new(pool.clone()),
+            store: BareRepoStore::new(directories.clone()),
+            wake: NoTeammateWake,
+        },
+        catalog,
+    ));
     let service = AgentGitServiceImpl::new(
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
@@ -88,11 +109,18 @@ where
         WORKSPACE_TEMPLATE,
     );
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
-    let routes = agent_git_router(AgentGitRouterState::new(
-        Arc::new(service),
+    let routes = agent_git_router(
+        AgentGitRouterState::new(
+            Arc::new(service),
+            authorization.clone(),
+            public_base_url.trim_end_matches('/').to_owned(),
+        )
+        .with_after_push(Arc::new(IndexAfterPush(Arc::clone(&migrations)))),
+    )
+    .merge(brain_migrations_router(BrainMigrationsRouterState::new(
+        migrations,
         authorization,
-        public_base_url.trim_end_matches('/').to_owned(),
-    ));
+    )));
     // No compression layer: pack streams are already compressed.
     Ok(Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
         TraceLayer::new_for_http()
@@ -103,6 +131,23 @@ where
             ))
             .on_failure(macro_tower_layers::CustomOnFailure),
     ))
+}
+
+/// Brain migration requests don't wake a hibernated computer yet: the
+/// teammate hears of one at its next wake. The wake route
+/// (`POST /internal/computers/agents/{id}/wake`) replaces this once it lands.
+struct NoTeammateWake;
+
+#[derive(Debug, thiserror::Error)]
+#[error("unreachable")]
+enum NoWakeError {}
+
+impl TeammateWake for NoTeammateWake {
+    type Err = NoWakeError;
+
+    async fn wake(&self, _: &MacroUserIdStr<'_>) -> Result<WakeOutcome, NoWakeError> {
+        Ok(WakeOutcome::Unavailable)
+    }
 }
 
 /// The image must carry git with its `http-backend`; say so at startup

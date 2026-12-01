@@ -109,6 +109,15 @@
         src = ../packages/starter-agent;
         filter = path: type: starterAgentFilter path type;
       };
+      # agent_git also embeds every brain migration's manifest and program
+      # from packages/teammate/.migrations (docs/design/brain-migrations.md).
+      teammateMigrationsRoot = toString ../packages/teammate/.migrations;
+      teammateMigrationsFilter =
+        path: _type: pkgs.lib.hasPrefix (teammateMigrationsRoot + "/") (toString path);
+      teammateMigrationsSrc = pkgs.lib.cleanSourceWith {
+        src = ../packages/teammate/.migrations;
+        filter = path: type: teammateMigrationsFilter path type;
+      };
       srcFilter =
         path: type:
         (sqlxFilter path type)
@@ -119,6 +128,7 @@
         || (templateCssFilter path type)
         || (binFilter path type)
         || (starterAgentFilter path type)
+        || (teammateMigrationsFilter path type)
         || (craneLib.filterCargoSources path type);
       cloudStorageSrc = pkgs.lib.cleanSourceWith {
         src = ../.;
@@ -245,6 +255,10 @@
             rm -rf $out/packages/starter-agent
             cp -rT ${starterAgentSrc} $out/packages/starter-agent
             chmod -R +w $out/packages/starter-agent
+            mkdir -p $out/packages/teammate
+            rm -rf $out/packages/teammate/.migrations
+            cp -rT ${teammateMigrationsSrc} $out/packages/teammate/.migrations
+            chmod -R +w $out/packages/teammate/.migrations
           ''}
           ${overlays}
         '';
@@ -1334,6 +1348,9 @@
               diff -r ${starterAgentSrc} ${src}/packages/starter-agent
               diff -r ${starterAgentSrc} \
                 ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/packages/starter-agent
+              diff -r ${teammateMigrationsSrc} ${src}/packages/teammate/.migrations
+              diff -r ${teammateMigrationsSrc} \
+                ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/packages/teammate/.migrations
               touch $out
             '';
         fmt = craneLib.cargoFmt {

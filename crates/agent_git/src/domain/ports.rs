@@ -1,9 +1,16 @@
 //! Ports of the agent git domain.
 
+use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
+use crate::domain::migrations::service::{
+    AskOutcome, BrainMigrationError, CatalogEntry, WakeOutcome,
+};
+use crate::domain::migrations::{
+    IndexedMigration, ManifestListing, MigrationIndexOutcome, MigrationNumber,
+};
 use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
     GitResponse, RepoToken, RepoTokenHash,
@@ -243,4 +250,156 @@ pub trait AgentGitService: Send + Sync + 'static {
         agent_user_id: &MacroUserIdStr<'_>,
         request: GitRequest,
     ) -> impl Future<Output = Result<GitResponse, AgentGitError>> + Send;
+}
+
+/// Brain migration rows (`teammate_repo_migration`) and the repo lock that
+/// serializes asking, indexing and pushes.
+pub trait MigrationRecords: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+    /// Holds a repo's lock until dropped.
+    type Lock: Send + 'static;
+
+    /// Wait for the repo's lock, the one pushes and management take.
+    fn lock_repo(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Self::Lock, Self::Err>> + Send;
+
+    /// Whether the agent has a repo row.
+    fn repo_exists(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// The repo's rows.
+    fn migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<IndexedMigration>, Self::Err>> + Send;
+
+    /// Write these rows, replacing any for the same migration, and delete
+    /// the rows of `removed`, in one transaction.
+    fn replace_migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        rows: &[IndexedMigration],
+        removed: &[MigrationNumber],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Up to `limit` agents with a repo that were never asked for `number`.
+    fn unasked(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
+    /// Up to `limit` agents still `requested` for `number`, last asked
+    /// before `asked_before`.
+    fn waiting(
+        &self,
+        number: MigrationNumber,
+        asked_before: DateTime<Utc>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+}
+
+/// The migration files in the bare repos.
+pub trait MigrationStore: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The manifests on `main` (`.migrations/<NN>/MIGRATION.md`) and the
+    /// commit read; `None` when there is no `main` yet.
+    fn migration_manifests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ManifestListing>, Self::Err>> + Send;
+
+    /// The contents of `path` on `main`; `None` when it is not a file there.
+    fn read_file(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
+
+    /// A blob's contents, by its id.
+    fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Err>> + Send;
+
+    /// Commit these files (path, contents) to `main` as Macro in one commit,
+    /// keeping every other file and any concurrent push. Returns the new
+    /// commit, or `None` when every file already had these contents.
+    fn commit_files(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        files: &[(String, Vec<u8>)],
+        message: &str,
+    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+}
+
+/// Wakes the computer that runs an agent teammate, so it hears of a request
+/// now rather than at its next wake.
+pub trait TeammateWake: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Ask for the agent's computer to wake.
+    fn wake(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<WakeOutcome, Self::Err>> + Send;
+}
+
+/// The brain migration use cases inbound adapters drive.
+pub trait BrainMigrations: Send + Sync + 'static {
+    /// The migrations this build can ask for.
+    fn catalog(&self) -> Vec<CatalogEntry>;
+
+    /// One brain's rows.
+    fn status(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<IndexedMigration>, BrainMigrationError>> + Send;
+
+    /// Ask the teammate to run `number`: commit it into its repo, record it,
+    /// and wake its computer. A migration already in the repo is left as is.
+    fn request(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        number: MigrationNumber,
+    ) -> impl Future<Output = Result<AskOutcome, BrainMigrationError>> + Send;
+
+    /// Ask again, while the teammate hasn't answered: a new `requested_at`.
+    fn remind(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        number: MigrationNumber,
+    ) -> impl Future<Output = Result<AskOutcome, BrainMigrationError>> + Send;
+
+    /// Bring the repo's rows level with the manifests on its `main`. Run
+    /// after each push; any pass heals what an earlier one missed.
+    fn index(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<MigrationIndexOutcome, BrainMigrationError>> + Send;
+
+    /// Up to `limit` agents never asked for `number`.
+    fn unasked(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, BrainMigrationError>> + Send;
+
+    /// Up to `limit` agents still `requested` for `number`, asked longer ago
+    /// than `older_than`.
+    fn waiting(
+        &self,
+        number: MigrationNumber,
+        older_than: chrono::Duration,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, BrainMigrationError>> + Send;
 }

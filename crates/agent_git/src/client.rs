@@ -7,7 +7,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use uuid::Uuid;
 
-use crate::api::{CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest};
+use crate::api::{
+    AgentsResponse, CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest,
+};
+use crate::domain::migrations::service::{AskOutcome, CatalogEntry};
+use crate::domain::migrations::{IndexedMigration, MigrationNumber};
 use crate::domain::models::RepoToken;
 use crate::domain::template::PersonaSeed;
 use crate::domain::voice::VoiceConfig;
@@ -214,5 +218,136 @@ impl AgentGitClient {
 
         Self::checked(response).await?;
         Ok(())
+    }
+
+    /// Any non-success status as [`AgentGitClientError::Status`], with its
+    /// text (the migration routes' 409 is not a team mismatch).
+    async fn succeeded(
+        response: reqwest::Response,
+    ) -> Result<reqwest::Response, AgentGitClientError> {
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        Err(AgentGitClientError::Status {
+            status,
+            body: response.text().await?,
+        })
+    }
+
+    async fn internal_get<Answer: serde::de::DeserializeOwned>(
+        &self,
+        path: String,
+    ) -> Result<Answer, AgentGitClientError> {
+        let response = self
+            .http
+            .get(format!("{}{path}", self.base_url))
+            .headers(self.headers())
+            .header(INTERNAL_API_KEY_HEADER, &self.internal_api_key)
+            .send()
+            .await?;
+        Ok(Self::succeeded(response).await?.json().await?)
+    }
+
+    async fn internal_post<Answer: serde::de::DeserializeOwned>(
+        &self,
+        path: String,
+    ) -> Result<Answer, AgentGitClientError> {
+        let response = self
+            .http
+            .post(format!("{}{path}", self.base_url))
+            .headers(self.headers())
+            .header(INTERNAL_API_KEY_HEADER, &self.internal_api_key)
+            .send()
+            .await?;
+        Ok(Self::succeeded(response).await?.json().await?)
+    }
+
+    fn migrations_path(agent_user_id: &MacroUserIdStr<'_>) -> String {
+        format!(
+            "/internal/repos/{}/migrations",
+            urlencoding::encode(agent_user_id.as_ref())
+        )
+    }
+
+    /// The brain migrations the service's build carries.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn migration_catalog(&self) -> Result<Vec<CatalogEntry>, AgentGitClientError> {
+        self.internal_get("/internal/brain-migrations".to_owned())
+            .await
+    }
+
+    /// One brain's migration rows.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref())), err)]
+    pub async fn migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<IndexedMigration>, AgentGitClientError> {
+        self.internal_get(Self::migrations_path(agent_user_id))
+            .await
+    }
+
+    /// Ask the teammate to run a migration.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), migration = number.get()), err)]
+    pub async fn request_migration(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        number: MigrationNumber,
+    ) -> Result<AskOutcome, AgentGitClientError> {
+        self.internal_post(format!(
+            "{}/{}/request",
+            Self::migrations_path(agent_user_id),
+            number.get()
+        ))
+        .await
+    }
+
+    /// Ask again, while the teammate hasn't answered.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), migration = number.get()), err)]
+    pub async fn remind_migration(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        number: MigrationNumber,
+    ) -> Result<AskOutcome, AgentGitClientError> {
+        self.internal_post(format!(
+            "{}/{}/remind",
+            Self::migrations_path(agent_user_id),
+            number.get()
+        ))
+        .await
+    }
+
+    /// Up to `limit` agents never asked for `number`.
+    #[tracing::instrument(skip_all, fields(migration = number.get()), err)]
+    pub async fn unasked_for_migration(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AgentGitClientError> {
+        let answer: AgentsResponse = self
+            .internal_get(format!(
+                "/internal/brain-migrations/{}/unasked?limit={limit}",
+                number.get()
+            ))
+            .await?;
+        Ok(answer.agents)
+    }
+
+    /// Up to `limit` agents asked for `number` at least `older_than_seconds`
+    /// ago that haven't answered.
+    #[tracing::instrument(skip_all, fields(migration = number.get()), err)]
+    pub async fn waiting_on_migration(
+        &self,
+        number: MigrationNumber,
+        older_than_seconds: u32,
+        limit: u32,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AgentGitClientError> {
+        let answer: AgentsResponse = self
+            .internal_get(format!(
+                "/internal/brain-migrations/{}/waiting?olderThanSeconds={older_than_seconds}&limit={limit}",
+                number.get()
+            ))
+            .await?;
+        Ok(answer.agents)
     }
 }

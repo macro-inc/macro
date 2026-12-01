@@ -78,3 +78,29 @@ impl std::fmt::Debug for CreatedRepoResponse {
             .finish_non_exhaustive()
     }
 }
+
+/// How many agents a listing returns.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnaskedQuery {
+    /// At most this many.
+    pub limit: u32,
+}
+
+/// Agents asked long enough ago that haven't answered.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingQuery {
+    /// Asked at least this long ago.
+    pub older_than_seconds: u32,
+    /// At most this many.
+    pub limit: u32,
+}
+
+/// A list of agents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsResponse {
+    /// The agents' Macro users.
+    pub agents: Vec<MacroUserIdStr<'static>>,
+}

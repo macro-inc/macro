@@ -31,6 +31,19 @@ template in both full and per-service filtered Nix sources. The template is
 only the agent's own repository; its code is `packages/teammate`, which the
 image places in `node_modules`.
 
+Brain migrations (`docs/design/brain-migrations.md`): `build.rs` also embeds
+every `packages/teammate/.migrations/<NN>/` folder's `MIGRATION.md` and
+`main.ts` (never its `test/` cases); `domain::migrations::MigrationCatalog`
+checks them at startup. `BrainMigrationService` asks a teammate by committing
+both into its repo's `.migrations/<NN>/` (manifest `status: requested`, a
+plumbing commit like the voice's) under the repo lock, indexes, then wakes its
+computer. The teammate decides and answers in the manifest's frontmatter;
+after every accepted push `IndexAfterPush` re-reads the manifests whose blob
+changed into `teammate_repo_migration`, which is only an index of the repos.
+Internal routes: `/internal/brain-migrations[/{n}/unasked|waiting]` and
+`/internal/repos/{id}/migrations[/{n}/request|remind]`; the operator CLI is
+`cargo run -p agent_git --features cli --bin brain-migrations`.
+
 ## Start here
 
 - `src/domain/service.rs`: every access and limit decision.
@@ -38,7 +51,8 @@ image places in `node_modules`.
 
 ## Scope
 
-- Owns: `agent_repos`, the repo directories, repo tokens.
+- Owns: `agent_repos`, `agent_job_index`, `teammate_repo_migration`, the
+  repo directories, repo tokens.
 - Not here: creating the agent account → `crates/team_agents`; team roles →
   `crates/teams` (read through `TeamRepository`).
 
@@ -54,7 +68,8 @@ image places in `node_modules`.
 - `TMPDIR=/home/wolf/tmp cargo test -p agent_git` (`SQLX_OFFLINE` unset; needs
   `git` on `PATH`). `tests/smart_http.rs` runs real `git clone`/`push`.
 - `nix build .#checks.x86_64-linux.pruned-deploy-src-starter-agent` verifies
-  that full and pruned service sources preserve every template file.
+  that full and pruned service sources preserve every template file and every
+  brain migration.
 
 ## Gotchas
 

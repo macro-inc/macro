@@ -1,6 +1,7 @@
 //! Embed the starter agent recursively, including files added later, minus
 //! what only exists in the monorepo checkout (installs, scratch scripts, the
-//! workspace Biome config).
+//! workspace Biome config); and every brain migration's manifest and program
+//! from `packages/teammate/.migrations` (never its `test/` cases).
 
 use std::env;
 use std::fs;
@@ -29,7 +30,64 @@ fn main() -> io::Result<()> {
     }
     source.push_str("]\n");
     fs::write(output.join("workspace_template.rs"), source)?;
+
+    let migrations = manifest.join("../../packages/teammate/.migrations");
+    fs::write(
+        output.join("brain_migrations.rs"),
+        brain_migrations(&migrations)?,
+    )?;
     Ok(())
+}
+
+/// Files in `.migrations` beside the numbered folders.
+const MIGRATION_NOTES: [&str; 2] = ["README.md", ".gitkeep"];
+
+/// `&[EmbeddedMigration { .. }, ..]` for every `<NN>/` with its
+/// `MIGRATION.md` and `main.ts`; anything else there fails the build.
+fn brain_migrations(root: &Path) -> io::Result<String> {
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if MIGRATION_NOTES.contains(&name.as_str()) {
+            continue;
+        }
+        if !entry.file_type()?.is_dir()
+            || name.is_empty()
+            || !name.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return Err(io::Error::other(format!(
+                "packages/teammate/.migrations/{name}: only numbered migration folders belong here"
+            )));
+        }
+        folders.push(name);
+    }
+    folders.sort();
+    let mut source = String::from("&[\n");
+    for folder in folders {
+        let directory = root.join(&folder);
+        println!("cargo:rerun-if-changed={}", directory.display());
+        let file = |name: &str| -> io::Result<String> {
+            let path = directory.join(name);
+            println!("cargo:rerun-if-changed={}", path.display());
+            if !path.is_file() {
+                return Err(io::Error::other(format!(
+                    "packages/teammate/.migrations/{folder} needs {name}"
+                )));
+            }
+            path.to_str()
+                .map(str::to_owned)
+                .ok_or_else(|| io::Error::other("non-UTF-8 migration path"))
+        };
+        source.push_str(&format!(
+            "EmbeddedMigration {{ folder: {folder:?}, manifest: include_str!({:?}), program: include_str!({:?}) }},\n",
+            file("MIGRATION.md")?,
+            file("main.ts")?,
+        ));
+    }
+    source.push_str("]\n");
+    Ok(source)
 }
 
 fn collect(
