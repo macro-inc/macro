@@ -1088,13 +1088,11 @@ Use one default per data shape:
 | Soup list | `createSoupLiveQuery` | Feature code reads it through `useSoupItemsQuery`, which takes the GraphQL Soup input and adds grouping and entity mapping. An input the GraphQL filter compilers refuse has no other transport: the list shows its error state. One-shot reads (exports, previews) use `fetchGraphqlSoupPage` or `fetchGraphqlSoupEntities` from `lib/queries/soup/graphql/fetch-page.ts`, not the REST soup endpoints. |
 
 A list the translator has no GraphQL form for shows an
-`UntranslatableSoupListError` as its error state, and one error per reason and
-shape is reported with `surface: 'soup-list'`
-(`lib/queries/soup/graphql/untranslatable.ts`; attributes
-`soup.untranslatable.reason`, `.shape` and `.kind`). The shape names only the
-sort, grouping, email view and targets, never ids or values (an unknown email
-view shows as `other`); the reason holds fixed text only: no filter value and
-no unrecognized literal key.
+`UntranslatableSoupListError` as its error state, and one error per reason is
+reported with `surface: 'soup-list'`
+(`lib/queries/soup/graphql/untranslatable.ts`; attribute
+`soup.untranslatable.reason`). The reason holds fixed text only: no filter
+value and no unrecognized literal key.
 
 Without the cache, a committed GraphQL mutation reads every mounted query
 again before it settles (`networkRevalidationExchange`), including one whose

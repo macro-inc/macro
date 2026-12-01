@@ -183,9 +183,10 @@ export function graphqlSoupRecordListed(
 
 /**
  * The entity a Soup view renders for a GraphQL record, built from the record
- * in one step. It equals mapping the record to the REST Soup item and that
- * item to its entity (`soup-entity.test.ts` checks every schema type), and is
- * undefined for a record no list renders.
+ * in one step. It equals what mapping the record to the REST Soup item and
+ * that item to its entity gave (`soup-entity.test.ts` checks every schema type
+ * against goldens recorded from that composition), and is undefined for a
+ * record no list renders.
  */
 export function graphqlSoupEntity(
   record: GraphqlSoupItem,
