@@ -25,6 +25,7 @@ use soup_filter_projection::{
 use std::collections::HashSet;
 
 mod calls;
+pub mod channel_list_row;
 mod channels;
 mod crm;
 mod database_rows;
