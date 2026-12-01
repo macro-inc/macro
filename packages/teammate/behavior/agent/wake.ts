@@ -18,6 +18,7 @@ import {
   desktopActions,
   type ScreenDriver,
 } from './computer.ts';
+import { liftImages, type ToolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
@@ -68,11 +69,21 @@ export const wakePrompt = (
         JSON.stringify(event.payload, null, 2),
       ].join('\n\n');
 
-/** What a tool answers the model: text, and whether it failed. */
+/**
+ * What a tool answers the model: its content (text, then any images a
+ * capability showed, `content.ts`), and whether it failed. Every brain's
+ * tool result takes these blocks as they are.
+ */
 export type ToolAnswer = {
-  readonly text: string;
+  readonly content: readonly ToolContent[];
   readonly isError: boolean;
 };
+
+/** A tool answer's text, its images left out (a failure's message). */
+export const answerText = ({ content }: ToolAnswer): string =>
+  content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n');
 
 /** A tool of the agent's own, described once for every brain. */
 export type WakeTool<Shape extends z.ZodRawShape> = {
@@ -114,13 +125,15 @@ export const capabilityTools = (
         wakeId,
         ...(invocationId === undefined ? {} : { invocationId }),
       });
-      const result = maskedJson(executed);
+      // Images are lifted out first: their base64 is pixels, never masked.
+      const { result: lifted, images } = liftImages(executed);
+      const result = maskedJson(lifted);
       if (result.count > 0) {
         masked += result.count;
         span.set(scriptMaskedAttribute, masked);
       }
       return {
-        text: result.value,
+        content: [{ type: 'text', text: result.value }, ...images],
         isError: executed.kind === 'failed',
       };
     },
@@ -131,7 +144,7 @@ export const capabilityTools = (
       'Read the full docs of capabilities in your catalog, or of single functions by name, several at once.',
     shape: { names: z.array(z.string()) },
     run: async ({ names }) => ({
-      text: await state.code.describe(names),
+      content: [{ type: 'text', text: await state.code.describe(names) }],
       isError: false,
     }),
   };
