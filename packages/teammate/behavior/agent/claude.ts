@@ -27,6 +27,20 @@ import { type Guard, refusal } from './guard.ts';
 export const capabilityServer = 'agent';
 
 const wakeSpan = 'agent.wake';
+const scriptTool = 'RunCapabilityScript';
+/** The tool that runs a capability script, as a session names it. */
+export const scriptToolName = `mcp__${capabilityServer}__${scriptTool}`;
+
+/**
+ * What a wake tells the agent's status line (`capabilities/status`): that
+ * it started, each tool call the guards let through, and that it ended.
+ * Each is quick and never throws.
+ */
+export type WakeStatus = {
+  readonly started: (id: string, event: EventContext, request: string) => void;
+  readonly tool: (id: string, tool: string, input: unknown) => void;
+  readonly ended: (id: string) => void;
+};
 
 /** What code inside a span may record on it: ids, counts and outcomes. */
 export type TraceSpan = {
@@ -108,6 +122,7 @@ export const agentClaude = ({
   processStopped = () => 0,
   started,
   shownInRequest = [],
+  status,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -147,6 +162,8 @@ export const agentClaude = ({
   readonly started?: (event: EventContext, id: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
+  /** Told as each wake starts and ends, and of its tool calls, for the status line. */
+  readonly status?: WakeStatus;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -157,7 +174,7 @@ export const agentClaude = ({
       name: server,
       tools: [
         tool(
-          'RunCapabilityScript',
+          scriptTool,
           'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
           { source: z.string() },
           async ({ source }) => {
@@ -255,6 +272,8 @@ export const agentClaude = ({
                         event,
                       })
                     );
+                    if (reason === undefined)
+                      status?.tool(id, input.tool_name, input.tool_input);
                     return reason === undefined
                       ? {}
                       : {
@@ -348,11 +367,16 @@ export const agentClaude = ({
       trace(wakeSpan, async (span) => {
         const id = wakeId();
         started?.(wake.event, id);
+        status?.started(id, wake.event, wake.request);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
+        try {
+          const woke = await wakeOnce(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          status?.ended(id);
+        }
       }),
   };
 };

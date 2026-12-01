@@ -104,6 +104,11 @@ export type Base = {
     name: string,
     handler: (request: Request) => Promise<Response>
   ) => void;
+  /**
+   * The harness's brain routes (`Addresses.brain`), which take the agent's
+   * Macro key: only the agent's own process, which holds the key, has it.
+   */
+  readonly brain?: () => Promise<string>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -507,6 +512,7 @@ export const base = (
             ) => {
               served.set(name, handler);
             },
+            brain: async () => (await addresses()).brain,
           }
         : {}),
     },

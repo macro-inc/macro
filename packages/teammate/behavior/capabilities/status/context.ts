@@ -1,0 +1,370 @@
+/**
+ * The status line's ports. In the agent's own process: the board its wakes
+ * and scripts tell, the relay route scripts tell it through
+ * (`/local/status/signal`), and the publisher, which talks to the harness
+ * (`POST {brain}/status`) and the status model
+ * (`POST {brain}/anthropic/v1/messages`) with the agent's Macro key. In a
+ * script's process: `signal` posts to that route, and nothing else runs.
+ */
+import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { z } from 'zod';
+import {
+  scriptToolName,
+  type TraceSpan,
+  type WakeStatus,
+} from '../../agent/claude.ts';
+import { desktopAction } from '../../agent/computer.ts';
+import { type Base, macroKey } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
+import { Conversation } from '../chat/entry.ts';
+import type { JobStore } from '../jobs/store.ts';
+import { upcoming } from './compose.ts';
+import {
+  type Completion,
+  type Publisher,
+  publisher,
+  type Watching,
+} from './publisher.ts';
+import {
+  type Board,
+  board as makeBoard,
+  RelayedSignal,
+  type StatusSignal,
+  toolSignals,
+} from './signals.ts';
+
+export type { StatusSignal } from './signals.ts';
+
+/** What every part of the agent tells the status line through: `context.status`. */
+export type StatusPorts = {
+  /** Tells the line what the agent is doing. Quick, never throws, never waits. */
+  readonly signal: (signal: StatusSignal) => void;
+  /** The running job ended (the agent's process only). */
+  readonly jobEnded: () => void;
+  /** Starts keeping the line in Macro, once per process; a no-op in a script's. */
+  readonly publish: () => void;
+};
+
+/** The relay route a script's signals go to: `/local/status/signal`. */
+export const routeName = 'status';
+const signalPath = 'signal';
+const traceparentHeader = 'traceparent';
+/** Where a script's process finds the wake it runs in. */
+const wakeVariable = 'MUPPET_WAKE_ID';
+/** How many of the waking conversation's messages the line is written from. */
+const shownMessages = 3;
+/** Neither the harness nor the model may hold a round up for long. */
+const requestTimeoutMs = 10_000;
+
+const signalSpan = 'status.signal';
+
+/** What the publisher needs from the rest of the agent. */
+export type StatusNeeds = {
+  readonly schedules: Pick<Schedules, 'list'>;
+  readonly jobs: Pick<JobStore, 'list'>;
+  /** The agent's function names: what scripts are said to use, and what no line may name. */
+  readonly catalog: () => readonly string[];
+  /** Whether a schedule is the agent's own machinery, never shown as next. */
+  readonly internal: (name: string) => boolean;
+  /** Records a model call's cost on the budget ledger. */
+  readonly spend: (entry: object) => Promise<void>;
+};
+
+const WatchingSchema: z.ZodType<Watching> = z.object({
+  watched: z.boolean(),
+  screen: z.boolean(),
+  dm: z.boolean(),
+});
+
+const MessagesAnswer = z.object({
+  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }),
+});
+
+/** The last few messages of the conversation a reply wake answers, their text only. */
+export const conversationMessages = (payload: unknown): readonly string[] => {
+  const parsed = Conversation.safeParse(payload);
+  return parsed.success
+    ? parsed.data.messages.slice(-shownMessages).map(({ text }) => text)
+    : [];
+};
+
+/** Records a signal's span: its kind and where it went, never what it says. */
+const recordSignal = (
+  span: TraceSpan,
+  signal: StatusSignal,
+  via: 'local' | 'relay'
+): void => {
+  span.set('status.signal_kind', signal.kind);
+  span.set('status.via', via);
+};
+
+type Made = {
+  readonly ports: StatusPorts;
+  readonly wake: WakeStatus;
+  /** Gives the agent's process what its publisher needs, once the behavior is built. */
+  readonly need: (needs: StatusNeeds) => void;
+};
+
+const agentSide = (
+  base: Base,
+  serve: NonNullable<Base['serve']>,
+  brain: NonNullable<Base['brain']>
+): Made => {
+  let needs: StatusNeeds | undefined;
+  let running: Publisher | undefined;
+  const board: Board = makeBoard({
+    now: () => base.clock.now(),
+    changed: () => running?.kick(),
+  });
+  const tell = (
+    signal: StatusSignal,
+    wake: string | undefined,
+    via: 'local' | 'relay',
+    parent?: string
+  ): void => {
+    const attached = board.signal(signal, wake);
+    void base
+      .trace(
+        signalSpan,
+        async (span) => {
+          recordSignal(span, signal, via);
+          span.set('status.attached', attached);
+          if (wake !== undefined) span.set('agent.wake_id', wake);
+        },
+        parent
+      )
+      .catch(() => undefined);
+  };
+  serve(routeName, signalRoute(tell));
+  const authorized = async (traceparent?: string) => ({
+    authorization: `Bearer ${await base.credentials.get(macroKey)}`,
+    'content-type': 'application/json',
+    ...(traceparent === undefined ? {} : { [traceparentHeader]: traceparent }),
+  });
+  const start = (given: StatusNeeds): Publisher =>
+    publisher({
+      board,
+      now: () => base.clock.now(),
+      after: (milliseconds, run) => {
+        const timer = setTimeout(run, milliseconds);
+        timer.unref();
+        return () => clearTimeout(timer);
+      },
+      post: async ({ line, kind, traceparent }) => {
+        const response = await fetch(`${await brain()}/status`, {
+          method: 'POST',
+          headers: await authorized(traceparent),
+          body: JSON.stringify({ line, kind }),
+          signal: AbortSignal.timeout(requestTimeoutMs),
+        });
+        if (!response.ok)
+          throw new Error(`the harness answered ${response.status}`);
+        return WatchingSchema.parse(await response.json());
+      },
+      complete: async ({
+        model,
+        system,
+        user,
+        maxTokens,
+        traceparent,
+      }): Promise<Completion> => {
+        const response = await fetch(`${await brain()}/anthropic/v1/messages`, {
+          method: 'POST',
+          headers: {
+            ...(await authorized(traceparent)),
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: maxTokens,
+            system,
+            messages: [{ role: 'user', content: user }],
+          }),
+          signal: AbortSignal.timeout(requestTimeoutMs),
+        });
+        if (!response.ok)
+          throw new Error(`the model gateway answered ${response.status}`);
+        const answer = MessagesAnswer.parse(await response.json());
+        return {
+          text: answer.content
+            .flatMap(({ type, text }) =>
+              type === 'text' && text !== undefined ? [text] : []
+            )
+            .join(''),
+          inputTokens: answer.usage.input_tokens,
+          outputTokens: answer.usage.output_tokens,
+        };
+      },
+      secrets: async () =>
+        Promise.all(
+          (await base.credentials.names()).map((name) =>
+            base.credentials.get(name).catch(() => '')
+          )
+        ),
+      toolNames: given.catalog,
+      upcoming: async () =>
+        upcoming({
+          schedules: await given.schedules.list(),
+          digests: (await given.jobs.list()).digests,
+          internal: given.internal,
+        }),
+      spend: given.spend,
+      trace: base.trace,
+      timeZone: base.config.timeZone,
+    });
+  return {
+    need: (given) => {
+      needs = given;
+    },
+    ports: {
+      signal: (signal) => tell(signal, undefined, 'local'),
+      jobEnded: () => board.jobEnded(),
+      publish: () => {
+        if (needs === undefined) return;
+        running ??= start(needs);
+        running.kick();
+      },
+    },
+    wake: {
+      started: (id, event, request) =>
+        board.started(id, {
+          event: event.name,
+          request,
+          messages: conversationMessages(event.payload),
+        }),
+      tool: (id, tool, input) => {
+        for (const signal of toolSignals({
+          tool,
+          input,
+          catalog: needs?.catalog() ?? [],
+          desktopAction,
+          scriptTool: scriptToolName,
+        }))
+          tell(signal, id, 'local');
+      },
+      ended: (id) => board.ended(id),
+    },
+  };
+};
+
+/**
+ * The agent's side of `/local/status/signal`: a script's signal, parsed,
+ * goes on the board under the wake it names, joined to the script's trace.
+ */
+export const signalRoute =
+  (
+    tell: (
+      signal: StatusSignal,
+      wake: string | undefined,
+      via: 'relay',
+      parent?: string
+    ) => void
+  ) =>
+  async (request: Request): Promise<Response> => {
+    const path = new URL(request.url).pathname.split('/').slice(3).join('/');
+    if (path !== signalPath || request.method !== 'POST')
+      return new Response('no such status route\n', { status: 404 });
+    const parsed = RelayedSignal.safeParse(
+      await request.json().catch(() => undefined)
+    );
+    if (!parsed.success)
+      return new Response('not a status signal\n', { status: 400 });
+    tell(
+      parsed.data.signal,
+      parsed.data.wake,
+      'relay',
+      request.headers.get(traceparentHeader) ?? undefined
+    );
+    return new Response(null, { status: 204 });
+  };
+
+/** A script's side: sends each signal to the agent's process over the relay, fire and forget; one that fails is dropped. */
+export const signalClient =
+  ({
+    relay,
+    send,
+    wake,
+    trace,
+  }: {
+    readonly relay: Base['relay'];
+    readonly send: (request: Request) => Promise<Response>;
+    /** The wake the script runs in, when its process knows. */
+    readonly wake: string | undefined;
+    readonly trace: Base['trace'];
+  }) =>
+  (signal: StatusSignal): Promise<void> =>
+    trace(signalSpan, async (span) => {
+      recordSignal(span, signal, 'relay');
+      const { url, token } = await relay();
+      const parent = span.traceparent();
+      const response = await send(
+        new Request(`${url}/local/${routeName}/${signalPath}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [keyHeader]: token,
+            ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+          },
+          body: JSON.stringify({
+            signal,
+            ...(wake === undefined ? {} : { wake }),
+          }),
+          signal: AbortSignal.timeout(requestTimeoutMs),
+        })
+      );
+      span.set('http.response.status_code', response.status);
+    }).catch(() => undefined);
+
+/** A script's process: each signal goes to the agent's process over the relay. */
+const scriptSide = (base: Base, wake: string | undefined): Made => {
+  const send = signalClient({
+    relay: base.relay,
+    send: (request) => fetch(request),
+    wake,
+    trace: base.trace,
+  });
+  return {
+    need: () => undefined,
+    ports: {
+      signal: (signal) => {
+        void send(signal);
+      },
+      jobEnded: () => undefined,
+      publish: () => undefined,
+    },
+    wake: {
+      started: () => undefined,
+      tool: () => undefined,
+      ended: () => undefined,
+    },
+  };
+};
+
+/** One set per context: the agent's process keeps one board and one publisher. */
+const made = new WeakMap<Base, Made>();
+
+const statusOf = (base: Base): Made => {
+  const known = made.get(base);
+  if (known !== undefined) return known;
+  const { serve, brain } = base;
+  const built =
+    serve === undefined || brain === undefined
+      ? scriptSide(base, process.env[wakeVariable])
+      : agentSide(base, serve, brain);
+  made.set(base, built);
+  return built;
+};
+
+/** What the agent's wakes tell the line: given to the agent (`index.ts`). */
+export const wakeStatus = (base: Base): WakeStatus => statusOf(base).wake;
+
+/** What the status line adds to the agent's context. */
+export const statusContext = (base: Base, needs: StatusNeeds) => {
+  const status = statusOf(base);
+  status.need(needs);
+  return behavior<Base>().decorate({ status: status.ports });
+};
+
+export type StatusContext = ContextOf<ReturnType<typeof statusContext>>;

@@ -1,0 +1,482 @@
+import { expect, test } from 'bun:test';
+import type { TraceSpan } from '../../../agent/claude.ts';
+import { scriptToolName } from '../../../agent/claude.ts';
+import { desktopAction } from '../../../agent/computer.ts';
+import { fixedClock } from '../../../context/test/fakes.ts';
+import { checkLine, idleLine, structuredLine, upcoming } from '../compose.ts';
+import { signalClient, signalRoute } from '../context.ts';
+import { type Completion, publisher, type Watching } from '../publisher.ts';
+import { board, type StatusSignal, toolSignals } from '../signals.ts';
+
+const catalog = ['solveCaptcha', 'listSchedules', 'sendMessage'];
+const secret = 'sk-live-0123456789abcdef';
+const guard = { secrets: [secret], toolNames: catalog };
+
+const conversation = {
+  event: 'conversations',
+  request: 'Reply to the launch thread.',
+  messages: ['Can you sign me up for the conference?'],
+};
+
+test('signals belong to the wake they name, else the newest; none without a wake; a wake’s end clears its own', () => {
+  const clock = fixedClock('2026-12-01T10:00:00Z');
+  let changes = 0;
+  const signals = board({
+    now: clock.now,
+    changed: () => {
+      changes += 1;
+    },
+  });
+  expect(signals.signal({ kind: 'desktop', action: 'left_click' })).toBe(false);
+  signals.started('w1', conversation);
+  signals.started('w2', {
+    event: 'schedule',
+    request: 'Weekly report',
+    messages: [],
+  });
+  expect(
+    signals.signal(
+      { kind: 'captcha', phase: 'start', host: 'shop.example' },
+      'w1'
+    )
+  ).toBe(true);
+  expect(signals.signal({ kind: 'capability', name: 'listSchedules' })).toBe(
+    true
+  );
+  expect(signals.signal({ kind: 'job', label: 'Weekly report' })).toBe(true);
+  const view = signals.view();
+  expect(view.job).toBe('Weekly report');
+  expect(
+    view.wakes.map(({ id, captcha, capabilities }) => ({
+      id,
+      captcha,
+      capabilities,
+    }))
+  ).toEqual([
+    { id: 'w1', captcha: { host: 'shop.example' }, capabilities: [] },
+    { id: 'w2', captcha: undefined, capabilities: ['listSchedules'] },
+  ]);
+
+  // Another desktop action is not a change of subject; the end of the solve is.
+  signals.signal({ kind: 'desktop', action: 'left_click' }, 'w2');
+  const before = signals.view().revision;
+  signals.signal({ kind: 'desktop', action: 'type' }, 'w2');
+  expect(signals.view().revision).toBe(before);
+  expect(signals.view().wakes[1]?.desktop).toBe('type');
+  signals.signal({ kind: 'captcha', phase: 'end' }, 'w1');
+  expect(signals.view().wakes[0]?.captcha).toBeUndefined();
+  expect(signals.view().revision).toBe(before + 1);
+
+  signals.ended('w2');
+  expect(signals.view().wakes.map(({ id }) => id)).toEqual(['w1']);
+  signals.jobEnded();
+  expect(signals.view().job).toBeUndefined();
+  expect(changes).toBe(signals.view().revision);
+});
+
+test('a tool call signals a desktop action by name, and a script by the catalog functions it imports, never its arguments', () => {
+  const of = (tool: string, input: unknown) =>
+    toolSignals({
+      tool,
+      input,
+      catalog,
+      desktopAction,
+      scriptTool: scriptToolName,
+    });
+  expect(of('mcp__computer-use-linux__left_click', { x: 10, y: 20 })).toEqual([
+    { kind: 'desktop', action: 'left_click' },
+  ]);
+  const source = [
+    "import type { Script } from '/agent/behavior/index.ts';",
+    "import { solveCaptcha, sendMessage as say } from '/agent/behavior/capabilities/captcha/index.ts';",
+    "import { readFile } from 'node:fs/promises';",
+    'export async function main({ context }: Script) {',
+    "  await solveCaptcha(context, { reason: 'listSchedules for the password hunter2' });",
+    '}',
+  ].join('\n');
+  expect(of(scriptToolName, { source })).toEqual([
+    { kind: 'capability', name: 'solveCaptcha' },
+    { kind: 'capability', name: 'sendMessage' },
+  ]);
+  expect(of('Bash', { command: 'ls' })).toEqual([]);
+  expect(of(scriptToolName, { other: 1 })).toEqual([]);
+});
+
+test('a model line is turned down for a secret, a tool’s name, an address, more than one line, or being too long', () => {
+  expect(checkLine('"Solving a CAPTCHA on the shop."', guard)).toEqual({
+    kind: 'ok',
+    line: 'Solving a CAPTCHA on the shop',
+  });
+  const rejected = (raw: string) => {
+    const checked = checkLine(raw, guard);
+    return checked.kind === 'rejected' ? checked.reason : checked.line;
+  };
+  expect(rejected(`Entering key ${secret}`)).toBe('secret');
+  expect(rejected('Calling solveCaptcha on the page')).toBe('internal');
+  expect(rejected('Running RunCapabilityScript now')).toBe('internal');
+  expect(rejected('Clicking left_click on the form')).toBe('internal');
+  expect(rejected('Opening https://shop.example/cart')).toBe('address');
+  expect(rejected('Writing to ada@example.com')).toBe('address');
+  expect(rejected('Drafting a reply\nabout the launch')).toBe('multiline');
+  expect(
+    rejected('Reading through every single one of the many launch documents')
+  ).toBe('too_long');
+  expect(rejected(`Drafting ${'a'.repeat(90)}`)).toBe('too_long');
+  expect(rejected('   ')).toBe('empty');
+});
+
+test('the structured line names the most telling signal, redacted and clamped', () => {
+  const wake = {
+    id: 'w1',
+    event: 'conversations',
+    request: '',
+    messages: [],
+    startedAt: Temporal.Instant.from('2026-12-01T10:00:00Z'),
+    capabilities: [],
+  };
+  expect(structuredLine({ wakes: [] }, guard)).toBe('Working');
+  expect(structuredLine({ wakes: [wake] }, guard)).toBe(
+    'Replying to a message'
+  );
+  expect(structuredLine({ wakes: [{ ...wake, desktop: 'type' }] }, guard)).toBe(
+    'Using the desktop'
+  );
+  expect(
+    structuredLine({ wakes: [wake], job: 'Weekly report for the team' }, guard)
+  ).toBe('Working on weekly report for the team');
+  expect(
+    structuredLine(
+      {
+        wakes: [
+          {
+            ...wake,
+            subgoal:
+              'Find the cheapest flight to Lisbon in March for two adults',
+          },
+        ],
+      },
+      guard
+    )
+  ).toBe('Working on find the cheapest flight to Lisbon');
+  expect(
+    structuredLine(
+      { wakes: [{ ...wake, subgoal: `Paste ${secret} into the form` }] },
+      guard
+    )
+  ).toBe('Working on a task');
+  expect(
+    structuredLine(
+      { wakes: [wake], job: 'Call solveCaptcha for the shop' },
+      guard
+    )
+  ).toBe('Working on a task');
+  expect(
+    structuredLine(
+      { wakes: [{ ...wake, captcha: {}, subgoal: 'Sign up' }], job: 'Sign up' },
+      guard
+    )
+  ).toBe('Solving a CAPTCHA');
+});
+
+test('idle, the line says what is next: a queued job or an owner’s schedule, never the agent’s own', () => {
+  const now = Temporal.Instant.from('2026-12-01T10:00:00Z');
+  const coming = upcoming({
+    schedules: [
+      {
+        name: 'tick',
+        schedule: { rule: 'FREQ=HOURLY' },
+        when: 'hourly',
+        next: '2026-12-01T10:01:00Z',
+        paused: false,
+        running: false,
+      },
+      {
+        name: 'weekly-report',
+        schedule: { rule: 'FREQ=WEEKLY' },
+        when: 'weekly',
+        next: '2026-12-02T09:00:00Z',
+        paused: false,
+        running: false,
+      },
+      {
+        name: 'paused-one',
+        schedule: { every: '1h' },
+        when: 'every hour',
+        next: '2026-12-01T10:30:00Z',
+        paused: true,
+        running: false,
+      },
+    ],
+    digests: [],
+    internal: (name) => name === 'tick',
+  });
+  expect(idleLine([], now, 'UTC', guard)).toBe('Idle');
+  expect(idleLine(coming, now, 'UTC', guard)).toBe(
+    'Next: weekly report, tomorrow 09:00'
+  );
+  expect(
+    idleLine(
+      [...coming, { label: 'Book the venue', at: now }],
+      now,
+      'UTC',
+      guard
+    )
+  ).toBe('Next: book the venue, soon');
+  expect(
+    idleLine(
+      [{ label: 'Book', at: Temporal.Instant.from('2026-12-01T15:30:00Z') }],
+      now,
+      'UTC',
+      guard
+    )
+  ).toBe('Next: book, at 15:30');
+});
+
+/** A publisher against fakes: every post, model call, spend and span is kept. */
+const rig = (options: {
+  readonly watched?: boolean;
+  readonly answer?: string;
+}) => {
+  const clock = fixedClock('2026-12-01T10:00:00Z');
+  const posts: { line: string | null; kind: string }[] = [];
+  const asked: string[] = [];
+  const spent: object[] = [];
+  const spans: {
+    name: string;
+    attributes: Record<string, string | number | boolean>;
+  }[] = [];
+  const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
+  const watching: { watched: boolean } = { watched: options.watched ?? false };
+  const answer = { text: options.answer ?? 'Signing up for the conference' };
+  let kick = (): void => undefined;
+  const signals = board({ now: clock.now, changed: () => kick() });
+  const published = publisher({
+    board: signals,
+    now: clock.now,
+    after: (ms, run) => {
+      const timer = { ms, run, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+    post: async ({ line, kind }): Promise<Watching> => {
+      posts.push({ line, kind });
+      return { watched: watching.watched, screen: watching.watched, dm: false };
+    },
+    complete: async ({ user }): Promise<Completion> => {
+      asked.push(user);
+      return { text: answer.text, inputTokens: 300, outputTokens: 10 };
+    },
+    secrets: async () => [secret],
+    toolNames: () => catalog,
+    upcoming: async () => [],
+    spend: async (entry) => {
+      spent.push(entry);
+    },
+    trace: async (name, run) => {
+      const attributes: Record<string, string | number | boolean> = {};
+      spans.push({ name, attributes });
+      const span: TraceSpan = {
+        set: (key, value) => {
+          attributes[key] = value;
+        },
+        traceparent: () => undefined,
+      };
+      return run(span);
+    },
+    timeZone: 'UTC',
+  });
+  kick = published.kick;
+  const outcomes = () =>
+    spans
+      .filter(({ name }) => name === 'status.publish')
+      .map(({ attributes }) => attributes['status.outcome']);
+  const fire = async () => {
+    const due = timers.filter((timer) => !timer.cancelled);
+    for (const timer of due) {
+      timer.cancelled = true;
+      clock.advance(timer.ms);
+      timer.run();
+    }
+    await published.idle();
+  };
+  return {
+    clock,
+    signals,
+    published,
+    posts,
+    asked,
+    spent,
+    spans,
+    timers,
+    watching,
+    answer,
+    outcomes,
+    fire,
+  };
+};
+
+test('unwatched, the structured line goes up and no model is asked', async () => {
+  const r = rig({ watched: false });
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  expect(r.posts).toEqual([{ line: 'Replying to a message', kind: 'working' }]);
+  expect(r.asked).toEqual([]);
+  expect(r.outcomes()).toEqual(['unwatched']);
+  // Every 15 s while the wake runs, who watches is asked again.
+  expect(
+    r.timers.filter(({ cancelled }) => !cancelled).map(({ ms }) => ms)
+  ).toEqual([15_000]);
+
+  r.watching.watched = true;
+  await r.fire();
+  expect(r.asked.length).toBe(1);
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Signing up for the conference',
+    kind: 'working',
+  });
+  expect(r.outcomes().at(-1)).toBe('sent');
+  expect(r.spent).toEqual([
+    { event: 'status', cost_usd: (300 * 1 + 10 * 5) / 1_000_000 },
+  ]);
+});
+
+test('watched, a change within 5 s of the last line waits for the gap, keeping the line up meanwhile', async () => {
+  const r = rig({ watched: true });
+  r.signals.started('w1', conversation);
+  await r.published.idle();
+  expect(r.posts).toEqual([
+    { line: 'Replying to a message', kind: 'working' },
+    { line: 'Signing up for the conference', kind: 'working' },
+  ]);
+  r.clock.advance(1_000);
+  r.answer.text = 'Solving a CAPTCHA on the sign-up page';
+  r.signals.signal({
+    kind: 'captcha',
+    phase: 'start',
+    host: 'conference.example',
+  });
+  await r.published.idle();
+  // Only asked who watches: the line stays until a new one is written.
+  expect(r.posts.at(-1)).toEqual({ line: null, kind: 'working' });
+  expect(r.outcomes().at(-1)).toBe('debounced');
+  expect(r.asked.length).toBe(1);
+  expect(
+    r.timers.filter(({ cancelled }) => !cancelled).map(({ ms }) => ms)
+  ).toEqual([4_000]);
+  await r.fire();
+  expect(r.asked.length).toBe(2);
+  expect(r.posts.at(-1)).toEqual({
+    line: 'Solving a CAPTCHA on the sign-up page',
+    kind: 'working',
+  });
+  // Nothing changed since: the next round leaves the model alone.
+  await r.fire();
+  expect(r.asked.length).toBe(2);
+  expect(r.outcomes().at(-1)).toBe('unchanged');
+});
+
+for (const [why, bad] of [
+  ['a secret', `Typing ${secret} into the form`],
+  ['a tool’s name', 'Calling solveCaptcha now'],
+  [
+    'too long',
+    'Reading every one of the many launch documents carefully today',
+  ],
+] as const)
+  test(`a model line with ${why} falls back to the structured line`, async () => {
+    const r = rig({ watched: true, answer: bad });
+    r.signals.started('w1', conversation);
+    r.signals.signal({ kind: 'subgoal', goal: 'Sign up for the conference' });
+    await r.published.idle();
+    // The subgoal came within 5 s of the first line: its own waits the gap.
+    await r.fire();
+    expect(r.posts.map(({ line }) => line)).not.toContain(bad);
+    expect(r.posts.at(-1)).toEqual({
+      line: 'Working on sign up for the conference',
+      kind: 'working',
+    });
+    expect(r.outcomes().at(-1)).toBe('fallback');
+    // Each call was made, so each is paid for.
+    expect(r.spent.length).toBe(2);
+  });
+
+test('when the last wake ends, the line is idle; telemetry never carries a line or what it was written from', async () => {
+  const r = rig({ watched: true });
+  r.signals.started('w1', conversation);
+  r.signals.signal({ kind: 'subgoal', goal: 'Find the cheapest flight' });
+  await r.published.idle();
+  r.signals.ended('w1');
+  await r.published.idle();
+  expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
+  expect(r.outcomes().at(-1)).toBe('idle');
+  expect(r.timers.filter(({ cancelled }) => !cancelled)).toEqual([]);
+  // The model saw the conversation; the spans saw none of it.
+  expect(r.asked[0]).toContain('Can you sign me up for the conference?');
+  const recorded = JSON.stringify(r.spans);
+  for (const text of [
+    'Signing up',
+    'conference',
+    'cheapest flight',
+    'Replying to a message',
+    'launch thread',
+    'Idle',
+  ])
+    expect(recorded).not.toContain(text);
+  expect(
+    r.spans.find(({ name }) => name === 'status.compose')?.attributes
+  ).toMatchObject({
+    'gen_ai.usage.input_tokens': 300,
+    'gen_ai.usage.output_tokens': 10,
+    'status.outcome': 'sent',
+  });
+});
+
+test('a script’s signal reaches the agent’s board over the relay, under its wake, with the relay’s capability', async () => {
+  const told: { signal: StatusSignal; wake: string | undefined }[] = [];
+  const route = signalRoute((signal, wake) => {
+    told.push({ signal, wake });
+  });
+  const seen: { url: string; key: string | null }[] = [];
+  const send = signalClient({
+    relay: async () => ({ url: 'http://127.0.0.1:4000', token: 'capability' }),
+    send: async (request) => {
+      seen.push({
+        url: request.url,
+        key: request.headers.get('x-macro-user-api-key'),
+      });
+      return route(request);
+    },
+    wake: 'w7',
+    trace: (_name, run) =>
+      run({ set: () => undefined, traceparent: () => undefined }),
+  });
+  await send({ kind: 'subgoal', goal: 'Find a page' });
+  expect(told).toEqual([
+    { signal: { kind: 'subgoal', goal: 'Find a page' }, wake: 'w7' },
+  ]);
+  expect(seen).toEqual([
+    { url: 'http://127.0.0.1:4000/local/status/signal', key: 'capability' },
+  ]);
+
+  // Anything that isn't a signal is refused, and a failure never reaches the script.
+  const refused = await route(
+    new Request('http://127.0.0.1:4000/local/status/signal', {
+      method: 'POST',
+      body: JSON.stringify({ signal: { kind: 'page', text: 'secret' } }),
+    })
+  );
+  expect(refused.status).toBe(400);
+  const failing = signalClient({
+    relay: async () => {
+      throw new Error('no relay');
+    },
+    send: async () => new Response(null),
+    wake: undefined,
+    trace: (_name, run) =>
+      run({ set: () => undefined, traceparent: () => undefined }),
+  });
+  await failing({ kind: 'desktop', action: 'type' });
+  expect(told.length).toBe(1);
+});
