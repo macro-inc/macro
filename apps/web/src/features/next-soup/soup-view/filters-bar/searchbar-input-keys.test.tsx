@@ -46,13 +46,21 @@ vi.mock('@core/component/LexicalMarkdown/component/menu/SnippetsMenu', () => ({
 vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
   TagsMenu: () => null,
 }));
-// The operator rows these tests walk need no people or channels.
+// A person row's picture reads the app's user data.
+vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
+// The operator rows these tests walk.
 vi.mock('./search-operator-values', () => {
   const values = () => ({
-    people: [],
+    people: [
+      { email: 'leo@example.com', name: 'Leo Martinez' },
+      { email: 'pine@example.com', name: 'Pine Martin' },
+    ],
     tags: ['launch', 'launch-plan'],
     inboxes: [],
-    channels: [],
+    channels: [
+      { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
+      { id: 'team', name: 'Macronaught', detail: 'Team channel' },
+    ],
   });
   return {
     createSearchOperatorValues: () => values,
@@ -282,4 +290,92 @@ it('leaves a plain word or a whole operator as typed on Enter and Tab', async ()
   press({ key: 'Enter' });
   expect(document.activeElement).not.toBe(field);
   expect(textOf(editor)).toBe('tag:launch st');
+});
+
+// A person's whole name is written over by the row picked for it, in the
+// field and after an operator that names people.
+it('writes the picked person over the whole name typed', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'budget Pine Martin'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+  press({ key: 'ArrowDown' });
+  expect(press({ key: 'Enter' }).defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(textOf(editor)).toBe('budget from:pine@example.com ')
+  );
+
+  editor.update(
+    () => {
+      const node = $createTextNode('assignee:Pine Martin');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+  expect(press({ key: 'Enter' }).defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(textOf(editor)).toBe(
+      'budget from:pine@example.com assignee:pine@example.com '
+    )
+  );
+});
+
+// Two channels of one name are two rows; picking one keeps that one for the
+// search, where the host keeps bindings.
+it('binds a channel picked from several of one name', async () => {
+  const onBind = vi.fn();
+  const editor = await mountField(
+    { operators: true, label: 'Search', onBind },
+    'in:#macronaught'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  press({ key: 'Enter' });
+  await waitFor(() => expect(textOf(editor)).toBe('in:#Macronaught '));
+  expect(onBind).toHaveBeenCalledWith({
+    token: 'in:#Macronaught',
+    channelIds: ['team'],
+  });
+});
+
+// Rows closed with Escape stay closed when focus comes back, as a dialog
+// hands it back after its own keys move it; rows the keyboard left come back.
+it('keeps rows closed with Escape, and offers rows left again, when focus returns', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'type:'
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  const outside = document.createElement('button');
+  document.body.append(outside);
+  onTestFinished(() => outside.remove());
+  await waitFor(() =>
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1)
+  );
+
+  press({ key: 'Escape' });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  outside.focus();
+  field.focus();
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  editor.update(
+    () => {
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().clear();
+      const node = $createTextNode('type:task st');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  expect(document.activeElement).not.toBe(field);
+  field.focus();
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
 });

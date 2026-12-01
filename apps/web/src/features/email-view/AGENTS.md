@@ -54,12 +54,14 @@ the Soup-backed thread list, and saved email views.
   people after `from:`/`to:`/`cc:`/`bcc:`, labels and tags after `label:`,
   otherwise the filter a plain word stands for (`attachment` gives
   `has:attachment`), the operators that finish the typed token and mail from
-  or to someone a word names, then recent searches
+  or to the people a name typed at the end names (up to three words, matched
+  whole, digits allowed, by `components/view-shell/trailing-name.ts`, which the
+  Search field shares), then recent searches
   (`create-email-search-suggestions.ts`, drawn by
   `components/EmailSearchSuggestionList.tsx`, fed people and labels by
   `queries/use-email-search-values.ts`, which reads them only while the
-  field has focus and such an operator, or a plain word of three letters or
-  more, is typed), behind
+  field has focus and such an operator, or a name whose last word has three
+  characters or more and a letter, is typed), behind
   `enable-email-wide-search`. `components/EmailSearchTips.tsx` is the
   operator list the header's info button shows on hover and the touch field's
   Search tips sheet shows, linking to the docs' `#search-mail` section; the

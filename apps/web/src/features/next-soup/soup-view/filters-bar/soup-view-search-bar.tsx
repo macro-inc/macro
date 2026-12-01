@@ -4,6 +4,7 @@ import {
   searchOperatorBeingTyped,
   searchOperatorCompletions,
   searchOperatorTypedWhole,
+  searchPersonValueContinued,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
 import type {
@@ -189,6 +190,13 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       operators={operators}
       floatingSuggestions={operators}
       bindings={searchBindings()}
+      onBind={(binding) =>
+        // A channel picked again for the same token replaces the one before.
+        setSearchBindings([
+          ...searchBindings().filter((bound) => bound.token !== binding.token),
+          binding,
+        ])
+      }
       value={searchText()}
       initialValue={untrack(searchText)}
       initialMarkdown={untrack(fieldMarkdown)}
@@ -223,6 +231,11 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /**
+     * Keeps what a picked row's token stands for, for a host that keeps
+     * bindings: a channel picked from several of one name is that one.
+     */
+    onBind?: (binding: SearchOperatorBinding) => void;
     keys?: SearchbarKeys;
     /** The field's markup as it was last kept, pills included. */
     initialMarkdown?: string;
@@ -251,6 +264,12 @@ export function SearchbarInput(
   );
   const [focused, setFocused] = createSignal(false);
   const personTyped = () => {
+    // A value going on past a space is looked up by its own first word, and
+    // the words after it are matched against the people found.
+    const continued = props.operators
+      ? searchPersonValueContinued(fieldText())
+      : undefined;
+    if (continued) return continued.value;
     const typed = typing();
     if (!typed) return undefined;
     // A plain word may start someone's name, offered as from them or
@@ -267,10 +286,20 @@ export function SearchbarInput(
       ? createSearchPeopleValues(personTyped)
       : createSearchOperatorValues(personTyped);
   });
-  const [dismissedFor, setDismissedFor] = createSignal<string>();
+  // The text whose rows were closed, and whether by leaving them (an arrow
+  // past them) rather than Escape: rows left come back when focus does.
+  const [dismissed, setDismissed] = createSignal<{
+    text: string;
+    byLeaving: boolean;
+  }>();
   const operatorRows = createMemo(() =>
-    operatorValues && focused() && dismissedFor() !== fieldText()
-      ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
+    operatorValues && focused() && dismissed()?.text !== fieldText()
+      ? searchOperatorCompletions(
+          fieldText(),
+          operatorValues(),
+          props.scope,
+          !!props.onBind
+        )
       : []
   );
   // The active row belongs to the text it was chosen for; typing resets it.
@@ -393,7 +422,13 @@ export function SearchbarInput(
       )
     );
   const pickOperator = (row: SearchOperatorCompletion) => {
-    const typed = searchTokenAtEnd(fieldText()) ?? '';
+    if (row.kind === 'channel' && row.channel.detail) {
+      props.onBind?.({ token: row.insert, channelIds: [row.channel.id] });
+    }
+    const typed =
+      'replaces' in row && row.replaces
+        ? row.replaces
+        : (searchTokenAtEnd(fieldText()) ?? '');
     editor.controls.getLexical().update(() => {
       $getRoot().selectEnd();
       const selection = $getSelection();
@@ -420,8 +455,8 @@ export function SearchbarInput(
       selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
     });
   };
-  const dismissRows = () => {
-    setDismissedFor(fieldText());
+  const dismissRows = (byLeaving = false) => {
+    setDismissed({ text: fieldText(), byLeaving });
     setActiveRow({ text: '', index: -1 });
   };
   // The row Enter and Tab take: the highlighted one, or the first while an
@@ -431,6 +466,8 @@ export function SearchbarInput(
     const rows = operatorRows();
     const highlighted = rows[activeIndex()];
     if (highlighted) return highlighted;
+    // A person's name going on past a space is that operator's value.
+    if (rows[0]?.kind === 'person' && rows[0].replaces) return rows[0];
     const typed = typing();
     if (!typed || 'prefix' in typed || !operatorValues) return undefined;
     if (searchOperatorTypedWhole(fieldText(), operatorValues())) {
@@ -442,7 +479,7 @@ export function SearchbarInput(
   // host that owns the arrows (find in a channel) keeps the keyboard in the
   // field, and the rows with it.
   const leaveRows = () => {
-    if (!props.keys) dismissRows();
+    if (!props.keys) dismissRows(true);
     return false;
   };
   /** Does what `event` does to the open rows; false when they don't take it. */
@@ -470,7 +507,7 @@ export function SearchbarInput(
       case 'Tab': {
         const row = rowToTake();
         if (!row) {
-          dismissRows();
+          dismissRows(true);
           return false;
         }
         pickOperator(row);
@@ -561,9 +598,10 @@ export function SearchbarInput(
       data-search-bar-wrapper
       data-no-focus-restore
       onFocusIn={() => {
-        // Focus coming back from outside offers the rows again, even for
-        // text whose rows were closed.
-        if (!focused()) setDismissedFor(undefined);
+        // Focus coming back from outside offers the rows the keyboard left
+        // again. Rows closed with Escape stay closed: a dialog hands focus
+        // back to the field after its own keys move it.
+        if (!focused() && dismissed()?.byLeaving) setDismissed(undefined);
         setFocused(true);
       }}
       onFocusOut={(event) => {

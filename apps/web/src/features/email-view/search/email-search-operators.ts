@@ -299,6 +299,8 @@ export type EmailSearchOperatorCompletion =
       person: EmailSearchPerson;
       /** Offered for a plain word that names them, not after an operator. */
       byName?: boolean;
+      /** The name it writes over, as typed, when offered by name. */
+      replaces?: string;
     }
   | {
       kind: 'label';
