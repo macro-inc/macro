@@ -1815,6 +1815,24 @@
           }
         ]
       },
+      "ArtifactSharedReadWaitingMetadata": {
+        "type": "object",
+        "description": "An editor of the recipient's artifact, or an agent, added or changed\nshared reads that wait for the recipient, its owner, to approve them.\nNothing is shared until they do.",
+        "required": ["artifactName", "reads"],
+        "properties": {
+          "artifactName": {
+            "type": "string",
+            "description": "The artifact's name."
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the reads that wait."
+          }
+        }
+      },
       "BulkGetByEventItemIdsRequest": {
         "type": "object",
         "description": "Request body for bulk-fetching notifications by event item IDs.",
@@ -3898,6 +3916,21 @@
               "tag": {
                 "type": "string",
                 "enum": ["runtime_access_removed"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/ArtifactSharedReadWaitingMetadata",
+                "description": "Someone else added or changed shared reads on the user's artifact,\nwhich wait for the user to approve them."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["artifact_shared_read_waiting"]
               }
             }
           }
