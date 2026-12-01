@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { shell } from '../../../context/index.ts';
 import { startRelay } from '../../../context/relay.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';

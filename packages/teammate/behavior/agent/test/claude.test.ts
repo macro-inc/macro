@@ -326,7 +326,6 @@ test("secrets are masked out of a script's result and other tools' output before
           text: '{"kind":"succeeded","output":{"field":"xoxb-…[redacted 44 chars]"},"logs":"saw\\nxoxb-…[redacted 44 chars]"}',
         },
       ],
-      isError: false,
     },
   ]);
   // A shell's output is rewritten; a file's content (Read, Grep), which may be written back, isn't.
