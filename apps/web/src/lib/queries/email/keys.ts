@@ -3,6 +3,8 @@ import type { PreviewViewStandardLabel } from '@service-email/generated/schemas'
 
 export const emailKeys = createQueryKeys('email', {
   all: null,
+  draftReplySettings: (userId: string | undefined) => ({ queryKey: [userId] }),
+  draftReplyOrigins: (threadId: string) => ({ queryKey: [threadId] }),
   settingsOperations: (linkId: string) => ({ queryKey: [linkId] }),
   threadOperations: (threadId: string) => ({ queryKey: [threadId] }),
   messageOperation: (messageId: string) => ({ queryKey: [messageId] }),

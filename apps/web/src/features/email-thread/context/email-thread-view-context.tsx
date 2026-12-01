@@ -17,8 +17,27 @@ export interface EmailThreadOrganizationStatus {
   announceRead: Accessor<boolean>;
 }
 
+/** Macro writing a reply draft to the thread's latest message. */
+export interface EmailThreadDraftReply {
+  /** Whether the person can ask for one here: their own inbox, with the feature on. */
+  available: Accessor<boolean>;
+  /** Whether a reply draft is being written for this thread, from any view. */
+  writing: Accessor<boolean>;
+  /** Whether a request can reach the server now. */
+  offline: Accessor<boolean>;
+  /** Ask for a reply draft; the thread reads again once it is saved. */
+  draft(): void;
+  /**
+   * Whether a saved reply draft opens its composer by itself on touch: not
+   * one Macro wrote ahead of time that the person hasn't opened yet, which
+   * waits behind Draft ready. Undefined while that is unknown.
+   */
+  opensItself(draftId: string): boolean | undefined;
+}
+
 export interface EmailThreadViewContext {
   thread: EmailThreadContext;
+  draftReply?: EmailThreadDraftReply;
   copySubject?: (subject: string) => void | boolean | Promise<void | boolean>;
   compose: EmailComposeContext;
   composeHost?: EmailComposeHost;

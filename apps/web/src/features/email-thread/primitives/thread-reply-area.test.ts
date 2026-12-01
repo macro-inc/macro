@@ -7,7 +7,10 @@ import { createThreadReplyArea } from './thread-reply-area';
 const disposers: (() => void)[] = [];
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
-function setup(touch: boolean) {
+function setup(
+  touch: boolean,
+  draftOpensItself?: (draftId: string) => boolean | undefined
+) {
   return createRoot((dispose) => {
     disposers.push(dispose);
     const parent = message('parent');
@@ -41,6 +44,7 @@ function setup(touch: boolean) {
         openForMessage: setMobileId,
         close: () => setMobileId(undefined),
       },
+      draftOpensItself,
     });
     return {
       area,
@@ -59,6 +63,22 @@ function setup(touch: boolean) {
 }
 
 describe('thread reply placement', () => {
+  it('keeps a held draft closed on touch until it may open', () => {
+    const [opens, setOpens] = createSignal<boolean | undefined>(undefined);
+    const state = setup(true, () => opens());
+    expect(state.mobileId()).toBeUndefined();
+    setOpens(false);
+    expect(state.mobileId()).toBeUndefined();
+    expect(state.area.mobileMessage()?.db_id).toBe('parent');
+    setOpens(true);
+    expect(state.mobileId()).toBe('parent');
+  });
+
+  it('opens a held draft inline on desktop', () => {
+    const state = setup(false, () => false);
+    expect(state.bottomOpen()).toBe(true);
+  });
+
   it.each([false, true])(
     'opens cached drafts without the thread reset overriding them (touch=%s)',
     (touch) => {

@@ -75,6 +75,7 @@ export function EmailThreadView(props: EmailThreadViewProps) {
       setOpen: context.messages.setBottomReplyOpen,
     },
     mobileReply: context.mobileReplyComposer,
+    draftOpensItself: viewContext.draftReply?.opensItself,
   });
   return (
     <Show when={!threadContext.viewerLoading()}>

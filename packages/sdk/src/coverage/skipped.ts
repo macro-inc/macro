@@ -254,8 +254,14 @@ export const emailExcluded = [
   'deleteLink',
   'disableLinkCalendar',
   'disableSync',
+  // Draft reply is a Mail button and its settings: an agent writes its own
+  // reply drafts with the draft methods it already has.
+  'draftReply',
+  'draftReplyOpened',
+  'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',
+  'getDraftReplySettings',
   'getMessagesBatch',
   'getReadReceiptPixel',
   'healthCheckLinks',
@@ -263,6 +269,7 @@ export const emailExcluded = [
   'initUser',
   'listBackfillGmail',
   'patchSettings',
+  'putDraftReplySettings',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 

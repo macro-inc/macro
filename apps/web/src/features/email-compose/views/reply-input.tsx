@@ -86,7 +86,10 @@ type ReplyInputViewProps = Omit<
   onReloadDraft?: () => void;
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
   unframed?: boolean;
-  /** The host's own footer for the desktop reply's card, under the composer. */
+  /**
+   * The host's own footer: on desktop the reply card's, under the composer;
+   * on phones under the draft's body.
+   */
   footer?: JSX.Element;
   mobileCompose?: {
     portalMount: Accessor<HTMLDivElement | undefined>;
@@ -772,6 +775,11 @@ function LoadedReplyInputView(
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />
+              <Show when={footer()}>
+                <div class="-mx-4 mt-4 border-t border-edge-muted">
+                  {footer()}
+                </div>
+              </Show>
             </Show>
           </div>
           {/* Sending inserts the signature above the quoted thread, so the

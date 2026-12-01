@@ -18,6 +18,11 @@ export function createThreadReplyArea(options: {
     openForMessage(id: string): void;
     close(): void;
   };
+  /**
+   * Whether a saved draft opens the touch composer by itself: false keeps it
+   * closed, undefined waits until that is known. Every draft opens without it.
+   */
+  draftOpensItself?: (draftId: string) => boolean | undefined;
 }) {
   // On thread change: collapse the bottom reply, then re-evaluate auto-open
   // for the current thread's last message. Single effect to avoid an
@@ -44,9 +49,14 @@ export function createThreadReplyArea(options: {
     const filtered = options.messages();
     const lastMessage = filtered.at(-1);
     if (!lastMessage?.db_id) return;
-    if (options.drafts.getDraftForMessage(lastMessage.db_id)) {
+    const draft = options.drafts.getDraftForMessage(lastMessage.db_id);
+    if (draft) {
       if (options.isTouch()) {
-        if (!mobileReplyShown)
+        const opens =
+          draft.db_id && options.draftOpensItself
+            ? options.draftOpensItself(draft.db_id)
+            : true;
+        if (!mobileReplyShown && opens === true)
           options.mobileReply.openForMessage(lastMessage.db_id);
       } else {
         options.bottomReply.setOpen(true);

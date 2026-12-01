@@ -80,6 +80,13 @@ vi.mock('./calendar-invitation', () => ({
 vi.mock('./read-receipts', () => ({
   createThreadReadReceipts: () => () => undefined,
 }));
+vi.mock('./draft-reply-adapter', () => ({
+  createDraftReplyAdapter: () => ({
+    capability: undefined,
+    renderOrigin: (_id: string, _thread: unknown, fallback: unknown) =>
+      fallback,
+  }),
+}));
 vi.mock('./thread-action-adapter', () => ({
   createThreadActionAdapter: vi.fn(),
 }));

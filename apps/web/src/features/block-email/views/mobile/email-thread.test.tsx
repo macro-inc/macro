@@ -75,6 +75,7 @@ vi.mock('../../component/useEmailThreadTools', () => ({
         markUnread: action('Mark Unread'),
         markRead: action('Mark Read'),
         askMacro: action('Ask Macro'),
+        draftReply: action('Draft reply'),
         createTask: action('Create task', () => options.onCreateTask?.()),
         createEvent: action('Create event'),
         share: action('Share'),

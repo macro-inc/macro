@@ -29,6 +29,10 @@ import type {
   CreateLabelResponse,
   DeleteDraftParams,
   DeleteScheduledDraftParams,
+  DraftReplyErrorBody,
+  DraftReplyOrigins,
+  DraftReplyResponse,
+  DraftReplySettings,
   EmlFile,
   EmptyResponse,
   ErrorResponse,
@@ -1218,6 +1222,164 @@ export const unblockSender = async (
     status: res.status,
     headers: res.headers,
   } as unblockSenderResponse;
+};
+
+/**
+ * @summary Record that the caller opened a draft Macro wrote for them.
+ */
+export type draftReplyOpenedResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type draftReplyOpenedResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyOpenedResponse404 = {
+  data: DraftReplyErrorBody;
+  status: 404;
+};
+
+export type draftReplyOpenedResponseSuccess = draftReplyOpenedResponse204 & {
+  headers: Headers;
+};
+export type draftReplyOpenedResponseError = (
+  | draftReplyOpenedResponse403
+  | draftReplyOpenedResponse404
+) & {
+  headers: Headers;
+};
+
+export type draftReplyOpenedResponse =
+  | draftReplyOpenedResponseSuccess
+  | draftReplyOpenedResponseError;
+
+export const getDraftReplyOpenedUrl = (draftId: string) => {
+  return `/email/draft-reply/drafts/${draftId}/opened`;
+};
+
+export const draftReplyOpened = async (
+  draftId: string,
+  options?: RequestInit
+): Promise<draftReplyOpenedResponse> => {
+  const res = await fetch(getDraftReplyOpenedUrl(draftId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyOpenedResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyOpenedResponse;
+};
+
+/**
+ * @summary The caller's Draft reply settings.
+ */
+export type getDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type getDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type getDraftReplySettingsResponseSuccess =
+  getDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type getDraftReplySettingsResponseError =
+  getDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type getDraftReplySettingsResponse =
+  | getDraftReplySettingsResponseSuccess
+  | getDraftReplySettingsResponseError;
+
+export const getGetDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const getDraftReplySettings = async (
+  options?: RequestInit
+): Promise<getDraftReplySettingsResponse> => {
+  const res = await fetch(getGetDraftReplySettingsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getDraftReplySettingsResponse;
+};
+
+/**
+ * @summary Replace the caller's Draft reply settings.
+ */
+export type putDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type putDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type putDraftReplySettingsResponseSuccess =
+  putDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type putDraftReplySettingsResponseError =
+  putDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type putDraftReplySettingsResponse =
+  | putDraftReplySettingsResponseSuccess
+  | putDraftReplySettingsResponseError;
+
+export const getPutDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const putDraftReplySettings = async (
+  draftReplySettings: DraftReplySettings,
+  options?: RequestInit
+): Promise<putDraftReplySettingsResponse> => {
+  const res = await fetch(getPutDraftReplySettingsUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(draftReplySettings),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putDraftReplySettingsResponse;
 };
 
 export type recoverDraftTransferResponse200 = {
@@ -4335,6 +4497,134 @@ export const getThreadCalendarInvitations = async (
     status: res.status,
     headers: res.headers,
   } as getThreadCalendarInvitationsResponse;
+};
+
+/**
+ * @summary Write a reply draft to the latest message of one of the caller's own
+threads, on the model their setting names, unless that message already has
+a reply draft.
+ */
+export type draftReplyResponse200 = {
+  data: DraftReplyResponse;
+  status: 200;
+};
+
+export type draftReplyResponse402 = {
+  data: DraftReplyErrorBody;
+  status: 402;
+};
+
+export type draftReplyResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyResponse404 = {
+  data: DraftReplyErrorBody;
+  status: 404;
+};
+
+export type draftReplyResponse422 = {
+  data: DraftReplyErrorBody;
+  status: 422;
+};
+
+export type draftReplyResponse503 = {
+  data: DraftReplyErrorBody;
+  status: 503;
+};
+
+export type draftReplyResponse504 = {
+  data: DraftReplyErrorBody;
+  status: 504;
+};
+
+export type draftReplyResponseSuccess = draftReplyResponse200 & {
+  headers: Headers;
+};
+export type draftReplyResponseError = (
+  | draftReplyResponse402
+  | draftReplyResponse403
+  | draftReplyResponse404
+  | draftReplyResponse422
+  | draftReplyResponse503
+  | draftReplyResponse504
+) & {
+  headers: Headers;
+};
+
+export type draftReplyResponse =
+  | draftReplyResponseSuccess
+  | draftReplyResponseError;
+
+export const getDraftReplyUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply`;
+};
+
+export const draftReply = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyResponse> => {
+  const res = await fetch(getDraftReplyUrl(threadId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyResponse;
+};
+
+/**
+ * @summary The reply drafts Macro wrote in one of the caller's threads.
+ */
+export type draftReplyOriginsResponse200 = {
+  data: DraftReplyOrigins;
+  status: 200;
+};
+
+export type draftReplyOriginsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyOriginsResponseSuccess = draftReplyOriginsResponse200 & {
+  headers: Headers;
+};
+export type draftReplyOriginsResponseError = draftReplyOriginsResponse403 & {
+  headers: Headers;
+};
+
+export type draftReplyOriginsResponse =
+  | draftReplyOriginsResponseSuccess
+  | draftReplyOriginsResponseError;
+
+export const getDraftReplyOriginsUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply/origins`;
+};
+
+export const draftReplyOrigins = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyOriginsResponse> => {
+  const res = await fetch(getDraftReplyOriginsUrl(threadId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyOriginsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyOriginsResponse;
 };
 
 /**
