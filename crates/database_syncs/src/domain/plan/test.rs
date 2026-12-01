@@ -305,7 +305,13 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
             value: CellValue::Text(title.to_string()),
         }]
     };
-    let at = |second: u32| Some(chrono::Utc.with_ymd_and_hms(2026, 11, 6, 9, 0, second).unwrap());
+    let at = |second: u32| {
+        Some(
+            chrono::Utc
+                .with_ymd_and_hms(2026, 11, 6, 9, 0, second)
+                .unwrap(),
+        )
+    };
     let mappings = vec![
         RowMapping {
             external_id: "kickoff".to_string(),

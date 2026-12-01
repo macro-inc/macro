@@ -683,7 +683,6 @@ async fn a_truncated_relation_is_fetched_in_full() {
     );
 }
 
-
 fn query_row(id: &str) -> serde_json::Value {
     json!({
         "object": "page",
@@ -722,7 +721,10 @@ async fn a_query_page_that_says_more_without_a_cursor_is_not_the_end() {
 
         let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
 
-        assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+        assert!(
+            matches!(drained, Err(NotionError::Decode(_))),
+            "{drained:?}"
+        );
     }
 }
 
@@ -738,7 +740,10 @@ async fn a_query_page_missing_its_results_or_has_more_is_not_an_empty_end() {
 
         let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
 
-        assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+        assert!(
+            matches!(drained, Err(NotionError::Decode(_))),
+            "{drained:?}"
+        );
     }
 }
 
@@ -795,7 +800,10 @@ async fn a_cursor_notion_repeats_ends_a_drain_with_an_error() {
         page("c7f0aa501f0e4a529a17e2f6f3a3b0c1"),
     ]);
     let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
-    assert!(matches!(drained, Err(NotionError::Decode(_))), "{drained:?}");
+    assert!(
+        matches!(drained, Err(NotionError::Decode(_))),
+        "{drained:?}"
+    );
     assert_eq!(transport.requests().len(), 2);
 
     let users = || {
@@ -943,7 +951,10 @@ async fn a_rate_limit_that_outlasts_the_retries_still_holds_the_connection() {
     let database = NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap();
 
     let error = client.database_sources(&database).await.unwrap_err();
-    assert!(matches!(error, NotionError::RateLimited { .. }), "{error:?}");
+    assert!(
+        matches!(error, NotionError::RateLimited { .. }),
+        "{error:?}"
+    );
     client.database_sources(&database).await.unwrap();
 
     let requests = transport.requests();

@@ -273,7 +273,13 @@ impl Pending<'_> {
                 .collect(),
             Pending::Updates(rows) => rows
                 .iter()
-                .map(|update| (update.external_id.clone(), update.row_id, update.fingerprint))
+                .map(|update| {
+                    (
+                        update.external_id.clone(),
+                        update.row_id,
+                        update.fingerprint,
+                    )
+                })
                 .collect(),
         }
     }
@@ -314,7 +320,12 @@ where
         };
         let target_lease = claimed.lease;
 
-        let run = self.run(&sync, target_lease, claimed.read_cursor.clone(), &mut columns);
+        let run = self.run(
+            &sync,
+            target_lease,
+            claimed.read_cursor.clone(),
+            &mut columns,
+        );
         let Ok(result) = tokio::time::timeout(RUN_BUDGET, run.instrument(span.clone())).await
         else {
             // The writes so far are recorded; the lease expires and the next
@@ -501,8 +512,12 @@ where
             self.write(&target, rows, &mut counts).await?;
         }
         for batch in planned.updates.chunks(BATCH) {
-            self.write(&target, Pending::Updates(batch.iter().collect()), &mut counts)
-                .await?;
+            self.write(
+                &target,
+                Pending::Updates(batch.iter().collect()),
+                &mut counts,
+            )
+            .await?;
         }
         for batch in planned.deletes.chunks(BATCH) {
             self.delete_batch(&target, batch, &mut counts).await?;
@@ -617,7 +632,11 @@ where
             let external_id = rows.remove(index);
             self.fenced(
                 self.repository
-                    .park_rows(target.sync_id, target.lease, std::slice::from_ref(&external_id))
+                    .park_rows(
+                        target.sync_id,
+                        target.lease,
+                        std::slice::from_ref(&external_id),
+                    )
                     .await,
             )?;
             counts.refused += 1;

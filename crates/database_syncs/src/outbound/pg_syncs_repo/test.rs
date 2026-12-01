@@ -283,7 +283,11 @@ async fn rows_are_reserved_then_recorded_and_go_with_the_table(pool: PgPool) {
         .await
         .unwrap();
     repository
-        .record_rows(new.id, lease, &[("note_kickoff".to_string(), kickoff, [7; 32])])
+        .record_rows(
+            new.id,
+            lease,
+            &[("note_kickoff".to_string(), kickoff, [7; 32])],
+        )
         .await
         .unwrap();
     let mut mappings = repository.row_mappings(new.id).await.unwrap();
@@ -347,10 +351,17 @@ async fn a_refused_row_stays_reserved_until_recorded_and_the_run_reads_partial(p
     let mappings = repository.row_mappings(new.id).await.unwrap();
     assert_eq!(mappings.len(), 1);
     assert_eq!(mappings[0].fingerprint, None);
-    assert!(mappings[0].refused_at.is_some(), "reserving again keeps the refusal");
+    assert!(
+        mappings[0].refused_at.is_some(),
+        "reserving again keeps the refusal"
+    );
 
     repository
-        .record_rows(new.id, lease, &[("note_review".to_string(), review, [7; 32])])
+        .record_rows(
+            new.id,
+            lease,
+            &[("note_review".to_string(), review, [7; 32])],
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -416,7 +427,11 @@ async fn row_writes_under_a_lease_the_run_lost_change_nothing(pool: PgPool) {
     );
     assert!(
         !repository
-            .record_rows(new.id, stale, &[("note_review".to_string(), review, [7; 32])])
+            .record_rows(
+                new.id,
+                stale,
+                &[("note_review".to_string(), review, [7; 32])]
+            )
             .await
             .unwrap()
     );

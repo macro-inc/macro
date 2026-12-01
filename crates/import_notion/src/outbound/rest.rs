@@ -583,9 +583,9 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
     async fn data_source(&self, id: &NotionId) -> Result<NotionDataSource, NotionError> {
         let read = NotionRead::DataSource(id.clone());
         let source: WireDataSource = self.request(read.clone()).await?;
-        source.into_data_source().map_err(|_| {
-            NotionError::Decode(format!("{}: unreadable schema", read.endpoint()))
-        })
+        source
+            .into_data_source()
+            .map_err(|_| NotionError::Decode(format!("{}: unreadable schema", read.endpoint())))
     }
 
     async fn database_sources(&self, database: &NotionId) -> Result<Vec<NotionId>, NotionError> {

@@ -76,7 +76,12 @@ pub(crate) struct FakeRepo {
 
 impl FakeRepo {
     fn held(&self, sync_id: SyncId, lease: Uuid) -> bool {
-        let exists = self.syncs.lock().unwrap().iter().any(|sync| sync.id == sync_id);
+        let exists = self
+            .syncs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|sync| sync.id == sync_id);
         exists && self.leases.lock().unwrap().get(&sync_id) == Some(&lease)
     }
 
@@ -206,7 +211,10 @@ impl DatabaseSyncsRepo for FakeRepo {
         };
         self.leases.lock().unwrap().insert(sync_id, LEASE);
         let read_cursor = self.read_cursors.lock().unwrap().get(&sync_id).cloned();
-        self.claimed_cursors.lock().unwrap().push(read_cursor.clone());
+        self.claimed_cursors
+            .lock()
+            .unwrap()
+            .push(read_cursor.clone());
         Ok(Some(ClaimedSync {
             sync,
             lease: LEASE,
@@ -631,7 +639,9 @@ impl SyncTables for FakeTables {
     ) -> Result<Vec<OpResult>, DatabaseError> {
         let database_id: DatabaseId = receipt.entity().entity_id.parse().unwrap();
         if std::mem::take(&mut *self.fail_next_apply.lock().unwrap()) {
-            return Err(DatabaseError::Repo(rootcause::report!("the process stopped")));
+            return Err(DatabaseError::Repo(rootcause::report!(
+                "the process stopped"
+            )));
         }
         // All or nothing: apply to copies, keep them only when every op fits.
         let saved_databases = self.databases.lock().unwrap().clone();

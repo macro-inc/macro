@@ -12,7 +12,10 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 const TRACEPARENT: &str = "traceparent";
 
 /// The current span's traceparent, when it has a valid context.
-#[cfg_attr(not(feature = "postgres"), expect(dead_code, reason = "only the Postgres repository stores it"))]
+#[cfg_attr(
+    not(feature = "postgres"),
+    expect(dead_code, reason = "only the Postgres repository stores it")
+)]
 pub(crate) fn current() -> Option<String> {
     let context = tracing::Span::current().context();
     if !context.span().span_context().is_valid() {
