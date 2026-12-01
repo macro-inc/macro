@@ -635,17 +635,9 @@ where
                     .ok_or(ImportError::NotReady(
                         "Its pipeline has not been imported. Plan again to retry this deal.",
                     ))?;
-                if left_out.contains(deal.company.as_str()) {
-                    return Err(ImportError::NotReady(
-                        "Its company was left out of the import, and a pipeline entry tracks a company.",
-                    ));
-                }
-                let company = self
-                    .linked_target(user, &deal.company, targets)
-                    .await?
-                    .ok_or(ImportError::NotReady(
-                        "Its company has not been imported. Plan again to retry this deal.",
-                    ))?;
+                // What the request made comes first: it needs only the
+                // pipeline, and stands even if a later review left the
+                // deal's company out.
                 match writer
                     .requested(user, CrmRecordKind::DealEntry, request, Some(pipeline))
                     .await?
@@ -657,6 +649,17 @@ where
                     CrmRequested::TeamChanged => return Err(ImportError::CrmTeamChanged),
                     CrmRequested::Fresh => {}
                 }
+                if left_out.contains(deal.company.as_str()) {
+                    return Err(ImportError::NotReady(
+                        "Its company was left out of the import, and a pipeline entry tracks a company.",
+                    ));
+                }
+                let company = self
+                    .linked_target(user, &deal.company, targets)
+                    .await?
+                    .ok_or(ImportError::NotReady(
+                        "Its company has not been imported. Plan again to retry this deal.",
+                    ))?;
                 let entries = match deal_entries.entry((pipeline, company)) {
                     std::collections::hash_map::Entry::Occupied(known) => known.into_mut(),
                     std::collections::hash_map::Entry::Vacant(slot) => slot.insert(

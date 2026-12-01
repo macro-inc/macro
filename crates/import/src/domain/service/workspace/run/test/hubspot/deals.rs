@@ -143,3 +143,63 @@ async fn a_deal_entry_on_another_port_of_a_hubspot_host_is_not_taken(pool: PgPoo
         .entity_id;
     assert_ne!(linked, Some(foreign.to_string()));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deal_made_before_a_stop_is_reused_even_once_its_company_is_left_out(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-left-out-deal", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // Deal 30's entry is made, then the process stops before the ledger
+    // records it.
+    crm.crash_after_create
+        .lock()
+        .unwrap()
+        .insert("Deal 30".to_owned());
+    let inventory = portal("hubspot-left-out-deal@example.com");
+    import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    let made = crm
+        .entries
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(_, _, entry)| entry.name == "Deal 30")
+        .unwrap()
+        .0;
+
+    // The next review leaves its company, Acme, out, as a review that
+    // staged it again would.
+    let planned = plan(&pool, inventory, crm.clone(), &owner).await;
+    sqlx::query!(
+        "UPDATE import_entity SET status = 'discarded', review_id = $1 WHERE id = $2",
+        planned.review,
+        row_id(&pool, &owner, "company:10").await
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    assert!(
+        report
+            .failures
+            .iter()
+            .all(|failure| failure.title != "Deal 30"),
+        "{:?}",
+        report.failures
+    );
+    let deals = crm
+        .entries
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, entry)| entry.name == "Deal 30")
+        .count();
+    assert_eq!(deals, 1);
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, row_id(&pool, &owner, "deal:30").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.entity_id, Some(made.to_string()));
+}
