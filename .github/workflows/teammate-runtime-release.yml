@@ -18,14 +18,18 @@ on:
       - packages/sdk/generated/**
       - packages/starter-agent/package.json
       - nix/macro-box/_agent-runtime.nix
+      - nix/macro-box/_agent.nix
+      - nix/macro-box/macro-box.nix
       - flake.nix
       - flake.lock
       - .github/workflows/teammate-runtime-release.yml
-      - '!packages/**/AGENTS.md'
-      - '!packages/**/CLAUDE.md'
-      - '!packages/**/README.md'
-      - '!packages/**/DESIGN.md'
-      - '!packages/**/PROMPTS.md'
+      - '!packages/teammate/**/AGENTS.md'
+      - '!packages/teammate/**/CLAUDE.md'
+      - '!packages/teammate/**/DESIGN.md'
+      - '!packages/teammate/**/PROMPTS.md'
+      - '!packages/muppet/**/AGENTS.md'
+      - '!packages/muppet/**/CLAUDE.md'
+      - '!packages/muppet/**/DESIGN.md'
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -128,19 +132,27 @@ jobs:
           }
 
           # Runs after agent_runtime_bundle.sh, which the step embeds first.
-          # Release the runtime this commit builds, unless the catalog has it.
-          # packages/teammate's `version` owns major.minor; the release takes the next
-          # free patch in it (the version as written for the first release of a
-          # major.minor). Every object is created once and never overwritten:
+          # Release the runtime main's tip builds, unless it is already the newest
+          # release of its major.minor. packages/teammate's `version` owns
+          # major.minor; a release takes the next patch (the version as written for
+          # the first release of a major.minor), so patches are contiguous and a
+          # revert to an older runtime is released again, as the newest. Every object
+          # is created once and never overwritten:
           #   agent-runtime-bundles/<sha>/{runtime.tar.zst,manifest.json}  the bundle
           #   agent-runtime-bundles/releases/<version>.json                its release
-          #   agent-runtime-bundles/derivations/<drv>.json                 drvPath → version
-          # The derivation index answers "is this runtime released?" without a build
-          # or a bucket listing, which the deploy key can't do.
+          #   agent-runtime-bundles/contracts/<major>.json                 the major's template contract
+          # The deploy key can't list the bucket, so the newest patch is found by
+          # probing keys (O(log n) reads).
 
           [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "teammate runtime releases are published only from main, not ${GITHUB_REF:-an unknown ref}"
           SOURCE_SHA=$(git rev-parse HEAD)
           [[ $SOURCE_SHA == "${GITHUB_SHA:-}" ]] || fail "checked out $SOURCE_SHA, not the workflow's commit ${GITHUB_SHA:-}"
+          # A re-run of an old run would publish older code as a newer patch.
+          main_tip=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.sha' \
+            "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/commits/main") ||
+            fail "reading main's tip failed"
+          [[ $main_tip == "$SOURCE_SHA" ]] ||
+            fail "$SOURCE_SHA is not main's tip ($main_tip); dispatch this workflow from main to release the newest commit"
 
           package_version=$(jq -r .version packages/teammate/package.json)
           [[ $package_version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
@@ -148,9 +160,17 @@ jobs:
           major=${BASH_REMATCH[1]}
           minor=${BASH_REMATCH[2]}
           first_patch=${BASH_REMATCH[3]}
-          # The most patches one run looks through, and the most it tries to claim.
-          max_patches=10000
+          # The most patches a major.minor holds, and the most this run tries to claim.
+          max_patches=100000
           max_claims=5
+
+          # What agents on the template depend on: the starter's dependency fields
+          # (the ones the guest updater compares) and the teammate's muppetApi.
+          template_contract=$(jq -ncS --slurpfile template packages/starter-agent/package.json \
+            --slurpfile teammate packages/teammate/package.json '{
+              template: ($template[0] | {dependencies, devDependencies, optionalDependencies,
+                peerDependencies, workspaces, overrides}),
+              muppetApi: $teammate[0].muppetApi}' | sha256sum | cut -d' ' -f1)
 
           aws_error() {
             # Keep the full AWS error in the log, including any continuation lines.
@@ -182,6 +202,7 @@ jobs:
           }
 
           release_key() { echo "$bundles/releases/$1.json"; }
+          contract_key="$bundles/contracts/$major.json"
 
           # Check the release record in file $1 is version $2's.
           check_record() {
@@ -191,78 +212,113 @@ jobs:
               and (.sourceSha | type == "string" and test("^[0-9a-f]{40}$"))
               and (.digest | type == "string" and test("^[0-9a-f]{64}$"))
               and (.drvPath | type == "string" and test("^/nix/store/[^/]+\\.drv$"))
+              and (.templateContract | type == "string" and test("^[0-9a-f]{64}$"))
               and (.muppetApi | type == "number" and . >= 0 and . % 1 == 0)
               and (.packages | type == "object")
               ' "$1" >/dev/null || fail "$(release_key "$2") is not a valid release record"
           }
 
-          # Point this derivation at version $1, unless something already does.
-          index_derivation() {
-            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -nS --arg drvPath "$drv" --arg version "$1" '{drvPath: $drvPath, version: $version}' \
-              >"$work/derivation.json"
-            create_object "$drv_key" "$work/derivation.json" || true
+          contract_changed() {
+            fail "packages/teammate/package.json: the template contract changed without a major bump (major $major was released with another starter template dependency set or muppetApi); set \"version\" to $((major + 1)).0.0"
           }
 
-          # This runtime is already released as version $1: say why and stop.
+          # Refuse a contract other than the one major $major was first released with.
+          check_contract() {
+            read_object "$contract_key" "$work/contract.json" || return 0
+            [[ $(jq -r .templateContract "$work/contract.json") == "$template_contract" ]] || contract_changed
+          }
+
+          # This runtime is already the newest release, $1: say why and stop.
           released_as() {
-            index_derivation "$1"
-            echo "Teammate runtime $SOURCE_SHA is already released as $1 ($2); nothing to publish"
+            echo "Teammate runtime $SOURCE_SHA is already the newest release of $major.$minor, $1 ($2); nothing to publish"
             exit 0
+          }
+
+          # Patch $1 of this major.minor is released (its record read into a file).
+          released() {
+            read_object "$(release_key "$major.$minor.$1")" "$work/release-$1.json"
+          }
+
+          # The newest patch of this major.minor, or nothing. Patches are contiguous
+          # from first_patch: gallop up, then bisect.
+          newest_patch() {
+            released "$first_patch" || return 0
+            local low=$first_patch step=1 high middle
+            while released $((low + step)); do
+              low=$((low + step))
+              step=$((step * 2))
+              ((step <= max_patches)) || fail "$major.$minor has more than $max_patches releases"
+            done
+            high=$((low + step))
+            while ((high - low > 1)); do
+              middle=$(((low + high) / 2))
+              if released "$middle"; then low=$middle; else high=$middle; fi
+            done
+            echo "$low"
           }
 
           drv=$(nix eval --raw .#macro-agent-runtime.drvPath)
-          [[ $drv =~ ^/nix/store/([^/]+)\.drv$ ]] || fail "unexpected derivation path $drv"
-          drv_key="$bundles/derivations/${BASH_REMATCH[1]}.json"
-          if read_object "$drv_key" "$work/derivation.json"; then
-            echo "Teammate runtime $SOURCE_SHA is already released as $(jq -r .version "$work/derivation.json") (same derivation); nothing to build"
-            exit 0
-          fi
+          [[ $drv =~ ^/nix/store/[^/]+\.drv$ ]] || fail "unexpected derivation path $drv"
+          check_contract
 
-          # The releases of this major.minor, oldest first.
-          released=()
-          patch=$first_patch
-          while read_object "$(release_key "$major.$minor.$patch")" "$work/release-$patch.json"; do
-            check_record "$work/release-$patch.json" "$major.$minor.$patch"
-            released+=("$patch")
-            patch=$((patch + 1))
-            ((patch - first_patch < max_patches)) || fail "$major.$minor has more than $max_patches releases"
-          done
+          newest=$(newest_patch)
+          if [[ -n $newest ]]; then
+            check_record "$work/release-$newest.json" "$major.$minor.$newest"
+            if [[ $(jq -r .drvPath "$work/release-$newest.json") == "$drv" ]]; then
+              released_as "$major.$minor.$newest" "same derivation; nothing built"
+            fi
+            patch=$((newest + 1))
+          else
+            patch=$first_patch
+          fi
 
           build_runtime_bundle
           [[ $(jq -r .teammateVersion "$ARTIFACT_DIR/manifest.json") == "$package_version" ]] ||
             fail "the built runtime's @macro-inc/teammate is not version $package_version"
 
-          for released_patch in "${released[@]}"; do
-            if [[ $(jq -r .digest "$work/release-$released_patch.json") == "$digest" ]]; then
-              released_as "$major.$minor.$released_patch" "same archive digest"
+          if [[ -n $newest ]]; then
+            if [[ $(jq -r .digest "$work/release-$newest.json") == "$digest" ]]; then
+              released_as "$major.$minor.$newest" "same archive digest"
             fi
-          done
-          if ((${#released[@]} > 0)); then
             # Another zstd can compress the same archive to other bytes: compare the
-            # archive with the newest release's.
-            latest=${released[-1]}
-            latest_sha=$(jq -r .sourceSha "$work/release-$latest.json")
-            read_object "$bundles/$latest_sha/runtime.tar.zst" "$work/latest.tar.zst" ||
-              { aws_error; fail "the runtime released as $major.$minor.$latest from $latest_sha can't be read"; }
-            tool zstd -q -d "$work/latest.tar.zst" -o "$work/latest.tar"
-            if cmp --silent "$work/latest.tar" "$work/runtime.tar"; then
-              released_as "$major.$minor.$latest" "same archive"
+            # archives themselves.
+            newest_sha=$(jq -r .sourceSha "$work/release-$newest.json")
+            read_object "$bundles/$newest_sha/runtime.tar.zst" "$work/newest.tar.zst" ||
+              { aws_error; fail "the runtime released as $major.$minor.$newest from $newest_sha can't be read"; }
+            tool zstd -q -d "$work/newest.tar.zst" -o "$work/newest.tar"
+            if cmp --silent "$work/newest.tar" "$work/runtime.tar"; then
+              released_as "$major.$minor.$newest" "same archive"
             fi
           fi
+
+          # Write and check version $1's record, as it will be created.
+          make_record() {
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -S --arg version "$1" --argjson major "$major" --arg drvPath "$drv" \
+              --arg contract "$template_contract" '{
+                version: $version, sourceSha: .version, digest: .digest,
+                muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
+                templateContract: $contract,
+                packages: {teammate: .teammateVersion, muppet: .muppetVersion,
+                  sdk: .sdkVersion, observability: .observabilityVersion}
+              }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
+            check_record "$ARTIFACT_DIR/release.json" "$1"
+          }
+
+          # Nothing is written before the record is known to be valid.
+          make_record "$major.$minor.$patch"
+
+          # The first release of a major pins its template contract.
+          # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+          jq -nS --argjson major "$major" --arg contract "$template_contract" \
+            '{major: $major, templateContract: $contract}' >"$work/new-contract.json"
+          create_object "$contract_key" "$work/new-contract.json" || check_contract
 
           publish_runtime_bundle
           for ((claim = 0; claim < max_claims; claim++)); do
             version="$major.$minor.$patch"
-            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -S --arg version "$version" --argjson major "$major" --arg drvPath "$drv" '{
-                version: $version, sourceSha: .version, digest: .digest,
-                muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
-                packages: {teammate: .teammateVersion, muppet: .muppetVersion,
-                  sdk: .sdkVersion, observability: .observabilityVersion}
-              }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
+            make_record "$version"
             if create_object "$(release_key "$version")" "$ARTIFACT_DIR/release.json"; then
-              index_derivation "$version"
               echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
               exit 0
             fi
@@ -279,6 +335,7 @@ jobs:
           fail "no free patch in $major.$minor after $max_claims attempts"
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

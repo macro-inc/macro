@@ -23,13 +23,7 @@ fn release(version: &str) -> String {
     format!("agent-runtime-bundles/releases/{version}.json")
 }
 
-fn derivation(drv: &str) -> String {
-    let name = drv
-        .strip_prefix("/nix/store/")
-        .and_then(|name| name.strip_suffix(".drv"))
-        .expect("derivation path");
-    format!("agent-runtime-bundles/derivations/{name}.json")
-}
+const CONTRACT: &str = "agent-runtime-bundles/contracts/0.json";
 
 fn stub(bin: &Path, name: &str, script: &str) {
     let path = bin.join(name);
@@ -60,6 +54,7 @@ fn fixture(version: &str) -> Fixture {
         std::fs::create_dir_all(directory).expect("fixture directory");
     }
     std::fs::create_dir_all(root.join("packages/teammate")).expect("teammate directory");
+    std::fs::create_dir_all(root.join("packages/starter-agent")).expect("starter directory");
     let fixture = Fixture {
         aws_log: temp.path().join("aws.log"),
         nix_log: temp.path().join("nix.log"),
@@ -69,6 +64,13 @@ fn fixture(version: &str) -> Fixture {
         bucket,
     };
     set_package_version(&fixture, version);
+    set_template_dependencies(&fixture, r#"{"@macro-inc/teammate":"workspace:*"}"#);
+    stub(
+        &fixture.bin,
+        "curl",
+        r#"[ "${@: -1}" = "https://api.github.example/repos/macro-inc/macro/commits/main" ] || exit 2
+printf '%s' "${STUB_MAIN_TIP:-$STUB_HEAD}""#,
+    );
     stub(
         &fixture.bin,
         "git",
@@ -89,7 +91,8 @@ fn fixture(version: &str) -> Fixture {
     printf '%s' "$STUB_RUNTIME" > "$out/node_modules/runtime.js"
     echo lock > "$out/bun.lock"; echo '{}' > "$out/template.json"
     printf '{"version":"%s","muppetApi":5}' "$teammate" > "$modules/teammate/package.json"
-    echo '{"version":"0.0.0","apiLevel":5}' > "$modules/muppet/package.json"
+    if [ -n "${STUB_MUPPET_PACKAGE:-}" ]; then printf '%s' "$STUB_MUPPET_PACKAGE"
+    else echo '{"version":"0.0.0","apiLevel":5}'; fi > "$modules/muppet/package.json"
     echo '{"version":"1.2.3"}' > "$modules/sdk/package.json"
     echo '{"version":"0.1.0"}' > "$modules/observability/package.json" ;;
   shell) while [ "$1" != -c ]; do shift; done; shift
@@ -142,11 +145,27 @@ esac"#,
 }
 
 fn set_package_version(fixture: &Fixture, version: &str) {
+    set_teammate_package(fixture, version, "5");
+}
+
+/// packages/teammate/package.json with `version` and `muppetApi` (JSON).
+fn set_teammate_package(fixture: &Fixture, version: &str, muppet_api: &str) {
     std::fs::write(
         fixture.root.join("packages/teammate/package.json"),
-        format!(r#"{{"name":"@macro-inc/teammate","version":"{version}","muppetApi":5}}"#),
+        format!(
+            r#"{{"name":"@macro-inc/teammate","version":"{version}","muppetApi":{muppet_api}}}"#
+        ),
     )
     .expect("teammate package");
+}
+
+/// The starter template's `dependencies` (JSON).
+fn set_template_dependencies(fixture: &Fixture, dependencies: &str) {
+    std::fs::write(
+        fixture.root.join("packages/starter-agent/package.json"),
+        format!(r#"{{"name":"starter-agent","dependencies":{dependencies}}}"#),
+    )
+    .expect("starter package");
 }
 
 fn script_path(name: &str) -> PathBuf {
@@ -193,6 +212,9 @@ fn run_script(
         .env("STUB_RUNTIME", "runtime-1")
         .env("GITHUB_REF", "refs/heads/main")
         .env("GITHUB_SHA", head)
+        .env("GITHUB_REPOSITORY", "macro-inc/macro")
+        .env("GITHUB_API_URL", "https://api.github.example")
+        .env("GH_TOKEN", "test-token")
         .env("ARTIFACT_DIR", fixture.root.join("artifact"))
         .env("NIX_CACHE_URL", "s3://macro-nix-cache?region=us-east-1");
     for (name, value) in extra {
@@ -274,6 +296,17 @@ fn nix_calls(fixture: &Fixture, call: &str) -> usize {
         .count()
 }
 
+const SECOND_DRV: &str = "/nix/store/cccccccc-macro-agent-runtime-0.0.0.drv";
+
+/// A run releasing runtime `runtime` (built from `drv`) from `head`.
+fn release_runtime(fixture: &Fixture, head: &str, drv: &str, runtime: &str) -> String {
+    released(
+        fixture,
+        head,
+        &[("STUB_DRV", drv), ("STUB_RUNTIME", runtime)],
+    )
+}
+
 #[test]
 fn the_first_release_of_a_minor_takes_the_package_version() {
     let fixture = fixture(PACKAGE_VERSION);
@@ -295,8 +328,14 @@ fn the_first_release_of_a_minor_takes_the_package_version() {
     );
     assert_eq!(manifest["version"], FIRST_SHA);
     assert_eq!(manifest["digest"], digest.as_str());
+    let record = json(&fixture, &release("0.2.0"));
+    let contract = record["templateContract"]
+        .as_str()
+        .expect("contract")
+        .to_owned();
+    assert_eq!(contract.len(), 64);
     assert_eq!(
-        json(&fixture, &release("0.2.0")),
+        record,
         serde_json::json!({
             "version": "0.2.0",
             "sourceSha": FIRST_SHA,
@@ -304,6 +343,7 @@ fn the_first_release_of_a_minor_takes_the_package_version() {
             "muppetApi": 5,
             "major": 0,
             "drvPath": FIRST_DRV,
+            "templateContract": contract,
             "packages": {
                 "teammate": "0.2.0",
                 "muppet": "0.0.0",
@@ -313,11 +353,10 @@ fn the_first_release_of_a_minor_takes_the_package_version() {
         })
     );
     assert_eq!(
-        json(&fixture, &derivation(FIRST_DRV)),
-        serde_json::json!({"drvPath": FIRST_DRV, "version": "0.2.0"})
+        json(&fixture, CONTRACT),
+        serde_json::json!({"major": 0, "templateContract": contract})
     );
-    // The release is created only if absent, after the bundle and before
-    // the derivation index.
+    // Every object is created only if absent, the release last.
     let log = std::fs::read_to_string(&fixture.aws_log).expect("aws log");
     let puts: Vec<&str> = log
         .lines()
@@ -328,21 +367,18 @@ fn the_first_release_of_a_minor_takes_the_package_version() {
         puts.iter().all(|line| line.contains("--if-none-match *")),
         "{log}"
     );
-    assert!(puts[2].contains(&release("0.2.0")), "{log}");
-    assert!(
-        puts[3].contains("agent-runtime-bundles/derivations/"),
-        "{log}"
-    );
+    assert!(puts[0].contains(CONTRACT), "{log}");
+    assert!(puts[3].contains(&release("0.2.0")), "{log}");
 }
 
 #[test]
-fn a_released_derivation_needs_no_build() {
+fn the_newest_release_of_the_same_derivation_needs_no_build() {
     let fixture = fixture(PACKAGE_VERSION);
     released(&fixture, FIRST_SHA, &[]);
 
     let printed = released(&fixture, LATER_SHA, &[]);
     assert!(
-        printed.contains("already released as 0.2.0 (same derivation)"),
+        printed.contains("already the newest release of 0.2, 0.2.0 (same derivation"),
         "{printed}"
     );
     assert_eq!(nix_calls(&fixture, "build"), 0);
@@ -357,25 +393,20 @@ fn a_released_derivation_needs_no_build() {
 }
 
 #[test]
-fn a_new_derivation_with_the_same_archive_reuses_its_release() {
+fn a_new_derivation_with_the_newest_archive_reuses_it() {
     let fixture = fixture(PACKAGE_VERSION);
     released(&fixture, FIRST_SHA, &[]);
 
     let printed = released(&fixture, LATER_SHA, &[("STUB_DRV", LATER_DRV)]);
     assert!(
-        printed.contains("already released as 0.2.0 (same archive digest)"),
+        printed.contains("already the newest release of 0.2, 0.2.0 (same archive digest)"),
         "{printed}"
     );
     assert_eq!(releases(&fixture), ["0.2.0.json"]);
-    // The new derivation now points at that release, so the next run skips
-    // the build.
-    assert_eq!(json(&fixture, &derivation(LATER_DRV))["version"], "0.2.0");
-    let printed = released(&fixture, OTHER_SHA, &[("STUB_DRV", LATER_DRV)]);
-    assert!(printed.contains("(same derivation)"), "{printed}");
 }
 
 #[test]
-fn the_same_archive_compressed_differently_reuses_its_release() {
+fn the_newest_archive_compressed_differently_is_reused() {
     let fixture = fixture(PACKAGE_VERSION);
     released(&fixture, FIRST_SHA, &[]);
 
@@ -384,10 +415,7 @@ fn the_same_archive_compressed_differently_reuses_its_release() {
         LATER_SHA,
         &[("STUB_DRV", LATER_DRV), ("STUB_ZSTD", "2")],
     );
-    assert!(
-        printed.contains("already released as 0.2.0 (same archive)"),
-        "{printed}"
-    );
+    assert!(printed.contains("0.2.0 (same archive)"), "{printed}");
     assert_eq!(releases(&fixture), ["0.2.0.json"]);
 }
 
@@ -396,11 +424,7 @@ fn a_changed_runtime_takes_the_next_patch() {
     let fixture = fixture(PACKAGE_VERSION);
     released(&fixture, FIRST_SHA, &[]);
 
-    let printed = released(
-        &fixture,
-        LATER_SHA,
-        &[("STUB_DRV", LATER_DRV), ("STUB_RUNTIME", "runtime-2")],
-    );
+    let printed = release_runtime(&fixture, LATER_SHA, LATER_DRV, "runtime-2");
     assert!(
         printed.contains("Released teammate runtime 0.2.1"),
         "{printed}"
@@ -409,18 +433,16 @@ fn a_changed_runtime_takes_the_next_patch() {
     assert_eq!(next["sourceSha"], LATER_SHA);
     assert_eq!(next["drvPath"], LATER_DRV);
     assert_eq!(next["packages"]["teammate"], PACKAGE_VERSION);
+}
 
-    let printed = released(
-        &fixture,
-        OTHER_SHA,
-        &[
-            (
-                "STUB_DRV",
-                "/nix/store/cccccccc-macro-agent-runtime-0.0.0.drv",
-            ),
-            ("STUB_RUNTIME", "runtime-3"),
-        ],
-    );
+#[test]
+fn a_revert_to_an_older_runtime_is_released_again_as_the_newest() {
+    let fixture = fixture(PACKAGE_VERSION);
+    release_runtime(&fixture, FIRST_SHA, FIRST_DRV, "runtime-1");
+    release_runtime(&fixture, LATER_SHA, LATER_DRV, "runtime-2");
+
+    // The revert builds runtime A again: same derivation, same archive.
+    let printed = release_runtime(&fixture, OTHER_SHA, FIRST_DRV, "runtime-1");
     assert!(
         printed.contains("Released teammate runtime 0.2.2"),
         "{printed}"
@@ -429,6 +451,37 @@ fn a_changed_runtime_takes_the_next_patch() {
         releases(&fixture),
         ["0.2.0.json", "0.2.1.json", "0.2.2.json"]
     );
+    let revert = json(&fixture, &release("0.2.2"));
+    assert_eq!(revert["sourceSha"], OTHER_SHA);
+    assert_eq!(
+        revert["digest"],
+        json(&fixture, &release("0.2.0"))["digest"]
+    );
+
+    // Now it is the newest: the next run of it builds nothing.
+    let printed = release_runtime(&fixture, OTHER_SHA, FIRST_DRV, "runtime-1");
+    assert!(printed.contains("0.2.2 (same derivation"), "{printed}");
+}
+
+#[test]
+fn finds_the_newest_of_many_patches() {
+    let fixture = fixture(PACKAGE_VERSION);
+    for (index, runtime) in ["a", "b", "c", "d", "e", "f"].into_iter().enumerate() {
+        let drv = format!("/nix/store/{index}{index}{index}-macro-agent-runtime-0.0.0.drv");
+        let sha = format!("{:040x}", index + 1);
+        let printed = release_runtime(&fixture, &sha, &drv, runtime);
+        assert!(
+            printed.contains(&format!("Released teammate runtime 0.2.{index}")),
+            "{printed}"
+        );
+    }
+    let printed = release_runtime(
+        &fixture,
+        LATER_SHA,
+        "/nix/store/555-macro-agent-runtime-0.0.0.drv",
+        "f",
+    );
+    assert!(printed.contains("0.2.5 (same derivation"), "{printed}");
 }
 
 #[test]
@@ -437,16 +490,54 @@ fn a_new_minor_starts_at_the_package_version() {
     released(&fixture, FIRST_SHA, &[]);
     set_package_version(&fixture, "0.3.0");
 
-    let printed = released(
-        &fixture,
-        LATER_SHA,
-        &[("STUB_DRV", LATER_DRV), ("STUB_RUNTIME", "runtime-2")],
-    );
+    let printed = release_runtime(&fixture, LATER_SHA, LATER_DRV, "runtime-2");
     assert!(
         printed.contains("Released teammate runtime 0.3.0"),
         "{printed}"
     );
     assert_eq!(releases(&fixture), ["0.2.0.json", "0.3.0.json"]);
+}
+
+#[test]
+fn a_contract_change_without_a_new_major_is_refused() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+
+    // A new minor with another template dependency set, as when two pull
+    // requests each changed the contract under one major.
+    set_package_version(&fixture, "0.3.0");
+    set_template_dependencies(
+        &fixture,
+        r#"{"@macro-inc/teammate":"workspace:*","zod":"4"}"#,
+    );
+    let output = release_run(
+        &fixture,
+        LATER_SHA,
+        &[("STUB_DRV", LATER_DRV), ("STUB_RUNTIME", "runtime-2")],
+    );
+    let printed = stdout(&output);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains("the template contract changed without a major bump")
+            && printed.contains("set \"version\" to 1.0.0"),
+        "{printed}"
+    );
+    assert_eq!(nix_calls(&fixture, "build"), 0);
+
+    // So is another muppetApi.
+    set_template_dependencies(&fixture, r#"{"@macro-inc/teammate":"workspace:*"}"#);
+    set_teammate_package(&fixture, "0.3.0", "6");
+    let output = release_run(&fixture, LATER_SHA, &[("STUB_DRV", LATER_DRV)]);
+    assert!(!output.status.success(), "{}", stdout(&output));
+
+    // A new major takes the new contract.
+    set_teammate_package(&fixture, "1.0.0", "6");
+    let printed = release_runtime(&fixture, LATER_SHA, SECOND_DRV, "runtime-2");
+    assert!(
+        printed.contains("Released teammate runtime 1.0.0"),
+        "{printed}"
+    );
+    assert!(object(&fixture, "agent-runtime-bundles/contracts/1.json").is_some());
 }
 
 #[test]
@@ -499,11 +590,10 @@ fn a_patch_another_run_took_with_the_same_archive_is_this_release() {
         ],
     );
     assert!(
-        printed.contains("already released as 0.2.0 (another run released the same archive)"),
+        printed.contains("0.2.0 (another run released the same archive)"),
         "{printed}"
     );
     assert_eq!(releases(&fixture), ["0.2.0.json"]);
-    assert_eq!(json(&fixture, &derivation(LATER_DRV))["version"], "0.2.0");
 }
 
 #[test]
@@ -518,6 +608,7 @@ fn an_invalid_release_record_fails() {
         ("sourceSha", serde_json::json!("1234")),
         ("digest", serde_json::json!("abcd")),
         ("drvPath", serde_json::json!("/tmp/x.drv")),
+        ("templateContract", serde_json::json!(null)),
         ("muppetApi", serde_json::json!(-1)),
         ("packages", serde_json::json!(null)),
     ] {
@@ -533,6 +624,25 @@ fn an_invalid_release_record_fails() {
             stdout(&output)
         );
     }
+}
+
+#[test]
+fn an_invalid_record_is_refused_before_it_is_written() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let output = release_run(
+        &fixture,
+        FIRST_SHA,
+        &[("STUB_MUPPET_PACKAGE", r#"{"version":"0.0.0"}"#)],
+    );
+    let printed = stdout(&output);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains("0.2.0.json is not a valid release record"),
+        "{printed}"
+    );
+    assert!(releases(&fixture).is_empty());
+    let log = std::fs::read_to_string(&fixture.aws_log).expect("aws log");
+    assert!(!log.contains("put-object"), "{log}");
 }
 
 #[test]
@@ -554,6 +664,22 @@ fn releases_only_from_main() {
         stdout(&output)
     );
     assert_eq!(nix_calls(&fixture, "build"), 0);
+}
+
+#[test]
+fn releases_only_main_s_tip() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let output = release_run(&fixture, FIRST_SHA, &[("STUB_MAIN_TIP", LATER_SHA)]);
+    let printed = stdout(&output);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains(&format!(
+            "{FIRST_SHA} is not main's tip ({LATER_SHA}); dispatch this workflow from main"
+        )),
+        "{printed}"
+    );
+    assert_eq!(nix_calls(&fixture, "eval"), 0);
+    assert!(releases(&fixture).is_empty());
 }
 
 #[test]

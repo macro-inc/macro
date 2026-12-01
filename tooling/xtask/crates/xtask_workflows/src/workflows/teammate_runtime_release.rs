@@ -2,17 +2,19 @@
 //! `main` builds to the release catalog, numbering it itself.
 //!
 //! On a push to `main` that touches the runtime's inputs ([`PATHS`]), or a
-//! dispatch from `main` to retry one (`scripts/teammate_runtime_release.sh`):
-//! evaluate `.#macro-agent-runtime`'s derivation and stop, without a build,
-//! when a release already has it. Otherwise build it and stop when a release
-//! of the same `major.minor` has the same archive. Otherwise publish the
-//! bundle under `agent-runtime-bundles/<sha>/` (the same bundle the Agent
-//! runtime rollout publishes) and create
-//! `agent-runtime-bundles/releases/<version>.json` at the next free patch:
+//! dispatch from `main` to retry one (`scripts/teammate_runtime_release.sh`),
+//! only for main's tip: evaluate `.#macro-agent-runtime`'s derivation and
+//! stop, without a build, when the newest release of its `major.minor` has
+//! it. Otherwise build it and stop when that newest release has the same
+//! archive. Otherwise publish the bundle under `agent-runtime-bundles/<sha>/`
+//! (the same bundle the Agent runtime rollout publishes) and create
+//! `agent-runtime-bundles/releases/<version>.json` at the next patch:
 //! `packages/teammate`'s `version` owns major.minor, and the first release
-//! of one takes the version as written. Every object is created once and
-//! never overwritten. The workflow commits nothing, writes no database and
-//! rolls nothing out.
+//! of one takes the version as written. A revert is released again, as the
+//! newest. The first release of a major pins its template contract
+//! (`contracts/<major>.json`); a later release of that major with another
+//! one fails. Every object is created once and never overwritten. The
+//! workflow commits nothing, writes no database and rolls nothing out.
 
 use gh_workflow::expr::typed::github;
 use gh_workflow::{
@@ -44,16 +46,21 @@ const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("packages/sdk/generated/**"),
     xtask_paths::repo_glob!("packages/starter-agent/package.json"),
     xtask_paths::repo_glob!("nix/macro-box/_agent-runtime.nix"),
+    xtask_paths::repo_glob!("nix/macro-box/_agent.nix"),
+    xtask_paths::repo_glob!("nix/macro-box/macro-box.nix"),
     // A nixpkgs or input bump can change the runtime's output too.
     xtask_paths::repo_glob!("flake.nix"),
     xtask_paths::repo_glob!("flake.lock"),
     xtask_paths::repo_glob!(".github/workflows/teammate-runtime-release.yml"),
-    // `docNames` in `_agent-runtime.nix`; exclusions come last.
-    xtask_paths::repo_glob!("!packages/**/AGENTS.md"),
-    xtask_paths::repo_glob!("!packages/**/CLAUDE.md"),
-    xtask_paths::repo_glob!("!packages/**/README.md"),
-    xtask_paths::repo_glob!("!packages/**/DESIGN.md"),
-    xtask_paths::repo_glob!("!packages/**/PROMPTS.md"),
+    // `docNames` in `_agent-runtime.nix`, for the files of those names that
+    // exist (an exclusion must match one); exclusions come last.
+    xtask_paths::repo_glob!("!packages/teammate/**/AGENTS.md"),
+    xtask_paths::repo_glob!("!packages/teammate/**/CLAUDE.md"),
+    xtask_paths::repo_glob!("!packages/teammate/**/DESIGN.md"),
+    xtask_paths::repo_glob!("!packages/teammate/**/PROMPTS.md"),
+    xtask_paths::repo_glob!("!packages/muppet/**/AGENTS.md"),
+    xtask_paths::repo_glob!("!packages/muppet/**/CLAUDE.md"),
+    xtask_paths::repo_glob!("!packages/muppet/**/DESIGN.md"),
 ];
 
 const ARTIFACT_DIR: xtask_paths::RuntimePath<'static> =
@@ -108,7 +115,10 @@ fn release() -> Job {
                     include_str!("scripts/agent_runtime_bundle.sh"),
                     include_str!("scripts/teammate_runtime_release.sh")
                 ))
-                .shell("bash"),
+                .shell("bash")
+                // Reads main's tip, so a re-run of an old run can't release
+                // older code as a newer patch.
+                .add_env(("GH_TOKEN", github().token())),
         ))
         .add_step(steps::teardown_nix())
 }
