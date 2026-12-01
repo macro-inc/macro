@@ -33,27 +33,13 @@ describe('offered import providers', () => {
   });
 
   it('keeps Asana an agent-led import until its ledger flag is on', () => {
-    const tasks = IMPORT_CATEGORIES.tasks;
-    const withFlag = (override: boolean) => ({
-      ...tasks,
-      providers: tasks.providers.map((provider) =>
-        provider.appSlug === 'asana'
-          ? {
-              ...provider,
-              ledgerFlag: { key: 'enable-asana-import', override },
-            }
-          : provider
-      ),
-    });
-    const asana = (override: boolean) =>
-      offeredCategory(withFlag(override)).providers.find(
+    const asana = (flagOn: FlagOn) =>
+      offeredCategory(IMPORT_CATEGORIES.tasks, flagOn).providers.find(
         (provider) => provider.appSlug === 'asana'
       );
-    expect(asana(false)?.ledger).toBeUndefined();
-    expect(asana(true)?.ledger).toBe('asana');
-    expect(
-      tasks.providers.find((provider) => provider.appSlug === 'asana')
-        ?.ledgerFlag?.key
-    ).toBe('enable-asana-import');
+    expect(asana(off)?.ledger).toBeUndefined();
+    expect(asana((flag) => flag.key === 'enable-asana-import')?.ledger).toBe(
+      'asana'
+    );
   });
 });
