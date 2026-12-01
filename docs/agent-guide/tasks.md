@@ -217,6 +217,15 @@ split, and an already open project is focused instead of opened again), and the
 caret changes the project. Hovering the name turns its icon into an arrow. People
 who can't edit the task get the name alone, so they can still open the project.
 An empty or unavailable project keeps the plain pill, and composers never split it.
+Every picker that changes a task's Project (the task composer on desktop and
+touch, the pill beneath a task title, the Properties side panel, board cards)
+ends with a create row below the list. With nothing typed it reads **New
+project** and opens the project composer in a dialog (a drawer on phones); the
+dialog stays open until the server creates the project, which then becomes the
+task's project, and a failure keeps the draft with the reason. A typed name no
+listed project has reads **Create project “<name>”**: the project is created at
+once, shared with the team, and selected. The row and bulk **Set project** menus
+list existing projects only.
 Other single-value entity rows in the Properties side panel, such as Parent Task
 or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
