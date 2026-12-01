@@ -1164,6 +1164,27 @@ fn require_human(actor: Option<&Actor<'static>>, delegated: bool) -> Result<(), 
     }
 }
 
+/// A person's @mention starts routines, and so does a bot's: an agent posting
+/// a triaged report that @mentions someone is a request to them. A bot's
+/// mention of the person whose invocation produced its post is refused, so a
+/// routine whose agent @mentions its own owner can't start itself again.
+/// Guests and call participants never start routines.
+fn mention_author(data: &MessageMentionedMetadata) -> Result<(), EventRejection> {
+    if data.sender.as_user().is_some() {
+        return Ok(());
+    }
+    if data.sender.as_bot().is_none() {
+        return Err(EventRejection::UnsafeAttribution);
+    }
+    let mentions_its_invoker = data.mentioned.entity_type == "user"
+        && data.triggered_by.as_deref() == Some(data.mentioned.entity_id.as_str());
+    if mentions_its_invoker {
+        Err(EventRejection::UnsafeAttribution)
+    } else {
+        Ok(())
+    }
+}
+
 fn document_actor(
     actor: Option<&Actor<'static>>,
     fallback: Option<&MacroUserIdStr<'static>>,
@@ -1222,8 +1243,9 @@ impl IncomingEvent {
         if self.schema_version != 1 {
             return Err(EventRejection::UnsupportedSchema);
         }
-        // Like agents' writes, a routine's never start routines, even when it
-        // writes as its owner: any routine, so two can't trigger each other.
+        // Like agents' writes (but for a bot's @mention, `mention_author`), a
+        // routine's never start routines, even when it writes as its owner:
+        // any routine, so two can't trigger each other.
         if self.routine_id.is_some() {
             return Err(EventRejection::RoutineWrite);
         }
@@ -1290,7 +1312,7 @@ impl IncomingEvent {
                 }
                 MessageFact::Mentioned(data) => {
                     let channel_id = channel_parent(&data.parent)?;
-                    require_human(Some(&data.sender), false)?;
+                    mention_author(data)?;
                     if data.mentioned.entity_type != "user" {
                         return Err(EventRejection::UnsupportedEvent);
                     }

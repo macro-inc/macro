@@ -131,7 +131,6 @@ fn explicit_bots_never_fall_back_to_human_owner_actor_or_subject() {
         ("document.updated", "actor"),
         ("channel.created", "actor"),
         ("channel.message_posted", "sender"),
-        ("channel.mentioned", "sender"),
         ("channel.message_patched", "actor"),
         ("channel.message_attachment_created", "actor"),
     ] {
@@ -147,6 +146,61 @@ fn explicit_bots_never_fall_back_to_human_owner_actor_or_subject() {
             );
         }
     }
+}
+
+#[test]
+fn a_bots_mention_of_someone_starts_their_routines() {
+    // An agent posting a triaged report that @mentions a person, on behalf of
+    // someone else or of no one.
+    for triggered_by in [Value::Null, json!("macro|asker@example.com")] {
+        let mut data = metadata();
+        data["sender"] = json!(BOT);
+        data["triggered_by"] = triggered_by;
+        let event = incoming("channel.mentioned", data).normalize().unwrap();
+        assert_eq!(event.event_name(), EventName::ChannelMentioned);
+        assert_eq!(event.message_id().unwrap().to_string(), OTHER_ID);
+    }
+}
+
+#[test]
+fn a_bots_mention_from_a_producer_without_triggered_by_is_admitted() {
+    // Facts published before `triggered_by` was carried have no such key.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data.as_object_mut().unwrap().remove("triggered_by");
+    assert!(incoming("channel.mentioned", data).normalize().is_ok());
+}
+
+#[test]
+fn a_bots_mention_of_the_person_who_invoked_it_starts_no_routine() {
+    // A routine's agent @mentioning the routine's owner must not start the
+    // owner's mention routine again.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data["triggered_by"] = json!(HUMAN);
+    assert_eq!(
+        incoming("channel.mentioned", data).normalize(),
+        Err(EventRejection::UnsafeAttribution)
+    );
+}
+
+#[test]
+fn a_bots_mention_written_by_a_routine_run_starts_no_routine() {
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    let mut event = incoming("channel.mentioned", data);
+    event.routine_id = Some(Uuid::from_u128(5));
+    assert_eq!(event.normalize(), Err(EventRejection::RoutineWrite));
+}
+
+#[test]
+fn a_guests_mention_starts_no_routine() {
+    let mut data = metadata();
+    data["sender"] = json!("guest|01900000-0000-7000-8000-000000000005");
+    assert_eq!(
+        incoming("channel.mentioned", data).normalize(),
+        Err(EventRejection::UnsafeAttribution)
+    );
 }
 
 #[test]

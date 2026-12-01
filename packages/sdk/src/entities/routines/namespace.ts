@@ -50,7 +50,7 @@ export interface CreatedEntity {
  *
  * - `channel.created`: a channel you can access is created.
  * - `channel.message_posted`: someone sends a message in a selected channel.
- * - `channel.mentioned`: you are @ mentioned in a selected channel.
+ * - `channel.mentioned`: you are @ mentioned in a selected channel, by a person or by an agent (not one you invoked).
  * - `document.created`: a document you can access is created. Tasks have their own trigger.
  * - `document.deleted`: a selected document is deleted.
  * - `task.created`: a task you can access is created.
