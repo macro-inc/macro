@@ -77,7 +77,9 @@ in `packages/sdk`:
   for data another program produced.
 - Credentials: `envFileCredentials` over `parseEnvFile` (the enrollment's
   credentials file, read-only: the only source), and `withheldCredentials`
-  (names only, for a script's own process).
+  (names only, for a script's own process). `sopsCredentials` is deprecated
+  and unused, kept only because the API never loses a name; it goes at
+  muppet's next major.
 - The Claude Code tools are `RunCapabilityScript` and `DescribeCapabilities`
   (`agents/code-tools.ts`): never Macro's own MCP tool names (`ExecuteCode`,
   `DescribeCodeTools`, `ReadCodeDocs`), which an agent may also be given. An

@@ -89,6 +89,7 @@
       "envFileCredentials",
       "memoryCredentials",
       "parseEnvFile",
+      "sopsCredentials",
       "withheldCredentials"
     ],
     "utilities/failures/index.ts": [
@@ -307,6 +308,7 @@
       "envFileCredentials",
       "memoryCredentials",
       "parseEnvFile",
+      "sopsCredentials",
       "withheldCredentials"
     ],
     "utilities/failures/index.ts": [
@@ -554,6 +556,7 @@
       "envFileCredentials",
       "memoryCredentials",
       "parseEnvFile",
+      "sopsCredentials",
       "withheldCredentials"
     ],
     "utilities/failures/index.ts": [
@@ -809,6 +812,7 @@
       "envFileCredentials",
       "memoryCredentials",
       "parseEnvFile",
+      "sopsCredentials",
       "withheldCredentials"
     ],
     "utilities/failures/index.ts": [
@@ -1076,6 +1080,7 @@
       "envFileCredentials",
       "memoryCredentials",
       "parseEnvFile",
+      "sopsCredentials",
       "withheldCredentials"
     ],
     "utilities/failures/index.ts": [
