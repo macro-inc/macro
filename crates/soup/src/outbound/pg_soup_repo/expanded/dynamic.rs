@@ -39,7 +39,10 @@ use item_filters::ast::{
     document::DocumentLiteral,
     email::Email,
     project::ProjectLiteral,
-    properties::{PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
+    properties::{
+        PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+        properties_filter_matches_propertyless,
+    },
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
@@ -1834,11 +1837,14 @@ impl DynamicArms {
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::Initiative]),
             database_rows: database_row_opted_in(filter_ast.database_row_filter.as_deref())
                 && properties_filter_can_apply_to(properties, &[PropertyEntityType::DatabaseRow]),
-            // Databases and forms carry no properties: any properties filter
-            // excludes them.
+            // Databases and forms carry no properties: a properties filter
+            // keeps them only when an entity with none matches it (a negated
+            // tag), as it keeps channels. Their arms render no property
+            // predicate.
             databases: database_opted_in(filter_ast.database_filter.as_deref())
-                && properties.is_none(),
-            forms: form_opted_in(filter_ast.form_filter.as_deref()) && properties.is_none(),
+                && properties.is_none_or(properties_filter_matches_propertyless),
+            forms: form_opted_in(filter_ast.form_filter.as_deref())
+                && properties.is_none_or(properties_filter_matches_propertyless),
         }
     }
 
