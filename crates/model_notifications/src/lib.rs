@@ -13,6 +13,7 @@ pub use metadata::{
     AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
     AgentSessionOriginParent, AgentSessionSettledMetadata, AgentSessionWaitingForInputMetadata,
     AgentSignInExpiryMetadata, AgentSignInExpiryStage, AiResponseMetadata,
+    ArtifactSharedReadWaitingMetadata,
     CalendarEventJoinRequestMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
     ChannelAccessRequestedMetadata, ChannelInviteMetadata, ChannelMentionMetadata,
     ChannelMessageReactionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType,
@@ -315,6 +316,9 @@ define_notif_event!(
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
+        /// Someone else added or changed shared reads on the user's artifact,
+        /// which wait for the user to approve them.
+        ArtifactSharedReadWaiting(ArtifactSharedReadWaitingMetadata),
     }
 );
 
@@ -392,6 +396,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
             NotifEvent::Ping(m) => m.format_title(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_title(sender_id),
+            NotifEvent::ArtifactSharedReadWaiting(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_title(sender_id),
         }
@@ -468,6 +473,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
             NotifEvent::Ping(m) => m.format_body(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_body(sender_id),
+            NotifEvent::ArtifactSharedReadWaiting(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_body(sender_id),
         }
