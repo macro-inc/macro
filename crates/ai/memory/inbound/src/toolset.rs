@@ -1,12 +1,12 @@
 //! User-invoked explicit memory edits and authorized professional activity reads.
-use crate::domain::{
-    MemoryService, models::*, ports::ComposedMemoryRepo, service::MemoryServiceImpl,
-};
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
     ToolCallError, ToolResult,
 };
 use chrono::NaiveDate;
+use memory_core::{
+    MemoryService, models::*, ports::ComposedMemoryRepo, service::MemoryServiceImpl,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -128,13 +128,11 @@ impl<R: ComposedMemoryRepo> AsyncTool<MemoryToolContext<R>> for GetUserActivity 
     }
 }
 
-fn memory_error(error: crate::domain::MemoryError) -> ToolCallError {
+fn memory_error(error: memory_core::MemoryError) -> ToolCallError {
     let description = match &error {
-        crate::domain::MemoryError::Db(_)
-        | crate::domain::MemoryError::Other(_)
-        | crate::domain::MemoryError::AgentError(_) => {
-            "Memory is temporarily unavailable".to_owned()
-        }
+        memory_core::MemoryError::Db(_)
+        | memory_core::MemoryError::Other(_)
+        | memory_core::MemoryError::AgentError(_) => "Memory is temporarily unavailable".to_owned(),
         _ => error.to_string(),
     };
     ToolCallError {

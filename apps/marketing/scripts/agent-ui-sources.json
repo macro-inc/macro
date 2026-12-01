@@ -63,7 +63,7 @@
       "consumer": "agentDemoData.ts"
     },
     {
-      "path": "crates/ai/memory/src/domain/service.rs",
+      "path": "crates/ai/memory/core/src/service.rs",
       "blob": "5be103c192128b793c6d0fb9ef3cf64e7478c032",
       "consumer": "ProductAgentsPage.tsx memory copy"
     },

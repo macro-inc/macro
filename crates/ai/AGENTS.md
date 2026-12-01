@@ -33,6 +33,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`jev_classifier/outbound`](jev_classifier/outbound/AGENTS.md) (package `jev_classifier_outbound`) | Part of `jev_classifier`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`mcp_toolset`](mcp_toolset/AGENTS.md) | Part of agent sessions / AI tooling. |
 | [`memory`](memory/AGENTS.md) | Owns composed AI memory: private explicit preferences, privacy-reviewed professional profiles, and daily activity rolled into calendar weeks, months, and a long-term … |
+| [`memory/core`](memory/core/AGENTS.md) (package `memory_core`) | Part of `memory`: the domain: models, ports and services. No I/O. |
+| [`memory/inbound`](memory/inbound/AGENTS.md) (package `memory_inbound`) | Part of `memory`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`memory/outbound`](memory/outbound/AGENTS.md) (package `memory_outbound`) | Part of `memory`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`shown_text`](shown_text/AGENTS.md) | Checks for text an AI session writes for a person to read after reading untrusted data such as their mail: one plain line, and no email address, phone number or street … |
 | [`universal_input`](universal_input/AGENTS.md) |  |
 | [`web_search`](web_search/AGENTS.md) | Part of AI tools: web search and page fetch for every agent and the SDK. |

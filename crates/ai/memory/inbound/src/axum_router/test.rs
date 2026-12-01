@@ -1,7 +1,7 @@
 use super::*;
-use crate::domain::{Memory, Result, models::Activity};
 use axum::{body::Body, http::Request};
 use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use memory_core::{Memory, Result, models::Activity};
 use model_user::UserContext;
 use rootcause::Report;
 use std::sync::Mutex;

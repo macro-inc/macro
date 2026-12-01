@@ -1,9 +1,9 @@
 //! Transactional storage for composed memory. Legacy rows are never shared.
 use super::pg_memory_repo::PgMemoryRepo;
-use crate::domain::{models::*, ports::*};
 use chrono::NaiveDate;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use memory_core::{models::*, ports::*};
 
 /// The `memory_refresh_piece.piece` of a staged profile; activity pieces use their granularity.
 const PROFILE_PIECE: &str = "profile";

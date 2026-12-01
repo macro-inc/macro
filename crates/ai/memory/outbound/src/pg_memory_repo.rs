@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod test;
 
-use crate::domain::{Memory, MemoryRepo, Result, ports::MemoryRecord};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use memory_core::{Memory, MemoryRepo, Result, ports::MemoryRecord};
 use sqlx::PgPool;
 
 #[derive(Clone)]
@@ -71,7 +71,7 @@ impl MemoryRepo for PgMemoryRepo {
         )
         .fetch_optional(&self.inner)
         .await?
-        .ok_or(crate::domain::MemoryError::NoGeneration)?;
+        .ok_or(memory_core::MemoryError::NoGeneration)?;
 
         Ok(row.memory)
     }
@@ -80,7 +80,7 @@ impl MemoryRepo for PgMemoryRepo {
 // The domain error stays sqlx-free; this adapter owns the mapping so `?`
 // works on sqlx results throughout the crate's outbound code. The raw sqlx
 // error travels inside the report.
-impl From<sqlx::Error> for crate::domain::MemoryError {
+impl From<sqlx::Error> for memory_core::MemoryError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(rootcause::report!(e).into_dynamic())
     }

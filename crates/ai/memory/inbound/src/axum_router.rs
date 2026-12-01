@@ -1,7 +1,3 @@
-use crate::domain::{
-    MemoryError, MemoryService,
-    models::{ActivityReports, ExplicitMemory, MemoryEdit},
-};
 use axum::{
     Json, Router,
     extract::{FromRef, Query, State},
@@ -15,6 +11,10 @@ use macro_authorization::{
     UserOrInternal,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use memory_core::{
+    MemoryError, MemoryService,
+    models::{ActivityReports, ExplicitMemory, MemoryEdit},
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::{IntoParams, ToSchema};

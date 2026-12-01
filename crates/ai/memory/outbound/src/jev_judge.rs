@@ -2,10 +2,10 @@
 //! question per privacy rule. A piece is saved only when every rule that
 //! applies to its kind scores below that rule's threshold.
 
-use crate::domain::{models::MemoryKind, ports::*};
 use ai_usage::{AiFeature, UsageContext};
 use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
 use macro_user_id::user_id::MacroUserIdStr;
+use memory_core::{models::MemoryKind, ports::*};
 use serde_json::{Value, json};
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
 

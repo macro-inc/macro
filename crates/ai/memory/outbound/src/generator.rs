@@ -1,11 +1,11 @@
 //! The generic agent adapter accepts only a host-supplied read toolset.
-use crate::domain::ports::*;
 use agent_loop::{
     AgentLoop, PredefinedModel, ReasoningEffort, StreamPart,
     types::{ChatMessage, ChatMessageContent, Role},
 };
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
+use memory_core::ports::*;
 use std::sync::Arc;
 
 /// Research and summaries run on Sonnet 5.5: Opus 4.8 cost about 2.7x as much

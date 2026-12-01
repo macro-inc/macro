@@ -1,7 +1,7 @@
 use super::PgMemoryRepo;
-use crate::domain::{MemoryError, MemoryRepo};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
+use memory_core::{MemoryError, MemoryRepo};
 use sqlx::{Pool, Postgres};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
