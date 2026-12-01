@@ -8,7 +8,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::{FavoritableEntityType, FavoritesToolContext, SetFavorite};
-use crate::domain::{
+use favorites_core::{
     models::{Favorite, FavoritesError, FavoritesMutationActor, SetFavoriteResult},
     ports::FavoritesMutationService,
 };

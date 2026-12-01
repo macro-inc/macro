@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         AccessError, EntityAccessReceipt, EntityPermission, RequiredPermission, ViewAccessLevel,
         ViewOnly,
@@ -12,7 +12,7 @@ use entity_access::domain::{
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::models::{
+use crate::models::{
     Favorite, FavoriteFilter, FavoritesError, FavoritesMutationActor, SetFavoriteResult,
 };
 

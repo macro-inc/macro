@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::Mutex};
 
 use chrono::Utc;
 use cowlike::CowLike;
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity as AccessEntity,
         EntityAccessReceipt, EntityPermission, ParticipantRole, RequiredPermission, TeamRole,
@@ -14,7 +14,7 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::ports::{FavoriteView, FavoritesAuthorizer};
+use crate::ports::{FavoriteView, FavoritesAuthorizer};
 
 const USER_ID: &str = "macro|favorites-mutation@example.com";
 

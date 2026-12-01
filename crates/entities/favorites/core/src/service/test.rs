@@ -2,13 +2,13 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
-use entity_access::domain::models::EntityAccessReceipt;
+use entity_access_core::models::EntityAccessReceipt;
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::{FavoritesServiceImpl, MAX_FAVORITES_PER_COLLECTION};
-use crate::domain::models::{Favorite, FavoriteFilter, FavoritesError};
-use crate::domain::ports::{FavoriteView, FavoritesRepo, FavoritesService};
+use crate::models::{Favorite, FavoriteFilter, FavoritesError};
+use crate::ports::{FavoriteView, FavoritesRepo, FavoritesService};
 
 const USER_ID: &str = "macro|favorites-user@macro.com";
 

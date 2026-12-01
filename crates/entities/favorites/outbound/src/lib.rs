@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `favorites`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Outbound (driven) adapters for favorites.
 
 #[cfg(feature = "postgres")]

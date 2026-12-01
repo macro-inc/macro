@@ -23,7 +23,7 @@ use macro_authorization::{
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 
-use crate::domain::{
+use favorites_core::{
     models::{Favorite, FavoriteFilter, FavoritesError, FavoritesList},
     ports::{FavoriteView, FavoritesService},
 };
@@ -171,7 +171,7 @@ pub async fn list_favorites_handler<S, AccessSvc, Auth>(
     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Query(filter): Query<FavoriteFilter>,
-) -> Result<Json<FavoritesList>, FavoritesError>
+) -> Result<Json<FavoritesList>, FavoritesApiError>
 where
     S: FavoritesService,
     AccessSvc: EntityAccessService,
@@ -203,7 +203,7 @@ where
 pub async fn add_favorite_handler<S, AccessSvc, Auth>(
     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
     access: EntityBodyAccessLevelExtractor<FavoriteView, AccessSvc, AddFavoriteRequest, Auth>,
-) -> Result<Json<Favorite>, FavoritesError>
+) -> Result<Json<Favorite>, FavoritesApiError>
 where
     S: FavoritesService,
     AccessSvc: EntityAccessService,
@@ -235,7 +235,7 @@ pub async fn remove_favorite_by_entity_handler<S, AccessSvc, Auth>(
     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(params): Path<RemoveFavoriteByEntityParams>,
-) -> Result<Json<()>, FavoritesError>
+) -> Result<Json<()>, FavoritesApiError>
 where
     S: FavoritesService,
     AccessSvc: EntityAccessService,
@@ -268,7 +268,7 @@ pub async fn reorder_favorites_handler<S, AccessSvc, Auth>(
     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Json(req): Json<ReorderFavoritesRequest>,
-) -> Result<Json<()>, FavoritesError>
+) -> Result<Json<()>, FavoritesApiError>
 where
     S: FavoritesService,
     AccessSvc: EntityAccessService,
@@ -286,9 +286,15 @@ where
     Ok(Json(()))
 }
 
-impl IntoResponse for FavoritesError {
+/// HTTP response mapping for favorites use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct FavoritesApiError(#[from] FavoritesError);
+
+impl IntoResponse for FavoritesApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             FavoritesError::NotFound => StatusCode::NOT_FOUND,
             FavoritesError::UnsupportedEntityType(_) | FavoritesError::BadRequest(_) => {
                 StatusCode::BAD_REQUEST
@@ -297,9 +303,9 @@ impl IntoResponse for FavoritesError {
             FavoritesError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             FavoritesError::Internal(_) => {
-                tracing::error!(error=?self, "favorites internal server error");
+                tracing::error!(error=?error, "favorites internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),

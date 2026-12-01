@@ -6,8 +6,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgFavoritesRepo;
-use crate::domain::models::FavoriteFilter;
-use crate::domain::ports::FavoritesRepo;
+use favorites_core::models::FavoriteFilter;
+use favorites_core::ports::FavoritesRepo;
 
 const USER_A: &str = "macro|user-a@macro.com";
 const USER_B: &str = "macro|user-b@macro.com";

@@ -541,6 +541,9 @@ members = [
   "crates/billing/referral/core",
   "crates/billing/referral/inbound",
   "crates/billing/referral/outbound",
+  "crates/entities/favorites/core",
+  "crates/entities/favorites/inbound",
+  "crates/entities/favorites/outbound",
 ]
 
 [workspace.dependencies]
@@ -1129,6 +1132,9 @@ entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", de
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
 external_chat = { path = "crates/comms/external_chat" }
 favorites = { path = "crates/entities/favorites" }
+favorites_core = { path = "crates/entities/favorites/core", default-features = false }
+favorites_inbound = { path = "crates/entities/favorites/inbound", default-features = false }
+favorites_outbound = { path = "crates/entities/favorites/outbound", default-features = false }
 feature_flags = { path = "crates/platform/feature_flags" }
 fig_engine = { path = "crates/engines/fig_engine", default-features = false }
 filter_ast = { path = "crates/types/filter_ast" }

@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::{
+use favorites_core::{
     models::{FavoritesError, FavoritesMutationActor},
     ports::FavoritesMutationService,
 };

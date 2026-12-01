@@ -10,8 +10,8 @@ use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
-use crate::domain::models::{Favorite, FavoriteFilter};
-use crate::domain::ports::FavoritesRepo;
+use favorites_core::models::{Favorite, FavoriteFilter};
+use favorites_core::ports::FavoritesRepo;
 
 /// Postgres-backed favorites repository.
 #[derive(Debug, Clone)]
