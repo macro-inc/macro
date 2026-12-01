@@ -1051,6 +1051,189 @@ async fn two_solves_back_to_back_each_get_a_run(pool: PgPool) {
     assert_eq!(emulator.created_tasks().len(), 2);
 }
 
+fn end_request(key: &str, run: &str, body: &'static str) -> Request<Body> {
+    Request::post(format!("/brain/captcha/runs/{run}/end"))
+        .header("authorization", format!("Bearer {key}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+/// The run's `(ended, observed_outcome, observed_evidence)`.
+async fn ended_run(pool: &PgPool, run: &str) -> (bool, Option<String>, Option<String>) {
+    let row = sqlx::query!(
+        r#"SELECT ended_at IS NOT NULL AS "ended!", observed_outcome, observed_evidence
+           FROM agent_captcha_runs WHERE id = $1"#,
+        Uuid::parse_str(run).unwrap()
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (row.ended, row.observed_outcome, row.observed_evidence)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ending_a_run_keeps_what_the_agent_saw_the_page_do(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+
+    let injected = start_run(&app, "mak_agent").await;
+    let (status, ended) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &injected,
+            r#"{"observed":{"outcome":"injected"}}"#,
+        ),
+    )
+    .await;
+    // A repeated end keeps the first outcome.
+    let (again, _) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &injected,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    let solved = start_run(&app, "mak_agent").await;
+    // Its last solve ended it already; the agent's end still says what the page did.
+    sqlx::query!(
+        "UPDATE agent_captcha_runs SET ended_at = now() WHERE id = $1",
+        Uuid::parse_str(&solved).unwrap()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (solved_status, _) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &solved,
+            r#"{"observed":{"outcome":"solved","evidence":"challengeGone"}}"#,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(again, StatusCode::OK);
+    assert_eq!(
+        ended_run(&pool, &injected).await,
+        (true, Some("injected".to_owned()), None)
+    );
+    assert_eq!(solved_status, StatusCode::OK);
+    assert_eq!(
+        ended_run(&pool, &solved).await,
+        (
+            true,
+            Some("solved".to_owned()),
+            Some("challengeGone".to_owned())
+        )
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_that_sends_no_outcome_still_ends_its_run(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+
+    let first = start_run(&app, "mak_agent").await;
+    let (status, ended) = answer(&app, end_request("mak_agent", &first, "{}")).await;
+    let second = start_run(&app, "mak_agent").await;
+    let (empty_status, _) = answer(&app, end_request("mak_agent", &second, "")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(ended_run(&pool, &first).await, (true, None, None));
+    assert_eq!(empty_status, StatusCode::OK);
+    assert_eq!(ended_run(&pool, &second).await, (true, None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_agents_end_changes_nothing(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let (status, ended) = answer(
+        &app,
+        end_request(
+            "mak_other",
+            &run,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(ended_run(&pool, &run).await, (false, None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unknown_observed_outcome_is_refused_and_the_run_stays_live(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let mut statuses = Vec::new();
+    for body in [
+        r#"{"observed":{"outcome":"probablySolved"}}"#,
+        r#"{"observed":{"outcome":"solved"}}"#,
+        r#"{"observed":{"outcome":"solved","evidence":"callbackRan"}}"#,
+        r#"{"observed":"injected"}"#,
+        "not json",
+    ] {
+        let (status, refused) = answer(&app, end_request("mak_agent", &run, body)).await;
+        statuses.push((status, refused["error"].is_string()));
+    }
+
+    assert_eq!(statuses, vec![(StatusCode::BAD_REQUEST, true); 5]);
+    assert_eq!(ended_run(&pool, &run).await, (false, None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn telemetry_records_the_observed_outcome_on_end_run(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &run,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    assert!(
+        recorded.contains("captcha.observed_outcome=solved"),
+        "{recorded}"
+    );
+    assert!(
+        recorded.contains("captcha.observed_evidence=navigated"),
+        "{recorded}"
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn with_the_charge_off_a_solve_is_observed_but_not_charged(pool: PgPool) {
     let _callsites = agents(&pool).await;

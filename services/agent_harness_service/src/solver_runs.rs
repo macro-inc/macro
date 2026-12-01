@@ -77,6 +77,59 @@ impl Default for RunLimits {
     }
 }
 
+/// What the agent saw the page do after its run: the outcome of its best
+/// attempt, as the agent's `captcha` capability names it. Sent when the agent
+/// ends the run, stored on the run, so a solve CapSolver called solved but the
+/// page never took shows up. An unknown kind is refused, never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::IntoStaticStr)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub(crate) enum ObservedOutcome {
+    /// The page took the token.
+    Solved {
+        evidence: ObservedEvidence,
+    },
+    /// The token is in the page, but the challenge is still shown.
+    Injected,
+    /// The owner took over the screen during the run.
+    OwnerDriving,
+    /// The token couldn't be placed, or the page showed the challenge again.
+    StillChallenged,
+    NoChallenge,
+    /// A challenge the solver doesn't take.
+    Unsupported,
+    /// The tab went elsewhere while the harness was solving.
+    PageChanged,
+    Unsolvable,
+    Timeout,
+    BudgetExceeded,
+    VendorError,
+    /// The relay or the harness refused the solve.
+    Refused,
+    /// The solver ran but recorded no attempt.
+    SolverFailed,
+}
+
+impl ObservedOutcome {
+    /// How the page showed a `solved` outcome took.
+    pub(crate) fn evidence(self) -> Option<ObservedEvidence> {
+        match self {
+            Self::Solved { evidence } => Some(evidence),
+            _ => None,
+        }
+    }
+}
+
+/// How the page showed the token took: it moved to another page, or the
+/// challenge is gone from this one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, strum::IntoStaticStr)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub(crate) enum ObservedEvidence {
+    Navigated,
+    ChallengeGone,
+}
+
 /// The per-agent cap a refused run or solve hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,12 +215,15 @@ pub(crate) trait SolverRuns: Send + Sync {
         agent: &MacroUserIdStr<'static>,
     ) -> Result<Result<(), RunRefusal>, LedgerError>;
 
-    /// End `agent`'s `run`: it is spent, and no longer counts as live. Ending
-    /// one that is over already, or isn't the agent's, changes nothing.
+    /// End `agent`'s `run`: it is spent, and no longer counts as live, and
+    /// keeps what the agent `observed`, if it says. Ending one that is over
+    /// already keeps the first outcome the agent sent; ending another
+    /// agent's run, or an unknown one, changes nothing.
     async fn end(
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
+        observed: Option<ObservedOutcome>,
     ) -> Result<(), LedgerError>;
 
     /// Give back the in-flight slot of a finished model call.
