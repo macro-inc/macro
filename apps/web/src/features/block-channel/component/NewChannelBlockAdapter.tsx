@@ -176,8 +176,11 @@ function NewTop(props: { channelId: string }) {
   const channelName = useChannelBlockName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
-  const screenHarnessId = useDmScreenHarnessId(props.channelId);
+  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
   const teammateSidebar = useTeammateSidebar();
+  // An agent teammate's computer is its sidebar's Computer pane instead.
+  const screenHarnessId = () =>
+    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
   const userId = useUserId();
   const renameAction = makeRenameAction({ userId });
   const participantsQuery = useChannelParticipantsQuery(() => props.channelId);

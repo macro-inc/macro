@@ -119,8 +119,10 @@ test('Access approves a waiting request and lists channels', async ({
   await expect(sidebar.getByText('GitHub deploy bot')).toBeVisible();
   await expect(sidebar.getByRole('button', { name: 'ops' })).toBeVisible();
   await shot(page, 'access');
-  await sidebar.getByRole('button', { name: 'Approve' }).click();
-  await expect(sidebar.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await sidebar.getByRole('button', { name: 'Allow view' }).click();
+  await expect(sidebar.getByRole('button', { name: 'Allow view' })).toHaveCount(
+    0
+  );
   await expect(sidebar.getByText('Can use', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -164,14 +164,17 @@ function PasswordAccess(props: {
                       size="sm"
                       variant="secondary"
                       disabled={access.busy()}
-                      onClick={() =>
-                        access.resolve(
-                          state,
-                          state.permission === 'edit' ? 'edit' : 'view'
-                        )
-                      }
+                      onClick={() => access.resolve(state, 'view')}
                     >
-                      {t('teammateSidebar.approve')}
+                      {t('passwords.agentAllowView')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={access.busy()}
+                      onClick={() => access.resolve(state, 'edit')}
+                    >
+                      {t('passwords.agentAllowEdit')}
                     </Button>
                     <Button
                       size="sm"
@@ -222,7 +225,7 @@ function AccessRow(props: {
   children: JSX.Element;
 }) {
   return (
-    <li class="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 touch:min-h-11">
+    <li class="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 touch:min-h-11">
       <KeyIcon class="size-4 shrink-0 text-ink-muted" />
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="truncate text-sm text-ink">{props.name}</span>
@@ -236,7 +239,9 @@ function AccessRow(props: {
           {props.detail}
         </span>
       </span>
-      <span class="flex shrink-0 items-center gap-1">{props.children}</span>
+      <span class="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
+        {props.children}
+      </span>
     </li>
   );
 }

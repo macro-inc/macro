@@ -4,9 +4,9 @@ import { z } from 'zod';
 export const TEAMMATE_PANES = [
   'tasks',
   'computer',
+  'costs',
   'mail',
   'access',
-  'costs',
 ] as const;
 
 export type TeammatePane = (typeof TEAMMATE_PANES)[number];

@@ -51,7 +51,6 @@ export default {
   passwordsEmpty: '{{name}} can’t use any passwords yet.',
   wantsView: 'Asks to use',
   wantsEdit: 'Asks to use and edit',
-  approve: 'Approve',
   canView: 'Can use',
   canEdit: 'Can use and edit',
   createdIt: 'Created it',
