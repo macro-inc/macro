@@ -13,7 +13,7 @@ use system_properties::SystemPropertyKey;
 use crate::api::context::SearchHandlerState;
 
 /// Enriches project search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_projects(
     ctx: &SearchHandlerState,
     user_id: &str,

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use system_properties::SystemPropertyKey;
 
 /// Enriches chat search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_chats(
     ctx: &SearchHandlerState,
     user_id: &str,

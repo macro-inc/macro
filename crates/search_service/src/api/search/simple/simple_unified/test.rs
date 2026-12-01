@@ -666,9 +666,11 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     assert_eq!(span["search.entity_types"], "chats,crm_companies,emails");
     assert_eq!(span["search.terms"], "3");
     assert_eq!(span["search.dropped_terms"], "0");
+    assert_eq!(span["fusionauth_user_id"], "fusion-user-id");
     assert_eq!(
         span.keys().copied().collect::<Vec<_>>(),
         [
+            "fusionauth_user_id",
             "search.caller",
             "search.caller_agent",
             "search.dropped_terms",
@@ -677,12 +679,15 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
             "search.page_size",
             "search.search_on",
             "search.terms",
-            "user_id",
         ]
     );
     for value in span.values() {
         assert!(!value.contains("severance"), "the query reached the span");
         assert!(!value.contains(chat_id), "a filter value reached the span");
+        assert!(
+            !value.contains('@'),
+            "the email-form user id reached the span"
+        );
     }
 }
 
@@ -717,6 +722,110 @@ fn the_unified_search_span_defaults_the_page_size() {
     let span = fields.of("perform_unified_search");
     assert_eq!(span["search.caller"], "session");
     assert_eq!(span["search.page_size"], "10");
+}
+
+/// Opens `future`'s span by polling it once, then drops it.
+fn open_span(future: impl std::future::Future) {
+    let mut future = std::pin::pin!(future);
+    let _ = std::future::Future::poll(
+        future.as_mut(),
+        &mut std::task::Context::from_waker(std::task::Waker::noop()),
+    );
+}
+
+/// The spans that enrich and filter a search's hits leave out the searcher's
+/// user id, an email address: the search's own span names them by their
+/// FusionAuth id, and these spans belong to its trace.
+#[tokio::test]
+async fn the_enrich_and_filter_spans_leave_out_the_user_id() {
+    use crate::api::search::simple::{
+        simple_call_record, simple_channel, simple_chat, simple_document, simple_project,
+    };
+    use crate::api::search::span_capture::SpanFields;
+    use crate::api::search::{
+        calendar_event, call_record, channel, chat, document, email, enrich, project,
+    };
+
+    let (fields, _guard) = SpanFields::install();
+    let ctx = unreachable_state(one_at_a_time());
+    let user_id = "macro|searcher@example.com";
+
+    open_span(calendar_event::enrich_calendar_events(
+        &ctx,
+        user_id,
+        vec![],
+    ));
+    open_span(call_record::enrich_call_records(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channels(
+        &ctx,
+        user_id,
+        vec![],
+        Default::default(),
+    ));
+    open_span(channel::enrich_channel_messages(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channel_names(&ctx, user_id, vec![]));
+    open_span(chat::enrich_chats(&ctx, user_id, vec![]));
+    open_span(document::enrich_documents(&ctx, user_id, vec![], None));
+    open_span(email::enrich_emails(&ctx, user_id, vec![]));
+    open_span(project::enrich_projects(&ctx, user_id, vec![]));
+    open_span(enrich::enrich_search_response(
+        &ctx,
+        user_id,
+        vec![],
+        SearchEntityType::Emails,
+        None,
+    ));
+    open_span(simple_call_record::filter_calls(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_channel::filter_channels(
+        &ctx,
+        user_id,
+        None,
+        &Default::default(),
+    ));
+    open_span(simple_chat::filter_chats(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_document::filter_documents(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_project::filter_projects(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+
+    for span in [
+        "enrich_calendar_events",
+        "enrich_call_records",
+        "enrich_channels",
+        "enrich_channel_messages",
+        "enrich_channel_names",
+        "enrich_chats",
+        "enrich_documents",
+        "enrich_emails",
+        "enrich_projects",
+        "enrich_search_response",
+        "filter_calls",
+        "filter_channels",
+        "filter_chats",
+        "filter_documents",
+        "filter_projects",
+    ] {
+        let recorded = fields.of(span);
+        assert!(!recorded.contains_key("user_id"), "{span}: {recorded:?}");
+        assert!(
+            recorded.values().all(|value| !value.contains('@')),
+            "{span}: {recorded:?}"
+        );
+    }
 }
 
 // ============ Tests for read_until_page_kept (email thread states) ============

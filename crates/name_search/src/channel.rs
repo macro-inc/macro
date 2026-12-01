@@ -41,7 +41,6 @@ pub struct ChannelNameSearchScope<'a> {
 #[tracing::instrument(
     skip_all,
     fields(
-        user_id = %macro_user_id.as_ref(),
         channel_types = ?scope.channel_types,
         channel_id_count = scope.channel_ids.len(),
         excluded_term_count = scope.excluded_terms.len(),

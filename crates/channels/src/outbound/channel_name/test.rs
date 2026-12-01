@@ -445,3 +445,58 @@ fn plan_nodes<'a>(node: &'a serde_json::Value, nodes: &mut Vec<&'a serde_json::V
         plan_nodes(child, nodes);
     }
 }
+
+/// Every field of the `batch_resolve_channel_names` span, as recorded when it
+/// opens.
+#[derive(Clone, Default)]
+struct ResolveSpanFields(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, String>>>,
+);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ResolveSpanFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _id: &tracing::span::Id,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "batch_resolve_channel_names" {
+            attrs.record(&mut SpanFieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+}
+
+struct SpanFieldValues<'a>(&'a mut std::collections::BTreeMap<&'static str, String>);
+
+impl tracing::field::Visit for SpanFieldValues<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name(), format!("{value:?}"));
+    }
+}
+
+/// Resolving names records how many channels it looked up, never the viewer,
+/// whose user id is an email address, nor the ids themselves.
+#[tokio::test]
+async fn the_batch_resolve_span_counts_channels_and_leaves_out_the_viewer() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let fields = ResolveSpanFields::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .expect("a lazy pool never connects");
+    let viewer = MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).unwrap();
+
+    let names = batch_resolve_channel_names(&pool, &[], viewer)
+        .await
+        .expect("no channels resolve before the database");
+
+    assert!(names.is_empty());
+    let span = fields.0.lock().expect("span fields lock poisoned").clone();
+    assert_eq!(span.keys().copied().collect::<Vec<_>>(), ["channel_count"]);
+    assert_eq!(span["channel_count"], "0");
+}

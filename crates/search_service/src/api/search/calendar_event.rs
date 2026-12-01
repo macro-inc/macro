@@ -21,7 +21,7 @@ use crate::api::context::SearchHandlerState;
 
 /// Enriches calendar event search results with metadata and the instance each
 /// row points at.
-#[tracing::instrument(skip(ctx, results), fields(channel_shared_count), err)]
+#[tracing::instrument(skip(ctx, user_id, results), fields(channel_shared_count), err)]
 pub(in crate::api::search) async fn enrich_calendar_events(
     ctx: &SearchHandlerState,
     user_id: &str,

@@ -498,8 +498,9 @@ where
 }
 
 /// The span of one unified search. It carries what a slow search is filtered
-/// by: who called, the mode, and sizes. The request itself stays off it, since
-/// the query and the filter values are whatever the user typed or picked.
+/// by: who called (by their FusionAuth id, never the email-form user id), the
+/// mode, and sizes. The request itself stays off it, since the query and the
+/// filter values are whatever the user typed or picked.
 fn unified_search_span(
     user: &MacroUserAuthentication,
     query_params: &SearchPaginationParams,
@@ -507,7 +508,7 @@ fn unified_search_span(
 ) -> tracing::Span {
     tracing::info_span!(
         "perform_unified_search",
-        user_id = %user.user_context.user_id,
+        fusionauth_user_id = %user.user_context.fusion_user_id,
         search.caller = caller_label(user),
         search.caller_agent = user.agent_id.is_some(),
         search.search_on = %req.search_on,

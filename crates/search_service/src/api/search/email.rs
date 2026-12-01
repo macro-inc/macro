@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use system_properties::SystemPropertyKey;
 
 /// Enriches email search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_emails(
     ctx: &SearchHandlerState,
     user_id: &str,

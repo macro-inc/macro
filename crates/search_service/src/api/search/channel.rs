@@ -77,7 +77,7 @@ async fn fetch_channel_enrichment(
 }
 
 /// Enriches channel message search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channels(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -106,7 +106,7 @@ pub(in crate::api::search) async fn enrich_channels(
 
 /// Enriches channel message hits into one unified response item per message,
 /// keeping the per-message hit order OpenSearch returned.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_messages(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -148,7 +148,7 @@ pub(in crate::api::search) async fn enrich_channel_messages(
 }
 
 /// Enriches channel name hits with channel metadata.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_names(
     ctx: &SearchHandlerState,
     user_id: &str,

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;
 
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_call_records(
     ctx: &SearchHandlerState,
     user_id: &str,
