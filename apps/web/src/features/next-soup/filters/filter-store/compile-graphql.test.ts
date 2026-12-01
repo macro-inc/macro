@@ -198,6 +198,7 @@ const OTHER_FIELD_VALUES = {
   tagFilterMode: fc.constantFrom('any', 'all'),
   emailShared: fc.constantFrom('exclude', 'include', 'only'),
   callStatus: fc.constantFrom('ATTENDED', 'MISSED', 'UNATTENDED'),
+  crmCompanySearch: fc.constantFrom('acme', 'example.com'),
   crmContactSearch: fc.constantFrom('ana', 'example'),
 } satisfies Partial<Record<FieldName, fc.Arbitrary<unknown>>>;
 
@@ -542,6 +543,21 @@ describe('mapped field values', () => {
       { callStatus: 'UNATTENDED' },
       'callFilter',
       { literal: { status: 'UNATTENDED' } },
+    ],
+    [
+      { crmCompanySearch: 'acme' },
+      'crmCompanyFilter',
+      { literal: { search: 'acme' } },
+    ],
+    [
+      { crmCompanyHidden: false, crmCompanySearch: 'acme' },
+      'crmCompanyFilter',
+      {
+        and: {
+          left: { literal: { hidden: false } },
+          right: { literal: { search: 'acme' } },
+        },
+      },
     ],
   ] satisfies [FieldFilters, keyof GraphqlEntityFilterAst, unknown][])(
     'compiles %j to its GraphQL literal',

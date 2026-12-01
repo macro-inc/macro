@@ -9,7 +9,9 @@ import { searchFiltersSchema } from '../core/search-filters';
 import {
   type SearchOperatorFilters,
   type SearchOperatorLookup,
+  searchNameMatchIndexes,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagFilterTrees,
   searchResultIndexes,
@@ -74,7 +76,12 @@ export function createEmbeddedSearchSource(options: {
   // Typed operators beside a word go to the search service, which reads
   // them; operators alone, which it refuses, browse with the filters they set.
   const parts = createMemo(() =>
-    searchQueryParts(options.text(), options.bindings())
+    searchQueryParts(
+      options.text(),
+      options.bindings(),
+      undefined,
+      searchOperatorKnownNames(options.operatorLookup())
+    )
   );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
@@ -103,16 +110,17 @@ export function createEmbeddedSearchSource(options: {
   };
   const filtered = () => parts().nameText === '';
   const browsing = () => serviceText().trim().length === 0;
-  const matches = createMemo(() => {
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
+  const indexes = () =>
+    browsing() ? operatorFilters()?.indexes : searchResultIndexes(parts().read);
+  const matchesIn = (
+    kinds: readonly Parameters<typeof createSearchResultFilter>[0][] = []
+  ) => {
     const searchable = createSearchResultFilter('all', ALL);
-    // The types `type:` and the other operators leave are alternatives. The
-    // service resolved every name for its results; the lookup's names narrow
-    // only the browsed rows.
-    const indexes = browsing()
-      ? operatorFilters()?.indexes
-      : searchResultIndexes(parts().read);
-    const inOperatorTypes = (indexes ?? []).map((index) =>
-      createSearchResultFilter(index, ALL)
+    const inOperatorTypes = kinds.map((kind) =>
+      createSearchResultFilter(kind, ALL)
     );
     const leftOut = parts().leftOutWords;
     return (entity: EntityData) =>
@@ -120,7 +128,13 @@ export function createEmbeddedSearchSource(options: {
       !leavesOutName(entity.name, leftOut) &&
       (inOperatorTypes.length === 0 ||
         inOperatorTypes.some((matchesType) => matchesType(entity)));
-  });
+  };
+  const matches = createMemo(() => matchesIn(indexes()));
+  // Names matched here meet the file types `type:` names, as the service's
+  // results and the feed's rows already do.
+  const matchesByName = createMemo(() =>
+    matchesIn(searchNameMatchIndexes(parts().read, indexes()))
+  );
   const entityPool = useOptionalSearchContext()?.entityPool(
     () => enabled() && !filtered() && Boolean(parts().nameText.trim())
   );
@@ -131,7 +145,7 @@ export function createEmbeddedSearchSource(options: {
     enabled,
     disableLocalSearch: filtered,
     localPool: () =>
-      entityPool?.().filter((entry) => matches()(entry.data)) ?? [],
+      entityPool?.().filter((entry) => matchesByName()(entry.data)) ?? [],
     buildRequest: (search) => {
       const request = buildSoupSearchRequest(requestQuery(), search);
       return { ...request, params: { page_size: 25 } };

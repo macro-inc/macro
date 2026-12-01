@@ -102,7 +102,7 @@ const FIELDS_BY_TARGET: Record<
     'foreignEntityDone',
     'foreignEntityIncludesMe',
   ],
-  crmCompanyId: ['crmCompanyId', 'crmCompanyHidden'],
+  crmCompanyId: ['crmCompanyId', 'crmCompanyHidden', 'crmCompanySearch'],
   // Opt-in targets have no match-nothing ID filter to leave out.
   none: [
     'initiativeSeen',

@@ -687,6 +687,8 @@ pub trait CompaniesRepository:
     /// is responsible for enforcing admin/owner role before reaching
     /// this method (soup's axum router does this). Empty `company_ids`
     /// = all rows matching the `hidden` filter; non-empty = whitelist.
+    /// `search` keeps the companies whose shown name or any domain
+    /// contains it, case-insensitively, in the same sort and paging.
     /// `cursor` seeks strictly past the previous soup page's last row
     /// (`None` = first page). All sort orders tiebreak on `id DESC`.
     ///
@@ -702,6 +704,7 @@ pub trait CompaniesRepository:
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,

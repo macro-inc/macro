@@ -24,6 +24,12 @@ export const CALENDAR_COLOR_MUTATION_KEY = [
   'set-calendar-color',
 ] as const;
 
+/** Saves of a person's time zone settings; a refresh waits for them to settle. */
+export const CALENDAR_TIME_ZONE_MUTATION_KEY = [
+  'calendar',
+  'set-time-zone',
+] as const;
+
 /**
  * Cache-backed reads nest under the keys of reads without the cache, so invalidations and the
  * optimistic patches applied to `occurrences._def` reach both.
@@ -76,6 +82,9 @@ export const calendarKeys = createQueryKeys('calendar', {
     queryKey: [userId, start, end, members],
   }),
   availabilityCalendars: (userId: string) => ({
+    queryKey: [userId],
+  }),
+  timeZone: (userId: string) => ({
     queryKey: [userId],
   }),
 });

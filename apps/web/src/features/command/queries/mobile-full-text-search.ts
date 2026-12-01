@@ -2,6 +2,7 @@ import {
   type SearchOperatorFilters,
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagFilterTrees,
   searchResultIndexes,
@@ -106,7 +107,14 @@ export function createMobileFullTextSearch(
   operatorLookup: Accessor<SearchOperatorLookup>,
   bindings: Accessor<readonly SearchOperatorBinding[]> = () => []
 ) {
-  const parts = createMemo(() => searchQueryParts(text(), bindings()));
+  const parts = createMemo(() =>
+    searchQueryParts(
+      text(),
+      bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
+  );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
       ? searchOperatorFilters(parts().read, operatorLookup())

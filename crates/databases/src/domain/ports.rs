@@ -20,10 +20,10 @@ use crate::domain::models::{
     AppliedOps, Awareness, CardPosition, ChangeId, Column, ColumnCast, ColumnConversion, ColumnId,
     CreateDatabase, Database, DatabaseDetail, DatabaseError, DatabaseId, DatabaseView, FirstTable,
     InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch, PropertyDefinitionId,
-    QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, Table, TableId,
-    TableVersion, ViewId, Viewer, Writes, WritesOutcome,
+    QueryDefinition, QueryId, ReferencingRow, RowId, RowRef, SavedQuery, SavedQueryError, Table,
+    TableId, TableVersion, ViewId, Viewer, Writes, WritesOutcome,
 };
-use models_databases::{ColumnKind, OpResult};
+use models_databases::{ColumnKind, EntityKind, OpResult};
 
 /// Persistence for databases, tables, column placements and row identities.
 pub trait DatabasesRepo: Send + Sync + 'static {
@@ -150,6 +150,17 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         table_ids: &[TableId],
     ) -> impl Future<Output = Result<Vec<DatabaseView>, Self::Error>> + Send;
+
+    /// Rows of live databases whose cells reference one of `entity_ids` of
+    /// `kind`, at most `limit` for each id, by database name, then table and
+    /// row position. A cell counts only in a column of its row's table. Access
+    /// is the caller's to check.
+    fn rows_referencing(
+        &self,
+        kind: EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, Self::Error>> + Send;
 
     /// Where a board's cards sit, those that have a place.
     fn view_positions(
@@ -636,6 +647,23 @@ pub trait DatabaseMetadataReads: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
+/// The rows of databases a viewer can read that reference an entity, for the
+/// entity's own page (a project's Referenced by). A port of its own, like
+/// [`DatabaseRowReads`], so the many `DatabasesService` stand-ins need not
+/// grow it.
+pub trait DatabaseReferenceReads: Send + Sync + 'static {
+    /// Rows of live databases the viewer holds a grant on whose cells
+    /// reference one of `entity_ids` of `kind`, at most
+    /// [`MAX_REFERENCING_ROWS`](crate::domain::models::MAX_REFERENCING_ROWS)
+    /// for each id.
+    fn rows_referencing(
+        &self,
+        viewer: &Viewer,
+        kind: EntityKind,
+        entity_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, DatabaseError>> + Send;
 }
 
 /// Lifecycle facts for trusted backend hosts that already know an entity id.

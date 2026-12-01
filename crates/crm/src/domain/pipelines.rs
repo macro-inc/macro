@@ -166,6 +166,52 @@ pub struct PipelineReference {
     pub record_id: Uuid,
 }
 
+/// A row of a live pipeline whose cell, in a column of its table, references
+/// an entity, before any access check: what the repository finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelineRowMatch {
+    /// The referenced entity's id, as the cell holds it.
+    pub referenced_id: String,
+    /// The pipeline holding the row.
+    pub pipeline_id: Uuid,
+    /// The row.
+    pub row_id: RowId,
+    /// The company or contact its primary column references, in a pipeline
+    /// that tracks records.
+    pub record_id: Option<Uuid>,
+    /// Its primary column's text, in a generic pipeline.
+    pub title: Option<String>,
+}
+
+/// A row of a pipeline the viewer can open whose cell references an entity
+/// (a project, say): what the entity lists as Referenced by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PipelineRowReference {
+    /// The referenced entity's id, as the cell holds it.
+    pub referenced_id: String,
+    /// The row.
+    pub row_id: RowId,
+    /// The pipeline holding the row.
+    pub pipeline_id: Uuid,
+    /// The pipeline's name.
+    pub pipeline_name: String,
+    /// What the pipeline's rows are for; `None` in a generic pipeline.
+    pub record_type: Option<PipelineRecordType>,
+    /// The company or contact the row is for, in a pipeline that tracks one.
+    pub record_id: Option<Uuid>,
+    /// The row's title in a generic pipeline: its primary column's text.
+    pub title: Option<String>,
+}
+
+/// How many pipeline rows an entity lists as referencing it: the first ones
+/// the viewer can open.
+pub const MAX_REFERENCING_PIPELINE_ROWS: usize = 200;
+
+/// How many referencing pipeline rows are read for each entity before access
+/// is checked, so rows of pipelines the viewer cannot open rarely crowd out
+/// the [`MAX_REFERENCING_PIPELINE_ROWS`] it can.
+pub const MAX_REFERENCING_PIPELINE_CANDIDATES: u16 = 2_000;
+
 /// A row of a pipeline the viewer can see, for the company or contact it references.
 #[derive(Debug, Clone)]
 pub struct PipelineEntry {
@@ -285,6 +331,16 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         records: &[Uuid],
         pipeline: Option<Uuid>,
     ) -> impl Future<Output = Result<Vec<PipelineReference>, Self::Error>> + Send;
+    /// Rows of live pipelines, in any team, whose cells in a column of their
+    /// table reference one of `entity_ids` of `kind`, at most `limit` for
+    /// each id, by pipeline name, then row position. Reads only the cells
+    /// that reference them; access is the caller's to check.
+    fn rows_referencing(
+        &self,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<PipelineRowMatch>, Self::Error>> + Send;
     /// The companies or contacts among `records` that `viewer` would see
     /// as a current member of the record's team, whatever their CRM access:
     /// a member sees no hidden company, hidden contact or contact under a
@@ -347,6 +403,16 @@ pub trait PipelineService: Send + Sync + 'static {
         record_type: PipelineRecordType,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineEntry>, PipelineError>> + Send;
+    /// Rows of the live pipelines the viewer can open whose cells reference
+    /// one of `entity_ids` of `kind` (a project's Referenced by), at most
+    /// [`MAX_REFERENCING_PIPELINE_ROWS`] for each id. Pipeline grants are the
+    /// whole boundary, as for [`entries`](Self::entries).
+    fn rows_referencing(
+        &self,
+        viewer: &MacroUserIdStr<'static>,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<PipelineRowReference>, PipelineError>> + Send;
     /// Read a pipeline by identity.
     fn get(
         &self,
@@ -779,6 +845,83 @@ where
         }
         tracing::Span::current().record("entries", span_count(entries.len()));
         Ok(entries)
+    }
+
+    #[tracing::instrument(
+        name = "crm.pipeline.rows_referencing",
+        skip_all,
+        fields(
+            kind = kind.name(),
+            entities = span_count(entity_ids.len()),
+            pipelines = tracing::field::Empty,
+            rows = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn rows_referencing(
+        &self,
+        viewer: &MacroUserIdStr<'static>,
+        kind: models_databases::EntityKind,
+        entity_ids: &[String],
+    ) -> Result<Vec<PipelineRowReference>, PipelineError> {
+        if entity_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Starts from the references, as `entries` does, so only the
+        // pipelines holding a match are checked and read.
+        let matches = self
+            .repo
+            .rows_referencing(kind, entity_ids, MAX_REFERENCING_PIPELINE_CANDIDATES)
+            .await
+            .map_err(storage)?;
+        let mut holders: Vec<Uuid> = matches.iter().map(|row| row.pipeline_id).collect();
+        holders.sort_unstable();
+        holders.dedup();
+        let grants = if holders.is_empty() {
+            HashMap::new()
+        } else {
+            self.access.pipelines_access(viewer, &holders).await?
+        };
+        holders.retain(|id| grants.contains_key(id));
+        tracing::Span::current().record("pipelines", span_count(holders.len()));
+        if holders.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pipelines: HashMap<Uuid, Pipeline> = self
+            .repo
+            .get_many(&holders)
+            .await
+            .map_err(storage)?
+            .into_iter()
+            .filter(|pipeline| pipeline.trashed_at.is_none())
+            .map(|pipeline| (pipeline.id, pipeline))
+            .collect();
+        // The cap counts only rows the viewer can open, in the repository's
+        // order, for each referenced entity.
+        let mut listed: HashMap<String, usize> = HashMap::new();
+        let rows: Vec<PipelineRowReference> = matches
+            .into_iter()
+            .filter(|row| pipelines.contains_key(&row.pipeline_id))
+            .filter(|row| {
+                let count = listed.entry(row.referenced_id.clone()).or_default();
+                *count += 1;
+                *count <= MAX_REFERENCING_PIPELINE_ROWS
+            })
+            .filter_map(|row| {
+                let pipeline = pipelines.get(&row.pipeline_id)?;
+                Some(PipelineRowReference {
+                    referenced_id: row.referenced_id,
+                    row_id: row.row_id,
+                    pipeline_id: pipeline.id,
+                    pipeline_name: pipeline.name.clone(),
+                    record_type: pipeline.record_type,
+                    record_id: row.record_id.filter(|_| pipeline.record_type.is_some()),
+                    title: row.title.filter(|_| pipeline.record_type.is_none()),
+                })
+            })
+            .collect();
+        tracing::Span::current().record("rows", span_count(rows.len()));
+        Ok(rows)
     }
 
     async fn get(

@@ -9968,7 +9968,9 @@ dependencies = [
  "model-entity",
  "models_databases",
  "rootcause",
+ "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
 ]
 

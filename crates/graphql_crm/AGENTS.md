@@ -11,6 +11,9 @@ composed onto CRM Soup entities.
   typed objects, including monetary-column currency links and system defaults.
 - `src/loaders.rs`: `PipelineEntriesLoader` — batches pipeline entries by
   record (company/contact) across a query.
+  `ProjectPipelineRowsLoader` batches the pipeline rows naming projects
+  (`GraphqlCrmPipelineRowReference`), composed onto initiatives as
+  `referencingPipelineRows`.
 - `src/context.rs`: `CrmGraphqlContext` and the object-safe `CrmPipelineApi`
   forwarding trait over `crm::domain::pipelines::PipelineService`.
 - `src/mutations.rs`: `createCrmCompany` and `createCrmContact` call the

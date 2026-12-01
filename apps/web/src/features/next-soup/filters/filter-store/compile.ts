@@ -101,6 +101,7 @@ const FIELD_TARGETS: Record<CompiledFieldName, QueryTarget> = {
   foreignEntityIncludesMe: 'fef',
   crmCompanyId: 'ccf',
   crmCompanyHidden: 'ccf',
+  crmCompanySearch: 'ccf',
   crmContactHidden: 'crmf',
   crmContactTeamId: 'crmf',
   crmContactSearch: 'crmf',

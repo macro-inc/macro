@@ -228,6 +228,7 @@ const GRAPHQL_FIELD_CONFIG = {
   foreignEntityIncludesMe: { target: 'fef', unit: { includesMe: true } },
   crmCompanyId: { target: 'ccf', value: stringTree('id') },
   crmCompanyHidden: { target: 'ccf', value: booleanTree('hidden') },
+  crmCompanySearch: { target: 'ccf', value: stringTree('search') },
   crmContactHidden: { target: 'crmf', value: booleanTree('hidden') },
   crmContactTeamId: { target: 'crmf', value: stringTree('teamId') },
   crmContactSearch: { target: 'crmf', value: stringTree('search') },

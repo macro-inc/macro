@@ -131,6 +131,17 @@ describe('unresolvedSearchPeople', () => {
       unresolvedSearchPeople('type:channel from:me assignee:ana@example.com')
     ).toEqual([]);
   });
+
+  it('reads type: by every name it takes', () => {
+    expect(unresolvedSearchPeople('type:channels from:pat budget')).toEqual([
+      'pat',
+    ]);
+    expect(unresolvedSearchPeople('type:Calls from:pat')).toEqual(['pat']);
+    expect(
+      unresolvedSearchPeople('type:channels type:mail from:pat'),
+      'mail reads a name after from:'
+    ).toEqual([]);
+  });
 });
 
 describe('searchNeedsWord', () => {
