@@ -355,3 +355,120 @@ describe('createScreenInput fillStage', () => {
     dispose();
   });
 });
+
+/** A pointer event on `target`, as the viewer's input surface gets it. */
+function pointer(
+  type: string,
+  target: HTMLElement,
+  init: {
+    kind: 'mouse' | 'touch';
+    x: number;
+    y: number;
+    buttons: number;
+    time: number;
+  }
+) {
+  const event = new MouseEvent(type, {
+    cancelable: true,
+    clientX: init.x,
+    clientY: init.y,
+    buttons: init.buttons,
+  });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  Object.defineProperty(event, 'pointerType', { value: init.kind });
+  Object.defineProperty(event, 'currentTarget', { value: target });
+  Object.defineProperty(event, 'timeStamp', { value: init.time });
+  // jsdom has no PointerEvent; the handlers read only these fields.
+  return event as PointerEvent;
+}
+
+describe('createScreenInput while watching with Take over on offer', () => {
+  function setup(offers: () => boolean) {
+    const sent: ScreenInputEvent[] = [];
+    const asked = vi.fn();
+    const surface = document.createElement('div');
+    surface.setPointerCapture = () => {};
+    let input!: ReturnType<typeof createScreenInput>;
+    const dispose = createRoot((dispose) => {
+      input = createScreenInput({
+        frame: () => ({ width: 1920, height: 1080 }),
+        container: () => ({ width: 960, height: 540 }),
+        rotation: () => 0,
+        sendsInput: () => false,
+        send: (event) => sent.push(event),
+        onHandBackHold: () => {},
+        offersTakeOver: offers,
+        onWatcherInput: asked,
+      });
+      return dispose;
+    });
+    const click = (kind: 'mouse' | 'touch', time = 0) => {
+      const at = { kind, x: 100, y: 50 };
+      input.onPointerDown(
+        pointer('pointerdown', surface, { ...at, buttons: 1, time })
+      );
+      input.onPointerUp(
+        pointer('pointerup', surface, { ...at, buttons: 0, time: time + 40 })
+      );
+    };
+    const key = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
+      input.onKeyDown(event);
+      return event;
+    };
+    return { sent, asked, click, key, dispose };
+  }
+
+  it('a click asks at once, and reaches nothing', () => {
+    const { sent, asked, click, dispose } = setup(() => true);
+    click('mouse');
+    expect(asked).toHaveBeenCalledOnce();
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it('a tap asks once it is not the start of a double tap; a double tap only zooms', () => {
+    vi.useFakeTimers();
+    const { asked, click, dispose } = setup(() => true);
+    click('touch');
+    vi.advanceTimersByTime(299);
+    expect(asked).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(asked).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(1000);
+    click('touch', 1000);
+    click('touch', 1150);
+    vi.advanceTimersByTime(1000);
+    expect(asked).toHaveBeenCalledOnce();
+    dispose();
+    vi.useRealTimers();
+  });
+
+  it('a typed key asks and goes nowhere; shortcuts, Tab, Esc and modifiers do not ask', () => {
+    const { sent, asked, key, dispose } = setup(() => true);
+    for (const init of [
+      { key: 'Tab' },
+      { key: 'Escape' },
+      { key: 'Shift' },
+      { key: 'c', ctrlKey: true },
+      { key: 'k', metaKey: true },
+    ])
+      expect(key(init).defaultPrevented).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+
+    expect(key({ key: 'h', code: 'KeyH' }).defaultPrevented).toBe(true);
+    expect(key({ key: 'Enter', code: 'Enter' }).defaultPrevented).toBe(true);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(sent).toEqual([]);
+    dispose();
+  });
+
+  it('asks nothing when Take over is not on offer (someone drives, or no Manage)', () => {
+    const { asked, click, key, dispose } = setup(() => false);
+    click('mouse');
+    expect(key({ key: 'h', code: 'KeyH' }).defaultPrevented).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+    dispose();
+  });
+});

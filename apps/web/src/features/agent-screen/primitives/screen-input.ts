@@ -19,6 +19,7 @@ import {
   zoomAt,
 } from '../core/geometry';
 import {
+  DOUBLE_TAP_MS,
   type GestureEffect,
   type GestureEvent,
   INITIAL_GESTURE_STATE,
@@ -57,6 +58,13 @@ export type ScreenInputOptions = {
   onPasteRefused?: () => void;
   /** A Mac's Cmd drives the guest's Ctrl (a Linux guest copies with Ctrl+C). */
   isMac?: boolean;
+  /** Nobody drives and this viewer may take over (`offersTakeOver`). */
+  offersTakeOver?: Accessor<boolean>;
+  /**
+   * While taking over is on offer, a click, a tap (once it isn't a double
+   * tap) or a typed key on the picture. Nothing of it reaches the guest.
+   */
+  onWatcherInput?: () => void;
 };
 
 /**
@@ -112,6 +120,15 @@ function composingKey(event: KeyboardEvent): boolean {
   );
 }
 
+/** Keys a watcher presses that don't read as typing at the computer. */
+const NOT_TYPING_KEYS = [...MODIFIER_KEYS, 'Tab', 'Escape', 'Unidentified'];
+
+/** A key a watcher typed at the picture, not a browser shortcut or navigation. */
+function isTypingAtGuest(event: KeyboardEvent): boolean {
+  if (event.ctrlKey || event.metaKey || composingKey(event)) return false;
+  return !NOT_TYPING_KEYS.includes(event.key);
+}
+
 /** Ctrl+Alt+Shift held together: the way out of the guest by keyboard alone. */
 function isReleaseChord(event: KeyboardEvent): boolean {
   return (
@@ -145,6 +162,8 @@ export function createScreenInput(options: ScreenInputOptions) {
   /** The guest pointer as last sent, to let go of a held button. */
   let lastPointer: { x: number; y: number; buttons: number } | undefined;
   let pasteFallback: ReturnType<typeof setTimeout> | undefined;
+  /** A watcher's tap, held until it can't be the first of a double tap. */
+  let watcherTapTimer: ReturnType<typeof setTimeout> | undefined;
   const isMac = options.isMac ?? IS_MAC;
 
   /** The keysym a key press sends; a Mac's Cmd becomes Ctrl. */
@@ -189,10 +208,13 @@ export function createScreenInput(options: ScreenInputOptions) {
         followPointer(effect.event);
       }
       if (effect.type === 'viewport') {
+        // A double tap zooms, a drag pans: not a request to take over.
+        clearTimeout(watcherTapTimer);
         setFillsStage(false);
         setViewport(effect.viewport);
       }
       if (effect.type === 'cancelLongPress') clearTimeout(longPressTimer);
+      if (effect.type === 'watcherTap') watcherTap(effect.pointer);
       if (effect.type === 'armLongPress') {
         clearTimeout(longPressTimer);
         const id = effect.id;
@@ -203,6 +225,16 @@ export function createScreenInput(options: ScreenInputOptions) {
       }
     }
   };
+
+  function watcherTap(pointer: PointerKind) {
+    clearTimeout(watcherTapTimer);
+    if (!options.offersTakeOver?.()) return;
+    if (pointer === 'mouse') return options.onWatcherInput?.();
+    watcherTapTimer = setTimeout(() => {
+      watcherTapTimer = undefined;
+      if (options.offersTakeOver?.()) options.onWatcherInput?.();
+    }, DOUBLE_TAP_MS);
+  }
 
   function feed(event: GestureEvent) {
     const current = geometry();
@@ -274,6 +306,7 @@ export function createScreenInput(options: ScreenInputOptions) {
   onCleanup(() => {
     clearTimeout(longPressTimer);
     clearTimeout(pasteFallback);
+    clearTimeout(watcherTapTimer);
     cancelEscapeHold();
   });
 
@@ -445,7 +478,12 @@ export function createScreenInput(options: ScreenInputOptions) {
       const altGraph = event.getModifierState?.('AltGraph') ?? false;
       // The way out works even while a dropped drive reconnects.
       if (!altGraph && isReleaseChord(event)) return leaveKeyboard(event);
-      if (!options.sendsInput()) return;
+      if (!options.sendsInput()) {
+        if (!options.offersTakeOver?.() || !isTypingAtGuest(event)) return;
+        event.preventDefault();
+        options.onWatcherInput?.();
+        return;
+      }
       // An IME (or a dead key) is composing in the keyboard field: let it,
       // and send what it commits (onCompositionEnd).
       if (composingKey(event)) return;

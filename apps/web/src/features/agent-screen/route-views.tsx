@@ -28,6 +28,7 @@ import {
 } from './context/screen-context';
 import { createScreenInput } from './primitives/screen-input';
 import { createScreenSession } from './primitives/screen-session';
+import { createTakeOverPrompt } from './primitives/take-over-prompt';
 import { cachedRecord } from './queries/cached-record';
 import { requestScreenTicket } from './queries/screen-tickets';
 import { VNC_TRANSPORT } from './transports/vnc';
@@ -79,6 +80,11 @@ function AgentScreenModelProvider(props: {
     capabilities,
   });
 
+  const takeOverPrompt = createTakeOverPrompt({
+    offers: session.offersTakeOver,
+    takeOver: () => session.takeOver(),
+  });
+
   const [containerSize, setContainerSize] = createSignal({
     width: 0,
     height: 0,
@@ -94,6 +100,8 @@ function AgentScreenModelProvider(props: {
     onHandBackHold: () => session.handBack(null),
     onPasteRefused: () =>
       session.showNotice({ code: 'pasteUnsupported', message: '' }),
+    offersTakeOver: session.offersTakeOver,
+    onWatcherInput: () => takeOverPrompt.request(),
   });
   // The view has loaded once the first picture shows (or it can't).
   usePending('computer.screen.first_picture', () => {
@@ -131,6 +139,7 @@ function AgentScreenModelProvider(props: {
     canDrive,
     session,
     input,
+    takeOverPrompt,
     setContainerSize,
     driverName: () => {
       const driver = session.store.server?.driver;
