@@ -155,7 +155,7 @@ database the viewer cannot open. Each served one kind of tool.
 
 ### What a version declares
 
-A version declares the three things Macro has to know about before the page
+A version declares what Macro has to know about before the page
 runs. It does not list calls. The shape below is an illustration, not a
 schema.
 
@@ -187,7 +187,7 @@ schema.
 | --- | --- | --- |
 | Snapshot | Whoever saves the artifact bakes data into its files. Everyone who can open the artifact reads it and no approval covers it, so agents do not do this with workspace data. | The person saving |
 | Refreshed | The server re-runs a shared read on a schedule or when its database changes and stores the result. The page shows when and from whom. | The person who shared it |
-| Fed | The owner's routine writes the artifact's database on its own trigger, or when a page asks and the approved gap has passed. The page shows when the routine last ran. | The routine's owner |
+| Fed | The owner's routine writes the artifact's database on its own trigger, or when a page asks and the approved gap has passed. The page shows when the routine last ran. | The routine: as its owner or as Macro, whichever it writes as |
 | Live | The page calls the runtime, and the Macro frame performs each request over `postMessage`. | The viewer |
 
 ### Data from connected apps
@@ -216,9 +216,10 @@ instead.
   someone presses refresh. Macro starts the run only when the approved gap
   has passed since the routine last ran, so a busy page costs one run per
   gap however many people open it. The page passes nothing to the routine:
-  the owner's code decides which apps it calls and with what, so nothing
-  the page read can reach a connected app. See [Refresh from a
-  routine](#refresh-from-a-routine).
+  the routine's code decides which apps it calls and with what. A routine
+  that reads the artifact's own database can still carry what a page wrote
+  there; see [Limits of this model](#limits-of-this-model). See [Refresh
+  from a routine](#refresh-from-a-routine).
 
 ### Authoring loop
 
@@ -409,9 +410,10 @@ one answer that is the same for everyone.
   nothing.
 - **The owner** also approves each routine a page may ask to run, from the
   same inbox notification. The dialog names the routine, the apps it calls,
-  whether it has an agent step and so costs a model call each run, and the
-  gap, for example "Anyone who can open this page can run Sync Stripe at
-  most every 5 minutes, billed to you".
+  whether it has an agent step and so costs a model call each run, whether
+  it reads the artifact's own database, and the gap, for example "Anyone
+  signed in who can open this page can run Sync Stripe at most every 5
+  minutes, billed to you".
 - **Everyone** sees on the page when its routine last ran, and a run the
   page asked for shows as running until it ends. A failed run tells the
   page only that it failed; the owner sees why in the routine's history.
@@ -512,6 +514,10 @@ stated so nobody designs around a rule that is not there:
 - A channel's access reaches whoever is in the channel later. Any member
   can add people, so "only the owner passes it on" holds for posts, not for
   a channel's membership.
+- A page at "Can use" can write what it read as its viewer into the
+  artifact's own database and then ask for a refresh. A routine that reads
+  that database, in code or in an agent step, can carry it to a connected
+  app or a prompt. The approval dialog says when a routine reads it.
 
 Finer control waits on permissions per row, a database feature that would
 serve all of Macro. Databases have none today: access is to the whole
@@ -585,7 +591,7 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
 
 | Table | New or changed | Holds |
 | --- | --- | --- |
-| `artifact_versions` | From the open stack's design | Immutable versions: files and scenes, plus `runtime` (contract version) and `declares` (properties, shared read names, model calls). |
+| `artifact_versions` | From the open stack's design | Immutable versions: files and scenes, plus `runtime` (contract version) and `declares` (properties, shared read names, routines a page may run, model calls). |
 | `artifacts` | New | One row per artifact document: `database_id`, remix origin, gallery listing. |
 | `artifact_grants` | New | The owner's approvals: one row per shared read, one per routine a page may run, and one for model calls. |
 | `artifact_shared_results` | New | The stored result of each shared read, refreshed or frozen. |
@@ -636,7 +642,7 @@ artifact_grants
   name         text      -- the key the page asks for
   kind         text      -- shared_read | routine | model
   target_id    uuid      -- the saved query, for a shared read; the routine, for a routine
-  config       jsonb     -- fixed parameters, limits, frozen or refreshed; a routine's gap
+  config       jsonb     -- fixed parameters, limits, frozen or refreshed; a routine's gap and revision
   approved_by  text      -- the recorded owner; a shared read runs with this person's access
   approved_at  timestamptz
   revoked_at   timestamptz
@@ -705,40 +711,52 @@ page ── macro.artifact.refresh("stripe") ──▶ frame ──▶ POST /art
 - **Routes.** `POST /artifacts/{id}/refresh/{name}` asks for a run, and
   `GET /artifacts/{id}/refresh/{name}` answers when the routine last ran and
   whether a run is in progress, never its output. Both take View on the
-  artifact. A visitor on a public link asks through the public route, under
-  its limit per artifact and address.
-- **The scopes.** Both routes join a list that `artifact_view` and
-  `artifact_use` allow and no other scope does, so a dry run or a background
-  run gains nothing. That is why the artifact scopes have names of their own.
-  "Can view" may ask because the viewer changes nothing: the only writes are
-  the routine's, made with its owner's access.
+  artifact and a signed-in viewer. A visitor on a public link starts
+  nothing, since nothing runs for a visitor: the page shows what the
+  routine's schedule and signed-in viewers' refreshes left.
+- **The scopes.** Every scope allows a GET. The POST joins a new list,
+  `ARTIFACT_PAGE_ROUTES`, that both artifact scopes allow and that
+  `no_send` and the generation scope subtract, as they subtract `SENDS`
+  today; `dry_run` already refuses any POST outside `POST_READS`. So a
+  background run gains nothing, which is why the artifact scopes have names
+  of their own. "Can view" may ask because the viewer changes nothing: the
+  only writes are the routine's.
 - **Served from the grant.** As with a shared read, the live grant decides,
-  not what the latest version declares. A changed routine or gap waits for
-  the owner's approval, and the approved one keeps serving. Changing the
-  routine itself needs no new approval: only its owner can, and the owner
-  approved the grant.
+  not what the latest version declares. A changed routine or gap in a new
+  version waits for the owner's approval, and the approved one keeps
+  serving.
+- **Pinned to a revision.** Anyone with Edit on the routine can change it,
+  and Macro can rewrite its code, so the grant records the routine's
+  `configuration_revision`. A newer revision stops refreshes until the
+  owner approves again; the routine's own triggers carry on.
 - **The gap** is measured from the routine's latest run, whatever started
   it, read from the routine's run history, so a scheduled run counts and no
   new table holds it. Within the gap the route answers with the last run and
   starts nothing. The shortest gap is a minute.
-- **Starting the run.** Past the gap, the artifact domain calls an internal
-  form of `POST /scheduled-actions/{id}/execute` as the approver, the way it
-  asks the authentication service for a credential. It runs exactly what
-  that route runs, and its answers carry through: a run already in progress
-  (409) makes the page wait for it, so two viewers asking at once start one
-  run; an exhausted AI allowance (402) or an app that is no longer connected
-  (422) shows as a failed refresh.
-- **The page's input.** None. The route takes no body. A routine's apps and
-  arguments are the owner's code, so nothing the page read reaches a
-  connected app, and an embed's props cannot steer a run.
-- **No loops.** Changes made by routines never trigger routines, so a
-  routine that writes the artifact's database does not start another.
+- **Paused routines.** Running a routine by hand works while it is paused,
+  so the artifact domain checks that the routine is enabled before it asks
+  for a run.
+- **Starting the run.** Past the gap, the artifact domain calls
+  `POST /scheduled-actions/{id}/execute` as an internal caller naming the
+  approver as the acting user, which that route already accepts. Its
+  answers carry through: a run already in progress (409) makes the page
+  wait for it, so two viewers asking at once start one run; an exhausted AI
+  allowance (402) or an app that is no longer connected (422) shows as a
+  failed refresh.
+- **The page's input.** None. The route takes no body, and an embed's
+  props cannot steer a run. A routine's apps and arguments are its code's.
+  What a page wrote into the artifact's database is the one way in, for a
+  routine that reads it; see [Limits of this model](#limits-of-this-model).
+- **Loops.** Changes made by routines never fire event triggers, so a
+  routine that writes the artifact's database does not start another. A
+  routine's code could still ask a refresh route for a run; the gap holds
+  that to one run per gap.
 - **Visitors** cannot read the artifact's own database. A public page shows
   fed data through a shared read of that database, refreshed when it
   changes, which the owner approves as unfrozen.
-- **It stops** when the grant is revoked, the routine is deleted or paused,
-  the approver no longer owns the routine or the artifact, the artifact is
-  trashed, or the approver leaves the team.
+- **It stops** when the grant is revoked, the routine is deleted, paused or
+  changed, the approver no longer owns the routine or the artifact, the
+  artifact is trashed, or the approver leaves the team.
 - **Tracing.** Each request is an `artifact.routine_refresh` span with the
   artifact, routine, run and outcome (`fresh`, `started`, `running`,
   `refused`). A run it starts parents on it, so a page's refresh, the run
@@ -834,7 +852,7 @@ data access.
 | Access tab | A second tab in the share dialog, so the header keeps one Share button | The share dialog, which already has tabs on mobile (`ShareDrawer`); rows follow the password vault's agent requests (`features/passwords/components/agent-requests.tsx`) |
 | Owner approval | A dialog from a pending row in the Access tab | `Dialog` |
 | Pending-approval bar | Under the header, for the owner | The same bar as the older-version banner |
-| Owner notification | The inbox, when a shared read waits for approval | A notification that opens the approval dialog |
+| Owner notification | The inbox, when a shared read or a routine waits for approval | A notification that opens the approval dialog |
 | View as visitor | The share dialog, before a public link is turned on | The public page, in a preview |
 | Viewer consent | A dialog on the artifact; an overlay on an embed | `Dialog`, `Card` |
 | Send confirmation | A dialog before an email or message goes out | `ConfirmDialog` |
@@ -853,7 +871,8 @@ tab beside Share. It has three parts:
   reads Macro data as you and, if you can use it, changes it as you.
 - **Its own data** names the artifact's database, when it has one.
 - **Shared by Ava** lists each shared read in plain words ("Quotas: all
-  rows, 6 today"), with when it was last refreshed or that it is frozen.
+  rows, 6 today"), with when it was last refreshed or that it is frozen,
+  and each routine the page may run, with its gap and when it last ran.
 
 It does not list the calls a page makes. Macro does not know them in
 advance.
@@ -1068,8 +1087,8 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 5. **Shared reads.** Running a saved query by id, grants, stored results,
    the owner's approval and the Access tab.
 6. **Refresh from a routine.** The routine grant and its approval, the
-   refresh routes, the internal execute route and `macro.artifact.refresh`
-   in the runtime. Delivers dashboards over connected apps that are current
+   refresh routes and their scope list, and `macro.artifact.refresh` in the
+   runtime. Delivers dashboards over connected apps that are current
    when opened.
 7. **Public links,** once the requirements under [Outside the
    organization](#outside-the-organization) are met.
@@ -1115,10 +1134,9 @@ Known gaps in the code:
   take it too.
 - The open stack lets an agent publish an artifact but not read its files
   back, so "Edit with agent" in a new session cannot see the current source.
-- The scheduled-action service has no internal route that starts a run as
-  a named owner, and a run started that way has no way to name the artifact
-  that asked, for its trace or the routine's history. See [Refresh from a
-  routine](#refresh-from-a-routine).
+- A routine's run cannot name the artifact that asked for it, so neither
+  its trace nor the routine's history shows which page started it. See
+  [Refresh from a routine](#refresh-from-a-routine).
 
 Data model questions, with the working default for each until it is decided:
 
@@ -1151,9 +1169,9 @@ Product questions:
 - Whether shared reads extend beyond databases, to tasks, email or CRM
   records, and who would approve them.
 - Whether a signed-out visitor can ever write, and through what.
-- Whether a visitor on a public link may start a routine's run, or only see
-  what its schedule and signed-in viewers' refreshes left. The gap holds the
-  cost to one run per gap either way. Default: visitors may.
+- Whether a visitor on a public link may ever start a routine's run. The
+  gap would hold the cost to one run per gap, but nothing runs for a
+  visitor today. Default: visitors may not.
 - Whether a routine the page runs may send email or messages. Its owner
   wrote it and approved the gap, but a page then decides when it sends.
   Default: the approval dialog says the routine sends, and nothing refuses
