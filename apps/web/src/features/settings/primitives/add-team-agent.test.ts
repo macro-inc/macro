@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   attributes: new Map<string, unknown>(),
   mutateAsync: vi.fn(),
+  buyAsync: vi.fn(),
   fetchTeamAgents: vi.fn(),
 }));
 
@@ -23,6 +25,7 @@ vi.mock('@macro-inc/observability', () => {
 vi.mock('@queries/team-agents/team-agents', () => ({
   fetchTeamAgents: mocks.fetchTeamAgents,
   useCreateTeamAgentMutation: () => ({ mutateAsync: mocks.mutateAsync }),
+  useBuyTeamAgentComputerMutation: () => ({ mutateAsync: mocks.buyAsync }),
 }));
 vi.mock('./team-agent-status', () => ({ retryTeamAgentComputer: vi.fn() }));
 
@@ -157,4 +160,88 @@ it('reads an agent taken back during the first wait as a declined card, with a n
   expect(state).toEqual({ kind: 'declined' });
   expect(keyAfter).not.toBe(keyBefore);
   expect(mocks.attributes.get('add.outcome')).toBe('gone');
+});
+
+it('keeps an agent whose card was declined during the wait, and Try again buys that agent a computer', async () => {
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  // The invite answered before the charge; the card was refused, and the
+  // agent stays without a computer.
+  mocks.fetchTeamAgents.mockResolvedValueOnce({
+    agents: [{ ...AGENT, status: 'payment_declined' }],
+  });
+  const bought: TeamAgent = {
+    ...AGENT,
+    computerId: '0193a1b2-0000-7000-8000-0000000000c2',
+  };
+  mocks.buyAsync.mockResolvedValue(bought);
+  mocks.fetchTeamAgents.mockResolvedValueOnce({
+    agents: [{ ...bought, status: 'running' }],
+  });
+  const onAdded = vi.fn();
+
+  const result = await createRoot(async (dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
+    const keyBefore = hook.purchaseKey();
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: keyBefore, size: 'standard' },
+      'standard'
+    );
+    const declined = hook.state();
+    const keyAfter = hook.purchaseKey();
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: keyAfter, size: 'large' },
+      'large'
+    );
+    dispose();
+    return { declined, keyBefore, keyAfter };
+  });
+
+  expect(result.declined).toEqual({ kind: 'declined', agent: AGENT });
+  expect(result.keyAfter).not.toBe(result.keyBefore);
+  // The same agent again, never a second invite.
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(mocks.buyAsync).toHaveBeenCalledWith(
+    expect.objectContaining({
+      teamId: 'team-1',
+      userId: AGENT.userId,
+      request: { purchaseKey: result.keyAfter, size: 'large' },
+    })
+  );
+  expect(onAdded).toHaveBeenCalledWith({ agent: bought, online: true });
+  expect(mocks.attributes.get('add.buy_again')).toBe(true);
+  expect(mocks.attributes.get('add.outcome')).toBe('online');
+});
+
+it('keeps the declined agent when Try again finds no room, so the next Add buys for it again', async () => {
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...AGENT, status: 'payment_declined' }],
+  });
+  mocks.buyAsync.mockRejectedValueOnce(
+    new ThrownResultError([{ code: 'NO_ROOM', message: 'no_room' }])
+  );
+  mocks.buyAsync.mockResolvedValueOnce(AGENT);
+
+  const states = await createRoot(async (dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded: vi.fn() });
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'standard' },
+      'standard'
+    );
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'large' },
+      'large'
+    );
+    const noRoom = hook.state();
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: hook.purchaseKey(), size: 'standard' },
+      'standard'
+    );
+    dispose();
+    return { noRoom };
+  });
+
+  expect(states.noRoom).toEqual({ kind: 'no_room', size: 'large' });
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(mocks.buyAsync).toHaveBeenCalledTimes(2);
 });

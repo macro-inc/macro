@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   createAgent: vi.fn(),
+  buyAgentComputer: vi.fn(),
   startSignIn: vi.fn(),
   completeSignIn: vi.fn(),
   flag: () => ({ enabled: false, loading: false }),
@@ -83,6 +84,9 @@ vi.mock('@queries/team-agents/team-agents', () => ({
   useCreateTeamAgentMutation: () => ({
     isPending: false,
     mutateAsync: mocks.createAgent,
+  }),
+  useBuyTeamAgentComputerMutation: () => ({
+    mutateAsync: mocks.buyAgentComputer,
   }),
   fetchTeamAgents: mocks.fetchAgents,
   useTeamAgentsQuery: () => ({
@@ -401,6 +405,44 @@ describe('InviteToTeamDialog agent teammates', () => {
       (call) => call[0].request.purchaseKey
     );
     expect(again).not.toBe(declined);
+  });
+
+  it('keeps an agent whose card was declined during the wait, and Try again buys that agent a computer', async () => {
+    setFlag({ enabled: true, loading: false });
+    setComputersFlag({ enabled: true, loading: false });
+    mocks.createAgent.mockResolvedValue(ada);
+    mocks.fetchAgents.mockResolvedValue({
+      agents: [{ ...ada, status: 'payment_declined' }],
+    });
+    openAsAdmin();
+    startAdding();
+    fireEvent.click(addButton());
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Your card was declined. Nothing was charged. Ada is saved and waits in its DM; update the card, then Try again.'
+      )
+    );
+    expect(screen.getByRole('button', { name: 'Update card' })).toBeTruthy();
+
+    mocks.buyAgentComputer.mockResolvedValue(ada);
+    mocks.fetchAgents.mockResolvedValue({
+      agents: [{ ...ada, status: 'running' }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await vi.waitFor(() => expect(mocks.openDm).toHaveBeenCalled());
+    // The same agent again, never a second invite.
+    expect(mocks.createAgent).toHaveBeenCalledTimes(1);
+    const invite = mocks.createAgent.mock.calls[0][0].request.purchaseKey;
+    expect(mocks.buyAgentComputer.mock.calls[0][0]).toMatchObject({
+      teamId: 'team-1',
+      userId: ada.userId,
+      request: { purchaseKey: expect.any(String), size: 'standard' },
+    });
+    expect(
+      mocks.buyAgentComputer.mock.calls[0][0].request.purchaseKey
+    ).not.toBe(invite);
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
   it('marks a size with no room and lets another size be picked', async () => {

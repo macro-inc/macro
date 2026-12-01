@@ -1,6 +1,7 @@
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   fetchTeamAgents,
+  useBuyTeamAgentComputerMutation,
   useCreateTeamAgentMutation,
 } from '@queries/team-agents/team-agents';
 import { recordAgentTelemetryId } from '@queries/team-agents/telemetry-id';
@@ -48,7 +49,9 @@ export type AddedAgent = { agent: TeamAgent; online: boolean };
  * Add an agent teammate and wait in the dialog until it is online. One
  * purchase key per dialog, replaced only once a purchase is undone (a
  * decline, answered by the invite or found during its wait, or a refund
- * after a second failed start), so a retry never pays twice.
+ * after a second failed start), so a retry never pays twice. An agent whose
+ * card was declined is kept: from then on Add (and the notice's Try again)
+ * buys that agent a computer again instead of inviting another.
  */
 export function useAddTeamAgent(options: {
   teamId: () => string;
@@ -56,7 +59,10 @@ export function useAddTeamAgent(options: {
   onAdded: (added: AddedAgent) => void;
 }) {
   const create = useCreateTeamAgentMutation();
+  const buy = useBuyTeamAgentComputerMutation();
   const [state, setState] = createSignal<AddAgentState>({ kind: 'editing' });
+  // The agent kept after its card was declined, waiting for a computer.
+  let declinedAgent: TeamAgent | undefined;
   const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
   let disposed = false;
   let phase: AddPhase = 'idle';
@@ -86,14 +92,22 @@ export function useAddTeamAgent(options: {
     }
     span.setAttr('add.outcome', ending);
     match(ending)
-      .with('online', 'slow', () =>
-        options.onAdded({ agent, online: ending === 'online' })
-      )
-      // Taken back. The invite answers before its card is charged, and
-      // within the first wait only a declined charge takes an agent back
-      // (a refund needs two failed starts, minutes apart); after a retry
-      // it is that refund.
+      .with('online', 'slow', () => {
+        declinedAgent = undefined;
+        options.onAdded({ agent, online: ending === 'online' });
+      })
+      // The card was refused after the answer; the agent stays, waiting in
+      // its DM, for Try again to buy it a computer.
+      .with('declined', () => {
+        declinedAgent = agent;
+        setPurchaseKey(crypto.randomUUID());
+        setState({ kind: 'declined', agent });
+      })
+      // Taken back. Within the first wait only a declined charge did that,
+      // on a server that didn't keep the agent (a refund needs two failed
+      // starts, minutes apart); after a retry it is that refund.
       .with('gone', () => {
+        declinedAgent = undefined;
         setPurchaseKey(crypto.randomUUID());
         setState(attempt === 1 ? { kind: 'declined' } : { kind: 'refunded' });
       })
@@ -109,8 +123,88 @@ export function useAddTeamAgent(options: {
       .exhaustive();
   };
 
+  const waitOnline = async (
+    span: Span,
+    teamId: string,
+    agent: TeamAgent,
+    attempt: number
+  ) => {
+    phase = 'wait';
+    const ending = await span.span('team-agent.add.wait_online', (wait) =>
+      waitForProgress({
+        read: () => readProgress(teamId, agent.userId, wait),
+        waitMs: ADD_AGENT_WAIT_MS,
+        span: wait,
+        stopped,
+      })
+    );
+    phase = 'idle';
+    finish(span, ending, agent, attempt);
+    await recordAgentTelemetryId(span, agent.userId);
+  };
+
+  /** A refused request: the dialog says why, with the name and size kept. */
+  const refuse = (span: Span, error: unknown, size: ComputerSize) => {
+    const refused = addRefusal(error);
+    span.setAttr('add.outcome', refused.kind);
+    span.setAttr('add.observed', !disposed);
+    if (refused.kind === 'refused') span.setAttr('add.refusal', refused.reason);
+    if (disposedDuring) span.setAttr('add.disposed_during', disposedDuring);
+    phase = 'idle';
+    if (disposed) return;
+    if (refused.kind === 'declined') setPurchaseKey(crypto.randomUUID());
+    setState(
+      match(refused)
+        .returnType<AddAgentState>()
+        .with({ kind: 'declined' }, () => ({
+          kind: 'declined',
+          agent: declinedAgent,
+        }))
+        .with({ kind: 'no_room' }, () => ({ kind: 'no_room', size }))
+        .otherwise((other) => other)
+    );
+  };
+
+  /**
+   * Buys the declined agent a computer again, with this attempt's purchase
+   * key, then waits as Add does. The same agent, never a second invite.
+   */
+  const buyAgain = async (
+    agent: TeamAgent,
+    purchaseKey: string,
+    size: ComputerSize
+  ) => {
+    const teamId = options.teamId();
+    setState({ kind: 'adding' });
+    await Telemetry.span('team-agent.add', async (span) => {
+      span.setAttr('team.id', teamId);
+      span.setAttr('computer.size', size);
+      span.setAttr('add.attempt', 1);
+      span.setAttr('add.buy_again', true);
+      let bought: TeamAgent;
+      phase = 'request';
+      try {
+        bought = await buy.mutateAsync({
+          teamId,
+          userId: agent.userId,
+          request: { purchaseKey, size },
+          parentSpan: span,
+        });
+      } catch (error) {
+        refuse(span, error, size);
+        return;
+      }
+      if (bought.computerId) span.setAttr('computer.id', bought.computerId);
+      await waitOnline(span, teamId, bought, 1);
+    });
+  };
+
   const add = async (request: CreateTeamAgent, size: ComputerSize) => {
     if (state().kind === 'adding') return;
+    if (declinedAgent) {
+      await buyAgain(declinedAgent, request.purchaseKey, size);
+      return;
+    }
     const teamId = options.teamId();
     setState({ kind: 'adding' });
     await Telemetry.span('team-agent.add', async (span) => {
@@ -122,39 +216,11 @@ export function useAddTeamAgent(options: {
       try {
         agent = await create.mutateAsync({ teamId, request, parentSpan: span });
       } catch (error) {
-        const refused = addRefusal(error);
-        span.setAttr('add.outcome', refused.kind);
-        span.setAttr('add.observed', !disposed);
-        if (refused.kind === 'refused')
-          span.setAttr('add.refusal', refused.reason);
-        if (disposedDuring) span.setAttr('add.disposed_during', disposedDuring);
-        phase = 'idle';
-        if (disposed) return;
-        if (refused.kind === 'declined') setPurchaseKey(crypto.randomUUID());
-        setState(
-          match(refused)
-            .returnType<AddAgentState>()
-            .with({ kind: 'no_room' }, () => ({
-              kind: 'no_room',
-              size,
-            }))
-            .otherwise((other) => other)
-        );
+        refuse(span, error, size);
         return;
       }
       if (agent.computerId) span.setAttr('computer.id', agent.computerId);
-      phase = 'wait';
-      const ending = await span.span('team-agent.add.wait_online', (wait) =>
-        waitForProgress({
-          read: () => readProgress(teamId, agent.userId, wait),
-          waitMs: ADD_AGENT_WAIT_MS,
-          span: wait,
-          stopped,
-        })
-      );
-      phase = 'idle';
-      finish(span, ending, agent, 1);
-      await recordAgentTelemetryId(span, agent.userId);
+      await waitOnline(span, teamId, agent, 1);
     });
   };
 
@@ -182,18 +248,7 @@ export function useAddTeamAgent(options: {
         await recordAgentTelemetryId(span, agent.userId);
         return;
       }
-      phase = 'wait';
-      const ending = await span.span('team-agent.add.wait_online', (wait) =>
-        waitForProgress({
-          read: () => readProgress(teamId, agent.userId, wait),
-          waitMs: ADD_AGENT_WAIT_MS,
-          span: wait,
-          stopped,
-        })
-      );
-      phase = 'idle';
-      finish(span, ending, agent, 2);
-      await recordAgentTelemetryId(span, agent.userId);
+      await waitOnline(span, teamId, agent, 2);
     });
   };
 

@@ -23,10 +23,16 @@ export const ADD_AGENT_WAITS_FOR: AddAgentWaitsFor = 'online';
 
 /**
  * Where a just-added agent is, for the dialog that waits on it: still
- * coming up, online, its computer failed to start, or gone (taken back with
- * its charge undone).
+ * coming up, online, its computer failed to start, its card was declined
+ * (the agent kept, without a computer), or gone (taken back with its charge
+ * undone).
  */
-export type AddedAgentProgress = 'waiting' | 'online' | 'failed' | 'gone';
+export type AddedAgentProgress =
+  | 'waiting'
+  | 'online'
+  | 'failed'
+  | 'declined'
+  | 'gone';
 
 /**
  * The progress of the agent `userId` names in the team's list. An agent
@@ -51,6 +57,7 @@ export function addedAgentProgress(
       // Not answering yet, but coming back by itself.
       .with('unhealthy', () => 'waiting')
       .with('failed', 'paused', () => 'failed')
+      .with('payment_declined', () => 'declined')
       // A status a newer server sends keeps waiting, into the slow path.
       .exhaustive(() => 'waiting')
   );
@@ -62,7 +69,9 @@ export type AddAgentEnding = Exclude<AddedAgentProgress, 'waiting'> | 'slow';
 /**
  * Where the Add dialog is. Every failure keeps the dialog open with the name
  * and size, and says what happened to the money:
- * - `declined`: the card was refused; nothing was bought or kept.
+ * - `declined`: the card was refused and nothing was charged. With `agent`,
+ *   the agent is kept, waiting in its DM, and Try again buys it a computer;
+ *   without, nothing was kept (an older server took the agent back).
  * - `no_room`: no host has room for `size`; nothing was charged.
  * - `not_started`: the computer or agent failed to start; Add agent starts it
  *   again on the same computer, without a new charge.
@@ -73,7 +82,7 @@ export type AddAgentEnding = Exclude<AddedAgentProgress, 'waiting'> | 'slow';
 export type AddAgentState =
   | { kind: 'editing' }
   | { kind: 'adding' }
-  | { kind: 'declined' }
+  | { kind: 'declined'; agent?: TeamAgent }
   | { kind: 'no_room'; size: ComputerSize }
   | { kind: 'not_started'; agent: TeamAgent }
   | { kind: 'refunded' }

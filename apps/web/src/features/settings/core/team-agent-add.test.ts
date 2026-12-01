@@ -36,6 +36,12 @@ describe('addedAgentProgress', () => {
     expect(addedAgentProgress([], 'ada')).toBe('gone');
   });
 
+  it('reads a declined card as declined, the agent kept', () => {
+    expect(
+      addedAgentProgress([{ ...ada, status: 'payment_declined' }], 'ada')
+    ).toBe('declined');
+  });
+
   it('reads a failed computer as failed', () => {
     expect(addedAgentProgress([{ ...ada, status: 'failed' }], 'ada')).toBe(
       'failed'
