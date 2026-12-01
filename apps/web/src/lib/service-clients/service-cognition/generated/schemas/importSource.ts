@@ -16,4 +16,6 @@ export const ImportSource = {
   jira: 'jira',
   notion: 'notion',
   slack: 'slack',
+  hubspot: 'hubspot',
+  clickup: 'clickup',
 } as const;

@@ -467,3 +467,45 @@ fn email_attachment_kinds_materialize() {
         Some(Expr::Literal(EmailLiteral::Attachment(AttachmentKind::Pdf)))
     ));
 }
+
+#[test]
+fn email_labels_materialize_and_reject_malformed_ids() {
+    let id = Uuid::from_u128(7);
+    let ast = materialize_graphql_filter(
+        json!({"emailFilter": {"tree": {"literal": {"label": id.to_string()}}}}),
+    )
+    .unwrap();
+    assert!(matches!(
+        ast.email_filter.tree.as_deref(),
+        Some(Expr::Literal(EmailLiteral::Label(label))) if *label == id
+    ));
+    assert!(
+        materialize_graphql_filter(
+            json!({"emailFilter": {"tree": {"literal": {"label": "not-a-uuid"}}}})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn crm_scope_input_is_validated_and_lowercased_like_the_typed_filters() {
+    let ast =
+        materialize_graphql_filter(json!({"emailFilter": {"crmScope": {"domains": ["Acme.COM"]}}}))
+            .unwrap();
+    assert_eq!(
+        ast.email_filter.crm_scope,
+        Some(item_filters::ast::CrmScope::Domains(vec![
+            "acme.com".to_string()
+        ]))
+    );
+    for scope in [
+        json!({"domains": ["not a domain"]}),
+        json!({"addresses": ["not-an-address"]}),
+        json!({"domains": []}),
+    ] {
+        assert!(
+            materialize_graphql_filter(json!({"emailFilter": {"crmScope": scope}})).is_err(),
+            "{scope} is rejected"
+        );
+    }
+}

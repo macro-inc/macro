@@ -1,3 +1,4 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, CombinedError, gql } from '@urql/core';
@@ -80,6 +81,53 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
+  it.each([false, true])(
+    'retains the recovery trace through a delegated read retry (newer trace: %s)',
+    async (newerTrace) => {
+      const f = setup();
+      f.register();
+      const pending = Promise.withResolvers<{ error: CombinedError }>();
+      f.request.mockReturnValueOnce(pending.promise);
+      f.queue.onPatch(patch(), false);
+      const parents: string[] = [];
+      const parent = (name: string) => ({
+        run<T>(work: () => T): T {
+          parents.push(name);
+          return work();
+        },
+      });
+      const trace = parent('admission');
+      expect(
+        delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+      ).toBe(true);
+      await tick();
+      const originalRead =
+        f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      originalRead?.run(() => {});
+      originalRead?.run(() => {});
+      expect(parents).toEqual(['admission']);
+
+      const retryTrace = newerTrace ? parent('newer') : trace;
+      if (newerTrace)
+        expect(
+          delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
+        ).toBe(true);
+      pending.resolve({
+        error: new CombinedError({ networkError: new Error('offline') }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.query).toHaveBeenCalledTimes(2);
+      const retryRead = f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      retryRead?.run(() => {});
+      retryRead?.run(() => {});
+      expect(parents).toEqual([
+        'admission',
+        newerTrace ? 'newer' : 'admission',
+      ]);
+    }
+  );
+
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
     f.register();
@@ -483,6 +531,44 @@ describe('shared channel notification refresh', () => {
     f.queue.suspend(false);
     await tick();
     expect(f.query).toHaveBeenCalledOnce();
+  });
+
+  it('scopes channel notifications and channel deletions to by-ID readers containing the channel', async () => {
+    const f = setup();
+    f.register('batch-1', {
+      channelId: undefined,
+      channelIds: new Set(['a', 'b']),
+      filtered: true,
+    });
+    f.register('batch-2', {
+      channelId: undefined,
+      channelIds: new Set(['c', 'd']),
+      filtered: true,
+    });
+    f.register('list', {
+      channelId: undefined,
+      filtered: true,
+    });
+
+    f.queue.onPatch(patch('a'), false);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([
+      { id: 'batch-1' },
+      { id: 'list' },
+    ]);
+
+    f.query.mockClear();
+    f.queue.onPatch(patch('unlisted'), false);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([{ id: 'list' }]);
+
+    f.query.mockClear();
+    f.queue.onPatch(deletion('c', 'GraphqlSoupChannel'), true);
+    await tick();
+    expect(f.query.mock.calls.map((call) => call[1])).toEqual([
+      { id: 'batch-2' },
+      { id: 'list' },
+    ]);
   });
 });
 

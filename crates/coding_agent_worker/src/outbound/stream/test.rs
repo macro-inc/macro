@@ -367,7 +367,12 @@ async fn connect_gives_up_on_a_stream_that_never_starts() {
         .err()
         .expect("stream open");
 
-    assert!(format!("{error:?}").contains("in time"), "{error:?}");
+    assert!(
+        error
+            .downcast_current_context::<StreamStartTimeout>()
+            .is_some()
+    );
+    assert!(format!("{error}").contains("in time"), "{error}");
     assert_eq!(started.elapsed(), ANSWER_TIMEOUT);
     assert!(
         requests.lock().unwrap()[0].starts_with("GET /harnesses/me "),

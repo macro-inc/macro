@@ -8,7 +8,13 @@ enforced by the ordinary backend APIs.
 
 ## Start here
 
-- `src/macro.ts`: public exports and namespace registration.
+- `src/macro.ts`: public exports and namespace registration. Export every
+  entity handle class, at least as a type: programs name handles in their own
+  signatures (`import type { Channel } from '@macro-inc/sdk'`) and fail the
+  code-mode type check otherwise. Handles reached only through a namespace
+  (`macro.channels.byId(id)`) are exported as types. `tests/root-exports.test.ts`
+  fails on an `export class` under `src/entities` (namespaces aside) that the
+  root doesn't export.
 - `documents.createCanvas()` creates shared content before returning a Document handle;
   it requires no browser open or upload. `document.canvas()` (`entities/canvases/canvas.ts`, its own code-mode entity)
   reads (`scene`), edits (`apply` code against a revision, `edit` by instructions) and
@@ -42,6 +48,10 @@ enforced by the ordinary backend APIs.
   `limitSearches` in code mode, whose bootstrap installs 4): every client's
   searches, every entity's search included, share it and wait in call order.
   Other processes (agent teammates, workers, npm users) set none.
+- `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
+  mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
+  No method names a mailbox; a send or reply goes out at once, and needs only
+  an idempotency key.
 - `src/entities/calendar/booking-namespace.ts`: `macro.calendar.booking`, booking links
   (`BookingLink`), settings, booked meetings (`Booking`) and insights over calendar
   `/scheduling`. Link writes carry the user's quoted `userConfirmation`, which the
@@ -88,13 +98,31 @@ enforced by the ordinary backend APIs.
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and
   creator/admin management stay server-authorized.
+- `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
+  `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
+  (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no
+  single-entry read: entry fields come from the listing or write that
+  returned them, and `TimeEntry.byId` only edits or removes. A 403
+  `not_author` is `NotTimeEntryAuthorError`, not `MacroForbiddenError`, since
+  no access request lets someone change another person's entry; a 409
+  `timer_over_limit` is `TimerOverLimitError` carrying the timer to resolve
+  when the refusal names one; check `timer` before using it.
+  Reports are `macro.time.summary` / `exportCsv` (`scope: 'mine' | 'team'`)
+  and `initiative.timeSummary` / `exportTimeCsv` for a project, over DSS
+  `/time/summary` and `/time/export` (`entities/time/report.ts`); totals come
+  back keyed by `User` and `Task` handles, never ids.
 - `users.search(nameOrEmail)` is one `GET /contacts/search`: the server
   ranks the caller's contacts and current team (teammates first, then, for a
   caller on the list-aware directory, `interacted`/`invited` and then email
   contacts; at most 20; each person carries `lists`)
   and the SDK seeds User handles with each name and agent flag, keeping that
   order. It is not a global directory, and the full `GET /contacts` list stays
-  out of the SDK.
+  out of the SDK. `users.inList(list, { maxItems, pageSize })` pages one
+  contacts list (`ContactListKey`) over `GET /contacts/lists/{list}/members`,
+  naming each page with one auth `getUserNamesWithEmail` batch
+  (`User.named`); `users.teammates()` collects the `teammates` list. The route
+  reads the list tables for every caller, whatever their `contacts-list-reads`
+  flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
 - `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
@@ -235,6 +263,11 @@ the existing gateway prefixes.
 
 ## Gotchas
 
+- `traceContext: true` (off by default) sends the active OpenTelemetry
+  context (`traceparent`, `tracestate`) with every request through the
+  process's registered propagator, so Macro's spans join the caller's trace.
+  It stays off for browsers, where the headers would need CORS allowance.
+
 - The SDK is a root Bun workspace member: its dependencies resolve from the
   root `bun.lock`, and there is no `bun.lock` here.
   Remove obsolete package-local `node_modules` before generation so they cannot
@@ -250,9 +283,9 @@ the existing gateway prefixes.
   signature or hint tag updates that package's tool snapshots (`bunx vitest
   run -u` there); doc text alone does not.
 - Give each code-mode documentation topic exactly one `@routing` sentence
-  ("Use when …; not …") on a participating namespace class; tasks and task
-  templates share that sentence. An `@agent` block describes the area for agents
-  only. Both tags are stripped from the public reference, and code-mode
+  ("Use when …; not …") on a participating namespace class; tasks, task
+  templates and time tracking share that sentence. An `@agent` block
+  describes the area for agents only. Both tags are stripped from the public reference, and code-mode
   generation fails without the routing sentence. Put area rules there, never
   in `crates/prompt`; cross-namespace search guidance lives on
   `SearchNamespace` in `search/namespace.ts`.
@@ -321,6 +354,10 @@ the existing gateway prefixes.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.
+- `Initiative` implements `Propertied` without extending `PropertiedEntity`,
+  because the favorites service refuses initiatives; it and `PropertiedEntity`
+  share the property calls in `entity.ts` (`readEntityProperties`,
+  `setEntityProperty`, ...), and the properties namespace takes any `Propertied`.
 - `crm.blockDomain` refuses domains covering a team member's connected primary
   mailbox; preserve the server's validation message through `MacroApiError`.
 - Meeting list lookup only covers the owner's newest 100 standalone meetings;
@@ -357,6 +394,8 @@ the existing gateway prefixes.
 
 - Workspace-import report/cancel endpoints remain app-only review plumbing,
   explicitly classified alongside the existing Notion routes in coverage skips.
+  Regenerate cognition types when plan-row metadata changes: `dependencyOf` and
+  `inlineOn` describe linked and inline sources without expanding the import draft.
 
 - `AgentSession.activity()` and invocation handles iterate durable agent-correlated history lazily; session visibility controls the feed.
 

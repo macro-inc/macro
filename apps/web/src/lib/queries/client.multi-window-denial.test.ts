@@ -39,6 +39,7 @@ vi.mock('./persistence-scopes', () => ({
             if (wrote) profile.flushed.resolve();
           },
           clear: async () => profile.disk.clear(),
+          dispose: () => {},
           prune: async (keep: (entry: PersistedQueryEntry) => boolean) => {
             for (const [hash, entry] of profile.disk)
               if (!keep(entry as PersistedQueryEntry))
@@ -57,7 +58,7 @@ vi.mock('@core/constant/servers', () => ({
 }));
 
 const TEAM = '00000000-0000-4000-8000-000000000001';
-const CHANNELS = ['channel', 'listChannels', 'viewer'];
+const CHANNELS = ['channel', 'directory', 'viewer'];
 const IDENTITY = authKeys.userInfo.queryKey;
 const hashOf = (key: readonly unknown[]) => JSON.stringify(key);
 const saved = (

@@ -35,7 +35,10 @@ waiting for local recomputation to succeed. Removing pages from the server basel
 invalidates overlays built from those pages.
 Changing filters or resetting the cache discards prior reconciliation evidence.
 Unsupported filters/sorts and non-cache transports keep their existing
-network behavior.
+network behavior. Mounted Mail lists filtered by attachment kind (the local
+projection has no attachment facts) refetch when a pushed thread carries attachments,
+as lists that can contain calls do for calls, and after the Soup socket reconnects,
+since nothing replays what it pushed while it was down.
 
 ### Grouped views
 
@@ -113,10 +116,13 @@ activity in a separate channel thread must not. Redo targets the original exact
 notification IDs, not notifications received since the original action. A newer
 Done must win over an older retained overlay. Delay reconciliation past a minute:
 pending/stale state must not simply expire and resurrect the row. Once committed,
-mounted cache readers must acknowledge the intent before its overlay is released.
+mounted cache readers must acknowledge the returned state before its overlay is
+released. With the cache disabled, the same acknowledgement comes from the
+post-write pages published by the network revalidation exchange. Once the write
+settles, the overlay itself issues no requests.
 GraphQL display intents are scoped to the authenticated viewer and login session.
 Login/logout retires old buckets; even same-account native reauthentication must
-not let old overlay Undo/Redo handles or a late refresh republish old intent.
+not let old overlay Undo/Redo handles or a late acknowledgement republish old intent.
 Verify account changes with overlapping entity IDs and a pending/failed refresh.
 After a successful Done, verify that the row stays gone after a reload.
 Test GraphQL list optimism independently of REST: block REST Soup, email-thread,
@@ -171,3 +177,6 @@ Realtime Soup batches coalesce repeated entity IDs (including entity type), keep
 that entity's last operation in the batch. Emitted `SoupUpdated` items are non-null.
 If viewer-scoped hydration finds no item, the backend logs and omits that update;
 it does not imply deletion. Only explicit `GraphqlCacheDeletion` events remove records.
+A deletion also removes the item from cached server search results, which are
+kept per query outside the normalized cache (`dropDeletedSearchResults`), without
+cancelling a search in flight as the app's own delete does.

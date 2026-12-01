@@ -326,6 +326,25 @@ describe('makeGraphqlSoupInput', () => {
     });
   });
 
+  it('maps email labels by id', () => {
+    expect(
+      makeGraphqlSoupInput({
+        params: { limit: 100, sort_method: 'updated_at' },
+        body: { ef: { l: { Label: '00000000-0000-0000-0000-000000000007' } } },
+      })
+    ).toMatchObject({
+      initial: {
+        filters: {
+          emailFilter: {
+            tree: {
+              literal: { label: '00000000-0000-0000-0000-000000000007' },
+            },
+          },
+        },
+      },
+    });
+  });
+
   it('maps email attachment kinds and rejects unknown ones', () => {
     expect(
       makeGraphqlSoupInput({
@@ -577,11 +596,59 @@ describe('makeGraphqlSoupInput', () => {
     }
   );
 
+  it.each([
+    ['spam', 'SPAM'],
+    ['trash', 'TRASH'],
+  ] as const)(
+    'maps the %s folder view on first and later pages',
+    (view, mapped) => {
+      const request = {
+        params: { limit: 100, sort_method: 'updated_at' },
+        body: { emailView: view },
+      } as const;
+
+      expect(makeGraphqlSoupInput(request).initial?.emailView).toBe(mapped);
+      expect(
+        makeGraphqlSoupInput({ ...request, cursor: 'opaque-cursor' })
+          .continuation?.emailView
+      ).toBe(mapped);
+    }
+  );
+
   it('rejects unknown email views instead of using the GraphQL default', () => {
     expect(() =>
       makeGraphqlSoupInput({
         params: { limit: 100, sort_method: 'updated_at' },
         body: { emailView: 'unknown' } as never,
+      })
+    ).toThrow('Unsupported GraphQL Soup AST');
+  });
+
+  it.each([
+    ['touched_by_me', 'TOUCHED_BY_ME'],
+    ['notified_at', 'NOTIFIED_AT'],
+  ] as const)('reads %s pages newest first', (sort, sortMethod) => {
+    const body = compileToAst(queryStateFrom({}));
+    for (const sort_direction of [undefined, 'desc'] as const) {
+      expect(
+        makeGraphqlSoupInput({
+          params: { limit: 100, sort_method: sort, sort_direction },
+          body,
+        }).initial?.sortMethod
+      ).toBe(sortMethod);
+    }
+    // The server keyset-orders these pages newest first, on flat Soup only.
+    expect(() =>
+      makeGraphqlSoupInput({
+        params: { limit: 100, sort_method: sort, sort_direction: 'asc' },
+        body,
+      })
+    ).toThrow('Unsupported GraphQL Soup AST');
+    expect(() =>
+      makeGraphqlGroupedSoupInput({
+        params: { limit: 100, sort_method: sort },
+        body,
+        groupBy: { type: 'entity_type' },
       })
     ).toThrow('Unsupported GraphQL Soup AST');
   });

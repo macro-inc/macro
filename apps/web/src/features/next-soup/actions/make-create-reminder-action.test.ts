@@ -2,13 +2,9 @@ import type { EntityData } from '@entity';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { EntityActionListState } from './entity-action-context';
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), enabled: true }));
+const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('@app/features/reminders/reminder-composer', () => ({
   openReminderComposer: mocks.open,
-}));
-vi.mock('@core/constant/featureFlags', () => ({
-  enableReminders: {},
-  isFeatureEnabled: () => mocks.enabled,
 }));
 
 import { makeCreateReminderAction } from './make-create-reminder-action';
@@ -17,7 +13,6 @@ const entity = (type: EntityData['type'], id = 'thread') =>
   ({ type, id, name: 'Subject' }) as EntityData;
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.enabled = true;
 });
 
 it.each([
@@ -46,13 +41,6 @@ it('opens an email and defers navigation until the save succeeds', async () => {
   expect(onSaved).not.toHaveBeenCalled();
   await mocks.open.mock.calls[0][1].onCreated();
   expect(onSaved).toHaveBeenCalledOnce();
-});
-it('rechecks the flag for stale menu entries', () => {
-  const action = makeCreateReminderAction();
-  mocks.enabled = false;
-  expect(action.canExecute(entity('email'))).toBe(false);
-  action.execute([entity('email')]);
-  expect(mocks.open).not.toHaveBeenCalled();
 });
 it('advances to the current next row only after the email snooze has been saved', async () => {
   const previousNext = entity('email', 'previous-next');

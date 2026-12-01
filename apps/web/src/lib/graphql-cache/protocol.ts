@@ -18,6 +18,7 @@ import type {
   PeopleSearch,
   PeopleSqlRequest,
 } from './people/generated';
+import type { SyncStartArgs } from './sync-protocol';
 
 /**
  * Wire protocol between page contexts and the cache worker (the `CacheHost`
@@ -538,6 +539,59 @@ export function isValidCalendarCommitArgs(
   );
 }
 
+const isStringArray = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const isStringRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  Object.values(value).every((item) => typeof item === 'string');
+
+const isValidSyncCalendar = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['timeZone']) &&
+    typeof value.timeZone === 'string');
+
+const isValidSyncClient = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['session', 'stream', 'platform']) &&
+    typeof value.session === 'string' &&
+    Number.isSafeInteger(value.stream) &&
+    (value.platform === 'browser' || value.platform === 'native'));
+
+/**
+ * Whether `value` has the shape of `SyncStartArgs`: checked once, where a
+ * request enters the coordinator. Values are the engine's and the server's
+ * to judge (lane ids, limits, the URL).
+ */
+export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
+  return (
+    isRecord(value) &&
+    hasOnlyCalendarKeys(value, [
+      'url',
+      'headers',
+      'pass',
+      'maxPages',
+      'calendar',
+      'completedSince',
+      'skipLanes',
+      'queries',
+      'client',
+    ]) &&
+    typeof value.url === 'string' &&
+    isStringRecord(value.headers) &&
+    (value.pass === 'first' || value.pass === 'second') &&
+    (value.maxPages === undefined || Number.isSafeInteger(value.maxPages)) &&
+    isValidSyncCalendar(value.calendar) &&
+    (value.completedSince === undefined ||
+      typeof value.completedSince === 'string') &&
+    (value.skipLanes === undefined || isStringArray(value.skipLanes)) &&
+    isStringRecord(value.queries) &&
+    isValidSyncClient(value.client)
+  );
+}
+
 export function validateRecordSelectionKeys(keys: string[]): string[] {
   if (keys.length > MAX_RECORD_SELECTION_PAGE_SIZE) {
     throw new RangeError(
@@ -685,8 +739,14 @@ export type RecordFieldChange =
 export type WriteResult = CacheChangeHints & {
   /** Effective view changes. Missing metadata requires a conservative reread. */
   fieldChanges?: RecordFieldChange[];
-  /** Bindings omitted while committing an otherwise normalizable response. */
+  /** Bindings omitted while committing a response. */
   identityErrors?: string[];
+  /**
+   * Why a confirmed response's content was not written: it did not normalize,
+   * so its write settled with only the identities it resolved. Nothing is
+   * applied from that response; its queries are revalidated instead.
+   */
+  unwritableResponse?: string;
   mutationUuid?: string;
   /** Effective-view revision installed by this logical mutation. */
   revision: CacheRevision;
@@ -704,7 +764,15 @@ export type WriteResult = CacheChangeHints & {
   reset: boolean;
   /** Recovery queries for terminal settlement; skip superseded outcomes. */
   revalidations?: QueryRevalidationWire[];
+  /**
+   * How long a queued mutation's enqueue or commit waited for the native
+   * engine and then held it. Absent from the browser engine and older binaries.
+   */
+  engine?: EngineLockTiming;
 };
+
+/** A native engine command's wait for the engine lock and its hold of it. */
+export type EngineLockTiming = { lockWaitMs: number; lockHoldMs: number };
 
 /**
  * Result of installing an optimistic layer. `changed`/`affectedOps` reflect
@@ -992,6 +1060,19 @@ export type CacheRequest = {
   /** Apply explicit server-provided cache-deletion effects. */
   | { kind: 'delete-records'; keys: string[] }
   | { kind: 'clear' }
+  /**
+   * Streamed cache sync: the engine worker opens the stream and writes it.
+   * Replies with a `SyncRunOutcome` when the run ends; never replayed.
+   */
+  | { kind: 'sync-start'; args: SyncStartArgs }
+  /**
+   * Stops the run in progress, if any, after its current write. With `run`
+   * (the id its `sync-start` reached the engine with), only when that is the
+   * run in progress: the coordinator's stop for a lost tab's run must not
+   * stop a run another tab started since.
+   */
+  | { kind: 'sync-stop'; run?: number }
+  | { kind: 'sync-fence'; keys: string[] }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */
@@ -1000,6 +1081,7 @@ export type CacheResponseErrorCode =
   | 'owner-lock-unavailable'
   | 'cache-superseded'
   | 'owner-handoff-blocked'
+  | 'write-not-admitted'
   | 'admitted-enqueue-uncertain';
 
 /** Old-owner work was rejected after fenced engine loss and was not replayed. */
@@ -1045,6 +1127,13 @@ export function isTypedSearchRowRead(request: CacheRequest): boolean {
  */
 export const OWNER_HANDOFF_BLOCKED_ERROR_CODE: CacheResponseErrorCode =
   'owner-handoff-blocked';
+
+/**
+ * A write waited too long for an owner and was dropped before any engine got
+ * it: nothing of it is stored, and nobody will send it.
+ */
+export const WRITE_NOT_ADMITTED_ERROR_CODE: CacheResponseErrorCode =
+  'write-not-admitted';
 
 /** An admitted enqueue lost its reply and may already be durably queued. */
 export const ADMITTED_ENQUEUE_UNCERTAIN_ERROR_CODE: CacheResponseErrorCode =
@@ -1111,6 +1200,7 @@ export const isCacheResponseErrorCode = (
   value === OWNER_LOCK_UNAVAILABLE_ERROR_CODE ||
   value === CACHE_SUPERSEDED_ERROR_CODE ||
   value === OWNER_HANDOFF_BLOCKED_ERROR_CODE ||
+  value === WRITE_NOT_ADMITTED_ERROR_CODE ||
   value === ADMITTED_ENQUEUE_UNCERTAIN_ERROR_CODE;
 
 /** Identifies a coordinator-fenced rejection from a lost owner epoch. */
@@ -1120,6 +1210,11 @@ export const isOwnerEpochLostError = (
   value instanceof Error &&
   'errorCode' in value &&
   value.errorCode === OWNER_EPOCH_LOST_ERROR_CODE;
+
+/** Identifies a request no engine got or answered. A later engine serves the
+ * same host. */
+export const isEngineAbsentError = (value: unknown): boolean =>
+  isOwnerEpochLostError(value) || isCacheOutageError(value);
 
 /** Identifies a request refused because another context holds the database,
  * including a newer build that took it over. */
@@ -1132,6 +1227,15 @@ export const isOwnerLockUnavailableError = (
   'errorCode' in value &&
   (value.errorCode === OWNER_LOCK_UNAVAILABLE_ERROR_CODE ||
     value.errorCode === CACHE_SUPERSEDED_ERROR_CODE);
+
+/** Identifies a request refused because nothing can open the database for now.
+ * The host that refused it serves again once something can. */
+export const isCacheOutageError = (
+  value: unknown
+): value is Error & { errorCode: 'owner-lock-unavailable' } =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  value.errorCode === OWNER_LOCK_UNAVAILABLE_ERROR_CODE;
 
 /** Identifies a request refused because a newer build took the database over;
  * this page session never gets the cache back. */
@@ -1149,6 +1253,14 @@ export const isOwnerHandoffBlockedError = (
   value instanceof Error &&
   'errorCode' in value &&
   value.errorCode === OWNER_HANDOFF_BLOCKED_ERROR_CODE;
+
+/** Identifies a write dropped before any engine got it. */
+export const isWriteNotAdmittedError = (
+  value: unknown
+): value is Error & { errorCode: 'write-not-admitted' } =>
+  value instanceof Error &&
+  'errorCode' in value &&
+  value.errorCode === WRITE_NOT_ADMITTED_ERROR_CODE;
 
 /** Identifies an admitted enqueue whose durable outcome is unknown. */
 export const isAdmittedEnqueueUncertainError = (

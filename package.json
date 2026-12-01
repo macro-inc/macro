@@ -93,10 +93,11 @@
 			"packages/sdk-docs",
 			"packages/sdk",
 			"packages/muppet",
+			"packages/teammate",
 			"packages/starter-agent"
 		],
 		"catalog": {
-			"loro-crdt": "1.16.3"
+			"loro-crdt": "1.19.1"
 		}
 	},
 	"devDependencies": {

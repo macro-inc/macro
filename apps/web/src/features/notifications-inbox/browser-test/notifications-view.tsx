@@ -5,7 +5,7 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import type { SplitRouter } from '@app/lib/split-router';
+import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
@@ -14,7 +14,7 @@ import {
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
-import { ChannelsContextProvider } from '@core/context/channels';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import {
@@ -28,6 +28,7 @@ import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
 import { authKeys } from '@queries/auth/keys';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { channelKeys } from '@queries/channel/keys';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
@@ -51,9 +52,21 @@ declare global {
   interface Window {
     /** Each done the feed took, in order, with when it took it. */
     __inboxDone: { id: string; at: number }[];
+    /** Each row the view opened in place of a preview, in order. */
+    __inboxOpened: string[];
+    /** Each row and notification the view previewed, in order. */
+    __inboxShown: InboxShownRow[];
+    /** Each row the feed marked seen, in order. */
+    __inboxSeen: string[];
+    /** Each claim another pane was brought up for, in order. */
+    __inboxActivated: string[];
   }
 }
 window.__inboxDone = [];
+window.__inboxOpened = [];
+window.__inboxShown = [];
+window.__inboxSeen = [];
+window.__inboxActivated = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -125,6 +138,54 @@ const dmRow = (
   };
 };
 
+// `?links`: the list ends with a stack whose messages hold links.
+const LINKS = new URLSearchParams(location.search).has('links');
+// `?project`: the list ends with a comment on a project's discussion.
+const PROJECT = new URLSearchParams(location.search).has('project');
+
+const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
+
+const projectCommentRow = (at: number): NotificationInboxRow => ({
+  id: 'project-comment',
+  type: 'discussion_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Ana') },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'initiative',
+      id: PROJECT_ID,
+      name: 'Roadmap',
+      ownerId: idOf('Leo'),
+    },
+    notifications: [
+      {
+        id: 'project-comment-1',
+        entity_type: 'initiative',
+        entity_id: PROJECT_ID,
+        sender_id: idOf('Ana'),
+        created_at: new Date(at).toISOString(),
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: idOf('Leo'),
+            reason: 'owner',
+            messageId: '01a1899a-b629-7e50-8e65-079fca623857',
+            threadId: '01a1899a-b629-7e50-8e65-079fca623857',
+            text: 'Ready for review',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
 // A two-notification stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
   dmRow('dm-stack', 'Ana', NOW, ['First of two', 'Second of two']),
@@ -133,6 +194,15 @@ const ROWS: NotificationInboxRow[] = [
       `Hello from ${sender}`,
     ])
   ),
+  ...(LINKS
+    ? [
+        dmRow('dm-links', 'Ana', NOW - (PEOPLE.length + 1) * 1_000, [
+          'Read [the spec](https://example.test/spec) first',
+          'Older: https://example.test/older',
+        ]),
+      ]
+    : []),
+  ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
 ];
 
 /** A feed over `ROWS` that hides done rows at once, as the real one does. */
@@ -170,7 +240,9 @@ function createFixtureFeed(): InboxFeedSource {
       return hide([notification.id]);
     },
     clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
-    markSeen: async () => {},
+    markSeen: async (rows) => {
+      for (const row of rows) window.__inboxSeen.push(row.id);
+    },
   };
 }
 
@@ -184,9 +256,32 @@ const inboxContext: NotificationsInboxContext = {
   senderName: () => undefined,
   openUrl: () => {},
   filterStorage: { read: () => null, write: () => {} },
+  displayStorage: { read: () => null, write: () => {} },
 };
 
-const ROUTER = { href: () => '', panes: () => [] } as unknown as SplitRouter;
+const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;
+
+// `?project-held`: another pane shows the fixture's project.
+const PROJECT_HELD = new URLSearchParams(location.search).has('project-held');
+
+const ROUTER = {
+  href: () => '',
+  panes: () => [],
+  entry: () => undefined,
+  activatePane: () => {},
+  claims: {
+    register: () => () => {},
+    holderOf: (claim: string) =>
+      PROJECT_HELD && claim.endsWith(PROJECT_ID)
+        ? {
+            owner: 'tasks-pane',
+            pane: 'tasks-pane',
+            claim,
+            activate: () => window.__inboxActivated.push(claim),
+          }
+        : undefined,
+  },
+} as unknown as SplitRouter;
 
 function UndoButton() {
   const { undo } = useMutationUndoContext();
@@ -239,19 +334,24 @@ function Fixture() {
         <SplitLayoutContext.Provider value={layout}>
           <SplitPanelContext.Provider value={panel}>
             <NotificationsInboxProvider value={inboxContext}>
-              <NotificationsView
-                onOpen={() => {}}
-                onOpenSettings={() => {}}
-                shownRow={{
-                  shown,
-                  show: (next) => setShown(next),
-                }}
-                calendarPreview={{
-                  open: () => false,
-                  isOpen: () => false,
-                  refocus: () => 0,
-                }}
-              />
+              <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
+                <NotificationsView
+                  onOpen={(row) => window.__inboxOpened.push(row.id)}
+                  onOpenSettings={() => {}}
+                  shownRow={{
+                    shown,
+                    show: (next) => {
+                      window.__inboxShown.push(next);
+                      setShown(next);
+                    },
+                  }}
+                  calendarPreview={{
+                    open: () => false,
+                    isOpen: () => false,
+                    refocus: () => 0,
+                  }}
+                />
+              </SplitRouter.Scope>
             </NotificationsInboxProvider>
           </SplitPanelContext.Provider>
         </SplitLayoutContext.Provider>
@@ -266,14 +366,19 @@ render(
     <QueryClientProvider client={queryClient}>
       <AnalyticsContextProvider>
         <PosthogProvider>
-          {/* The desktop preview reads these; touch shows no preview. */}
+          {/* The desktop preview and Condensed rows read these. */}
           <GlobalAppStateProvider
-            notificationSource={{} as NotificationSource}
+            // Condensed rows are Home's, which read who the viewer muted.
+            notificationSource={
+              { mutedEntities: () => [] } as unknown as NotificationSource
+            }
             blockOrchestrator={{} as BlockOrchestrator}
           >
             <EntityProvider>
               <UserContextProvider>
-                <ChannelsContextProvider>
+                <ChannelDirectoryProvider
+                  directory={staticChannelDirectory(() => [])}
+                >
                   <EmailLinksContextProvider>
                     <MobileSettingsProvider>
                       <MutationUndoProvider>
@@ -286,7 +391,7 @@ render(
                       </MutationUndoProvider>
                     </MobileSettingsProvider>
                   </EmailLinksContextProvider>
-                </ChannelsContextProvider>
+                </ChannelDirectoryProvider>
               </UserContextProvider>
             </EntityProvider>
           </GlobalAppStateProvider>

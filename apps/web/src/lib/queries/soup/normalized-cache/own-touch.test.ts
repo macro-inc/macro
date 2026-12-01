@@ -28,12 +28,13 @@ describe('own-touch floors', () => {
     expect(hasOwnTouchFloor('e-1')).toBe(true);
   });
 
-  it('clears once the server catches up', () => {
+  it('clears once the server catches up', async () => {
     ownTouchStamp('e-1');
     const caughtUp = new Date(Date.now() + 60_000).toISOString();
 
     expect(resolveOwnTouch('e-1', caughtUp)).toBe(caughtUp);
-    // The floor is gone: subsequent reads are pass-through.
+    // The floor is gone after the read: later reads are pass-through.
+    await Promise.resolve();
     expect(hasOwnTouchFloor('e-1')).toBe(false);
     expect(resolveOwnTouch('e-1', '2020-01-01T00:00:00Z')).toBe(
       '2020-01-01T00:00:00Z'

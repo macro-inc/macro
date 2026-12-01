@@ -30,8 +30,8 @@ pub enum SessionScope {
 /// agent session, a session's control, queued prompts and app connections
 /// (which resume it), its tool approvals and review decisions, running or
 /// rewriting a chat's tool call (a chat message's tools are refused by its
-/// route), agents, bots and the computers they run on, which act later, and
-/// their credentials. A run that sends nothing makes none of them.
+/// route), agents, bots and the computers they run on, which act later, their
+/// credentials and their screens. A run that sends nothing makes none of them.
 const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/messages"),
     ("POST", "/email/send-confirmed"),
@@ -39,6 +39,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/drafts/{id}/transfer"),
     ("POST", "/email/calendar-events/{id}/forward"),
     ("POST", "/email/fusionauth_resend"),
+    ("POST", "/email/agent-mailbox/messages"),
+    ("POST", "/email/agent-mailbox/messages/{id}/reply"),
     ("POST", "/calendar/events/create-confirmed"),
     ("POST", "/events"),
     ("PATCH", "/events/{id}"),
@@ -110,6 +112,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/harnesses/{id}/claude-sign-in"),
     ("POST", "/harnesses/{id}/claude-sign-in/complete"),
     ("POST", "/harnesses/{id}/claude-sign-out"),
+    // A screen ticket is a person's, to watch or drive in their browser.
+    ("POST", "/computers/{id}/screen/tickets"),
     ("PATCH", "/external-chats/{id}/permissions"),
     ("PATCH", "/crm/pipelines/{id}/permissions"),
     ("PATCH", "/databases/{id}/permissions"),
@@ -214,6 +218,7 @@ const ANY_WRITE: &[(&str, &str)] = &[
 /// tools and drafting email. Paths as the SDK sends them, `{…}` one segment.
 const GENERATION_WRITES: &[(&str, &str)] = &[
     ("POST", "/suggestions"),
+    ("PUT", "/suggestions/topics"),
     ("PATCH", "/suggestions/{id}"),
     ("POST", "/suggestions/{id}/retire"),
     ("PUT", "/suggestions/{id}/draft"),

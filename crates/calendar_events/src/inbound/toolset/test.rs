@@ -234,6 +234,15 @@ impl CalendarMutationService for MockMutations {
         Ok(self.calendars.lock().unwrap().clone())
     }
 
+    async fn set_calendar_color(
+        &self,
+        _requester_id: &str,
+        _calendar_id: Uuid,
+        _color: Option<crate::domain::calendar_color::CalendarColor>,
+    ) -> Result<(), CalendarMutationError> {
+        unreachable!("calendar colors are not exercised here")
+    }
+
     async fn update_event(
         &self,
         _requester_id: &str,
@@ -1583,6 +1592,7 @@ async fn list_calendars_maps_visible_calendars() {
             email_address: "gab@example.com".to_string(),
             name: "Work".to_string(),
             color: None,
+            custom_color: None,
             is_primary: true,
             is_writable: true,
             is_subscription: false,
@@ -1598,6 +1608,9 @@ async fn list_calendars_maps_visible_calendars() {
         outlook.id = Uuid::from_u128(5);
         outlook.provider = crate::domain::models::CalendarProvider::Outlook;
         outlook.capabilities = crate::domain::models::CalendarCapabilities::outlook(true);
+        outlook.is_primary = false;
+        outlook.is_writable = false;
+        outlook.is_subscription = true;
         calendars.push(outlook);
     }
     let (_, context) = context(mutations, empty_occurrences());
@@ -1612,6 +1625,7 @@ async fn list_calendars_maps_visible_calendars() {
     assert_eq!(calendar.email_address, "gab@example.com");
     assert!(calendar.is_primary);
     assert!(calendar.is_writable);
+    assert!(!calendar.is_subscription);
     assert!(calendar.contributes_to_availability);
     assert_eq!(
         calendar.provider,
@@ -1619,6 +1633,11 @@ async fn list_calendars_maps_visible_calendars() {
     );
     assert!(calendar.capabilities.remove_conference);
     let outlook = &response.calendars[1];
+    assert!(
+        outlook.is_subscription,
+        "a calendar subscribed by link is labelled as a subscription"
+    );
+    assert!(!outlook.is_writable);
     assert_eq!(
         outlook.provider,
         crate::domain::models::CalendarProvider::Outlook
@@ -1641,6 +1660,7 @@ fn visible_calendar(id: u128, email_link_id: u128, inbox: &str, name: &str) -> V
         email_address: inbox.to_string(),
         name: name.to_string(),
         color: None,
+        custom_color: None,
         is_primary: true,
         is_writable: true,
         is_subscription: false,

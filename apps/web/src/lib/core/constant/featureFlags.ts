@@ -71,7 +71,7 @@ function envOverride(env: string | undefined): boolean | undefined {
 
 /**
  * Define a feature flag. Pass `key` for PostHog, or `env` (and no `key`)
- * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_REMINDERS'`.
+ * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_FOO'`.
  *
  * `default` is used when env is unset. A new flag is usually on in dev:
  * `DEV_MODE_ENV` for env-only, `onInDev` (`DEV_MODE_ENV || undefined`) for
@@ -139,17 +139,6 @@ export const enableEntityAppearance = defineFlag({
   key: 'enable-entity-appearance',
   env: 'ENABLE_ENTITY_APPEARANCE',
   default: onInDev,
-});
-
-/**
- * Connect apps Macro Connect serves through it instead of Pipedream. The
- * backend reads the same PostHog key and decides per app; this side only
- * reserves the consent popup inside the click. Off in dev too: dev has no
- * Connect customer key until one is added to Doppler.
- */
-export const macroConnect = defineFlag({
-  key: 'macro-connect',
-  env: 'ENABLE_MACRO_CONNECT',
 });
 
 /** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
@@ -416,14 +405,6 @@ export const ENABLE_CLIENT_EMAIL_SIGNAL_FILTER = defineFlag({
   default: false,
 }).enabled;
 
-/** Desktop download settings rollout on web; native desktop always shows it. */
-export const desktopApp = defineFlag({ key: 'desktop-app' });
-
-export const ENABLE_APP_STORE_QR_CODE = defineFlag({
-  env: 'ENABLE_APP_STORE_QR_CODE',
-  default: true,
-}).enabled;
-
 export const ENABLE_PR_DISCUSSION_INPUT = defineFlag({
   env: 'ENABLE_PR_DISCUSSION_INPUT',
   default: false,
@@ -482,6 +463,16 @@ export const enableContactLists = defineFlag({
   env: 'ENABLE_CONTACT_LISTS',
 });
 
+// In a tab without the local cache, reads the people typed text names from the
+// whole directory (`GraphqlUser.contactsNamedBy`) instead of the exact-name
+// scan of the first 2,000 contacts. Off in dev too: a server without the field
+// refuses any read that selects it, so this waits for the server to ship it.
+// Override with VITE_ENABLE_NAMED_CONTACT_SEARCH.
+export const enableNamedContactSearch = defineFlag({
+  key: 'enable-named-contact-search',
+  env: 'ENABLE_NAMED_CONTACT_SEARCH',
+});
+
 // No dev override: the server requires this same remote flag before accepting writes.
 export const enableCrmMemberAccessChanges = defineFlag({
   key: 'enable-crm-member-access-changes',
@@ -499,6 +490,11 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
 });
 
+// No dev override: the server requires this same remote flag before merging.
+export const enableCrmMerge = defineFlag({
+  key: 'enable-crm-merge',
+});
+
 // Company collections are paused until ready; preserve stored lists while off.
 export const enableCrmLists = defineFlag({
   key: 'enable-crm-lists',
@@ -513,20 +509,32 @@ export const enableTaskSourceProperty = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Start Date on tasks and projects: the Start and Due pills and their own
+ * pickers, the details row, the composers, and the range in list cells and
+ * board cards.
+ */
+export const enableTaskStartDate = defineFlag({
+  key: 'enable-task-start-date',
+  env: 'ENABLE_TASK_START_DATE',
+  default: onInDev,
+});
+
+/**
+ * Time tracking on tasks: the Time pill and its entries, the running timer,
+ * and Time logged wherever task properties show. The backend refuses time
+ * writes under the same key.
+ */
+export const enableTimeTracking = defineFlag({
+  key: 'enable-time-tracking',
+  env: 'ENABLE_TIME_TRACKING',
+  default: onInDev,
+});
+
 /** Task-composer template selection, authoring, and saved-draft recovery. */
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
-  default: onInDev,
-});
-
-// Email snooze: the "Remind me" action, its 'h' shortcut, and the shared
-// time-selection command menu.
-// Every surface routes through `makeCreateReminderAction().canExecute`, so this
-// is the single gate for all of them. PostHog-gated with a dev-mode default.
-export const enableReminders = defineFlag({
-  key: 'enable-reminders',
-  env: 'ENABLE_REMINDERS',
   default: onInDev,
 });
 
@@ -567,6 +575,17 @@ export const enableSoupGroupBy = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
+  default: onInDev,
+});
+
 // Persist soup filters, predicates and tabs across reloads. PostHog controls
 // production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
 export const enableSoupFilterPersistence = defineFlag({
@@ -590,6 +609,17 @@ export const enableGraphqlCalendar = defineFlag({
   key: 'enable-graphql-calendar',
   env: 'ENABLE_GRAPHQL_CALENDAR',
   default: DEV_MODE_ENV || undefined,
+});
+
+/**
+ * Fills the cache through one streamed response per pass instead of the paged
+ * backfill. Off, or on a host that cannot stream (an
+ * older native build), the paged backfill runs as before.
+ */
+export const enableStreamedCacheSync = defineFlag({
+  key: 'enable-streamed-cache-sync',
+  env: 'ENABLE_STREAMED_CACHE_SYNC',
+  default: onInDev,
 });
 
 /** Independent emergency stop. Any true env/PostHog source wins. */
@@ -714,8 +744,8 @@ export const enableChatSidebarSectionResize = defineFlag({
   env: 'ENABLE_CHAT_SIDEBAR_SECTION_RESIZE',
 });
 
-// Desktop channel gutter: a Mark done check beside each notification stack,
-// and a bell toggle opening a list of the channel's not-done or unread stacks.
+// Desktop channel gutter: a bell toggle opening a list of what was unread when
+// the channel opened, each entry held until it is marked done.
 // On in development; deployed environments defer to PostHog (Macro staff
 // first).
 export const enableChannelNotificationGutter = defineFlag({
@@ -793,24 +823,6 @@ export const enableUnifiedNotifications = defineFlag({
   key: 'enable-unified-notifications',
   env: 'ENABLE_UNIFIED_NOTIFICATIONS',
   default: onInDev,
-});
-
-// New Home: Home with Recent and Notifications tabs, desktop only. Replaces
-// the rail's Notifications entry and takes `g h`; old Home stays beside it
-// unless `disable-old-home` is also on. PostHog-gated with a dev-mode
-// default; override with VITE_ENABLE_NEW_HOME.
-export const enableNewHome = defineFlag({
-  key: 'enable-new-home',
-  env: 'ENABLE_NEW_HOME',
-  default: onInDev,
-});
-
-// With `enable-new-home` on, hide old Home so New Home takes its place and
-// `/home`. Off in dev, so dev keeps both Homes side by side to compare;
-// override with VITE_DISABLE_OLD_HOME.
-export const disableOldHome = defineFlag({
-  key: 'disable-old-home',
-  env: 'DISABLE_OLD_HOME',
 });
 
 // Keep navigation numbers off in every environment while unread counts are
@@ -918,6 +930,15 @@ export const enableEventRoutines = defineFlag({
   env: 'ENABLE_EVENT_ROUTINES',
 });
 
+// The "Email labeled" routine trigger. The server checks the same key per
+// routine owner, on save and before each run, and turns it on in development
+// while PostHog has no such flag; so does this default.
+export const enableEmailLabeledTrigger = defineFlag({
+  key: 'enable-email-labeled-trigger',
+  env: 'ENABLE_EMAIL_LABELED_TRIGGER',
+  default: onInDev,
+});
+
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
 // newest own-touch first). Gates the view (the route redirects to the inbox
 // when off) and its sidebar entry. PostHog-gated with a dev-mode default;
@@ -1003,4 +1024,15 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
 });

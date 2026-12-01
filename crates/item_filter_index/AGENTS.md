@@ -14,6 +14,11 @@ engine) — keep it free of native-only dependencies.
 - `src/document.rs`, `src/mail.rs`, `src/channels.rs`, `src/properties.rs`:
   one compiler module per entity kind, each turning that kind's
   `*Literal` AST nodes into `PredicateExpr`/`IndexQuery`.
+- `src/crm.rs`: CRM-only lists (every other partition pinned empty): visible
+  companies by ID, descending first pages of at least 20; visible contacts by
+  team and company, by latest interaction first only (the server keeps one
+  contact per email, and the web drops the rest from that window).
+  `VIEWED_UPDATED` compiles only here.
 - `src/test/`: compilation tests, including `confinement.rs` (that filters
   can't reach data outside their declared scope).
 
@@ -47,6 +52,10 @@ engine) — keep it free of native-only dependencies.
 
 - Mail All/Inbox require an All Mail preview; Drafts/Sent use their own preview
   membership because a message in junk cannot supply All Mail.
+- Inbox windows sort by derived view keys (`SORT_FACT_DERIVATIONS`):
+  `mail-inbox-view-ts`, and `mail-important-view-ts` when the tree requires
+  importance through `And`. A new rule needs no storage version: Turso
+  storage backfills only the rules a cache has not recorded.
 
 - `STATUS_PROPERTY_DEFINITION_ID` hardcodes `SystemPropertyKey::STATUS_UUID`
   to avoid a native dependency on `system_properties` for wasm; a native test

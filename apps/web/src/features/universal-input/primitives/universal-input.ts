@@ -6,6 +6,7 @@ import type { InputPhase } from '../context/telemetry';
 import { InputInferenceError, inputFailure } from '../core/failure';
 import {
   applySuggestions,
+  type Draft,
   emptyDraft,
   type Field,
   fieldsSchema,
@@ -20,6 +21,21 @@ import {
 } from '../core/input';
 import { localFields } from '../core/local-fields';
 import { createInferenceQueue } from './inference-queue';
+
+const SEARCH_PREDICTED_FIELDS = ['query', 'searchFilters'] as const;
+
+/**
+ * Search extraction suggests only the words and the filters, so once both are
+ * typed no prediction can change what the search looks for.
+ */
+function searchTyped(draft: Draft) {
+  return (
+    draft.intent === 'search' &&
+    SEARCH_PREDICTED_FIELDS.every((field) =>
+      draft.edited.search.includes(field)
+    )
+  );
+}
 
 export function createUniversalInput(source: InputCapabilities) {
   const [draft, setDraft] = createSignal(source.initialDraft ?? emptyDraft());
@@ -68,15 +84,14 @@ export function createUniversalInput(source: InputCapabilities) {
     if (
       current.intent === 'search' &&
       extractionError() &&
-      !(['query', 'searchFilters'] as const).every((field) =>
-        current.edited.search.includes(field)
-      )
+      !searchTyped(current)
     )
       return true;
     if (!current.locked && classifiedRevision() !== revision()) return true;
     return (
       !!current.intent &&
       current.intent !== 'ai' &&
+      !searchTyped(current) &&
       (extracted()?.revision !== revision() ||
         extracted()?.intent !== current.intent)
     );
@@ -191,7 +206,8 @@ export function createUniversalInput(source: InputCapabilities) {
         sending() ||
         !current.text.trim() ||
         !current.intent ||
-        current.intent === 'ai'
+        current.intent === 'ai' ||
+        searchTyped(current)
       )
         return;
       return {

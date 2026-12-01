@@ -9,15 +9,20 @@ first. The flag is on in dev and comes from PostHog elsewhere;
 dev default, so a local stack shows the view only with
 `VITE_ENABLE_GRAPHQL_SOUP=true` (or the flag from PostHog). With the flag off the
 route redirects to Home once flags load, and `g i` stays on Home; with it on,
-Home keeps `g h`. With `enable-new-home` on (desktop), this route is New Home's
-Notifications tab instead and the rail's bell gives way to New Home; see
-[New Home](home.md#new-home).
+Home keeps `g h`. The retired New Home view's `/app/new-home` and its saved
+`new-home` splits open this view.
 
 With unified notifications on, the outer rail and mobile dock show unread dots
 from the inbox's `notificationInboxUnreadUpdates` subscription. The updates
 follow reads, done, clears and new activity within about a second on each open
-tab. With unified notifications off, the buttons use their earlier presence
-checks.
+tab. Home and the bell light for any unread row and Mail for unread mail rows, as
+Notifications lists them. Chat lights only for what its sidebar shows: a channel
+row with an unseen top-level message or a mention, thread mentions included. A
+thread reply, a reaction or a ping is unread in Notifications and on Home and the
+bell without lighting Chat; an invite is listed, and is never unread. Against a
+server from before `chatCount` the client drops that field and Chat lights for
+every unread channel row. With unified notifications off, the buttons use their
+earlier presence checks.
 The notification service makes no row for activity it receives while a type
 is turned off in Settings → Notifications ("New email", say), whichever the
 flag. With unified notifications on, rows made before stay unread, and keep
@@ -27,8 +32,8 @@ setting and goes out at once.
 Unread numbers are off by default in every environment while their accuracy is
 under investigation. Set `VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a
 frontend build to show numbers alongside the unified inbox. The Notifications
-button counts all unread rows, Channels counts channel rows, and Mail counts
-mail rows. Counts above 99 show as `99+`. Home keeps a dot on the desktop rail.
+button counts all unread rows, Chat counts the channel rows that light it, and
+Mail counts mail rows. Counts above 99 show as `99+`. Home keeps a dot on the desktop rail.
 On the mobile dock the Home bell opens Notifications and carries the total.
 
 Each list row is one row of the server's notification inbox
@@ -75,7 +80,9 @@ morning**, **Yesterday**, and so on), by each row's newest notification; `j`/`k`
 skip them.
 
 Click a row or press Enter to preview it beside the list, opened at the
-notification's message, thread, or comment. A conversation's composer takes
+notification's message, thread, or comment. Links and mentions in a row's
+text are part of the row: clicking or tapping one opens the row, never the
+link, and Tab skips them. A conversation's composer takes
 focus, and Esc returns to the row; see
 [composer focus and Esc](channels.md#composer-focus-and-esc). The shown row and stacked
 notification live in the URL (`sN.inbox.row`, `sN.inbox.item`), so each opened
@@ -92,8 +99,11 @@ marks its whole row seen. Each unfolded notification has its own **Mark done** o
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
@@ -152,8 +162,17 @@ Clearing either kind takes such a row whole. The trigger counts selected kinds;
 changing All or Unread. Choices persist per user across reloads. Old saved hidden
 kinds convert to the kinds that remained visible; an old empty hidden list becomes
 no selection. Selections without matching rows show **No notifications match
-these filters**. The gear beside the filter opens **Settings → Notifications**,
-which decides what is delivered at all (including push and email).
+these filters**.
+
+**Display options** (sliders, beside the filter and Clear, desktop only) offers
+**Condensed** and **Notification settings…**. Condensed (kept per user) shows
+each row as Home's row for the same entity: icon and name; the reply icon and
+"who in #channel" for any row about a thread (replies, mentions, reactions);
+"who commented on" for a comment. On hover the time shows and Mark done takes
+the unread dot's place. Condensed rows sit under Home's date dividers, and a
+condensed stack stays one row. **Notification settings…** opens **Settings →
+Notifications**, which decides what is delivered at all (including push and
+email). Touch has no Display options and always shows full rows.
 
 On touch devices the dock's bell (**Notifications**) opens this view with the
 flag on, as the list alone under the floating controls Home, Email, Tasks and Drive
@@ -188,7 +207,9 @@ read request completes. Home, Mail, Drive and Tasks share this behavior for
 Markdown/tasks, legacy AI chats, email, calendar events, agent sessions, CRM
 records and pull requests. Loaded call/project notifications use the same policy.
 Email clears both the mailbox unread state and reminder notifications, using the
-thread's owning inbox. A failed notification write restores its dot; failed REST
+thread's owning inbox; with **Mark as read when opened** off (Settings → Email →
+Behavior) it clears only the notifications, and the thread and its row stay
+unread. A failed notification write restores its dot; failed REST
 mailbox writes refresh the affected thread. Direct document/chat/PR/email links
 mark read when their content mounts, without an extra timer.
 
@@ -575,10 +596,15 @@ their own ring and never use these sounds. Only unseen notifications play,
 notifications within 1.5 s of a sound share it, and only the Macro tab the
 person last focused or touched plays, so several tabs ding once. Closing that
 tab hands sound back to the others until one is focused. Mouse, touch, Enter,
-and Space activation unlock audio even while sounds are off, so enabling a
-sound setting also unlocks playback. A cue that cannot resume audio within
-250 ms stays silent rather than playing on a later gesture. Notification sounds
-use the system-default output; call cues follow the selected call speaker.
+and Space activation unlock audio only while notification sounds are on for
+this person on this device; turning them on unlocks within that tap, and a
+change saved in another tab applies here too. With sounds off, taps start no
+audio at all; a preview plays, then lets audio suspend. Audio also suspends
+while the page is hidden (another app or tab, the iOS app in the background)
+once the last cue ends, and resumes for the next sound or tap. A cue that
+cannot resume audio within 250 ms stays silent rather than playing on a later
+gesture. Notification sounds use the system-default output; call cues follow
+the selected call speaker.
 
 When Macro plays a sound for a notification, its browser or macOS alert is
 sent silent so the person hears one sound. macOS builds older than the
@@ -599,7 +625,9 @@ Mobile push sent while the app is not open is unchanged.
 The backend-free desktop/phone regression drives the real settings section,
 persistence, previews, and delivery through a stand-in notification feed:
 `bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). To check real delivery, turn sounds on, click anywhere in
+(from `apps/web`). It also checks that taps start no `AudioContext` while
+sounds are off, that one runs once they are on, and that it suspends while
+the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
 
@@ -608,5 +636,8 @@ Password access requests can be grouped under the current team. These are
 notification-only groups: a card or stack notification opens its requested
 item in Passwords, with no separate Team page or generic preview. The group
 is hidden while Passwords or the current team is unavailable, when Passwords
-is disabled, or when its request does not belong to the current team. Other
+is disabled, or when its request does not belong to the current team. A
+change to the viewer's CRM email sharing (a teammate merged companies their
+rules named) is also filed under the team: its notices stack on one row under
+Email that opens Settings → CRM, shown whatever Passwords' state. Other
 notification groups keep their existing navigation.

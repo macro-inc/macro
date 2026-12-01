@@ -1,4 +1,4 @@
-import { useViewShell, ViewShell } from '@app/components/view-shell';
+import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
@@ -13,7 +13,6 @@ import {
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { PreviewPanel } from '@components/app/PreviewPanel';
 import { previewBlockTarget } from '@components/app/previewTarget';
-import { runSplitBack } from '@components/app/split-layout/back-interceptor';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -40,7 +39,10 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
-import { routineContent } from '../../routines/routine-navigation';
+import {
+  routineContent,
+  routineIdFromContent,
+} from '../../routines/routine-navigation';
 import { RoutinesPage } from '../../routines/routines-page';
 import '../agents-view.css';
 
@@ -60,6 +62,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
+import {
+  AGENTS_ARCHIVE_VIEW_ID,
+  agentsArchiveContent,
+} from '../archive-navigation';
 import { AgentSessionPane } from '../components/AgentSessionPane';
 import { AgentSessionSkeleton } from '../components/AgentSessionSkeleton';
 import { AgentsSidebar } from '../components/AgentsSidebar';
@@ -79,8 +85,10 @@ import {
 import { kindForBot } from '../core/roster';
 import { type AgentsRoute, agentsRouteId } from '../core/route';
 import { PhoneAgentsList } from '../phone-list';
+import { PhoneAgentsSidebar } from '../phone-sidebar';
 import { createPersistedComposerDraft } from '../primitives/composer-draft';
 import { createConversationListView } from '../primitives/conversation-list-view';
+import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsQuery } from '../queries/agent-conversations-query';
@@ -115,21 +123,19 @@ function LoadingComposer() {
 }
 
 function AgentsMobileList(props: { children: JSX.Element }) {
-  const shell = useViewShell();
   return (
-    <Show when={!shell.aside.isOverlay()}>
-      <div
-        class="size-full min-h-0 pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)]"
-        style={{ 'padding-bottom': `${FloatRegions.hostHeight()}px` }}
-      >
-        {props.children}
-      </div>
-    </Show>
+    <div
+      class="size-full min-h-0"
+      style={{ 'padding-bottom': `${FloatRegions.hostHeight()}px` }}
+    >
+      {props.children}
+    </div>
   );
 }
 
 function AgentsWorkspace(props: { route?: AgentsRoute }) {
   const panel = useSplitPanelOrThrow();
+  const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const inlinePreviewLayout = useInlinePreviewLayout();
   const mobileLayout = () => !inlinePreviewLayout();
   const layout = useSplitLayout();
@@ -144,15 +150,23 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   // A coding agent another surface asked the composer to start with.
   const [requestedAgent, setRequestedAgent] = createSignal<AgentRequest>();
   const listView = createConversationListView(userId());
+  const archivedListView = createConversationListView(
+    userId(),
+    'agents-archived-list-view-v1'
+  );
+  const phoneListView = () =>
+    page() === 'archived' ? archivedListView : listView;
   const conversationSort = () =>
     isTouchDevice() ? ('updated' as const) : listView.sort();
   const [creatingKind, setCreatingKind] = createSignal<AgentKind>();
   const [localPage, setPage] = createSignal<AgentsPage>('new');
-  const isRoutinesPage = () => {
+  const routedPage = () => {
     const content = panel.handle.content();
-    return content.type === 'component' && content.id === 'routines';
+    if (content.type !== 'component') return;
+    if (content.id === 'routines') return 'routines';
+    if (content.id === AGENTS_ARCHIVE_VIEW_ID) return 'archived';
   };
-  const page = () => (isRoutinesPage() ? 'routines' : localPage());
+  const page = () => routedPage() ?? localPage();
   const [selected, setSelected] = createSignal<
     SelectedConversation | undefined
   >(
@@ -199,11 +213,19 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   );
   const dataMode = () => dataModeFor(selected() ? mode() : workspace.mode());
   const [mobileList, setMobileList] = createSignal(
-    !isRoutinesPage() && !props.route
+    routedPage() !== 'routines' && !props.route
   );
   const persistedDraft = createPersistedComposerDraft(undefined, userId);
   const [search, setSearch] = createSignal('');
   const [archivedSearch, setArchivedSearch] = createSignal('');
+  const [phoneListScroll, setPhoneListScroll] = useEntryState(
+    'agents.phoneListScroll',
+    {
+      default: { conversations: 0, archived: 0 },
+    }
+  );
+  const phoneListKey = () =>
+    page() === 'archived' ? 'archived' : 'conversations';
   // Routines that run often leave their runs unlisted; those stay a click
   // away instead of in the list.
   const [showUnlistedRuns, setShowUnlistedRuns] = createSignal(false);
@@ -254,11 +276,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   let composerFocus: (() => void) | undefined;
   const showComposer = () => {
     setMobileList(false);
-    if (mobileLayout() && page() !== 'new') {
-      panel.handle.replace({ next: { type: 'component', id: 'agents' } });
-      return;
-    }
-    if (panel.handle.content().id !== 'agents') {
+    if (page() !== 'new' || panel.handle.content().id !== 'agents') {
       panel.handle.replace({ next: { type: 'component', id: 'agents' } });
       return;
     }
@@ -313,75 +331,63 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       }
     )
   );
-  const openPage = (next: AgentsPage, createKind?: AgentKind) => {
-    setCreatingKind(createKind);
-    setMobileList(false);
-    if (next === 'routines') {
-      layout.openWithSplit(routineContent(), {
-        handle: panel.handle,
-        activate: true,
-        search: {},
-      });
-      return;
-    }
-    if (mobileLayout()) {
+  const openPage = (
+    next: AgentsPage,
+    createKind?: AgentKind,
+    navigationSource?: 'agents'
+  ) => {
+    if (next === 'archived') {
       panel.handle.replace({
-        next: {
-          type: 'component',
-          id: 'agents',
-          preserveParams: true,
-          params: {
-            agentPage: next,
-            agentPageRequest: crypto.randomUUID(),
-            createAgentKind: createKind,
-          },
-        },
+        next: agentsArchiveContent(),
+        referredFrom: navigationSource,
       });
       return;
     }
-    if (isRoutinesPage()) {
-      layout.openWithSplit(
-        {
-          type: 'component',
-          id: 'agents',
-          preserveParams: true,
-          params: { agentPage: next, agentPageRequest: crypto.randomUUID() },
-        },
-        { handle: panel.handle, activate: true, search: {} }
-      );
+    if (next === 'routines') {
+      panel.handle.replace({
+        next: routineContent(),
+        referredFrom: navigationSource,
+      });
       return;
     }
-    setSelected(undefined);
-    setPage(next);
+    // Management destinations must leave the conversation URL, not just hide its pane.
+    panel.handle.replace({
+      referredFrom: navigationSource,
+      next: {
+        type: 'component',
+        id: 'agents',
+        preserveParams: true,
+        params: {
+          agentPage: next,
+          agentPageRequest: crypto.randomUUID(),
+          createAgentKind: createKind,
+        },
+      },
+    });
   };
-  // A history entry owns the mobile page. Restoring it never opens a new entry.
+  // A history entry owns the page on both layouts. Restoring it never navigates again.
   createEffect(
     on(
       () => panel.handle.content(),
       (content) => {
-        if (!mobileLayout()) return;
+        if (
+          content.type !== 'component' ||
+          !['agents', 'routines', AGENTS_ARCHIVE_VIEW_ID].includes(content.id)
+        )
+          return;
         const next =
-          content.type === 'component' && content.id === 'routines'
-            ? 'routines'
-            : content.type === 'component' && content.id === 'agents'
-              ? (parseAgentsPage(content.params?.agentPage) ?? 'new')
-              : 'new';
+          routedPage() ?? parseAgentsPage(content.params?.agentPage) ?? 'new';
         setSelected(undefined);
         setPage(next);
-        setMobileList(
-          next === 'new' &&
-            !(content.type === 'component' && content.params?.focusComposer)
-        );
+        setMobileList(next === 'new' && !content.params?.focusComposer);
         const createKind =
-          content.type === 'component' && next === 'agents'
-            ? content.params?.createAgentKind
-            : undefined;
+          next === 'agents' ? content.params?.createAgentKind : undefined;
         setCreatingKind(
           createKind === 'agent' || createKind === 'coder'
             ? createKind
             : undefined
         );
-        if (next === 'new' && content.type === 'component') {
+        if (next === 'new') {
           const agent = content.params?.composerAgentId;
           const request = content.params?.agentPageRequest;
           if (typeof agent === 'string' && typeof request === 'string') {
@@ -393,35 +399,27 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       }
     )
   );
-  createEffect(
-    on(
-      () => {
-        const content = panel.handle.content();
-        return content.type === 'component'
-          ? content.params?.agentPageRequest
-          : undefined;
-      },
-      () => {
-        if (mobileLayout()) return;
-        const content = panel.handle.content();
-        if (content.type !== 'component') return;
-        const next = parseAgentsPage(content.params?.agentPage);
-        const agent = content.params?.composerAgentId;
-        const request = content.params?.agentPageRequest;
-        if (
-          next === 'new' &&
-          typeof agent === 'string' &&
-          typeof request === 'string'
-        ) {
-          workspace.setMode('code');
-          setRequestedAgent({ agentId: agent, request });
-        }
-        if (next) openPage(next);
-      }
-    )
-  );
   const openRoster = (_kind: AgentKind) => {
     openPage('agents');
+  };
+  const closeCreateAgent = () => {
+    setCreatingKind(undefined);
+    const content = panel.handle.content();
+    if (
+      content.type !== 'component' ||
+      content.id !== 'agents' ||
+      !content.params?.createAgentKind
+    )
+      return;
+    // Consume the one-shot intent in the entry too, so history cannot reopen the editor.
+    panel.handle.replace({
+      next: {
+        ...content,
+        params: { ...content.params, createAgentKind: undefined },
+      },
+      referredFrom: fromWorkspaceDrawer() ? 'agents' : undefined,
+      mergeHistory: true,
+    });
   };
   const openConversation = (
     conversation: AgentConversationTarget,
@@ -576,10 +574,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       onClearFilters={listView.clear}
       activePage={selected() ? undefined : page()}
       onOpenPage={openSidebarPage}
-      onCreateAgent={(kind) => {
-        openPage('agents');
-        setCreatingKind(kind);
-      }}
+      onCreateAgent={(kind) => openPage('agents', kind)}
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
@@ -607,6 +602,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       actions={actions}
     />
   );
+
   const sidebar = () => (
     <AgentsSidebar
       filters={listView.filters()}
@@ -618,10 +614,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       onCreateRoutine={() =>
         layout.popoverSplit({ type: 'component', id: 'routine-compose' })
       }
-      onCreateAgent={(kind) => {
-        openPage('agents');
-        setCreatingKind(kind);
-      }}
+      onCreateAgent={(kind) => openPage('agents', kind)}
       onOpenPage={(next) =>
         next === 'new'
           ? showComposer()
@@ -663,18 +656,49 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
         data-session={selected() ? '1' : undefined}
       >
         <ViewShell.Root
+          contentLayout="collection"
           asidePreferenceKey="agents"
           class="bg-panel"
           resizable
-          aside={
-            isTouchDevice() && mobileLayout()
-              ? false
-              : { min: 224, max: 380, preserveDuringResize: false }
-          }
+          aside={{ min: 224, max: 380, preserveDuringResize: false }}
           main={{ min: 280, preferredWidth: 640 }}
         >
           <ViewShell.Aside>
             <Switch>
+              <Match when={isTouchDevice() && mobileLayout()}>
+                <PhoneAgentsSidebar
+                  activePage={page()}
+                  activeRoutineId={routineIdFromContent(panel.handle.content())}
+                  archivedCount={
+                    !query.hasNextPage && !query.isPending && !query.error
+                      ? allArchived().length
+                      : undefined
+                  }
+                  onOpenPage={(next) => {
+                    const interaction = beginInteraction('agents.page.open');
+                    try {
+                      openPage(next, undefined, 'agents');
+                    } finally {
+                      interaction.end();
+                    }
+                  }}
+                  onCreateAgent={() => openPage('agents', 'agent', 'agents')}
+                  onCreateRoutine={() =>
+                    layout.popoverSplit({
+                      type: 'component',
+                      id: 'routine-compose',
+                    })
+                  }
+                  onOpenRoutine={(id) =>
+                    layout.openWithSplit(routineContent(id), {
+                      handle: panel.handle,
+                      activate: true,
+                      search: {},
+                      referredFrom: 'agents',
+                    })
+                  }
+                />
+              </Match>
               <Match when={mobileLayout()}>{null}</Match>
               <Match when={isTouchDevice()}>{sidebar()}</Match>
               <Match when={true}>{desktopSidebar()}</Match>
@@ -682,179 +706,181 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
           </ViewShell.Aside>
 
           <ViewShell.Main class="overflow-hidden">
-            <ViewTour tour={agentsTour} />
-            <main
-              class="main touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:[&>*]:[--mobile-content-inset-top:0px]"
-              classList={{
-                hidden:
-                  mobileLayout() && (mobileList() || page() === 'archived'),
-              }}
-            >
-              <Show
-                when={selected()?.conversation}
-                keyed
-                fallback={
-                  <>
+            <Show
+              when={page() === 'archived'}
+              fallback={
+                <>
+                  <ViewTour tour={agentsTour} />
+                  <main
+                    class="main touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:[&>*]:[--mobile-content-inset-top:0px]"
+                    classList={{
+                      hidden:
+                        mobileLayout() &&
+                        (mobileList() || page() === 'archived'),
+                    }}
+                  >
                     <Show
-                      when={
-                        page() !== 'routines' &&
-                        !(
-                          mobileLayout() &&
-                          (mobileList() || page() === 'archived')
-                        )
+                      when={selected()?.conversation}
+                      keyed
+                      fallback={
+                        <>
+                          <Show
+                            when={
+                              page() !== 'routines' &&
+                              page() !== 'archived' &&
+                              !(
+                                mobileLayout() &&
+                                (mobileList() || page() === 'archived')
+                              )
+                            }
+                          >
+                            <Topbar
+                              title={pageTitle()}
+                              onBack={
+                                mobileLayout() &&
+                                !(page() === 'agents' && fromWorkspaceDrawer())
+                                  ? backToPreviousPage
+                                  : undefined
+                              }
+                            />
+                          </Show>
+                          <div class="body">
+                            <Suspense fallback={<LoadingComposer />}>
+                              <Switch>
+                                <Match when={page() === 'routines'}>
+                                  <RoutinesPage />
+                                </Match>
+                                <Match when={page() === 'connections'}>
+                                  <IntegrationsPage />
+                                </Match>
+                                <Match when={page() === 'agents'}>
+                                  <AgentSettings
+                                    createKind={creatingKind()}
+                                    onCloseCreate={closeCreateAgent}
+                                  />
+                                </Match>
+                              </Switch>
+                              <div
+                                class="contents"
+                                classList={{ hidden: page() !== 'new' }}
+                              >
+                                <NewChatPage
+                                  showUpdates={
+                                    updatesFlag().enabled && page() === 'new'
+                                  }
+                                  updateSessions={updateSessions()}
+                                  onOpenUpdateSession={(id) => {
+                                    const session = updateSessions().find(
+                                      (item) => item.id === id
+                                    );
+                                    if (session)
+                                      openConversation(
+                                        session,
+                                        false,
+                                        modeForConversation(session)
+                                      );
+                                  }}
+                                  mode={workspace.mode()}
+                                  onModeChange={workspace.setMode}
+                                  requestedAgent={requestedAgent()}
+                                  active={
+                                    !mobileLayout() ||
+                                    (!mobileList() && page() === 'new')
+                                  }
+                                  registerFocus={(focus) => {
+                                    composerFocus = focus;
+                                  }}
+                                  workspaceId={panel.handle.id}
+                                  draft={persistedDraft.draft()}
+                                  onDraftChange={persistedDraft.setDraft}
+                                  roster={rosterSource.roster()}
+                                  rosterLoading={rosterSource.loading()}
+                                  availabilityLoading={rosterSource.availabilityLoading()}
+                                  onStart={startConversation}
+                                  onOpenRoster={openRoster}
+                                  belowComposer={
+                                    <TutorialPill
+                                      tutorial="agents"
+                                      class="self-center"
+                                    />
+                                  }
+                                />
+                              </div>
+                            </Suspense>
+                          </div>
+                        </>
                       }
                     >
-                      <Topbar
-                        title={pageTitle()}
-                        onBack={
-                          mobileLayout()
-                            ? () =>
-                                runSplitBack({
-                                  canGoBack: () => true,
-                                  goBack: backToPreviousPage,
-                                })
-                            : undefined
-                        }
-                      />
-                    </Show>
-                    <div class="body">
-                      <Suspense fallback={<LoadingComposer />}>
-                        <Switch>
-                          <Match when={page() === 'routines'}>
-                            <RoutinesPage />
-                          </Match>
-                          <Match when={page() === 'connections'}>
-                            <IntegrationsPage />
-                          </Match>
-                          <Match when={page() === 'archived'}>
-                            <Show when={!mobileLayout()}>
-                              <TraceFlow name="agents.archived">
-                                <ArchivedConversations
-                                  conversations={allArchived()}
-                                  ownerId={userId()}
-                                  sort={conversationSort()}
-                                  modeForConversation={modeForConversation}
-                                  loading={query.isPending}
-                                  error={Boolean(query.error)}
-                                  hasNextPage={Boolean(query.hasNextPage)}
-                                  loadingNextPage={query.isFetchingNextPage}
-                                  onLoadMore={() =>
-                                    fireAndForget(
-                                      query.fetchNextPage(),
-                                      'agents-view'
-                                    )
-                                  }
-                                  onRetry={() =>
-                                    fireAndForget(
-                                      query.isFetchNextPageError
-                                        ? query.fetchNextPage()
-                                        : query.refetch(),
-                                      'agents-view'
-                                    )
-                                  }
-                                  onOpenConversation={openListedConversation}
-                                  actions={actions}
-                                />
-                              </TraceFlow>
-                            </Show>
-                          </Match>
-                          <Match when={page() === 'agents'}>
-                            <AgentSettings
-                              createKind={creatingKind()}
-                              onCloseCreate={() => setCreatingKind(undefined)}
-                            />
-                          </Match>
-                        </Switch>
-                        <div
-                          class="contents"
-                          classList={{ hidden: page() !== 'new' }}
-                        >
-                          <NewChatPage
-                            showUpdates={
-                              updatesFlag().enabled && page() === 'new'
-                            }
-                            updateSessions={updateSessions()}
-                            onOpenUpdateSession={(id) => {
-                              const session = updateSessions().find(
-                                (item) => item.id === id
-                              );
-                              if (session)
-                                openConversation(
-                                  session,
-                                  false,
-                                  modeForConversation(session)
-                                );
-                            }}
-                            mode={workspace.mode()}
-                            onModeChange={workspace.setMode}
-                            requestedAgent={requestedAgent()}
-                            active={
-                              !mobileLayout() ||
-                              (!mobileList() && page() === 'new')
-                            }
-                            registerFocus={(focus) => {
-                              composerFocus = focus;
-                            }}
-                            workspaceId={panel.handle.id}
-                            draft={persistedDraft.draft()}
-                            onDraftChange={persistedDraft.setDraft}
-                            roster={rosterSource.roster()}
-                            rosterLoading={rosterSource.loading()}
-                            availabilityLoading={rosterSource.availabilityLoading()}
-                            onStart={startConversation}
-                            onOpenRoster={openRoster}
-                            belowComposer={
-                              <TutorialPill
-                                tutorial="agents"
-                                class="self-center"
+                      {(conversation) => (
+                        // Per conversation, so one switched away from can't hold
+                        // the next in its fallback until its own load settles.
+                        <Suspense fallback={<AgentSessionSkeleton />}>
+                          <Switch>
+                            <Match when={conversation.type === 'agent_session'}>
+                              <AgentSessionPane
+                                id={conversation.id}
+                                notificationSource={notifications}
+                                onSessionId={(sessionId) =>
+                                  adoptSessionId(conversation.id, sessionId)
+                                }
+                                onDeleted={showComposer}
                               />
-                            }
-                          />
-                        </div>
-                      </Suspense>
-                    </div>
-                  </>
-                }
-              >
-                {(conversation) => (
-                  // Per conversation, so one switched away from can't hold
-                  // the next in its fallback until its own load settles.
-                  <Suspense fallback={<AgentSessionSkeleton />}>
-                    <Switch>
-                      <Match when={conversation.type === 'agent_session'}>
-                        <AgentSessionPane
-                          id={conversation.id}
-                          notificationSource={notifications}
-                          onSessionId={(sessionId) =>
-                            adoptSessionId(conversation.id, sessionId)
-                          }
-                          onDeleted={showComposer}
-                        />
-                      </Match>
-                      <Match when={true}>
-                        <div class="body">
-                          <ChatEmptyStateContext.Provider
-                            value={() => (
-                              <div class="px-4 py-16 text-center">
-                                <ComposerGreeting>
-                                  What should we work on?
-                                </ComposerGreeting>
+                            </Match>
+                            <Match when={true}>
+                              <div class="body">
+                                <ChatEmptyStateContext.Provider
+                                  value={() => (
+                                    <div class="px-4 py-16 text-center">
+                                      <ComposerGreeting>
+                                        What should we work on?
+                                      </ComposerGreeting>
+                                    </div>
+                                  )}
+                                >
+                                  <PreviewPanel
+                                    target={previewBlockTarget(conversation)}
+                                    orchestrator={orchestrator}
+                                    splitPanelContext={panel}
+                                  />
+                                </ChatEmptyStateContext.Provider>
                               </div>
-                            )}
-                          >
-                            <PreviewPanel
-                              target={previewBlockTarget(conversation)}
-                              orchestrator={orchestrator}
-                              splitPanelContext={panel}
-                            />
-                          </ChatEmptyStateContext.Provider>
-                        </div>
-                      </Match>
-                    </Switch>
-                  </Suspense>
-                )}
+                            </Match>
+                          </Switch>
+                        </Suspense>
+                      )}
+                    </Show>
+                  </main>
+                </>
+              }
+            >
+              <Show when={!mobileLayout()}>
+                <TraceFlow name="agents.archived">
+                  <ArchivedConversations
+                    conversations={allArchived()}
+                    ownerId={userId()}
+                    sort={conversationSort()}
+                    modeForConversation={modeForConversation}
+                    loading={query.isPending}
+                    error={Boolean(query.error)}
+                    hasNextPage={Boolean(query.hasNextPage)}
+                    loadingNextPage={query.isFetchingNextPage}
+                    onLoadMore={() =>
+                      fireAndForget(query.fetchNextPage(), 'agents-view')
+                    }
+                    onRetry={() =>
+                      fireAndForget(
+                        query.isFetchNextPageError
+                          ? query.fetchNextPage()
+                          : query.refetch(),
+                        'agents-view'
+                      )
+                    }
+                    onOpenConversation={openListedConversation}
+                    actions={actions}
+                  />
+                </TraceFlow>
               </Show>
-            </main>
+            </Show>
             <Show
               when={mobileLayout() && (mobileList() || page() === 'archived')}
             >
@@ -871,15 +897,20 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
                     'updated'
                   )}
                   archivedTotalCount={allArchived().length}
+                  conversationTotalCount={
+                    partitionArchived(allConversations()).conversations.length
+                  }
                   roster={rosterSource.roster()}
                   rosterLoading={rosterSource.loading()}
                   search={page() === 'archived' ? archivedSearch() : search()}
                   onSearchChange={
                     page() === 'archived' ? setArchivedSearch : setSearch
                   }
-                  filters={listView.filters()}
-                  onFilterChange={listView.setSelected}
-                  onClearFilters={listView.clear}
+                  filters={phoneListView().filters()}
+                  onFilterChange={(category, value, selected) =>
+                    phoneListView().setSelected(category, value, selected)
+                  }
+                  onClearFilters={() => phoneListView().clear()}
                   showUnlistedRuns={showUnlistedRuns()}
                   onShowUnlistedRunsChange={setShowUnlistedRuns}
                   modeForConversation={modeForConversation}
@@ -898,19 +929,20 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
                       'agents-view'
                     )
                   }
-                  onOpenPage={(next) =>
-                    next === 'new' ? setMobileList(true) : openSidebarPage(next)
-                  }
-                  onBack={() => {
-                    backToPreviousPage();
-                    setArchivedSearch('');
-                  }}
                   onOpenConversation={openListedConversation}
                   onSelectAgent={(agent) =>
                     mobileAgentRequest.select(userId(), agent.id, agent.kind)
                   }
                   onCreateAgent={() => openPage('agents', 'agent')}
+                  onFocusComposer={() => mobileAgentRequest.focus(userId())}
                   actions={actions}
+                  scrollTop={phoneListScroll()[phoneListKey()]}
+                  onScrollTopChange={(top) =>
+                    setPhoneListScroll((previous) => ({
+                      ...previous,
+                      [phoneListKey()]: top,
+                    }))
+                  }
                 />
               </AgentsMobileList>
             </Show>

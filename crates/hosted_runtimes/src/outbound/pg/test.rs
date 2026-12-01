@@ -761,7 +761,9 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
 mod enrollment;
 
 mod capacity;
+mod image_upgrades;
 mod moves;
+mod runtime_updates;
 mod waiting;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

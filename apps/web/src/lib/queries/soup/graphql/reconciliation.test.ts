@@ -1,6 +1,7 @@
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { describe, expect, it } from 'vitest';
 import {
+  type LocalSoupSort,
   materializeReconciledSoup,
   soupItemKey,
   soupReconciliationBaseline,
@@ -87,6 +88,81 @@ describe('flat Soup baseline reconciliation', () => {
         selected,
         [kept, removed]
       )
-    ).toEqual([newItem, kept]);
+    ).toEqual({ records: [newItem, kept], droppedDuplicates: false });
+  });
+
+  it('keeps the first contact of each email, as the server lists one per email', () => {
+    const contact = (id: string, contactEmail: string | null) =>
+      ({
+        __typename: 'GraphqlSoupCrmContact',
+        id,
+        contactEmail,
+      }) as unknown as GraphqlSoupItem;
+    const latest = contact('latest', 'Ada@Example.com ');
+    const shadowed = contact('shadowed', ' ada@example.com');
+    const unnamed = contact('unnamed', null);
+    const alsoUnnamed = contact('also-unnamed', null);
+    const other = contact('other', 'grace@example.com');
+    expect(
+      materializeReconciledSoup(
+        [latest, shadowed, unnamed, alsoUnnamed, other].map(soupItemKey),
+        [latest, shadowed, unnamed, alsoUnnamed, other].map((record) => ({
+          recordKey: soupItemKey(record),
+          record,
+        })),
+        []
+      )
+    ).toEqual({
+      records: [latest, unnamed, alsoUnnamed, other],
+      droppedDuplicates: true,
+    });
+  });
+});
+
+describe('CRM sort evidence', () => {
+  const company = (viewedAt: string | null) =>
+    ({
+      __typename: 'GraphqlSoupCrmCompany',
+      id: 'company',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-02-01T00:00:00Z',
+      viewedAt,
+    }) as unknown as GraphqlSoupItem;
+  const contact = {
+    __typename: 'GraphqlSoupCrmContact',
+    id: 'contact',
+    firstInteraction: '2026-01-05T00:00:00Z',
+    lastInteraction: '2026-02-05T00:00:00Z',
+    createdAt: '2026-03-01T00:00:00Z',
+    updatedAt: '2026-03-02T00:00:00Z',
+    viewedAt: null,
+  } as unknown as GraphqlSoupItem;
+  const timestamp = (record: GraphqlSoupItem, sort: LocalSoupSort) =>
+    soupReconciliationBaseline([record], sort)?.[0]?.sortTimestamp;
+
+  it('orders by the view, else the update key the server falls back to', () => {
+    expect(timestamp(company('2026-03-01T00:00:00Z'), 'VIEWED_UPDATED')).toBe(
+      '2026-03-01T00:00:00Z'
+    );
+    expect(timestamp(company(null), 'VIEWED_UPDATED')).toBe(
+      '2026-02-01T00:00:00Z'
+    );
+    expect(timestamp(contact, 'VIEWED_UPDATED')).toBe('2026-02-05T00:00:00Z');
+  });
+
+  it('orders contacts by interaction, not lifecycle times', () => {
+    expect(timestamp(contact, 'CREATED_AT')).toBe('2026-01-05T00:00:00Z');
+    expect(timestamp(contact, 'UPDATED_AT')).toBe('2026-02-05T00:00:00Z');
+  });
+
+  it('has no view evidence for other records or unselected views', () => {
+    expect(timestamp(item('doc'), 'VIEWED_UPDATED')).toBeUndefined();
+    const { viewedAt: _, ...unselected } = company(null) as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(
+      timestamp(unselected as unknown as GraphqlSoupItem, 'VIEWED_UPDATED')
+    ).toBeUndefined();
   });
 });

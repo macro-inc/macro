@@ -14,14 +14,11 @@ export function ViewCreateButton(
   props: ButtonProps & {
     presentation?: 'sidebar' | 'toolbar';
     menu?: boolean;
-    /** The visible label, when the button says more than "New". */
-    text?: string;
   }
 ) {
   const [local, rest] = splitProps(props, [
     'presentation',
     'menu',
-    'text',
     'class',
     'children',
     'aria-label',
@@ -29,6 +26,10 @@ export function ViewCreateButton(
   ]);
   const sidebar = () => local.presentation === 'sidebar';
   const label = () => local['aria-label'] ?? t('create.new');
+  // A plain accessor: a conditional written in the JSX prop compiles to a
+  // memo, which Tooltip's event handlers would create outside any root.
+  const tooltip = () =>
+    sidebar() ? local.tooltip : (local.tooltip ?? label());
 
   return (
     <Button
@@ -37,7 +38,7 @@ export function ViewCreateButton(
       finish="raised"
       size="md"
       aria-label={label()}
-      tooltip={sidebar() ? local.tooltip : (local.tooltip ?? label())}
+      tooltip={tooltip()}
       class={cn(
         sidebar() &&
           'h-(--sidebar-row-height) w-full min-w-0 justify-start gap-(--sidebar-label-gap) px-(--sidebar-item-inset) text-left',
@@ -55,7 +56,7 @@ export function ViewCreateButton(
       <span
         class={cn('truncate', !sidebar() && '@max-[600px]/split-header:hidden')}
       >
-        {local.text ?? t('create.new')}
+        {t('create.new')}
       </span>
       <Show when={local.menu}>
         <Show when={sidebar()} fallback={<CaretDownIcon class="size-3" />}>

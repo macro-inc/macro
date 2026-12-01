@@ -5,6 +5,14 @@ Runbook for the per-service anomaly monitors in
 service's errors or latency with its own usual band for that time of day, so it
 fires on a change, not on a fixed count.
 
+Grafana runs a shadow rule for each of them
+([`regressions.nix`](../../infra/stacks/observability/nixos/grafana-provisioning/datadog/regressions.nix),
+listed in its `MAPPING.md`): a band of 3 standard deviations around the
+service's mean over the day before the alert window, from the span metrics and
+`macro_logs_errors`. It notifies and never pages, and has no prod data until
+the services' prod spans and logs reach the cluster; until then the steps
+below use Datadog.
+
 ## Errors
 
 A service's HTTP server errors, failed internal or consumer spans, or error

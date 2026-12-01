@@ -32,6 +32,8 @@ fn snapshot() -> Inventory {
             cycle: None,
             url: "https://linear.app/issue/ENG-1".into(),
             comments: Vec::new(),
+            dates: None,
+            due_at: None,
         }],
         ..Inventory::default()
     }
@@ -615,4 +617,5 @@ async fn shared_tracker_retry_clears_the_sources_personal_omission_notice(pool: 
     );
 }
 
+mod clickup;
 mod lifecycle;

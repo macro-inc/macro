@@ -18,6 +18,7 @@ import type { CombinedError } from '@urql/core';
 import {
   type Accessor,
   createComputed,
+  createEffect,
   createMemo,
   createSignal,
   on,
@@ -30,12 +31,16 @@ import { registerGraphqlSoupRevalidations } from './active-queries';
 import { makeGraphqlGroupedSoupInput } from './ast';
 import { createGroupedSoupLiveQuery } from './create-grouped-soup-live-query';
 import { createGraphqlSoupDoneProjection } from './done-projection';
+import { soupEntityKey } from './entity-input';
 import { createGraphqlGroupedSoupProjection } from './grouped-projection';
 import {
   createGraphqlSoupAstItemsQuery,
   type GraphqlSoupAstItemsQuery,
 } from './items';
-import { usePendingGraphqlSoupDeleteKeys } from './optimistic-deletions';
+import {
+  observeGraphqlSoupDeletions,
+  usePendingGraphqlSoupDeleteKeys,
+} from './optimistic-deletions';
 import { usePendingGraphqlSoupDone } from './optimistic-done';
 
 export type GraphqlGroupedSoupAstItemsQueryArgs = {
@@ -61,8 +66,17 @@ export function createGraphqlGroupedSoupAstItemsQuery(
   const projectDone = createGraphqlSoupDoneProjection();
   const excludesDone = createMemo(() => soupQueryExcludesDone([args().body]));
   const [now, setNow] = createSignal(new Date());
-  const dateTimer = setInterval(() => setNow(new Date()), 60_000);
-  onCleanup(() => clearInterval(dateTimer));
+  createEffect(
+    on(
+      () => options().enabled,
+      (enabled) => {
+        if (!enabled) return;
+        setNow(new Date());
+        const dateTimer = setInterval(() => setNow(new Date()), 60_000);
+        onCleanup(() => clearInterval(dateTimer));
+      }
+    )
+  );
   const [networkRevision, setNetworkRevision] = createSignal<CacheRevision>();
   const [networkInput, setNetworkInput] = createSignal<unknown>();
   const offline = createBrowserOfflineSignal();
@@ -158,12 +172,17 @@ export function createGraphqlGroupedSoupAstItemsQuery(
   );
 
   onCleanup(
-    registerGraphqlSoupRevalidations(() => {
-      const queryInput = input();
-      return query.isEnabled && queryInput
-        ? [{ document: GroupSoupDocument, variables: { input: queryInput } }]
-        : [];
-    })
+    registerGraphqlSoupRevalidations(
+      () => {
+        const queryInput = input();
+        return query.isEnabled && queryInput
+          ? [{ document: GroupSoupDocument, variables: { input: queryInput } }]
+          : [];
+      },
+      undefined,
+      undefined,
+      () => input()?.initial?.filters
+    )
   );
 
   const cachedMail = createMemo(() => {
@@ -210,6 +229,16 @@ export function createGraphqlGroupedSoupAstItemsQuery(
     })
   );
 
+  observeGraphqlSoupDeletions(function* (keys) {
+    if (!query.isEnabled) return;
+    for (const [id, item] of Object.entries(
+      (cachedMail() ?? projected())?.itemsById ?? {}
+    )) {
+      const key = soupEntityKey({ id, type: item.tag });
+      if (key && keys.has(key)) yield key;
+    }
+  });
+
   return {
     groupedPaging: grouped.paging,
     data: createMemo(() =>
@@ -236,9 +265,9 @@ export function createGraphqlGroupedSoupAstItemsQuery(
       if (cachedMail()) await local.fetchNextPage();
     },
     resetToInitialPage: grouped.paging.resetToInitialPage,
-    refresh: async () => {
+    refresh: async (trace) => {
       if (input() === undefined) return;
-      await grouped.refresh();
+      await grouped.refresh(trace);
     },
   };
 }

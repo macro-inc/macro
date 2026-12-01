@@ -1,5 +1,6 @@
 import { SidePanel } from '@components/app/side-panel';
 import { EntityMetadata } from '@components/app/side-panel/EntityMetadata';
+import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityPropertiesSection } from '@property/side-panel/properties/EntityPropertiesSection';
 import { type ParentProps, Show } from 'solid-js';
@@ -15,10 +16,28 @@ const PROJECT_PROPERTY_ORDER = [
 ];
 
 /** Details remain available from both platform headers and the summary. */
+// With start dates, Start Date sits right above the Due Date it begins.
+const PROJECT_PROPERTY_ORDER_WITH_DATES = [
+  SYSTEM_PROPERTY_IDS.STATUS,
+  SYSTEM_PROPERTY_IDS.PRIORITY,
+  SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  SYSTEM_PROPERTY_IDS.START_DATE,
+  SYSTEM_PROPERTY_IDS.DUE_DATE,
+];
+
+// Companies and Contacts lead the list rows, so setting one doesn't move its row.
+const CRM_RECORD_ORDER = [
+  SYSTEM_PROPERTY_IDS.COMPANIES,
+  SYSTEM_PROPERTY_IDS.CONTACTS,
+];
+
 export function ProjectWorkspaceLayout(
   props: ParentProps<ProjectWorkspaceProps>
 ) {
-  const definitions = useProjectsContext().createPropertyDefinitionsSource();
+  const projects = useProjectsContext();
+  const definitions = projects.createPropertyDefinitionsSource();
+  const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
+  const crmRecordProperties = () => projects.crmRecordProperties?.() ?? [];
   return (
     <SidePanel.Layout headerToggle={false} floating defaultOpen={false}>
       <SidePanel.Footer>
@@ -42,9 +61,26 @@ export function ProjectWorkspaceLayout(
                 canEdit={canEditProject(props.project)}
                 documentName={props.project.name}
                 showTags={false}
-                defaultProperties={() => [...definitions.properties()]}
+                defaultProperties={() => [
+                  ...definitions.properties(),
+                  ...(startDateEnabled()
+                    ? [buildStartDateDefaultProperty()]
+                    : []),
+                  ...crmRecordProperties(),
+                ]}
+                addPropertyHiddenDefinitionIds={() =>
+                  crmRecordProperties().map(
+                    (property) => property.propertyDefinitionId
+                  )
+                }
                 requiredPropertyDefinitionIds={PROJECT_PROPERTY_ORDER}
-                pinnedPropertyDefinitionOrder={PROJECT_PROPERTY_ORDER}
+                pinnedPropertyDefinitionOrder={[
+                  ...(startDateEnabled()
+                    ? PROJECT_PROPERTY_ORDER_WITH_DATES
+                    : PROJECT_PROPERTY_ORDER),
+                  ...CRM_RECORD_ORDER,
+                ]}
+                pairStartAndDue={startDateEnabled}
                 onPropertiesChanged={props.source.refresh}
                 renderSection={renderSection}
               />

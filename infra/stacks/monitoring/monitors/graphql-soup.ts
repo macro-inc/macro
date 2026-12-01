@@ -23,9 +23,12 @@ import { notify, RENOTIFY_MINUTES } from '../notify';
 const GRAPHQL =
   'service:cloud-storage-service,env:prod,resource_name:post_/dss/items/soup/graphql';
 // Excludes the pre-#7911 resource, which only covers the few spans that happen
-// to be top-level and has a different latency profile.
+// to be top-level and has a different latency profile, and the streamed cache
+// sync's lane pages (`graphql.sync_stream.<operationName>`): a lane page loads
+// up to 500 rows with their details, far slower than an app request, and
+// soup-sync-stream.ts watches it.
 const GRAPHQL_OPERATIONS =
-  'service:cloud-storage-service,env:prod,resource_name:graphql.*,!resource_name:graphql.execute';
+  'service:cloud-storage-service,env:prod,resource_name:graphql.*,!resource_name:graphql.execute,!resource_name:graphql.sync_stream.*';
 const GRAPHQL_WS =
   'service:cloud-storage-service,env:prod,resource_name:get_/dss/items/soup/graphql/ws';
 const DSS =

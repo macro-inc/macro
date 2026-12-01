@@ -1,4 +1,5 @@
 //! PostgreSQL implementation of the calendar repository port.
+mod calendar_color;
 mod change_log;
 mod changes;
 mod details;
@@ -44,7 +45,7 @@ use crate::domain::{
         GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
         GuestPolicy, MeetingCopy, OccurrenceException, OccurrenceListing, OccurrenceRange,
         OwnedInbox, ProviderCalendar, StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities,
-        VisibleCalendar, is_system_calendar,
+        VisibleCalendar, is_google_subscription, is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
@@ -314,6 +315,7 @@ struct VisibleCalendarRow {
     email_address: String,
     name: String,
     color: Option<String>,
+    custom_color: Option<String>,
     is_primary: bool,
     access_role: Option<String>,
     provider_calendar_id: String,
@@ -324,6 +326,7 @@ struct VisibleCalendarRow {
     provider: String,
     online_meeting_providers: Vec<String>,
     contributes_to_availability: bool,
+    web_subscription: bool,
 }
 
 fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
@@ -348,9 +351,14 @@ fn visible_calendar(row: VisibleCalendarRow) -> VisibleCalendar {
         email_address: row.email_address,
         name: row.name,
         color: row.color,
+        custom_color: row.custom_color,
         is_primary: row.is_primary,
         is_writable: matches!(row.access_role.as_deref(), Some("owner" | "writer")),
-        is_subscription: is_system_calendar(&row.provider_calendar_id),
+        is_subscription: if outlook {
+            row.web_subscription
+        } else {
+            is_google_subscription(&row.provider_calendar_id)
+        },
         contributes_to_availability: row.contributes_to_availability,
         sync_error: VisibleCalendar::sync_issue(
             row.last_sync_error,
@@ -2140,7 +2148,9 @@ impl CalendarRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2689,6 +2699,7 @@ impl CalendarRepository for PgCalendarRepository {
                 link.email_address,
                 calendar.name,
                 calendar.color,
+                color_preference.color AS "custom_color?",
                 calendar.is_primary,
                 calendar.access_role,
                 calendar.provider_calendar_id,
@@ -2697,12 +2708,15 @@ impl CalendarRepository for PgCalendarRepository {
                 EXISTS(SELECT 1 FROM calendar_outlook_declines d
                     WHERE d.mailbox_key=calendar_outlook_mailbox_key(link.id) AND d.provider_calendar_id=calendar.provider_calendar_id AND d.confirmed_at IS NULL AND d.submitted_at<now()-interval '5 minutes') AS "unconfirmed_reply!",
                 calendar.consecutive_sync_failures,account.provider,calendar.online_meeting_providers,
-                COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!"
+                COALESCE(preference.contributes_to_availability, true) AS "contributes_to_availability!",
+                calendar.web_subscription
             FROM email_links link
             JOIN calendar_accounts account ON account.email_link_id = link.id
             JOIN calendars calendar ON calendar.account_id = account.id
             LEFT JOIN calendar_availability_preferences preference
                 ON preference.calendar_id = calendar.id AND preference.user_id = $1
+            LEFT JOIN calendar_color_preferences color_preference
+                ON color_preference.calendar_id = calendar.id AND color_preference.user_id = $1
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
               AND (
@@ -2728,6 +2742,17 @@ impl CalendarRepository for PgCalendarRepository {
         .await
         .map_err(report)?;
         Ok(rows.into_iter().map(visible_calendar).collect())
+    }
+
+    #[tracing::instrument(skip(self, requester_id, color), err)]
+    async fn set_calendar_color(
+        &self,
+        requester_id: &str,
+        calendar_id: Uuid,
+        color: Option<&crate::domain::calendar_color::CalendarColor>,
+    ) -> Result<crate::domain::calendar_color::CalendarColorWrite, Report> {
+        self.write_calendar_color(requester_id, calendar_id, color)
+            .await
     }
 
     #[tracing::instrument(skip(self, event_ids), fields(event_count = event_ids.len()), err)]
@@ -2934,7 +2959,9 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2999,7 +3026,8 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now()
                 FROM wedged
                 WHERE outbox.backfill_job_id = wedged.id
             )
@@ -3881,7 +3909,9 @@ async fn retry_failed_backfills_tx(
         sqlx::query!(
             r#"
             UPDATE calendar_sync_outbox
-            SET published_at = NULL
+            SET published_at = NULL,
+                armed_at = now(),
+                routine = false
             WHERE backfill_job_id = $1
             "#,
             row.id,

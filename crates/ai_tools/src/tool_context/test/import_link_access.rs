@@ -104,6 +104,7 @@ async fn imported_access(
                             visibility,
                         )
                         .await?
+                        .id
                 }
                 "Notion task" => {
                     host.creator
@@ -129,6 +130,7 @@ async fn imported_access(
                             kind,
                             "Body",
                             &task_properties,
+                            None,
                             visibility,
                         )
                         .await?
@@ -201,7 +203,8 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
             None,
             ImportVisibility::Personal,
         )
-        .await?;
+        .await?
+        .id;
     assert_eq!(
         access
             .get_document_access(&document, Some(&users.teammate.0))
@@ -211,25 +214,9 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
     Ok(())
 }
 
-struct NoConnector;
-impl mcp_select::ConnectorSelect for NoConnector {
-    async fn user_toolset(&self, _: &MacroUserIdStr<'static>) -> mcp_select::UserMcpTools {
-        unreachable!()
-    }
-    async fn connector_toolset(
-        &self,
-        _: &MacroUserIdStr<'static>,
-        _: mcp_select::ConnectorRef<'_>,
-    ) -> anyhow::Result<Option<mcp_select::UserMcpTools>> {
-        unreachable!()
-    }
-    async fn connector_connected(
-        &self,
-        _: &MacroUserIdStr<'static>,
-        _: mcp_select::ConnectorRef<'_>,
-    ) -> anyhow::Result<bool> {
-        unreachable!()
-    }
+/// No user holds any connection.
+fn no_connections() -> Arc<connectors::Connectors> {
+    Arc::new(connectors::fake::FakeConnectors::new().build())
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
@@ -242,7 +229,7 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
     let repo = import::outbound::pg_import_repo::PgImportRepo::new(pool.clone());
     let service = import::domain::service::ImportServiceImpl::new(
         repo.clone(),
-        Arc::new(NoConnector),
+        no_connections(),
         creator.clone(),
         Arc::new(ai_usage::NoOpUsageRecorder),
     );
@@ -325,7 +312,8 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
                 None,
                 ImportVisibility::Personal,
             )
-            .await?;
+            .await?
+            .id;
         assert_eq!(
             PgAccessRepository::new(pool.clone())
                 .get_document_access(&document, Some(&users.teammate.0))
@@ -362,7 +350,7 @@ async fn the_personal_mirror_root_and_paths_survive_two_runs(pool: PgPool) -> an
     let repo = import::outbound::pg_import_repo::PgImportRepo::new(pool);
     let service = import::domain::service::ImportServiceImpl::new(
         repo.clone(),
-        Arc::new(NoConnector),
+        no_connections(),
         creator.clone(),
         Arc::new(ai_usage::NoOpUsageRecorder),
     );
@@ -438,6 +426,7 @@ async fn teamless_shared_imports_keep_markdown_defaults(pool: PgPool) -> anyhow:
                             visibility,
                         )
                         .await?
+                        .id
                 }
                 "Notion task" => {
                     host.creator
@@ -463,6 +452,7 @@ async fn teamless_shared_imports_keep_markdown_defaults(pool: PgPool) -> anyhow:
                             kind,
                             "Body",
                             &Default::default(),
+                            None,
                             visibility,
                         )
                         .await?
@@ -510,6 +500,7 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
                         "Assigned task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Shared,
                     )
                     .await?
@@ -572,6 +563,7 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
                         "Personal task",
                         "Body",
                         &properties,
+                        None,
                         ImportVisibility::Personal,
                     )
                     .await?
@@ -606,7 +598,7 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
     }
     let service = import::domain::service::ImportServiceImpl::new(
         repo,
-        Arc::new(NoConnector),
+        no_connections(),
         creator,
         Arc::new(ai_usage::NoOpUsageRecorder),
     );

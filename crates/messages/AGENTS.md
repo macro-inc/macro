@@ -72,7 +72,7 @@ a code-mode token, never from the request body.
 
 A channel post's `notification_policy` is part of the request: any caller may
 quiet its own post, since every policy only narrows who is notified. `Silent`
-notifies no one, mentions and first-message invites included, while delivery,
+notifies no one, mentions and first-message notifications included, while delivery,
 realtime, search, mention events and agent triggers still run. Other parents
 accept only `Default` over HTTP, because their discussion delivery also grants
 mentioned people access. `attribution` stays server-set.
@@ -87,6 +87,9 @@ channel message tools change a message as their bot only when
 
 ## Gotchas
 
+- `outbound/record_merge::merge_discussions_in` moves a merged CRM record's
+  messages and thread rows in one statement: the thread's key to its root
+  is not deferrable and is checked at the statement's end.
 - `MessageKind::CallRoot` messages stand for a channel call. Only `ensure_call_root` creates them, and
   they announce themselves with `MessageChange::CallRootPosted`, which reaches viewers and nothing else.
 - A call chat's first message is a normal `MessageKind::Message` root; deleting it tombstones only

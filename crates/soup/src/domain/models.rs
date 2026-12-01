@@ -6,6 +6,8 @@ pub mod sort;
 pub use sort::{DynamicSort, DynamicSortValue};
 
 #[cfg(feature = "ports")]
+mod channel_directory;
+#[cfg(feature = "ports")]
 pub(crate) mod exclusions;
 
 #[cfg(all(test, feature = "ports"))]
@@ -202,6 +204,20 @@ pub enum SoupQuery<T> {
 }
 
 impl<T> SoupQuery<T> {
+    /// The timestamp sort and the filter of a [`SoupQuery::Simple`] query,
+    /// which its cursors carry; `None` for any other sort.
+    pub fn simple_sort(&self) -> Option<(SimpleSortMethod, &T)> {
+        match self {
+            SoupQuery::Simple(SimpleQueryInner(query)) => {
+                Some((*query.sort_method(), query.filter()))
+            }
+            SoupQuery::Frecency(_)
+            | SoupQuery::Touched(_)
+            | SoupQuery::Notified(_)
+            | SoupQuery::Property(_) => None,
+        }
+    }
+
     pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
     where
         F: FnOnce(T) -> U,
@@ -462,6 +478,45 @@ impl<T> SoupRequest<T> {
     }
 }
 
+/// The largest page a channel directory read may ask for.
+pub const CHANNEL_DIRECTORY_PAGE_LIMIT: u16 = 100;
+
+#[cfg(feature = "ports")]
+impl SoupRequest<EntityFilterAst> {
+    /// Whether this is a channel directory page: an initial page or a
+    /// continuation of a timestamp-sorted Soup, newest first, at most
+    /// [`CHANNEL_DIRECTORY_PAGE_LIMIT`] items, with channel threads left out
+    /// and a channel filter the request bounds (`channel_directory::bounded`).
+    /// It carries no `favorites_only: true`, which Soup turns into the ids of
+    /// every favorite, and no CRM association of any kind (company, contact
+    /// or activity), whether the request's association or a `CrmAssociated`
+    /// literal anywhere in its document filter, under NOT too. Soup resolves
+    /// each such record before any source query, reading a company's or a
+    /// contact's references through the channel repository; it rewrites a
+    /// document literal into the record's document ids, and the request's
+    /// association also restricts every source to the record's entities,
+    /// the channel filter to as many channel ids as the record holds. A CRM
+    /// email scope is a separate field the email leg reads, and stays
+    /// allowed. Only such a page may read its channels from the primary
+    /// database, where its channel query is the REST channel list's joined
+    /// query or, for named ids whose filter tests participation without
+    /// requiring it, the named read those ids bound.
+    ///
+    /// Newest first because the channel query fetches descending and an
+    /// ascending page reverses that slice, so its next page would read nearly
+    /// the same rows again.
+    pub fn is_channel_directory_page(&self) -> bool {
+        let filter = self.cursor.filter();
+        self.limit <= CHANNEL_DIRECTORY_PAGE_LIMIT
+            && self.sort_direction == SoupSortDirection::Desc
+            && matches!(self.cursor, SoupQuery::Simple(_))
+            && filter.favorites_only != Some(true)
+            && filter.crm_associations().is_empty()
+            && exclusions::channel_thread(Some(filter))
+            && channel_directory::bounded(filter.channel_filter.as_deref())
+    }
+}
+
 #[cfg(feature = "ports")]
 impl SoupRequest<Option<EntityFilterAst>> {
     /// take the parts of the [SoupRequest] that are only relevant to email
@@ -629,6 +684,68 @@ impl SoupRequest<Option<EntityFilterAst>> {
         })
     }
 
+    /// The order and position the CRM listings read for this request: a
+    /// timestamp sort, or a name sort on the selected-sort path. Follow-up
+    /// pages carry a keyset cursor (the previous page's last position and
+    /// id); the first page has none, and without it every page re-served the
+    /// same top records. `None` for every other sort, which CRM records
+    /// never join.
+    pub(crate) fn crm_list_order(
+        &self,
+    ) -> Option<(CrmCompanyListSort, Option<CrmCompanySoupCursor>)> {
+        match &self.cursor {
+            SoupQuery::Simple(SimpleQueryInner(Query::Sort(sort, _))) => {
+                Some((crm_timestamp_sort(*sort), None))
+            }
+            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
+                id,
+                val,
+                ..
+            }))) => Some((
+                crm_timestamp_sort(val.sort_type),
+                Some(CrmCompanySoupCursor {
+                    last_sort_ts: val.last_val,
+                    last_id: *id,
+                    last_name: None,
+                }),
+            )),
+            SoupQuery::Property(Query::Sort(sort, _)) => {
+                Some((crm_name_sort(sort.name_direction()?), None))
+            }
+            SoupQuery::Property(Query::Cursor(CursorWithValAndFilter { id, val, .. })) => {
+                let sort = crm_name_sort(val.sort_type.name_direction()?);
+                let DynamicSortValue::Name { key, timestamp, .. } = &val.last_val else {
+                    return None;
+                };
+                Some((
+                    sort,
+                    Some(CrmCompanySoupCursor {
+                        last_sort_ts: *timestamp,
+                        last_id: *id,
+                        last_name: key.clone(),
+                    }),
+                ))
+            }
+            SoupQuery::Frecency(_) => None,
+            // CRM has no mutation activity (deferred from touched-by-me)
+            SoupQuery::Touched(_) => None,
+            // CRM records receive no notifications
+            SoupQuery::Notified(_) => None,
+        }
+    }
+
+    /// Whether a name-sorted page may be read from a CRM listing: only when
+    /// it reads no arm of the dynamic query, since names keep ICU's order
+    /// within one SQL statement and no merge across statements can repeat
+    /// it. The CRM tabs pin every other source to the nil id.
+    pub(crate) fn name_sort_reads_crm(&self) -> bool {
+        let SoupQuery::Property(query) = &self.cursor else {
+            return false;
+        };
+        query.sort_method().name_direction().is_some()
+            && exclusions::dynamic_query(self.entity_ast())
+    }
+
     /// Returns `None` (skipping the CRM sub-request) for no-team users,
     /// Frecency cursors, a malformed team-receipt uuid, or a company filter
     /// pinned to the nil id.
@@ -651,43 +768,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
             })
             .ok()?;
 
-        // Follow-up pages carry a keyset cursor (sort_ts + id of the
-        // previous page's last row); the first page has none. Without
-        // this the CRM sub-query always returned offset 0, so every
-        // page re-served the same top companies.
-        let (sort_method, filter_ast, cursor): (
-            SimpleSortMethod,
-            Option<&EntityFilterAst>,
-            Option<CrmCompanySoupCursor>,
-        ) = match &self.cursor {
-            SoupQuery::Property(_) => return None,
-            SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => (*t, f.as_ref(), None),
-            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
-                id,
-                val,
-                filter,
-                ..
-            }))) => (
-                val.sort_type,
-                filter.as_ref(),
-                Some(CrmCompanySoupCursor {
-                    last_sort_ts: val.last_val,
-                    last_id: *id,
-                }),
-            ),
-            SoupQuery::Frecency(_) => return None,
-            // CRM has no mutation activity (deferred from touched-by-me)
-            SoupQuery::Touched(_) => return None,
-            // CRM companies receive no notifications
-            SoupQuery::Notified(_) => return None,
-        };
-
-        let sort = match sort_method {
-            SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
-            SimpleSortMethod::UpdatedAt => CrmCompanyListSort::UpdatedAt,
-            SimpleSortMethod::ViewedAt => CrmCompanyListSort::ViewedAt,
-            SimpleSortMethod::ViewedUpdated => CrmCompanyListSort::ViewedUpdated,
-        };
+        let (sort, cursor) = self.crm_list_order()?;
+        let filter_ast = self.entity_ast();
 
         let mut extract = CrmCompanyFilterExtract::default();
         if let Some(tree) = filter_ast.and_then(|a| a.crm_company_filter.as_ref())
@@ -716,9 +798,9 @@ impl SoupRequest<Option<EntityFilterAst>> {
             hidden: extract.hidden,
             sort,
             cursor,
-            // Match the soup paginator's bounds so the CRM layer doesn't
-            // overfetch on an oversized client limit.
-            limit: self.limit.clamp(20, 500) as i64,
+            // At least the paginator's smallest useful page; the inbound
+            // adapters already bound the page size.
+            limit: i64::from(self.limit.max(20)),
         })
     }
 
@@ -1233,6 +1315,23 @@ pub struct GetCrmCompaniesRequest {
 pub(crate) struct CrmCompanyFilterExtract {
     pub ids: Vec<Uuid>,
     pub hidden: Option<bool>,
+}
+
+#[cfg(feature = "ports")]
+fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
+    match sort {
+        SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
+        SimpleSortMethod::UpdatedAt => CrmCompanyListSort::UpdatedAt,
+        SimpleSortMethod::ViewedAt => CrmCompanyListSort::ViewedAt,
+        SimpleSortMethod::ViewedUpdated => CrmCompanyListSort::ViewedUpdated,
+    }
+}
+
+#[cfg(feature = "ports")]
+fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
+    CrmCompanyListSort::Name {
+        ascending: direction == SoupSortDirection::Asc,
+    }
 }
 
 /// Walks a `CrmCompanyLiteral` AST collecting `Id(uuid)` literals into

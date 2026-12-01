@@ -105,7 +105,8 @@ fetch maps while DevTools is open. On a slow link this is the difference between
 ~100 MB and ~13 MB per load. Trust the CA rather than clicking through the
 certificate warning: Chrome caches nothing from a site with a certificate error.
 `MACRO_DEV_COMPRESSION=false` and `MACRO_DEV_INLINE_SOURCEMAPS=true` restore
-Vite's defaults.
+Vite's defaults. Source-map extraction inspects only the final map trailer,
+so multi-megabyte generated modules and dependency maps remain safe to serve.
 
 ## Run the local stack
 
@@ -293,7 +294,7 @@ environment the stack is started from) starts
 the model emulator (`crates/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
 client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
-the free plan, whose model is Gemini Flash, so the assistant's turns are answered by the
+the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
 emulator, not by a model provider. Image generation does not go through it.
 
 - Every message is answered `OK.` until a script says otherwise. Add one with
@@ -307,6 +308,24 @@ emulator, not by a model provider. Image generation does not go through it.
   stack's placeholder keys make those calls fail.
 
 With a real Gemini key in the environment the emulator does not start.
+
+### CAPTCHA solving without CapSolver
+
+A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
+absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
+(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+`OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
+(`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
+
+- Every task is answered `ready` with an `emulated-token-<taskId>` token
+  until an outcome is scripted for its site key:
+  `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
+- The control API is at the `capsolver_emulator` port, `http://localhost:8484`
+  on the default instance and the window's port on a named one
+  (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
+  lists what the harness sent. See the crate's `AGENTS.md`.
+
+With a real CapSolver key in the environment the emulator does not start.
 
 ### Recover an existing instance without resetting data
 
@@ -737,21 +756,25 @@ Select a fleet with:
 | none, `--no-computers`, `--computers off` | off | nowhere; no control plane |
 
 Computers are off by default for `run_local` and `stack up`: with them on,
-every start builds two Nix images first. `stack update` keeps the fleet `up`
+every start also builds two Nix images. `stack update` keeps the fleet `up`
 recorded. `run_dev` never runs computers. A stack resumed without
 `--computers docker` keeps any `macro-computer-*` containers it ran before but
 drives none of them; `--fresh` removes them.
 
 ### Docker
 
-`run_local --computers docker` builds the images with `nix build
-.#macro-box-docker` and `.#macro-box-agent-docker` and loads them as
-`macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
-load only runs again when the store path or the daemon's image changes
-(`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd build from their own crate closures (`.#macro-box-macrod`,
-`.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
-them; the first build is slow.
+`run_local --computers docker` builds the images with one `nix build
+.#macro-box-docker .#macro-box-agent-docker`, alongside the cargo build of the
+services. Each output is a script that streams the uncompressed image into
+`docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
+`macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
+so a build any worktree on the machine has loaded is only retagged `latest`
+(loads take a machine-wide lock in `~/.local/state/macro-local`);
+loading a new build untags the older `nix-*` ones. macrod and harnessd
+(`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a workspace pruned
+to their crate closure, so only a change to a crate they depend on rebuilds
+them, and their third-party deps rebuild only when a guest manifest or a
+package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
@@ -1022,7 +1045,7 @@ it with `endpoint = "http://127.0.0.1:3100/otlp"` and `traces = false`.
 
 ### Your stacks' telemetry in Grafana (opt-in)
 
-To see your local stacks' own traces, logs and metrics in the hosted Grafana,
+To see your local stacks' own traces and metrics in the hosted Grafana,
 next to dev's, add `services = true` to the same settings file. It applies to
 every stack on the machine, from every worktree and instance:
 
@@ -1040,7 +1063,8 @@ the file as having unknown keys and send no timings until they are rebased. The 
 everything it receives there; stacks that are already running are sent from then
 on, but carry their instance name only after their next bring-up. The summary
 links the `Macro run_local` dashboard filtered to your machine: its last row
-shows bring-ups, stacks, traces, error logs and logs by machine.
+shows traces by machine. The hosted ingest drops local stacks' logs, so read
+those in the machine's own Loki (http://localhost:3001).
 
 **What is sent.** Everything your services send to the local collector, which
 includes request attributes, log messages and error text from your local data;

@@ -15,12 +15,16 @@ const { client, soup } = vi.hoisted(() => ({
   client: { current: undefined as QueryClient | undefined },
   soup: { client: {}, host: undefined as CacheHost | undefined },
 }));
-vi.mock('@queries/client', () => ({
+vi.mock('@queries/client', async () => ({
   queryPersistence: {
     clear: async () => {
       client.current?.clear();
     },
+    dispose: () => {},
   },
+  queryPersistenceScope: (
+    await import('@graphql-cache/scope')
+  ).getOrCreateCacheScope(),
   get queryClient() {
     return client.current;
   },

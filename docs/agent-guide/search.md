@@ -2,42 +2,141 @@
 
 ## Search
 
-Sidebar `Search` button → `/app/search` with a focused query box. Until you type
-or add a filter, desktop Search lists nothing and shows its empty state, which
-points to `⌘K` (Ctrl+K elsewhere) for the command menu. Results
-(including a `Featured Results` group) filter live as you type; no Enter needed. `Ctrl+K` is
-usually faster for jump-to-entity; `/` opens workspace search when no editor is focused.
+Sidebar `Search` button → `/app/search` with a focused query box. Until you type,
+desktop Search lists nothing and shows its empty state, which points to `⌘K`
+(Ctrl+K elsewhere) for the command menu. Results (led by a `Best Matches` group)
+filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
+jump-to-entity; `/` opens workspace search when no editor is focused.
 
-`Featured Results` are the name matches, listed before the search service
-answers. They obey the Type filter and tags like the rows below them, and
-featured documents and tasks show the same properties. They are not listed
-while the search is scoped to a channel, a sender, or a task facet (status,
-priority, assignee, created by), which name matches cannot be checked against.
+Typed search is behind the `enable-search-operators` flag: on in dev and local
+builds, the Experimental Features cohort in production. With it off, the Search
+view shows its facet filter row under the header instead (`Type`, then the
+picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+an **Open search filters** button whose drawer has the same facets. The app
+doesn't read operators in the field then: it draws, suggests and tips none and
+sends the text as typed, which the search service still parses. A tag or a
+Command K category opens Search on that filter. The rest of this section
+describes the flag on.
+
+Whether or not typed search is on, the field's x clears it and leaves the
+cursor in it, and going Back to a search restores the field as it was, @mention
+pills included. In this field, find in a channel and Command K's **Search
+for**, `;` types a semicolon: the field offers people but no snippets menu.
+
+The field holds the whole search: there is no filter row. Filters are typed as
+operators, the search service's (`type:task`, `status:in_progress`,
+`priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
+`in:<name>`, `from:me` or an address) and Mail's (`subject:`, `is:unread`,
+`in:inbox`); `OR` between two of the same operator joins them. `from:` names
+who sent it on every kind with a sender (channel messages, call segments, and
+mail from that address; `from:me` is mail from any of the person's own
+inboxes), and `in:<name>` without a `#` the channel called that and the Mail
+label, each kind by its own filter; `from:ana` (no address), `-from:`, Mail's
+views and the Mail field's own search keep Mail's meaning. A
+`tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
+tag or channel name is typed with its own double quotes left out. Pasted
+or dropped text goes in as plain words on one line, its formatting dropped and
+its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
+nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+**Search for** share the field. The field draws every whole operator in the accent colour and offers operator
+names, then their values (types, statuses, priorities, `me` and people, the
+person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
+move the highlight and leave the cursor where it is, Enter, Tab or a click writes
+the highlighted row, and Escape hides them. With no row highlighted, Enter and
+Tab write the first row while an operator is still being typed (`assignee:pi`,
+`type:`); a plain word, or an operator typed whole beside a longer one
+(`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
+Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
+last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
+closes them, and they come back when focus returns to the field. In the
+Command K **Search for** field the open rows take these keys before its
+results and its Escape, which closes the rows rather than the menu; in find in
+a channel the rows keep the arrows and the find bar steps matches only once
+they are closed. As in Mail, a plain word
+offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
+`docs`, `unread`), and a name typed at the end (up to three words, the last of
+three letters or more, digits allowed) offers `from:` and `assignee:` for
+everyone it names, whole names first and then in the people source's order; a
+picked row writes over the whole name, and Enter alone still searches the
+words. Mail's field reads names the same way
+(`components/view-shell/trailing-name.ts`); no name is read inside an open
+phrase quote, or from a last word without a letter.
+After `assignee:`, `author:` or `from:`, the words that follow go on with the
+value while they still start words of someone's name (`assignee:Pine Martin`)
+and are search words once they don't (`assignee:pine budget`); a whole `me`
+never goes on. Enter and Tab take the top person row for such a value, as for
+any operator still being typed. A finished
+operator offers nothing, whatever its case (`TYPE:DOC`). Channels or DMs of
+one name are told apart by their other members, or their team; in the Search
+view a pick binds `in:#` to that one channel (a later pick for the same token
+replaces it), and the rows stay listed when the name is typed whole. Command
+K's **Search for** and phone Search write the name, which searches all of
+them, and close the rows once it is typed whole.
+Hovering the info button beside the `Search` title lists eight operators with
+what each finds, and pressing it (or `All search operators`) opens the docs'
+`#search-operators` section; on touch, the empty bottom field has an info
+button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
+service reads the operators; operators alone (`assignee:me`) list through the
+view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
+joined to the feed's query as its own any-of tag filter. A sender or an
+`in:` name alone goes to the service, which searches the mail it reaches
+(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+channels lists through the feed as `in:#` alone does, without its Mail label
+(`searchServiceText`). A name that is one of Mail's views is that view first:
+`in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
+names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
+waits for one. A minus before a word or quoted phrase
+(`budget -draft`) leaves out every result holding it, the name matches below
+included; minus words alone wait for a word, as an operator still being typed
+does, unless the search is of email alone. Opening Search on a tag writes
+`tag:`, a Command K category writes `type:`, the universal input writes its extracted
+filters as operators, and clicking a tag on a Search result adds `tag:`.
+
+`Best Matches` are the three best name matches, listed before the search service
+answers: one-to-one DMs whose person matches first, then by how well the name
+matches (whole name, first word, start of a word, inside a word), with group
+chats after other kinds. The other matching chats fold behind an `N more chats`
+row under them, which lists them in place (Enter or a click) until the text
+changes; other name matches start `More Results`. A search narrowed to one type
+by `type:` lists every match without folding. They match the query's words
+only and follow `type:`; they are not listed while another operator narrows the
+search (a status, a tag, a channel, a sender), which name matches cannot be
+checked against. Featured documents and tasks show the same properties as the
+rows below them. Other list views (Home, Chat, Drive) still feature every
+name match under `Featured Results`.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
-**All** name results, and in the desktop Search page's `Featured Results`. They
+**All** name results, and in the desktop Search page's `Best Matches`. They
 come from the routines list (Quick Access `routine` bucket), not the search
 service, and open the routine in the Agents workspace. They stay out of the
 empty recency list and out of Home, Drive and Tasks searches.
 
-Desktop filter chips use one compact control size for values, match mode, and
-clear actions. Labels and controls stay vertically centered inside a frame that
-grows to fit them, rather than clipping taller segments.
-
 On touch devices, the dock's **Search** button opens a persistent **Search…**
-input in `/app/search`. It starts in **All** with Command Menu-style Quick Access
-name search. Categories are **All, Email, Agents, Files, Tasks, Projects, Channels,
-People** in a horizontal pill row at the top, below the status-bar safe area;
-the query input stays in the bottom dock. Each filter row reads and updates its
-own Search history entry, including while another entry is in front. Projects respects its feature flag.
-Categories filter entities directly,
-independently of view tabs, mailbox selections, and saved facets. Commands and
-creation shortcuts are excluded. Empty queries show recent entities.
-Typed **All** and **People** name searches also find known teammates before their
-first DM, with or without CRM. Existing one-to-one DMs replace person rows while
+input in `/app/search`. It starts with Command Menu-style Quick Access name
+search across every kind. With `enable-search-operators` off, the pill row
+holds the categories **All, Email, Agents, Files, Tasks, Projects, Channels,
+People** instead, names and full text are searched in the picked one, and the
+field is plain text searched as typed. With it on, the field is the whole
+search, as on desktop: it draws typed operators and reads them by the same
+rules. Starters **From, Type,
+Tag, Date, Unread** sit in a horizontal pill row at the top, below the
+status-bar safe area; the query input stays in the bottom dock. A starter writes
+its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
+and lists its suggestions in place of the results; Date offers spans and a
+picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
+pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
+it. Each starter row reads and updates its own Search history entry, including
+while another entry is in front. Name results follow `type:` alone; any other
+operator, Mail's among them, lists full text, which sends operators beside a
+word to the search service and lists operators alone through the feed. Typed
+operators don't count toward the length that turns a search into a composer
+draft. Commands and creation shortcuts are excluded. Empty queries show recent
+entities.
+Typed name searches also find known teammates and projects before their first
+DM, with or without CRM. Existing one-to-one DMs replace person rows while
 preserving name/email matches; selecting a person opens their DM, which the
-first message creates when there isn't one yet. Verify both
-categories with a teammate who has no conversation or CRM record.
+first message creates when there isn't one yet. Verify it with a teammate who
+has no conversation or CRM record.
 Conversation search here, in Command K, and in the Chat sidebar matches participants
 in any order, separated by spaces or commas, with name prefixes allowed. Naming
 exactly its participants ranks a conversation after exact names, above a larger
@@ -67,7 +166,10 @@ sync rather than remote search. A tab with no usable local cache (unsupported
 browser, or a cache taken over by a newer build) lists server contact pages while
 online instead of showing options as unavailable. The server does not rank those
 pages, so the first page of a typed search also reads the people the text names
-and lists them first: the server's exact name matches, a whole typed address,
+and lists them first: the server's named people (with `enable-named-contact-search`,
+the first 50 people in the whole directory whose name the text names exactly
+or by word starts, ranked by the server as `contactsNamedBy`; without it, only the exact
+name matches among the first 2,000 contacts), a whole typed address,
 the viewer's teammates (the roster is looked up by ID, so a teammate is found
 in a directory of any size), and anyone on the page itself, when a word of
 their name starts with each typed word. They are ordered direct-message
@@ -83,6 +185,8 @@ person target. Resolving 500 selected people keeps all 500 and looks up self
 separately when that would otherwise overflow the batch.
 On phones, name-result icons and avatars are scaled to 150% (16px artwork
 becomes 24px), preserving row height and text alignment.
+A name written as a channel, `#launch`, searches Channels for `launch` from All
+or Channels, in mobile name search as in Cmd+K; `#` alone lists recent channels.
 
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays
@@ -95,6 +199,14 @@ that is not blank or only quote marks, a single character included. A term
 under three characters matches as a whole word in document, chat, call and
 email content (`pr` finds "PR", not "project"); names and channel messages
 still match it as a prefix.
+
+A channel or DM message also matches the words of the web links it shares,
+whether its text shows the URL or a label: the names in the host
+(`sketchpad` finds `app.sketchpad.example`), the domain (`sketchpad.example`) and
+the words of the path. A message found only through a link shows that link as
+its snippet, with the match highlighted. `http`, `https`, `www`, `com`, `org`,
+`net` or the start of one, typed alone, find only messages whose text holds
+them.
 
 Contacts, agent sessions and commands list before the local cache answers a
 typed query. While it has not, Command-K and phone name search show
@@ -111,8 +223,15 @@ for uncached older mail. No new backfill or server name-search fallback is added
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
 
-Category/mode changes keep the same input mounted and focused. Return inserts
-a newline and keeps the keyboard open; the Search bar expands with the text.
+Category changes and **Search full text for** keep the same input mounted and
+focused. The keyboard's key reads Search (`enterkeyhint="search"`): Return runs
+the full-text search, as **Search full text for** does, and drops the keyboard to
+show the results, as Mail's field does. With typed search
+(`enable-search-operators`), an operator still being typed at the end (`after:`,
+`from:`) gets a space first, so its suggestion rows give way to the results. Return is read from the line break it would insert, which an input
+method's committing Return never inserts. While Universal Input's form shows,
+the field is its editor: the key reads Return and inserts a newline, and the
+Search bar expands with the text.
 When **enable-universal-input** is on, 34 characters (regardless of word count) reveal
 Universal Input's suggested form above the bar. The editor stays mounted while
 classification and extraction update the form. Shorter edits keep the form until
@@ -132,8 +251,7 @@ The task Assignee facet reuses selected-first ordering when opening the picker,
 with you, Unassigned and team members before available agents, and the
 **Search assignees...** placeholder.
 Rows stay in place while selecting or deselecting. Existing selected outsiders
-remain removable, but contact discovery is not available. Desktop chips and the
-mobile filter drawer share this behavior.
+remain removable, but contact discovery is not available.
 Created by, channel senders, and call speakers retain their existing people pools.
 The shared global-search filters and results update live above the bar. Open a
 filtered result directly; there is no separate Search submit action.
@@ -166,7 +284,11 @@ closes. Account changes recreate result sources/scrollers and cannot restore
 another account's anchor or ordering. A failed or empty source cannot revive rows
 from a historical snapshot. A later search
 cannot overwrite an earlier entry. **Close search** ends the
-session; opening Search from the dock starts in All/name mode. Mobile search state
+session; opening Search from the dock starts in All/name mode. Opening it from a
+tag (a mention, **Filter by**, the tags card) or the universal input's search
+starts the session on that text instead, listing full text, with its tags and channels bound by id
+as on desktop, and as a search even when its words would promote it to the
+composer; editing a bound token lets go of it. Mobile search state
 does not modify desktop search state. The dock search row has no Ask AI button.
 If opening a person fails, search stays open with its query and category intact
 so the result can be retried.

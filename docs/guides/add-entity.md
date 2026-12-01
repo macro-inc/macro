@@ -239,9 +239,14 @@ Required for anything people act on; Recent is built from activity.
 Choose one shape.
 
 **Soup kind** (initiatives, agent sessions, database rows). GraphQL Soup is the
-target, but REST Soup still serves queries GraphQL cannot translate (such as
-`notified_at` sorting), so the kind must work on both; a kind that only worked on one path showed empty lists
-on the other.
+target, but REST Soup still serves queries GraphQL cannot translate (ascending
+or grouped `notified_at` and `touched_by_me` sorts, and filter ASTs with no
+GraphQL form), so the kind must work on both; a kind that only worked on one
+path showed empty lists on the other. For the GraphQL notified and touched
+feeds to show a new row before their next page, give the kind's tag an arm in
+`soupTagEntityType` (`apps/web/src/lib/queries/soup/graphql/entity-input.ts`);
+without one, those feeds show the kind's rows only from their next page, and
+an own write reads every mounted GraphQL list again.
 
 - **Model:** `crates/models_soup/src/<kind>.rs` and a `SoupItem` variant in
   `item.rs`.
@@ -289,7 +294,7 @@ appear in Home or Recent; say so in the PR.
   `impl_common_interface_edges!`; re-export in `lib.rs`. Add the filter input to
   `crates/graphql_soup_filter_input`, edges to `crates/complete_graph/src/edges.rs`,
   and the possible-types assertion (and count) in
-  `crates/client/cache-core/src/meta/test.rs`.
+  `crates/client/cache-schema/src/test.rs`.
 - **Kind crate (optional):** `crates/graphql_<kind>` with `context`, `inputs`,
   `loaders`, `mutation`, `objects`, `query`, copied from `crates/graphql_initiative`.
   Compose it in `crates/complete_graph/src/schema.rs`; viewer-scoped reads go under

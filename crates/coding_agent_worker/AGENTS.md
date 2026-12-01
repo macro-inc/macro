@@ -84,8 +84,11 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   credentials: on an agent teammate's computer the control plane hands the
   agent's environment over macrod's socket (`ToRuntimeMessage::ApplyAgent`),
   and `src/agent_env.rs` stages it whole at `/run/macro-agent-inbox/agent.env`
-  (0600) for the guest's root `macro-agent-apply` unit to install as
-  `/var/lib/macrod/agent.env`. A computer with no inbox refuses it.
+  (0600, at most `AGENT_ENV_MAX_BYTES`, 64 KiB, the guest's cap) for the
+  guest's root `macro-agent-apply` unit to install as
+  `/var/lib/macrod/agent.env`. Only an agent's computer has the inbox, on
+  every backend (`nix/macro-box/_agent-inbox.nix`); a computer with none
+  refuses it.
 - `src/computer.rs`: the one Macro-computer hook in sessions. On an enrolled Macro
   computer only (the marker exists), each Claude Code session's env: `ANTHROPIC_BASE_URL` (the
   session's `macro_internal` MCP URL with `/mcp/internal` → `/anthropic`),
@@ -202,9 +205,9 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - `just run` (from this directory) to run the daemon with
   `--config <repo root>/macrod.toml`, keeping dev off `~/.macrod/macrod.toml`.
 - Self-update end to end (Linux/macOS): `e2e/build_releases.sh /tmp/rel
-  v2000.1.1.1 v2000.1.1.2`, then `python3 e2e/update_e2e.py --releases /tmp/rel
-  --v1 v2000.1.1.1 --v2 v2000.1.1.2`, and `e2e/installer_test.sh /tmp/rel
-  v2000.1.1.1` with zsh and fish on `PATH`. `MACROD_UPDATE_CHECK_SECONDS`
+  v2020.1.1.1 v2020.1.1.2`, then `python3 e2e/update_e2e.py --releases /tmp/rel
+  --v1 v2020.1.1.1 --v2 v2020.1.1.2`, and `e2e/installer_test.sh /tmp/rel
+  v2020.1.1.1` with zsh and fish on `PATH`. `MACROD_UPDATE_CHECK_SECONDS`
   shortens the check interval.
 - `OPENSSL_NO_VENDOR=0 just build-static` to build and smoke-test the release `macrod` the way
   the tag workflow does (needs the Nix devshell: cargo-zigbuild, zig, cmake).
@@ -277,11 +280,22 @@ Service telemetry opts in with `OTEL_EXPORTER_OTLP_ENDPOINT` and
 which a computer's `macrod.service` loads, with `OTEL_EXPORTER_OTLP_HEADERS`
 naming the computer (`x-macro-computer-id`). The analytics proxy does not
 honour it yet: it is unauthenticated, so the proxy still limits by client IP
-until the id is signed. Only setup spans (`run_enroll`,
-`macrod.enroll.*`, `macrod.agent.apply`) export, with the marker's computer
+until the id is signed. The trace exporter admits setup, trigger, and worktree spans, with the marker's computer
 UUID as a resource attribute. Enrollment joins the setup trace from
 `Enrollment.traceparent`; its claim sends the setup `traceparent`.
 `ApplyAgent.traceparent` parents `macrod.agent.apply` and is staged once, beside
 the agent's environment and never in it (a redelivery's fresh one would rewrite
 agent.env and restart the agent), at `/run/macro-agent-inbox/setup-traceparent`. stdout remains the daemon
 protocol.
+
+
+Operational logs are independently opt-in through `MACROD_OPERATIONAL_LOGS_URL`,
+the full `/i/macrod/v1/logs` intake URL. Enrollment leaves it unset. The
+daemon exchanges its harness credential at the configured harness API's
+`/runtime/telemetry-assertion` route and passes only the scoped assertion to
+the Worker. The bounded queue accepts typed startup, updater, terminal trigger
+and stream reconnect records. It samples successful or skipped triggers,
+prioritizes failures and reports drop counts locally. Trigger messages and
+local log files stay local. Unix exec carries the apply receipt through an
+unlinked file descriptor. Windows confirms the apply after the new core
+runs for the same paired harness.

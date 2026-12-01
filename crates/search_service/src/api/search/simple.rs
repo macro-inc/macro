@@ -30,9 +30,10 @@ pub enum SearchError {
     /// The endpoint only accepts internal service authentication.
     #[error("internal access required")]
     InternalAccessRequired,
-    /// Invalid macro user id
-    #[error("invalid macro user id {0}")]
-    InvalidUserId(String),
+    /// Invalid macro user id. The id stays out of the message, which error
+    /// events record: a user id is an email address.
+    #[error("invalid macro user id")]
+    InvalidUserId,
     /// Invalid page size
     #[error("page_size must be between 0 and 100")]
     InvalidPageSize,
@@ -42,6 +43,17 @@ pub enum SearchError {
     /// Query expands into too many search terms
     #[error("query has too many terms (max 50)")]
     TooManyTerms,
+    /// The query's operators leave no word, and a kind it searches needs one
+    #[error(
+        "type a word to search for beside the operators; only a search of email alone runs on operators alone"
+    )]
+    OperatorsNeedAWord,
+    /// Too many `in:#` channel names in one query
+    #[error("a search names at most {0} channels with in:#")]
+    TooManyChannelNames(usize),
+    /// Two `from:` in a search of calls, which can't require two speakers
+    #[error("a call search names one speaker with from:; join several with OR")]
+    SpeakersDontCombine,
     /// No query or terms provided
     #[error("query or terms must be provided")]
     NoQueryOrTermsProvided,
@@ -69,6 +81,9 @@ pub enum SearchError {
     /// Too many Drive folders in one email search
     #[error("email_filters.project_ids takes at most {0} folders")]
     TooManyEmailProjects(usize),
+
+    #[error("time_zone must be an IANA time zone name, such as America/New_York")]
+    InvalidTimeZone,
     /// The caller's other searches held every slot of its lane until the wait
     /// ran out
     #[error("too many of your searches are running at once; retry with fewer at once")]
@@ -98,10 +113,13 @@ impl IntoResponse for SearchError {
         let status_code = match self {
             SearchError::NoUserId
             | SearchError::InternalAccessRequired
-            | SearchError::InvalidUserId(_) => StatusCode::UNAUTHORIZED,
+            | SearchError::InvalidUserId => StatusCode::UNAUTHORIZED,
             SearchError::InvalidPageSize
             | SearchError::EmptyQuery
             | SearchError::TooManyTerms
+            | SearchError::OperatorsNeedAWord
+            | SearchError::TooManyChannelNames(_)
+            | SearchError::SpeakersDontCombine
             | SearchError::InvalidCursor
             | SearchError::InvalidCrmCompanyId(_)
             | SearchError::InvalidAgentSessionId(_)
@@ -109,6 +127,7 @@ impl IntoResponse for SearchError {
             | SearchError::InvalidChannelType(_)
             | SearchError::UnsupportedEmailFilter(_)
             | SearchError::TooManyEmailProjects(_)
+            | SearchError::InvalidTimeZone
             | SearchError::NoQueryOrTermsProvided
             | SearchError::NoChannelIds => StatusCode::BAD_REQUEST,
             SearchError::NameSearch(NameSearchError::IncompatibleCursor) => StatusCode::BAD_REQUEST,

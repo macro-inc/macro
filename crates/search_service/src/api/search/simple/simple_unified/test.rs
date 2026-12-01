@@ -4,6 +4,8 @@ use models_opensearch::SearchEntityType;
 use opensearch_client::search::model::Highlight;
 use sqlx::types::Uuid;
 
+mod delegated_inbox;
+
 /// Helper to create a TaggedSearchHit for testing
 fn make_tagged_hit(
     entity_id: Uuid,
@@ -572,6 +574,7 @@ fn channel_name_cursor_round_trips_through_the_unified_cursor() {
             updated_at: ts(1000),
         })),
         document_term_matching: None,
+        query_time_millis: None,
     };
 
     let decoded = SearchCursor::decode(&cursor.encode().expect("encode")).expect("decode");
@@ -621,6 +624,7 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
         calendar_event_scope: Default::default(),
         term_matching: Default::default(),
         collapse: None,
+        time_zone: None,
     };
     req.filters.chat_filters.chat_ids = vec![chat_id.to_string()];
     let query_params = SearchPaginationParams {
@@ -662,9 +666,11 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     assert_eq!(span["search.entity_types"], "chats,crm_companies,emails");
     assert_eq!(span["search.terms"], "3");
     assert_eq!(span["search.dropped_terms"], "0");
+    assert_eq!(span["fusionauth_user_id"], "fusion-user-id");
     assert_eq!(
         span.keys().copied().collect::<Vec<_>>(),
         [
+            "fusionauth_user_id",
             "search.caller",
             "search.caller_agent",
             "search.dropped_terms",
@@ -673,12 +679,15 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
             "search.page_size",
             "search.search_on",
             "search.terms",
-            "user_id",
         ]
     );
     for value in span.values() {
         assert!(!value.contains("severance"), "the query reached the span");
         assert!(!value.contains(chat_id), "a filter value reached the span");
+        assert!(
+            !value.contains('@'),
+            "the email-form user id reached the span"
+        );
     }
 }
 
@@ -696,6 +705,7 @@ fn the_unified_search_span_defaults_the_page_size() {
         calendar_event_scope: Default::default(),
         term_matching: Default::default(),
         collapse: None,
+        time_zone: None,
     };
     let query_params = SearchPaginationParams {
         page: None,
@@ -712,6 +722,143 @@ fn the_unified_search_span_defaults_the_page_size() {
     let span = fields.of("perform_unified_search");
     assert_eq!(span["search.caller"], "session");
     assert_eq!(span["search.page_size"], "10");
+}
+
+/// An internal caller without a FusionAuth id leaves the field off the span
+/// rather than recording it empty.
+#[test]
+fn the_unified_search_span_leaves_out_a_missing_fusionauth_id() {
+    use crate::api::search::span_capture::SpanFields;
+
+    let (fields, _guard) = SpanFields::install();
+    let mut user = caller(macro_authorization::CredentialOrigin::Internal);
+    user.user_context.fusion_user_id = String::new();
+    let req = UnifiedSearchRequest {
+        query: "quarterly plan".to_string(),
+        match_type: MatchType::Exact,
+        filters: Default::default(),
+        search_on: SearchOn::Content,
+        include_crm: false,
+        calendar_event_scope: Default::default(),
+        term_matching: Default::default(),
+        collapse: None,
+        time_zone: None,
+    };
+    let query_params = SearchPaginationParams {
+        page: None,
+        page_size: None,
+        cursor: None,
+    };
+
+    let _span = unified_search_span(&user, &query_params, &req);
+
+    let span = fields.of("perform_unified_search");
+    assert!(!span.contains_key("fusionauth_user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}
+
+/// Opens `future`'s span by polling it once, then drops it.
+fn open_span(future: impl std::future::Future) {
+    let mut future = std::pin::pin!(future);
+    let _ = std::future::Future::poll(
+        future.as_mut(),
+        &mut std::task::Context::from_waker(std::task::Waker::noop()),
+    );
+}
+
+/// The spans that enrich and filter a search's hits leave out the searcher's
+/// user id, an email address: the search's own span names them by their
+/// FusionAuth id, and these spans belong to its trace.
+#[tokio::test]
+async fn the_enrich_and_filter_spans_leave_out_the_user_id() {
+    use crate::api::search::simple::{
+        simple_call_record, simple_channel, simple_chat, simple_document, simple_project,
+    };
+    use crate::api::search::span_capture::SpanFields;
+    use crate::api::search::{
+        calendar_event, call_record, channel, chat, document, email, enrich, project,
+    };
+
+    let (fields, _guard) = SpanFields::install();
+    let ctx = unreachable_state(one_at_a_time());
+    let user_id = "macro|searcher@example.com";
+
+    open_span(calendar_event::enrich_calendar_events(
+        &ctx,
+        user_id,
+        vec![],
+    ));
+    open_span(call_record::enrich_call_records(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channels(
+        &ctx,
+        user_id,
+        vec![],
+        Default::default(),
+    ));
+    open_span(channel::enrich_channel_messages(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channel_names(&ctx, user_id, vec![]));
+    open_span(chat::enrich_chats(&ctx, user_id, vec![]));
+    open_span(document::enrich_documents(&ctx, user_id, vec![], None));
+    open_span(email::enrich_emails(&ctx, user_id, vec![]));
+    open_span(project::enrich_projects(&ctx, user_id, vec![]));
+    open_span(enrich::enrich_search_response(
+        &ctx,
+        user_id,
+        vec![],
+        SearchEntityType::Emails,
+        None,
+    ));
+    open_span(simple_call_record::filter_calls(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_channel::filter_channels(
+        &ctx,
+        user_id,
+        None,
+        &Default::default(),
+    ));
+    open_span(simple_chat::filter_chats(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_document::filter_documents(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_project::filter_projects(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+
+    for span in [
+        "enrich_calendar_events",
+        "enrich_call_records",
+        "enrich_channels",
+        "enrich_channel_messages",
+        "enrich_channel_names",
+        "enrich_chats",
+        "enrich_documents",
+        "enrich_emails",
+        "enrich_projects",
+        "enrich_search_response",
+        "filter_calls",
+        "filter_channels",
+        "filter_chats",
+        "filter_documents",
+        "filter_projects",
+    ] {
+        let recorded = fields.of(span);
+        assert!(!recorded.contains_key("user_id"), "{span}: {recorded:?}");
+        assert!(
+            recorded.values().all(|value| !value.contains('@')),
+            "{span}: {recorded:?}"
+        );
+    }
 }
 
 // ============ Tests for read_until_page_kept (email thread states) ============
@@ -975,6 +1122,7 @@ fn search_request(query: &str) -> UnifiedSearchRequest {
         calendar_event_scope: Default::default(),
         term_matching: Default::default(),
         collapse: None,
+        time_zone: None,
     }
 }
 
@@ -1523,4 +1671,359 @@ fn a_limited_search_is_answered_too_many_requests_with_its_retry_after() {
     });
     assert_eq!(response.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(response.headers()[axum::http::header::RETRY_AFTER], "3");
+}
+
+fn clock() -> QueryClock {
+    QueryClock {
+        now: chrono::DateTime::UNIX_EPOCH,
+        zone: chrono_tz::Tz::UTC,
+    }
+}
+
+fn every_kind() -> SearchEntityFilters {
+    SearchEntityFilters::from(item_filters::EntityFilters::default())
+}
+
+#[test]
+fn a_long_label_name_is_matched_whole_while_words_are_cut() {
+    let name = "n".repeat(MAX_TERM_CHARS + 15);
+    let word = "w".repeat(MAX_TERM_CHARS + 15);
+    let subject = "s".repeat(MAX_TERM_CHARS + 15);
+    let left_out = "x".repeat(MAX_TERM_CHARS + 15);
+    let mut filters = every_kind();
+
+    let LimitedTerms {
+        terms, email_query, ..
+    } = limited_terms(
+        &mut filters,
+        false,
+        vec![
+            format!("label:{name}"),
+            word,
+            format!("subject:{subject}"),
+            format!("-{left_out}"),
+        ],
+        MatchType::Partial,
+        clock(),
+    )
+    .expect("three terms are under the count cap");
+
+    assert_eq!(filters.email_filters.label_names[0].name, name);
+    assert_eq!(terms[0].chars().count(), MAX_TERM_CHARS);
+    assert_eq!(filters.email_filters.text_matches.len(), 2);
+    assert!(
+        filters
+            .email_filters
+            .text_matches
+            .iter()
+            .all(|text_match| text_match.text.chars().count() == MAX_TERM_CHARS)
+    );
+    let reported = reported_filters(&email_query.expect("the search typed operators"));
+    assert_eq!(reported.label_names, filters.email_filters.label_names);
+    assert_eq!(reported.text_matches, filters.email_filters.text_matches);
+}
+
+#[test]
+fn the_requests_own_text_conditions_count_toward_the_term_cap() {
+    let with_conditions = |count: usize| {
+        let mut filters = every_kind();
+        filters.email_filters.text_matches = (0..count)
+            .map(|i| item_filters::EmailTextMatch {
+                part: item_filters::EmailTextPart::Subject,
+                text: format!("t{i}"),
+                exclude: false,
+            })
+            .collect();
+        let terms = vec!["menu".to_string(), "from:ana".to_string()];
+        limited_terms(&mut filters, false, terms, MatchType::Partial, clock())
+    };
+
+    assert!(with_conditions(MAX_SEARCH_TERMS - 2).is_ok());
+    assert!(matches!(
+        with_conditions(MAX_SEARCH_TERMS - 1),
+        Err(SearchError::TooManyTerms)
+    ));
+}
+
+#[test]
+fn operators_count_toward_the_term_cap() {
+    let terms: Vec<String> = (0..=MAX_SEARCH_TERMS)
+        .map(|i| format!("subject:t{i}"))
+        .collect();
+
+    assert!(matches!(
+        limited_terms(&mut every_kind(), false, terms, MatchType::Partial, clock()),
+        Err(SearchError::TooManyTerms)
+    ));
+}
+
+const SEARCHER: &str = "macro|searcher@example.com";
+/// The id that leaves a kind out of a search.
+const LEFT_OUT: &str = "00000000-0000-0000-0000-000000000000";
+
+/// A search of every kind, agent sessions included, as the Search view sends.
+fn every_kind_and_sessions() -> SearchEntityFilters {
+    SearchEntityFilters::from(item_filters::EntityFilters {
+        agent_session_filters: item_filters::AgentSessionFilters {
+            include: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+}
+
+fn read(filters: &mut SearchEntityFilters, query: &str) -> Result<ReadQuery, SearchError> {
+    read_query(
+        filters,
+        true,
+        split_search_terms(&[query.to_string()]),
+        MatchType::Partial,
+        clock(),
+        SEARCHER,
+    )
+}
+
+#[test]
+fn typed_operators_leave_words_for_the_search_and_its_names() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read(&mut filters, "type:doc launch plan").unwrap();
+
+    assert_eq!(read.terms, ["launch", "plan"]);
+    assert_eq!(read.conditions.excluded_sub_types, ["task"]);
+    assert!(!read.include_crm, "CRM companies can't meet an operator");
+    assert_eq!(read.name_search_term("type:doc launch plan"), "launch plan");
+}
+
+#[test]
+fn a_query_without_typed_operators_is_read_as_before() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read(&mut filters, "\"launch plan\" notes").unwrap();
+
+    assert_eq!(read.terms, ["launch plan", "notes"]);
+    assert!(read.include_crm);
+    assert!(read.conditions.property_filters.is_empty());
+    assert_eq!(
+        read.name_search_term("\"launch plan\" notes"),
+        "\"launch plan\" notes",
+        "names match the query as typed"
+    );
+}
+
+#[test]
+fn task_operators_become_property_filters() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read(&mut filters, "status:in_progress assignee:me launch").unwrap();
+
+    let definitions: Vec<&str> = read
+        .conditions
+        .property_filters
+        .iter()
+        .map(|filter| filter.definition_id.as_str())
+        .collect();
+    assert_eq!(
+        definitions,
+        [
+            "00000001-0000-0000-0000-000000000002",
+            "00000001-0000-0000-0000-000000000001"
+        ]
+    );
+    assert_eq!(read.conditions.property_filters[1].values, [SEARCHER]);
+}
+
+#[test]
+fn operators_alone_need_a_word_unless_they_search_email_alone() {
+    let refused = read(
+        &mut every_kind_and_sessions(),
+        "type:task status:in_progress",
+    );
+    assert!(matches!(refused, Err(SearchError::OperatorsNeedAWord)));
+
+    let email = read(&mut every_kind_and_sessions(), "type:email is:unread").unwrap();
+    assert!(email.terms.is_empty());
+    assert!(email.email_query.is_some());
+
+    let read_before = read(&mut every_kind_and_sessions(), "is:unread").unwrap();
+    assert!(
+        read_before.terms.is_empty(),
+        "email operators alone still search"
+    );
+}
+
+#[test]
+fn a_sender_or_an_in_name_alone_searches_the_mail_it_reaches() {
+    for query in [
+        "from:me",
+        "from:ana@example.com",
+        "in:travel",
+        "from:me -draft",
+    ] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_emails, "{query}");
+        assert!(
+            !filters.should_include_channels && !filters.should_include_call_records,
+            "{query}: channels and calls need a word"
+        );
+    }
+
+    for query in ["type:channel from:me", "from:me in:#launch"] {
+        let refused = read(&mut every_kind_and_sessions(), query);
+        assert!(
+            matches!(refused, Err(SearchError::OperatorsNeedAWord)),
+            "{query}: no mail to search alone"
+        );
+    }
+}
+
+#[test]
+fn from_me_read_by_either_reader_asks_for_the_callers_own_mail() {
+    for query in [
+        "from:me launch",
+        "from:me subject:launch",
+        "type:email from:me launch",
+    ] {
+        let read = read(&mut every_kind_and_sessions(), query).unwrap();
+        assert_eq!(read.from_me, Some(true), "{query}");
+    }
+
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "from:me -from:me launch").unwrap();
+    assert_eq!(read.from_me, None);
+    assert!(!filters.should_include_emails, "no mail is both");
+}
+
+#[test]
+fn in_hash_in_a_mail_search_is_the_email_label_operator() {
+    let mut filters = SearchEntityFilters::from(item_filters::EntityFilters {
+        channel_filters: item_filters::ChannelFilters {
+            channel_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        call_filters: item_filters::CallFilters {
+            call_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+
+    let read = read(&mut filters, "in:#travel").unwrap();
+
+    assert_eq!(read.typed.operators, 0);
+    let email_query = read.email_query.expect("the email operators read it");
+    assert_eq!(email_query.filters.label_names[0].name, "#travel");
+}
+
+#[test]
+fn a_minus_word_or_phrase_leaves_out_what_holds_it_in_every_kind() {
+    let mut filters = every_kind_and_sessions();
+    let query = "budget -draft -\"team lunch\"";
+
+    let read = read(&mut filters, query).unwrap();
+
+    assert_eq!(read.terms, ["budget"]);
+    assert_eq!(read.excluded_terms, ["draft", "team lunch"]);
+    assert!(
+        read.email_query.is_none(),
+        "a word left out says nothing of email"
+    );
+    assert!(read.include_crm);
+    assert!(filters.should_include_documents);
+    assert!(filters.should_include_emails);
+    assert!(filters.should_include_channels);
+    assert!(filters.should_include_chats);
+    assert_eq!(read.name_search_term(query), "budget");
+}
+
+#[test]
+fn a_minus_inside_a_word_or_doubled_stays_part_of_the_word() {
+    let read = read(&mut every_kind_and_sessions(), "e-mail --force").unwrap();
+
+    assert_eq!(read.terms, ["e-mail", "--force"]);
+    assert!(read.excluded_terms.is_empty());
+}
+
+#[test]
+fn minus_words_alone_need_a_word_unless_they_search_email_alone() {
+    let alone = read(&mut every_kind_and_sessions(), "-draft");
+    assert!(matches!(alone, Err(SearchError::OperatorsNeedAWord)));
+
+    let beside_a_kind = read(&mut every_kind_and_sessions(), "type:doc -draft");
+    assert!(matches!(
+        beside_a_kind,
+        Err(SearchError::OperatorsNeedAWord)
+    ));
+
+    let email = read(&mut every_kind_and_sessions(), "type:email -draft").unwrap();
+    assert!(email.terms.is_empty());
+    assert!(
+        email.excluded_terms.is_empty(),
+        "Mail's operators read the word"
+    );
+    let email_query = email.email_query.expect("a search of email alone");
+    assert_eq!(
+        email_query.filters.text_matches,
+        [item_filters::EmailTextMatch {
+            part: item_filters::EmailTextPart::Any,
+            text: "draft".to_string(),
+            exclude: true,
+        }]
+    );
+}
+
+#[test]
+fn a_minus_word_beside_an_operator_leaves_out_of_the_kinds_it_keeps() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read(&mut filters, "type:doc budget -draft").unwrap();
+
+    assert_eq!(read.terms, ["budget"]);
+    assert_eq!(read.excluded_terms, ["draft"]);
+    assert!(filters.should_include_documents);
+    assert!(!filters.should_include_emails);
+    assert_eq!(read.name_search_term("type:doc budget -draft"), "budget");
+}
+
+#[test]
+fn a_regexp_search_reads_a_minus_as_syntax() {
+    let read = read_query(
+        &mut every_kind_and_sessions(),
+        true,
+        split_search_terms(&["budget -draft".to_string()]),
+        MatchType::Regexp,
+        clock(),
+        SEARCHER,
+    )
+    .unwrap();
+
+    assert_eq!(read.terms, ["budget", "-draft"]);
+    assert!(read.excluded_terms.is_empty());
+}
+
+#[test]
+fn a_left_out_word_is_cut_and_counted_as_terms_are() {
+    let long = "x".repeat(MAX_TERM_CHARS + 5);
+    let read = read(&mut every_kind_and_sessions(), &format!("budget -{long}")).unwrap();
+    assert_eq!(read.excluded_terms[0].chars().count(), MAX_TERM_CHARS);
+
+    let with_conditions = |count: usize| {
+        let mut filters = every_kind();
+        filters.email_filters.text_matches = (0..count)
+            .map(|i| item_filters::EmailTextMatch {
+                part: item_filters::EmailTextPart::Subject,
+                text: format!("t{i}"),
+                exclude: false,
+            })
+            .collect();
+        let terms = vec!["menu".to_string(), "-draft".to_string()];
+        limited_terms(&mut filters, false, terms, MatchType::Partial, clock())
+    };
+    assert!(with_conditions(MAX_SEARCH_TERMS - 2).is_ok());
+    assert!(matches!(
+        with_conditions(MAX_SEARCH_TERMS - 1),
+        Err(SearchError::TooManyTerms)
+    ));
 }

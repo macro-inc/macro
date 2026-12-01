@@ -25,17 +25,26 @@ use soup_filter_projection::{
 use std::collections::HashSet;
 
 mod channels;
+mod crm;
 mod database_rows;
 mod direct_patch;
+pub mod host_projections;
 pub mod live_query;
 pub mod mail;
 mod notifications;
 mod parsed_document;
 pub mod permissions;
+mod projection_inputs;
 pub mod properties;
+mod write_passes;
+mod write_response;
 pub use notifications::{
-    notification_deletion_updates, notification_projection_updates, optimistic_notification_updates,
+    notification_deletion_updates, notification_projection_updates,
+    notification_projection_updates_for, optimistic_notification_updates,
 };
+pub use projection_inputs::projection_inputs;
+pub use write_passes::{WritePassError, WritePassStep, WritePasses, write_passes};
+pub use write_response::WriteResponse;
 
 /// Failure to materialize or compile a Soup filter request.
 #[derive(Debug, thiserror::Error)]
@@ -49,6 +58,32 @@ pub enum SoupFilterCompileOutcome {
     Unsupported,
     /// A validated generic query that the cache can evaluate exactly.
     Supported(ValidatedIndexQuery),
+}
+
+/// What the cache requires of a page written under `operation`, chosen by
+/// the operation's name.
+///
+/// The streamed sync's lane queries declare what they expect of these
+/// (`soup_sync_stream::LANE_QUERIES`), and native apps already shipped choose
+/// by the same names, so a lane operation keeps its name;
+/// `test/sync_lane_requirements.rs` holds the two together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackfillRequirements {
+    /// Refuse the page when a row lacks a required cache projection.
+    pub complete_projections: bool,
+    /// Refuse the page when a row's property projection is incomplete.
+    pub complete_properties: bool,
+}
+
+/// [`BackfillRequirements`] for a page of `operation`.
+pub fn backfill_requirements(operation: Option<&str>) -> BackfillRequirements {
+    BackfillRequirements {
+        complete_projections: operation.is_some_and(|name| name.starts_with("SoupBackfill")),
+        complete_properties: matches!(
+            operation,
+            Some("SoupBackfill" | "SoupMailBackfill" | "SoupSharedMailBackfill")
+        ),
+    }
 }
 
 /// Compile one GraphQL Soup request into generic predicate-index IR.
@@ -83,6 +118,7 @@ fn compile_request(
     let sort = match sort_method {
         "CREATED_AT" => SoupIndexSort::CreatedAt,
         "UPDATED_AT" => SoupIndexSort::UpdatedAt,
+        "VIEWED_UPDATED" => SoupIndexSort::ViewedUpdated,
         _ => SoupIndexSort::Unsupported,
     };
     let direction = match sort_direction {
@@ -158,6 +194,17 @@ pub fn authoritative_projection_mutations(
     let operation = document
         .operation(operation_name)
         .map_err(|error| SoupFilterCacheAdapterError(error.to_string()))?;
+    authoritative_projection_mutations_for(schema, operation, operation_name, data)
+}
+
+/// [`authoritative_projection_mutations`] for an operation the caller already
+/// parsed (a streamed sync lane parses its query once per run).
+pub fn authoritative_projection_mutations_for(
+    schema: &cache_core::meta::Schema,
+    operation: &cache_core::document::Operation,
+    operation_name: Option<&str>,
+    data: &serde_json::Value,
+) -> Result<Vec<ProjectionMutation>, SoupFilterCacheAdapterError> {
     let root_type = match operation.kind {
         OperationKind::Query => schema.query_root(),
         OperationKind::Mutation => schema.mutation_root().ok_or_else(|| {
@@ -187,9 +234,7 @@ pub fn authoritative_projection_mutations(
         || mutations
             .values()
             .any(|mutation| matches!(mutation, ProjectionMutation::MarkIncomplete { profile, .. } if profile == &vocabulary::profile_v4()));
-    if operation_name.is_some_and(|name| name.starts_with("SoupBackfill"))
-        && has_incomplete_projection
-    {
+    if backfill_requirements(operation_name).complete_projections && has_incomplete_projection {
         return Err(SoupFilterCacheAdapterError(
             "SoupBackfill page contains an incomplete required cache projection".to_owned(),
         ));
@@ -216,6 +261,7 @@ fn walk_authoritative_object(
         let (mut projection_object, valid_selection) = if partition
             == vocabulary::channel_partition()
             || partition == vocabulary::database_row_partition()
+            || crm::is_partition(&partition)
         {
             match direct_patch::selected_object(object, &fields) {
                 Ok(selected) => (selected, true),
@@ -255,6 +301,17 @@ fn walk_authoritative_object(
                     partition,
                     kind: ProjectionIncompleteKind::Dirty,
                 })
+            } else if crm::is_partition(&partition) {
+                // CRM never sends a projection: its selected fields decide.
+                Some(
+                    crm::authoritative(record_key.clone(), partition.clone(), &projection_object)
+                        .unwrap_or(ProjectionMutation::MarkIncomplete {
+                            record_key,
+                            profile: vocabulary::profile_v4(),
+                            partition,
+                            kind: ProjectionIncompleteKind::Dirty,
+                        }),
+                )
             } else if projection_fields.is_empty() {
                 match authoritative_v4_patch_for_object(
                     record_key.clone(),
@@ -304,12 +361,16 @@ fn walk_authoritative_object(
 
     let mut visited = HashSet::new();
     for field in fields {
+        // Only objects and arrays are walked. Every duplicate of a field reads the
+        // same value, so a scalar skip before the visited check changes nothing.
+        let Some(value @ (serde_json::Value::Object(_) | serde_json::Value::Array(_))) =
+            object.get(&field.response_key)
+        else {
+            continue;
+        };
         if !visited.insert((field.name.as_str(), field.response_key.as_str())) {
             continue;
         }
-        let Some(value) = object.get(&field.response_key) else {
-            continue;
-        };
         let Some(field_meta) = schema.field_meta(concrete_type, &field.name) else {
             continue;
         };
@@ -566,6 +627,46 @@ pub fn dirty_projection_mutations(keys: &[String]) -> Vec<ProjectionMutation> {
         .collect()
 }
 
+/// The fields of a document, project or chat record its Soup projection
+/// reads; notifications and properties are listed with their projections.
+const DIRECT_INPUTS: &[(&str, &[&str])] = &[
+    (
+        "GraphqlSoupDocument",
+        &[
+            "id",
+            "ownerId",
+            "projectId",
+            "fileType",
+            "subType",
+            "createdAt",
+            "updatedAt",
+            "cacheProjection",
+        ],
+    ),
+    (
+        "GraphqlSoupProject",
+        &[
+            "id",
+            "ownerId",
+            "parentId",
+            "createdAt",
+            "updatedAt",
+            "cacheProjection",
+        ],
+    ),
+    (
+        "GraphqlSoupChat",
+        &[
+            "id",
+            "ownerId",
+            "projectId",
+            "createdAt",
+            "updatedAt",
+            "cacheProjection",
+        ],
+    ),
+];
+
 fn direct_projection_input_for_object(
     record_key: RecordKey,
     partition: &Token,
@@ -778,6 +879,11 @@ fn optimistic_projection_for_object(
         // base but cannot fabricate a newly visible row.
         return database_rows::patch(record_key, object, Some(created_at_ms)).ok();
     }
+    if crm::is_partition(&partition) {
+        // CRM lists are authoritative like rows: optimism patches a known
+        // base but cannot fabricate a newly listed record.
+        return crm::patch(record_key, partition, object).ok();
+    }
     let kind = projection_kind(&partition)?;
     if kind != SoupFlatEntityKind::Document
         && let Some(input) = direct_projection_input_for_object(
@@ -900,6 +1006,8 @@ fn projection_partition(typename: &str) -> Option<Token> {
         "GraphqlSoupChat" => Some(vocabulary::chat_partition()),
         "GraphqlSoupChannel" => Some(vocabulary::channel_partition()),
         "GraphqlSoupDatabaseRow" => Some(vocabulary::database_row_partition()),
+        crm::COMPANY => Some(item_filter_index::crm::company_partition()),
+        crm::CONTACT => Some(item_filter_index::crm::contact_partition()),
         _ => None,
     }
 }

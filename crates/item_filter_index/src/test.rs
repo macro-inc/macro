@@ -22,6 +22,8 @@ use super::*;
 
 mod channels;
 mod confinement;
+mod crm;
+mod mail_sort;
 
 fn request() -> SoupFlatRequest {
     SoupFlatRequest {

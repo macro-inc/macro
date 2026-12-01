@@ -11,7 +11,6 @@ mod entries;
 mod fields;
 mod models;
 mod ops;
-mod records;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -35,7 +34,10 @@ use uuid::Uuid;
 
 use super::{
     auth::CrmTeamReceipt,
-    pipelines::{CreatePipeline, PipelineRecordType, PipelineService},
+    pipelines::{
+        CreatePipeline, PipelineRecordType, PipelineService,
+        records::{PipelineRecord, record_id},
+    },
     service::CrmService,
 };
 
@@ -46,11 +48,9 @@ pub use models::{
     PipelineEntryView, PipelineOverview, RecordEntries, RecordTarget, RemovedEntries,
     UpdatedEntries, UpdatedEntry, WorkflowError,
 };
-pub use records::PipelineRecord;
 
 use entries::{
-    currencies, entry_view, field_values, matches_search, option_counts, record_id, totals,
-    value_of,
+    currencies, entry_view, field_values, matches_search, option_counts, totals, value_of,
 };
 use ops::{STAGE_FIELD, add_field, add_options, cells, select_field};
 
@@ -199,34 +199,42 @@ where
         Ok(PipelineOverview::new(pipeline, table))
     }
 
-    /// The records `rows` track, named as the viewer sees them.
+    /// The records `rows` track, named as the viewer sees them through the
+    /// pipeline the receipt is for, which holds the rows.
     async fn records(
         &self,
-        viewer: &Viewer,
-        team: Option<&CrmTeamReceipt<MemberTeamRole>>,
-        overview: &PipelineOverview,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
         rows: &[&StorageRow],
     ) -> Result<HashMap<Uuid, PipelineRecord>, WorkflowError> {
-        let (Some(record_type), Some(record_field)) = (
-            overview.pipeline.pipeline.record_type,
-            overview.record_field(),
-        ) else {
-            return Ok(HashMap::new());
-        };
-        let ids: Vec<Uuid> = rows
-            .iter()
-            .filter_map(|row| record_id(row.cells.get(&record_field.id)))
-            .collect::<HashSet<_>>()
+        Ok(self
+            .pipelines
+            .row_records(receipt.clone(), rows)
+            .await?
             .into_iter()
-            .collect();
-        Ok(records::records(
-            self.crm.as_ref(),
-            team,
-            viewer.user_id.as_ref(),
-            record_type,
-            &ids,
-        )
-        .await?)
+            .map(|record| (record.id, record))
+            .collect())
+    }
+
+    /// The records the ids name now, in order: a merged company's or
+    /// contact's old id names the record it was merged into. Grants nothing.
+    async fn current_records(&self, records: &[Uuid]) -> Result<Vec<Uuid>, WorkflowError> {
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (companies, contacts) = futures::try_join!(
+            self.access.merged_crm_company_ids(records),
+            self.access.merged_crm_contact_ids(records),
+        )?;
+        Ok(records
+            .iter()
+            .map(|id| {
+                companies
+                    .get(id)
+                    .or_else(|| contacts.get(id))
+                    .copied()
+                    .unwrap_or(*id)
+            })
+            .collect())
     }
 
     /// The entries `targets` name: an entry must be this pipeline's, a
@@ -239,13 +247,16 @@ where
         one_per_record: bool,
     ) -> Result<Vec<Vec<RowId>>, WorkflowError> {
         let name = &overview.pipeline.pipeline.name;
-        let records: Vec<Uuid> = targets
+        let requested: Vec<Uuid> = targets
             .iter()
             .filter_map(|target| match target {
                 EntryTarget::Record(id) => Some(*id),
                 EntryTarget::Entry(_) => None,
             })
             .collect();
+        let records = self.current_records(&requested).await?;
+        let current: HashMap<Uuid, Uuid> =
+            requested.into_iter().zip(records.iter().copied()).collect();
         let mut by_record: HashMap<Uuid, Vec<RowId>> = HashMap::new();
         for reference in self
             .pipelines
@@ -281,7 +292,7 @@ where
                 EntryTarget::Entry(id) => Err(WorkflowError::Invalid(format!(
                     "Pipeline \"{name}\" has no entry {id}. Find entry ids with FindPipelineEntries."
                 ))),
-                EntryTarget::Record(id) => match by_record.remove(id) {
+                EntryTarget::Record(id) => match by_record.get(&current[id]).cloned() {
                     None => Err(WorkflowError::Invalid(format!(
                         "Record {id} has no entry in pipeline \"{name}\". Add it with AddToPipeline."
                     ))),
@@ -325,6 +336,18 @@ where
                 ))
             })?
             .id;
+        let requested: Vec<Uuid> = additions
+            .iter()
+            .filter_map(|addition| match addition.record {
+                Some(RecordTarget::Id(id)) => Some(id),
+                Some(RecordTarget::Email(_)) | None => None,
+            })
+            .collect();
+        let current: HashMap<Uuid, Uuid> = requested
+            .iter()
+            .copied()
+            .zip(self.current_records(&requested).await?)
+            .collect();
         let mut resolved = Vec::with_capacity(additions.len());
         for addition in additions {
             let id = match &addition.record {
@@ -333,7 +356,7 @@ where
                         "Give each entry exactly one of recordId or email.".into(),
                     ));
                 }
-                Some(RecordTarget::Id(id)) => *id,
+                Some(RecordTarget::Id(id)) => current[id],
                 Some(RecordTarget::Email(email)) => {
                     let team = team.ok_or(WorkflowError::NoTeam)?;
                     let contact = self
@@ -551,7 +574,11 @@ where
 
         let (rows, complete) = self.scan(&receipt).await?;
         let record_field = overview.record_field().map(|field| field.id);
-        let wanted_records: HashSet<Uuid> = query.records.iter().copied().collect();
+        let wanted_records: HashSet<Uuid> = self
+            .current_records(&query.records)
+            .await?
+            .into_iter()
+            .collect();
         let mut matched = Vec::new();
         for row in &rows {
             let tracked = record_field.and_then(|id| record_id(row.cells.get(&id)));
@@ -573,10 +600,7 @@ where
             }
         }
 
-        let team = self.team(viewer).await?;
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &matched)
-            .await?;
+        let records = self.records(&receipt, &matched).await?;
         let mut entries: Vec<PipelineEntryView> = matched
             .into_iter()
             .map(|row| entry_view(&overview, row, &records))
@@ -644,22 +668,20 @@ where
         viewer: &Viewer,
         records: &[Uuid],
     ) -> Result<Vec<RecordEntries>, WorkflowError> {
-        let team = self.team(viewer).await?;
+        let records = self.current_records(records).await?;
         let mut found: Vec<RecordEntries> = Vec::new();
         for record_type in [PipelineRecordType::Company, PipelineRecordType::Contact] {
             let entries = self
                 .pipelines
-                .entries(&viewer.user_id, record_type, records)
+                .entries(&viewer.user_id, record_type, &records)
                 .await?;
-            let ids: Vec<Uuid> = entries.iter().map(|entry| entry.record_id).collect();
-            let named = records::records(
-                self.crm.as_ref(),
-                team.as_ref(),
-                viewer.user_id.as_ref(),
-                record_type,
-                &ids,
-            )
-            .await?;
+            let named: HashMap<Uuid, PipelineRecord> = self
+                .pipelines
+                .entry_records(&viewer.user_id, record_type, &entries)
+                .await?
+                .into_iter()
+                .map(|record| (record.id, record))
+                .collect();
             for entry in entries {
                 let pipeline = entry.pipeline.pipeline.clone();
                 let fields: Vec<PipelineField> = entry
@@ -751,12 +773,13 @@ where
         };
         let rows = self
             .pipelines
-            .read_rows(view, &[added.as_slice(), already.as_slice()].concat())
+            .read_rows(
+                view.clone(),
+                &[added.as_slice(), already.as_slice()].concat(),
+            )
             .await?;
         let references: Vec<&StorageRow> = rows.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &references).await?;
         let views = |ids: &[RowId]| -> Vec<PipelineEntryView> {
             ids.iter()
                 .filter_map(|id| rows.iter().find(|row| row.row_id == *id))
@@ -826,12 +849,9 @@ where
                 .unwrap_or_default(),
         };
         let (_, version) = self.apply(receipt, viewer, batch).await?;
-        let after = self.pipelines.read_rows(view, &rows).await?;
-        let team = self.team(viewer).await?;
+        let after = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = after.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &references).await?;
         let updated = rows
             .iter()
             .zip(&updates)
@@ -906,12 +926,9 @@ where
             .collect();
         let mut seen = HashSet::new();
         rows.retain(|row| seen.insert(*row));
-        let before = self.pipelines.read_rows(view, &rows).await?;
-        let team = self.team(viewer).await?;
+        let before = self.pipelines.read_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = before.iter().collect();
-        let records = self
-            .records(viewer, team.as_ref(), &overview, &references)
-            .await?;
+        let records = self.records(&view, &references).await?;
         let op = DatabaseOp::Rows {
             table: overview.pipeline.pipeline.table_id,
             change: RowsChange::Delete { rows },

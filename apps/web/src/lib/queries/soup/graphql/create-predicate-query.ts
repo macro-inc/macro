@@ -11,6 +11,10 @@ import {
   untrack,
 } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
+import {
+  bumpRowVersion,
+  unwrapStoreProxy,
+} from '../../../graphql-cache/exchange/live-query';
 import type { RecordSelection } from '../../../graphql-cache/exchange/record-selection';
 import type { CacheHost } from '../../../graphql-cache/host/types';
 import {
@@ -41,6 +45,8 @@ export type LiveQuerySnapshot<T> = {
   records: readonly LiveQueryRow<T>[];
   retainedKeys: readonly string[];
   optimistic: boolean;
+  /** Baseline keys that this predicate snapshot was evaluated against. */
+  baselineKeys?: ReadonlySet<string>;
 };
 
 type LiveQueryHost = Pick<
@@ -68,10 +74,15 @@ const MAX_STALE_READS = 3;
 export function createPredicateQuery<T extends object>(options: {
   host: Accessor<LiveQueryHost | undefined>;
   query: Accessor<PredicateQueryRequest<T> | undefined>;
+  /** `false` for a read that is no part of how its list loads, which then
+   * holds no `soup.cache` phase of the flow. */
+  pendingPhase?: false;
 }) {
   const [data, setData] = createSignal<LiveQuerySnapshot<T>>();
   const [status, setStatus] = createSignal<PredicateQueryStatus>('idle');
   const [error, setError] = createSignal<unknown>();
+  // Bumped as the cache changes generation, with the cleared snapshot.
+  const [generation, setGeneration] = createSignal(0);
   let requestRefresh = () => {};
   // A caller may derive a new request object from a query snapshot even when
   // its actual membership evidence and selection have not changed.
@@ -90,11 +101,20 @@ export function createPredicateQuery<T extends object>(options: {
         return;
       }
       const id = crypto.randomUUID();
+      const baselineKeys: ReadonlySet<string> = new Set(
+        request.source.baseline.map((entry) => entry.key)
+      );
       const [rows, setRows] = createStore<Record<string, LiveQueryRow<T>>>({});
+      const touchRowVersion = (recordKey: string) => {
+        const row = rows[recordKey];
+        if (!row) return;
+        bumpRowVersion(unwrapStoreProxy(row.record));
+      };
       let keys: readonly string[] = [];
       let orderedRows: readonly LiveQueryRow<T>[] = [];
       let since: CacheRevision | undefined;
       let latest: CacheRevision | undefined;
+      let observationId: string | undefined;
       let epoch = 0;
       let active = true;
       let running = false;
@@ -137,6 +157,7 @@ export function createPredicateQuery<T extends object>(options: {
               if (result.kind !== 'live-query') {
                 outcome = 'unsupported';
                 unsupported = true;
+                observationId = undefined;
                 pending = false;
                 setStatus('unsupported');
                 continue;
@@ -189,8 +210,12 @@ export function createPredicateQuery<T extends object>(options: {
                     result.reset ||
                     result.keys !== undefined ||
                     result.removed.length > 0;
-                  if (result.reset) setRows(reconcile({}));
-                  for (const key of result.removed) setRows(key, undefined!);
+                  if (result.reset) {
+                    setRows(reconcile({}));
+                  }
+                  for (const key of result.removed) {
+                    setRows(key, undefined!);
+                  }
                   for (const row of result.upserts) {
                     if (!rows[row.recordKey]) orderChanged = true;
                     setRows(
@@ -200,6 +225,7 @@ export function createPredicateQuery<T extends object>(options: {
                         merge: true,
                       })
                     );
+                    touchRowVersion(row.recordKey);
                   }
                   for (const patch of result.patches) {
                     setRows(
@@ -223,6 +249,7 @@ export function createPredicateQuery<T extends object>(options: {
                         row.identity = patch.identity;
                       })
                     );
+                    touchRowVersion(patch.recordKey);
                   }
                   if (result.keys !== undefined) keys = result.keys;
                   if (orderChanged)
@@ -230,12 +257,14 @@ export function createPredicateQuery<T extends object>(options: {
                       rows[key] ? [rows[key]] : []
                     );
                   since = revision;
+                  observationId = result.observationId;
                   setData({
                     revision,
                     keys,
                     records: orderedRows,
                     retainedKeys: result.retainedKeys,
                     optimistic: result.optimistic,
+                    baselineKeys,
                   });
                   setError(undefined);
                   setStatus('ready');
@@ -248,6 +277,7 @@ export function createPredicateQuery<T extends object>(options: {
                 continue;
               }
               outcome = 'error';
+              observationId = undefined;
               setError(() => cause);
               setStatus('error');
             } finally {
@@ -280,7 +310,17 @@ export function createPredicateQuery<T extends object>(options: {
       // instead of reading on each revision; initial and explicit reads still run.
       const deferral = createHiddenDeferral(refresh);
       const unsubscribeChanges = host.onCacheChanged(
-        (revision) => {
+        (revision, changes) => {
+          if (
+            !running &&
+            !pending &&
+            observationId !== undefined &&
+            changes?.unchangedViews?.includes(observationId)
+          ) {
+            latest = revision;
+            return;
+          }
+          observationId = undefined;
           latest = revision;
           deferral.request();
         },
@@ -291,7 +331,9 @@ export function createPredicateQuery<T extends object>(options: {
         unsupported = false;
         since = undefined;
         latest = undefined;
+        observationId = undefined;
         batch(() => {
+          setGeneration((value) => value + 1);
           setData(undefined);
           setStatus('loading');
         });
@@ -318,6 +360,13 @@ export function createPredicateQuery<T extends object>(options: {
       });
     })
   );
-  usePending('soup.cache', () => status() === 'loading');
-  return { data, status, error, refresh: () => requestRefresh() };
+  if (options.pendingPhase !== false)
+    usePending('soup.cache', () => status() === 'loading');
+  return {
+    data,
+    status,
+    error,
+    generation,
+    refresh: () => requestRefresh(),
+  };
 }

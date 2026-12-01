@@ -11,7 +11,7 @@ export const URL_PARAMS = {
   thread: 'channel_thread_id',
   message: 'channel_message_id',
   joinCall: 'join_call',
-  /** Switch to the Call tab without starting a join (e.g. sidebar → full call UI). */
+  /** Show the Call tab without joining; a call ID keeps pre-join session-bound. */
   openCallTab: 'open_call_tab',
 };
 
@@ -62,7 +62,11 @@ export function parseCallJoinIntent(
   return undefined;
 }
 
-/** True when we should only show the Call tab (already in / joining call). */
+/** Accept the current call tab or one selected session's pre-join screen. */
 export function isOpenCallTabRequested(value: unknown): boolean {
-  return value === 'true' || value === true;
+  return (
+    value === 'true' ||
+    value === true ||
+    (typeof value === 'string' && validateUuid(value))
+  );
 }
