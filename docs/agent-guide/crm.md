@@ -196,7 +196,10 @@ the same request key. Refusals keep their own message. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
-one "merged … into this" entry with the team-visible values it dropped. The same
+one "merged … into this" entry with the team-visible values it dropped.
+Notifications about a merged company, such as a mention in its Discussion,
+stay in Notifications as notifications about the company that stays and open
+it at their message. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
 Verify with two throwaway companies on desktop and at phone width. The dialog's
@@ -213,6 +216,7 @@ sharing, as for companies; a teammate's notice and Sharing history then say
 people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
+person who stays, as do their notifications, listed in Notifications under the
 person who stays. The routes take `recordType: "contact"`, and the SDK has
 `crm.merges.previewContacts` and `mergeContacts`. Verify with two throwaway
 contacts on desktop and at phone width: the person who stays has every
