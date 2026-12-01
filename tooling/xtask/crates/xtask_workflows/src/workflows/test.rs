@@ -139,7 +139,8 @@ fn only_deploys_and_releases_take_a_priority() {
 }
 
 /// Every workflow a pull request or merge queue runs, with the reusable
-/// workflows it calls, must leave its jobs unprioritized.
+/// workflows it calls and the `workflow_run` workflows it starts, must leave
+/// its jobs unprioritized.
 #[test]
 fn pull_request_workflows_take_no_priority() {
     let rendered: BTreeMap<&str, Value> = WORKFLOWS
@@ -160,6 +161,20 @@ fn pull_request_workflows_take_no_priority() {
             .filter_map(|(_, job)| job["uses"].as_str())
             .filter_map(|uses| uses.strip_prefix("./.github/workflows/"))
             .map(str::to_owned)
+            .collect()
+    };
+    let started_by = |root: &Value| -> Vec<String> {
+        let Some(name) = root["name"].as_str() else {
+            return Vec::new();
+        };
+        rendered
+            .iter()
+            .filter(|(_, other)| {
+                other["on"]["workflow_run"]["workflows"]
+                    .as_sequence()
+                    .is_some_and(|names| names.iter().any(|other| other.as_str() == Some(name)))
+            })
+            .map(|(file, _)| (*file).to_owned())
             .collect()
     };
     let mut pending: Vec<String> = rendered
@@ -187,7 +202,9 @@ fn pull_request_workflows_take_no_priority() {
             }
         }
         pending.extend(calls(&rendered[file.as_str()]));
+        pending.extend(started_by(&rendered[file.as_str()]));
     }
+    assert!(seen.contains("android-play-publish.yml"));
 }
 
 #[test]

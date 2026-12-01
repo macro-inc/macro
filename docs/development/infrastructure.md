@@ -254,8 +254,9 @@ What to do:
   [`db-migrator` runner runbook](../runbooks/db-migrator-runner.md). A
   `namespace-profile-*` label means Namespace has no runner to give. Deploy
   jobs carry `;job.priority=` (production `10`, dev `50`), so at the
-  workspace's concurrency limit they start ahead of PR CI, which has none; a
-  wait on such a label means other deploys or a Namespace outage hold it.
+  workspace's concurrency limit they start before any queued PR CI job, which
+  has none. Priority orders only waiting jobs: a deploy still waits for a
+  running job to free a slot.
 - **Not deployed for hours**: check that `Deploy on Push` is enabled and
   whether a run is stuck in its queue.
 
