@@ -14,9 +14,10 @@ impl CompaniesRepositoryImpl {
         let Some(import) = import else {
             return Ok(());
         };
-        // After every wait of the write, before it commits: the member must
-        // still be in the request's team with CRM access, and stays so until
-        // the commit.
+        // After the write's record and domain locks, just before it commits:
+        // the member must still be in the request's team with CRM access, and
+        // stays so until the commit. Only this lock and the stamp after it
+        // are bounded by the five-second lock_timeout set here.
         if let Some(member) = &import.member {
             // A member change holding the row past this returns Contended
             // for a retry, instead of queueing the domain behind it.
@@ -36,9 +37,11 @@ impl CompaniesRepositoryImpl {
                 None => return Err(CrmError::ImportTeamChanged),
             }
         }
+        // Under the member check's lock_timeout too: a receipt held past it
+        // by another write of the request is Contended.
         let marked = mark(&mut **tx, &import)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
         if !marked {
             return Err(CrmError::ImportRequestAlreadyMade);
         }

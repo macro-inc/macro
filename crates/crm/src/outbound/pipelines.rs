@@ -134,9 +134,11 @@ where
         let Some(import) = &blueprint.import else {
             return Ok(PipelineCreated::Created);
         };
-        // After every wait of the provisioning, before it commits: the member
+        // After the provisioning's writes, just before it commits: the member
         // must still be in the request's team with CRM access, and stays so
-        // until the commit.
+        // until the commit. Only this lock and the stamp after it are bounded
+        // by the five-second lock_timeout set here; the provisioning's own
+        // waits before it are not.
         if let Some(member) = &import.member {
             sqlx::query!("SET LOCAL lock_timeout = '5s'")
                 .execute(&mut **transaction)
@@ -144,10 +146,7 @@ where
             let teams = match super::import_requests::lock_member(&mut **transaction, member).await
             {
                 Ok(teams) => teams,
-                Err(error)
-                    if error.as_database_error().and_then(|e| e.code()).as_deref()
-                        == Some("55P03") =>
-                {
+                Err(error) if is_lock_timeout(&error) => {
                     return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
                 }
                 Err(error) => return Err(error.into()),
@@ -163,8 +162,14 @@ where
                 None => return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged)),
             }
         }
-        if !super::import_requests::mark(&mut **transaction, import).await? {
-            return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade));
+        match super::import_requests::mark(&mut **transaction, import).await {
+            Ok(true) => {}
+            Ok(false) => return Ok(PipelineCreated::Refused(ImportRefusal::AlreadyMade)),
+            // Another write of the request held its receipt past the timeout.
+            Err(error) if is_lock_timeout(&error) => {
+                return Ok(PipelineCreated::Refused(ImportRefusal::Contended));
+            }
+            Err(error) => return Err(error.into()),
         }
         Ok(PipelineCreated::Created)
     }
@@ -590,11 +595,7 @@ where
         match super::import_requests::read_for_update(&mut **guard, request).await {
             Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
             // The guard's lock_timeout: another write holds the receipt.
-            Err(error)
-                if error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03") =>
-            {
-                Ok(LockedImportRequest::Contended)
-            }
+            Err(error) if is_lock_timeout(&error) => Ok(LockedImportRequest::Contended),
             Err(error) => Err(error.into()),
         }
     }
@@ -704,6 +705,12 @@ impl<Database: Send + Sync> crate::domain::auth::CrmMemberAccess for PgPipelineR
     ) -> Result<bool, crate::domain::model::CrmError> {
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
     }
+}
+
+/// Whether `error` is a lock wait that ran past the transaction's
+/// `lock_timeout` (SQLSTATE 55P03).
+fn is_lock_timeout(error: &sqlx::Error) -> bool {
+    error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03")
 }
 
 #[cfg(test)]
