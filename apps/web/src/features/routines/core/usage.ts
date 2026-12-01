@@ -1,0 +1,488 @@
+import type {
+  DayUsage,
+  ModelUsage,
+  RoutineUsageSummary,
+  RunUsage,
+  RunUsagePart,
+  UsageSource,
+  UsageTotals,
+} from '@service-scheduled-action/generated/schemas';
+import { addDays, eachDayOfInterval, format, startOfDay } from 'date-fns';
+import { match } from 'ts-pattern';
+import type { HistoryRecord } from './history';
+import type { StepDraft } from './routine-steps';
+import { matchesFilter, type RunFilter } from './run-summary';
+
+/**
+ * How usage reads: a share of the monthly AI allowance, as Settings › Usage
+ * shows it, or tokens for a plan without an allowance to share.
+ */
+export type UsageUnit =
+  | { kind: 'allowance'; includedCents: number }
+  | { kind: 'tokens' };
+
+/** The plan facts usage needs, from the AI billing summary. */
+export type UsagePlan = {
+  unlimited: boolean;
+  includedCents: number;
+  /** The billing period "This cycle" reads. */
+  periodStart: string;
+};
+
+export function usageUnit(plan: UsagePlan): UsageUnit {
+  return plan.unlimited || plan.includedCents <= 0
+    ? { kind: 'tokens' }
+    : { kind: 'allowance', includedCents: plan.includedCents };
+}
+
+/** The windows the usage summary reads. */
+export type UsageWindow = 'cycle' | '7d' | '30d' | 'all';
+
+export const USAGE_WINDOWS: readonly UsageWindow[] = [
+  'cycle',
+  '7d',
+  '30d',
+  'all',
+];
+
+export const DEFAULT_USAGE_WINDOW: UsageWindow = '30d';
+
+/**
+ * Where a window starts: midnight `days - 1` days before today, so each day
+ * of the chart is whole, or the billing period's start. Undefined reads from
+ * the routine's creation; null waits for the billing period.
+ */
+export function windowStart(
+  window: UsageWindow,
+  now: Date,
+  periodStart: string | undefined
+): string | undefined | null {
+  if (window === 'all') return undefined;
+  if (window === 'cycle') return periodStart ?? null;
+  const days = window === '7d' ? 7 : 30;
+  return addDays(startOfDay(now), 1 - days).toISOString();
+}
+
+/** The share of the monthly allowance `micros` of counted cost is, in percent. */
+export function allowancePercent(
+  micros: number,
+  unit: Extract<UsageUnit, { kind: 'allowance' }>
+): number {
+  return (micros / (unit.includedCents * 10_000)) * 100;
+}
+
+function decimals(value: number, digits: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
+/**
+ * A share in percent, as precise as it needs to be to say something:
+ * <0.01%, 0.28%, 6.4%, 72%.
+ */
+export function formatPercent(percent: number, locale = 'en-US'): string {
+  if (percent <= 0) return `${decimals(0, 0, locale)}%`;
+  if (percent < 0.01) return `<${decimals(0.01, 2, locale)}%`;
+  if (percent < 1) return `${decimals(percent, 2, locale)}%`;
+  if (percent < 10) return `${decimals(percent, 1, locale)}%`;
+  return `${decimals(Math.round(percent), 0, locale)}%`;
+}
+
+/** A token count in a few characters: 940, 2.9k, 118k, 1.42M. */
+export function formatTokens(tokens: number, locale = 'en-US'): string {
+  if (tokens < 1_000) return decimals(Math.round(tokens), 0, locale);
+  if (tokens < 100_000) return `${decimals(tokens / 1_000, 1, locale)}k`;
+  if (tokens < 1_000_000)
+    return `${decimals(Math.round(tokens / 1_000), 0, locale)}k`;
+  if (tokens < 10_000_000) return `${decimals(tokens / 1_000_000, 2, locale)}M`;
+  return `${decimals(tokens / 1_000_000, 1, locale)}M`;
+}
+
+/** Tokens sent to the model, cached ones included. */
+export function tokensIn(totals: UsageTotals): number {
+  return totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
+}
+
+export function totalTokens(totals: UsageTotals): number {
+  return tokensIn(totals) + totals.outputTokens;
+}
+
+/** What `totals` spent, as a share of the allowance or as tokens. */
+export function usageText(
+  totals: UsageTotals,
+  unit: UsageUnit,
+  locale = 'en-US'
+): string {
+  if (unit.kind === 'tokens') return formatTokens(totalTokens(totals), locale);
+  return formatPercent(
+    allowancePercent(totals.countedCostMicros, unit),
+    locale
+  );
+}
+
+/** What `totals` spent, for the bar of a chart in `unit`. */
+export function usageAmount(totals: UsageTotals, unit: UsageUnit): number {
+  if (unit.kind === 'tokens') return totalTokens(totals);
+  return allowancePercent(totals.countedCostMicros, unit);
+}
+
+/** `part` of `whole`, in percent. */
+export function shareOf(part: UsageTotals, whole: UsageTotals): number {
+  if (whole.countedCostMicros > 0)
+    return (part.countedCostMicros / whole.countedCostMicros) * 100;
+  const tokens = totalTokens(whole);
+  return tokens > 0 ? (totalTokens(part) / tokens) * 100 : 0;
+}
+
+export const NO_USAGE: UsageTotals = {
+  calls: 0,
+  costMicros: 0,
+  countedCostMicros: 0,
+  ownKeyCostMicros: 0,
+  unpricedCalls: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};
+
+export function addTotals(a: UsageTotals, b: UsageTotals): UsageTotals {
+  return {
+    calls: a.calls + b.calls,
+    costMicros: a.costMicros + b.costMicros,
+    countedCostMicros: a.countedCostMicros + b.countedCostMicros,
+    ownKeyCostMicros: a.ownKeyCostMicros + b.ownKeyCostMicros,
+    unpricedCalls: a.unpricedCalls + b.unpricedCalls,
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+  };
+}
+
+function sumTotals(rows: readonly UsageTotals[]): UsageTotals {
+  return rows.reduce(addTotals, NO_USAGE);
+}
+
+/** What a group of usage rows is: a step of the routine, or what it created. */
+export type StepLabel =
+  | { kind: 'code'; index: number; title?: string }
+  | { kind: 'askAi'; index?: number; title?: string }
+  | { kind: 'condition' }
+  | { kind: 'upgrade' }
+  | { kind: 'created'; routines: number };
+
+export type StepRow = {
+  key: string;
+  label: StepLabel;
+  /** Runs with at least one of these calls. */
+  runs: number;
+  totals: UsageTotals;
+};
+
+/** The routine's one Ask AI step, which Ask AI usage belongs to. */
+function askAiStep(
+  steps: readonly StepDraft[] | undefined
+): { index: number; title?: string } | undefined {
+  const agents = (steps ?? []).flatMap((step, index) =>
+    step.kind === 'agent' ? [{ step, index }] : []
+  );
+  const [only] = agents;
+  if (agents.length !== 1 || !only) return undefined;
+  const title = only.step.instructions.trim().split('\n')[0]?.trim();
+  return { index: only.index, title: title || undefined };
+}
+
+function ownStepLabel(
+  source: UsageSource,
+  step: number | null | undefined,
+  steps: readonly StepDraft[] | undefined
+): StepLabel {
+  return match(source)
+    .returnType<StepLabel>()
+    .with('ask_ai', () => ({ kind: 'askAi', ...askAiStep(steps) }))
+    .with('condition', () => ({ kind: 'condition' }))
+    .with('sdk_upgrade', () => ({ kind: 'upgrade' }))
+    .with('code', () => {
+      const planned = step == null ? undefined : steps?.[step];
+      return {
+        kind: 'code',
+        index: step ?? -1,
+        title: planned?.kind === 'code' ? planned.title.trim() : undefined,
+      };
+    })
+    .exhaustive(() => ({ kind: 'code', index: step ?? -1 }));
+}
+
+/**
+ * The summary's "By step" rows: the routine's own steps in order, then what
+ * the routines it created spent, as one row.
+ */
+export function stepRows(
+  summary: Pick<RoutineUsageSummary, 'steps'>,
+  routineId: string,
+  steps: readonly StepDraft[] | undefined
+): StepRow[] {
+  const own = summary.steps.filter((row) => row.routineId === routineId);
+  const created = summary.steps.filter((row) => row.routineId !== routineId);
+  const rows: StepRow[] = own.map((row) => ({
+    key: `${row.source}:${row.step ?? ''}`,
+    label: ownStepLabel(row.source, row.step, steps),
+    runs: row.runs,
+    totals: row,
+  }));
+  if (created.length === 0) return rows;
+
+  // A created routine's runs are those of its busiest step; its steps share
+  // the same runs, so adding them would count a run once per step.
+  const runsByRoutine = new Map<string, number>();
+  for (const row of created)
+    runsByRoutine.set(
+      row.routineId,
+      Math.max(runsByRoutine.get(row.routineId) ?? 0, row.runs)
+    );
+  rows.push({
+    key: 'created',
+    label: { kind: 'created', routines: runsByRoutine.size },
+    runs: [...runsByRoutine.values()].reduce((sum, runs) => sum + runs, 0),
+    totals: sumTotals(created),
+  });
+  return rows;
+}
+
+/** The feature web searches are recorded under; they read as their own row. */
+const WEB_SEARCH = 'web_search';
+
+export type ModelRow = {
+  /** A model id, or null for web searches. */
+  model: string | null;
+  totals: UsageTotals;
+};
+
+/** The summary's "By model" rows, dearest first, with web searches apart. */
+export function modelRows(
+  models: readonly Pick<ModelUsage, 'model' | 'feature' | keyof UsageTotals>[]
+): ModelRow[] {
+  const byModel = new Map<string | null, UsageTotals>();
+  for (const row of models) {
+    const key = row.feature === WEB_SEARCH ? null : row.model;
+    byModel.set(key, addTotals(byModel.get(key) ?? NO_USAGE, row));
+  }
+  return [...byModel.entries()]
+    .map(([model, totals]) => ({ model, totals }))
+    .sort(
+      (a, b) =>
+        b.totals.countedCostMicros - a.totals.countedCostMicros ||
+        b.totals.costMicros - a.totals.costMicros
+    );
+}
+
+/** The chart's series, in the order they stack from the axis. */
+export type DaySeries = 'askAi' | 'code' | 'condition' | 'created';
+
+export const DAY_SERIES: readonly DaySeries[] = [
+  'askAi',
+  'code',
+  'condition',
+  'created',
+];
+
+function daySeries(row: Pick<DayUsage, 'direct' | 'source'>): DaySeries | null {
+  if (!row.direct) return 'created';
+  return (
+    match(row.source)
+      .returnType<DaySeries | null>()
+      .with('ask_ai', () => 'askAi')
+      .with('code', () => 'code')
+      .with('condition', () => 'condition')
+      // Upgrades don't count toward the allowance (D4).
+      .with('sdk_upgrade', () => null)
+      .exhaustive(() => null)
+  );
+}
+
+export type ChartDay = {
+  /** `yyyy-MM-dd` in the viewer's time zone. */
+  day: string;
+  date: Date;
+  usage: Record<DaySeries, UsageTotals>;
+  runs: number;
+};
+
+function emptyDay(date: Date): ChartDay {
+  return {
+    day: format(date, 'yyyy-MM-dd'),
+    date,
+    usage: {
+      askAi: NO_USAGE,
+      code: NO_USAGE,
+      condition: NO_USAGE,
+      created: NO_USAGE,
+    },
+    runs: 0,
+  };
+}
+
+/**
+ * Every day of the summary's window with what each source spent and how
+ * many runs started, in the viewer's time zone, which the summary was read
+ * in. `records` are the routine's runs.
+ */
+export function chartDays(
+  summary: Pick<RoutineUsageSummary, 'from' | 'to' | 'days'>,
+  records: readonly HistoryRecord[]
+): ChartDay[] {
+  const from = new Date(summary.from);
+  const to = new Date(summary.to);
+  if (!(from < to)) return [];
+  const days = eachDayOfInterval({
+    start: startOfDay(from),
+    end: new Date(to.getTime() - 1),
+  }).map(emptyDay);
+  const byDay = new Map(days.map((day) => [day.day, day]));
+
+  for (const row of summary.days) {
+    const series = daySeries(row);
+    const day = byDay.get(row.day);
+    if (!series || !day) continue;
+    day.usage[series] = addTotals(day.usage[series], row);
+  }
+  for (const record of records) {
+    const started = record.startedAt ? new Date(record.startedAt) : undefined;
+    if (!started || started < from || started >= to) continue;
+    const day = byDay.get(format(started, 'yyyy-MM-dd'));
+    if (day) day.runs += 1;
+  }
+  return days;
+}
+
+/** How the window's runs ended, by the runs list's filters. */
+export function windowRuns(
+  records: readonly HistoryRecord[],
+  from: string,
+  to: string
+): Record<RunFilter, number> {
+  const start = new Date(from);
+  const end = new Date(to);
+  const inWindow = records.filter((record) => {
+    const started = record.startedAt ? new Date(record.startedAt) : undefined;
+    return started !== undefined && started >= start && started < end;
+  });
+  const count = (filter: RunFilter) =>
+    inWindow.filter((record) => matchesFilter(record, filter)).length;
+  return {
+    all: inWindow.length,
+    acted: count('acted'),
+    failed: count('failed'),
+    skipped: count('skipped'),
+  };
+}
+
+/**
+ * What counts in the summary's total: everything but code rewrites for a new
+ * SDK, which are never billed (D4) but still carry tokens.
+ */
+export function billedTotal(
+  summary: Pick<RoutineUsageSummary, 'total' | 'steps'>
+): UsageTotals {
+  const upgrades = sumTotals(
+    summary.steps.filter((row) => row.source === 'sdk_upgrade')
+  );
+  return subtractTotals(summary.total, upgrades);
+}
+
+function subtractTotals(a: UsageTotals, b: UsageTotals): UsageTotals {
+  return {
+    calls: a.calls - b.calls,
+    costMicros: a.costMicros - b.costMicros,
+    countedCostMicros: a.countedCostMicros - b.countedCostMicros,
+    ownKeyCostMicros: a.ownKeyCostMicros - b.ownKeyCostMicros,
+    unpricedCalls: a.unpricedCalls - b.unpricedCalls,
+    inputTokens: a.inputTokens - b.inputTokens,
+    outputTokens: a.outputTokens - b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens - b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens - b.cacheWriteTokens,
+  };
+}
+
+/** The routine's own spend in the summary: everything but what it created. */
+export function directTotals(
+  summary: Pick<RoutineUsageSummary, 'routines'>,
+  routineId: string
+): UsageTotals {
+  return (
+    summary.routines.find((routine) => routine.routineId === routineId) ??
+    NO_USAGE
+  );
+}
+
+/** One step of a run's usage, as its popover lists them. */
+export type RunStepRow = {
+  key: string;
+  label: StepLabel;
+  /** The models it used, dearest first. */
+  models: string[];
+  totals: UsageTotals;
+};
+
+function groupParts<K>(
+  parts: readonly RunUsagePart[],
+  keyOf: (part: RunUsagePart) => K
+): Map<K, RunUsagePart[]> {
+  const groups = new Map<K, RunUsagePart[]>();
+  for (const part of parts) {
+    const key = keyOf(part);
+    groups.set(key, [...(groups.get(key) ?? []), part]);
+  }
+  return groups;
+}
+
+/** A run's usage by step, in step order, with what each step's calls used. */
+export function runStepRows(
+  run: Pick<RunUsage, 'parts'>,
+  steps: readonly StepDraft[] | undefined
+): RunStepRow[] {
+  const groups = groupParts(
+    run.parts,
+    (part) => `${part.source}:${part.step ?? ''}`
+  );
+  return [...groups.values()]
+    .flatMap((parts) => {
+      const [first] = parts;
+      if (!first) return [];
+      // Parts come dearest first, so the models do too.
+      const models = [...new Set(parts.map((part) => part.model))];
+      return [
+        {
+          key: `${first.source}:${first.step ?? ''}`,
+          label: ownStepLabel(first.source, first.step, steps),
+          models,
+          totals: sumTotals(parts),
+        },
+      ];
+    })
+    .sort((a, b) => stepOrder(a.label) - stepOrder(b.label));
+}
+
+/** Where a step's row sorts: the condition first, the steps in order, upgrades last. */
+function stepOrder(label: StepLabel): number {
+  return match(label)
+    .with({ kind: 'condition' }, () => -1)
+    .with({ kind: 'code' }, ({ index }) => index)
+    .with({ kind: 'askAi' }, ({ index }) => index ?? 1_000)
+    .with({ kind: 'upgrade' }, () => 2_000)
+    .with({ kind: 'created' }, () => 3_000)
+    .exhaustive();
+}
+
+/** A run's usage by model, dearest first. */
+export function runModelRows(run: Pick<RunUsage, 'parts'>): ModelRow[] {
+  return modelRows(run.parts);
+}
+
+/** The runs whose usage the summary leaves out of its total: they used none. */
+export function hasUsage(totals: UsageTotals): boolean {
+  return totals.calls > 0;
+}
