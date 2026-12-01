@@ -4,6 +4,7 @@ import {
 } from '@app/components/view-shell/search-operator-text';
 import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
 import { SEARCH_OPERATORS_DOCS_URL } from '@app/constants/docs-links';
+import { searchTokenAtEnd } from '@app/features/next-soup/core/search-operator-completions';
 import {
   type SearchOperatorBinding,
   searchOperatorSpans,
@@ -70,13 +71,13 @@ export function MobileSearchInput() {
   // notably the category pills, so switching categories keeps the keyboard up.
   usePreserveFocusOnButtonTaps(container);
 
+  const composing = () =>
+    universalInputEnabled() && SearchState.session().universalInputActive();
+
   // The X explicitly ends search: close() resets
   // the query and unmounts the search row with its input (dropping the
   // keyboard). The Search view only exists for searching, so exiting from it
   // returns to the default view.
-  const composing = () =>
-    universalInputEnabled() && SearchState.session().universalInputActive();
-
   const handleClear = () => {
     if (composing()) SearchState.session().setQuery('');
     SearchState.close();
@@ -84,14 +85,22 @@ export function MobileSearchInput() {
   };
 
   // The keyboard's Search key runs the full-text search and drops the
-  // keyboard to show the results, as Mail's field does. Universal Input's form
-  // makes the field its editor, where Return adds a line. WebKit sends the
-  // Enter that commits an input method's candidate with keyCode 229.
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || composing()) return;
-    if (event.isComposing || event.keyCode === 229) return;
+  // keyboard to show the results, as Mail's field does. It is read from the
+  // line break Return would insert, which an input method's committing Return
+  // never inserts. An operator still at the end gets a space, as the opener
+  // gives its search, so its suggestions give way to the results. Universal
+  // Input's form makes the field its editor, where Return adds a line.
+  const handleBeforeInput = (event: InputEvent) => {
+    if (composing() || event.isComposing) return;
+    if (
+      event.inputType !== 'insertLineBreak' &&
+      event.inputType !== 'insertParagraph'
+    )
+      return;
 
     event.preventDefault();
+    const text = SearchState.query();
+    if (searchTokenAtEnd(text)?.includes(':')) SearchState.setQuery(`${text} `);
     SearchState.searchFullText();
     inputRef?.blur();
   };
@@ -170,7 +179,7 @@ export function MobileSearchInput() {
             onCompositionEnd={(e) =>
               SearchState.setQuery(e.currentTarget.value)
             }
-            onKeyDown={handleKeyDown}
+            onBeforeInput={handleBeforeInput}
           />
         </div>
         {/* The empty field offers its tips beside the X, as Mail's does. */}

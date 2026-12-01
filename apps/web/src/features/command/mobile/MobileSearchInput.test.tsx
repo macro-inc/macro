@@ -54,16 +54,53 @@ it('runs the full-text search on the keyboard Search key and drops the keyboard'
   expect(input.getAttribute('enterkeyhint')).toBe('search');
   input.focus();
   fireEvent.input(input, { target: { value: 'birds' } });
-  expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(true);
+  expect(
+    fireEvent(
+      input,
+      new InputEvent('beforeinput', {
+        inputType: 'insertLineBreak',
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  ).toBe(true);
   expect(SearchState.mode()).toBe('name');
   expect(document.activeElement).toBe(input);
-  expect(fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })).toBe(
-    false
-  );
+  expect(
+    fireEvent(
+      input,
+      new InputEvent('beforeinput', {
+        inputType: 'insertLineBreak',
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  ).toBe(false);
   expect(SearchState.mode()).toBe('full-text');
   expect(SearchState.query()).toBe('birds');
   expect(document.activeElement).not.toBe(input);
   expect(SearchState.isOpen()).toBe(true);
+});
+
+it('ends an operator still being typed so the Search key shows its results', () => {
+  SearchState.open();
+  render(() => <MobileSearchInput />);
+  const input = screen.getByPlaceholderText('Search…');
+  input.focus();
+  fireEvent.input(input, { target: { value: 'launch after:' } });
+  expect(
+    fireEvent(
+      input,
+      new InputEvent('beforeinput', {
+        inputType: 'insertParagraph',
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  ).toBe(false);
+  expect(SearchState.query()).toBe('launch after: ');
+  expect(SearchState.mode()).toBe('full-text');
 });
 
 it('offers the search tips while the field is empty', () => {

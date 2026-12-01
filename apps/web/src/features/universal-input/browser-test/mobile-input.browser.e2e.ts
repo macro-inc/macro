@@ -225,7 +225,7 @@ test('writes the search filters into Search for on mobile and opens a filtered h
   await expect(input).not.toBeVisible();
 });
 
-test('searches with the keyboard Search key until the form shows', async ({
+test('runs the search on the keyboard Search key and ends an operator still being typed', async ({
   page,
 }) => {
   await page.goto('/?mobile-search&eligible');
@@ -246,6 +246,19 @@ test('searches with the keyboard Search key until the form shows', async ({
     '"query":"birds"'
   );
   await expect(page.getByTestId('mobile-query')).toHaveText('birds');
+  const results = page.getByRole('region', {
+    name: 'Search results',
+    exact: true,
+  });
+  const dates = page.getByRole('listbox', { name: 'Date', exact: true });
+  await input.fill('launch after:');
+  await expect(dates).toBeVisible();
+  await expect(results).not.toBeVisible();
+  await input.press('Enter');
+  await expect(input).toHaveValue('launch after: ');
+  await expect(input).not.toBeFocused();
+  await expect(dates).not.toBeVisible();
+  await expect(results).toBeVisible();
 });
 
 test('keeps ordinary mobile search when the rollout flag is off and closes cleanly', async ({
