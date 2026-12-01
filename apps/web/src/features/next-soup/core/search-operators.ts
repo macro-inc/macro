@@ -823,13 +823,14 @@ const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
  * writes it, so the service reads it whole. A name the field doesn't know
  * (yet: its lists may still be loading) keeps today's reading.
  */
-function joinKnownNames(
+export function joinKnownNames(
   text: string,
   tokens: QueryToken[],
   known: SearchOperatorKnownNames | undefined,
-  bound: ReadonlySet<string>
+  bindings: readonly SearchOperatorBinding[]
 ): QueryToken[] {
   if (!known) return tokens;
+  const bound = new Set(boundTerms(bindings).keys());
   const plain = (token: QueryToken | undefined, after: QueryToken) =>
     token !== undefined &&
     token.token === token.term &&
@@ -979,7 +980,7 @@ function readQuery(
     text,
     finishedTokens(text, bindings),
     known,
-    new Set(boundTerms(bindings).keys())
+    bindings
   );
   const first = read(all);
   if (!first.searchesEmail) return first;

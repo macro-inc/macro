@@ -7,9 +7,13 @@ import {
   asSearchValue,
   type SearchOperatorValues,
 } from './search-operator-completions';
-import type { SearchOperatorLookup } from './search-operator-filters';
+import {
+  type SearchOperatorLookup,
+  searchOperatorKnownNames,
+} from './search-operator-filters';
 import {
   isUnfinishedSearchOperator,
+  joinKnownNames,
   readSearchOperators,
   type SearchOperatorBinding,
   type SearchOperatorGroup,
@@ -43,7 +47,7 @@ const NAMED_KINDS: Partial<Record<SearchOperatorName, NamedKind>> = {
 /** The value typed after an operator that waits for a whole address. */
 const ADDRESS_VALUE = /^(assignee|author|inbox):(.+)$/i;
 
-type Token = { term: string; start: number; end: number };
+type Token = { token: string; term: string; start: number; end: number };
 
 /** The search's tokens, split by whitespace outside phrase quotes, in place. */
 function tokensOf(text: string): Token[] {
@@ -51,9 +55,9 @@ function tokensOf(text: string): Token[] {
   let start = -1;
   let inQuotes = false;
   const close = (end: number) => {
-    const term =
-      start < 0 ? undefined : splitSearchTerms(text.slice(start, end))[0];
-    if (term !== undefined) tokens.push({ term, start, end });
+    const token = start < 0 ? '' : text.slice(start, end);
+    const term = start < 0 ? undefined : splitSearchTerms(token)[0];
+    if (term !== undefined) tokens.push({ token, term, start, end });
     start = -1;
   };
   for (let index = 0; index < text.length; index++) {
@@ -125,7 +129,14 @@ export function unmatchedSearchOperator(
   lookup: SearchOperatorLookup,
   bindings: readonly SearchOperatorBinding[] = []
 ): UnmatchedSearchOperator | undefined {
-  const tokens = tokensOf(text);
+  // A tag or channel the lookup knows by a name of several words reads whole,
+  // as the search reads it.
+  const tokens = joinKnownNames(
+    text,
+    tokensOf(text),
+    searchOperatorKnownNames(lookup),
+    bindings
+  );
   const read = readSearchOperators(
     tokens.map(({ term }) => term),
     true,

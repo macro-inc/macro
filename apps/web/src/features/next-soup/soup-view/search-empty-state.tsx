@@ -88,6 +88,7 @@ export function SearchEmptyState() {
       description={description()}
       primaryAction={fixAction()}
       documentationUrl={`${DOCS_BASE}/product/search`}
+      documentationLabel={t('searchResults.documentation')}
     />
   );
 }

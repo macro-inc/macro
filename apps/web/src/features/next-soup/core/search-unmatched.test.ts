@@ -79,6 +79,29 @@ describe('unmatchedSearchOperator', () => {
     ).toBeUndefined();
   });
 
+  it('reads a known name of several words whole, as the search does', () => {
+    const lookup: SearchOperatorLookup = {
+      ...LOOKUP,
+      tags: (name) =>
+        name.toLowerCase() === 'q3 plan'
+          ? [{ propertyId: 'tags', optionId: 'q3' }]
+          : [],
+      channels: (name) => (name.toLowerCase() === 'launch pad' ? ['c2'] : []),
+    };
+    expect(
+      unmatchedSearchOperator('budget tag:Q3 plan', lookup)
+    ).toBeUndefined();
+    expect(
+      unmatchedSearchOperator('in:#launch pad budget', lookup)
+    ).toBeUndefined();
+    expect(unmatchedSearchOperator('budget tag:Q4 plan', lookup)).toEqual({
+      kind: 'tag',
+      name: 'Q4',
+      start: 7,
+      end: 13,
+    });
+  });
+
   it('names nothing of a kind whose names are still loading', () => {
     const channelsLoading: SearchOperatorLookup = {
       ...LOOKUP,
