@@ -4,13 +4,23 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { MergeRecordType } from './mergeRecordType';
+import type { PeopleMergeRequest } from './peopleMergeRequest';
 import type { SharingRulesChoice } from './sharingRulesChoice';
 
 /**
  * A reviewed merge to commit.
  */
 export interface MergeCommitRequest {
+  /**
+   * For a company merge whose review lists `peopleMerges`: one entry per
+group, merging its people in the same commit. This is how the
+review's `same_address_people` block is resolved; without it the
+merge is refused with `merge_conflict`.
+   * @maxItems 50
+   */
+  people?: PeopleMergeRequest[];
   /** The kind of record merged. */
   recordType: MergeRecordType;
   /** A new key per merge, reused only to retry the same one: a retry

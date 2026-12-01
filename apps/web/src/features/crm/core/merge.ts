@@ -75,10 +75,111 @@ export type MergeReview = {
   /** How many teammates' email sharing names a merged record. */
   sharingRules?: { teammates: number; keepFits: boolean } | null;
   blocked?: MergeBlock | null;
+  /**
+   * For companies whose people share addresses: the people merges this merge
+   * runs too, which resolve its `same_address_people` block. A server that
+   * can't merge them leaves this out and the block stands.
+   */
+  peopleMerges?: MergePeopleMerges | null;
 };
 
 /** What teammates' email sharing naming a merged record becomes. */
 export type MergeSharingChoice = 'keep' | 'stop';
+
+/** A person in a group of people sharing an address across the companies. */
+export type MergeGroupedPerson = {
+  contactId: string;
+  name?: string | null;
+  /** The merged company they are filed under. */
+  companyId: string;
+  addresses: string[];
+  archived: boolean;
+};
+
+/**
+ * Why a group of people can't be merged with their companies. A kind this
+ * build doesn't know arrives as `unknown`.
+ */
+export type MergePeopleGroupBlock =
+  | { kind: 'archived_people'; contactIds: string[] }
+  | { kind: 'too_many_people'; people: number; max: number }
+  | { kind: 'unknown' };
+
+/** What a group's people merge does, as a people merge's own review shows. */
+export type MergePeopleReview = Pick<
+  MergeReview,
+  | 'survivor'
+  | 'sources'
+  | 'identifiers'
+  | 'moves'
+  | 'sharedPipelines'
+  | 'conflicts'
+  | 'sharingRules'
+>;
+
+/**
+ * People under different companies linked by the addresses they share. The
+ * merge makes each group one person, keeping `keep`.
+ */
+export type MergePeopleGroup = {
+  addresses: string[];
+  people: MergeGroupedPerson[];
+  keep: string;
+  /** Absent while the group is blocked. */
+  review?: MergePeopleReview | null;
+  blocked?: MergePeopleGroupBlock | null;
+};
+
+export type MergePeopleMerges = {
+  groups: MergePeopleGroup[];
+  /** More groups than one merge takes: how many there are, none listed. */
+  tooManyGroups?: number | null;
+  maxGroups: number;
+};
+
+/** A people merge a company merge runs in the same commit. */
+export type MergePeopleChoice = {
+  survivorId: string;
+  sourceIds: string[];
+  sharingRules: MergeSharingChoice;
+};
+
+/** A group's identity across reviews: its people, whoever it keeps. */
+export function peopleGroupKey(group: MergePeopleGroup): string {
+  return group.people
+    .map((person) => person.contactId)
+    .sort()
+    .join(',');
+}
+
+/**
+ * The people merges that resolve a review's block, when every group can
+ * merge; otherwise none, and the block stands.
+ */
+export function resolvingPeopleMerges(
+  review: MergeReview
+): MergePeopleGroup[] | undefined {
+  const merges = review.peopleMerges;
+  if (review.blocked?.kind !== 'same_address_people' || !merges) return;
+  if (merges.tooManyGroups != null || merges.groups.length === 0) return;
+  return merges.groups.every((group) => !group.blocked && group.review)
+    ? merges.groups
+    : undefined;
+}
+
+/** Each group's people merge, keeping its `keep`, as a commit names it. */
+export function peopleChoices(
+  groups: MergePeopleGroup[],
+  sharing: (group: MergePeopleGroup) => MergeSharingChoice
+): MergePeopleChoice[] {
+  return groups.map((group) => ({
+    survivorId: group.keep,
+    sourceIds: group.people
+      .map((person) => person.contactId)
+      .filter((id) => id !== group.keep),
+    sharingRules: sharing(group),
+  }));
+}
 
 /** Why the server refused a review or a commit. */
 export type MergeRefusal = {
@@ -98,6 +199,8 @@ export type MergeCommands = {
   review(input: {
     survivorId: string;
     sourceIds: string[];
+    /** Whom groups of people sharing an address keep, one id per group. */
+    keepPeople?: string[];
   }): Promise<MergeAnswer<MergeReview>>;
   commit(
     input: {
@@ -106,6 +209,8 @@ export type MergeCommands = {
       revision: string;
       requestKey: string;
       sharingRules: MergeSharingChoice;
+      /** One per group the review listed, merged in the same commit. */
+      people?: MergePeopleChoice[];
     },
     /** Called when the merge is held to send later rather than sent now. */
     onHeld?: () => void
