@@ -149,8 +149,8 @@ the gateway `/email` prefix.
 - The API logs "database pool usage" once a minute (`db_pool_usage.rs`:
   `db.client.connection.used`, `idle`, `max`). A `used` count that climbs
   while traffic does not is a pool losing connections; the API's pool is 20
-  per task in production (10 in dev), and once it is full every route waits
-  30 s and fails.
+  per task in production (10 in dev), and once every connection is lost, each
+  request that needs one waits out the 30 s acquire timeout and fails.
 - The API's server spans come from `macro_tower_layers`
   (`api::traced`). tower-http's default `TraceLayer` span is DEBUG, below the
   exporter's INFO filter, so an API wrapped in it sends no server spans.

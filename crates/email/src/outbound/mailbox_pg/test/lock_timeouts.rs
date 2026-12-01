@@ -182,24 +182,28 @@ async fn a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back(
         .fetch_one(&mut *population)
         .await
         .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *population)
+        .await
+        .unwrap();
 
-    let hung_up = tokio::time::timeout(
-        Duration::from_secs(2),
-        notifications.receive(
-            attempt,
-            vec![WatchNotification {
-                subscription_id: "subscription".to_owned(),
-                client_state: "secret".to_owned(),
-                hint: WatchHint::Changed,
-                message: None,
-            }],
-        ),
-    )
-    .await;
-    assert!(
-        hung_up.is_err(),
-        "the webhook waits on the link: {hung_up:?}"
-    );
+    // Hang up once the webhook waits on the link, as its caller did.
+    let mut receive = Box::pin(notifications.receive(
+        attempt,
+        vec![WatchNotification {
+            subscription_id: "subscription".to_owned(),
+            client_state: "secret".to_owned(),
+            hint: WatchHint::Changed,
+            message: None,
+        }],
+    ));
+    tokio::select! {
+        finished = &mut receive => panic!("the webhook did not wait on the link: {finished:?}"),
+        waiting = tokio::time::timeout(Duration::from_secs(4), blocked_by(&db, holder)) => {
+            waiting.expect("the webhook waits on the link");
+        }
+    }
+    drop(receive);
 
     // The statement fails at the 5 s lock timeout, and its connection is
     // closed and replaced by a new one.
@@ -209,6 +213,20 @@ async fn a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back(
         "the pool lost the connection's slot, or handed the old one back: {after:?}"
     );
     population.rollback().await.unwrap();
+}
+
+/// Returns once some backend waits on a lock that `holder` holds.
+async fn blocked_by(db: &PgPool, holder: i32) {
+    while !sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))) AS "waiting!""#,
+        holder,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+    {
+        tokio::task::yield_now().await;
+    }
 }
 
 /// The server process behind the pool's next connection.
