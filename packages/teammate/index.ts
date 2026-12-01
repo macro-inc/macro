@@ -252,7 +252,11 @@ const claudeAgent = agentClaude({
   },
   guards,
   wakeId: () => Bun.randomUUIDv7(),
-  started: wakeIds.started,
+  started: (event, id) => {
+    wakeIds.started(event, id);
+    wiring.wakeStarted(id);
+  },
+  ended: wiring.wakeEnded,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.

@@ -7,6 +7,7 @@
  * app sent.
  */
 import { z } from 'zod';
+import { relayRefusalHeader } from '../../context/relay.ts';
 import { defaultRetryAfterMs } from './config.ts';
 
 /** Where the harness is (the relay's `agent-harness` address, or the real one), and the key to present. */
@@ -14,6 +15,9 @@ export type Endpoint = { readonly origin: string; readonly key: string };
 
 /** The header a Macro user key travels in. */
 export const keyHeader = 'x-macro-user-api-key';
+
+/** The header a script names its wake in, so the relay counts its calls against that wake. */
+export const wakeHeader = 'x-muppet-wake-id';
 
 export const ConnectedApp = z.object({
   kind: z.enum(['app', 'custom']),
@@ -63,8 +67,12 @@ export type Sent =
       readonly json: unknown;
       readonly bytes: number;
       readonly retryAfter: string | null;
+      /** Set when the agent's relay answered itself, not the service. */
+      readonly byRelay: boolean;
     }
   | { readonly kind: 'unreachable' }
+  /** The answer was longer than `answerBytes`, and wasn't read. */
+  | { readonly kind: 'too_large' }
   | { readonly kind: 'timed_out' };
 
 export type HarnessPorts = {
@@ -72,10 +80,14 @@ export type HarnessPorts = {
   readonly endpoint: () => Promise<Endpoint>;
   /** A signal that aborts after `ms`: the call's deadline. */
   readonly deadline: (ms: number) => AbortSignal;
+  /** The most of an answer that is read: past it, the answer is given up. */
+  readonly answerBytes: number;
 };
 
 export type Harness = {
   readonly send: (request: {
+    /** The wake this process runs in, if any. */
+    readonly wake?: string;
     readonly method: 'GET' | 'POST';
     readonly path: string;
     readonly query?: Readonly<Record<string, string>>;
@@ -85,10 +97,50 @@ export type Harness = {
   }) => Promise<Sent>;
 };
 
+/** A response's body as text, read only up to `limit` bytes: undefined past it. */
+const bounded = async (
+  response: Response,
+  limit: number
+): Promise<string | undefined> => {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return '';
+  const chunks: Uint8Array[] = [];
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    read += value.byteLength;
+    if (read > limit) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const whole = new Uint8Array(read);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(whole);
+};
+
+/** The reason the agent's relay gave for refusing, if it gave one. */
+const relayReason = (json: unknown): string =>
+  typeof json === 'object' &&
+  json !== null &&
+  'reason' in json &&
+  typeof json.reason === 'string'
+    ? json.reason
+    : "the agent's relay refused the request";
+
 export const harness = (ports: HarnessPorts): Harness => ({
-  send: async ({ method, path, query, body, timeoutMs, traceparent }) => {
-    const { origin, key } = await ports.endpoint();
+  send: async ({ wake, method, path, query, body, timeoutMs, traceparent }) => {
+    const where = await ports.endpoint().catch(() => undefined);
+    if (where === undefined) return { kind: 'unreachable' };
+    const { origin, key } = where;
     const headers = new Headers({ [keyHeader]: key });
+    if (wake !== undefined) headers.set(wakeHeader, wake);
     if (body !== undefined) headers.set('content-type', 'application/json');
     if (traceparent !== undefined) headers.set('traceparent', traceparent);
     const search =
@@ -103,7 +155,8 @@ export const harness = (ports: HarnessPorts): Harness => ({
           signal,
         })
       );
-      const text = await response.text();
+      const text = await bounded(response, ports.answerBytes);
+      if (text === undefined) return { kind: 'too_large' };
       const json: unknown = (() => {
         try {
           return text === '' ? undefined : JSON.parse(text);
@@ -117,6 +170,7 @@ export const harness = (ports: HarnessPorts): Harness => ({
         json,
         bytes: new TextEncoder().encode(text).length,
         retryAfter: response.headers.get('retry-after'),
+        byRelay: response.headers.has(relayRefusalHeader),
       };
     } catch {
       return signal.aborted ? { kind: 'timed_out' } : { kind: 'unreachable' };
@@ -141,7 +195,17 @@ export const failure = (sent: Sent): Failure => {
     return { kind: 'upstream_failed', reason: "Macro couldn't be reached" };
   if (sent.kind === 'timed_out')
     return { kind: 'upstream_failed', reason: 'no answer in time' };
+  if (sent.kind === 'too_large')
+    return {
+      kind: 'upstream_failed',
+      reason: 'the answer was too large to read',
+    };
   const { status } = sent;
+  // The relay's own answer: a guard or a cap said no, or it couldn't check.
+  if (sent.byRelay)
+    return status >= 500
+      ? { kind: 'upstream_failed', reason: relayReason(sent.json) }
+      : { kind: 'refused', reason: relayReason(sent.json) };
   if (status === 404) return { kind: 'not_found' };
   if (status === 429)
     return {

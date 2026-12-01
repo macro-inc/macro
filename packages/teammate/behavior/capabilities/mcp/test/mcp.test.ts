@@ -41,12 +41,14 @@ type Span = {
 const rig = ({
   answers = () => ({ status: 200, body: [] }),
   caps = defaultMcpCaps,
-  wakeId = 'wake-1',
+  wake = 'wake-1',
+  answerBytes = limits.answerBytes,
   resultBytes = limits.resultBytes,
 }: {
   readonly answers?: (request: Request) => Answer | 'hang' | 'throw';
   readonly caps?: McpCaps;
-  readonly wakeId?: string;
+  readonly wake?: string;
+  readonly answerBytes?: number;
   readonly resultBytes?: number;
 } = {}) => {
   const requests: { request: Request; body: string }[] = [];
@@ -58,6 +60,7 @@ const rig = ({
     mcp: {
       harness: harness({
         endpoint: async () => ({ origin, key: relayToken }),
+        answerBytes,
         deadline: (ms) => {
           const controller = new AbortController();
           deadlines.push({ ms, controller });
@@ -81,7 +84,7 @@ const rig = ({
       }),
       ledger: fileCallLedger({ disk, join, directory: 'state/run/mcp/calls' }),
       guards,
-      wakeId,
+      wake,
       clock,
       timeZone: 'Europe/Berlin',
       caps,
@@ -246,39 +249,121 @@ test('a call passes the guards first: one they refuse is never sent or counted',
   expect(disk.files.size).toBe(0);
 });
 
-test('calls are capped per wake and per owner day, on the ledger', async () => {
+test("a script answers early from the agent's ledger, and never writes it", async () => {
   const done = () => ok({ isError: false, content: [] });
-  const first = rig({ answers: done, caps: { perWake: 2, perDay: 3 } });
-  const once = () =>
-    call(first.context, { server: linear, tool: 'list_issues' });
-  expect((await once()).kind).toBe('ok');
-  expect((await once()).kind).toBe('ok');
-  const third = await once();
-  expect(third).toMatchObject({ kind: 'refused' });
-  expect(third.kind === 'refused' && third.reason).toContain('mcpCallsPerWake');
-  expect(first.requests).toHaveLength(2);
-  // The ledger holds when and which wake, never what was called.
-  const ledger = [...first.disk.files.entries()];
-  expect(ledger.map(([path]) => path)).toEqual([
-    'state/run/mcp/calls/2026-12-01.jsonl',
-  ]);
-  expect(ledger[0]?.[1]).not.toContain('list_issues');
-
-  // Another wake on the same day shares the day's cap.
-  const second = rig({ answers: done, caps: { perWake: 2, perDay: 3 } });
-  for (const [path, text] of first.disk.files)
-    second.disk.files.set(path, text);
+  const ledgerFile = 'state/run/mcp/calls/2026-12-01.jsonl';
+  const line = (wake: string) =>
+    `${JSON.stringify({ at: '2026-12-01T14:00:00Z', wake })}\n`;
+  const capped = rig({ answers: done, caps: { perWake: 2, perDay: 3 } });
+  capped.disk.files.set(ledgerFile, line('wake-1') + line('wake-1'));
+  const refused = await call(capped.context, {
+    server: linear,
+    tool: 'list_issues',
+  });
+  expect(refused.kind === 'refused' && refused.reason).toContain(
+    'mcpCallsPerWake'
+  );
+  // Another wake has room in its own count, until the day's is spent.
   const other = {
-    ...second.context,
-    mcp: { ...second.context.mcp, wakeId: 'wake-2' },
+    ...capped.context,
+    mcp: { ...capped.context.mcp, wake: 'wake-2' },
   };
   expect(
     (await call(other, { server: linear, tool: 'list_issues' })).kind
   ).toBe('ok');
-  const over = await call(other, { server: linear, tool: 'list_issues' });
-  expect(over.kind === 'refused' && over.reason).toContain('mcpCallsPerDay');
+  expect(capped.disk.files.get(ledgerFile)).toBe(
+    line('wake-1') + line('wake-1')
+  );
+  capped.disk.files.set(
+    ledgerFile,
+    line('wake-1') + line('wake-1') + line('wake-3')
+  );
+  const day = await call(other, { server: linear, tool: 'list_issues' });
+  expect(day.kind === 'refused' && day.reason).toContain('mcpCallsPerDay');
+  expect(capped.requests).toHaveLength(1);
 });
 
+test('a ledger that cannot be read is upstream_failed, not a throw', async () => {
+  const { context, requests } = rig();
+  const broken = {
+    ...context,
+    mcp: {
+      ...context.mcp,
+      ledger: {
+        add: async () => undefined,
+        count: async () => {
+          throw new Error('disk gone');
+        },
+      },
+    },
+  };
+  expect(await call(broken, { server: linear, tool: 'list_issues' })).toEqual({
+    kind: 'upstream_failed',
+    reason: "the call ledger couldn't be read",
+  });
+  expect(requests).toHaveLength(0);
+});
+
+test('a server is checked at run time: its kind, and a key that is one path segment', async () => {
+  const { context, requests } = rig();
+  for (const server of [
+    { kind: 'other', key: 'x' },
+    { kind: 'app', key: '..' },
+    { kind: 'app', key: 'a/b' },
+    { kind: 'app', key: '' },
+  ]) {
+    // A script can get around the types with JSON it parsed.
+    const smuggled: { kind: 'app'; key: string } = JSON.parse(
+      JSON.stringify(server)
+    );
+    expect(() => call(context, { server: smuggled, tool: 'x' })).toThrow();
+  }
+  expect(requests).toHaveLength(0);
+});
+
+test("the guards see a server's name, so a mail server added by URL is mail", async () => {
+  const { context, requests } = rig();
+  const result = await call(context, {
+    server: { kind: 'custom', key: 'c-7f3a', name: 'Team Mail' },
+    tool: 'send',
+    arguments: {},
+  });
+  expect(result.kind === 'refused' && result.reason).toStartWith('no-email: ');
+  expect(requests).toHaveLength(0);
+});
+
+test("the relay's own refusal is told apart from the harness's", async () => {
+  const { context } = rig({
+    answers: () => ({
+      status: 403,
+      body: { reason: 'no-email: not from here' },
+      headers: { 'x-muppet-relay-refusal': '1' },
+    }),
+  });
+  expect(await call(context, { server: linear, tool: 'x' })).toEqual({
+    kind: 'refused',
+    reason: 'no-email: not from here',
+  });
+  const harness = rig({ answers: () => ({ status: 403 }) });
+  expect(await call(harness.context, { server: linear, tool: 'x' })).toEqual({
+    kind: 'refused',
+    reason: "Macro refused: this account can't use connected apps",
+  });
+});
+
+test('an answer past the read limit is given up, not read', async () => {
+  const { context } = rig({
+    answerBytes: 100,
+    answers: () =>
+      ok({
+        isError: false,
+        content: [{ type: 'text', text: 'x'.repeat(500) }],
+      }),
+  });
+  expect(await call(context, { server: linear, tool: 'x' })).toMatchObject({
+    kind: 'upstream_failed',
+  });
+});
 test('a result over the limit is cut, and says so', async () => {
   const big = 'x'.repeat(5000);
   const { context, spans } = rig({

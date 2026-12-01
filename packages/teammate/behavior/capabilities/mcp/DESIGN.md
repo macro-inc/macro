@@ -6,14 +6,16 @@ teammate's side: four functions (`servers`, `tools`, `search`, `call`) over the 
 `/teammates/me/connected-apps` routes.
 
 ```
-script ─ mcp.call ─ guards ─ caps (ledger) ─ relay /agent-harness/… ─ harness ─ the app's MCP server
+script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, counted) ─ /agent-harness/… ─ harness ─ the app
 ```
 
 | File         | What it holds                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------- |
 | `config.ts`  | Routes, caps (200 a wake, 2000 a day; `mcpCallsPerWake`/`PerDay` in `agent.json`), limits. |
 | `harness.ts` | The HTTP port: one `send`, the answers' schemas, and statuses mapped to failure values.  |
-| `ledger.ts`  | Calls counted on disk per owner's day, by wake; the cap check. Pure but for the disk.     |
+| `guarded.ts` | What a server and a call are to the guards and caps: kinds, keys, the tool name, `admit`. |
+| `gate.ts`    | The relay's gate, in the agent's process: where the guards and caps hold.                |
+| `ledger.ts`  | Calls per owner's day, by wake: files a script reads, held in memory by the agent.       |
 | `result.ts`  | A result cut to 256 KB (content first, then structured content). Pure.                   |
 | `index.ts`   | The four functions, their spans, and the module.                                         |
 | `context.ts` | The real ports: the SDK client's `agent-harness` address and key, the wake id, the disk. |
@@ -27,13 +29,29 @@ script ─ mcp.call ─ guards ─ caps (ledger) ─ relay /agent-harness/… �
   `refused`, 5xx, unreachable, timeout or an unreadable answer `upstream_failed` (a call's outcome is
   then unknown). A tool's own `isError` stays an `ok` answer: the text is the tool's, and for an app
   the owner hasn't connected it says how to connect it, which the agent passes on.
+- **The relay holds the line.** A script can call the relay without the capability, so the guards
+  and caps are enforced in the agent's process, by the relay's gate (`gate.ts`), on every
+  `POST agent-harness/teammates/me/connected-apps/<kind>/<key>/calls`; any other method or path
+  under `connected-apps` but a listing (GET) is refused. Paths are compared decoded with empty
+  segments dropped. The capability checks the same in the script first, only to answer early.
+  The relay's own answers carry `x-muppet-relay-refusal`, so its 403 (a guard or a cap, with the
+  reason) isn't taken for the harness's.
 - **Guards first.** Each call goes through the agent's guard list as the tool
-  `mcp:<kind>/<key>/<tool>` with its arguments as input, as a Claude Code tool call does, so
-  `no-email` refuses a mail app's send. A refused call is not sent or counted.
-- **Caps.** Counted when sent, whatever the answer. The wake is the script's `MUPPET_WAKE_ID`;
-  `bin/agent` from a shell counts as a wake of its own. Two scripts at once can pass a cap by the
-  calls in flight: it bounds a runaway loop, it is not a meter.
+  `mcp:<kind>/<key>/<tool> (<name>)` with its arguments as input, as a Claude Code tool call does.
+  The gate takes the name from the harness's listing, so `no-email` sees a mail server added by
+  URL, whose key is only an id. A refused call is not sent or counted.
+- **Caps.** Counted by the gate when it lets a call go, whatever the answer. The agent's process is
+  the ledger's one writer: it reads each day's file once and then counts in memory, so a script that
+  edits or deletes the files (it can: scripts write the workspace) changes nothing until the agent
+  restarts. The wake is the script's `x-muppet-wake-id` only while the agent runs that wake
+  (`agentClaude`'s `started` and `ended`); any other id, or none, counts under one shared key, so a
+  made-up id earns no calls. A ledger that can't be read is `upstream_failed`, not a throw.
+- **Bounded reads.** An answer is read off the wire up to 4 MB; a longer one is given up
+  (`upstream_failed`), never read whole. What is read is then cut to 256 KB as above.
+- **Checked at run time.** A script can get around the types with JSON it parsed, so `kind` must be
+  `app` or `custom` and a key one path segment (not `.`, `..`, nor holding `/` or `\`).
 - **Spans:** `agent.mcp.servers`, `agent.mcp.tools`, `agent.mcp.search`, `agent.mcp.call`, with
   `mcp.server.kind`, `mcp.server.key`, `mcp.tool.name`, `mcp.outcome`, `mcp.duration_ms`,
-  `mcp.result.bytes`, `mcp.truncated`. Never arguments, queries or results. The span's
+  `mcp.result.bytes`, `mcp.truncated`; `agent.mcp.gate` with the server, the tool and its
+  outcome. Never arguments, queries or results. The span's
   `traceparent` goes on the request.

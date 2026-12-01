@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   constantTimeEqual,
   relayHandler,
+  relayRefusalHeader,
   type SocketTarget,
   socketTarget,
   startRelay,
@@ -33,6 +34,60 @@ const handler = (fetch: (request: Request) => Promise<Response>) =>
     fetch,
     equal: constantTimeEqual,
   });
+
+describe('relayHandler: the gate', () => {
+  test('every forwarded request passes the gate, which may answer instead', async () => {
+    const macro = upstream();
+    const seen: string[][] = [];
+    const relay = relayHandler({
+      targets: { 'agent-harness': 'https://harness.example' },
+      capability,
+      apiKey,
+      fetch: macro.fetch,
+      equal: constantTimeEqual,
+      gate: async (request, path) => {
+        seen.push([...path]);
+        return request.method === 'POST'
+          ? new Response('no', { status: 403 })
+          : undefined;
+      },
+    });
+    const headers = { 'x-macro-user-api-key': capability };
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/agent-harness//teammates/me', {
+            headers,
+          })
+        )
+      ).status
+    ).toBe(201);
+    expect(
+      (
+        await relay(
+          new Request('http://127.0.0.1:1/agent-harness/x/calls', {
+            method: 'POST',
+            headers,
+            body: '{}',
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(seen).toEqual([
+      ['agent-harness', 'teammates', 'me'],
+      ['agent-harness', 'x', 'calls'],
+    ]);
+    expect(macro.seen).toHaveLength(1);
+  });
+
+  test("the relay's own refusals say they are its own", async () => {
+    const response = await handler(upstream().fetch)(
+      new Request('http://127.0.0.1:1/storage/x')
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get(relayRefusalHeader)).toBe('1');
+  });
+});
 
 describe('relayHandler: Anthropic', () => {
   const anthropicHandler = (fetch: (request: Request) => Promise<Response>) =>

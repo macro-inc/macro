@@ -8,8 +8,9 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { Trace, TraceSpan } from '../../agent/claude.ts';
-import { type Guard, refusal } from '../../agent/guard.ts';
-import { type McpCaps, type McpLimits, routes } from './config.ts';
+import type { Guard } from '../../agent/guard.ts';
+import { type McpCaps, type McpLimits, outsideWake, routes } from './config.ts';
+import { admit, badKey, isServerKind, type ServerKind } from './guarded.ts';
 import {
   Apps,
   answer,
@@ -19,9 +20,10 @@ import {
   SearchAnswer,
   Tools,
 } from './harness.ts';
-import { type CallLedger, capReached, counted, ownersDay } from './ledger.ts';
+import type { CallLedger } from './ledger.ts';
 import { keep } from './result.ts';
 
+export type { ServerKind } from './guarded.ts';
 export type { Failure } from './harness.ts';
 
 /** What the area's functions are given: the harness, the call ledger, the guards and the limits. */
@@ -30,8 +32,8 @@ export type McpPorts = {
   readonly ledger: CallLedger;
   /** The agent's guards, which every call passes first, as a tool call would. */
   readonly guards: readonly Guard[];
-  /** The wake this process runs in; outside one, an id of this process's own. */
-  readonly wakeId: string;
+  /** The wake this process runs in, if it runs in one: the relay counts its calls against it. */
+  readonly wake: string | undefined;
   readonly clock: Pick<Clock, 'now'>;
   /** The owner's zone, whose day the daily cap counts. */
   readonly timeZone: string;
@@ -44,11 +46,17 @@ export type McpPorts = {
 
 export type McpContext = { readonly mcp: McpPorts };
 
-/** What kind of connection a server is: an app Macro knows (`app`), or an MCP server the owner added by URL (`custom`). */
-export type ServerKind = 'app' | 'custom';
-
-/** Which server: its kind and key, as `servers` gives them. A server from `servers` or `search` can be passed as is. */
-export type ServerRef = { readonly kind: ServerKind; readonly key: string };
+/**
+ * Which server: its kind (`app`, an app Macro knows; `custom`, an MCP
+ * server the owner added by URL) and key, as `servers` gives them, with its
+ * name if you have it. A server from `servers` or `search` can be passed as
+ * is.
+ */
+export type ServerRef = {
+  readonly kind: ServerKind;
+  readonly key: string;
+  readonly name?: string;
+};
 
 /** A connected server: what `servers` lists. */
 export type Server = ServerRef & { readonly name: string };
@@ -76,10 +84,18 @@ const nonEmpty = (name: string, value: string): string => {
   return value;
 };
 
-const serverOf = (server: ServerRef): ServerRef => ({
-  kind: server.kind,
-  key: nonEmpty('server.key', server.key),
-});
+/** The server, checked: a script's types can be got around, and the key is a path segment. */
+const serverOf = (server: ServerRef): ServerRef => {
+  if (!isServerKind(server.kind))
+    throw new Error(`server.kind: "${server.kind}" is not a kind of server`);
+  const problem = badKey(server.key);
+  if (problem !== undefined) throw new Error(problem);
+  return {
+    kind: server.kind,
+    key: server.key,
+    ...(server.name === undefined ? {} : { name: server.name }),
+  };
+};
 
 const toolOf = ({
   name,
@@ -160,6 +176,7 @@ export const tools = (
   return spanned(mcp, 'agent.mcp.tools', { server: which }, async (span) => {
     const answered = answer(
       await mcp.harness.send({
+        wake: mcp.wake,
         method: 'GET',
         path: routes.tools(which.kind, which.key),
         timeoutMs: mcp.limits.listTimeoutMs,
@@ -249,24 +266,26 @@ export const call = (
     'agent.mcp.call',
     { server: which, tool: name },
     async (span): Promise<Called | Failure> => {
-      const guarded = refusal(mcp.guards, {
-        tool: `mcp:${which.kind}/${which.key}/${name}`,
-        input,
-        cwd: mcp.cwd,
-        environment: {},
-      });
-      if (guarded !== undefined) return { kind: 'refused', reason: guarded };
-      const now = mcp.clock.now();
-      const day = ownersDay(now, mcp.timeZone);
-      const capped = capReached(
-        await mcp.ledger.count(day, mcp.wakeId),
-        mcp.caps,
-        mcp.timeZone
+      // An early answer: the agent's relay checks again, and counts the call.
+      const admitted = await admit(
+        { ...mcp, now: mcp.clock.now() },
+        {
+          server: which,
+          tool: name,
+          input,
+          wake: mcp.wake ?? outsideWake,
+          count: false,
+        }
       );
-      if (capped !== undefined) return { kind: 'refused', reason: capped };
-      await mcp.ledger.add(day, counted(now, mcp.wakeId));
+      if (admitted.kind === 'refused') return admitted;
+      if (admitted.kind === 'unknown')
+        return {
+          kind: 'upstream_failed',
+          reason: "the call ledger couldn't be read",
+        };
       const answered = answer(
         await mcp.harness.send({
+          wake: mcp.wake,
           method: 'POST',
           path: routes.calls(which.kind, which.key),
           body: { tool: name, arguments: input },

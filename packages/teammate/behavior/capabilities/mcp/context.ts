@@ -25,7 +25,7 @@ export const mcpContext = ({
   'macro' | 'clock' | 'disk' | 'join' | 'state' | 'config' | 'trace'
 >) => {
   // A script's process is given the wake it runs in by the running agent;
-  // anything else (`bin/agent` from a shell) counts as a wake of its own.
+  // anything else (`bin/agent` from a shell) runs outside one.
   const given = process.env[wakeVariable];
   const mcp: McpPorts = {
     harness: harness({
@@ -40,6 +40,7 @@ export const mcpContext = ({
         return { origin, key: auth.apiKey };
       },
       deadline: (ms) => AbortSignal.timeout(ms),
+      answerBytes: limits.answerBytes,
     }),
     ledger: fileCallLedger({
       disk,
@@ -47,7 +48,7 @@ export const mcpContext = ({
       directory: join(state.run(owner), ledgerDirectory),
     }),
     guards,
-    wakeId: given === undefined || given === '' ? crypto.randomUUID() : given,
+    wake: given === undefined || given === '' ? undefined : given,
     clock,
     timeZone: config.timeZone,
     caps: config.mcpCalls,
