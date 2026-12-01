@@ -1,4 +1,5 @@
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { channelFallbackNameFromState } from '@block-channel/utils/link';
 import { createMobilePaneStack } from '@components/app/split-layout/mobile/createMobilePaneStack';
 import { createRoutedSplitLayout } from '@components/app/split-layout/tests/fixtures';
 import { toast } from '@core/component/Toast/Toast';
@@ -57,7 +58,6 @@ afterEach(() => {
 });
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableReminders: false,
   isFeatureEnabled: vi.fn(),
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
@@ -162,6 +162,108 @@ it.each([
     release();
     await openNotification(notification, layout);
     expect(createBlockInstance).toHaveBeenCalledOnce();
+  }
+);
+
+it.each([
+  [
+    'a mention in a team channel',
+    {
+      tag: 'channel_mention',
+      content: {
+        messageId: 'message',
+        channelName: 'customer-feedback',
+        channelType: 'team',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'an invite to a channel',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'customer-feedback',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'a direct message',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada',
+        channelType: 'directMessage',
+      },
+    },
+    undefined,
+  ],
+  [
+    'an unnamed group chat',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada, Grace, Viewer',
+        channelType: 'private',
+      },
+    },
+    undefined,
+  ],
+  [
+    'an invite to an unnamed group chat',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'Ada, Grace, Viewer',
+      },
+    },
+    undefined,
+  ],
+  [
+    'a message in a team channel named with a comma',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Sales, EMEA',
+        channelType: 'team',
+      },
+    },
+    'Sales, EMEA',
+  ],
+] as const)(
+  'keeps the name %s gives its channel for the phone split it opens',
+  async (_, metadata, name) => {
+    const orchestrator = {
+      createBlockInstance: () => ({
+        element: undefined,
+        dispose: vi.fn(),
+        detach: vi.fn(),
+      }),
+      getBlockHandle: async () => ({ goToLocationFromParams: vi.fn() }),
+    } as unknown as BlockOrchestrator;
+    const layout = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createRoutedSplitLayout(orchestrator, '/home', true);
+    });
+    const notification = {
+      id: 'notification',
+      entity_id: 'channel',
+      entity_type: 'channel',
+      notification_metadata: metadata,
+    } as unknown as UnifiedNotification;
+
+    const result = await openNotification(notification, layout);
+
+    expect(result.isOk()).toBe(true);
+    const split = layout.getSplitByContent('channel', 'channel');
+    expect(split).toBeDefined();
+    expect(channelFallbackNameFromState(split?.currentEntryState())).toBe(name);
   }
 );
 
