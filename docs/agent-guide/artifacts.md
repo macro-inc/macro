@@ -38,3 +38,12 @@ There is no New menu entry: artifacts are created by agents through the SDK
 - Share: the link options for an artifact are Off and Team members, and a link
   grants View only. People and channels can get Can view, Can use or Can edit
   ("Can use" is the stored Comment level).
+- Shared reads: the share dialog has an Access card (a tab of the drawer on
+  phones): "Uses your access", "Its own data", and "Shared by <owner>" with
+  each read in plain words, when it was updated or that it is frozen, and how
+  many people see it. The owner gets Approve (or Review, for a changed read),
+  Refresh now and Revoke; everyone else sees "Waiting for <owner>". Approve
+  opens a dialog with a preview of the rows, today's count, Keep up to date or
+  Freeze, and how many people can't open the database today. While reads
+  wait, the owner sees a bar under the header with Review and a count on
+  Share. A database's share dialog lists the artifacts sharing it.

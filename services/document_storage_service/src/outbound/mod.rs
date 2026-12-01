@@ -2,6 +2,7 @@
 
 pub mod access_requests;
 pub mod agent_dm_authorizer;
+pub mod artifact_shared_reads;
 pub mod artifacts;
 pub mod canvas_images;
 pub mod docx_export;

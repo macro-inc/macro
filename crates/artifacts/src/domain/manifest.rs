@@ -30,6 +30,9 @@ const MAX_SCENE_TITLE_CHARS: usize = 200;
 const MAX_MESSAGE_CHARS: usize = 2000;
 const MAX_PROPS: usize = 32;
 
+/// The most reads a version may ask its owner to share.
+const MAX_SHARED_READS: usize = 20;
+
 /// The content type a file is served with, from its extension. A file whose
 /// extension is not here cannot be published: a page has no reason to ship
 /// anything a browser would not render or run.
@@ -156,10 +159,20 @@ fn validate_scenes(scenes: &[Scene], files: &BTreeSet<&str>) -> Result<(), Artif
     Ok(())
 }
 
+/// Whether `name` can name a shared read: the key a page asks for, also in
+/// the read's URL.
+pub fn is_shared_read_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+        })
+}
+
 /// Declarations Macro does not act on yet are refused rather than stored, so
-/// nothing records an artifact's database, shared reads or model calls before
-/// the code that enforces their rules exists. Each later phase lifts its own
-/// line here together with that code.
+/// nothing records an artifact's database or model calls before the code
+/// that enforces their rules exists. Each later phase lifts its own line here
+/// together with that code. A shared read is accepted: declaring one shares
+/// nothing until the owner approves it (`domain/shared_reads.rs`).
 fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
     if declares.props.len() > MAX_PROPS {
         return Err(ArtifactError::InvalidPage(format!(
@@ -180,8 +193,17 @@ fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
     if declares.database.is_some() {
         return Err(ArtifactError::NotYetSupported("an artifact's own database"));
     }
-    if !declares.shared.is_empty() {
-        return Err(ArtifactError::NotYetSupported("shared reads"));
+    if declares.shared.len() > MAX_SHARED_READS {
+        return Err(ArtifactError::InvalidPage(format!(
+            "a version declares at most {MAX_SHARED_READS} shared reads"
+        )));
+    }
+    for name in declares.shared.keys() {
+        if !is_shared_read_name(name) {
+            return Err(ArtifactError::InvalidPage(format!(
+                "shared read name {name:?} must be 1 to 64 lowercase letters, digits, `_` or `-`"
+            )));
+        }
     }
     if declares.model_calls {
         return Err(ArtifactError::NotYetSupported("model calls"));

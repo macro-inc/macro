@@ -15,4 +15,5 @@ export default {
   restore: 'Restore this version',
   restoreFailed: 'Couldn’t restore this version.',
   restored: 'Restored version {{number}}',
+  shareWithCount: 'Share ({{count}})',
 };

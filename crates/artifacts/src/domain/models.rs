@@ -123,12 +123,27 @@ pub struct Declares {
     /// The artifact's own database, when it keeps data.
     #[serde(default)]
     pub database: Option<uuid::Uuid>,
-    /// Names of the reads the owner shares with everyone who can open it.
+    /// The reads the owner shares with everyone who can open it, by the name
+    /// the page asks for. Declaring one shares nothing: it waits until the
+    /// artifact's owner approves it.
     #[serde(default)]
-    pub shared: Vec<String>,
+    pub shared: BTreeMap<String, SharedReadDeclaration>,
     /// Whether the page asks for model calls billed to the owner.
     #[serde(default)]
     pub model_calls: bool,
+}
+
+/// One read a version asks its owner to share: a saved query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "inbound",
+    derive(utoipa::ToSchema),
+    schema(as = ArtifactSharedReadDeclaration)
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedReadDeclaration {
+    /// The saved query whose answer is shared.
+    pub saved_query: uuid::Uuid,
 }
 
 /// Who saved a version: the person, and the bot acting for them when a bot
