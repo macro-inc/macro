@@ -8,6 +8,7 @@ import {
   leavesOutName,
   readSearchOperators,
   SEARCH_OPERATOR_TYPES,
+  type SearchOperatorKnownNames,
   type SearchOperatorScope,
   type SearchOperatorType,
   searchBindingsIn,
@@ -496,5 +497,54 @@ describe('a field that searches channel messages only', () => {
     expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
     expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
     expect(drawn('from:ana launch')).toEqual(['from:ana']);
+  });
+});
+
+describe('a tag or channel named across words', () => {
+  const KNOWN: SearchOperatorKnownNames = (operator, name) =>
+    operator === 'tag'
+      ? ['big man', 'q3 plan', 'q3 plan review'].includes(name.toLowerCase())
+      : name.toLowerCase() === 'gab test3';
+  const drawn = (text: string) =>
+    searchOperatorSpans(text, [], undefined, KNOWN).map(({ start, end }) =>
+      text.slice(start, end)
+    );
+
+  it('reads a known name whole, draws it whole and sends it quoted', () => {
+    const parts = searchQueryParts('tag:big man budget', [], undefined, KNOWN);
+    expect(parts.read.groups[0]?.values).toEqual([
+      { kind: 'name', name: 'big man' },
+    ]);
+    expect(parts.read.terms).toEqual(['budget']);
+    expect(parts.serviceText).toBe('tag:"big man" budget');
+    expect(drawn('tag:big man budget')).toEqual(['tag:big man']);
+    expect(
+      searchQueryParts('in:#Gab Test3 launch', [], undefined, KNOWN).serviceText
+    ).toBe('in:#"Gab Test3" launch');
+  });
+
+  it('takes the longest name it knows', () => {
+    expect(
+      searchQueryParts('tag:q3 plan review notes', [], undefined, KNOWN).read
+        .groups[0]?.values
+    ).toEqual([{ kind: 'name', name: 'q3 plan review' }]);
+  });
+
+  it('reads as typed a name it does not know, or knows only through the lookup still loading', () => {
+    const parts = searchQueryParts('tag:big boat', [], undefined, KNOWN);
+    expect(parts.read.terms).toEqual(['boat']);
+    expect(searchQueryParts('tag:big man').read.terms).toEqual(['man']);
+  });
+
+  it('joins no quoted word, operator or in: without a #', () => {
+    expect(
+      searchQueryParts('tag:big "man"', [], undefined, KNOWN).read.terms
+    ).toEqual(['man']);
+    expect(
+      searchQueryParts('tag:q3 tag:plan', [], undefined, KNOWN).read.groups
+    ).toHaveLength(2);
+    expect(
+      searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
+    ).toEqual(['test3']);
   });
 });

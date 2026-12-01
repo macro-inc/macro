@@ -8,6 +8,7 @@ import { searchFiltersSchema } from '../core/search-filters';
 import {
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagAst,
   searchResultIndexes,
@@ -46,7 +47,12 @@ export function createEmbeddedSearchSource(options: {
   // Typed operators beside a word go to the search service, which reads
   // them; operators alone, which it refuses, browse with the filters they set.
   const parts = createMemo(() =>
-    searchQueryParts(options.text(), options.bindings())
+    searchQueryParts(
+      options.text(),
+      options.bindings(),
+      undefined,
+      searchOperatorKnownNames(options.operatorLookup())
+    )
   );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0

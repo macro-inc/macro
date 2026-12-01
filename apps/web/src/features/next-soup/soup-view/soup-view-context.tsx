@@ -8,6 +8,7 @@ import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagAst,
   searchResultIndexes,
@@ -890,14 +891,21 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       if (kept.length !== searchBindings().length) setSearchBindings(kept);
     })
   );
-  const searchParts = createMemo(() =>
-    activeListView() === 'search' && typedSearch()
-      ? searchQueryParts(searchText(), searchBindings())
-      : undefined
-  );
   const [operatorLookup, setOperatorLookup] = createSignal<
     Accessor<SearchOperatorLookup> | undefined
   >();
+  // A tag or channel name typed across words reads whole once the lookup
+  // knows it, and as typed until then.
+  const searchParts = createMemo(() => {
+    if (activeListView() !== 'search' || !typedSearch()) return undefined;
+    const lookup = operatorLookup();
+    return searchQueryParts(
+      searchText(),
+      searchBindings(),
+      undefined,
+      lookup ? searchOperatorKnownNames(lookup()) : undefined
+    );
+  });
   const operatorNames = () => {
     const lookup = operatorLookup();
     return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;

@@ -787,6 +787,80 @@ export type SearchQueryParts = {
 type QueryToken = { token: string; term: string; start: number; end: number };
 
 /**
+ * Whether the field knows a tag (`tag`) or a channel (`in`) by `name`: one it
+ * reads whole when it is typed across several words (`tag:team offsite`).
+ */
+export type SearchOperatorKnownNames = (
+  operator: 'tag' | 'in',
+  name: string
+) => boolean;
+
+/** Most words after a `tag:` or `in:#` value read with it as one name. */
+const MAX_MORE_NAME_WORDS = 3;
+
+const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
+
+/**
+ * `tokens` with each `tag:` or `in:#` whose value and the plain words right
+ * after it make a longer name the field knows joined into one token, the
+ * longest first: read as that name and sent quoted, as a picked suggestion
+ * writes it, so the service reads it whole. A name the field doesn't know
+ * (yet: its lists may still be loading) keeps today's reading.
+ */
+function joinKnownNames(
+  text: string,
+  tokens: QueryToken[],
+  known: SearchOperatorKnownNames | undefined
+): QueryToken[] {
+  if (!known) return tokens;
+  const plain = (token: QueryToken | undefined, after: QueryToken) =>
+    token !== undefined &&
+    token.token === token.term &&
+    !operator(token.term) &&
+    text.slice(after.end, token.start).trim() === '';
+  const joined: QueryToken[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (!token) continue;
+    const parsed =
+      token.token === token.term ? NAME_OPERATOR.exec(token.term) : null;
+    const prefix = parsed?.[1];
+    const value = parsed?.[2];
+    if (!prefix || !value) {
+      joined.push(token);
+      continue;
+    }
+    const name = prefix.toLowerCase() === 'tag:' ? 'tag' : 'in';
+    let words: QueryToken[] = [];
+    for (let more = 0; more < MAX_MORE_NAME_WORDS; more++) {
+      const next = tokens[index + 1 + more];
+      if (!plain(next, tokens[index + more] ?? token)) break;
+      words = [...words, next as QueryToken];
+    }
+    while (
+      words.length > 0 &&
+      !known(name, [value, ...words.map((word) => word.term)].join(' '))
+    ) {
+      words = words.slice(0, -1);
+    }
+    const last = words.at(-1);
+    if (!last) {
+      joined.push(token);
+      continue;
+    }
+    const whole = [value, ...words.map((word) => word.term)].join(' ');
+    joined.push({
+      token: `${prefix}"${whole}"`,
+      term: `${prefix}${whole}`,
+      start: token.start,
+      end: last.end,
+    });
+    index += words.length;
+  }
+  return joined;
+}
+
+/**
  * The query's whole tokens, quotes kept, split by whitespace outside them:
  * the Search view's operators still being typed left out, bound tokens
  * always kept.
@@ -860,7 +934,8 @@ function groupTermIndexes(
 function readQuery(
   text: string,
   bindings: readonly SearchOperatorBinding[],
-  scope: SearchOperatorScope | undefined
+  scope: SearchOperatorScope | undefined,
+  known?: SearchOperatorKnownNames
 ) {
   const read = (tokens: QueryToken[]) => {
     const readable = readTokens(tokens);
@@ -869,7 +944,7 @@ function readQuery(
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
   };
-  const all = finishedTokens(text, bindings);
+  const all = joinKnownNames(text, finishedTokens(text, bindings), known);
   const first = read(all);
   if (!first.searchesEmail) return first;
   const bound = boundTerms(bindings);
@@ -907,12 +982,14 @@ export function leavesOutName(
 export function searchQueryParts(
   text: string,
   bindings: readonly SearchOperatorBinding[] = [],
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  known?: SearchOperatorKnownNames
 ): SearchQueryParts {
   const { tokens, readable, terms, read, searchesEmail } = readQuery(
     text,
     bindings,
-    scope
+    scope,
+    known
   );
   // The request carries one tag group by id, any or all of it. Bound tag
   // groups it can't hold as one (a group of alternatives beside another)
@@ -1023,9 +1100,15 @@ export type SearchOperatorSpan = { start: number; end: number };
 export function searchOperatorSpans(
   text: string,
   bindings: readonly SearchOperatorBinding[] = [],
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  known?: SearchOperatorKnownNames
 ): SearchOperatorSpan[] {
-  const { readable, read, searchesEmail } = readQuery(text, bindings, scope);
+  const { readable, read, searchesEmail } = readQuery(
+    text,
+    bindings,
+    scope,
+    known
+  );
   // The words the operators leave, counted, so of two equal tokens only the
   // one read as an operator is drawn.
   const words = new Map<string, number>();

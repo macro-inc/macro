@@ -22,6 +22,7 @@ import {
   type SearchOperatorCallStatus,
   type SearchOperatorFileType,
   type SearchOperatorGroup,
+  type SearchOperatorKnownNames,
   type SearchOperatorName,
   type SearchOperatorPriority,
   type SearchOperators,
@@ -87,6 +88,16 @@ export const NO_SEARCH_OPERATOR_NAMES: SearchOperatorLookup = {
   inboxes: () => [],
   channels: () => [],
 };
+
+/** The tag and channel names `lookup` reaches, read whole across words. */
+export function searchOperatorKnownNames(
+  lookup: SearchOperatorLookup
+): SearchOperatorKnownNames {
+  return (operator, name) =>
+    operator === 'tag'
+      ? lookup.tags(name).length > 0
+      : lookup.channels(name).length > 0;
+}
 
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
