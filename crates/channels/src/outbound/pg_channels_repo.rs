@@ -10,6 +10,8 @@ mod tests;
 mod access_requests;
 mod agent_dm;
 mod channel_agents;
+/// The direct messages a user is in with one other member.
+pub mod one_to_one_dms;
 
 #[cfg(feature = "attachment")]
 use crate::domain::ports::ChannelAttachmentRepo;
