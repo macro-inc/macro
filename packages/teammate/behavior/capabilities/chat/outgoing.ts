@@ -90,21 +90,19 @@ const postedOf = (ref: string): Posted => {
 };
 
 /**
- * Every send recorded in the session of the run that made it, so a run
- * resumed after a crash that sends the same text to the same place again
- * gets the message it already sent instead of a second one.
+ * Every send recorded in the session of the run that made it: started before
+ * it goes out, committed with the message it made. A run resumed after a
+ * crash is told from these what its cut-off sends came to.
  */
 export const recordOutgoing = (chat: Outgoing, effects: Effects): Outgoing => {
   const recorded = (
     effect: string,
     target: string,
-    text: string,
     send: () => Promise<Posted>
   ) =>
     effects.run({
       effect,
       target,
-      content: text,
       act: async () => {
         const made = await send();
         return { made, ref: refOf(made) };
@@ -113,12 +111,12 @@ export const recordOutgoing = (chat: Outgoing, effects: Effects): Outgoing => {
     });
   return {
     send: (channelId, text) =>
-      recorded('chat.send', channelId, text, () => chat.send(channelId, text)),
+      recorded('chat.send', channelId, () => chat.send(channelId, text)),
     reply: (channelId, root, text) =>
-      recorded('chat.reply', `${channelId}/${root}`, text, () =>
+      recorded('chat.reply', `${channelId}/${root}`, () =>
         chat.reply(channelId, root, text)
       ),
     dm: (userId, text) =>
-      recorded('chat.dm', userId, text, () => chat.dm(userId, text)),
+      recorded('chat.dm', userId, () => chat.dm(userId, text)),
   };
 };
