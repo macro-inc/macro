@@ -11,7 +11,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
-    ReleaseChannelError, check_release_version,
+    ReleaseChannelError, check_image_version, check_release_version,
 };
 use crate::domain::release_rollout::ChannelComputer;
 
@@ -103,6 +103,8 @@ impl ReleaseChannels for FakeReleaseChannels {
             major: channel.major,
             target: None,
             candidate: None,
+            image_target: None,
+            image_candidate: None,
             settings: channel.settings,
             pause: None,
             resumed_at: None,
@@ -172,6 +174,38 @@ impl ReleaseChannels for FakeReleaseChannels {
             }
             channel.target = channel.candidate.take();
             channel.set_at = now;
+            channel.updated_at = now;
+            true
+        })
+    }
+
+    async fn set_image_candidate(
+        &self,
+        name: &ChannelName,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<ReleaseChannel> {
+        check_image_version(version)?;
+        self.change(name, |channel| {
+            channel.image_candidate = Some(version.clone());
+            channel.updated_at = now;
+            true
+        })?;
+        Ok(self.channels.lock().unwrap()[name].clone())
+    }
+
+    async fn promote_image_candidate(
+        &self,
+        name: &ChannelName,
+        candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<bool> {
+        check_image_version(candidate)?;
+        self.change(name, |channel| {
+            if channel.image_candidate.as_ref() != Some(candidate) {
+                return false;
+            }
+            channel.image_target = channel.image_candidate.take();
             channel.updated_at = now;
             true
         })

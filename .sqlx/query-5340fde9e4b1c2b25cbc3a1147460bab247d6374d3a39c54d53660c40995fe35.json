@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT channel, major, runtime_version, candidate_runtime_version, image_version,\n                   candidate_image_version, follow_newest,\n                   batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            FROM release_channel\n            WHERE is_default\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "major",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "runtime_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "candidate_runtime_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "image_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "candidate_image_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "follow_newest",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "batch_percents",
+        "type_info": "Int2Array"
+      },
+      {
+        "ordinal": 8,
+        "name": "pause_on_rollback",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "max_unavailable_ms",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "is_default",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "paused_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "pause_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "paused_notified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "resumed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "5340fde9e4b1c2b25cbc3a1147460bab247d6374d3a39c54d53660c40995fe35"
+}

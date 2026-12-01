@@ -214,11 +214,7 @@ impl BundleUrls for S3RuntimeReleaseCatalog {
 impl S3RuntimeReleaseCatalog {
     /// Presign a download of `key` for `lifetime`, locally: no request
     /// reaches S3 until it is used.
-    async fn presign(
-        &self,
-        key: &str,
-        lifetime: std::time::Duration,
-    ) -> Result<String, ReadError> {
+    async fn presign(&self, key: &str, lifetime: std::time::Duration) -> Result<String, ReadError> {
         let config = PresigningConfig::expires_in(lifetime)?;
         let request = self
             .client
@@ -256,7 +252,10 @@ impl ImageReleaseCatalog for S3RuntimeReleaseCatalog {
         fields(%version, found = Empty, bytes = Empty),
         err
     )]
-    async fn get_image(&self, version: &Version) -> Result<Option<ImageRelease>, ImageCatalogError> {
+    async fn get_image(
+        &self,
+        version: &Version,
+    ) -> Result<Option<ImageRelease>, ImageCatalogError> {
         match self
             .read_record(&image_release_key(version))
             .await
