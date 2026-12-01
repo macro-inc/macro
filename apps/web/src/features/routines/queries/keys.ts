@@ -43,7 +43,12 @@ export const scheduledActionKeys = createQueryKeys('scheduledAction', {
     from: string | null;
     timeZone: string;
   }) => ({
-    queryKey: [params.scheduleId, 'usage', params.from, params.timeZone],
+    queryKey: [
+      params.scheduleId,
+      'usage',
+      params.from ?? 'all',
+      params.timeZone,
+    ],
   }),
   /** What each of the owner's routines spent since `since`. */
   routinesUsage: (params: {
