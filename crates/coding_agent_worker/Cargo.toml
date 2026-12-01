@@ -33,6 +33,7 @@ futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", default-features = false }
 hex = { workspace = true }
+ipnet = { workspace = true }
 firecracker_host_api = { path = "../firecracker_host_api" }
 hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
 lazy-regex = { workspace = true }
@@ -78,6 +79,9 @@ zeroize = { workspace = true, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
+# A teammate image release's archive (`src/teammate/download.rs`).
+ruzstd = { workspace = true }
+url = { workspace = true }
 
 # Release archives: tar.gz everywhere but Windows, which gets a zip.
 [target.'cfg(not(windows))'.dependencies]

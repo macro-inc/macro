@@ -173,7 +173,9 @@ pub(crate) fn exported_span(metadata: &tracing::Metadata<'_>) -> bool {
             || metadata.name().starts_with("macrod.trigger.")
             || metadata.name() == "macrod.workspace.worktree"
             || metadata.name() == "run_enroll"
-            || metadata.name() == "macrod.agent.apply")
+            || metadata.name() == "macrod.agent.apply"
+            // The teammate container's lifecycle: opaque install ids only.
+            || metadata.name().starts_with("teammate."))
 }
 
 #[cfg(test)]

@@ -96,6 +96,58 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   image's `claude` wrapper swaps the gateway env for the computer's own
   credential when harnessd holds one. ACP trace logs contain only direction
   and byte counts.
+- `src/teammate.rs` (`src/teammate/`, Unix only): agent teammates hosted on
+  the owner's own machine in the teammate runtime container
+  (`docs/design/teammate-runtime.md`). `engine.rs` is the engine port and the
+  exact `docker run` flags (`run_arguments`); `cli.rs` drives `docker` or
+  `podman` (found on `PATH`, never installed); `download.rs` fetches an image
+  release's archive (zstd, presigned URL never logged), checks its SHA-256
+  against the release and decompresses it for `load`; the loaded id must be
+  the release's, and nothing is ever pulled by tag. `host.rs` turns the
+  engine check into the `TeammateHost` report (first problem wins: platform,
+  engine, floor, inner sandbox, isolation). The engine is checked before
+  every dial (`runtime.rs`), and the dial lists `teammate-container` only
+  when nothing is wrong; each connection then sends the report and every
+  install's last state (`teammate::Link`).
+  Egress is enforced (`isolation.rs`, `egress.rs`, `netfacts.rs`): each start
+  replaces the install's holder (`macro-teammate-<id>-net`, `sleep`, owns the
+  network namespace), runs the guard (uid 0, `NET_ADMIN` only, no mounts,
+  ruleset on stdin, `--rm`), reads the table back with `nft -j` and checks it,
+  and only then runs the agent with `--network container:<holder id>`. A
+  refused or mismatched policy is `failed: networkIsolationUnavailable`, never
+  an open start; a host with no default route is `failed: egressBlocked`; both
+  are parked after five tries and retried up to 10 minutes apart
+  (`supervisor.rs`); a holder exit is a crash; adoption reads the policy back.
+  The only private destinations are `[[teammates.allow]]` entries, the same
+  on every machine (a developer's local stack included): there is no
+  environment switch.
+  Harness credentials refused twice `REFUSAL_PERSISTS` to `REFUSAL_WINDOW`
+  (10 to 60 s) apart, from any path (runtime dial 401/403, stream 401), with
+  no call accepted between, stop every teammate and its holder, keeping
+  volumes and the kept install (`Teammates::credentials_refused`); the agents
+  run again once no path is refused. A failed hosting setup at start is
+  retried 1 s doubling to 5 min (`daemon.rs` `set_up_hosting`), or every 10
+  min while the teammate settings are invalid; the error is shown in the
+  panel's header (`Daemon::hosting_problem`).
+  `RunTeammate`/`StopTeammate` go through one ordered queue: the highest
+  `(generation, delivery)` wins; a new delivery stops the old container with
+  `docker stop -t 90`; stops delete the container, its network, its volume
+  and the store entry. `supervisor.rs` carries out `teammate/lifecycle`'s
+  decisions (`exit.rs` the one exit table, `policy.rs` backoff 2-60 s and the
+  start-rate cap, `replacement.rs` the image release trial and rollback);
+  never interpret an exit code anywhere else. The boot plan (rolling the code
+  back after failed boots) is `start-agent`'s, as on a Macro computer: each
+  start passes `--env TEAMMATE_PREVIOUS_EXIT`, which the entrypoint counts as
+  the last boot's exit before the next. The policy state, settled image and
+  image update live in `install.json` (`store::Lifecycle`), so a restarted
+  macrod keeps its backoff. Store: `~/.macrod/teammates/<harness>/<install>/`
+  (0700; `agent.env` 0644 for uid 1000), written by temp file and rename. The
+  seccomp profile is `nix/macro-box/files/teammate-seccomp.json`, built in.
+  Spans: `teammate.run`, `teammate.stop` (joined to the message's
+  `traceparent`), `teammate.fetch`, `teammate.start`, `teammate.isolate`,
+  `teammate.checkpoint`, `teammate.rollback`, `teammate.engine_check`,
+  `teammate.recheck_host`; opaque install ids and versions only.
+  `macrod teammate list|logs` is `command.rs`.
 - `src/trigger.rs` + `src/dispatch.rs`: agent-trigger broker events → session
   create/dial/prompt against the live harness service.
 - `src/daemon.rs` `watch_presence`: each minute a connection has held, asks
@@ -225,6 +277,13 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - Paired credentials remain scope-free. Resolve webhook scope from current
   `shared_team_ids`, never a team owner variant; every harness has a human owner.
 
+- Teammate containers against the real engine (needs Docker or Podman, the
+  teammate image loaded as `teammate-runtime:latest`, and the internet):
+  `cargo test -p coding_agent_worker --bins the_real_engine -- --ignored
+  --test-threads=1` (`MACRO_TEAMMATE_TEST_ENGINE=docker|podman` picks one).
+- `macrod` tests never build the real teammate host (`daemon.rs`
+  `host_teammates` is `None` under `cfg(test)`). Use the fake engine in
+  `src/teammate/test.rs`.
 - `src/herdr.rs` and its submodule are Unix-only (`#[cfg(unix)]`); don't add
   Windows-breaking code there without a cfg gate.
 - Set the PTY master's close-on-exec flag with `fcntl` on macOS; its
