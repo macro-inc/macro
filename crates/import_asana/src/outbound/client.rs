@@ -29,8 +29,6 @@ const API: &str = "https://app.asana.com/api/1.0";
 const PAGE_SIZE: &str = "100";
 /// Every task field the mapping reads, for project tasks and subtasks alike.
 const TASK_FIELDS: &str = "name,notes,completed,due_on,assignee,parent,memberships.project,memberships.section.name,tags.name,custom_fields.display_value,dependencies,num_subtasks,permalink_url,resource_subtype";
-/// Longest warning kept for an unreadable item.
-const WARNING_CHARS: usize = 500;
 
 /// The closed set of Asana reads, all GETs on [`API`]; callers cannot supply
 /// a path, method or body.
