@@ -6,7 +6,7 @@
 //!   `proto/firecracker_host/v1/host.proto`, the wire's source of truth.
 //! - **SDK**, in `firecracker_host_api` types only: the service traits
 //!   [`HostControl`] and [`HostMoves`]; the server adapters
-//!   ([`server::add_services`]) from the generated servers to them; and
+//!   ([`server::add_control`], [`server::add_moves`]) from the generated servers to them; and
 //!   [`client::HostRpcClient`], which implements the same traits over gRPC.
 //!   [`convert`] is the one place proto and those types meet.
 //!

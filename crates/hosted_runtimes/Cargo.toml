@@ -27,6 +27,7 @@ outbound = [
   "dep:firecracker_host_rpc",
   "dep:harnesses",
   "dep:macro_rpc",
+  "dep:tokio-stream",
   "dep:macro_env",
   "dep:sqlx",
   "ports",
@@ -74,6 +75,7 @@ strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
 tokio-retry = { workspace = true }
+tokio-stream = { workspace = true, optional = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

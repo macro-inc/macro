@@ -568,11 +568,7 @@ async fn exec(
         trace_id: None,
     };
     let (input, receiver) = tokio::sync::mpsc::channel::<ExecInput>(16);
-    let input_stream = futures::stream::unfold(receiver, |mut receiver| async move {
-        let input = receiver.recv().await?;
-        Some((input, receiver))
-    })
-    .boxed();
+    let input_stream = tokio_stream::wrappers::ReceiverStream::new(receiver).boxed();
     let mut output = client
         .exec(computer_id, request, input_stream, None)
         .await
@@ -595,9 +591,8 @@ async fn exec(
                 }
             }
         }
+        // The end of stdin; the program runs on until it exits.
         let _ = input.send(ExecInput::CloseStdin).await;
-        // Keep the input open: over REST, closing it would kill the program.
-        std::future::pending::<()>().await;
     };
     let relay = async {
         let mut stdout = tokio::io::stdout();
@@ -620,8 +615,11 @@ async fn exec(
             }
         }
     };
+    // The relay ends the command; the feed may end first (stdin at its end)
+    // or never (a terminal), and is dropped with it.
+    tokio::pin!(relay);
     tokio::select! {
-        () = feed => Err(rootcause::report!("stdin relay ended").into()),
-        code = relay => code,
+        () = feed => relay.await,
+        code = &mut relay => code,
     }
 }

@@ -282,14 +282,10 @@ impl FirecrackerFleet {
         argv: &[&str],
         user: u32,
     ) -> Result<GuestProcess<FirecrackerFleetError>, FirecrackerFleetError> {
-        // The program's stdin, fed by the pump below. It never ends on its
-        // own: the deadline-free session lasts as long as the program.
+        // The program's stdin, fed by the pump below. Its end is a
+        // half-close: the program runs on, with no deadline.
         let (input, input_receiver) = tokio::sync::mpsc::channel::<ExecInput>(1);
-        let input_stream = futures::stream::unfold(input_receiver, |mut receiver| async move {
-            let input = receiver.recv().await?;
-            Some((input, receiver))
-        })
-        .boxed();
+        let input_stream = tokio_stream::wrappers::ReceiverStream::new(input_receiver).boxed();
         let output = match self
             .transport
             .api()
@@ -334,11 +330,8 @@ impl FirecrackerFleet {
                         },
                     }
                 }
-                if input.send(ExecInput::CloseStdin).await.is_ok() {
-                    // Keep the input open until the program ends: over REST,
-                    // closing the session kills the program.
-                    end.await.ok();
-                }
+                // The program's stdin ends; it runs on until its exit.
+                input.send(ExecInput::CloseStdin).await.ok();
             },
             session_span.clone(),
         ));

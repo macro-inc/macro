@@ -53,9 +53,10 @@ service HostControl {
   // Run a program in the guest. The first message is `start`, then any
   // `stdin` and one `close_stdin`; ending the request stream (a half-close)
   // leaves the program running. The answer streams `stdout` and `stderr`
-  // and ends with exactly one `exited` or `failed`. The call's deadline,
-  // when it has one, bounds the whole program; cancelling the call kills
-  // it.
+  // and ends with one `exited` or `failed`, unless the call fails first:
+  // DEADLINE_EXCEEDED when its deadline (which, when it has one, bounds the
+  // whole program) passes, INVALID_ARGUMENT for input out of protocol.
+  // Whenever the call ends early, or is cancelled, the program is killed.
   rpc Exec(stream ExecRequest) returns (stream ExecResponse);
 }
 

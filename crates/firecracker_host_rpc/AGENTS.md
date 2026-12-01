@@ -51,8 +51,9 @@ Both go away with the REST API.
 
 - Proto field changes must stay wire compatible: hosts and control planes
   upgrade separately. Add fields with new numbers; never reuse one.
-- Exec's request stream ending is a half-close: the program runs on.
-  Dropping the output (or its deadline passing) cancels the call and kills
-  the program.
+- Exec's request stream ending is a half-close: the program runs on. Input
+  out of protocol (malformed, a second start, a frame over 1 MiB) fails the
+  call with `INVALID_ARGUMENT`; that, its deadline, the agent stopping, or
+  the caller dropping the output ends the call and kills the program.
 - `trace_id` of an exec never travels; the agent stamps its own from the
   call's `traceparent`.
