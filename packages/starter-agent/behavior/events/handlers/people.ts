@@ -7,6 +7,7 @@ import {
 import { present } from '../../capabilities/people/card.ts';
 import { logStream } from '../../capabilities/people/config.ts';
 import type { PeopleContext } from '../../capabilities/people/context.ts';
+import type { Section } from './prompt.ts';
 
 /** What a reply run's cards are logged as. */
 const replyRun = 'reply';
@@ -28,14 +29,9 @@ type Wake = {
 };
 
 /** Before the agent wakes to answer a conversation: how it feels about whoever is in it. */
-export const showPeople = async (
-  { wake, add }: Wake & { readonly add: (text: string) => void },
-  {
-    keeping,
-    history,
-    log,
-  }: Pick<PeopleContext, 'keeping' | 'log'> & Pick<ChatContext, 'history'>
-): Promise<void> => {
+export const showPeople: Section<
+  Pick<PeopleContext, 'keeping' | 'log'> & Pick<ChatContext, 'history'>
+> = async ({ wake, add }, { keeping, history, log }) => {
   const conversation = conversationOf(wake.event);
   if (conversation === undefined) return;
   try {
@@ -70,6 +66,7 @@ export const appraiseAfter = async (
  * card, and the appraisal is started and never waited on.
  */
 export const peopleHandlers = () =>
-  behavior<PeopleContext & ChatContext>()
-    .on((sources) => sources.hooks.preWake, showPeople)
-    .on((sources) => sources.hooks.postReply, appraiseAfter);
+  behavior<PeopleContext & ChatContext>().on(
+    (sources) => sources.hooks.postReply,
+    appraiseAfter
+  );

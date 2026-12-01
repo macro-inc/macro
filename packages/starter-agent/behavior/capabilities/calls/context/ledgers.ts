@@ -258,6 +258,9 @@ export const ledgerPorts = (
         ]),
       judge: async (candidate) =>
         judge(candidate, {
+          // Who it is and what its owner told it, not the product charter:
+          // the judge reads a capped excerpt, and the owner's words are what
+          // decide which calls are its business.
           about: [
             (await readIdentity(base).catch(() => undefined)) ?? '',
             (await disk.read(config.charter)) ?? '',

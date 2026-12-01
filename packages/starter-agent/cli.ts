@@ -52,6 +52,7 @@ import {
   startOrExit,
 } from './behavior/context/startup.ts';
 import { ensureIntroduction } from './behavior/events/handlers/identity.ts';
+import { charter } from './behavior/prompt/charter.ts';
 import {
   assistant,
   base,
@@ -178,9 +179,8 @@ const run = async (): Promise<void> => {
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
           );
-          const systemPrompt = await phase(
-            'agent.start.charter',
-            async () => (await base.disk.read(base.config.charter)) ?? ''
+          const systemPrompt = await phase('agent.start.charter', async () =>
+            charter((await base.disk.read(base.config.charter)) ?? '')
           );
           const started = outsideStart.run(() =>
             assistant.run(parallel({ systemPrompt, ...scripts }))

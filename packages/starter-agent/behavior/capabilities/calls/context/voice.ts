@@ -15,6 +15,7 @@ import { guards } from '../../../agent/guards/index.ts';
 import { claude } from '../../../context/children.ts';
 import type { Base } from '../../../context/index.ts';
 import type { Work } from '../../../contracts.ts';
+import { charter } from '../../../prompt/charter.ts';
 import { settings } from '../../heartbeat/config.ts';
 import { gitCommand } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
@@ -135,7 +136,10 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         query,
         claude,
         config,
-        charter: () => disk.read(config.charter).catch(() => undefined),
+        charter: async () =>
+          charter(
+            (await disk.read(config.charter).catch(() => undefined)) ?? ''
+          ),
         identity: () => readIdentity(base).catch(() => undefined),
         briefing: () => briefing({ disk, shell, config, state, join }),
         environment: async () =>

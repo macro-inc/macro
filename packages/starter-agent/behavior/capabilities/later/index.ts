@@ -13,6 +13,11 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { passthrough, type Trace } from '../../agent/claude.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
+import { fill } from '../../prompt/fill.ts';
+import noReport from './no-report.md' with { type: 'text' };
+import reportText from './report.md' with { type: 'text' };
+import reportThread from './report-thread.md' with { type: 'text' };
+import taskText from './task.md' with { type: 'text' };
 import {
   type Delivery,
   finalOf,
@@ -89,14 +94,17 @@ export const request = (
   { task, channelId, root }: WorkRequest,
   id: string
 ): string =>
-  [
-    'You handed yourself this task earlier, to do in a run of its own. Do it now.',
+  fill(taskText, {
     task,
-    channelId === undefined
-      ? 'Nobody is waiting on a reply: leave what you found in your notes.'
-      : `Whoever asked is waiting in channel ${channelId}${root === undefined ? '' : `, in the thread of message ${root}`}.`,
-    `Its task id is ${id}. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, then keep going or stop. A milestone worth knowing is reportProgress kind "milestone". End with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If the run ends without it, they are told you stopped without finishing.`,
-  ].join('\n\n');
+    report:
+      channelId === undefined
+        ? fill(noReport)
+        : fill(reportText, {
+            channelId,
+            thread: root === undefined ? '' : fill(reportThread, { root }),
+          }),
+    id,
+  });
 
 /** Tasks as one-off schedules that wake the agent. */
 export const later = ({
