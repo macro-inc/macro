@@ -1041,6 +1041,41 @@ describe('createUrqlInfiniteQuery', () => {
     }
   });
 
+  it('lets a read of the list answer once repairs are turned off during a repair pause', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const [repairs, setRepairs] = createSignal(true);
+      const { fake, query } = await twoPagesRepairedWhile(repairs);
+      pushMemberAcross(fake);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fake.executions).toHaveLength(3);
+      // The first page moves while the repair read is out, so the pass is
+      // cut short and pauses before the next one.
+      fake.executions[0]?.next({
+        values: ['newer', 'new'],
+        nextCursor: 'after-new',
+      });
+      fake.executions[2]?.next({ values: ['member', 'c'], nextCursor: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(query.isFetching).toBe(false);
+      let answer: 'read' | 'unread' | undefined;
+      const read = (async () => {
+        answer = await query.readSince(0);
+      })();
+      await vi.advanceTimersByTimeAsync(25);
+      expect(answer).toBeUndefined();
+
+      setRepairs(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answer).toBe('read');
+      await read;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fake.executions).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pauses, doubling, between failed repair reads when a page moves after each one', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {

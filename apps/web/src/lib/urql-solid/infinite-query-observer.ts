@@ -574,10 +574,16 @@ export class InfiniteQueryObserver<
     this.batchEmissions(() => {
       const wasEnabled = this.state.enabled;
       const previousResult = this.getCurrentResult();
-      // Turning repairs on again tries a failed one again; applying the same
-      // options does not.
+      // Turning repairs on again tries a failed one again, and turning them
+      // off drops a pause before the next pass, which a read of the list
+      // would otherwise wait out; applying the same options does neither.
       if (options.repairContinuations && !this.options.repairContinuations)
         this.repairWaitsForPage = false;
+      if (!options.repairContinuations && this.options.repairContinuations) {
+        clearTimeout(this.repairPause);
+        this.repairPause = undefined;
+        this.repairPauseMs = 0;
+      }
       this.options = options;
       this.client = client;
 
@@ -892,12 +898,12 @@ export class InfiniteQueryObserver<
    * moved since, by an update that found the pass running and left the
    * chain to it. The read is then dropped, error and all, like one whose
    * page moved while it was out, and a chain still broken is a pass a moving
-   * page cut short, while repairs are still on. After such a pass, repairs after a pause, which doubles
+   * page cut short. After such a pass, repairs after a pause, which doubles
    * while each pass is cut short, so a page that moves after every failed
    * read never sets off reads back to back. Page updates during the pause
    * start no pass: the one at its end covers them, and meanwhile the query
    * is idle, so the refresh queue and a queued next page or refetch get
-   * their turn.
+   * their turn. With repairs off there is no pass to pause for.
    */
   private holdRepair(end: RepairPassEnd): void {
     if (end === 'failed') {
@@ -909,15 +915,14 @@ export class InfiniteQueryObserver<
         this.repairWaitsForPage = true;
       } else {
         this.setState({ repairError: undefined });
-        if (
-          chain.kind === 'broken' &&
-          this.options.repairContinuations &&
-          this.state.enabled
-        )
-          end = 'moved';
+        if (chain.kind === 'broken') end = 'moved';
       }
     }
-    if (end !== 'moved') {
+    if (
+      end !== 'moved' ||
+      !this.options.repairContinuations ||
+      !this.state.enabled
+    ) {
       this.repairPauseMs = 0;
       return;
     }
