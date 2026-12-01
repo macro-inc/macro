@@ -187,15 +187,18 @@ impl Computers {
             }
             return Ok(());
         }
-        // One `nix build` for both: they share the evaluation and the guest
-        // packages, which two builds would each wait for.
+        // The images build beside cargo, in their own quiet lane: two lanes
+        // can't share the spinner. One `nix build` for both: they share the
+        // evaluation and the guest packages, which two builds would each wait
+        // for.
+        let stage = stage.background(super::telemetry::COMPUTERS_LANE);
         let mut built = Vec::new();
         stage.run_step("Building the computer images with Nix", || {
             built = nix_build_images(&GUEST_BUILDS)?;
             Ok(())
         })?;
         for (build, store_path) in GUEST_BUILDS.iter().zip(built) {
-            load_image(stage, build, store_path)?;
+            load_image(&stage, build, store_path)?;
         }
         Ok(())
     }
