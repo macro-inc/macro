@@ -212,17 +212,11 @@ fn ledgers(pool: &PgPool, limits: SolveLimits) -> Ledgers {
 
 fn gateway_with<Solver: CaptchaSolver>(
     pool: &PgPool,
-    solver: Option<Solver>,
+    solver: Solver,
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
     let usage = Arc::new(RecordingUsage::default());
-    let gateway = CaptchaGateway::new(
-        access(true),
-        solver,
-        true,
-        usage.clone(),
-        ledgers(pool, limits),
-    );
+    let gateway = CaptchaGateway::new(access(true), solver, usage.clone(), ledgers(pool, limits));
     (router(gateway), usage)
 }
 
@@ -232,7 +226,7 @@ fn gateway_on(
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
     let solver = Capsolver::new("capsolver-key", &emulator.base_url()).unwrap();
-    gateway_with(pool, Some(solver), limits)
+    gateway_with(pool, solver, limits)
 }
 
 fn runs_request(key: &str) -> Request<Body> {
@@ -662,10 +656,10 @@ async fn a_second_solve_while_one_runs_is_refused_and_not_remembered(pool: PgPoo
     let gate = Arc::new(tokio::sync::Notify::new());
     let (app, usage) = gateway_with(
         &pool,
-        Some(GatedSolver {
+        GatedSolver {
             entered: entered.clone(),
             gate: gate.clone(),
-        }),
+        },
         FAST,
     );
     let run = start_run(&app, "mak_agent").await;
@@ -704,43 +698,6 @@ async fn a_second_solve_while_one_runs_is_refused_and_not_remembered(pool: PgPoo
     assert_eq!(solved["outcome"], "solved");
     assert_eq!(retried["outcome"], "solved");
     assert_eq!(usage.events().len(), 2);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn without_both_keys_runs_and_solves_are_not_configured(pool: PgPool) {
-    let _callsites = agents(&pool).await;
-    let emulator = CapsolverEmulator::start().await.unwrap();
-    let (no_capsolver, _) = gateway_with::<Capsolver>(&pool, None, FAST);
-    let no_fireworks = router(CaptchaGateway::new(
-        access(true),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        false,
-        Arc::new(RecordingUsage::default()),
-        ledgers(&pool, FAST),
-    ));
-
-    let (_, capsolver_run) = answer(&no_capsolver, runs_request("mak_agent")).await;
-    let (_, fireworks_run) = answer(&no_fireworks, runs_request("mak_agent")).await;
-    // No run is needed to hear that nothing can be solved.
-    let (status, solve) = answer(
-        &no_capsolver,
-        Request::post("/brain/captcha/solve")
-            .header("authorization", "Bearer mak_agent")
-            .body(Body::from(
-                json!({
-                    "solveId": SOLVE,
-                    "challenge": { "kind": "turnstile", "pageUrl": "https://example.com/", "siteKey": "key" },
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-
-    assert_eq!(capsolver_run, json!({ "outcome": "notConfigured" }));
-    assert_eq!(fireworks_run, json!({ "outcome": "notConfigured" }));
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(solve, json!({ "outcome": "notConfigured" }));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -811,8 +768,7 @@ async fn a_run_allows_two_solves(pool: PgPool) {
     let runs = Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default()));
     let app = router(CaptchaGateway::new(
         access(true),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        true,
+        Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         usage,
         Ledgers {
             runs: runs.clone(),
@@ -855,7 +811,7 @@ async fn a_blocked_key_stops_sending_tasks_for_a_while(pool: PgPool) {
     let emulator = CapsolverEmulator::start().await.unwrap();
     // The emulator refuses an empty key with ERROR_KEY_DENIED_ACCESS.
     let solver = Capsolver::new("", &emulator.base_url()).unwrap();
-    let (app, _) = gateway_with(&pool, Some(solver), FAST);
+    let (app, _) = gateway_with(&pool, solver, FAST);
     let run = start_run(&app, "mak_agent").await;
 
     let mut outcomes = Vec::new();
@@ -886,8 +842,7 @@ async fn refused_callers_and_bad_challenges_never_reach_the_vendor(pool: PgPool)
     let emulator = CapsolverEmulator::start().await.unwrap();
     let off = router(CaptchaGateway::new(
         access(false),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        true,
+        Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         Arc::new(RecordingUsage::default()),
         ledgers(&pool, FAST),
     ));

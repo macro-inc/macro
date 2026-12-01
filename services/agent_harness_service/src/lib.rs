@@ -286,6 +286,8 @@ pub async fn run() -> anyhow::Result<()> {
         .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
         .await
         .context("failed to resolve agent harness service secrets")?;
+    // Both CAPTCHA keys are required and non-blank: solving is never off.
+    config.validate_captcha_keys()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -1579,21 +1581,10 @@ pub async fn run() -> anyhow::Result<()> {
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
-    // No CapSolver key turns CAPTCHA solving off: every solve answers
-    // `notConfigured`; no Fireworks key makes every model call a 503. Either
-    // missing, a solver run answers `notConfigured`.
-    let capsolver = match config.capsolver_api_key.value().map(str::trim) {
-        Some(key) if !key.is_empty() => Some(captcha_gateway::Capsolver::new(
-            key,
-            macro_service_urls::CapsolverApiUrl::new()?.as_str(),
-        )?),
-        _ => None,
-    };
-    let firework_api_key = config
-        .firework_api_key
-        .value()
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let capsolver = captcha_gateway::Capsolver::new(
+        config.capsolver_api_key.as_ref(),
+        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+    )?;
     // CAPTCHA solves and Fireworks slot releases outlive their requests;
     // shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
@@ -1602,7 +1593,6 @@ pub async fn run() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
         capsolver,
-        firework_api_key.is_some(),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
@@ -1629,7 +1619,7 @@ pub async fn run() -> anyhow::Result<()> {
         recorder.clone(),
         solver_runs,
         fireworks_gateway::FIREWORKS_API_URL,
-        firework_api_key,
+        config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
     let anthropic_gateway = anthropic_gateway::router(

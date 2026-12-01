@@ -28,7 +28,10 @@ import { getOrCreateCacheScope } from '../scope';
 import { installCacheCoordinatorWorker } from '../worker/cache-coordinator-runtime';
 import { installCacheEngineWorker } from '../worker/cache-engine-runtime';
 import { databaseOwnerLockName } from '../worker/coordinator-protocol';
-import { CoordinatorRouter } from '../worker/coordinator-router';
+import {
+  CoordinatorRouter,
+  HIDDEN_OWNER_IDLE_MS,
+} from '../worker/coordinator-router';
 import {
   DRAFT_MUTATION,
   DurableStorage,
@@ -51,7 +54,7 @@ const NOOP_TELEMETRY = { record() {}, flush() {} };
 /** What a page asked of its cache and how each request ended. */
 export type CallOutcome = {
   page: string;
-  kind: 'read' | 'draft';
+  kind: 'read' | 'draft' | 'send';
   uuid?: string;
   /** Made by the quiet phase, to see whether the cache is back. */
   probe?: boolean;
@@ -63,6 +66,26 @@ export type CallOutcome = {
   /** The page had ended, or its session had, by the time it settled. */
   moot?: boolean;
 };
+
+/** What a page does with the server's answer to a head it sent. */
+export type Settle = 'commit' | 'rollback' | 'defer';
+
+/** A queue head a page sent to the server, and what its cache said of it. */
+export type Delivery = {
+  page: string;
+  uuid: string;
+  sentAt: number;
+  /** What the host answered its settlement with. */
+  settled?: string;
+  /** Whether an engine wrote that settlement for this lease by then. */
+  written?: boolean;
+};
+
+/** `QUEUE_LEASE_MS`: how long a claim keeps a head from the next sender. */
+const LEASE_MS = 5 * 60_000;
+
+/** How long the server takes to answer a sent head, unless a script says. */
+export const SERVER_MS = 10_000;
 
 /** Each time a page dropped its host and went to the network. */
 export type Retirement = { page: string; at: number; error: unknown };
@@ -134,6 +157,12 @@ class Coordinator {
     return new CoordinatorRouter({
       telemetry: NOOP_TELEMETRY,
       endCoordinator: () => this.close(),
+      // WebKit's pages drain a second after hiding, as `keepsHiddenOwners`
+      // decides from the browser's navigator.
+      hiddenIdleMs:
+        browserOf(this.world.scenario) === 'webkit'
+          ? 1_000
+          : HIDDEN_OWNER_IDLE_MS,
     });
   }
 
@@ -300,6 +329,12 @@ export class Page {
   reloadAskedAt: number | undefined;
   /** When its host said that some of the queue may be gone. */
   readonly queueResets: number[] = [];
+  /** The host that ran an engine when the page heard `freeze`, until it
+   * tells the reset its rejoin brings. A host built since never rejoined. */
+  rejoining: CacheHost | undefined;
+  /** Which of `queueResets` a rejoin after `freeze` told: the page cannot
+   * know what became of the queue while it was frozen. */
+  readonly rejoinResets = new Set<number>();
 
   constructor(
     private readonly world: World,
@@ -343,7 +378,11 @@ export class Page {
       })
     );
     host.onCacheGenerationChanged(({ queue }) => {
-      if (queue === 'reset') this.queueResets.push(this.world.sim.now);
+      if (queue !== 'reset') return;
+      if (this.rejoining === host)
+        this.rejoinResets.add(this.queueResets.length);
+      this.rejoining = undefined;
+      this.queueResets.push(this.world.sim.now);
     });
     return host;
   }
@@ -460,6 +499,75 @@ export class Page {
         },
         { owner: this.id, nowMs: this.world.sim.now, leaseExpiresAtMs: 0 }
       )
+    );
+  }
+
+  /**
+   * The queue runner sending the head: claim it, send it, and settle it
+   * through the host it claimed it from, as `settle` does however long the
+   * server took.
+   */
+  send(serverMs: number, settle: Settle): void {
+    const host = this.host;
+    if (!host || host.disabled) return;
+    const call: CallOutcome = {
+      page: this.id,
+      kind: 'send',
+      issuedAt: this.world.sim.now,
+      issuedTick: this.world.sim.nextTick(),
+    };
+    this.world.calls.push(call);
+    this.track(call, () => this.sendHead(host, serverMs, settle));
+  }
+
+  private async sendHead(
+    host: CacheHost,
+    serverMs: number,
+    settle: Settle
+  ): Promise<void> {
+    const owner = `exchange-live:${this.id}`;
+    const now = this.world.sim.now;
+    const head = await host.claimNextMutation(owner, now, now + LEASE_MS);
+    if (!head) return;
+    const delivery: Delivery = {
+      page: this.id,
+      uuid: head.uuid,
+      sentAt: this.world.sim.now,
+    };
+    this.world.deliveries.push(delivery);
+    await new Promise<void>((answered) => {
+      this.world.sim.setTimeout(answered, serverMs);
+    });
+    const lease = { owner, generation: head.leaseGeneration };
+    const settled = await match(settle)
+      .with('commit', () =>
+        host.commitOptimisticWrite(head.transactionId, lease, {
+          generation: '00000000-0000-4000-8000-000000000098',
+          query: DRAFT_MUTATION,
+          variables: draftVariables(head.uuid),
+          data: {
+            saveEmailDraft: {
+              __typename: 'SaveEmailDraftPayload',
+              draftId: head.uuid,
+            },
+          },
+        })
+      )
+      .with('rollback', () =>
+        host.rollbackOptimisticWrite(head.transactionId, lease, 'refused')
+      )
+      .with('defer', () =>
+        host.deferOptimisticWrite(
+          head.transactionId,
+          lease,
+          this.world.sim.now + 1_000,
+          'the server did not answer'
+        )
+      )
+      .exhaustive();
+    delivery.settled = settled.kind;
+    delivery.written = this.world.storage.writtenLeases.has(
+      `${head.uuid}@${head.leaseGeneration}`
     );
   }
 
@@ -590,7 +698,20 @@ export type Scenario = {
   horizonMs: number;
   /** Whether a message can be held back until a timer has fired. */
   late?: boolean;
+  /**
+   * How the browser treats a background page. Chromium fires `freeze` before
+   * freezing one and `resume` after; Gecko and WebKit say nothing. The
+   * coordinator keeps a lone hidden owner except in WebKit. Gecko does not
+   * freeze background pages, but the checker lets it, so a frozen kept owner
+   * that nothing told is covered too. Chromium unless given.
+   */
+  browser?: Browser;
 };
+
+export type Browser = 'chromium' | 'gecko' | 'webkit';
+
+export const browserOf = (scenario: Scenario): Browser =>
+  scenario.browser ?? 'chromium';
 
 type Option = {
   label: string;
@@ -614,6 +735,7 @@ export class World {
   readonly engines: EngineWorker[] = [];
   readonly calls: CallOutcome[] = [];
   readonly retirements: Retirement[] = [];
+  readonly deliveries: Delivery[] = [];
   readonly reloadRequests: string[] = [];
   /** What the code under test wrote to the console, kept off the test log. */
   readonly consoleLines: string[] = [];
@@ -755,6 +877,8 @@ export class World {
       'visibilitychange',
       'pagehide',
       'pageshow',
+      'freeze',
+      'resume',
       'online',
       'offline',
     ]);
@@ -959,6 +1083,12 @@ export class World {
     const owner = page !== undefined && this.enginesOf(page).length > 0;
     if (!this.quiet)
       this.injected.push(owner ? `${fault.kind} owner` : fault.kind);
+    if (
+      owner &&
+      fault.kind === 'freeze' &&
+      browserOf(this.scenario) === 'chromium'
+    )
+      page.rejoining = page.host;
     page?.context.note(fault.kind);
     if (
       page &&
@@ -1008,20 +1138,34 @@ export class World {
       page.context.frozen = frozen;
       for (const engine of this.enginesOf(page)) engine.context.frozen = frozen;
     };
+    // Chromium tells a page it is about to be frozen, and that it is back.
+    const announce = async (type: 'freeze' | 'resume') => {
+      if (browserOf(this.scenario) !== 'chromium') return;
+      this.dispatch(page.context, type, {});
+      if (type === 'freeze') await this.sim.settle();
+    };
     await match(kind)
       .with('hide', () => inPage(() => page.setVisibility('hidden')))
       .with('show', () => inPage(() => page.setVisibility('visible')))
       .with('offline', () => inPage(() => page.setOnline(false)))
       .with('online', () => inPage(() => page.setOnline(true)))
-      .with('freeze', () => setFrozen(true))
-      .with('thaw', () => setFrozen(false))
+      .with('freeze', async () => {
+        await announce('freeze');
+        setFrozen(true);
+      })
+      .with('thaw', async () => {
+        setFrozen(false);
+        await announce('resume');
+      })
       .with('bfcache', async () => {
         inPage(() => page.enterBfcache());
         await this.sim.settle();
+        await announce('freeze');
         setFrozen(true);
       })
-      .with('restore', () => {
+      .with('restore', async () => {
         setFrozen(false);
+        await announce('resume');
         inPage(() => page.leaveBfcache());
       })
       .with('crash-engine', () => {
@@ -1079,6 +1223,18 @@ export class World {
       return;
     for (const [name, build] of this.lostNames)
       if (build === buildTime) this.lostNames.delete(name);
+  }
+
+  /** A page sends the head of the queue (a scripted step). */
+  async send(
+    id: string,
+    serverMs = SERVER_MS,
+    settle: Settle = 'commit'
+  ): Promise<void> {
+    this.steps.push({ kind: 'fault', fault: `send:${id}` });
+    const page = this.pages.find((candidate) => candidate.id === id);
+    if (page) this.sim.runIn(page.context, () => page.send(serverMs, settle));
+    await this.sim.settle();
   }
 
   /** A page of a build newer than every open one. */

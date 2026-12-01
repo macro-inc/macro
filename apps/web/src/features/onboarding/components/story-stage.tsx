@@ -9,6 +9,7 @@ import {
   untrack,
 } from 'solid-js';
 import type { StoryStep } from '../core/steps';
+import type { Welcome } from '../core/team';
 import type { WorkspaceAccent } from '../core/workspace-accent';
 import { animateSecurityHandoff } from './motion/security-handoff';
 import { SecurityStep, VisionStep } from './story-steps';
@@ -25,6 +26,8 @@ export function StoryStage(props: {
   children: JSX.Element;
   durationMs?: number;
   welcomeAction?: JSX.Element;
+  /** How the welcome slide greets the viewer: by a team they joined, or not. */
+  welcome?: Welcome;
 }) {
   const [shown, setShown] = createSignal(untrack(() => props.step));
   const [moving, setMoving] = createSignal(false);
@@ -259,6 +262,7 @@ export function StoryStage(props: {
         <Match when={shown() === 'welcome'}>
           <WorkspaceIntro
             accent={props.accent}
+            welcome={props.welcome}
             onSelectAccent={props.onSelectAccent}
             onContinue={props.onWorkspaceContinue}
             action={props.welcomeAction}

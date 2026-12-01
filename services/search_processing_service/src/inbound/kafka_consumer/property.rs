@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     EmailIndexer,
-    domain::email_index::LeasePool,
+    domain::email_index::{LeasePool, ThreadResume},
     process::properties::{PropertyRefresh, PropertyRefreshError, process_entity_property_update},
 };
 
@@ -110,6 +110,9 @@ pub(super) async fn process_property_event(
         return Ok((Handled::Ignored, 0));
     };
 
+    // An email thread's later attempts go on from the last page an earlier one
+    // wrote in full.
+    let resume = &ThreadResume::default();
     attempts
         .run_handled(|attempt| async move {
             tracing::trace!(
@@ -128,6 +131,7 @@ pub(super) async fn process_property_event(
                 entity_id,
                 entity_type,
                 LeasePool::Live,
+                resume,
             )
             .await?;
             Ok::<_, PropertyRefreshError>(match refresh {

@@ -196,20 +196,15 @@ async fn a_response_at_the_limit_is_read() {
 #[tokio::test]
 #[ignore = "calls the real CapSolver and spends credits; needs CAPSOLVER_API_KEY"]
 async fn capsolver_live_contract() {
-    let Some(key) = CapsolverApiKey::new()
-        .as_ref()
-        .and_then(CapsolverApiKey::value)
-        .map(|key| key.trim().to_owned())
-        .filter(|key| !key.is_empty())
-    else {
-        panic!(
-            "capsolver_live_contract needs CAPSOLVER_API_KEY set to a CapSolver key in the \
-             process environment; it is unset or blank"
-        );
-    };
+    let key = CapsolverApiKey::new().expect(
+        "capsolver_live_contract needs CAPSOLVER_API_KEY set to a CapSolver key in the process \
+         environment",
+    );
+    let key = key.as_ref().trim();
+    assert!(!key.is_empty(), "CAPSOLVER_API_KEY is blank");
     let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
-        Some(Capsolver::new(&key, base_url.as_str()).unwrap()),
+        Capsolver::new(key, base_url.as_str()).unwrap(),
         Arc::new(EverySolve),
         Arc::new(NoUsage),
         SolveLimits::default(),

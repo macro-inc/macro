@@ -116,7 +116,8 @@ type DelegatedMarkDoneVariables = ToastVariables & {
 type DelegatedMarkDoneContext = {
   /** Shows rows a delegated done hid; replaced by each redo. */
   show: () => void;
-  /** Settles once the first commit lands, which an earlier Undo waits for. */
+  /** Settles once the latest commit lands, which an earlier Undo waits for;
+   *  replaced by each redo. */
   commit: PendingDoneUndo;
   committed: boolean;
   handle?: UndoHandle;
@@ -194,6 +195,8 @@ function createPendingDoneUndo(): PendingDoneUndo {
 type MarkDoneContext = {
   operation: GraphqlDoneOperation;
   pendingUndo: PendingDoneUndo;
+  /** Settles once the latest redo's write does, which an Undo waits for. */
+  redone?: Promise<unknown>;
   registration?: {
     handle: UndoHandle;
     dismiss: () => void;
@@ -258,12 +261,21 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         // Display and focus reverse now; the write must wait for exact IDs.
         restoreFocus();
         if (!(await context.pendingUndo.result)) return;
+        await context.redone;
         await context.operation.undo();
       },
       redo: async () => {
         context.operation.reapply();
-        await context.operation.redo();
+        const redone = context.operation.redo();
+        context.redone = Promise.allSettled([redone]);
+        try {
+          await redone;
+        } catch (err) {
+          dismiss();
+          throw err;
+        }
       },
+      redoAppliesAtOnce: true,
       onRedone: showToast,
     });
     const handle: UndoHandle = {
@@ -360,15 +372,23 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       },
       redo: async () => {
         const show = variables.prepared.hide();
+        const commit = createPendingDoneUndo();
         context.show = show;
+        context.commit = commit;
+        context.committed = false;
         try {
           const { undo } = await variables.prepared.commit();
           variables.undo.current = undo;
         } catch (err) {
+          dismiss();
           show();
+          commit.finish(false);
           throw err;
         }
+        context.committed = true;
+        commit.finish(true);
       },
+      redoAppliesAtOnce: true,
       onUndone: () => {
         variables.restoreFocus?.();
         fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');

@@ -20,8 +20,12 @@ export interface Favoritable {
   unfavorite(): Promise<this>;
 }
 
-/** A favoritable entity that also carries user-defined properties. */
-export interface Propertied extends Favoritable {
+/**
+ * An entity that carries user-defined properties: every {@link PropertiedEntity},
+ * and initiatives, which carry them without being favoritable.
+ */
+export interface Propertied {
+  propertyReference(): PropertyTargetReference;
   properties(opts?: {
     includeMetadata?: boolean;
   }): Promise<EntityPropertyWithDefinition[]>;
@@ -29,6 +33,9 @@ export interface Propertied extends Favoritable {
     property: PropertyDefinition,
     value?: SetPropertyValue,
   ): Promise<void>;
+  updatePropertyOptions(
+    changes: PropertyOptionDelta[],
+  ): Promise<BulkUpdateEntityPropertyOptionsResponse>;
   deleteProperty(assignment: EntityPropertyWithDefinition): Promise<void>;
 }
 
@@ -262,22 +269,10 @@ export abstract class PropertiedEntity<Detail>
    *
    * @readonly
    */
-  async properties(opts?: {
+  properties(opts?: {
     includeMetadata?: boolean;
   }): Promise<EntityPropertyWithDefinition[]> {
-    const { properties } = unwrap(
-      await this.client.properties.getEntityProperties({
-        path: {
-          entity_type: this.propertyEntityType,
-          entity_id: this.id,
-        },
-        query:
-          opts?.includeMetadata !== undefined
-            ? { include_metadata: opts.includeMetadata }
-            : undefined,
-      }),
-    );
-    return properties;
+    return readEntityProperties(this.client, this.propertyReference(), opts);
   }
 
   /**
@@ -287,18 +282,15 @@ export abstract class PropertiedEntity<Detail>
    * @write
    * @idempotent
    */
-  async setProperty(
+  setProperty(
     property: PropertyDefinition,
     value?: SetPropertyValue,
   ): Promise<void> {
-    unwrap(
-      await this.client.properties.setEntityProperty({
-        path: {
-          ...this.propertyReference(),
-          property_id: property.id,
-        },
-        body: { value: value ?? null },
-      }),
+    return setEntityProperty(
+      this.client,
+      this.propertyReference(),
+      property,
+      value,
     );
   }
 
@@ -309,24 +301,13 @@ export abstract class PropertiedEntity<Detail>
    * @idempotent
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
    */
-  async updatePropertyOptions(
+  updatePropertyOptions(
     changes: PropertyOptionDelta[],
   ): Promise<BulkUpdateEntityPropertyOptionsResponse> {
-    return unwrap(
-      await this.client.properties.bulkUpdateEntityPropertyOptions({
-        path: this.propertyReference(),
-        body: {
-          properties: changes.map((change) => ({
-            property_id: change.property.id,
-            ...(change.add
-              ? { add_option_ids: change.add.map((option) => option.id) }
-              : {}),
-            ...(change.remove
-              ? { remove_option_ids: change.remove.map((option) => option.id) }
-              : {}),
-          })),
-        },
-      }),
+    return updateEntityPropertyOptions(
+      this.client,
+      this.propertyReference(),
+      changes,
     );
   }
 
@@ -337,13 +318,79 @@ export abstract class PropertiedEntity<Detail>
    * @destructive
    * @idempotent
    */
-  async deleteProperty(
-    assignment: EntityPropertyWithDefinition,
-  ): Promise<void> {
-    unwrap(
-      await this.client.properties.deleteEntityProperty({
-        path: { entity_property_id: assignment.property.id },
-      }),
-    );
+  deleteProperty(assignment: EntityPropertyWithDefinition): Promise<void> {
+    return deleteEntityProperty(this.client, assignment);
   }
+}
+
+/**
+ * The properties set on one entity, each with its definition, value, and
+ * options. Shared by every {@link Propertied} handle.
+ */
+export async function readEntityProperties(
+  client: MacroClient,
+  target: PropertyTargetReference,
+  opts?: { includeMetadata?: boolean },
+): Promise<EntityPropertyWithDefinition[]> {
+  const { properties } = unwrap(
+    await client.properties.getEntityProperties({
+      path: target,
+      query:
+        opts?.includeMetadata !== undefined
+          ? { include_metadata: opts.includeMetadata }
+          : undefined,
+    }),
+  );
+  return properties;
+}
+
+/** Set one property on an entity, or attach it without a value when `value` is omitted. */
+export async function setEntityProperty(
+  client: MacroClient,
+  target: PropertyTargetReference,
+  property: PropertyDefinition,
+  value?: SetPropertyValue,
+): Promise<void> {
+  unwrap(
+    await client.properties.setEntityProperty({
+      path: { ...target, property_id: property.id },
+      body: { value: value ?? null },
+    }),
+  );
+}
+
+/** Apply multi-select option deltas atomically across one entity's properties. */
+export async function updateEntityPropertyOptions(
+  client: MacroClient,
+  target: PropertyTargetReference,
+  changes: PropertyOptionDelta[],
+): Promise<BulkUpdateEntityPropertyOptionsResponse> {
+  return unwrap(
+    await client.properties.bulkUpdateEntityPropertyOptions({
+      path: target,
+      body: {
+        properties: changes.map((change) => ({
+          property_id: change.property.id,
+          ...(change.add
+            ? { add_option_ids: change.add.map((option) => option.id) }
+            : {}),
+          ...(change.remove
+            ? { remove_option_ids: change.remove.map((option) => option.id) }
+            : {}),
+        })),
+      },
+    }),
+  );
+}
+
+/** Clear one property's value, given the entity's {@link Propertied.properties} entry. */
+export async function deleteEntityProperty(
+  client: MacroClient,
+  assignment: EntityPropertyWithDefinition,
+): Promise<void> {
+  unwrap(
+    await client.properties.deleteEntityProperty({
+      path: { entity_property_id: assignment.property.id },
+    }),
+  );
 }

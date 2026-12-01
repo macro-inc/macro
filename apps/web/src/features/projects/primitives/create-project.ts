@@ -7,7 +7,14 @@ import type {
 } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 
-export type ProjectComposerDraft = ProjectCreationInput & { error?: string };
+export type ProjectComposerDraft = ProjectCreationInput & {
+  error?: string;
+  /**
+   * Values Clear Draft keeps, such as the company or contact a project is
+   * created from, as the task composer keeps its preset.
+   */
+  preset?: ProjectPropertyDraft[];
+};
 
 /** What the composer hands its host: it closes, and the host owns the outcome. */
 export type ProjectComposerSubmission = {
@@ -40,13 +47,13 @@ export function createProjectComposer(
   const [shareWithTeam, setShareWithTeam] = createSignal(
     initial?.shareWithTeam ?? true
   );
-  const [drafts, setDrafts] = createSignal(
+  const preset = initial?.preset ?? [];
+  const byDefinition = (properties: readonly ProjectPropertyDraft[]) =>
     new Map<string, ProjectPropertyDraft>(
-      initial?.properties.map((draft) => [
-        draft.property.propertyDefinitionId,
-        draft,
-      ])
-    )
+      properties.map((draft) => [draft.property.propertyDefinitionId, draft])
+    );
+  const [drafts, setDrafts] = createSignal(
+    byDefinition(initial?.properties ?? [])
   );
   // A submitted composer is finished; its host closes it.
   const [pending, setPending] = createSignal(false);
@@ -57,7 +64,13 @@ export function createProjectComposer(
     shareWithTeam: shareWithTeam(),
     properties: [...drafts().values()],
     error: error(),
+    ...(preset.length ? { preset } : {}),
   });
+  const changedProperties = () =>
+    drafts().size !== preset.length ||
+    preset.some(
+      (draft) => drafts().get(draft.property.propertyDefinitionId) !== draft
+    );
   return {
     name,
     setName,
@@ -69,12 +82,15 @@ export function createProjectComposer(
     pending,
     error,
     snapshot,
+    /** Whether there is anything for Clear Draft to clear. */
+    edited: () =>
+      Boolean(name() || description().trim()) || changedProperties(),
     clear() {
       if (pending()) return;
       setName('');
       setDescription('');
       setShareWithTeam(true);
-      setDrafts(new Map());
+      setDrafts(byDefinition(preset));
       setError(undefined);
     },
     saveDraft: (property: Property, value: PropertyApiValues) =>
@@ -88,7 +104,7 @@ export function createProjectComposer(
     submit(): ProjectComposerSubmission | undefined {
       if (pending() || !name().trim()) return;
       setPending(true);
-      const { error: _stale, ...draft } = snapshot();
+      const { error: _stale, preset: _preset, ...draft } = snapshot();
       return {
         draft,
         result: commands.create({ ...draft, name: draft.name.trim() }),

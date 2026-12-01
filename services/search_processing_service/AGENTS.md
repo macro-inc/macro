@@ -99,7 +99,13 @@ OpenSearch, and exposes backfill HTTP routes for each.
   replica: a version promises every change committed before the grant. A
   write the index refuses is `refused_stale`, not a failure. The fence relies
   on `gc_deletes` 15m on the emails index; an email index created another way
-  needs it too.
+  needs it too. A one-thread reindex pages newest first by each message's
+  date and id (`get_parsed_search_messages_page_by_thread_id`), never by
+  offset: a message deleted or moved between two pages shifts every later
+  row, and an offset page then skips one. A later attempt of the same event
+  goes on after the last page written in full (`ThreadResume`, one per
+  event); a new event, a replay and a queue batch start from the newest
+  message, since a new change can concern pages already passed.
 - A channel message also writes its web links (`parsers::message_links`):
   every `<m-link>` URL, which its text replaces with the label, and every
   `http(s)://` or `www.` URL in its text and pastes, each once, up to its

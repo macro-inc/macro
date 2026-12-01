@@ -33,11 +33,18 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   binaries); tmpfiles link it where macrod installs adapters,
   `~macro/.macrod/adapters/<package>@<version>`, so macrod never runs npm.
 - `_agent.nix` (imported by `_guest.nix`, options `macro.box.agent.*`) runs
-  the agent teammate: `packages/starter-agent` on `packages/muppet`.
-  `_agent-runtime.nix` builds its `node_modules` from the starter agent's own
-  `bun.lock` (one fixed-output fetch), with `@macro-inc/muppet` and
-  `@macro-inc/observability` (TypeScript source) and `@macro-inc/sdk` (built
-  against those packages) beside them. The runtime also supplies the starter
+  the agent teammate: `packages/starter-agent`, which imports
+  `@macro-inc/teammate`, on `packages/muppet`.
+  `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
+  own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
+  `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
+  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
+  is the teammate's compatibility check, since both ship in one runtime.
+  `start-agent`'s and the updater's `muppetApi` checks read the agent
+  repository's own `package.json`, which the thin starter leaves without
+  one (level 0); checking the repository's `teammate` version against the
+  runtime's is the semver rollout's job. The runtime also supplies the starter
   dependency manifest for service-only compatibility checks. The
   `macro-agent-runtime-update` root helper stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
@@ -74,10 +81,15 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (macro has no sudo and no docker). The fleet picks it for a computer with
   an agent.
 - Every image takes macrod and harnessd from `.#macro-box-macrod` and
-  `.#macro-box-harnessd` (`nix/cloud-storage.nix`): release builds from each
-  crate's closure in `.github/workspace-dep-closures.json`, over deps built
-  once per `Cargo.lock`, so a change outside that closure (or any web change)
-  reuses them. The desktop app's sidecar keeps `.#macrod` (`tauri-desktop.nix`).
+  `.#macro-box-harnessd` (`nix/cloud-storage.nix`): release builds in a
+  workspace pruned to their closure in `.github/workspace-dep-closures.json`
+  (`nix-support/pruned-cargo-workspace.nix`: those members without
+  dev-dependencies, the Cargo.lock packages they reach, workspace-hack cut to
+  those packages). Their third-party deps rebuild only when a guest manifest,
+  a package they lock, or workspace-hack's features for one of those packages
+  change, so dependency bumps elsewhere (and web changes) reuse them. A new
+  workspace crate in the closure must be in the closure map, or evaluation
+  fails naming it. The desktop app's sidecar keeps `.#macrod` (`tauri-desktop.nix`).
   A local stack builds both Docker images only with `run_local --computers docker`.
 - `nix build .#macro-box-firecracker` → `result/{vmlinux,rootfs.ext4,boot_args}`
   (`nixosConfigurations.macro-box-firecracker`). `boot_args` has no `root=`:
@@ -193,7 +205,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
-  image), then execs `bun cli.ts run`. Exit 0 (stop) and 75 (restart after a
+  image), then execs `bun cli.ts run` (with muppet's `host/maintenance.ts`
+  preloaded when the runtime has it). Exit 0 (stop) and 75 (restart after a
   land) are not failures; 78 counts unless the boot was on last-good.
   `agent-stopped` (`ExecStopPost`) counts
   any other exit before the runtime wrote `~/agent/state/last-good` for that
@@ -406,15 +419,27 @@ existing credentials: no new pairing and no Claude login.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
   loopback while `network-online.target` never comes: the claim and macrod's
   runtime connection still go through, and neither unit is ordered after it.
-- The agent runtime (`packages/muppet` and the starter agent's packages)
+- The agent runtime (`packages/teammate`, `packages/muppet` and their packages)
   ships with the image. A compatible dev teammate can select a versioned
   runtime bundle. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
-- After `packages/starter-agent/bun.lock` changes, update `outputHash` in
+- After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in
   `_computer-use-linux.nix` and take `hash`, then `cargoHash`, from the
-  build's `got:` lines.
+  build's `got:` lines, then run `checks.x86_64-linux.macro-box-desktop`.
+- `nix build .#checks.x86_64-linux.macro-box-desktop` boots an agent
+  computer and drives its desktop as the agent would: computer-use-linux
+  from the agent's MCP config, under the same bubblewrap prefix as Claude
+  Code (`files/test-desktop-drive.py`). The server's `doctor` must report
+  no blockers. It types a URL into Chromium's
+  address bar, opens the system file picker from a page's file input,
+  picks a file by keys (Chromium's GTK picker has no accessibility tree;
+  Ctrl+L, the path, Alt+O: Enter doesn't confirm it), checking each step
+  through DevTools. Last it opens Mousepad (the image's text editor) with
+  only the environment the agent gives its children, finds it in the
+  accessibility tree, types into it and saves with Ctrl+S
+  (`files/test-desktop-app.py`).
 - `nix build .#checks.x86_64-linux.macro-box-firecracker-restore` boots the
   guest with `_firecracker-restore.nix` in QEMU (stock kernel and disks),
   a stand-in MMDS (`files/test-mmds.py`): the
