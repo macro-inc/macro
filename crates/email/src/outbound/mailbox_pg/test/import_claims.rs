@@ -91,10 +91,7 @@ async fn an_import_claim_passes_over_a_mailbox_reading_in_both_import_slots(db: 
     queue(&db, second, true, 1, 0.0).await;
     let repo = PgMailboxSync::new(db.clone());
 
-    let held = [
-        claim(&repo).await.unwrap(),
-        claim(&repo).await.unwrap(),
-    ];
+    let held = [claim(&repo).await.unwrap(), claim(&repo).await.unwrap()];
     assert!(held.iter().all(|lease| lease.mailbox.link_id == first));
     let next = claim(&repo).await.unwrap();
     assert_eq!(next.mailbox.link_id, second);

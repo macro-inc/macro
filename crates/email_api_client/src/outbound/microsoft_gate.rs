@@ -1,7 +1,9 @@
 //! Shared admission for every Graph request, including nested pagination.
 
 use crate::domain::{
-    models::{EmailApiError, GateLimit, IMPORT_CONCURRENT_REQUESTS, MailboxAccess, RateLimitOrigin},
+    models::{
+        EmailApiError, GateLimit, IMPORT_CONCURRENT_REQUESTS, MailboxAccess, RateLimitOrigin,
+    },
     ports::MailboxRequestGate,
 };
 use redis::aio::MultiplexedConnection;
