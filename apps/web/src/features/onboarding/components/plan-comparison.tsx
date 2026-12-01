@@ -175,9 +175,11 @@ export function PlanComparison(props: {
                     }}
                     class="flex min-h-10 w-full items-center justify-center rounded-full border border-edge px-2 py-2 text-center text-[11px] font-medium leading-4 text-ink-muted hover:border-ink-muted hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:px-3"
                   >
-                    {/* Phones show the plan alone so every plan fits on one line. */}
-                    <span class="max-sm:sr-only">Continue with </span>
-                    {plan.name}
+                    {/* One inline box: as separate flex items the label lost its space and wrapped apart. Phones show the plan alone so every plan fits on one line. */}
+                    <span>
+                      <span class="max-sm:sr-only">Continue with </span>
+                      {plan.name}
+                    </span>
                   </button>
                 </td>
               )}
