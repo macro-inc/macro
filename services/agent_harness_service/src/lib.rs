@@ -1560,25 +1560,16 @@ pub async fn run() -> anyhow::Result<()> {
         });
     }
     // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer; only /brain/status is not held.
-    let unheld_brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> = Arc::new(
-        anthropic_gateway::brain::PgBrainAuthenticator::new(pool.clone()),
-    );
+    // person drives the agent's computer; /brain/status authenticates on
+    // its own, unheld.
     let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::clone(&unheld_brains),
+            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
+                pool.clone(),
+            )),
             Arc::clone(&screens),
             service_shutdown.clone(),
         ));
-    // Agents' live status lines: reported on the egress listener, shown on
-    // screen sockets through every replica's listener.
-    let brain_status = brain_status::BrainStatus::new(
-        unheld_brains,
-        team_agents::domain::activity::ActivityReports::new(
-            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
-            brain_status::HarnessActivityAudience::new(pool.clone(), connection_gateway.clone()),
-        ),
-    );
     // Every brain route serves only agents with agent teammates on for their
     // creator.
     let brain_rollout = feature_flags
@@ -1590,6 +1581,20 @@ pub async fn run() -> anyhow::Result<()> {
             )
         })
         .unwrap_or_default();
+    // Agents' live status lines: reported on the egress listener, shown on
+    // screen sockets through every replica's listener.
+    let brain_status = brain_status::BrainStatus::new(
+        pool.clone(),
+        brain_rollout.clone(),
+        team_agents::domain::activity::ActivityReports::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            brain_status::HarnessActivityAudience::new(
+                pool.clone(),
+                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                connection_gateway.clone(),
+            ),
+        ),
+    );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
         brains.clone(),
         brain_rollout.clone(),

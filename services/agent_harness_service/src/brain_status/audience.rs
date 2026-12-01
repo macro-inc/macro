@@ -4,20 +4,25 @@
 
 use std::sync::Arc;
 
+use channels::domain::dm::OneToOneDms;
 use computer_screen::domain::ports::ScreenRepo as _;
 use computer_screen::domain::service::SESSION_FRESH_FOR;
 use computer_screen::outbound::pg::PgScreenRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
+use connection_gateway_client::models::UniqueMessage;
 use hosted_runtimes::domain::agent::ComputerAgents as _;
 use hosted_runtimes::outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use sqlx::PgPool;
-use team_agents::domain::activity::{ActivityAudience, DmActivity};
+use team_agents::domain::activity::{ActivityAudience, DmPush};
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 /// The realtime message a changed line goes out as.
-const DM_ACTIVITY_MESSAGE: &str = "team_agent_activity";
+pub(crate) const DM_ACTIVITY_MESSAGE: &str = "team_agent_activity";
 
 /// The most 1:1 direct messages of one agent looked at per report, the
 /// most recently updated first: each costs a gateway lookup.
@@ -30,34 +35,35 @@ pub(crate) enum AudienceError {
     Computer(#[source] hosted_runtimes::outbound::pg::PgComputerError),
     #[error("could not read the computer's screens")]
     Screens(#[source] computer_screen::outbound::pg::PgScreenError),
-    #[error("could not read the agent's direct messages")]
-    DirectMessages(#[source] sqlx::Error),
+    #[error("could not read the agent's direct messages: {0:?}")]
+    DirectMessages(rootcause::Report),
     #[error("could not encode the pushed line")]
     Encode(#[source] serde_json::Error),
     #[error("the connection gateway failed: {0}")]
     Gateway(String),
 }
 
-/// The audience this process reads.
-pub(crate) struct HarnessActivityAudience {
-    pool: PgPool,
+/// The audience this process reads; `Dms` are the channels' 1:1 direct
+/// messages.
+pub(crate) struct HarnessActivityAudience<Dms> {
     computers: PgComputerAgents,
     screens: PgScreenRepo,
+    dms: Dms,
     gateway: Arc<ConnectionGatewayClient>,
 }
 
-impl HarnessActivityAudience {
-    pub(crate) fn new(pool: PgPool, gateway: Arc<ConnectionGatewayClient>) -> Self {
+impl<Dms: OneToOneDms> HarnessActivityAudience<Dms> {
+    pub(crate) fn new(pool: PgPool, dms: Dms, gateway: Arc<ConnectionGatewayClient>) -> Self {
         Self {
             computers: PgComputerAgents::new(pool.clone()),
-            screens: PgScreenRepo::new(pool.clone()),
-            pool,
+            screens: PgScreenRepo::new(pool),
+            dms,
             gateway,
         }
     }
 }
 
-impl ActivityAudience for HarnessActivityAudience {
+impl<Dms: OneToOneDms> ActivityAudience for HarnessActivityAudience<Dms> {
     type Err = AudienceError;
 
     async fn screen_watched(
@@ -86,13 +92,12 @@ impl ActivityAudience for HarnessActivityAudience {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Vec<Uuid>, AudienceError> {
-        channels::outbound::pg_channels_repo::one_to_one_dms::one_to_one_dms(
-            &self.pool,
-            agent,
-            MAX_DIRECT_MESSAGES,
-        )
-        .await
-        .map_err(AudienceError::DirectMessages)
+        self.dms
+            .one_to_one_dms(agent, MAX_DIRECT_MESSAGES)
+            .await
+            .map_err(|error| {
+                AudienceError::DirectMessages(rootcause::Report::new(error).into_dynamic())
+            })
     }
 
     async fn viewers(&self, channel: Uuid) -> Result<Vec<String>, AudienceError> {
@@ -102,14 +107,20 @@ impl ActivityAudience for HarnessActivityAudience {
             .map_err(|error| AudienceError::Gateway(error.to_string()))
     }
 
-    async fn push(&self, users: Vec<String>, activity: &DmActivity) -> Result<(), AudienceError> {
-        let message = serde_json::to_value(activity).map_err(AudienceError::Encode)?;
-        let targets = users
-            .into_iter()
-            .map(|user| EntityType::User.with_entity_string(user))
-            .collect();
+    async fn push(&self, pushes: Vec<DmPush>) -> Result<(), AudienceError> {
+        let mut messages = Vec::new();
+        for push in pushes {
+            let content = serde_json::to_value(&push.activity).map_err(AudienceError::Encode)?;
+            for user in push.users {
+                messages.push(UniqueMessage {
+                    message_content: content.clone(),
+                    entity: EntityType::User.with_entity_string(user),
+                    message_type: DM_ACTIVITY_MESSAGE.to_owned(),
+                });
+            }
+        }
         self.gateway
-            .batch_send_message(DM_ACTIVITY_MESSAGE.to_owned(), message, targets)
+            .batch_send_unique_messages(messages)
             .await
             .map_err(|error| AudienceError::Gateway(error.to_string()))?;
         Ok(())

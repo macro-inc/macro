@@ -2,10 +2,12 @@
 //! learns whether anyone sees it (its screen, or a 1:1 direct message with
 //! it), so it composes a line only for someone watching.
 //!
-//! Authenticated by the agent's own Macro API key, like every `/brain/*`
-//! route, but not held while a person drives the agent's computer: the
-//! report is free and its line is what the driver's viewer shows. The line
-//! itself lives in `team_agents` ([`team_agents::domain::activity`]).
+//! Authenticated by the agent's own Macro API key and served only with
+//! `enable-agent-teammates` on for its creator, like every `/brain/*`
+//! route, but neither held while a person drives the agent's computer nor
+//! admitted to spend credits: the report is free and its line is what the
+//! driver's viewer shows. The line itself lives in `team_agents`
+//! ([`team_agents::domain::activity`]).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,7 +27,9 @@ use team_agents::domain::activity::{
 };
 use tracing::{Instrument as _, field::Empty};
 
-use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookupError};
+use crate::anthropic_gateway::brain::{
+    BrainAuthenticator, BrainLookupError, BrainRollout, PgBrainAuthenticator,
+};
 
 mod audience;
 
@@ -41,17 +45,32 @@ const MAX_REQUEST_BYTES: usize = 4 * 1024;
 pub(crate) struct BrainStatus<Store, Audience> {
     /// The brains' key lookup without the drive hold.
     brains: Arc<dyn BrainAuthenticator>,
+    rollout: BrainRollout,
     reports: ActivityReports<Store, Audience>,
 }
 
 impl<Store: ActivityStore, Audience: ActivityAudience> BrainStatus<Store, Audience> {
-    /// `brains` must be the unheld authenticator: a report goes through
+    /// Authenticate agents' keys in `pool` without the drive hold that
+    /// wraps the other brain routes' authenticator: a report goes through
     /// while a person drives.
     pub(crate) fn new(
-        brains: Arc<dyn BrainAuthenticator>,
+        pool: sqlx::PgPool,
+        rollout: BrainRollout,
         reports: ActivityReports<Store, Audience>,
     ) -> Self {
-        Self { brains, reports }
+        Self::with_authenticator(Arc::new(PgBrainAuthenticator::new(pool)), rollout, reports)
+    }
+
+    fn with_authenticator(
+        brains: Arc<dyn BrainAuthenticator>,
+        rollout: BrainRollout,
+        reports: ActivityReports<Store, Audience>,
+    ) -> Self {
+        Self {
+            brains,
+            rollout,
+            reports,
+        }
     }
 }
 
@@ -101,7 +120,8 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
         activity.dm_channels = Empty,
         activity.failed_lookups = Empty,
         activity.pushed = Empty,
-        activity.failed_pushes = Empty,
+        activity.push_failed = Empty,
+        activity.reused = Empty,
         activity.outcome = Empty,
         http.response.status_code = Empty,
         otel.status_code = Empty,
@@ -155,6 +175,14 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
+    if !status.rollout.enabled(&brain.user_id).await {
+        return refusal(
+            &span,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "agent teammates are off for this agent",
+        );
+    }
 
     if body.len() > MAX_REQUEST_BYTES {
         return refusal(
@@ -222,7 +250,8 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
     span.record("activity.dm_channels", reported.dm_channels);
     span.record("activity.failed_lookups", reported.failed_lookups);
     span.record("activity.pushed", reported.pushed);
-    span.record("activity.failed_pushes", reported.failed_pushes);
+    span.record("activity.push_failed", reported.push_failed);
+    span.record("activity.reused", reported.reused);
     span.record("activity.outcome", "reported");
     span.record("http.response.status_code", 200);
     Json(StatusResponse {

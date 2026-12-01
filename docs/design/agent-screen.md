@@ -107,14 +107,15 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   `idle`, so a forgotten tab stops keeping the computer awake and a forgotten
   take-over hands back. Viewers see who drives by name, never by user id.
 - **Status line:** the agent composes it only while someone watches: it
-  `POST`s `/brain/status` `{line, kind}` with its own API key (not held while
-  a person drives; `line: null` writes nothing) and learns `{watched, screen,
+  `POST`s `/brain/status` `{line, kind}` with its own API key (behind the
+  agent teammates rollout, not held while a person drives; `line: null`
+  writes nothing) and learns `{watched, screen,
   dm}`, where `screen` is an open socket on its computer and `dm` someone other
   than the agent tracking one of its 1:1 DMs in the connection gateway. A
   changed line is stored once per agent (`team_agent_activity`, in
   `crates/team_agents`), whose `pg_notify` reaches every replica's screen
   sockets: each `state` carries `activity: {line, kind, at} | null`, sent
-  again when it changes. The same report pushes `team_agent_activity`
+  again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
   (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1
   DM, and the team agents REST listing carries the last line for first paint.
   Spans record ids, counts and outcomes, never the line.

@@ -2,9 +2,12 @@ use std::sync::Mutex;
 
 use axum::{body::Body, http::Request};
 use chrono::DateTime;
+use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
-use team_agents::domain::activity::{Activity, DmActivity};
+use sqlx::PgPool;
+use team_agents::domain::activity::{Activity, DmPush};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -86,18 +89,46 @@ impl ActivityAudience for AdaViewsTheDm {
         Ok(vec!["macro|ada@example.com".to_owned()])
     }
 
-    async fn push(&self, _users: Vec<String>, _activity: &DmActivity) -> Result<(), FakeError> {
+    async fn push(&self, _pushes: Vec<DmPush>) -> Result<(), FakeError> {
         Ok(())
     }
 }
 
-fn app() -> (Router, RecordingStore) {
+const CREATOR: &str = "macro|admin@example.com";
+
+/// Agent teammates on or off for [`CREATOR`], who invited [`AGENT`].
+fn rollout(on: bool) -> BrainRollout {
+    let creator = MacroUserIdStr::parse_from_str(CREATOR)
+        .unwrap()
+        .into_owned();
+    let mut creators = agent_credentials::FakeAgentCreators::default();
+    creators.set(
+        MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
+        creator.clone(),
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        creator,
+        Ok(FlagSnapshot::new([(
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
+            FlagValue::Boolean(on),
+        )])),
+    );
+    BrainRollout::new(creators, flags)
+}
+
+fn app_with(on: bool) -> (Router, RecordingStore) {
     let store = RecordingStore::default();
-    let router = router(BrainStatus::new(
+    let router = router(BrainStatus::with_authenticator(
         Arc::new(OneAgent),
+        rollout(on),
         ActivityReports::new(store.clone(), AdaViewsTheDm),
     ));
     (router, store)
+}
+
+fn app() -> (Router, RecordingStore) {
+    app_with(true)
 }
 
 async fn post(router: Router, key: Option<&str>, body: &str) -> (StatusCode, Value) {
@@ -181,4 +212,125 @@ async fn only_an_agents_key_may_report() {
     assert_eq!(missing, StatusCode::UNAUTHORIZED);
     assert_eq!(unknown, StatusCode::UNAUTHORIZED);
     assert!(store.written.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_whose_creator_has_teammates_off_is_refused() {
+    let (router, store) = app_with(false);
+
+    let (status, _) = post(
+        router,
+        Some("mak_agent"),
+        r#"{"line": "Reading", "kind": "working"}"#,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(store.written.lock().unwrap().is_empty());
+}
+
+/// The route as `run` builds it, on the agent's real key, answers at once
+/// while a person drives the agent's computer: every other brain route
+/// would wait for the hand-back.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
+    use user_api_key::domain::models::{UserApiKey, UserApiKeyId};
+    use user_api_key::domain::ports::UserApiKeysRepo as _;
+
+    let admin = Uuid::from_u128(0x11);
+    let bot = Uuid::from_u128(0x22);
+    sqlx::query!(
+        r#"
+        INSERT INTO macro_user (id, username, email, stripe_customer_id)
+        VALUES ($1, 'admin@example.com', 'admin@example.com', 'cus_admin'),
+               ($2, 'bot@agents.macro.invalid', 'bot@agents.macro.invalid', 'cus_bot')
+        "#,
+        admin,
+        bot,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO "User" (id, email, macro_user_id)
+        VALUES ('macro|admin@example.com', 'admin@example.com', $1),
+               ('macro|bot@agents.macro.invalid', 'bot@agents.macro.invalid', $2)
+        "#,
+        admin,
+        bot,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', 'macro|admin@example.com')",
+        TEAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO team_agents (user_id, team_id, created_by, persona_seed, purchase_key)
+        VALUES ('macro|bot@agents.macro.invalid', $1, 'macro|admin@example.com',
+                '{"name": "Bot", "job_description": "", "personality": ""}', 'invite-1')
+        "#,
+        TEAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo::new(pool.clone())
+        .insert_key(
+            &MacroUserIdStr::parse_from_str(AGENT).unwrap(),
+            UserApiKeyId::generate(),
+            "agent",
+            &UserApiKey::from_raw("mak_bot").hash(),
+        )
+        .await
+        .unwrap();
+    // A person drives the agent's computer for the next hour.
+    let (session, harness, computer) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query!(
+        "INSERT INTO computer_screen_sessions (id, harness_id, computer_id, user_id, transport, surface, mode)
+         VALUES ($1, $2, $3, 'macro|admin@example.com', 'vnc', 'desktop', 'drive')",
+        session,
+        harness,
+        computer,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO computer_screen_driver_leases
+             (computer_id, harness_id, session_id, user_id, agent_user_id, expires_at)
+         VALUES ($1, $2, $3, 'macro|admin@example.com', $4, now() + interval '1 hour')",
+        computer,
+        harness,
+        session,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let router = router(BrainStatus::new(
+        pool,
+        rollout(true),
+        ActivityReports::new(RecordingStore::default(), AdaViewsTheDm),
+    ));
+
+    let (status, body) = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        post(
+            router,
+            Some("mak_bot"),
+            r#"{"line": null, "kind": "working"}"#,
+        ),
+    )
+    .await
+    .expect("the report was held");
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["watched"], true);
 }

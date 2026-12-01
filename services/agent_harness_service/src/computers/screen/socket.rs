@@ -16,7 +16,7 @@ use computer_screen::domain::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
 use hosted_runtimes::domain::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::activity::{Activity, ActivityChange};
+use team_agents::domain::activity::{Activity, ActivityChange, ActivityEvent};
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -723,17 +723,48 @@ impl Connection {
         }
     }
 
-    /// The agent's last status line; none on a computer that runs no agent,
-    /// and a failed read shows none rather than ending the socket.
-    async fn read_activity(&self) -> Option<Activity> {
-        let agent = self.grant.agent_user_id.as_ref()?;
+    /// Read the agent's status line again. A failed read keeps the line
+    /// shown rather than ending the socket or blanking it.
+    async fn reread_activity(&mut self, agent: &MacroUserIdStr<'_>) {
         match self.deps.activity.current(agent).await {
-            Ok(activity) => activity,
+            Ok(activity) => self.shown_activity = activity,
             Err(error) => {
                 tracing::warn!(error = ?error, "could not read the agent's status line");
-                None
             }
         }
+    }
+
+    /// Show `heard` (a changed line, or a reread for a missed one) and say
+    /// so when it differs from what is shown.
+    async fn show_activity(
+        &mut self,
+        heard: Result<ActivityEvent, broadcast::error::RecvError>,
+        agent: &MacroUserIdStr<'_>,
+        sender: &Outbox,
+        lease: Option<&Lease>,
+        surface: Surface,
+    ) -> Result<(), Stalled> {
+        let was = self.shown_activity.clone();
+        match heard {
+            Ok(ActivityEvent::Changed(ActivityChange { user_id, activity }))
+                if user_id.as_ref() == agent.as_ref() =>
+            {
+                // A late notification never replaces a newer line.
+                let older = was.as_ref().is_some_and(|shown| activity.at < shown.at);
+                if !older {
+                    self.shown_activity = Some(activity);
+                }
+            }
+            Ok(ActivityEvent::Changed(_)) | Err(broadcast::error::RecvError::Closed) => {}
+            // Changes may have been missed: read the line again.
+            Ok(ActivityEvent::Resync) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                self.reread_activity(agent).await;
+            }
+        }
+        if self.shown_activity == was {
+            return Ok(());
+        }
+        self.state(sender, lease, surface).await
     }
 
     async fn error(sender: &Outbox, code: ErrorCode, message: &str) -> Result<(), Stalled> {
@@ -745,9 +776,13 @@ impl Connection {
         let _viewer = self.deps.viewers.join(computer);
         let mut lease_changes = self.deps.screens.changes();
         let mut viewer_changes = self.deps.viewers.changed.subscribe();
-        // Subscribed before the first read, so no change falls in between.
-        let mut activity_changes = self.deps.activity.changes();
-        self.shown_activity = self.read_activity().await;
+        // Only a computer that runs an agent has a line. Subscribed before
+        // the first read, so no change falls in between.
+        let agent = self.grant.agent_user_id.clone();
+        let mut activity_changes = agent.as_ref().map(|_| self.deps.activity.changes());
+        if let Some(agent) = &agent {
+            self.reread_activity(agent).await;
+        }
 
         let mut lease = match self.deps.screens.lease(computer).await {
             Ok(lease) => lease,
@@ -1083,21 +1118,15 @@ impl Connection {
                     }
                 }
 
-                changed = activity_changes.recv() => {
-                    let Some(agent) = &self.grant.agent_user_id else {
-                        continue;
-                    };
-                    let shown = match changed {
-                        Ok(ActivityChange { user_id, activity }) if user_id == *agent => Some(activity),
-                        Ok(_) | Err(broadcast::error::RecvError::Closed) => continue,
-                        // Changes were missed: read the line again.
-                        Err(broadcast::error::RecvError::Lagged(_)) => self.read_activity().await,
-                    };
-                    if shown != self.shown_activity {
-                        self.shown_activity = shown;
-                        if self.state(sender, lease.as_ref(), surface).await.is_err() {
-                            return Ending::plain(EndReason::Stopped);
-                        }
+                heard = next_activity(&mut activity_changes) => {
+                    if matches!(heard, Err(broadcast::error::RecvError::Closed)) {
+                        // Nothing more will come: stop listening.
+                        activity_changes = None;
+                    }
+                    if let Some(agent) = &agent
+                        && self.show_activity(heard, agent, sender, lease.as_ref(), surface).await.is_err()
+                    {
+                        return Ending::plain(EndReason::Stopped);
                     }
                 }
 
@@ -1281,6 +1310,16 @@ fn lapses_at(lease: &Lease) -> tokio::time::Instant {
         .to_std()
         .unwrap_or(Duration::ZERO);
     tokio::time::Instant::now() + left
+}
+
+/// The next activity event, or never when the socket doesn't listen.
+async fn next_activity(
+    changes: &mut Option<broadcast::Receiver<ActivityEvent>>,
+) -> Result<ActivityEvent, broadcast::error::RecvError> {
+    match changes {
+        Some(changes) => changes.recv().await,
+        None => std::future::pending().await,
+    }
 }
 
 async fn sleep_until_some(at: Option<tokio::time::Instant>) {

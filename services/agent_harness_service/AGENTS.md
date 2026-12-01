@@ -194,15 +194,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   query, or vendor error text. No traceparent goes to CapSolver.
 - `src/brain_status.rs` + `src/brain_status/`: `POST /brain/status` on the
   egress listener, an agent teammate's live status line
-  (`team_agents::domain::activity`). The brain key, through the unheld
-  `PgBrainAuthenticator`: a report is free, so no rollout or admission check,
-  and it is never held while a person drives. `{line: string | null, kind:
-  working | idle}` (a trimmed line of 1-80 characters without control
-  characters, else 400; `null` writes nothing) answers `{watched, screen,
-  dm}`. `audience.rs` reads `screen` from the agent's computer's fresh
-  sockets or drive (`computers_in_use`), and `dm` from the connection
-  gateway's trackers of its 1:1 DMs (at most 64, the agent left out), and
-  pushes a changed line to them as `team_agent_activity`. Span
+  (`team_agents::domain::activity`). The brain key through its own
+  `PgBrainAuthenticator`, never the shared `HeldBrains`: a report goes
+  through while a person drives. `enable-agent-teammates` for the creator
+  is checked (`BrainRollout`, 403); admission is not, since a report spends
+  nothing. `{line: string | null, kind: working | idle}` (a trimmed line of
+  1-80 characters without control characters, else 400; `null` writes
+  nothing) answers `{watched, screen, dm}`. An unchanged report within 3 s
+  of one that looked reuses its answer, and an agent's 1:1 DMs are read at
+  most once a minute. `audience.rs` reads `screen` from the agent's
+  computer's fresh sockets or drive (`computers_in_use`), and `dm` from the
+  connection gateway's trackers of its 1:1 DMs (channels' `OneToOneDms`,
+  at most 64, the agent left out), and pushes a changed line to all of them
+  in one `batch_send_unique` as `team_agent_activity`. Span
   `brain_status.report`: ids, counts and outcomes, never the line.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
@@ -345,8 +349,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   same person's gets `staleHandBack` and a fresh `state`, and nothing is
   handed back (an idle socket's hand-back names its own drive too).
   `state.activity` is the agent's status line (`{line, kind, at}` or null),
-  sent again whenever `team_agent_activity_changed` says it changed (a
-  lagging socket reads it again).
+  sent again whenever `team_agent_activity_changed` says it changed; a
+  lagging socket, or one told to resync after the listener reconnected,
+  reads it again (keeping the shown line if that read fails), and a change
+  older than the shown line is ignored.
   `state.driver` is `{name, isYou}`, never a user id; `state.leaseId` is an
   opaque id per drive. A socket with no `visibility` `visible: true` (the
   viewer repeats it) and no input for 10 minutes, or 2 minutes after
