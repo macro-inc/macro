@@ -20,6 +20,7 @@ import {
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
+import { dailyRoom, fileLedger } from '../../../agent/budget.ts';
 import type { Trace } from '../../../agent/trace.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sideRuns } from '../../../context/side.ts';
@@ -102,7 +103,9 @@ const firstSnapshot = (context: TranscriptContext): Snapshot => {
  */
 const solveWithFallback = async (
   responses: Parameters<ReturnType<typeof fauxProvider>['setResponses']>[0],
-  owner: { takenOver: boolean } = { takenOver: false }
+  owner: { takenOver: boolean } = { takenOver: false },
+  /** What the owner's day has left under its cap, in USD. */
+  room: () => Promise<number> = async () => 50
 ) => {
   const directory = await mkdtemp(join(tmpdir(), 'captcha-fallback-'));
   directories.push(directory);
@@ -169,6 +172,7 @@ const solveWithFallback = async (
     spend: async (entry) => {
       spent.push(entry);
     },
+    room,
     cwd: join(directory, 'pi'),
   });
   const spans: { name: string; attributes: Record<string, unknown> }[] = [];
@@ -189,7 +193,12 @@ const solveWithFallback = async (
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
-          fallback: { model: fallbackModel, timeoutMs: 60_000, maxTurns: 6 },
+          fallback: {
+            model: fallbackModel,
+            timeoutMs: 60_000,
+            maxTurns: 6,
+            turnUsd: 0.05,
+          },
         },
         browserEndpoint: endpoint,
         withPage: (use) => withCurrentPage(endpoint, use),
@@ -542,6 +551,164 @@ test.skipIf(!available)(
     });
     expect(faux.state.callCount).toBe(0);
     expect(spent).toEqual([]);
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "a day that couldn't pay for the fallback's six turns never starts it: no model call, and the check goes to a person as over budget",
+  async () => {
+    await open('/recaptcha-hidden-callback');
+    const ledger = fileLedger({
+      disk: memoryDisk(),
+      join,
+      directory: 'state/run/budget',
+    });
+    const clock = fixedClock('2026-01-05T10:00:00Z');
+    await ledger.add(Temporal.PlainDate.from('2026-01-05'), {
+      at: '2026-01-05T09:00:00Z',
+      event: 'conversations',
+      costUsd: 49.9,
+    });
+    const before = fixture.seen.length;
+    const { answer, faux, spent } = await solveWithFallback(
+      [
+        fauxAssistantMessage(fauxToolCall('done', {}), {
+          stopReason: 'toolUse',
+        }),
+      ],
+      { takenOver: false },
+      dailyRoom({
+        ledger,
+        caps: { perDayUsd: 50 },
+        clock,
+        timeZone: 'UTC',
+      })
+    );
+    expect(answer).toEqual({
+      outcome: 'budgetExceeded',
+      limit: 'daily',
+      next: "Automatic solving is paused for now (the daily limit). Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
+    });
+    expect(faux.state.callCount).toBe(0);
+    expect(spent).toEqual([]);
+    expect(fixture.seen.slice(before).at(-1)?.body).toEqual({
+      observed: { outcome: 'budgetExceeded' },
+    });
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  'a day with room for the fallback runs it',
+  async () => {
+    await open('/recaptcha-hidden-callback');
+    const ledger = fileLedger({
+      disk: memoryDisk(),
+      join,
+      directory: 'state/run/budget',
+    });
+    await ledger.add(Temporal.PlainDate.from('2026-01-05'), {
+      at: '2026-01-05T09:00:00Z',
+      event: 'conversations',
+      costUsd: 49,
+    });
+    const { answer, faux } = await solveWithFallback(
+      [
+        fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+          stopReason: 'toolUse',
+        }),
+        (context) => {
+          const verify = firstSnapshot(context).controls.find(
+            ({ role, label }) => role === 'button' && label === 'Verify'
+          );
+          return fauxAssistantMessage(
+            fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+            { stopReason: 'toolUse' }
+          );
+        },
+        fauxAssistantMessage(fauxToolCall('done', {}), {
+          stopReason: 'toolUse',
+        }),
+      ],
+      { takenOver: false },
+      dailyRoom({
+        ledger,
+        caps: { perDayUsd: 50 },
+        clock: fixedClock('2026-01-05T10:00:00Z'),
+        timeZone: 'UTC',
+      })
+    );
+    expect(answer.outcome).toBe('solved');
+    expect(faux.state.callCount).toBe(3);
+  },
+  90_000
+);
+
+test.skipIf(!available)(
+  "only the check's own controls are handed out or pressed: Buy now, Delete account, another form's Submit and forged or copied refs are all refused, and Verify still clears it",
+  async () => {
+    await open('/check-among-buttons');
+    const { answer, spans } = await solveWithFallback([
+      fauxAssistantMessage(fauxToolCall('snapshot', {}), {
+        stopReason: 'toolUse',
+      }),
+      (context) => {
+        const { controls } = firstSnapshot(context);
+        const [prefix] = (controls[0]?.ref ?? 'absent-0').split('-');
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('click', { ref: 'absent-1' }),
+            fauxToolCall('click', { ref: `${prefix}-999` }),
+            fauxToolCall('drag', { ref: `${prefix}-998`, dx: 10, dy: 0 }),
+            fauxToolCall('click', { ref: '#buy' }),
+          ],
+          { stopReason: 'toolUse' }
+        );
+      },
+      (context) => {
+        const verify = firstSnapshot(context).controls.find(
+          ({ role, label }) => role === 'button' && label === 'Verify'
+        );
+        return fauxAssistantMessage(
+          fauxToolCall('click', { ref: verify?.ref ?? 'absent-999' }),
+          { stopReason: 'toolUse' }
+        );
+      },
+      fauxAssistantMessage(fauxToolCall('done', {}), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    expect(answer.outcome).toBe('solved');
+    expect(await pageUrl()).toBe('/welcome');
+    // The welcome page carries what the old page's other buttons did: nothing.
+    const pressed = await withCurrentPage(endpoint, (page) =>
+      page.evaluate(
+        () =>
+          (
+            globalThis as unknown as {
+              sessionStorage: { getItem(key: string): string | null };
+            }
+          ).sessionStorage.getItem('pressed') ?? ''
+      )
+    );
+    expect(pressed).toBe('');
+    expect(
+      spans
+        .filter(({ name }) => name === 'captcha.fallback.tool')
+        .map(({ attributes }) => [
+          attributes['captcha.fallback.tool'],
+          attributes['captcha.fallback.tool.outcome'],
+        ])
+    ).toEqual([
+      ['snapshot', 'ok'],
+      ['click', 'missing'],
+      ['click', 'missing'],
+      // A selector instead of a ref never reaches the tool: Pi refuses it against the schema.
+      ['drag', 'missing'],
+      ['click', 'ok'],
+      ['done', 'ok'],
+    ]);
   },
   90_000
 );

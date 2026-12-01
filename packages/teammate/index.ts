@@ -21,6 +21,7 @@ import { authorized } from './behavior/agent/authority.ts';
 import {
   budgeted,
   capped,
+  dailyRoom,
   fileLedger,
   recordSpend,
 } from './behavior/agent/budget.ts';
@@ -293,7 +294,17 @@ const openPiSession = piSessions({
 });
 
 // Short runs with an area's own tools (the captcha fallback), on the same ledger.
-const sideRun = sideRuns({ openSession: openPiSession, spend, cwd: piDirectory });
+const sideRun = sideRuns({
+  openSession: openPiSession,
+  spend,
+  room: dailyRoom({
+    ledger,
+    caps: base.config.budget,
+    clock: base.clock,
+    timeZone: base.config.timeZone,
+  }),
+  cwd: piDirectory,
+});
 
 const piAgent = agentPi({
   model: base.config.model,

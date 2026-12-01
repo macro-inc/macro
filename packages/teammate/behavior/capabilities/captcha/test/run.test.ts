@@ -156,7 +156,12 @@ const solveOn = async ({
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs,
-          fallback: { model: fallbackModel, timeoutMs: 60_000, maxTurns: 6 },
+          fallback: {
+            model: fallbackModel,
+            timeoutMs: 60_000,
+            maxTurns: 6,
+            turnUsd: 0.05,
+          },
         },
         browserEndpoint: browser,
         withPage,

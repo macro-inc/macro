@@ -243,6 +243,23 @@ const interstitial = (facts: PageFacts, page: URL | undefined): boolean =>
   facts.markers.includes('cf-chl-widget') ||
   (page?.searchParams.has('__cf_chl_rt_tk') ?? false);
 
+/** Hosts whose frames are a check's own: everything in one belongs to the check. */
+export const checkFrameHosts: readonly string[] = [
+  ...recaptchaHosts,
+  'challenges.cloudflare.com',
+  'hcaptcha.com',
+  'newassets.hcaptcha.com',
+];
+
+/** Whether a frame at `url` is a check's own: reCAPTCHA's (under `/recaptcha/`), Turnstile's or hCaptcha's. */
+export const isCheckFrame = (url: string): boolean => {
+  const frame = parsed(url);
+  if (frame === undefined) return false;
+  if (recaptchaHosts.has(frame.host))
+    return frame.pathname.startsWith('/recaptcha/');
+  return checkFrameHosts.includes(frame.host);
+};
+
 /** What check, if any, the page shows. */
 export const detect = (facts: PageFacts): Detection => {
   const page = parsed(facts.url);

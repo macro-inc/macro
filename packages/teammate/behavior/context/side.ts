@@ -108,14 +108,17 @@ export type SideRunCall = {
   readonly maxTurns: number;
   /** What it does, for the ledger, e.g. `captcha.fallback`. */
   readonly purpose: string;
+  /** The most it can cost (its turn cap times a turn's worst case): it starts only if the day has that much left. */
+  readonly worstCaseUsd: number;
   /** Stops the run when it aborts. */
   readonly signal?: AbortSignal;
   /** The span its model calls join at the gateway. */
   readonly traceparent?: string;
 };
 
-/** How a side run ended: the model stopped, or a cap, the caller or the provider stopped it. */
+/** How a side run ended: the model stopped, or a cap, the caller or the provider stopped it, or the day's budget never let it start. */
 export type SideRunEnd =
+  | 'overBudget'
   | 'finished'
   | 'turns'
   | 'timeout'
@@ -146,17 +149,25 @@ const lastAssistant = (session: AgentSession): AssistantMessage | undefined =>
 export const sideRuns = ({
   openSession,
   spend,
+  room,
   cwd,
 }: {
   readonly openSession: OpenSession;
   readonly spend: (entry: object) => Promise<void>;
+  /** What the owner's day has left under its cap, in USD (`budget.ts` `dailyRoom`). */
+  readonly room: () => Promise<number>;
   /** An empty directory: the session's tools never touch it. */
   readonly cwd: string;
 }): SideRun => {
   return async (call) => {
+    // Checked before anything starts: a run that could cross the day's cap never does.
+    if ((await room()) < call.worstCaseUsd)
+      return { end: 'overBudget', turns: 0, costUsd: 0, spent: true };
     let turns = 0;
     let costUsd = 0;
-    let stopped: Exclude<SideRunEnd, 'finished' | 'providerError'> | undefined;
+    let stopped:
+      | Exclude<SideRunEnd, 'finished' | 'providerError' | 'overBudget'>
+      | undefined;
     let session: AgentSession | undefined;
     const stop = (why: NonNullable<typeof stopped>) => {
       stopped ??= why;

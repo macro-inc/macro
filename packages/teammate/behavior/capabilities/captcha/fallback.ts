@@ -19,7 +19,7 @@ import { modelName } from '../../agent/pi/models.ts';
 import type { TraceSpan } from '../../agent/trace.ts';
 import type { SideRun, SideRunEnd } from '../../context/side.ts';
 import { type RecognizeTask, requestRecognize, requestSolve } from './brain.ts';
-import { controlsOf, refPattern } from './controls.ts';
+import { type Controls, controlsOf, refPattern } from './controls.ts';
 import { type Detection, detect, solvePageUrl } from './detect.ts';
 import type { HandOffWhy, RunOutcome } from './index.ts';
 import { injectToken, type Page, readFacts, settle } from './page.ts';
@@ -32,6 +32,8 @@ export type FallbackConfig = {
   readonly timeoutMs: number;
   /** Most model calls. */
   readonly maxTurns: number;
+  /** The most one turn of this model can cost, in USD: an estimate, for the budget check before a run. */
+  readonly turnUsd: number;
 };
 
 /**
@@ -42,6 +44,8 @@ export type FallbackConfig = {
 export type Clicker = (subgoal: {
   readonly goal: string;
   readonly signal: AbortSignal;
+  /** Asked before every click: only a point on the check's own controls may be clicked. */
+  readonly mayClickAt: Controls['mayClickAt'];
 }) => Promise<{ readonly outcome: 'done' | 'failed' }>;
 
 export type FallbackPorts = {
@@ -526,6 +530,7 @@ const drive = async (
               if (clicker === undefined) return said('missing', 'No clicker.');
               const result = await clicker({
                 goal: input.goal,
+                mayClickAt: controls.mayClickAt,
                 signal:
                   toolSignal === undefined
                     ? signal
@@ -554,6 +559,7 @@ const drive = async (
     timeoutMs: needs.config.timeoutMs,
     maxTurns: needs.config.maxTurns,
     purpose: 'captcha.fallback',
+    worstCaseUsd: needs.config.maxTurns * needs.config.turnUsd,
     signal,
     ...(parent === undefined ? {} : { traceparent: parent }),
   });
@@ -565,6 +571,9 @@ const drive = async (
   for (const [name, count] of used)
     span.set(`captcha.fallback.tools.${name}`, count);
 
+  // The day couldn't pay for the run: it never started.
+  if (ran.end === 'overBudget')
+    return { outcome: 'budgetExceeded', limit: 'daily' };
   if (ownerTookOver || (await needs.ownerDriving()))
     return { outcome: 'ownerDriving' };
   const after = await lookAgain(page);

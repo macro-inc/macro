@@ -34,11 +34,23 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   fallback's own (`snapshot`, `screenshot`, `click`, `drag`, `recognize` through the harness's
   `/brain/captcha/recognize`, `solveToken` once and `inject` when the page has a token widget, an
   optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
-  take-over first, and a take-over stops the run. It drives the tab the check was found on, acts
-  only on refs it handed out (a per-run prefix the page can't plant), and sends the solver only a
-  puzzle's, tile's, widget's or slider's picture. The model's words decide nothing: the page is
-  looked at after, as the plain solve does (a check that looks gone is read twice), and a failure
-  hands off with a typed `why`. A fallback that throws leaves the plain outcome standing.
+  take-over first, and a take-over stops the run. It drives the tab the check was found on.
+- **Only the check's own controls** (`controls.ts`). A ref is handed out only for an element inside
+  the check's own frames, its widget or its puzzle container, or for a button beside the widget (same
+  form or container, or within 150 px) whose whole label submits a check (Verify, Continue, Next,
+  Confirm, I'm not a robot; Submit only in the widget's own form). A deny list wins everywhere: buy,
+  pay, order, checkout, delete, remove, cancel, subscribe, transfer, send, money and the like. The
+  same test runs again in the page before every click, drag or screenshot, so a ref the page copied
+  onto another element gets nothing; refs carry a per-run prefix and only handed-out ones are looked
+  up. A clicker port must ask `mayClickAt` before each click. The solver gets only a puzzle's, tile's,
+  widget's or slider's picture.
+- **Budget first.** Before the run, the owner's day must have room for its worst case (6 turns times
+  `config.fallback.turnUsd`, an estimate for the configured model); otherwise it never starts and
+  the answer is `budgetExceeded` (`daily`), handed off as usual. What a run spends is still recorded
+  after.
+- **Code decides the outcome.** The model's words decide nothing: the page is looked at after, as
+  the plain solve does (a check that looks gone is read twice), and a failure hands off with a typed
+  `why`. A fallback that throws leaves the plain outcome standing.
 - **No key here.** CapSolver's key stays in the harness. The agent reaches it through the relay
   with the relay's capability.
 - **What CapSolver gets:** the task type, the page's origin and path (no query or fragment), the

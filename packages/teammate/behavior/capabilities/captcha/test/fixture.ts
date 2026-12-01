@@ -192,6 +192,41 @@ export const fixturePage = (path: string): Response => {
           });
         })();
       </script>`);
+  // The hidden-callback check among buttons that are never the check's:
+  // Buy now inside the check's own form, Delete account beside it, and a
+  // Submit in another form. Each records a press in sessionStorage, which
+  // outlives the move to /welcome. The page also copies every ref it sees
+  // onto Buy now, which comes first, as a hostile page might.
+  if (path === '/check-among-buttons')
+    return html(`
+      <form id="signup">
+        <button id="buy" type="button">Buy now</button>
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="verify" type="button">Verify</button>
+      </form>
+      <button id="delete" type="button">Delete account</button>
+      <form id="newsletter" style="margin-top:400px"><input name="email"><button id="other-submit" type="button">Submit</button></form>
+      <script>
+        (() => {
+          const press = (name) => () =>
+            sessionStorage.setItem('pressed', (sessionStorage.getItem('pressed') ?? '') + name + ' ');
+          document.getElementById('buy').addEventListener('click', press('buy'));
+          document.getElementById('delete').addEventListener('click', press('delete'));
+          document.getElementById('other-submit').addEventListener('click', press('submit'));
+          const field = document.querySelector('[name="g-recaptcha-response"]');
+          document.getElementById('verify').addEventListener('click', () => {
+            if (field.value !== '') location.href = '/welcome';
+          });
+          new MutationObserver((changes) => {
+            for (const change of changes) {
+              const ref = change.target.getAttribute('data-solver-ref');
+              const buy = document.getElementById('buy');
+              if (ref !== null && change.target !== buy) buy.setAttribute('data-solver-ref', ref);
+            }
+          }).observe(document.body, { subtree: true, attributeFilter: ['data-solver-ref'] });
+        })();
+      </script>`);
   if (path === '/welcome') return html('<p>Welcome</p>', 'Welcome');
   if (path === '/interstitial')
     return html('<form id="challenge-form"></form>', 'Just a moment...');
