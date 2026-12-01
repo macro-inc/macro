@@ -1125,12 +1125,19 @@ async fn a_member_moved_while_a_filed_contact_waits_on_its_company_writes_nothin
     .fetch_one(&mut *held)
     .await
     .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
 
     let (moved, _) = tokio::join!(
         imports.create_contact(&owner, "Pat Doe", &[], Some(acme), request),
         async {
             reserved.recv().await.unwrap();
-            // The member moves to another team meanwhile.
+            // Only once the writer waits on the held company row, past every
+            // check outside its write transaction, the member moves to
+            // another team.
+            blocked_by(&pool, holder).await;
             sqlx::query!(
                 "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
                 elsewhere,
@@ -1158,4 +1165,25 @@ async fn a_member_moved_while_a_filed_contact_waits_on_its_company_writes_nothin
     .await
     .unwrap();
     assert_eq!(made, 0);
+}
+
+/// Returns once another backend waits on a lock that backend `holder` holds.
+/// Each check is one query; nothing sleeps.
+async fn blocked_by(pool: &PgPool, holder: i32) {
+    for _ in 0..1_000_000 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))
+               ) AS "waiting!""#,
+            holder
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+            return;
+        }
+    }
+    panic!("no backend waited on backend {holder}'s locks");
 }
