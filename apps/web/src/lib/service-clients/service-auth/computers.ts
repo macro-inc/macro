@@ -15,6 +15,7 @@ import type {
   ComputerUsage,
   PowerBody,
   PurchaseBody,
+  PurchaseOffers,
   Purchased,
   ReleaseBody,
   SizeOffer,
@@ -29,7 +30,10 @@ export type {
   ComputerStatus,
   ComputerStatusKind,
   ComputerUsage,
+  PaymentCard,
   PurchaseBody as PurchaseComputerRequest,
+  PurchaseOffers,
+  PurchaseSizeOffer,
   Quote,
   SetupStep,
   SizeOffer,
@@ -280,6 +284,17 @@ export const computersClient = {
         signal,
         errorResponseHandler: offersError,
       })
+    ),
+  /**
+   * The sizes with what buying each charges today, and the team's card on
+   * file: what a buy confirmation shows. Owners and admins only.
+   */
+  purchaseOffers: () =>
+    withinDeadline((signal) =>
+      fetchWithToken<PurchaseOffers, OffersErrorCode>(
+        `${base}/purchase-offers`,
+        { signal, errorResponseHandler: offersError }
+      )
     ),
   purchase: (request: PurchaseBody) =>
     withinDeadline((signal) =>

@@ -254,6 +254,23 @@ export function useComputerOffersQuery(enabled: () => boolean) {
   return useQuery(() => computerOffersQueryOptions(enabled()));
 }
 
+function computerPurchaseOffersQueryOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: computerKeys.purchaseOffers.queryKey,
+    enabled,
+    queryFn: () => throwOnErr(computersClient.purchaseOffers),
+    retry: retryComputerOffers,
+  });
+}
+
+/**
+ * What buying a computer charges and the team's card on file, for a buy
+ * confirmation (an agent's Confirm step). Owners and admins only.
+ */
+export function useComputerPurchaseOffersQuery(enabled: () => boolean) {
+  return useQuery(() => computerPurchaseOffersQueryOptions(enabled()));
+}
+
 function storeComputer(updated: ComputerStatus) {
   queryClient.setQueryData<ComputerStatus[]>(
     computerKeys.list.queryKey,
