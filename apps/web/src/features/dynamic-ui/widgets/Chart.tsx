@@ -5,8 +5,7 @@ import { createMemo, createSignal, Match, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useGenerativeUi } from '../context/generative-ui';
 import { chartData } from '../core/chart';
-import type { ChartKind } from '../spec';
-import type { WidgetOf } from '../view';
+import type { ChartKind, WidgetOf } from '../view';
 import { Donut } from './Donut';
 import { WidgetFrame } from './WidgetFrame';
 

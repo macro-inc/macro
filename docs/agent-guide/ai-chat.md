@@ -2070,7 +2070,23 @@ order they came in. A chart whose series do not
 each give one value per distinct label is never presented, and the agent is
 told what to change. Data in a Macro database is charted with a saved query
 instead, which stays live. A list holds a fixed height and says how many
-items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
+items are below it.
+
+With `enable-generative-ui` on (on in dev), a view also takes the generative
+widgets, each in the agent chat's card: a table (scrolls sideways inside its
+card on a phone), stats (tiles with a change coloured by whether it is good
+news, a sparkline and a progress bar), a comparison (option cards side by side
+with facts lined up and the recommended one marked; stacked on a phone),
+choices, a callout and steps; charts add areas, donuts, stacks, sideways bars,
+money, percent and unit formats on axes and tips, a goal line and a subtitle.
+Picking a choice sends its reply as the next prompt in the same session (or
+several picks together, one to a line, when it allows several, or a typed
+answer when it allows one); once a later prompt exists the choices show the
+pick and take no more input. A view call still in flight shows a placeholder
+card. With the flag off a generative widget shows only its one-line summary,
+muted, and charts draw as before. The gallery shows every one, and
+`src/features/dynamic-ui/browser-test/views.browser.e2e.ts` screenshots them at
+desktop and phone widths in both themes. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
 including a narrow split on a wide screen. Check full long and unbroken titles

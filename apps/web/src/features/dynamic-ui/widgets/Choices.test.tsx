@@ -5,7 +5,7 @@ import {
   type ViewReplyHost,
   ViewReplyProvider,
 } from '../context/generative-ui';
-import type { ChoiceOption } from '../spec';
+import type { ChoiceOption } from '../view';
 import { Choices, joinedReply, pickedBy } from './Choices';
 
 afterEach(cleanup);

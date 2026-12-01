@@ -2,10 +2,10 @@ import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
 import { createSignal, For, Index, Show } from 'solid-js';
 import { formatValue } from '../core/format';
-import type { TableColumn, TableWidget } from '../spec';
+import type { TableColumn, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
-export type TableProps = Omit<TableWidget, 'type'>;
+export type TableProps = Omit<WidgetOf<'table'>, 'type'>;
 
 /** Numbers read best lined up on their right edge, text on its left. */
 function alignment(

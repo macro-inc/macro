@@ -3,10 +3,10 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import MinusIcon from '@icon/system/regular/minus.svg';
 import { Badge, cn, Card as UiCard } from '@ui';
 import { For, Show } from 'solid-js';
-import type { ComparisonOption, ComparisonWidget } from '../spec';
+import type { ComparisonOption, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
-export type ComparisonProps = Omit<ComparisonWidget, 'type'>;
+export type ComparisonProps = Omit<WidgetOf<'comparison'>, 'type'>;
 
 /** Every fact label any option gives, in the order they first appear. */
 export function factLabels(options: readonly ComparisonOption[]): string[] {

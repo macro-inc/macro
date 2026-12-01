@@ -4,10 +4,10 @@ import ArrowUpRight from '@icon/system/fill/arrow-up-right-fill.svg';
 import { cn, Card as UiCard } from '@ui';
 import { createUniqueId, For, Show } from 'solid-js';
 import { formatNumber, formatValue } from '../core/format';
-import type { StatDelta, StatItem, StatsWidget } from '../spec';
+import type { StatDelta, StatItem, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
-export type StatsProps = Omit<StatsWidget, 'type'>;
+export type StatsProps = Omit<WidgetOf<'stats'>, 'type'>;
 
 type Tone = 'good' | 'bad' | 'neutral';
 

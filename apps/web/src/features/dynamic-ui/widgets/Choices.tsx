@@ -7,10 +7,10 @@ import PaperPlaneIcon from '@icon/system/regular/paper-plane-right.svg';
 import { Button, cn, InlineCheckbox, InputGroup } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { useViewReply } from '../context/generative-ui';
-import type { ChoiceOption, ChoicesWidget } from '../spec';
+import type { ChoiceOption, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
-export type ChoicesProps = Omit<ChoicesWidget, 'type'>;
+export type ChoicesProps = Omit<WidgetOf<'choices'>, 'type'>;
 
 /** Several picked replies, one to a line, read as one message. */
 export const MULTIPLE_REPLY_SEPARATOR = '\n';

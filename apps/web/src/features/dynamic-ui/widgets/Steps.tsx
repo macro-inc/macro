@@ -6,10 +6,10 @@ import UserIcon from '@icon/system/regular/user.svg';
 import { cn } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { StepItem, StepStatus, StepsWidget } from '../spec';
+import type { StepItem, StepStatus, WidgetOf } from '../view';
 import { WidgetFrame } from './WidgetFrame';
 
-export type StepsProps = Omit<StepsWidget, 'type'>;
+export type StepsProps = Omit<WidgetOf<'steps'>, 'type'>;
 
 function statusName(status: StepStatus): string {
   return match(status)

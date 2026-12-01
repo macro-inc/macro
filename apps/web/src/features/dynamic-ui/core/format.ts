@@ -1,6 +1,6 @@
 import { formatLocale } from '@app/lib/i18n';
 import { Result } from 'neverthrow';
-import type { NumberFormat } from '../spec';
+import type { NumberFormat } from '../view';
 
 /** Axis numbers at or past this shorten to 25K. */
 const COMPACT_FROM = 10_000;
@@ -101,14 +101,19 @@ export function axisFormatter(
 ): (value: number) => string {
   const largest = Math.max(0, ...values.map((value) => Math.abs(value ?? 0)));
   const compact = largest >= COMPACT_FROM;
-  // Ticks are round numbers; the format's fixed digits would pad them.
   // Ticks are round numbers: the format's fixed digits, or money's cents,
   // would only pad them.
-  const ticks: NumberFormat | undefined = format
-    ? {
-        ...format,
-        decimals: format.style === 'currency' && largest >= 10 ? 0 : null,
-      }
-    : undefined;
-  return (value) => formatNumber(value, ticks, { compact });
+  const ticks = format ? { style: format.style, ...unitOf(format) } : undefined;
+  const whole = format?.style === 'currency' && largest >= 10;
+  const tickFormat: NumberFormat | undefined =
+    ticks && whole ? { ...ticks, decimals: 0 } : ticks;
+  return (value) => formatNumber(value, tickFormat, { compact });
+}
+
+/** A format's currency and unit, without its digits. */
+function unitOf(format: NumberFormat): Pick<NumberFormat, 'currency' | 'unit'> {
+  return {
+    ...(format.currency ? { currency: format.currency } : {}),
+    ...(format.unit ? { unit: format.unit } : {}),
+  };
 }

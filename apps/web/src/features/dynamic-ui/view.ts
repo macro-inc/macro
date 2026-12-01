@@ -6,28 +6,37 @@
 
 import type {
   AgendaEvent_Serialize,
+  CalloutTone,
   CardItemType,
+  ChartKind,
+  ChoiceOption_Serialize,
+  ComparisonOption_Serialize,
   EntityRef,
+  NumberFormat_Serialize,
   Query_Serialize,
+  StatDelta_Serialize,
+  StatItem_Serialize,
+  Step_Serialize,
+  StepStatus,
+  TableColumn_Serialize,
   TagNode_Serialize,
   View_Serialize,
   Widget_Serialize,
 } from './generated/types';
-import type { ChartWidget, GenerativeWidget } from './spec';
 
-export type { CardItemType, EntityRef };
+export type { CalloutTone, CardItemType, ChartKind, EntityRef, StepStatus };
+export type NumberFormat = NumberFormat_Serialize;
+export type StatItem = StatItem_Serialize;
+export type StatDelta = StatDelta_Serialize;
+export type ComparisonOption = ComparisonOption_Serialize;
+export type ChoiceOption = ChoiceOption_Serialize;
+export type StepItem = Step_Serialize;
+export type TableColumn = TableColumn_Serialize;
 export type AgendaEvent = AgendaEvent_Serialize;
 export type TagNode = TagNode_Serialize;
 export type Query = Query_Serialize;
-/**
- * A widget the renderer draws: the generated union, with the chart and the
- * generative-UI widgets as `spec.ts` has them until the server exports them.
- */
-export type Widget =
-  | Exclude<Widget_Serialize, { type: 'chart' }>
-  | ChartWidget
-  | GenerativeWidget;
-export type View = Omit<View_Serialize, 'widgets'> & { widgets: Widget[] };
+export type View = View_Serialize;
+export type Widget = Widget_Serialize;
 
 export type WidgetType = Widget['type'];
 

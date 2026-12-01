@@ -8,10 +8,10 @@ import { cn } from '@ui';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
-import type { CalloutTone, CalloutWidget } from '../spec';
+import type { CalloutTone, WidgetOf } from '../view';
 import { Md } from './Md';
 
-export type CalloutProps = Omit<CalloutWidget, 'type'>;
+export type CalloutProps = Omit<WidgetOf<'callout'>, 'type'>;
 
 const TONES: Record<
   CalloutTone,

@@ -4,7 +4,7 @@ import { cn } from '@ui';
 import { arc, type PieArcDatum, pie } from 'd3-shape';
 import { createMemo, createSignal, For } from 'solid-js';
 import { formatNumber } from '../core/format';
-import type { NumberFormat } from '../spec';
+import type { NumberFormat } from '../view';
 
 export type DonutSlice = { label: string; value: number };
 
