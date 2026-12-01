@@ -162,23 +162,14 @@ afterEach(() => {
 });
 
 describe('CalendarMiniCalendar', () => {
-  it('bounds marker reads to the independently browsed six-week grid', async () => {
+  it('browses the mini month without reading occurrences or navigating the main grid', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 13));
     const user = userEvent.setup();
     render(() => <CalendarMiniCalendar />);
-    const options = requests.occurrences.mock.calls[0]?.[0];
-    if (!options) throw new Error('Missing mini-month data source');
-    expect(options.range()).toMatchObject({
-      startDate: '2026-10-26',
-      endDate: '2026-12-07',
-    });
-    expect(options.sourcesReady?.()).toBe(true);
+    expect(requests.occurrences).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Go to next month' }));
-    expect(options.range()).toMatchObject({
-      startDate: '2026-11-30',
-      endDate: '2027-01-11',
-    });
+    expect(requests.occurrences).not.toHaveBeenCalled();
     expect(gotoDate).not.toHaveBeenCalled();
   });
   it('changes only the mini when its month picker or Go to date submits', async () => {

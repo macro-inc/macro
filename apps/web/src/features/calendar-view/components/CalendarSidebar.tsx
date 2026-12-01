@@ -10,13 +10,11 @@ import { MonthYearPickerPopover } from '@app/features/calendar/components/month-
 import { SourceControls } from '@app/features/calendar/components/SourceControls';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
-import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import {
   type TeamOooWindow,
   useHasTeammates,
   useUpcomingTeamOoo,
 } from '@app/features/calendar/hooks/use-team-ooo';
-import { miniMonthMarkers } from '@app/features/calendar/primitives/mini-month-markers';
 import {
   DEFAULT_CALENDAR_SOURCE,
   TEAM_OOO_SOURCE_ID,
@@ -31,7 +29,6 @@ import { UserIcon } from '@core/component/UserIcon';
 import { enableCalendarTeamOoo } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
 import { Key } from '@solid-primitives/keyed';
 import {
   Button,
@@ -41,7 +38,7 @@ import {
   Calendar as MiniCalendar,
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
-import { addDays, format, getDaysInMonth, startOfWeek } from 'date-fns';
+import { format, getDaysInMonth } from 'date-fns';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
@@ -81,21 +78,6 @@ export function CalendarMiniCalendar() {
   const currentDate = createMemo(() => navigation.activeDate() ?? initialDate);
   const [focusedDay, setFocusedDay] = createSignal(currentDate());
   const [month, setMonth] = createSignal(currentDate());
-  const gridStart = createMemo(() =>
-    startOfWeek(new Date(month().getFullYear(), month().getMonth(), 1), {
-      weekStartsOn: calendarView.displaySettings.weekStartsOn,
-    })
-  );
-  const gridEnd = createMemo(() => addDays(gridStart(), 42));
-  const data = useCalendarOccurrenceData({
-    range: () => createCalendarOccurrenceQueryRange(gridStart(), gridEnd()),
-    sourceById: calendarView.sourceById,
-    sourcesReady: calendarView.sourcesReady,
-    isSourceVisible: calendarView.isSourceVisible,
-  });
-  const markersByDay = createMemo(() =>
-    miniMonthMarkers(data.visibleEvents(), gridStart(), gridEnd())
-  );
   const highlightedRange = createMemo(navigation.weekRange);
 
   // Keep focus local and clamp month-end dates so shorter months stay tabbable.
@@ -109,7 +91,6 @@ export function CalendarMiniCalendar() {
       focusedDay={focusedDay()}
       highlightedRange={highlightedRange()}
       month={month()}
-      markersByDay={markersByDay()}
       onMonthChange={(nextMonth) => {
         setMonth(nextMonth);
         setFocusedDay(
