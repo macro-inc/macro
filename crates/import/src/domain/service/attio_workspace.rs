@@ -48,7 +48,7 @@ where
         let reader = self.attio.clone().ok_or(NOT_AVAILABLE)?;
         self.plan_crm(user, control, CrmKinds::ATTIO, |counts| async move {
             let found = reader
-                .inventory(user, &|read| {
+                .read(user, &|read| {
                     let records = read.companies + read.people + read.deals;
                     counts.send_replace(ScanCounts {
                         pages: u32::try_from(records).unwrap_or(u32::MAX),
@@ -57,10 +57,15 @@ where
                 })
                 .await;
             drop(counts);
-            let found = found?;
+            let import_attio::domain::Read {
+                inventory: found,
+                connection,
+            } = found?;
             tracing::Span::current()
                 .record("workspace", tracing::field::display(found.workspace.id));
-            Ok(plan::inventory(&found))
+            let check: super::crm_workspace::BoxedStagingCheck =
+                Box::new(AttioStillCurrent(connection));
+            Ok((plan::inventory(&found), Some(check)))
         })
         .await
     }
@@ -81,4 +86,14 @@ pub(in crate::domain::service) fn report<'a>(
     rows: impl IntoIterator<Item = &'a ImportEntity>,
 ) -> Option<CrmReport> {
     super::crm_workspace::report(review, rows, CrmKinds::ATTIO)
+}
+
+/// The Attio read's connection check, as the CRM planner's staging check.
+struct AttioStillCurrent(Box<dyn import_attio::domain::ConnectionCheck>);
+
+#[async_trait::async_trait]
+impl super::crm_workspace::StagingCheck for AttioStillCurrent {
+    async fn still_current(&self) -> Result<()> {
+        Ok(self.0.still_current().await?)
+    }
 }

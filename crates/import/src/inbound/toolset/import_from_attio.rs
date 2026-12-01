@@ -83,6 +83,13 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
                     .into(),
                 error,
             ),
+            ImportError::Attio(import_attio::domain::AttioError::UnverifiableConnection) => {
+                tool_error(
+                    "This Attio connection can't be used for an import yet. Tell the user the Attio import isn't available for their connection; don't plan again."
+                        .into(),
+                    error,
+                )
+            }
             ImportError::Attio(import_attio::domain::AttioError::MissingScope(scope)) => {
                 tool_error(
                     format!(

@@ -104,10 +104,7 @@ async fn a_refusal_with_every_scope_granted_is_forbidden() {
         .unwrap_err();
 
     assert!(
-        matches!(
-            error,
-            AttioError::Forbidden { code: None }
-        ),
+        matches!(error, AttioError::Forbidden { code: None }),
         "{error:?}"
     );
 }
@@ -376,4 +373,68 @@ async fn a_records_refusal_without_object_configuration_names_that_scope() {
         matches!(error, AttioError::MissingScope(Scope::ObjectConfiguration)),
         "{error:?}"
     );
+}
+
+/// Attio counted through Macro Connect for `user`, which names no credential.
+fn connected_through_connect(fake: FakeConnectors) -> FakeConnectors {
+    fake.with_connect_app(ATTIO_APP, true)
+        .with_macro_connect_enabled(&user())
+        .with_connection(
+            &user(),
+            FakeConnection::app(ATTIO_APP).with_account("first"),
+        )
+}
+
+#[tokio::test]
+async fn a_macro_connect_attio_connection_is_refused_before_anything_is_read() {
+    for switched in [false, true] {
+        let fake = connected_through_connect(FakeConnectors::new());
+        let attio = connections(Arc::new(fake.build()));
+        if switched {
+            fake.accounts().switch(&user(), ATTIO_APP, "second");
+        }
+
+        let connected = attio.connected(&user()).await.unwrap_err();
+        let read = attio.read(&user(), &|_| {}).await.err().unwrap();
+
+        assert!(
+            matches!(connected, AttioError::UnverifiableConnection),
+            "{connected:?}"
+        );
+        assert!(
+            matches!(read, AttioError::UnverifiableConnection),
+            "{read:?}"
+        );
+        assert!(fake.api_calls().is_empty(), "switched: {switched}");
+    }
+}
+
+#[tokio::test]
+async fn a_reads_connection_check_fails_once_the_account_changes_or_goes() {
+    let standin = AttioStandin::new();
+    let fake = FakeConnectors::new()
+        .with_catalog_app(ATTIO_APP)
+        .with_connection(
+            &user(),
+            FakeConnection::app(ATTIO_APP)
+                .with_account("first")
+                .answering_with(move |call| {
+                    standin.respond(&call.method, &call.url, call.body.as_ref())
+                }),
+        );
+    let attio = connections(Arc::new(fake.build()));
+
+    let read = attio.read(&user(), &|_| {}).await.unwrap();
+    read.connection.still_current().await.unwrap();
+
+    fake.accounts().switch(&user(), ATTIO_APP, "second");
+    let switched = read.connection.still_current().await.unwrap_err();
+    assert!(
+        matches!(switched, AttioError::ConnectionChanged),
+        "{switched:?}"
+    );
+
+    fake.accounts().disable(&user(), ATTIO_APP);
+    let gone = read.connection.still_current().await.unwrap_err();
+    assert!(matches!(gone, AttioError::NotConnected), "{gone:?}");
 }

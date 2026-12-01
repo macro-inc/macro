@@ -384,3 +384,93 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
     );
     assert!(fake.api_calls().is_empty());
 }
+
+/// The real reader, but the user switches Attio to another account once the
+/// read has finished and passed its own check: in the window where planning
+/// looks up teammates' copies before staging.
+struct SwitchesAfterReading {
+    reader: AttioApi<connectors::Connectors>,
+    accounts: connectors::fake::FakeAccounts,
+    owner: MacroUserIdStr<'static>,
+}
+
+#[async_trait::async_trait]
+impl import_attio::domain::AttioConnections for SwitchesAfterReading {
+    async fn connected(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> std::result::Result<bool, import_attio::domain::AttioError> {
+        self.reader.connected(user).await
+    }
+
+    async fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        progress: &(dyn Fn(import_attio::domain::ReadProgress) + Send + Sync),
+    ) -> std::result::Result<import_attio::domain::Read, import_attio::domain::AttioError> {
+        let read = self.reader.read(user, progress).await?;
+        self.accounts.switch(&self.owner, "attio", "second");
+        Ok(read)
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_account_switch_after_the_read_never_reaches_review(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "standin-owner", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let standin = AttioStandin::new();
+    let fake = FakeConnectors::new()
+        .with_catalog_app("attio")
+        .with_connection(
+            &owner,
+            FakeConnection::app("attio")
+                .with_account("first")
+                .answering_with(move |call| {
+                    standin.respond(&call.method, &call.url, call.body.as_ref())
+                }),
+        );
+    let reader = SwitchesAfterReading {
+        reader: AttioApi::new(Arc::new(fake.build())),
+        accounts: fake.accounts(),
+        owner: owner.clone(),
+    };
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        tracker.clone(),
+    )
+    .with_attio(Arc::new(reader))
+    .with_import_rollout(Arc::new(Rollout(true)))
+    .with_crm_writer(crm);
+
+    let _ = service
+        .prepare_workspace_import(&owner, ImportSource::Attio, None, Duration::from_secs(60))
+        .await;
+    tracker.close();
+    tracker.wait().await;
+    let report = service
+        .workspace_import_report(&owner, ImportSource::Attio)
+        .await
+        .unwrap();
+
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::Interrupted),
+        "{report:?}"
+    );
+    assert!(report.attio.is_none(), "{report:?}");
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM import_entity WHERE user_id = $1",
+            owner.as_ref()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+}

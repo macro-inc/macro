@@ -616,6 +616,11 @@ tools answer it with `not_rolled_out_message`, calm and without a retry. The
 same key gates the web catalog row (`ImportProvider.flag`) and the
 connectors listing (`Importable::with_flagged`).
 
+An Attio plan runs the reader's connection check (`StagingCheck`) as the last
+step before staging, after the team-copy lookups: a connection turned off or
+switched to another account since the read fails the plan instead of staging
+the old workspace (HubSpot has no check yet).
+
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed
 `CrmLoss` on the row (its serialized names are stored: never rename one),

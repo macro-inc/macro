@@ -32,6 +32,17 @@ pub(in crate::domain::service) mod plan;
 #[cfg(test)]
 mod test;
 
+/// Whether the source connection a CRM plan was read through still stands,
+/// run as the last step before its rows are staged.
+#[async_trait::async_trait]
+pub(in crate::domain::service) trait StagingCheck: Send + Sync {
+    /// Fails when what was read may no longer be the user's to import.
+    async fn still_current(&self) -> Result<()>;
+}
+
+/// A source's staging check, when it has one.
+pub(in crate::domain::service) type BoxedStagingCheck = Box<dyn StagingCheck>;
+
 /// The ledger kinds one CRM source stages, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::domain::service) struct CrmKinds {
@@ -221,7 +232,7 @@ where
         read: impl FnOnce(tokio::sync::watch::Sender<ScanCounts>) -> Read,
     ) -> Result<()>
     where
-        Read: Future<Output = Result<plan::CrmInventory>>,
+        Read: Future<Output = Result<(plan::CrmInventory, Option<BoxedStagingCheck>)>>,
     {
         self.check_rolled_out(user).await?;
         let writer = self.crm_writer()?;
@@ -234,7 +245,7 @@ where
             read(counts),
             super::workspace::scan::record_scan(&self.repo, user, scanned, self.workspace_source)
         );
-        let found = found?;
+        let (found, staging_check) = found?;
         if control.reason().is_some() {
             return Ok(());
         }
@@ -252,6 +263,14 @@ where
         .instrument(tracing::info_span!("import.crm.plan.team_copies"))
         .await?;
         plan::link_existing(&mut rows, &copies)?;
+        // Last await before staging: what was read must still come from the
+        // user's connection (the read's own check ran before the lookups).
+        if let Some(check) = staging_check {
+            check
+                .still_current()
+                .instrument(tracing::info_span!("import.crm.plan.connection_check"))
+                .await?;
+        }
         super::lifecycle::replace_plan(
             &self.repo,
             self.creator.as_ref(),

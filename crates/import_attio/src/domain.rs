@@ -284,6 +284,11 @@ pub enum AttioError {
     /// found, so the deals cannot be imported with their stages.
     #[error("Attio's deal stages were not found while deals are turned on")]
     DealStagesNotFound,
+    /// The counted Attio connection names no vendor credential (Macro
+    /// Connect), so a read through it could not be checked against an
+    /// account switch; nothing is read.
+    #[error("This Attio connection cannot be used for an import yet")]
+    UnverifiableConnection,
     /// The user's Attio connection was replaced by another account while
     /// the workspace was read, so what was read may not be theirs any more.
     #[error("The Attio connection changed during the read; plan again")]
@@ -324,18 +329,45 @@ pub enum AttioError {
     Transport,
 }
 
+/// Whether the connection a workspace was read through is still the user's
+/// counted connection, on the same account. Object-safe, so it can travel
+/// with the read to just before staging.
+#[async_trait]
+pub trait ConnectionCheck: Send + Sync {
+    /// `NotConnected` when the connection is gone or turned off,
+    /// `ConnectionChanged` when it is another account.
+    async fn still_current(&self) -> Result<(), AttioError>;
+}
+
+/// A workspace read, with the check that its connection still stands.
+pub struct Read {
+    /// What was read.
+    pub inventory: Inventory,
+    /// Run it right before anything read is staged.
+    pub connection: Box<dyn ConnectionCheck>,
+}
+
 /// Reads a user's connected Attio workspace. Object-safe so the durable
 /// import engine can hold it without a type parameter.
 #[async_trait]
 pub trait AttioConnections: Send + Sync + 'static {
     /// Whether the user has an Attio connection to read through. Calls
-    /// nothing on Attio.
+    /// nothing on Attio. A connection the read could not check against an
+    /// account switch is `UnverifiableConnection`.
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, AttioError>;
     /// Read every company, person and deal, with members and deal stages,
-    /// reporting counts as pages arrive.
+    /// reporting counts as pages arrive, with the check to run before staging.
+    async fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> Result<Read, AttioError>;
+    /// [`Self::read`]'s inventory alone, for a caller that stages nothing.
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
-    ) -> Result<Inventory, AttioError>;
+    ) -> Result<Inventory, AttioError> {
+        Ok(self.read(user, progress).await?.inventory)
+    }
 }

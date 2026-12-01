@@ -17,8 +17,9 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::domain::{
-    AttioCode, AttioConnections, AttioError, Company, CustomAttributes, Deal, Inventory, Member,
-    Object, Person, ReadProgress, RecordId, Scope, Stage, Workspace,
+    AttioCode, AttioConnections, AttioError, Company, ConnectionCheck, CustomAttributes, Deal,
+    Inventory, Member, Object, Person, Read as WorkspaceRead, ReadProgress, RecordId, Scope, Stage,
+    Workspace,
 };
 
 mod wire;
@@ -272,8 +273,7 @@ impl<S: ApiConnectionsService> AttioApi<S> {
 
     fn with_interval(service: Arc<S>, interval: Duration) -> Self {
         Self(
-            Connections::new(service, ATTIO_APP, interval)
-                .with_forbidden_classifier(attio_refusal),
+            Connections::new(service, ATTIO_APP, interval).with_forbidden_classifier(attio_refusal),
         )
     }
 }
@@ -283,6 +283,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
     #[tracing::instrument(name = "import.attio.connected", skip_all, err)]
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, AttioError> {
         match self.0.open(user).await {
+            Ok(session) if !session.can_revalidate() => Err(AttioError::UnverifiableConnection),
             Ok(_) => Ok(true),
             Err(TrackerError::NotConnected) => Ok(false),
             Err(error) => Err(map_error(AttioRead::Identify, error, None)),
@@ -304,16 +305,21 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         ),
         err
     )]
-    async fn inventory(
+    async fn read(
         &self,
         user: &MacroUserIdStr<'static>,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
-    ) -> Result<Inventory, AttioError> {
+    ) -> Result<WorkspaceRead, AttioError> {
         let session = self
             .0
             .open(user)
             .await
             .map_err(|error| map_error(AttioRead::Identify, error, None))?;
+        // A connection that names no credential could never be checked
+        // against an account switch: refuse before reading anything.
+        if !session.can_revalidate() {
+            return Err(AttioError::UnverifiableConnection);
+        }
         let mut read = Read {
             session,
             granted: None,
@@ -428,15 +434,18 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         span.record("members", members.len());
         span.record("stages", stages.len());
         span.record("warnings", read.warnings.len());
-        Ok(Inventory {
-            workspace,
-            members,
-            stages,
-            companies,
-            people,
-            deals,
-            custom_attributes,
-            warnings: read.warnings,
+        Ok(WorkspaceRead {
+            inventory: Inventory {
+                workspace,
+                members,
+                stages,
+                companies,
+                people,
+                deals,
+                custom_attributes,
+                warnings: read.warnings,
+            },
+            connection: Box::new(StillReading(read.session)),
         })
     }
 }
@@ -454,6 +463,21 @@ fn lists_deals(objects: &List<WireObject>) -> bool {
         .data
         .iter()
         .any(|object| object.api_slug.as_deref() == Some(Object::Deals.slug()))
+}
+
+/// The check that a read's connection still stands, holding its session.
+struct StillReading<S>(Session<S>);
+
+#[async_trait]
+impl<S: ApiConnectionsService> ConnectionCheck for StillReading<S> {
+    #[tracing::instrument(name = "import.attio.connection_check", skip_all, err)]
+    async fn still_current(&self) -> Result<(), AttioError> {
+        match self.0.still_current().await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(AttioError::ConnectionChanged),
+            Err(error) => Err(map_error(AttioRead::Identify, error, None)),
+        }
+    }
 }
 
 /// One inventory read through one connection.

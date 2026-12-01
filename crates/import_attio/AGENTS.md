@@ -80,11 +80,17 @@ belong to `import`; credentials belong to `connectors`.
   workspace's object fails the read.
 - Deals are off by default in Attio: no `deals` in `GET /v2/objects` warns
   and still imports companies and people, with no deals requests.
-- After the last read the client resolves the user's `attio` connection
-  again and hands the inventory on only if it is still enabled
+- A connection whose source names no vendor credential (Macro Connect) is
+  refused before anything is read, by `connected` and `read`
+  (`UnverifiableConnection`): an account switch through it could never be
+  noticed. After the last read the client resolves the user's `attio`
+  connection again and hands the inventory on only if it is still enabled
   (`NotConnected`) and on the same vendor account
-  (`ApiHandle::uses_same_credential`, else `ConnectionChanged`), so a plan is
-  never staged from an account the user replaced mid-read.
+  (`ApiHandle::uses_same_credential`, else `ConnectionChanged`). `read` also
+  returns that check (`Read::connection`), which the import runs once more as
+  the last step before staging, after the team-copy lookups, so a plan is
+  never staged from an account the user replaced mid-read. `inventory` is
+  `read` without the check, for callers that stage nothing.
 - Warnings and span fields carry ids, slugs and counts only, never names,
   emails, domains or bodies.
 - `standin::AttioStandin` (feature `standin`) is a stateful model of a
