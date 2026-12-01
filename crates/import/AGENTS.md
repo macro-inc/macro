@@ -623,7 +623,8 @@ one record. Deleted CRM copies are not re-imported (their targets read as live).
 ## Google Drive imports
 
 `ImportFromGoogleDrive` uses the same reviewed lifecycle with no decision
-model (`domain/service/drive_workspace.rs`). The host registers an
+model (`domain/service/drive_workspace.rs`, with `plan.rs`, `write.rs` and
+`report.rs` beside it). The host registers an
 `import_drive::domain::DriveConnections` reader and a `DriveImportWriter`
 (`ai_tools::DriveDocumentWriter`) with `with_drive`; hosts without them answer
 "not available". The import waits on its rollout flag
@@ -637,7 +638,9 @@ nothing; the tool tells the agent it is not available yet. A plan needs a Google
 (`DriveError::NotConnected`, which the tool turns into a connect prompt),
 checked before the run starts. Imports are personal (`NotionSharing::Personal`,
 `ImportVisibility::Personal`, no team claim and no team copies, so no team
-object index); the card offers no sharing choice.
+object index); the card offers no sharing choice. A plan or write stopped by
+Google's `dailyLimitExceeded` fails as `project_quota` (try tomorrow), apart
+from `rate_limited`.
 
 Rows are keyed by the Drive file id. The plan stages one synthetic root folder
 row ("Google Drive", keyed by My Drive's root id), then the tree breadth first:
@@ -646,58 +649,81 @@ embedded `data:` images dropped with a Markdown parser, so code and hosted
 images stay; a non-UTF-8 export is a typed failure), Sheets and Slides
 `drive_file` exported to xlsx/pptx, uploads `drive_file` byte for byte.
 Names are cut to the destination's limit, `DriveImportWriter::name_limit`
-(folders 100 graphemes, documents 200; Drive's name kept as `sourceTitle`). Files over `FILE_LIMIT` (50 MB) or without a listed size,
+(folders 100 graphemes, documents 200; Drive's name kept as `sourceTitle`).
+Exports read up to `EXPORT_LIMIT` (10 MB, Google's export cap; longer is
+`ExportTooLarge`), downloads up to `FILE_LIMIT`; an item trashed in Drive
+after planning is a failed row ("moved to the trash in Google Drive") before
+any byte is read. Files over `FILE_LIMIT` (50 MB) or without a listed size,
 items whose owner turned off downloads (`canDownload`), shortcuts, other
 Google types and file types `DriveImportWriter::file_type` refuses are `skip`
 with a typed `DriveLoss`, counted into the report's `drive` section. Every
-staged row carries the inventory's notices and `driveSummary`
-(`outside_my_drive`, `already_imported`), so a rerun's review has them even
-though the root row is finished. The report's `bytes` sums uploads only;
+staged row carries the inventory's notices. The report's `bytes` sums uploads only;
 `exports` counts the Sheets and Slides sized only when exported.
 
 Writes walk the ledger's parent links (`parent_first`), folders, then
 documents, then files: an item goes into its folder when that folder is in
 Macro, at the top when the owner left it out, and waits for the next run
 (failed, "Its folder could not be imported") when it failed in this write.
-Filing is owner-only. A destination folder that is (or is inside) a folder
-granted to anyone else is replaced by a private twin of the same name, kept on
-the folder's row as the latest `private_twin:<generation>` written object and
-reused while it is live and private (one per folder per write; a deleted or
-shared twin gets a new generation). The writer files under a scope that may
-not share (`NoSend`), so the filing guard refuses, in the filing transaction,
-a folder shared after the check (`PrivateFilingRefused`); the item is then
-filed in a new twin. Accepted window: inheriting grants runs in a second
-transaction after the filing one, so a grant added to the destination between
-the two still reaches the item. On a destination with no grants (the owner's
-folder or private twin) only the owner can add one: user grants come from
-access requests the owner reviews (`access_requests::reviewers`), team shares
-need the owner (`authorize_team_share`), and moving the folder needs its owner
-too. That equals the owner sharing the folder a moment after the import,
-which shares its contents by design. Documents and files record a
+Filing is owner-only. A destination is shared when it or a folder above it
+has a grant to anyone but the owner or a public or team link
+(`DriveImportWriter::folder_is_shared`): a link viewer can post the folder
+into a channel, and new contents inherit that channel's grant. A shared
+destination is replaced by a private twin of the same name, kept on the
+folder's row as the latest `private_twin:<generation>` written object and
+reused while it is live and private (one per folder per write; a deleted
+twin, or one whose link the owner turned on, gets a new generation). The
+writer files under a scope that may not share (`NoSend`) and in
+`agent_correlation::context::filing_privately`, so the filing guard
+(`entity_access_db_utils::project_grants::refuse_filing`) refuses, in the
+filing transaction, a destination granted or link-shared by then; it reads the
+folder chain's share settings `FOR SHARE`, so a link turned on meanwhile waits
+for the filing (`PrivateFilingRefused`; the item is then filed in a new twin).
+Only Drive enters `filing_privately`; every other caller of the guard is
+unchanged. Accepted window: inheriting grants runs in a second transaction
+after the filing one, so a grant added to the destination between the two
+still reaches the item. On a destination with no grants and no link (the
+owner's folder or private twin) only the owner can see it, so only the owner
+can add one: user grants come from access requests the owner reviews
+(`access_requests::reviewers`), team shares need the owner
+(`authorize_team_share`), posting a folder into a channel needs access to it
+(`channels` reference sharing grants only with the sharer's access), and
+moving the folder needs its owner too. That equals the owner sharing the
+folder a moment after the import, which shares its contents by design.
+Documents and files record a
 `WrittenKind::Document` intent before they are created, which keeps their row
 (and id) through the next plan, so a copy made whose row could not be marked
-imported is settled later, never copied twice. Losing the grant (401 or
-missing scope) mid-write stops it and fails the run as AccessLost (reconnect);
-item permissions and export limits stay row-level. A trashed earlier copy
-waits for the owner (restore or empty the trash). The plan's totals
-(`driveSummary`: outside My Drive, already imported) are written on the root
-row after staging, whatever its state, so a rerun with nothing new reports
-them. Documents and files take
+imported is settled later, never copied twice; a failure to mark it is
+`ImportError::CopyNotRecorded`, whose row says the copy is in Macro. Losing
+the connection mid-write (401, missing scope, the connection removed or
+needing reauthorization) stops it and fails the run as AccessLost
+(reconnect), keeping that reason even when the row cannot be marked; item
+permissions and export limits stay row-level. A trashed earlier copy waits
+for the owner (restore or empty the trash). The plan's totals
+(`driveSummary`: outside My Drive, already imported, when it was planned) are
+written on the root row after staging, whatever its state; the report takes
+the latest planned root's, so a rerun with nothing new (of this Drive or
+another account's) reports this plan's. Documents and files take
 `Uuid::new_v5(ledger row, "drive-document")`. Before anything else for one,
-`DriveImportWriter::prepare_target` settles a live, ready document the user
-owns without reading Drive, removes one whose content never became ready (and
-any snapshot an earlier attempt stored), and refuses a trashed copy; a create
-under a taken id fails. Markdown is created with an awaited snapshot write
+`DriveImportWriter::prepare_target` reads, never removes: a live, ready
+document the user owns is settled without reading Drive; a markdown copy
+whose snapshot is stored but never marked ready is finished in place
+(`finish_stored`); a copy with no stored content, or a snapshot left for a
+removed document, is `Unfinished`, and `clear_unfinished` removes it (only
+the user's own, untrashed, not-ready document) after Drive gave its
+replacement, right before the new copy is created, so a failed read keeps
+it; a trashed copy is refused; a create under a taken id fails. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
 lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
 crash between creating a folder and recording its marker still duplicates
 that one folder. A resumed write with no claimed and no imported rows for its
 review fails (`ImportError::WriteNeverStarted`, shown as interrupted)
-instead of completing. With the rollout flag off, `ImportFromGoogleDrive`
-answers `available: false` (not an error) and points the agent at the
-connector-based import; the tool is still listed (per-user tool listing is a
-shared follow-up). Left open (shared with
+instead of completing. With the rollout flag off, every
+`ImportFromGoogleDrive` answer says `available: false`: plan (and approval)
+refuse before reading Drive and point the agent at the connector-based
+import; status and cancel still answer for a run already there (cancel only
+reduces work) and tell the agent not to plan or approve again. The tool is
+still listed (per-user tool listing is a shared follow-up). Left open (shared with
 every reviewed importer): approval claims rows after admitting the write, and
 settles are not fenced on a lease generation, so a stale worker that outlives
 its lease can still settle a row the adopter is writing; Drive's deterministic

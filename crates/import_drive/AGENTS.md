@@ -40,12 +40,14 @@ belong to `connectors`.
   `ListingIncomplete`); the same 400 on the first page fails. Unreadable items are skipped with a warning that names
   nothing.
 - Listed items carry `capabilities.canDownload` (`Item::can_download`, false
-  when unsaid). `export` and `download` read the item's current capability
-  first (`DriveRead::Current`), and `download` its current size: `Restricted`,
-  `SizeUnknown` and `TooLarge` are refused before any bytes. An export's size
-  is known only as it arrives; every body is read only up to the limit
-  (`call_bytes` with a limit), so neither a grown file nor a big export is
-  held.
+  when unsaid). `export` and `download` read the item's current state first
+  (`DriveRead::Current`: `size,trashed,capabilities/canDownload`), and
+  `download` its current size: `Trashed` (Drive still serves a trashed file
+  by id, saying so), `Restricted`, `SizeUnknown` and `TooLarge` are refused
+  before any bytes. An export's size is known only as it arrives; every body
+  is read only up to the caller's limit (`call_bytes` with a limit; the
+  importer passes Google's 10 MB export cap for exports and 50 MB for
+  downloads), so neither a grown file nor a big export is held.
 - The transport is `Connections::google`: errors are classified from
   Google's structured reasons (`error.errors[].reason`, `ErrorInfo.reason`,
   `location: pageToken`) and the rest of the envelope is dropped; holds

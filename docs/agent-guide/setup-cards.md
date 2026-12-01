@@ -39,8 +39,11 @@ included).
   Google Drive folder, with skipped items counted (files over 50 MB or
   without a size, items whose owner turned off downloads, shortcuts, Forms and
   other Google types, file types Macro cannot store), the size to download, and
-  no sharing choice, since everything is imported privately; with it off,
-  Google Drive is an agent-led import like Dropbox. Other connectors list
+  no sharing choice, since everything is imported privately into folders no
+  one else can reach (a shared or link-shared destination gets a private folder
+  of the same name); a Doc, Sheet or Slides deck Google will not export (over
+  10 MB) or an item moved to Drive's trash after planning fails on its row;
+  with it off, Google Drive is an agent-led import like Dropbox. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
