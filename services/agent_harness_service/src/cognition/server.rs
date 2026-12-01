@@ -66,6 +66,9 @@ use stream::outbound::redis_pg::RedisPostgresStreamRepo;
 use sync_service_client::SyncServiceClient;
 use tokio_util::task::TaskTracker;
 
+#[cfg(test)]
+mod test;
+
 /// The cognition routes and workers owned by the harness process.
 pub struct CognitionRuntime {
     /// Routes mounted on the harness's public listener.
@@ -1065,6 +1068,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("airtable_oauth", ImportSurface::Mcp),
         ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
+        ("clickup", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),
         ("dropbox", ImportSurface::Mcp),
