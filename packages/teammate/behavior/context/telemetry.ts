@@ -1,11 +1,40 @@
 /**
- * Telemetry: the agent's spans, through Macro's Telemetry facade. Exported
- * only when the computer gives an OTLP endpoint; otherwise spans are made and
- * dropped. Spans record ids, counts and outcomes, never content.
+ * Telemetry: the agent's spans, through Macro's Telemetry facade, on a
+ * tracer provider of the teammate's own. Exported only when the computer
+ * gives an OTLP endpoint; the agent's process also keeps a summary of each
+ * in its ring (`Base.ring`), endpoint or not. Spans record ids, counts and
+ * outcomes, never content.
  */
 import { createHash } from 'node:crypto';
-import { type Span, Telemetry } from '@macro-inc/observability/core';
-import { createServerTracingProvider } from '@macro-inc/observability/server';
+import type {
+  SpanRecord,
+  SpanRing,
+} from '@macro-inc/muppet/utilities/telemetry';
+import {
+  type Span,
+  Telemetry,
+  type TelemetryTracingProviderFactory,
+} from '@macro-inc/observability/core';
+import {
+  context,
+  trace as otelTrace,
+  propagation,
+  SpanStatusCode,
+} from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import {
+  hrTimeToMilliseconds,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import type { Resource } from '@opentelemetry/resources';
+import {
+  BasicTracerProvider,
+  BatchSpanProcessor,
+  type ReadableSpan,
+  type Sampler,
+  type SpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import type { Trace } from '../agent/claude.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -86,40 +115,203 @@ export const telemetryEnvironment = (
 export const agentTelemetryId = (agent: string): string =>
   createHash('sha256').update(agent).digest('hex').slice(0, 16);
 
-/** Starts the agent's telemetry, once per process. */
+/** Where `fail(category)` (the `Trace` port) puts the failure's class. */
+export const errorClassAttribute = 'agent.error_class';
+/** An exception's type, e.g. `TypeError`: letters only, never a message. */
+const typeShape = /^[A-Za-z]{1,40}$/;
+
+const statusOf = (span: ReadableSpan): SpanRecord['status'] => {
+  if (span.status.code === SpanStatusCode.ERROR) return 'error';
+  if (span.status.code === SpanStatusCode.OK) return 'ok';
+  return 'unset';
+};
+
+/**
+ * A failed span's class: the one `fail(category)` set, else the exception's
+ * type (`TypeError`), else `error`. Never the status's message: `error(e)`
+ * puts the error's own words there.
+ */
+const errorClassOf = (span: ReadableSpan): string => {
+  const category = span.attributes[errorClassAttribute];
+  if (typeof category === 'string') return category;
+  const type = span.events
+    .map((event) => event.attributes?.['exception.type'])
+    .find((value) => typeof value === 'string');
+  if (typeof type === 'string' && typeShape.test(type)) return type;
+  return 'error';
+};
+
+/** An hrtime as an ISO instant. */
+const isoOf = ([seconds, nanoseconds]: readonly [number, number]): string =>
+  Temporal.Instant.fromEpochNanoseconds(
+    BigInt(seconds) * 1_000_000_000n + BigInt(nanoseconds)
+  ).toString();
+
+/** The span as the ring keeps it: its scalar attributes, and a failure's class. */
+export const spanRecord = (span: ReadableSpan): SpanRecord => {
+  const { traceId, spanId } = span.spanContext();
+  const parentSpanId = span.parentSpanContext?.spanId;
+  const status = statusOf(span);
+  return {
+    traceId,
+    spanId,
+    ...(parentSpanId === undefined ? {} : { parentSpanId }),
+    name: span.name,
+    start: isoOf(span.startTime),
+    durationMs: hrTimeToMilliseconds(span.duration),
+    status,
+    ...(status === 'error' ? { errorClass: errorClassOf(span) } : {}),
+    attributes: Object.fromEntries(
+      Object.entries(span.attributes).flatMap(([key, value]) =>
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean'
+          ? [[key, value]]
+          : []
+      )
+    ),
+  };
+};
+
+/** Copies each finished span into the ring. Never throws: telemetry must not break a wake. */
+export const ringProcessor = (ring: SpanRing): SpanProcessor => ({
+  onStart: () => undefined,
+  onEnd: (span) => {
+    // Silent on purpose: a span that can't be copied is still exported,
+    // and nothing here may fail the work the span was around.
+    try {
+      ring.record(spanRecord(span));
+    } catch {}
+  },
+  forceFlush: async () => undefined,
+  shutdown: async () => undefined,
+});
+
+/**
+ * The tracer provider of the agent's processes, installed as the OTel API's:
+ * each finished span goes to the ring (when there is one) and, when the
+ * computer names an endpoint, to OTLP, as far as `exported` lets it. Context
+ * follows async calls, so spans parent across awaits; traceparents are W3C's,
+ * so a script, a gateway or Macro continues the trace.
+ */
+export const installTracing = ({
+  url,
+  headers,
+  ring,
+  resource,
+  sampler,
+  exported,
+}: {
+  readonly url: string | undefined;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly ring: SpanRing | undefined;
+  readonly resource?: Resource;
+  readonly sampler: Sampler;
+  /** The span as exported, or nothing when it isn't (the facade's sampling). */
+  readonly exported: (span: ReadableSpan) => ReadableSpan | undefined;
+}): BasicTracerProvider => {
+  const exporting =
+    url === undefined
+      ? []
+      : [
+          new BatchSpanProcessor(
+            new OTLPTraceExporter({ url, headers: { ...headers } })
+          ),
+        ];
+  const provider = new BasicTracerProvider({
+    ...(resource === undefined ? {} : { resource }),
+    sampler,
+    spanProcessors: [
+      ...(ring === undefined ? [] : [ringProcessor(ring)]),
+      ...exporting.map(
+        (processor): SpanProcessor => ({
+          onStart: (span, parent) => processor.onStart(span, parent),
+          onEnd: (span) => {
+            const out = exported(span);
+            if (out) processor.onEnd(out);
+          },
+          forceFlush: () => processor.forceFlush(),
+          shutdown: () => processor.shutdown(),
+        })
+      ),
+    ],
+  });
+  // BasicTracerProvider has no register(): install it as the global API's,
+  // which `Telemetry.span` resolves its tracer through.
+  context.setGlobalContextManager(
+    new AsyncLocalStorageContextManager().enable()
+  );
+  propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+  otelTrace.setGlobalTracerProvider(provider);
+  return provider;
+};
+
+/** `installTracing` as the facade's provider. No user id is ever set: an agent's users' ids are emails. */
+const agentTracingProvider =
+  ({
+    url,
+    headers,
+    ring,
+  }: {
+    readonly url: string | undefined;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly ring: SpanRing | undefined;
+  }): TelemetryTracingProviderFactory =>
+  (resource, _userId, sampling) => {
+    const provider = installTracing({
+      url,
+      headers,
+      ring,
+      resource,
+      sampler: sampling,
+      exported: (span) => sampling.exported(span),
+    });
+    return {
+      getTracer: (...args) => provider.getTracer(...args),
+      forceFlush: () => provider.forceFlush(),
+      shutdown: () => provider.shutdown(),
+    };
+  };
+
+/** Starts the agent's telemetry, once per process, its spans kept in `ring` too. */
 export const startTelemetry = ({
   environment,
   agent,
+  ring,
 }: {
   readonly environment: Environment;
   readonly agent: string;
+  readonly ring?: SpanRing;
 }): Promise<void> =>
-  startTelemetryAs({ environment, agentId: agentTelemetryId(agent) });
+  startTelemetryAs({ environment, agentId: agentTelemetryId(agent), ring });
 
 /** Starts telemetry for a helper process of the agent's, given its opaque id (`agentTelemetryId`). */
 export const startTelemetryAs = async ({
   environment,
   agentId,
+  ring,
 }: {
   readonly environment: Environment;
   readonly agentId: string;
+  /** Where this process keeps its own recent spans, if it does. */
+  readonly ring?: SpanRing;
 }): Promise<void> => {
   const url = tracesUrl(environment);
-  // No sampling: no class is configured, so every span the agent makes (a
-  // wake, a reply run, a task, a script, its Macro calls) is exported.
+  // No sampling: no class is configured, so every span this process makes
+  // (the agent's: a wake, a reply run, a task, a script's run; a script's
+  // own: its calls) is exported.
   await Telemetry.init({
     serviceName,
     environment: environment.OTEL_DEPLOYMENT_ENVIRONMENT ?? 'unset',
     tracesUrl: url,
     resourceAttributes: { 'macro.agent.id': agentId },
-    enabled: async () => url !== undefined,
-    tracingProvider: (resource, getUserId, sampling) =>
-      createServerTracingProvider(
-        { tracesUrl: url, tracesHeaders: tracesHeaders(environment) },
-        resource,
-        getUserId,
-        sampling
-      ),
+    // Spans are made either way: the ring keeps them when nothing exports.
+    enabled: async () => url !== undefined || ring !== undefined,
+    tracingProvider: agentTracingProvider({
+      url,
+      headers: tracesHeaders(environment),
+      ring,
+    }),
   });
 };
 
@@ -130,7 +322,10 @@ export const trace: Trace = (name, run, parent) => {
       run({
         set: (key, value) => span.setAttr(key, value),
         traceparent: () => span.traceparent(),
-        fail: (category) => span.error(new Error(category)),
+        fail: (category) => {
+          span.setAttr(errorClassAttribute, category);
+          span.error(new Error(category));
+        },
       })
     );
   return parent === undefined || parent === ''

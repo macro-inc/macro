@@ -19,7 +19,7 @@ memory).
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email), telemetry (its own recent spans). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -121,8 +121,14 @@ call carries the wake id as `X-Macro-Agent-Session-Id`.
 
 ## Telemetry
 
-`@macro-inc/observability/server` exports OTLP when the computer sets the
-standard `OTEL_EXPORTER_OTLP_*` variables. The start is an `agent.start`
+The teammate's own tracer provider (`behavior/context/telemetry.ts`, under
+`@macro-inc/observability`'s `Telemetry` facade) exports OTLP when the
+computer sets the standard `OTEL_EXPORTER_OTLP_*` variables, and keeps a
+summary of each finished span (ids, timings, outcomes, an error's class,
+never its message) in a ring of the last 30 minutes, which the agent reads
+with the `telemetry` capability; a script reads the agent's ring over the
+relay. The ring holds the agent process's spans: a script's own (its exec,
+its calls) stay in the script's process for now. The start is an `agent.start`
 span from the image's `start-agent` (its steps, which it times in
 `MACRO_LAUNCH_TIMINGS`, are `agent.launch.*`) to a healthy boot, with a
 child per step, in the computer's setup trace when the image passes

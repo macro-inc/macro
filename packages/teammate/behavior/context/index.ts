@@ -22,6 +22,7 @@ import {
   parseEnvFile,
   withheldCredentials,
 } from '@macro-inc/muppet/utilities/credentials';
+import { type SpanRing, spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { Macro } from '@macro-inc/sdk';
 import {
@@ -90,6 +91,8 @@ export type Base = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** Spans around an area's operations. */
   readonly trace: Trace;
+  /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
+  readonly ring: SpanRing;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -497,6 +500,7 @@ export const base = (
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
+      ring: spanRing({ clock }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined
