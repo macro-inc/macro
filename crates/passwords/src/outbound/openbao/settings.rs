@@ -1,5 +1,5 @@
 //! The provider's deployment settings: all three values together, or none.
-use super::signer::{KmsKeyId, KmsKeyIdError};
+use openbao_jwt_signer::{KmsKeyId, KmsKeyIdError};
 
 /// A complete OpenBao provider configuration.
 #[derive(Debug, PartialEq, Eq)]
@@ -21,8 +21,8 @@ pub enum SettingsError {
     )]
     Partial,
     /// The key reference is not one this environment accepts.
-    #[error(transparent)]
-    KeyId(#[from] KmsKeyIdError),
+    #[error("PASSWORDS_JWT_KMS_KEY_ID {0}")]
+    KeyId(KmsKeyIdError),
 }
 
 /// `Ok(None)` when Passwords has no provider at all; an error for a partial set.
@@ -38,7 +38,7 @@ pub fn openbao_settings<'a>(
         (Some(address), Some(issuer), Some(key_id)) => Ok(Some(OpenBaoSettings {
             address,
             issuer,
-            key: KmsKeyId::parse(key_id, allow_alias)?,
+            key: KmsKeyId::parse(key_id, allow_alias).map_err(SettingsError::KeyId)?,
         })),
         _ => Err(SettingsError::Partial),
     }

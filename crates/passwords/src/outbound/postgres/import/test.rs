@@ -107,7 +107,7 @@ async fn real_import_retries_preserve_provider_version_folder_grants_and_totp(po
             address,
             "macro-local-passwords".into(),
             Arc::new(
-                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                openbao_jwt_signer::LocalJwtSigner::from_pkcs8_pem(
                     &std::fs::read_to_string(key_path).expect("synthetic key"),
                 )
                 .expect("P-256 PKCS#8 signing key"),

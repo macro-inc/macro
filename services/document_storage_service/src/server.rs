@@ -1010,7 +1010,7 @@ async fn run_server() -> anyhow::Result<()> {
                 passwords::outbound::openbao::OpenBaoProvider::new(
                     settings.address.to_owned(),
                     settings.issuer.to_owned(),
-                    Arc::new(passwords::outbound::openbao::signer::KmsJwtSigner::new(
+                    Arc::new(openbao_jwt_signer::KmsJwtSigner::new(
                         aws_sdk_kms::Client::new(&aws_config),
                         settings.key,
                     )),

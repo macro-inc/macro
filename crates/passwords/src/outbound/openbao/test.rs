@@ -73,7 +73,7 @@ async fn local_provider_versions_totp_isolation_and_deletion_fence() {
         address,
         issuer.into(),
         Arc::new(
-            crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+            openbao_jwt_signer::LocalJwtSigner::from_pkcs8_pem(
                 &std::fs::read_to_string(key_path).expect("fixture key"),
             )
             .expect("P-256 PKCS#8 signing key"),
@@ -401,7 +401,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
             address,
             "macro-local-passwords".into(),
             Arc::new(
-                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                openbao_jwt_signer::LocalJwtSigner::from_pkcs8_pem(
                     &std::fs::read_to_string(key_path).expect("synthetic key"),
                 )
                 .expect("P-256 PKCS#8 signing key"),
@@ -691,7 +691,7 @@ async fn status_pins_operation_to_metadata_version_during_independent_write() {
         extract::Query,
         routing::{get, post},
     };
-    let signer = Arc::new(signer::LocalJwtSigner::new(
+    let signer = Arc::new(openbao_jwt_signer::LocalJwtSigner::new(
         p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar"),
     ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

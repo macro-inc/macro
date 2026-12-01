@@ -2,8 +2,8 @@ use super::*;
 use axum::{Router, http::StatusCode, routing::any};
 
 /// A fixed P-256 key: the fake server never verifies the login JWT.
-fn signer() -> Arc<dyn signer::JwtSigner> {
-    Arc::new(signer::LocalJwtSigner::new(
+fn signer() -> Arc<dyn openbao_jwt_signer::JwtSigner> {
+    Arc::new(openbao_jwt_signer::LocalJwtSigner::new(
         p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar"),
     ))
 }

@@ -57,6 +57,10 @@ fn an_alias_is_refused_outside_local_stacks() {
         ),
         Err(SettingsError::KeyId(KmsKeyIdError::NotKeyArn))
     );
+    assert_eq!(
+        SettingsError::KeyId(KmsKeyIdError::NotKeyArn).to_string(),
+        "PASSWORDS_JWT_KMS_KEY_ID must be a KMS key ARN"
+    );
     assert!(matches!(
         openbao_settings(
             Some("http://openbao:8200"),

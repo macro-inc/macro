@@ -7,7 +7,7 @@ use axum::{
 
 #[tokio::test]
 async fn absent_and_empty_usernames_read_as_empty_but_malformed_values_fail() {
-    let signer = Arc::new(signer::LocalJwtSigner::new(
+    let signer = Arc::new(openbao_jwt_signer::LocalJwtSigner::new(
         p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar"),
     ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

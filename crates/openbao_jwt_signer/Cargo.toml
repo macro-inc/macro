@@ -1,0 +1,25 @@
+[package]
+name = "openbao_jwt_signer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+base64 = { workspace = true }
+lazy-regex = { workspace = true }
+p256 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+axum = { workspace = true }
+chrono = { workspace = true }
+jsonwebtoken = { workspace = true }
+macro_aws_config = { path = "../macro_aws_config" }
+tokio = { workspace = true, features = ["net"] }

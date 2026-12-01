@@ -195,7 +195,7 @@ impl Fixture {
 }
 
 async fn fixture() -> Fixture {
-    fixture_signing_with(Arc::new(signer::LocalJwtSigner::new(
+    fixture_signing_with(Arc::new(openbao_jwt_signer::LocalJwtSigner::new(
         p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar"),
     )))
     .await
@@ -267,7 +267,7 @@ async fn one_login_serves_many_writes_per_team() {
 
 /// Counts signatures, and holds the first one until the test opens `gate`.
 struct GatedSigner {
-    inner: signer::LocalJwtSigner,
+    inner: openbao_jwt_signer::LocalJwtSigner,
     gate: tokio::sync::Semaphore,
     signs: AtomicUsize,
 }
@@ -278,7 +278,7 @@ impl JwtSigner for GatedSigner {
         "test"
     }
 
-    async fn sign(&self, signing_input: &[u8]) -> Result<[u8; 64], signer::SignError> {
+    async fn sign(&self, signing_input: &[u8]) -> Result<[u8; 64], openbao_jwt_signer::SignError> {
         self.signs.fetch_add(1, Ordering::SeqCst);
         let _permit = self.gate.acquire().await.expect("gate open");
         self.inner.sign(signing_input).await
@@ -288,7 +288,7 @@ impl JwtSigner for GatedSigner {
 #[tokio::test]
 async fn ten_concurrent_cold_callers_share_one_signature_and_one_login() {
     let signer = Arc::new(GatedSigner {
-        inner: signer::LocalJwtSigner::new(
+        inner: openbao_jwt_signer::LocalJwtSigner::new(
             p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar"),
         ),
         gate: tokio::sync::Semaphore::new(0),

@@ -50,10 +50,10 @@ pub(crate) fn der_to_raw(der: &[u8]) -> Result<[u8; 64], SignError> {
 #[tracing::instrument(
     skip_all,
     err,
-    name = "passwords.jwt.sign",
+    name = "openbao.jwt.sign",
     fields(signer = signer.kind(), outcome = tracing::field::Empty)
 )]
-pub(crate) async fn es256_jwt<Claims: Serialize>(
+pub async fn es256_jwt<Claims: Serialize>(
     signer: &dyn JwtSigner,
     claims: &Claims,
 ) -> Result<String, SignError> {

@@ -11,6 +11,7 @@ members = [
   "crates/password_import_wasm",
   "crates/stripe_inbox",
   "crates/openbao_client",
+  "crates/openbao_jwt_signer",
   "crates/access_requests",
   "crates/source_items",
   "crates/agent_api_keys",
@@ -260,6 +261,7 @@ computer_id = { path = "crates/computer_id" }
 harnessd_protocol = { path = "crates/harnessd_protocol" }
 pairing_id = { path = "crates/pairing_id" }
 openbao_client = { path = "crates/openbao_client" }
+openbao_jwt_signer = { path = "crates/openbao_jwt_signer" }
 macro_user_id = { path = "crates/macro_user_id" }
 model-entity = { path = "crates/model-entity" }
 aes = "0.8.4"

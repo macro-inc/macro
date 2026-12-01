@@ -15,7 +15,7 @@ pub struct KmsKeyId(String);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum KmsKeyIdError {
     /// Not a KMS key ARN (`arn:aws:kms:<region>:<account>:key/<id>`).
-    #[error("PASSWORDS_JWT_KMS_KEY_ID must be a KMS key ARN")]
+    #[error("must be a KMS key ARN")]
     NotKeyArn,
 }
 

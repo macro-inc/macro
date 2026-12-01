@@ -10,9 +10,8 @@ use tracing_opentelemetry::OpenTelemetrySpanExt;
 use openbao_client::{Cause, OpenBaoClient, Session};
 
 pub mod settings;
-pub mod signer;
 mod token_cache;
-use signer::JwtSigner;
+use openbao_jwt_signer::JwtSigner;
 use token_cache::TokenCache;
 
 #[derive(Serialize, Deserialize)]
@@ -142,7 +141,7 @@ impl OpenBaoProvider {
         let now = Utc::now().timestamp();
         let audit_id = audit_id();
         let jwt = openbao_client::SecretString::new(
-            signer::es256_jwt(
+            openbao_jwt_signer::es256_jwt(
                 self.signer.as_ref(),
                 &Claims {
                     iss: &self.issuer,

@@ -223,7 +223,7 @@ async fn accepted_create_survives_postwrite_lookup_interruption_and_same_operati
             proxy.address.clone(),
             "macro-local-passwords".into(),
             Arc::new(
-                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                openbao_jwt_signer::LocalJwtSigner::from_pkcs8_pem(
                     &std::fs::read_to_string(key_path).expect("fixture signing key"),
                 )
                 .expect("P-256 PKCS#8 signing key"),
