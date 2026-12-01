@@ -14,7 +14,7 @@ import {
   questionsOf,
   sure,
 } from '../fast/decision.ts';
-import { type Answers, runSubgoal } from '../fast/loop.ts';
+import { type Answers, runSubgoal, statusGoal } from '../fast/loop.ts';
 import { type Observed, observe } from '../fast/observe.ts';
 import { parseText } from '../fast/text.ts';
 
@@ -383,4 +383,12 @@ test('a stale decision observes again; repeated failures hand back', async () =>
   expect((await runSubgoal(failing.ports, { goal: 'x' })).reason).toBe(
     'failing'
   );
+});
+
+test('the status line gets the goal without URLs or email addresses', () => {
+  expect(
+    statusGoal(
+      'Sign up at https://slack.com/get-started?x=1 with ada@example.com;\n stop at the code'
+    )
+  ).toBe('Sign up at a page with an email address; stop at the code');
 });

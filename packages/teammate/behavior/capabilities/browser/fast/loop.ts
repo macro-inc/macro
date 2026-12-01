@@ -111,6 +111,22 @@ const recentShown = 8;
 const line = (control: Control): string =>
   `[${control.ref}] ${describe(control)}`;
 
+/** The most of a goal the status line gets. */
+const mostStatusGoal = 120;
+
+/**
+ * A subgoal's goal for the teammate's live status line: no URLs or email
+ * addresses (the status contract takes no page content, URLs or personal
+ * data), one line, cut short.
+ */
+export const statusGoal = (goal: string): string =>
+  goal
+    .replace(/\bhttps?:\/\/\S+/gi, 'a page')
+    .replace(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/g, 'an email address')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, mostStatusGoal);
+
 /** Whether a step's error says the page changed since its decision. */
 export const isStale = (error: unknown): boolean =>
   error instanceof Error && error.message.startsWith(staleMark);

@@ -10,13 +10,27 @@ import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext } from './context.ts';
-import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
+import {
+  type Outcome,
+  runSubgoal as runFast,
+  statusGoal,
+} from './fast/loop.ts';
 import { decideThroughRelay, writeThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 
-type FastNeeds = Needs & Pick<BrowserContext, 'relay' | 'macro'>;
+/** The live status line's signal (the status area), when the context has it. */
+type StatusNeeds = {
+  readonly status?: {
+    readonly signal: (signal: {
+      readonly kind: 'subgoal';
+      readonly goal: string;
+    }) => void;
+  };
+};
+
+type FastNeeds = Needs & Pick<BrowserContext, 'relay' | 'macro'> & StatusNeeds;
 
 /**
  * Hands a subgoal to your fast browser loop: it looks at the current tab,
@@ -33,8 +47,9 @@ type FastNeeds = Needs & Pick<BrowserContext, 'relay' | 'macro'>;
 export const runSubgoal = (
   needs: FastNeeds,
   { goal, maxSteps }: { readonly goal: string; readonly maxSteps?: number }
-): Promise<Outcome> =>
-  runFast(
+): Promise<Outcome> => {
+  needs.status?.signal({ kind: 'subgoal', goal: statusGoal(goal) });
+  return runFast(
     {
       step: needs.browser.step,
       decide: decideThroughRelay({
@@ -47,6 +62,7 @@ export const runSubgoal = (
     },
     { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
   );
+};
 
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (
