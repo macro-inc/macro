@@ -27,8 +27,7 @@ use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message};
+use rdkafka::message::Message;
 use std::future::Future;
 use std::time::Duration;
 use tokio_retry::{RetryIf, strategy::ExponentialBackoff};
@@ -65,23 +64,6 @@ fn ingest_retry_strategy() -> impl Iterator<Item = Duration> {
     ExponentialBackoff::from_millis(2)
         .factor(500)
         .take((MAX_INGEST_ATTEMPTS - 1) as usize)
-}
-
-/// Commit `message`'s offset, logging the outcome.
-fn commit_logged(consumer: &WebhookKafkaConsumer, message: &BorrowedMessage<'_>) {
-    match consumer.inner().commit_message(message, CommitMode::Async) {
-        Ok(()) => tracing::trace!(
-            partition = message.partition(),
-            offset = message.offset(),
-            "committed offset"
-        ),
-        Err(error) => tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        ),
-    }
 }
 
 /// Ingest one decoded event, retrying transient failures with exponential
@@ -317,7 +299,7 @@ where
 
                 // Commit only after the event was ingested or permanently
                 // rejected: at-least-once, retried across restarts.
-                commit_logged(&consumer, kafka_message);
+                consumer.inner().mark_handled(kafka_message);
             }
         }
     }

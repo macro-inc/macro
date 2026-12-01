@@ -13,8 +13,6 @@ use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -80,7 +78,7 @@ pub async fn run(
                             tracing::error!(error = ?error, "dropping undecodable pull request event");
                         }
                     }
-                    commit(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                 }
                 .instrument(span)
                 .await;
@@ -107,12 +105,3 @@ async fn archive_finished_sessions(auto_archive: &impl AutoArchive, github_key: 
         .ok();
 }
 
-fn commit(consumer: &ArchiveConsumer, message: &BorrowedMessage<'_>) {
-    consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::warn!(error = ?error, "failed to commit pull request auto-archive offset");
-        })
-        .ok();
-}

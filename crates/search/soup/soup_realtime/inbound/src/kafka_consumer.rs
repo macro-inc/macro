@@ -25,8 +25,7 @@ use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
 use messages_core::models::MessageParent;
 use properties_types::EntityType as PropertyEntityType;
 use properties_types::service::property_value::PropertyValue;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use soup_realtime_core::{
     models::{Patch, SoupRealtimePatch},
@@ -903,21 +902,6 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     outcome
 }
 
-fn commit_logged(consumer: &SoupRealtimeKafkaConsumer, message: &BorrowedMessage<'_>) {
-    let _ = consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::error!(
-                error = ?error,
-                topic = message.topic(),
-                partition = message.partition(),
-                offset = message.offset(),
-                "failed to commit realtime Soup source offset"
-            );
-        });
-}
-
 /// Runs `service`'s Soup-affecting entity event consumer until `shutdown`
 /// resolves.
 ///
@@ -982,7 +966,7 @@ pub async fn run_entity_update_consumer(
                 let event = match decoded {
                     Ok(event) => event,
                     Err(_) => {
-                        commit_logged(&consumer, kafka_message);
+                        consumer.inner().mark_handled(kafka_message);
                         continue;
                     }
                 };
@@ -993,7 +977,7 @@ pub async fn run_entity_update_consumer(
                     biased;
                     _ = &mut shutdown => break,
                     _ = process_event(service, sessions, neighbors, &event, || {
-                        commit_logged(&consumer, kafka_message);
+                        consumer.inner().mark_handled(kafka_message);
                     }).instrument(span) => {}
                 }
             }

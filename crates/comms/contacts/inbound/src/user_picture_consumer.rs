@@ -3,9 +3,9 @@
 //! Subscribes to `macro.users` under the `contacts-user-picture` consumer
 //! group. Realtime fan-out is best-effort: a user whose fan-out still fails
 //! after [`MAX_ATTEMPTS`] is logged and skipped, and undecodable records are
-//! logged and skipped, so neither wedges a partition. Offsets are committed
-//! only after the batch was handled; shutting down mid-batch leaves it
-//! uncommitted and it replays on restart (re-notifying is harmless).
+//! logged and skipped, so neither wedges a partition. Records are marked
+//! handled only after the batch was handled; shutting down mid-batch leaves it
+//! unmarked and it replays on restart (re-notifying is harmless).
 //!
 //! Bursts are coalesced: after the first record the consumer keeps reading for
 //! up to [`BATCH_WINDOW`] (at most [`MAX_BATCH`] records), then fans out once
@@ -24,8 +24,8 @@ use macro_event_broker_core::{
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message;
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,17 +64,6 @@ pub(crate) fn picture_changed_user(event: &UserTopicEvent) -> Option<MacroUserId
     }
 }
 
-fn commit_logged(consumer: &UserPictureKafkaConsumer, message: &BorrowedMessage<'_>) {
-    if let Err(error) = consumer.inner().commit_message(message, CommitMode::Async) {
-        tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        );
-    }
-}
-
 async fn fan_out_with_retries<R, N>(
     fanout: &UserPictureFanout<R, N>,
     user: &MacroUserIdStr<'static>,
@@ -94,6 +83,39 @@ async fn fan_out_with_retries<R, N>(
         tokio::time::sleep(delay).await;
         delay *= 2;
     }
+}
+
+/// The records of `messages` to mark: each partition's furthest one, when
+/// it is past every mark this consumer made there (`marked`, updated). A
+/// rebalance inside the batch window can deliver a partition's earlier
+/// records again after later ones, within this batch or into the next, and
+/// marking those would move its mark back.
+fn records_to_mark<'a, K: Message + 'a>(
+    messages: impl IntoIterator<Item = &'a K>,
+    marked: &mut HashMap<(String, i32), i64>,
+) -> Vec<&'a K> {
+    let mut last: HashMap<(&str, i32), &K> = HashMap::new();
+    for message in messages {
+        last.entry((message.topic(), message.partition()))
+            .and_modify(|kept| {
+                if message.offset() > kept.offset() {
+                    *kept = message;
+                }
+            })
+            .or_insert(message);
+    }
+    last.into_values()
+        .filter(|message| {
+            let mark = marked
+                .entry((message.topic().to_owned(), message.partition()))
+                .or_insert(-1);
+            let past = message.offset() > *mark;
+            if past {
+                *mark = message.offset();
+            }
+            past
+        })
+        .collect()
 }
 
 /// Run the picture fan-out consumer until `shutdown` resolves.
@@ -121,6 +143,7 @@ where
     );
 
     let mut shutdown = std::pin::pin!(shutdown);
+    let mut marked = HashMap::new();
     loop {
         let first = tokio::select! {
             _ = &mut shutdown => {
@@ -187,8 +210,9 @@ where
             }
             () = work => {}
         }
-        for message in &messages {
-            commit_logged(&consumer, message.inner());
+        for message in records_to_mark(messages.iter().map(|message| &**message.inner()), &mut marked)
+        {
+            consumer.inner().mark_handled(message);
         }
     }
 

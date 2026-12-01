@@ -9,8 +9,11 @@
 //! The consumer follows the standard poll-loop / worker split: a Kafka poll
 //! loop decodes messages and hands them to a processing task over a bounded
 //! tokio mpsc channel (backpressure applies when the processor falls behind),
-//! offsets are committed only after a successful handoff (at-least-once), and
-//! ctrl-c drains the channel before exiting.
+//! records are marked handled once handed to the processor, and ctrl-c drains
+//! the channel before exiting. A crash can lose the events queued or in
+//! progress whose marks were committed, and replays those received since the
+//! last commit; a consumer whose work must survive one marks each record after
+//! its work.
 //!
 //! Run against the local docker broker:
 //! ```sh
@@ -29,7 +32,6 @@ use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::Message;
 use tokio::sync::mpsc;
 use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
@@ -169,14 +171,9 @@ async fn main() -> anyhow::Result<()> {
                     ),
                 }
 
-                // Commit only after the event was handed to the processor:
-                // at-least-once delivery (up to the channel buffer on a crash).
-                let _ = consumer
-                    .inner()
-                    .commit_message(kafka_message, CommitMode::Async)
-                    .inspect_err(|e| {
-                        eprintln!("failed to commit offset {}: {e:?}", kafka_message.offset());
-                    });
+                // Mark once the event was handed to the processor: a crash
+                // can lose queued events whose marks were already committed.
+                consumer.inner().mark_handled(kafka_message);
             }
         }
     }

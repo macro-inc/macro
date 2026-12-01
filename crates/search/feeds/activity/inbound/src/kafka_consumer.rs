@@ -19,8 +19,7 @@ use std::marker::PhantomData;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{MacroEventCollection, MacroEventConsumerService};
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use tracing::Instrument as _;
 
@@ -133,7 +132,7 @@ where
                         Err(_) => {
                             // Poison record: commit so it cannot wedge the
                             // partition.
-                            commit_logged(&consumer, kafka_message);
+                            consumer.inner().mark_handled(kafka_message);
                             continue;
                         }
                     };
@@ -150,30 +149,11 @@ where
                             result.context("failed to store activities")?;
                         }
                     }
-                    commit_logged(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                 }
             }
         }
 
         Ok(())
-    }
-}
-
-fn commit_logged<C: MacroEventCollection + 'static>(
-    consumer: &MacroEventConsumerService<C, KafkaConsumerAdapter<ActivityConsumerGroup, C>>,
-    message: &BorrowedMessage<'_>,
-) {
-    match consumer.inner().commit_message(message, CommitMode::Async) {
-        Ok(()) => tracing::trace!(
-            partition = message.partition(),
-            offset = message.offset(),
-            "committed offset"
-        ),
-        Err(error) => tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        ),
     }
 }
