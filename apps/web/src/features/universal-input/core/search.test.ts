@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Recipient } from './recipients';
 import {
   searchDraftText,
+  searchHeldIn,
   searchNeedsWord,
   unresolvedSearchPeople,
 } from './search';
@@ -193,7 +194,7 @@ describe('searchDraftText', () => {
     expect(one.unresolved).toEqual([]);
   });
 
-  it('searches by name once the field is edited, as a typed name does', () => {
+  it('searches a name typed into the field by name', () => {
     const draft = searchDraftText(
       {
         query: 'type:task assignee:Julia budget',
@@ -203,6 +204,57 @@ describe('searchDraftText', () => {
       { ...lookups, people: [] }
     );
     expect(draft.unresolved).toEqual([]);
+  });
+
+  it('keeps holding a person the model extracted through an edit that leaves them as they were', () => {
+    const extracted = searchDraftText(
+      {
+        query: 'budget',
+        searchFilters: filters({
+          channels: { in: [], from: ['Pat', 'Pat Lee'] },
+        }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(extracted.held).toEqual(['from:Pat', 'from:Pat Lee']);
+    const edited = (query: string) =>
+      searchDraftText(
+        {
+          query,
+          searchFilters: '',
+          searchBindings: '',
+          searchHeld: JSON.stringify(searchHeldIn(query, extracted.held)),
+        },
+        lookups
+      );
+    // A word added beside them leaves both as the model wrote them.
+    expect(
+      edited('type:channel from:Pat OR from:"Pat Lee" budget plan').unresolved
+    ).toEqual(['Pat', 'Pat Lee']);
+    // Changing one makes it the person's own, searched by name.
+    const changed = edited(
+      'type:channel from:Patricia OR from:"Pat Lee" budget'
+    );
+    expect(changed.unresolved).toEqual(['Pat Lee']);
+    expect(changed.held).toEqual(['from:Pat Lee']);
+    expect(
+      edited('type:channel from:pat@example.com budget').unresolved
+    ).toEqual([]);
+  });
+
+  it('holds a sender the model wrote with no type:, which the search reads as a sender', () => {
+    for (const query of ['from:Pat budget', 'in:#sales from:Pat budget']) {
+      const draft = searchDraftText(
+        {
+          query,
+          searchFilters: JSON.stringify({ type: 'all' }),
+          searchBindings: '',
+        },
+        lookups
+      );
+      expect(draft.unresolved, query).toEqual(['Pat']);
+    }
   });
 
   it('reads an edited field as the whole search, with the bindings it kept', () => {
@@ -220,6 +272,7 @@ describe('searchDraftText', () => {
       text: 'in:#sales budget plan',
       bindings: [{ token: 'in:#sales', channelIds: ['sales-channel'] }],
       unresolved: [],
+      held: [],
     });
   });
 });
@@ -229,9 +282,12 @@ describe('unresolvedSearchPeople', () => {
     // A name names the people it names, as the search resolves it.
     expect(unresolvedSearchPeople('type:channel from:pat budget')).toEqual([]);
     expect(unresolvedSearchPeople('assignee:pat author:"Pat Lee"')).toEqual([]);
-    // Mail's from: takes a name; me and addresses name someone.
     expect(unresolvedSearchPeople('from:pat budget')).toEqual([]);
     expect(unresolvedSearchPeople('in:#sales from:pat')).toEqual([]);
+    // With no type:, from: names a sender as the search reads it, unless
+    // another operator leaves channels and calls out, where it is Mail's.
+    expect(unresolvedSearchPeople('from:pat@ budget')).toEqual(['pat@']);
+    expect(unresolvedSearchPeople('assignee:me from:pat@')).toEqual([]);
     // A half-typed address names no one yet.
     expect(unresolvedSearchPeople('type:task assignee:pat@ budget')).toEqual([
       'pat@',

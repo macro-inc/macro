@@ -974,9 +974,11 @@ from:julia@… budget`, resolving Julia through the people directory, with the
 channel bound to its id as Search openers bind it. A person or channel the
 extraction names that the directory resolves to no one or to several is
 written as typed (`from:Pat`) and holds the search with “Choose a specific
-person or channel for …”, so a guess never broadens it. Editing **Search
-for** makes its text the search, operators included: a name typed after an
-operator there is searched by name, as Search's own field does, and only an
+person or channel for …”, so a guess never broadens it; so does a person the
+model writes as an operator into its words, which no lookup asks about.
+Editing **Search for** makes its text the search, operators included: a held
+person the edit leaves as written still holds it, a name typed after an
+operator there is searched by name, as Search's own field does, and an
 address still being typed (`from:pat@`) holds it. Later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from

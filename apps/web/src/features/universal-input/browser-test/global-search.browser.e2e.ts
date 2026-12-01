@@ -180,14 +180,22 @@ test('a person the model extracted holds the search until it names someone, and 
     dialog.getByText('Choose a specific person or channel for Pat').first()
   ).toBeVisible();
   await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
-  // Typed into Search for, a name is searched by name, as the Search view
-  // does.
-  await query.fill('type:channel from:Pat budget plan');
+  // A word typed beside it leaves the extracted Pat as it was: still held.
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' plan');
+  await expect(query).toHaveText('type:channel from:Pat budget plan');
+  await expect(
+    dialog.getByText('Choose a specific person or channel for Pat').first()
+  ).toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  // A name typed in its place is searched by name, as the Search view does.
+  await query.fill('type:channel from:Lee budget plan');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"query":"type:channel from:Pat budget plan"'
+    '"query":"type:channel from:Lee budget plan"'
   );
   await expect(
-    dialog.getByText('Choose a specific person or channel for Pat')
+    dialog.getByText('Choose a specific person or channel for')
   ).toHaveCount(0);
   await query.fill('type:channel from:pat@ budget');
   await expect(
