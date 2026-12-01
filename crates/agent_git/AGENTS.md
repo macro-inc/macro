@@ -12,8 +12,9 @@ plus the internal create/delete API and its client.
 (`packages/starter-agent/`), with one initial commit on `main`: the
 template's files, `agent.json` rendered from `agent.example.json` (owner =
 the seed's `creator_id`, `me` = the agent's user id, its name and email), and
-`state/memory/identity/identity.md` when the invite gave a job or a
-personality (none means the agent asks its owner). It upserts the
+`config/persona.json` (the invite's job and personality, as data; the
+teammate package words it) when the invite gave either (none means the agent
+asks its owner). No prompt text is rendered here. It upserts the
 `agent_repos` row with the SHA-256 of a new `mrt_` token, returned once. Git
 requests (`/{agent_user_id}.git/...`, id percent-encoded) go through
 `AgentGitService::serve_git`, which authorizes, enforces limits, and hands the
@@ -26,8 +27,9 @@ workspace `biome.jsonc`); symlinks (`CLAUDE.md`) are embedded as their
 target's contents, and executable bits are kept. The HTTP clone test verifies
 every rendered file is seeded with its contents. A seed without a
 `creator_id` is refused: an agent without an owner obeys nobody. Keep the
-template in both full and per-service filtered Nix sources, including its
-standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
+template in both full and per-service filtered Nix sources. The template is
+only the agent's own repository; its code is `packages/teammate`, which the
+image places in `node_modules`.
 
 ## Start here
 

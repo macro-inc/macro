@@ -82,7 +82,7 @@ test('replaces the normal results and search starters with the card until the in
 }) => {
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
-  await page.goto('/?mobile-search&eligible');
+  await page.goto('/?mobile-search&eligible&typed-search');
   await page
     .getByRole('button', { name: 'Open mobile search', exact: true })
     .tap();
@@ -247,6 +247,10 @@ test('runs the search on the keyboard Search key and ends an operator still bein
     name: 'Search results',
     exact: true,
   });
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
   const dates = page.getByRole('listbox', { name: 'Date', exact: true });
   await input.fill('launch after:');
   await expect(dates).toBeVisible();
