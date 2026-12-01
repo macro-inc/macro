@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Parser;
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::ids::{ComputerId, HostId};
+use hosted_runtimes::domain::ports::ComputerRepo;
 use hosted_runtimes::domain::runtime_update::{
     RuntimeBundle, RuntimeUpdateOutcome, RuntimeUpdates,
 };
@@ -33,7 +34,7 @@ async fn main() -> Result<(), Report> {
     let args = Args::parse();
     let Environment::Dev = args.environment;
     let bundle: RuntimeBundle = serde_json::from_slice(&std::fs::read(args.request)?)?;
-    if !bundle.valid() {
+    if !bundle.well_formed() {
         return Err(rootcause::report!("invalid runtime bundle request"));
     }
     let url = std::fs::read_to_string(args.database_url_file)?;
@@ -42,8 +43,17 @@ async fn main() -> Result<(), Report> {
         .connect(url.trim())
         .await?;
     let repo = PgComputerRepo::new(pool);
+    // The hosts dev's control plane drives: every Firecracker host, the
+    // rows with a connection.
+    let hosts: Vec<HostId> = repo
+        .hosts()
+        .await?
+        .into_iter()
+        .filter(|host| host.connection.is_some())
+        .map(|host| host.id)
+        .collect();
     let id = repo
-        .request_runtime_update(args.computer, &bundle)
+        .request_runtime_update(args.computer, &bundle, &hosts)
         .await?
         .ok_or_else(|| {
             rootcause::report!(

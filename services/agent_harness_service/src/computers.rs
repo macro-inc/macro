@@ -392,7 +392,7 @@ impl DeploymentSource for ServiceDeployment {
 fn resolve_deployment() -> anyhow::Result<Deployment> {
     use macro_service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
-        TelemetryIntakeUrl,
+        TeammateRuntimeBucketUrl, TelemetryIntakeUrl,
     };
     Ok(Deployment {
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
@@ -400,6 +400,7 @@ fn resolve_deployment() -> anyhow::Result<Deployment> {
         app_url: AppServiceUrl::new()?.parse_url()?,
         egress_url: AgentHarnessEgressUrl::new()?.parse_url()?,
         telemetry_url: computer_reachable(TelemetryIntakeUrl::new()?.parse_url()?),
+        runtime_bucket_url: Some(TeammateRuntimeBucketUrl::new()?.parse_url()?),
     })
 }
 
@@ -595,8 +596,12 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .transpose()
                     .map(|_| ())
                     .map_err(anyhow::Error::from),
+                // On the hosts whose updates this replica's update pass claims.
                 Pass::ReleaseRollout => shutdown
-                    .run_until_cancelled(release_rollout.pass())
+                    .run_until_cancelled(async {
+                        let hosts = operator.driven_hosts().await?;
+                        release_rollout.pass(&hosts).await
+                    })
                     .await
                     .transpose()
                     .map(|_| ())

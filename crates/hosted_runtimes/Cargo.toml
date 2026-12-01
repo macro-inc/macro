@@ -91,6 +91,7 @@ opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace
 tracing-subscriber = { workspace = true }
 clap = { workspace = true }
 macro_db_migrator = { path = "../macro_db_migrator" }
+macro_service_urls = { path = "../macro_service_urls" }
 model_user = { path = "../model_user" }
 proptest = { workspace = true }
 tempfile = { workspace = true }

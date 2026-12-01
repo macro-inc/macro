@@ -6,6 +6,11 @@ use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 use crate::domain::runtime_release::parse_version;
 
+/// `hosts` as the uuids a `host_id = ANY(...)` filter binds.
+pub(super) fn host_ids(hosts: &[HostId]) -> Vec<uuid::Uuid> {
+    hosts.iter().copied().map(HostId::into_inner).collect()
+}
+
 /// A claimed update's rollout tag, as stored.
 fn rollout_batch(
     channel: Option<String>,
@@ -49,15 +54,17 @@ impl PgComputerRepo {
     }
 
     /// Record `bundle` for `computer` when it is an eligible, unheld
-    /// teammate, tagged with `rollout` when a rollout starts it. A rollout
-    /// start also needs the computer still on the rollout's channel
-    /// (`is_default`: the channel is the default one, which also has the
-    /// computers without a channel); the CLI's does not.
+    /// teammate on one of `hosts`, the hosts a control plane drives (only
+    /// those claim updates), tagged with `rollout` when a rollout starts it.
+    /// A rollout start also needs the computer still on the rollout's
+    /// channel (`is_default`: the channel is the default one, which also has
+    /// the computers without a channel); the CLI's does not.
     async fn insert_runtime_update(
         tx: &mut Tx<'_>,
         computer: ComputerId,
         bundle: &RuntimeBundle,
         rollout: Option<(&RolloutBatch, bool)>,
+        hosts: &[HostId],
     ) -> Result<Option<Uuid>, PgComputerError> {
         let (rollout, is_default) = match rollout {
             Some((rollout, is_default)) => (Some(rollout), is_default),
@@ -70,9 +77,8 @@ impl PgComputerRepo {
         let eligible = sqlx::query_scalar!(
             r#"
             SELECT computer.id FROM hosted_runtime computer
-            JOIN hosted_runtime_host host ON host.id = computer.host_id
             WHERE computer.id = $1 AND computer.agent_user_id IS NOT NULL
-              AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+              AND computer.hibernated_at IS NULL AND computer.host_id = ANY($4)
               AND computer.state->'phase'->>'phase' = 'running'
               AND ($2::text IS NULL OR computer.runtime_channel = $2
                    OR ($3 AND computer.runtime_channel IS NULL))
@@ -81,6 +87,7 @@ impl PgComputerRepo {
             computer.as_uuid(),
             rollout.map(|rollout| rollout.channel.as_str()),
             is_default,
+            &host_ids(hosts),
         )
         .fetch_optional(&mut **tx)
         .await?;
@@ -129,12 +136,13 @@ impl RuntimeUpdates for PgComputerRepo {
         &self,
         computer: ComputerId,
         bundle: &RuntimeBundle,
+        hosts: &[HostId],
     ) -> Result<Option<Uuid>, PgComputerError> {
-        if !bundle.valid() {
+        if !bundle.well_formed() {
             return Ok(None);
         }
         let mut tx = self.pool.begin().await?;
-        let id = Self::insert_runtime_update(&mut tx, computer, bundle, None).await?;
+        let id = Self::insert_runtime_update(&mut tx, computer, bundle, None, hosts).await?;
         tx.commit().await?;
         Ok(id)
     }
@@ -158,6 +166,7 @@ impl RuntimeUpdates for PgComputerRepo {
         through: u32,
         max_in_flight: u32,
         starts: &[RolloutStart],
+        hosts: &[HostId],
     ) -> Result<Vec<ComputerId>, PgComputerError> {
         let version = scope.version.to_string();
         let mut tx = self.pool.begin().await?;
@@ -245,7 +254,7 @@ impl RuntimeUpdates for PgComputerRepo {
             let new = seen.is_none();
             let refused = seen != start.after
                 || (new && members >= i64::from(through))
-                || !start.bundle.valid();
+                || !start.bundle.well_formed();
             if refused {
                 continue;
             }
@@ -259,6 +268,7 @@ impl RuntimeUpdates for PgComputerRepo {
                 start.computer,
                 &start.bundle,
                 Some((&rollout, is_default)),
+                hosts,
             )
             .await?;
             if let Some(id) = id {
@@ -363,7 +373,7 @@ impl RuntimeUpdates for PgComputerRepo {
         lease: Duration,
         hosts: &[HostId],
     ) -> Result<Option<RuntimeUpdate>, PgComputerError> {
-        let host_ids: Vec<_> = hosts.iter().copied().map(HostId::into_inner).collect();
+        let host_ids = host_ids(hosts);
         // One short transaction. First a due request, row-locked; a
         // rollout's only with its channel's rollout lock, which no pass then
         // holds (`PgReleaseChannels::lock_rollout`) and none takes until

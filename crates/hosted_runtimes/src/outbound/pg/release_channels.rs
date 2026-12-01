@@ -7,7 +7,7 @@ use semver::Version;
 use sqlx::PgPool;
 
 use super::PgComputerError;
-use crate::domain::ids::ComputerId;
+use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
@@ -545,7 +545,9 @@ impl ReleaseChannels for PgReleaseChannels {
         &self,
         name: &ChannelName,
         is_default: bool,
+        hosts: &[HostId],
     ) -> PgResult<Vec<ChannelComputer>> {
+        let hosts = super::runtime_updates::host_ids(hosts);
         // Two statements, so a named channel's plan reads the
         // runtime_channel index; the default channel has most of the fleet.
         // Held: a needs_operator hold not cleared, or an update the update
@@ -567,7 +569,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 SELECT computer.id, computer.runtime_version,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL
-                        AND host.endpoint IS NOT NULL) AS "ready!",
+                        AND computer.host_id = ANY($2)) AS "ready!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
                                            THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
@@ -579,12 +581,12 @@ impl ReleaseChannels for PgReleaseChannels {
                                       AND held.deadline_at < now() - interval '30 minutes'))
                        ) AS held_since
                 FROM hosted_runtime computer
-                JOIN hosted_runtime_host host ON host.id = computer.host_id
                 WHERE computer.agent_user_id IS NOT NULL
                   AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
                   AND computer.state->'phase'->>'phase' <> 'destroying'
                 "#,
                 name.as_str(),
+                &hosts,
             )
             .fetch_all(&mut *tx)
             .await;
@@ -597,7 +599,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 SELECT computer.id, computer.runtime_version,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL
-                        AND host.endpoint IS NOT NULL) AS "ready!",
+                        AND computer.host_id = ANY($2)) AS "ready!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
                                            THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
@@ -609,12 +611,12 @@ impl ReleaseChannels for PgReleaseChannels {
                                       AND held.deadline_at < now() - interval '30 minutes'))
                        ) AS held_since
                 FROM hosted_runtime computer
-                JOIN hosted_runtime_host host ON host.id = computer.host_id
                 WHERE computer.runtime_channel = $1
                   AND computer.agent_user_id IS NOT NULL
                   AND computer.state->'phase'->>'phase' <> 'destroying'
                 "#,
                 name.as_str(),
+                &hosts,
             )
             .fetch_all(&self.pool)
             .await
@@ -640,7 +642,9 @@ impl ReleaseChannels for PgReleaseChannels {
         is_default: bool,
         version: &Version,
         resumed_at: Option<DateTime<Utc>>,
+        hosts: &[HostId],
     ) -> PgResult<bool> {
+        let hosts = super::runtime_updates::host_ids(hosts);
         // Stops at the first computer with work, so it reads the whole
         // channel only when there is none: in the steady state, and then
         // instead of the computers' and attempts' rows.
@@ -658,11 +662,10 @@ impl ReleaseChannels for PgReleaseChannels {
                 r#"
                 SELECT EXISTS (
                     SELECT 1 FROM hosted_runtime computer
-                    JOIN hosted_runtime_host host ON host.id = computer.host_id
                     WHERE computer.agent_user_id IS NOT NULL
                       AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
                       AND computer.state->'phase'->>'phase' = 'running'
-                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
                       AND computer.runtime_version IS DISTINCT FROM $2
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
@@ -708,6 +711,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 version,
                 refusals,
                 resumed_at,
+                &hosts,
             )
             .fetch_one(&mut *tx)
             .await
@@ -716,11 +720,10 @@ impl ReleaseChannels for PgReleaseChannels {
                 r#"
                 SELECT EXISTS (
                     SELECT 1 FROM hosted_runtime computer
-                    JOIN hosted_runtime_host host ON host.id = computer.host_id
                     WHERE computer.runtime_channel = $1
                       AND computer.agent_user_id IS NOT NULL
                       AND computer.state->'phase'->>'phase' = 'running'
-                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
+                      AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
                       AND computer.runtime_version IS DISTINCT FROM $2
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
@@ -765,6 +768,7 @@ impl ReleaseChannels for PgReleaseChannels {
                 version,
                 refusals,
                 resumed_at,
+                &hosts,
             )
             .fetch_one(&mut *tx)
             .await

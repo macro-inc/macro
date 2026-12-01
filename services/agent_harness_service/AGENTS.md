@@ -382,7 +382,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
   agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
   writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
-  only `agent-runtime-bundles/*` in it.
+  only `agent-runtime-bundles/*` in it. Its origin is
+  `TeammateRuntimeBucketUrl`, which enrollments carry to computers and the
+  update pass checks bundles against: keep the two naming one bucket. The
+  rollout pass runs on the hosts the operator drives (`driven_hosts`).
   See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
@@ -846,8 +849,9 @@ An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; ho
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
 The computer operator leases service-only runtime update requests (the dev
-CLI's and release rollouts') and runs the fixed guest helper through the
-existing Firecracker mTLS identity.
+CLI's and release rollouts') and runs the fixed guest helper as root: through
+the existing Firecracker mTLS identity, or `docker exec -u 0` on a local
+Docker computer.
 See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and

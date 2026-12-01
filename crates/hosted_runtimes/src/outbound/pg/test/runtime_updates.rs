@@ -4,7 +4,7 @@ use crate::domain::runtime_update::{
     RuntimeUpdates,
 };
 
-/// A running agent computer on a host with a connection.
+/// A running agent computer on a Firecracker host, one with a connection.
 async fn running_agent_computer(pool: &PgPool, repo: &PgComputerRepo) -> (ComputerId, HostId) {
     insert_team(pool).await;
     let agent = super::agents::insert_agent(pool).await;
@@ -46,7 +46,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
     let to = "c".repeat(40);
     let from = "a".repeat(40);
     let id = repo
-        .request_runtime_update(computer, &bundle(&to))
+        .request_runtime_update(computer, &bundle(&to), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -136,7 +136,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
     let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let older = repo
-        .request_runtime_update(computer, &bundle(&"c".repeat(40)))
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -160,7 +160,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
             .await
             .unwrap()
     );
-    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)))
+    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -178,7 +178,7 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
     let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let update = repo
-        .request_runtime_update(computer, &bundle(&"e".repeat(40)))
+        .request_runtime_update(computer, &bundle(&"e".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -222,7 +222,7 @@ async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
         RuntimeUpdateOutcome::Incompatible,
     ] {
         let update = repo
-            .request_runtime_update(computer, &bundle(&"d".repeat(40)))
+            .request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
             .await
             .unwrap()
             .unwrap();
@@ -406,7 +406,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &scope(&pool, "stable").await,
             0,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, first, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
         )
         .await
         .unwrap()
@@ -420,7 +421,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &[
                 start(&pool, &scope(&pool, "stable").await, first, 1).await,
                 start(&pool, &scope(&pool, "stable").await, second, 1).await
-            ]
+            ],
+            &[microvm]
         )
         .await
         .unwrap(),
@@ -436,7 +438,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &other_release,
             2,
             4,
-            &[start(&pool, &other_release, second, 1).await]
+            &[start(&pool, &other_release, second, 1).await],
+            &[microvm]
         )
         .await
         .unwrap()
@@ -451,6 +454,7 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             1,
             4,
             &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm],
         )
         .await
         .unwrap();
@@ -507,7 +511,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &scope(&pool, "stable").await,
             9,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, first, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
         )
         .await
         .unwrap()
@@ -518,7 +523,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &scope(&pool, "stable").await,
             1,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, second, 2).await]
+            &[start(&pool, &scope(&pool, "stable").await, second, 2).await],
+            &[microvm]
         )
         .await
         .unwrap(),
@@ -536,7 +542,8 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             &scope(&pool, "stable").await,
             9,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, second, 2).await]
+            &[start(&pool, &scope(&pool, "stable").await, second, 2).await],
+            &[microvm]
         )
         .await
         .unwrap()
@@ -560,7 +567,8 @@ async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
             &scope(&pool, "stable").await,
             1,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, first, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+            &[microvm]
         )
         .await
         .unwrap(),
@@ -571,7 +579,7 @@ async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
     // A later update of the computer (here the CLI's) supersedes what the
     // rollout applied.
     assert!(!repo.rollout_attempts(&stable, &release).await.unwrap()[0].superseded);
-    repo.request_runtime_update(first, &bundle(&"d".repeat(40)))
+    repo.request_runtime_update(first, &bundle(&"d".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -613,7 +621,8 @@ async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
             &scope(&pool, "stable").await,
             1,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, second, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, second, 1).await],
+            &[microvm]
         )
         .await
         .unwrap()
@@ -632,7 +641,8 @@ async fn rollout_starts_recheck_the_channel_under_their_locks(pool: PgPool) {
             &scope(&pool, "stable").await,
             1,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, second, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, second, 1).await],
+            &[microvm]
         )
         .await
         .unwrap(),
@@ -670,7 +680,12 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .await
     .unwrap();
     assert_eq!(
-        sorted(channels.channel_computers(&stable, true).await.unwrap()),
+        sorted(
+            channels
+                .channel_computers(&stable, true, &[microvm])
+                .await
+                .unwrap()
+        ),
         vec![ChannelComputer {
             id: first,
             runtime_version: None,
@@ -679,7 +694,10 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         }]
     );
     assert_eq!(
-        channels.channel_computers(&canary, false).await.unwrap(),
+        channels
+            .channel_computers(&canary, false, &[microvm])
+            .await
+            .unwrap(),
         vec![ChannelComputer {
             id: second,
             runtime_version: None,
@@ -692,20 +710,20 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // canary's only computer sleeps, so it has none.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&canary, false, &release, None)
+            .rollout_pending(&canary, false, &release, None, &[microvm])
             .await
             .unwrap()
     );
     on_release(&pool, first, &release).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -715,12 +733,13 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         1,
         4,
         &[start(&pool, &scope(&pool, "stable").await, first, 1).await],
+        &[microvm],
     )
     .await
     .unwrap();
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -734,24 +753,32 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
-    let stuck = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    let stuck = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
     assert!(stuck.is_some_and(|since| since < chrono::Utc::now()));
     settle(&repo, microvm, first, RuntimeUpdateOutcome::NeedsOperator).await;
     // Settled as needs_operator, it is still the hold that began when it
     // got stuck.
-    let held_since = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    let held_since = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
     assert_eq!(held_since, stuck);
     // A hold is work for the steady-state check until the channel resumes
     // after it.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, held_since)
+            .rollout_pending(&stable, true, &release, held_since, &[microvm])
             .await
             .unwrap()
     );
@@ -763,7 +790,11 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .await
     .unwrap();
     assert_eq!(
-        channels.channel_computers(&stable, true).await.unwrap()[0].held_since,
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .held_since,
         None
     );
 }
@@ -774,7 +805,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     use crate::domain::release_channel::ChannelName;
 
     let repo = PgComputerRepo::new(pool.clone());
-    let (computer, _) = running_agent_computer(&pool, &repo).await;
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     let release = semver::Version::parse("1.1.0").unwrap();
@@ -808,7 +839,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(3, "refused", true).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -816,7 +847,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(4, "refused", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -826,14 +857,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(5, "busy", false).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
     finished(6, "incompatible", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -851,6 +882,7 @@ async fn a_deferred_refusal_is_marked_on_its_update(pool: PgPool) {
         1,
         4,
         &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
     )
     .await
     .unwrap();
@@ -897,6 +929,7 @@ async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool
         1,
         4,
         &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
     )
     .await
     .unwrap();
@@ -909,7 +942,11 @@ async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool
     .execute(&pool)
     .await
     .unwrap();
-    let stuck = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    let stuck = channels
+        .channel_computers(&stable, true, &[microvm])
+        .await
+        .unwrap()[0]
+        .held_since;
     let resumed_at = chrono::Utc::now();
     assert!(stuck.is_some_and(|since| since < resumed_at));
 
@@ -925,18 +962,22 @@ async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool
     .await;
 
     assert_eq!(
-        channels.channel_computers(&stable, true).await.unwrap()[0].held_since,
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .held_since,
         stuck
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, Some(resumed_at))
+            .rollout_pending(&stable, true, &release, Some(resumed_at), &[microvm])
             .await
             .unwrap()
     );
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -948,14 +989,14 @@ async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
     use crate::domain::release_channel::ChannelName;
 
     let repo = PgComputerRepo::new(pool.clone());
-    let (computer, _) = running_agent_computer(&pool, &repo).await;
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     let release = semver::Version::parse("1.1.0").unwrap();
     // On the release already, with a stuck update the CLI recorded: the
     // planner does not count it a member of the rollout, so it never halts.
     on_release(&pool, computer, &release).await;
-    repo.request_runtime_update(computer, &bundle(&"c".repeat(40)))
+    repo.request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -969,7 +1010,7 @@ async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
 
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None)
+            .rollout_pending(&stable, true, &release, None, &[microvm])
             .await
             .unwrap()
     );
@@ -995,6 +1036,7 @@ async fn a_queued_rollout_update_is_claimed_halted_once_its_channel_pauses_or_mo
         1,
         4,
         &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+        &[microvm],
     )
     .await
     .unwrap();
@@ -1033,6 +1075,89 @@ async fn a_queued_rollout_update_is_claimed_halted_once_its_channel_pauses_or_mo
     assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
 }
 
+/// Only the hosts a control plane drives claim updates, so only computers on
+/// them are requested and ready: the local Docker home host has no endpoint
+/// yet is driven, and a host no control plane drives gets none.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, home) = running_agent_computer(&pool, &repo).await;
+    // Registered as the Docker fleet registers its home host.
+    sqlx::query!(
+        "UPDATE hosted_runtime_host SET endpoint = NULL, server_certificate_pem = NULL WHERE id = $1",
+        home.into_inner(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let release = semver::Version::parse("1.1.0").unwrap();
+    let elsewhere = HostId::new(Uuid::now_v7());
+
+    assert_eq!(
+        repo.request_runtime_update(computer, &bundle(&"c".repeat(40)), &[elsewhere])
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        !channels
+            .channel_computers(&stable, true, &[elsewhere])
+            .await
+            .unwrap()[0]
+            .ready
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, None, &[elsewhere])
+            .await
+            .unwrap()
+    );
+    assert!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[elsewhere]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    assert!(
+        channels
+            .channel_computers(&stable, true, &[home])
+            .await
+            .unwrap()[0]
+            .ready
+    );
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None, &[home])
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.request_rollout_updates(
+            &scope(&pool, "stable").await,
+            1,
+            4,
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[home]
+        )
+        .await
+        .unwrap(),
+        vec![computer]
+    );
+    settle(&repo, home, computer, RuntimeUpdateOutcome::Applied).await;
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_queued_rollout_update_is_claimed_halted_once_its_computer_leaves_the_channel(
     pool: PgPool,
@@ -1064,6 +1189,7 @@ async fn a_queued_rollout_update_is_claimed_halted_once_its_computer_leaves_the_
         1,
         4,
         &[start(&pool, &scope(&pool, "canary").await, computer, 1).await],
+        &[microvm],
     )
     .await
     .unwrap();
@@ -1114,7 +1240,7 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
     use crate::domain::release_channel::{BatchPlan, ChannelName, ChannelSettings};
 
     let repo = PgComputerRepo::new(pool.clone());
-    let (computer, _microvm) = running_agent_computer(&pool, &repo).await;
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     // A pass plans with the channel as it reads it.
@@ -1134,10 +1260,16 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
         .await
         .unwrap();
     assert!(
-        repo.request_rollout_updates(&planned, 1, 4, &[start(&pool, &planned, computer, 1).await])
-            .await
-            .unwrap()
-            .is_empty()
+        repo.request_rollout_updates(
+            &planned,
+            1,
+            4,
+            &[start(&pool, &planned, computer, 1).await],
+            &[microvm]
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
     // The next pass reads it again and starts.
     assert_eq!(
@@ -1145,7 +1277,8 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
             &scope(&pool, "stable").await,
             1,
             4,
-            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await]
+            &[start(&pool, &scope(&pool, "stable").await, computer, 1).await],
+            &[microvm]
         )
         .await
         .unwrap(),
@@ -1175,9 +1308,15 @@ async fn no_rollout_update_is_claimed_while_its_channels_pass_holds_the_lock(poo
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     let rollout = scope(&pool, "stable").await;
-    repo.request_rollout_updates(&rollout, 1, 4, &[start(&pool, &rollout, computer, 1).await])
-        .await
-        .unwrap();
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
 
     // One pass at a time: a second holder is refused.
     let pass = channels.lock_rollout(&stable).await.unwrap().unwrap();
@@ -1227,9 +1366,15 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
     // rolled it back to A (1.0.0). What runs is B, recorded with B's outcome.
     on_release(&pool, computer, &semver::Version::parse("1.0.0").unwrap()).await;
     let rollout = scope(&pool, "stable").await;
-    repo.request_rollout_updates(&rollout, 1, 4, &[start(&pool, &rollout, computer, 1).await])
-        .await
-        .unwrap();
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
     let holder = Uuid::now_v7();
     let claimed = repo
         .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
@@ -1256,7 +1401,7 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
     assert_eq!(marker().await.as_deref(), Some("1.1.0"));
 
     // An outcome that changes nothing leaves it.
-    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)))
+    repo.request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -1264,7 +1409,7 @@ async fn an_applied_update_records_what_the_computer_runs_as_it_finishes(pool: P
     assert_eq!(marker().await.as_deref(), Some("1.1.0"));
 
     // The CLI's bundle is no release.
-    repo.request_runtime_update(computer, &bundle(&"e".repeat(40)))
+    repo.request_runtime_update(computer, &bundle(&"e".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -1304,20 +1449,26 @@ async fn a_retry_planned_from_an_older_attempt_is_not_started(pool: PgPool) {
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     channels_rolling(&pool).await;
     let rollout = scope(&pool, "stable").await;
-    repo.request_rollout_updates(&rollout, 1, 4, &[start(&pool, &rollout, computer, 1).await])
-        .await
-        .unwrap();
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
     settle(&repo, microvm, computer, RuntimeUpdateOutcome::Busy).await;
     // A pass plans its retry from the busy attempt...
     let planned = start(&pool, &rollout, computer, 1).await;
     // ...while another pass retries it and the guest says it is
     // incompatible: the first pass's retry is stale and starts nothing.
-    repo.request_rollout_updates(&rollout, 1, 4, std::slice::from_ref(&planned))
+    repo.request_rollout_updates(&rollout, 1, 4, std::slice::from_ref(&planned), &[microvm])
         .await
         .unwrap();
     settle(&repo, microvm, computer, RuntimeUpdateOutcome::Incompatible).await;
     assert!(
-        repo.request_rollout_updates(&rollout, 1, 4, &[planned])
+        repo.request_rollout_updates(&rollout, 1, 4, &[planned], &[microvm])
             .await
             .unwrap()
             .is_empty()
@@ -1330,9 +1481,10 @@ async fn finishing_an_update_and_starting_the_next_never_deadlock(pool: PgPool) 
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     // Both take the computer's row before the one-unsettled-request entry,
     // so whichever waits, waits on the other's commit, not in a cycle.
+    let hosts = [microvm];
     for round in 0..20_u8 {
         let to = format!("{round:0>40}");
-        repo.request_runtime_update(computer, &bundle(&to))
+        repo.request_runtime_update(computer, &bundle(&to), &[microvm])
             .await
             .unwrap()
             .unwrap();
@@ -1345,7 +1497,7 @@ async fn finishing_an_update_and_starting_the_next_never_deadlock(pool: PgPool) 
         let next = bundle(&format!("{:f>40}", round));
         let (finished, started) = tokio::join!(
             repo.finish_runtime_update(holder, claimed.id, RuntimeUpdateOutcome::Applied),
-            repo.request_runtime_update(computer, &next),
+            repo.request_runtime_update(computer, &next, &hosts),
         );
         assert!(finished.unwrap(), "round {round}");
         // The next starts only once the first settled; either way, no error.
@@ -1367,7 +1519,7 @@ async fn what_a_computer_runs_is_forgotten_only_under_the_updates_lease(pool: Pg
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     on_release(&pool, computer, &semver::Version::parse("1.0.0").unwrap()).await;
     let id = repo
-        .request_runtime_update(computer, &bundle(&"c".repeat(40)))
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
         .await
         .unwrap()
         .unwrap();
@@ -1407,9 +1559,15 @@ async fn a_claim_after_a_pass_halted_the_channel_sees_the_halt(pool: PgPool) {
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     let rollout = scope(&pool, "stable").await;
-    repo.request_rollout_updates(&rollout, 1, 4, &[start(&pool, &rollout, computer, 1).await])
-        .await
-        .unwrap();
+    repo.request_rollout_updates(
+        &rollout,
+        1,
+        4,
+        &[start(&pool, &rollout, computer, 1).await],
+        &[microvm],
+    )
+    .await
+    .unwrap();
 
     // A pass takes the lock, halts the channel, and ends.
     let pass = channels.lock_rollout(&stable).await.unwrap().unwrap();

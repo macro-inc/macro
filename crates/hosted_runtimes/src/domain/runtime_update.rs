@@ -11,6 +11,9 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::release_channel::ChannelName;
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, RolloutScope, RolloutStart};
 
+#[cfg(test)]
+mod test;
+
 /// How long after an update's restart an online report still ends its
 /// downtime. The guest transaction ends within its `RuntimeMaxSec` (800 s),
 /// so a later report is an unrelated start, such as a reboot days after a
@@ -26,9 +29,46 @@ pub struct RuntimeBundle {
     pub(crate) url: String,
 }
 
+/// Where this deployment's runtime bundles download from: the bucket's
+/// origin (`https://<bucket>.s3.<region>.amazonaws.com`), or for a path-style
+/// endpoint, the origin and the bucket's path. A computer's enrollment names
+/// the same one (`Deployment::runtime_bucket_url`), and its updater accepts
+/// nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BundleOrigin(Url);
+
+/// An origin bundles cannot be downloaded from.
+#[derive(Debug, thiserror::Error)]
+#[error("a runtime bundle origin is an http(s) host and an optional path, nothing else")]
+pub struct InvalidBundleOrigin;
+
+impl BundleOrigin {
+    /// `url` as an origin: `https` (or `http`, which only a local stack's
+    /// LocalStack uses), a host, no credentials, query or fragment.
+    pub fn new(url: Url) -> Result<Self, InvalidBundleOrigin> {
+        let usable = matches!(url.scheme(), "https" | "http")
+            && url.host_str().is_some_and(|host| !host.is_empty())
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none();
+        usable.then_some(Self(url)).ok_or(InvalidBundleOrigin)
+    }
+
+    /// `version`'s bundle path below this origin.
+    fn bundle_path(&self, version: &str) -> String {
+        format!(
+            "{}/agent-runtime-bundles/{version}/runtime.tar.zst",
+            self.0.path().trim_end_matches('/')
+        )
+    }
+}
+
 impl RuntimeBundle {
-    /// Check the format before recording or running a remote request.
-    pub fn valid(&self) -> bool {
+    /// The request's own format, before it is recorded: storage and the
+    /// guest's parser need nothing more. Where it downloads from is
+    /// [`Self::valid`]'s check, made before the request runs.
+    pub fn well_formed(&self) -> bool {
         let hex = |value: &str, len| {
             value.len() == len
                 && value
@@ -42,16 +82,26 @@ impl RuntimeBundle {
             return false;
         };
         let suffix = format!("/agent-runtime-bundles/{}/runtime.tar.zst", self.version);
-        url.scheme() == "https"
-            && url
-                .host_str()
-                .is_some_and(|host| host.ends_with(".amazonaws.com"))
-            && url.username().is_empty()
+        url.username().is_empty()
             && url.password().is_none()
-            && url.port().is_none()
             && url.fragment().is_none()
             && url.path().ends_with(&suffix)
             && url.query_pairs().any(|(key, _)| key == "X-Amz-Signature")
+    }
+
+    /// Well formed, and a presigned download of this version's bundle from
+    /// `origin` exactly: its scheme, host, port and bucket path.
+    pub fn valid(&self, origin: &BundleOrigin) -> bool {
+        if !self.well_formed() {
+            return false;
+        }
+        let Ok(url) = Url::parse(&self.url) else {
+            return false;
+        };
+        url.scheme() == origin.0.scheme()
+            && url.host_str() == origin.0.host_str()
+            && url.port() == origin.0.port()
+            && url.path() == origin.bundle_path(&self.version)
     }
 }
 
@@ -159,11 +209,14 @@ pub trait RuntimeUpdates: Send + Sync {
     /// Storage error.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Record a valid request for an eligible, unheld teammate.
+    /// Record a well-formed request for an eligible, unheld teammate on
+    /// one of `hosts`: the hosts a control plane drives, since only those
+    /// claim updates ([`Self::claim_runtime_update`]).
     fn request_runtime_update(
         &self,
         computer: ComputerId,
         bundle: &RuntimeBundle,
+        hosts: &[HostId],
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
 
     /// Record `starts`, in order, as updates of `scope`'s rollout, each as
@@ -182,6 +235,7 @@ pub trait RuntimeUpdates: Send + Sync {
         through: u32,
         max_in_flight: u32,
         starts: &[RolloutStart],
+        hosts: &[HostId],
     ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
     /// Every update of the rollout of `version` on `channel`, oldest first.

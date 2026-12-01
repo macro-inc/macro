@@ -366,9 +366,14 @@ that rolled back is retried after its backoff; a computer held for
 operator recovery is skipped for the release. To give up on a candidate
 instead, promote another release and then unpause.
 
-Local stacks run the pass too, but their S3 is a local stand-in: its presigned
-URLs fail `RuntimeBundle::valid` (not HTTPS on `*.amazonaws.com`), so no
-update starts locally.
+Local stacks run the pass too, on their Docker computers, against
+LocalStack: `xtask_local` points `TeammateRuntimeBucketUrl` at LocalStack
+in-network (`OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL`), the harness presigns
+there path-style, and each Docker computer's enrollment names that origin,
+the only plain-http one an updater accepts. A computer downloads only from
+the origin its enrollment named (`/var/lib/macrod/runtime-bucket-url`); one
+enrolled before enrollments named it keeps the deployed bucket,
+`https://macro-nix-cache.s3.us-east-1.amazonaws.com`.
 
 To put one dev computer on one commit's runtime, dispatch
 **Agent runtime rollout** from `main` with `environment=dev`, one

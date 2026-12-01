@@ -921,6 +921,7 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
         telemetry_url: None,
+        runtime_bucket_url: Some("https://fixture.s3.amazonaws.com".parse().unwrap()),
     }
 }
 

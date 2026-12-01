@@ -167,36 +167,74 @@ async fn an_oversized_record_is_refused_while_it_is_read() {
     assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
 }
 
-#[tokio::test]
-async fn presigns_a_bundle_download_the_guest_accepts() {
-    let config = aws_sdk_s3::Config::builder()
-        .behavior_version(BehaviorVersion::latest())
-        .region(Region::new("us-east-1"))
-        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
-        .build();
-    let catalog =
-        S3RuntimeReleaseCatalog::from_client(Client::from_conf(config), "teammate-runtime");
+/// What `client` presigns for release 1.1.0's bundle in `bucket`.
+async fn presigned(client: Client, bucket: &str) -> crate::domain::runtime_update::RuntimeBundle {
+    let catalog = S3RuntimeReleaseCatalog::from_client(client, bucket);
     let release = read_release(
         &parse_version("1.1.0").unwrap(),
         record("1.1.0", 1).as_bytes(),
     )
     .unwrap();
-
     let url = catalog
         .bundle_url(&release, std::time::Duration::from_secs(2 * 60 * 60))
         .await
         .unwrap();
-
-    assert!(url.starts_with(&format!(
-        "https://teammate-runtime.s3.us-east-1.amazonaws.com/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
-    )));
     assert!(url.contains("X-Amz-Expires=7200"));
-    let bundle = crate::domain::runtime_update::RuntimeBundle {
+    crate::domain::runtime_update::RuntimeBundle {
         version: SHA.to_owned(),
         digest: DIGEST.to_owned(),
         url,
-    };
-    assert!(bundle.valid());
+    }
+}
+
+fn origin(url: &str) -> crate::domain::runtime_update::BundleOrigin {
+    crate::domain::runtime_update::BundleOrigin::new(url.parse().unwrap()).unwrap()
+}
+
+/// Dev and prod presign virtual-hosted URLs in us-east-1 (the process's
+/// AWS config, `macro_aws_config`), which is the deployed
+/// `TeammateRuntimeBucketUrl` for the deployed bucket, the origin the
+/// guest accepts.
+#[tokio::test]
+async fn presigns_a_bundle_download_from_the_deployed_runtime_bucket() {
+    use macro_service_urls::TeammateRuntimeBucketUrl;
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+
+    let bundle = presigned(Client::from_conf(config), "macro-nix-cache").await;
+
+    assert!(bundle.url.starts_with(&format!(
+        "https://macro-nix-cache.s3.us-east-1.amazonaws.com/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(bundle.valid(&origin(TeammateRuntimeBucketUrl::DEV)));
+    assert!(bundle.valid(&origin(TeammateRuntimeBucketUrl::PROD)));
+    assert!(!bundle.valid(&origin("http://localstack:4566/local-teammate-runtime")));
+}
+
+/// A local stack presigns against LocalStack path-style
+/// (`macro_aws_config::s3_client` with `LOCAL_AWS_URL`), which is the
+/// override `xtask_local` gives its `TeammateRuntimeBucketUrl`.
+#[tokio::test]
+async fn presigns_a_bundle_download_from_a_local_stacks_localstack() {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .endpoint_url("http://localstack:4566")
+        .force_path_style(true)
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+
+    let bundle = presigned(Client::from_conf(config), "local-teammate-runtime").await;
+
+    assert!(bundle.url.starts_with(&format!(
+        "http://localstack:4566/local-teammate-runtime/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(bundle.valid(&origin("http://localstack:4566/local-teammate-runtime")));
+    assert!(!bundle.valid(&origin("http://localstack:4566/another-bucket")));
+    assert!(!bundle.valid(&origin(macro_service_urls::TeammateRuntimeBucketUrl::PROD)));
 }
 
 #[tokio::test]

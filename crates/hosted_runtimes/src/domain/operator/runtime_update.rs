@@ -10,7 +10,8 @@ use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
-    GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
+    BundleOrigin, GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdates,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -88,11 +89,26 @@ where
             matches!(computer.state.phase, Phase::Running) && computer.hibernated_at.is_none()
         });
         let asleep = running.is_none();
+        // The origin the computer's updater accepts: the one its enrollment
+        // named, which this deployment resolves the same way.
+        let origin = self
+            .deployment
+            .deployment()
+            .map_err(internal)?
+            .runtime_bucket_url
+            .and_then(|url| BundleOrigin::new(url).ok());
+        let from_origin = origin.is_some_and(|origin| request.bundle.valid(&origin));
+        if !from_origin {
+            tracing::warn!(
+                computer_id = %request.computer,
+                "a runtime update's bundle is not from this deployment's runtime bucket"
+            );
+        }
         // A rollout's update whose channel paused or moved on starts
         // nothing; it is deferred below like one whose computer slept.
         let eligible = !request.halted
             && remaining >= ATTEMPT
-            && request.bundle.valid()
+            && from_origin
             && self
                 .repo
                 .agent_of(request.computer)
