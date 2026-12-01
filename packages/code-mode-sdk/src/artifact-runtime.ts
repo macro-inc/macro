@@ -183,6 +183,29 @@ async function serializeRequest(request: Request) {
   };
 }
 
+const TOKEN_NAME = /^--[a-z][a-z0-9-]*$/;
+/** A value that could end the rule or the style element, or escape out of it. */
+const UNSAFE_VALUE = /[<>{};\\]/;
+const MAX_TOKEN_VALUE = 512;
+
+/**
+ * The `:root` rule for the viewer's theme tokens (`--color-*`, `--font-*`)
+ * the app resolved; any name or value that could break out of the rule is
+ * dropped.
+ */
+export function themeTokenRule(tokens: unknown): string | undefined {
+  if (!isRecord(tokens)) return undefined;
+  const declarations = Object.entries(tokens).flatMap(([name, value]) =>
+    TOKEN_NAME.test(name) &&
+    typeof value === 'string' &&
+    value.length <= MAX_TOKEN_VALUE &&
+    !UNSAFE_VALUE.test(value)
+      ? [`${name}:${value}`]
+      : []
+  );
+  return `:root{${declarations.join(';')}}`;
+}
+
 /**
  * Install `window.macro`: the SDK client over the frame's transport, plus
  * the runtime's own members. Returns the object installed.
@@ -217,6 +240,22 @@ export function installArtifactRuntime(win: RuntimeWindow) {
       pending.set(id, { resolve, reject });
       post({ type, id, ...payload });
     });
+
+  // The viewer's tokens go in a style element first in <head>, so the
+  // page's own rules, and Macro's stylesheet's defaults, never outrank them
+  // by order and the page's own `:root` rules still win.
+  let tokenStyle: HTMLStyleElement | undefined;
+  const applyTokens = (tokens: unknown) => {
+    const rule = themeTokenRule(tokens);
+    if (rule === undefined) return;
+    if (!tokenStyle) {
+      tokenStyle = win.document.createElement('style');
+      tokenStyle.setAttribute('data-macro-tokens', '');
+      const parent = win.document.head ?? win.document.documentElement;
+      parent.insertBefore(tokenStyle, parent.firstChild);
+    }
+    tokenStyle.textContent = rule;
+  };
 
   const applyTheme = (next: 'light' | 'dark') => {
     theme = next;
@@ -261,6 +300,7 @@ export function installArtifactRuntime(win: RuntimeWindow) {
       case 'macro:theme':
         if (data.theme === 'light' || data.theme === 'dark') {
           applyTheme(data.theme);
+          applyTokens(data.tokens);
         }
         return;
       case 'macro:init':

@@ -29,3 +29,27 @@ fn the_frame_stamps_gestures_and_relays_answers() {
     assert!(FRAME_SCRIPT.contains("navigator.userActivation?.isActive === true"));
     assert!(FRAME_SCRIPT.contains("macro:frame:relay"));
 }
+
+#[test]
+fn the_stylesheet_never_outranks_the_viewers_tokens() {
+    let sheet = stylesheet("1.css").unwrap();
+    // The runtime's token rule is `:root{…}`, and a page's own `:root` rule
+    // must win too: every rule on the root is `:where(:root…)`, which counts
+    // for nothing.
+    let bare_root = sheet
+        .lines()
+        .filter(|line| line.trim_start().starts_with(":root"))
+        .collect::<Vec<_>>();
+    assert!(bare_root.is_empty(), "{bare_root:?}");
+    // An embed fits the height of <html>; a viewport height would hold it open.
+    assert!(!sheet.contains("vh"));
+    assert!(stylesheet("2.css").is_none());
+}
+
+#[test]
+fn the_frame_relays_theme_tokens() {
+    assert!(FRAME_SCRIPT.contains("tokens: data.tokens"));
+    let runtime_1 = runtime_script(RuntimeVersion::V1);
+    assert!(runtime_1.contains("data-macro-tokens"));
+    assert!(runtime_script(RuntimeVersion::V2).contains("data-macro-tokens"));
+}

@@ -47,6 +47,26 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * until the owner approves it in Macro, and an agent never can. Fall back to
  * it when the viewer's own read is refused, and show the refusal otherwise.
  *
+ * To look like Macro, put `<link rel="stylesheet" href="/__macro/styles/1.css">`
+ * first in `<head>` (Macro serves it; it is the one absolute URL a page
+ * uses) and add your own styles after it. It styles plain elements (body,
+ * headings, buttons, inputs, selects, tables) and adds classes: layout
+ * `page`, `content`, `stack`, `cluster`, `spread`, `grid`, `split`, a sticky
+ * top `bar` with `.actions`; surfaces `card`, `inset`, `menu`; lists `list`
+ * (`divided`) of `row`s with `.meta`; buttons `primary`, `accent`, `ghost`,
+ * `danger`, `sm`, `icon`; `tabs` (`aria-selected`), `chip` (a filter chip is a
+ * `button.chip` with `aria-pressed`), `badge` (`accent`, `success`,
+ * `warning`, `failure`, `tone` with `--tone`), `field`, `avatar`, `dot`; data
+ * `metric` (`.value`, `.label`), `progress`; states `empty`, `notice`,
+ * `skeleton`, `toast`; charts `chart` on an svg (`.mark`, `.line`, `.area`,
+ * `.gridline`), `legend`, and `series-1` to `series-8` setting `--series`.
+ * Take every color from the viewer's theme tokens, which follow light and
+ * dark mode with or without the stylesheet: `var(--color-ink)`,
+ * `--color-ink-muted`, `--color-ink-subtle`, `--color-page`,
+ * `--color-panel`, `--color-edge-muted`, `--color-accent`, `--color-success`,
+ * `--color-warning`, `--color-failure`, and the palette `--color-red` …
+ * `--color-pink`. Never hard-code colors.
+ *
  * A page that keeps data of its own publishes with `database: true`: the
  * artifact gets a database owned by its owner, which everyone who can open
  * the artifact reads and everyone who can use it changes rows of. Data from a

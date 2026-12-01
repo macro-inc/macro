@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import {
   type FrameTheme,
+  type FrameThemeTokens,
   frameOrigin,
   frameSrc,
   type PageMessage,
@@ -19,6 +20,8 @@ import {
   themeMessage,
   tokenMessage,
 } from '../core/frame-message';
+
+const NO_TOKENS: FrameThemeTokens = Object.freeze({});
 
 export type ArtifactViewFetcher = (
   documentId: string,
@@ -41,6 +44,8 @@ export function createArtifactFrame(options: {
   version: Accessor<number | undefined>;
   scene: Accessor<string | undefined>;
   theme: Accessor<FrameTheme>;
+  /** The viewer's resolved theme tokens; none when the host has none. */
+  themeTokens?: Accessor<FrameThemeTokens>;
   fetchView: ArtifactViewFetcher;
   /**
    * Always show the current version: renewals ask for the current one, and
@@ -57,6 +62,8 @@ export function createArtifactFrame(options: {
   const [runtime, setRuntime] = createSignal<string>();
   const [token, setToken] = createSignal<string>();
   let frameWindow: Window | null = null;
+
+  const tokens = () => options.themeTokens?.() ?? NO_TOKENS;
 
   const post = (message: object) => {
     const current = target();
@@ -131,9 +138,10 @@ export function createArtifactFrame(options: {
     )
   );
 
-  createEffect(
-    on(options.theme, (theme) => post(themeMessage(theme)), { defer: true })
-  );
+  const postTheme = () =>
+    post(themeMessage(untrack(options.theme), untrack(tokens)));
+
+  createEffect(on([options.theme, tokens], postTheme, { defer: true }));
 
   const onMessage = (event: MessageEvent) => {
     const current = target();
@@ -146,6 +154,10 @@ export function createArtifactFrame(options: {
     if (message.kind === 'ready') {
       setRuntime(message.runtime);
       setReady(true);
+      // The theme posted when the frame document loaded can reach the frame
+      // before its page exists; the page starts in the light or dark the URL
+      // names, and gets the tokens now.
+      postTheme();
       return;
     }
     options.onPageMessage?.(message);
@@ -181,7 +193,7 @@ export function createArtifactFrame(options: {
     /** Call from the iframe's `load`: the frame learns the app's origin. */
     attach(frame: Window | null) {
       frameWindow = frame;
-      post(themeMessage(options.theme()));
+      postTheme();
     },
   };
 }

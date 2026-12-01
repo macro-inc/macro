@@ -25,8 +25,9 @@ block is
   headers, hosts and the runtime injection.
 - `src/domain/assets/`: Macro's own code on the content domain: the runtime
   stub (`runtime-1.js`; runtime 2 is `code_mode_assets::ARTIFACT_RUNTIME`,
-  built from `packages/code-mode-sdk/src/artifact-runtime.ts`) and the frame
-  document, which stamps each page message with the person's gesture.
+  built from `packages/code-mode-sdk/src/artifact-runtime.ts`), the frame
+  document, which stamps each page message with the person's gesture, and
+  Macro's stylesheet for pages (`styles-1.css`, with its font).
 - `src/inbound/content_router.rs`: every request on a content host.
 - `src/domain/runtime_service.rs` (`ArtifactRuntimeApi` in
   `runtime_api.rs`, ports in `runtime_ports.rs`): the page credential,
@@ -72,6 +73,11 @@ block is
   `domain/assets/runtime-<n>.js` (or a generated bundle) →
   `assets::runtime_script`; never change a shipped contract's script in a way
   old pages would notice. Runtime 2 follows the SDK, which only adds.
+- Change Macro's stylesheet: only add classes and tokens to `styles-1.css`;
+  a change that would break a page linking it is a new `styles-<n>.css` in
+  `assets::stylesheet`. Keep every root rule in `:where()` and no viewport
+  heights (`assets/test.rs` holds both), and list new classes in the SDK's
+  `artifacts` TSDoc.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 - A new route a public visitor reaches: no credential, a per-address limit

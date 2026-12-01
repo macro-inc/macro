@@ -5,6 +5,7 @@ import {
   RUNTIME,
   type RuntimeWindow,
   refusalOf,
+  themeTokenRule,
 } from './artifact-runtime';
 
 type Posted = Record<string, unknown>;
@@ -23,6 +24,35 @@ function page() {
     style: {} as Record<string, string>,
     getBoundingClientRect: () => ({ height: 120 }),
   };
+  type FakeNode = {
+    tag: string;
+    attributes: Record<string, string>;
+    textContent: string;
+    setAttribute: (name: string, value: string) => void;
+  };
+  const head = {
+    children: [{ tag: 'style', textContent: '/* the page */' }] as Array<
+      Partial<FakeNode>
+    >,
+    get firstChild() {
+      return head.children[0] ?? null;
+    },
+    insertBefore(node: FakeNode, before: unknown) {
+      const at = head.children.indexOf(before as FakeNode);
+      head.children.splice(at === -1 ? head.children.length : at, 0, node);
+    },
+  };
+  const createElement = (tag: string): FakeNode => {
+    const node: FakeNode = {
+      tag,
+      attributes: {},
+      textContent: '',
+      setAttribute: (name, value) => {
+        node.attributes[name] = value;
+      },
+    };
+    return node;
+  };
   const win = {
     parent,
     location: {
@@ -31,7 +61,7 @@ function page() {
       hash: '',
     },
     history: { state: null, replaceState: () => {} },
-    document: { documentElement: element },
+    document: { documentElement: element, head, createElement },
     addEventListener: (
       _type: string,
       handler: (event: MessageEvent) => void
@@ -42,7 +72,7 @@ function page() {
   const fromFrame = (data: Posted) =>
     listener?.({ source: parent, data } as unknown as MessageEvent);
   const runtime = installArtifactRuntime(win);
-  return { runtime, posted, fromFrame, element };
+  return { runtime, posted, fromFrame, element, head };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -53,6 +83,23 @@ describe('artifact runtime 2', () => {
     expect(posted).toContainEqual({ type: 'macro:ready', runtime: RUNTIME });
     expect(runtime.theme).toBe('dark');
     expect(element.dataset.macroTheme).toBe('dark');
+  });
+
+  it("puts the viewer's theme tokens ahead of the page's own styles", () => {
+    const { fromFrame, head } = page();
+    const tokens = { '--color-ink': '#111', '--color-page': 'oklch(1 0 0)' };
+    fromFrame({ type: 'macro:theme', theme: 'light', tokens });
+    fromFrame({
+      type: 'macro:theme',
+      theme: 'dark',
+      tokens: { ...tokens, '--color-ink': '#eee' },
+    });
+    // One element, first in <head>, rewritten on each change.
+    expect(head.children).toHaveLength(2);
+    expect(head.children[0]).toMatchObject({
+      attributes: { 'data-macro-tokens': '' },
+      textContent: ':root{--color-ink:#eee;--color-page:oklch(1 0 0)}',
+    });
   });
 
   it('waits for the viewer, then hands SDK requests to the frame', async () => {
@@ -122,5 +169,26 @@ describe('artifact runtime 2', () => {
     const { runtime, posted } = page();
     expect(posted.length).toBeGreaterThan(0);
     expect(runtime.viewer.signedIn).toBe(false);
+  });
+});
+
+describe('themeTokenRule', () => {
+  it('drops names and values that could break out of the rule', () => {
+    expect(
+      themeTokenRule({
+        '--color-ink': '#111',
+        color: 'red',
+        '--Bad': '#fff',
+        '--color-page': '#fff}body{display:none',
+        '--color-edge': '\\7d',
+        '--color-link': '</style><script>',
+        '--color-accent': 7,
+        '--font-sans': '"Inter Variable", sans-serif',
+      })
+    ).toBe(':root{--color-ink:#111;--font-sans:"Inter Variable", sans-serif}');
+  });
+
+  it('ignores a message without tokens', () => {
+    expect(themeTokenRule(undefined)).toBeUndefined();
   });
 });

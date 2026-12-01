@@ -212,7 +212,9 @@ A comment addressed to the agent leads to another save. Until the artifact
 is shared, its first versions are the draft.
 
 The runtime also supplies Macro's theme tokens, so a page can match the app
-and follow light and dark mode without capturing styles.
+and follow light and dark mode without capturing styles, and a page may link
+Macro's stylesheet (`/__macro/styles/1.css`) for the app's controls as plain
+CSS classes.
 
 ## Permissions
 
@@ -1058,7 +1060,7 @@ Product questions:
 ## Later: Macro UI
 
 Deferred, and not part of the first phases: building artifact pages from
-Macro UI, the app's design system, so an artifact looks and behaves like the
+Macro UI components, the app's design system, so an artifact looks and behaves like the
 app without the agent inventing or capturing styles.
 
 What was found when this was looked at:
@@ -1075,6 +1077,11 @@ What was found when this was looked at:
   HTML. Nothing in the repo defines custom elements yet.
 - The live question renderer (`features/database-query`, on Observable Plot)
   could back a chart element bound to a source.
+
+Macro's stylesheet (`/__macro/styles/1.css`, see the architecture's
+"Macro's look") is the CSS-only first step: the app's look as classes over
+plain HTML, versioned by its URL, with no build step. Components with behavior
+(menus, pickers, live tables) are what remains.
 
 Questions for when it is picked up: whether Macro UI is required or the
 default (the open stack's main use is replicating a team's own product UI,

@@ -203,7 +203,9 @@ Two kinds of host, both answered by DSS (`inbound/content_router.rs`):
 - `<document id>.<content host>`: the artifact's page. One origin per artifact
   keeps storage, service workers and cookies apart between artifacts and
   stable across versions. Paths are `/t/<token>/<path>` (an empty path or a
-  directory is `index.html`) and `/__macro/runtime/<n>.js`.
+  directory is `index.html`), `/__macro/runtime/<n>.js`, and Macro's
+  stylesheet `/__macro/styles/<n>.css` with its fonts under
+  `/__macro/fonts/` (see [Macro's look](#macros-look)).
 - `frame.<content host>/<document id>`: Macro's frame document, the same for
   every artifact, which holds the page. Its script is
   `/__macro/frame/1.js`.
@@ -318,7 +320,8 @@ one, 2.
 
 - **Contract 1** (`domain/assets/runtime-1.js`) defines a frozen
   `window.macro` with `runtime`, `theme` and `onThemeChange`, applies the
-  theme (`data-macro-theme`, `color-scheme`), renews the token, and tells its
+  theme (`data-macro-theme`, `color-scheme`) and the viewer's theme tokens,
+  renews the token, and tells its
   parent it is ready.
 - **Contract 2** is the public SDK, bundled for a browser by the code-mode
   generator (`packages/code-mode-sdk/src/artifact-runtime.ts`, built into
@@ -351,6 +354,39 @@ Codes: `consent_required`, `gesture_required`, `read_only`, `no_access` (a 403
 on an item; `entity` names it for Request access), `rate_limited`,
 `not_allowed`, `sign_in_required`, `waiting_for_approval`, `not_shared`,
 `cancelled`, `unavailable`.
+
+### Macro's look
+
+A page can look like the app and follow the viewer's theme without copying
+styles:
+
+- **Theme tokens.** The app reads the viewer's resolved tokens where the frame
+  sits (`FRAME_THEME_TOKENS` in `apps/web/src/features/theme/utils/frame-theme.ts`:
+  `--color-*` surfaces, ink, edges, accent, status and palette colors, plus
+  `--font-sans` and `--font-mono`) and sends them with the light or dark theme
+  (`macro:frame:theme`), again whenever the app's theme changes and when the
+  page says it is ready. Every runtime writes them as one `:root{…}` rule in a
+  `<style data-macro-tokens>` first in `<head>`, so the page's own rules
+  still win; names must be `--` slugs, and a value with `<`, `>`, `{`, `}`,
+  `;` or `\` is dropped. The token names are a contract with stored pages:
+  add, never rename.
+- **The stylesheet.** `/__macro/styles/1.css` (`domain/assets/styles-1.css`),
+  served on every artifact's origin outside any token, styles plain elements
+  and a set of classes mirroring Macro's controls (bar, cards, rows, buttons,
+  tabs, chips, badges, tables, metrics, empty states, chart helpers); the SDK's
+  `artifacts` TSDoc lists them for agents. A page opts in with a `<link>` to
+  it. Its fallback tokens for light and dark (`data-macro-theme`) and its own
+  scale variables sit in `:where(:root…)`, which counts for nothing, so the
+  viewer's tokens and the page's own `:root` rules always override them. It
+  sets no viewport height, since an embed fits the height of `<html>`. It names
+  Inter (`/__macro/fonts/inter-latin-1.woff2`, the Latin subset the app uses).
+  A file only gains classes and tokens; a change that would break a page that
+  links it is a new file (`2.css`), so a page keeps the look it linked.
+
+The design came from the HTML code-mode preview's `macro:styles`, which the
+host inlines into the page; here the artifact's own origin serves it, the
+policy needs no change (`style-src 'self'`, `font-src 'self'`), and the version
+in its URL pins it.
 
 ### The frame's checks
 
@@ -427,7 +463,7 @@ All checked by source window and origin:
 | page → frame | `macro:request`, `macro:shared`, `macro:openUrl`, `macro:requestAccess` (`id`, …) | Runtime 2's asks. |
 | page → frame | `macro:size` (`height`) | The page's content height. |
 | frame → app | `macro:frame:page` (`message`, `gesture`) | Any page message, with the frame's gesture stamp. |
-| app → frame | `macro:frame:token`, `macro:frame:theme` | A renewed token; light or dark. |
+| app → frame | `macro:frame:token`, `macro:frame:theme` (`theme`, `tokens`) | A renewed token; light or dark, with the viewer's theme tokens. |
 | app → frame | `macro:frame:relay` (`message`) | A message for the page, passed on unchanged. |
 | app → page | `macro:init` (`viewer`, `props`) | Who is looking, and the props; sent again on any change. |
 | app → page | `macro:answer` (`id`, …) | An HTTP answer (`status`, `headers`, `body`), a `refusal`, a `shared` result or `done`. |

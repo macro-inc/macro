@@ -62,7 +62,9 @@
       }
       if (event.origin !== appOrigin || !data || typeof data.type !== 'string') return;
       if (data.type === 'macro:frame:token') toPage({ type: 'macro:token', token: data.token });
-      if (data.type === 'macro:frame:theme') toPage({ type: 'macro:theme', theme: data.theme });
+      if (data.type === 'macro:frame:theme') {
+        toPage({ type: 'macro:theme', theme: data.theme, tokens: data.tokens });
+      }
       // Runtime 2: the app's answers and the viewer's details for the page.
       if (data.type === 'macro:frame:relay') toPage(data.message);
       return;

@@ -1,7 +1,22 @@
 import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
+import {
+  frameThemeTokens,
+  watchAppTheme,
+} from '@app/features/theme/utils/frame-theme';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
-import { createEffect, Match, on, Show, Switch } from 'solid-js';
+import { deepEqual } from '@core/util/compareUtils';
+import { onElementConnect } from '@core/util/onElementConnect';
+import {
+  createEffect,
+  createSignal,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
+import type { FrameThemeTokens } from '../core/frame-message';
 import {
   type ArtifactViewFetcher,
   createArtifactFrame,
@@ -77,12 +92,29 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     () => props.documentId,
     () => props.visitor !== true
   );
+  // The viewer's theme tokens, read where the frame sits (its layer's
+  // surface), and read again whenever the app's theme may have changed.
+  let tokenSource: Element | undefined;
+  const [themeTokens, setThemeTokens] = createSignal<FrameThemeTokens>(
+    frameThemeTokens(document.documentElement),
+    { equals: deepEqual }
+  );
+  const readThemeTokens = () => {
+    const source =
+      tokenSource?.isConnected === true
+        ? tokenSource
+        : document.documentElement;
+    setThemeTokens(frameThemeTokens(source));
+  };
+  onCleanup(watchAppTheme(readThemeTokens));
+
   let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
   const frame = createArtifactFrame({
     documentId: () => props.documentId,
     version: () => props.version,
     scene: () => props.scene,
     theme: liveThemeMode,
+    themeTokens,
     fetchView: props.fetchView ?? fetchArtifactView,
     followCurrentVersion: props.followCurrentVersion,
     onPageMessage: (message) => runtime?.onPageMessage(message),
@@ -125,6 +157,13 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
       <Match when={frame.src()}>
         {(src) => (
           <div
+            ref={(element) => {
+              // Computed styles are empty until the element is attached.
+              onElementConnect(element, () => {
+                tokenSource = element;
+                readThemeTokens();
+              });
+            }}
             class="relative size-full"
             classList={{ 'pointer-events-none': props.interactive === false }}
           >

@@ -11,6 +11,29 @@
   const initial = new URLSearchParams(location.search).get('theme');
   let theme = initial === 'dark' ? 'dark' : 'light';
 
+  // The viewer's theme tokens (`--color-*`, `--font-*`), resolved by the app.
+  // They go in a style element first in <head>, so the page's own rules win.
+  const TOKEN_NAME = /^--[a-z][a-z0-9-]*$/;
+  const UNSAFE_VALUE = /[<>{};\\]/;
+  let tokenStyle = null;
+
+  function applyTokens(tokens) {
+    if (!tokens || typeof tokens !== 'object') return;
+    const declarations = [];
+    for (const [name, value] of Object.entries(tokens)) {
+      if (!TOKEN_NAME.test(name) || typeof value !== 'string') continue;
+      if (value.length > 512 || UNSAFE_VALUE.test(value)) continue;
+      declarations.push(`${name}:${value}`);
+    }
+    if (!tokenStyle) {
+      tokenStyle = document.createElement('style');
+      tokenStyle.setAttribute('data-macro-tokens', '');
+      const parent = document.head || document.documentElement;
+      parent.insertBefore(tokenStyle, parent.firstChild);
+    }
+    tokenStyle.textContent = `:root{${declarations.join(';')}}`;
+  }
+
   function applyTheme(next) {
     theme = next;
     document.documentElement.dataset.macroTheme = next;
@@ -35,6 +58,7 @@
     if (data.type === 'macro:token') renewToken(data.token);
     if (data.type === 'macro:theme' && (data.theme === 'light' || data.theme === 'dark')) {
       applyTheme(data.theme);
+      applyTokens(data.tokens);
     }
   });
 
