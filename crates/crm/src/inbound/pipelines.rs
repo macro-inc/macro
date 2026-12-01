@@ -527,7 +527,8 @@ impl IntoResponse for PipelineError {
                     | DatabaseError::InvalidAppearance(_) => StatusCode::BAD_REQUEST,
                     DatabaseError::RowInUse
                     | DatabaseError::OptionInUse
-                    | DatabaseError::VersionConflict => StatusCode::CONFLICT,
+                    | DatabaseError::VersionConflict
+                    | DatabaseError::SyncLeaseLost => StatusCode::CONFLICT,
                     DatabaseError::Repo(error) => {
                         tracing::error!(error = ?error, "pipeline database request failed");
                         return StatusCode::INTERNAL_SERVER_ERROR.into_response();

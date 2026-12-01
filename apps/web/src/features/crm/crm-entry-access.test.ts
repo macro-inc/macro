@@ -18,11 +18,11 @@ vi.mock('@service-storage/crm-access-authority', () => ({
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@queries/soup/items', () => ({
   QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
-  useSoupAstItemsQuery: (
-    args: () => { body: object },
+  useSoupItemsQuery: (
+    input: () => { filters?: { crmContactFilter?: unknown } | null },
     options: typeof state.companyOptions
   ) => {
-    if ('crmf' in args().body) state.contactOptions = options;
+    if (input().filters?.crmContactFilter) state.contactOptions = options;
     else state.companyOptions = options;
     return {
       isPending: false,

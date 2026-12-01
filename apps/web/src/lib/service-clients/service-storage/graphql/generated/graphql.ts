@@ -1413,7 +1413,10 @@ export type GraphqlCrmCompanyLiteral =
   hidden: boolean; id?: never; search?: never; }
   |  { hidden?: never;   /** The id option. */
   id: string | number; search?: never; }
-  |  { hidden?: never; id?: never;   /** Text the company's name or a domain contains, case-insensitively. */
+  |  { hidden?: never; id?: never;   /**
+   * Text the company's name or a domain contains, case-insensitively. A
+   * website address matches by its host.
+   */
   search: string; };
 
 /** The two operands of a recursive `CrmContactFilterExpr` binary expression. */

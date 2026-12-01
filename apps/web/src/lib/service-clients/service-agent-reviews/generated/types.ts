@@ -403,6 +403,10 @@ export type ImportKind =
   | 'hubspot_contact'
   /**  A HubSpot deal. */
   | 'hubspot_deal'
+  /**  An Asana task or subtask. */
+  | 'asana_task'
+  /**  An Asana project, team or workspace. */
+  | 'asana_project'
   /**  A ClickUp Workspace. */
   | 'clickup_workspace'
   /**  A ClickUp Space. */
@@ -424,6 +428,8 @@ export type ImportReviewSource =
   | 'jira'
   /**  A HubSpot plan, staged by ImportFromHubspot. */
   | 'hubspot'
+  /**  An Asana plan, staged by ImportFromAsana. */
+  | 'asana'
   /**  A ClickUp plan, staged by ImportFromClickup. */
   | 'clickup';
 

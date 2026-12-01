@@ -1164,6 +1164,19 @@ pub struct PlanRow {
     pub metadata: serde_json::Value,
 }
 
+/// What an owner's approval of a reviewed plan decides, row by row.
+#[derive(Debug, Default)]
+pub struct ReviewedApproval {
+    /// Rows the owner chose to share with the team.
+    pub shared: Vec<Uuid>,
+    /// Rows the owner chose to keep personal.
+    pub personal: Vec<Uuid>,
+    /// Rows left out: excluded by the owner or planned as skip.
+    pub discard: Vec<Uuid>,
+    /// Rows to write.
+    pub claim: Vec<Uuid>,
+}
+
 /// Ledger operations a workspace import needs beyond single-row staging.
 pub trait NotionPlanRepo: Send + Sync + 'static {
     /// Stop a writing object whose reviewed link no longer determines its
@@ -1329,6 +1342,22 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review_id: Uuid,
     ) -> impl Future<Output = Result<RunStatus>> + Send;
 
+    /// Approve the plan `review_id` presents in one transaction: the same
+    /// fence as [`Self::start_reviewed_write`], the owner's sharing choices,
+    /// the rows it leaves out (`discard`) and the rows it writes (`claim`,
+    /// moved to `importing`), all scoped to that review's staged rows. A
+    /// process that stops at any point leaves either the plan untouched or
+    /// the whole approval recorded, so an adopted write resumes from exactly
+    /// the claimed rows. Refuses like `start_reviewed_write`; returns the
+    /// status the write started from.
+    fn approve_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        approval: &ReviewedApproval,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
+
     /// Move `user`'s run for `source` to `to` when it is in one of `from`,
     /// dropping any lease on it. Returns whether the run moved.
     fn transition_run(
@@ -1347,6 +1376,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Keep what the source's inventory warned about on `user`'s `running`
+    /// run for `source`, replacing what an earlier plan kept. Returns whether
+    /// the run was still running.
+    fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
     ) -> impl Future<Output = Result<bool>> + Send;
 }
 

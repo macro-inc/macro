@@ -13,8 +13,6 @@ const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
 const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
-const mapGraphqlSoupItemMock = vi.hoisted(() => vi.fn((item) => item));
-const makeGraphqlSoupInputMock = vi.hoisted(() => vi.fn());
 // The keyed path's mapping, for rows that are not shaped channel-list rows.
 const graphqlSoupEntityMock = vi.hoisted(() =>
   vi.fn((record: { __typename: string; id: string }) => ({
@@ -35,30 +33,25 @@ vi.mock('../../../graphql-cache/exchange/normalized-cache-exchange', () => ({
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
-  emailThreadSortTs: (record: {
-    latestInboundMessageTs?: string;
-    updatedAt: string;
-  }) => record.latestInboundMessageTs ?? record.updatedAt,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
   getGraphqlSoupNetworkClient: getGraphqlSoupNetworkClientMock,
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
+}));
+vi.mock('@service-storage/email-thread-sort', () => ({
+  emailThreadSortTs: (record: {
+    latestInboundMessageTs?: string;
+    updatedAt: string;
+  }) => record.latestInboundMessageTs ?? record.updatedAt,
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
   graphqlSoupProjectionSupported: () => true,
-  mapGraphqlSoupItem: mapGraphqlSoupItemMock,
 }));
 
 vi.mock('./soup-entity', () => ({
   graphqlSoupEntity: graphqlSoupEntityMock,
   graphqlSoupRecordDisplayable: () => true,
   graphqlSoupRecordListed: () => true,
-}));
-
-vi.mock('../transform-utils', () => ({
-  mapApiSoupItemToEntity: vi.fn((item) => item),
-}));
-
-vi.mock('./ast', () => ({
-  makeGraphqlSoupInput: makeGraphqlSoupInputMock,
 }));
 
 vi.mock('@queries/client', async () => {
@@ -80,16 +73,13 @@ import {
   installByIdHost,
   REVISION_1,
 } from './by-id-read.test-helpers';
-import { createGraphqlSoupAstItemsQuery } from './items';
+import { createGraphqlSoupItemsQuery } from './items';
 
 afterEach(() => {
   vi.useRealTimers();
 });
 it('renders every channel name while its rows move from the cache to a direct page and back', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  makeGraphqlSoupInputMock.mockReturnValue({
-    initial: { sortMethod: 'CREATED_AT', limit: 2 },
-  });
   const replacement = deferred<void>();
   let owner = 'first';
   const fakes = installByIdHost(async () => {
@@ -103,8 +93,8 @@ it('renders every channel name while its rows move from the cache to a direct pa
   const seen: string[][] = [];
   const container = document.createElement('div');
   const unmount = render(() => {
-    const query = createGraphqlSoupAstItemsQuery(
-      () => ({ params: {}, body: {} }),
+    const query = createGraphqlSoupItemsQuery(
+      () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
       () => ({
         enabled: true,
         projection: 'channel-list',

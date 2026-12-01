@@ -517,6 +517,28 @@ impl crate::domain::event_rollout::EventRoutineRollout for EmailLabelsOff {
     async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         Ok(false)
     }
+
+    async fn task_dates_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+}
+
+/// Event routines rolled out, `task.due` and `task.starting` not yet.
+#[derive(Clone, Copy)]
+pub struct TaskDatesOff;
+
+impl crate::domain::event_rollout::EventRoutineRollout for TaskDatesOff {
+    async fn enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+
+    async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+
+    async fn task_dates_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(false)
+    }
 }
 
 impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
@@ -526,6 +548,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
     }
 
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        self.enabled_for(user).await
+    }
+
+    async fn task_dates_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         self.enabled_for(user).await
     }
 }

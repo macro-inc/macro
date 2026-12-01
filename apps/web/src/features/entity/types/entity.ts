@@ -336,7 +336,7 @@ export type EmailEntity = EntityBase & {
   isSignal?: boolean;
   done: boolean;
   /** Whether any message was received rather than drafted or sent. Only such
-   * threads can return to the inbox. Unknown on REST Soup rows. */
+   * threads can return to the inbox. Unknown when a read does not select it. */
   hasReceivedMail?: boolean;
   projectId?: string;
   participants?: EmailThreadParticipants;

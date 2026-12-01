@@ -41,6 +41,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 ## Editing and placement
 
 - Keep the same editor mounted while pinning or floating; guard dirty replacement and all dismissal paths.
+- Seed values that arrive after a new event's composer opens (suggestions, the person's time zone) only into an untouched draft, re-basing its initial state so it stays clean.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.

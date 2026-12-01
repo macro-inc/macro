@@ -131,9 +131,6 @@ import type { GithubPullRequestChangesResponse } from './generated/schemas/githu
 import type { GithubPullRequestFacets } from './generated/schemas/githubPullRequestFacets';
 import type { GithubPullRequestsResponse } from './generated/schemas/githubPullRequestsResponse';
 import type { GithubPullRequestTasksResponse } from './generated/schemas/githubPullRequestTasksResponse';
-import type { GroupedSoupGroupPage } from './generated/schemas/groupedSoupGroupPage';
-import type { GroupedSoupInitialPage } from './generated/schemas/groupedSoupInitialPage';
-import type { GroupedSoupSort } from './generated/schemas/groupedSoupSort';
 import type { HarnessComputerId } from './generated/schemas/harnessComputerId';
 import type { HarnessTeamAgentUserId } from './generated/schemas/harnessTeamAgentUserId';
 import type { ImportPage } from './generated/schemas/importPage';
@@ -155,11 +152,6 @@ import type { PatchHarnessRequest } from './generated/schemas/patchHarnessReques
 import type { PinRequest } from './generated/schemas/pinRequest';
 import type { PipelineRecordPreviews } from './generated/schemas/pipelineRecordPreviews';
 import type { PipelineRecordPreviewsRequest } from './generated/schemas/pipelineRecordPreviewsRequest';
-import type { PostGroupedSoupAstGroupPageRequest } from './generated/schemas/postGroupedSoupAstGroupPageRequest';
-import type { PostGroupedSoupAstInitialRequest } from './generated/schemas/postGroupedSoupAstInitialRequest';
-import type { PostGroupedSoupAstRequest } from './generated/schemas/postGroupedSoupAstRequest';
-import type { PostSoupAstRequest } from './generated/schemas/postSoupAstRequest';
-import type { PostSoupRequest } from './generated/schemas/postSoupRequest';
 import type { RemoveParticipantsRequest } from './generated/schemas/removeParticipantsRequest';
 import type { ReorderPinRequest } from './generated/schemas/reorderPinRequest';
 import type { ReplaceCrmStagesRequest } from './generated/schemas/replaceCrmStagesRequest';
@@ -176,7 +168,6 @@ import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionB
 import type { SlackCompleteRequest } from './generated/schemas/slackCompleteRequest';
 import type { SlackCreateRequest } from './generated/schemas/slackCreateRequest';
 import type { SlackRegisterRequest } from './generated/schemas/slackRegisterRequest';
-import type { SoupPage } from './generated/schemas/soupPage';
 import type { StageRequirement } from './generated/schemas/stageRequirement';
 import type { StorageRows } from './generated/schemas/storageRows';
 import type { StorageRowsQuery } from './generated/schemas/storageRowsQuery';
@@ -765,107 +756,6 @@ export const storageServiceClient = {
         }
       )
     ).map((result) => result);
-  },
-
-  async getSoupItems(args: {
-    params: { cursor?: string | null };
-    body: PostSoupRequest;
-  }) {
-    // Could use URLSearchParams?
-    const searchParams = args.params.cursor
-      ? `?cursor=${args.params.cursor}`
-      : '';
-
-    return await dssFetch<SoupPage>(`/items/soup${searchParams}`, {
-      method: 'POST',
-      body: JSON.stringify(args.body),
-    });
-  },
-
-  async getSoupAstItems(args: {
-    params: { cursor?: string | null };
-    body: PostSoupAstRequest;
-    signal?: AbortSignal;
-  }) {
-    const searchParams = args.params.cursor
-      ? `?cursor=${args.params.cursor}`
-      : '';
-
-    const body = JSON.stringify(args.body);
-    const result = await dssFetch<SoupPage>(`/items/soup/ast${searchParams}`, {
-      method: 'POST',
-      body,
-      signal: args.signal,
-    });
-    return result;
-  },
-
-  async getGroupedSoupAstItems(args: {
-    params: {
-      group_by: PostGroupedSoupAstInitialRequest['group_by'];
-      per_group_limit?: number | null;
-      sort_method?: GroupedSoupSort;
-      sort_property_definition_id?: string | null;
-      sort_direction?: PostGroupedSoupAstInitialRequest['sort_direction'];
-    };
-    body: PostSoupAstRequest;
-    signal?: AbortSignal;
-  }) {
-    const { limit: _limit, ...filters } = args.body;
-    const body = {
-      ...filters,
-      mode: 'initial',
-      group_by: args.params.group_by,
-      sort_method: args.params.sort_method,
-      sort_property_definition_id: args.params.sort_property_definition_id,
-      sort_direction: args.params.sort_direction,
-      ...(args.params.per_group_limit != null && {
-        per_group_limit: args.params.per_group_limit,
-      }),
-    } satisfies PostGroupedSoupAstRequest;
-
-    return await dssFetch<GroupedSoupInitialPage>(`/items/soup/ast/grouped`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      signal: args.signal,
-    });
-  },
-
-  async getGroupedSoupAstGroupPage(args: {
-    params: {
-      cursor?: string | null;
-      group_by: PostGroupedSoupAstGroupPageRequest['group_by'];
-      group_key: string;
-      limit?: number | null;
-      sort_method?: GroupedSoupSort;
-      sort_property_definition_id?: string | null;
-      sort_direction?: PostGroupedSoupAstGroupPageRequest['sort_direction'];
-    };
-    body: PostSoupAstRequest;
-  }) {
-    const params = new URLSearchParams();
-    if (args.params.cursor) params.set('cursor', args.params.cursor);
-    const searchParams = params.toString() ? `?${params.toString()}` : '';
-
-    const { limit: _limit, ...filters } = args.body;
-    const body = {
-      ...filters,
-      mode: 'group_page',
-      group_by: args.params.group_by,
-      sort_method: args.params.sort_method,
-      sort_property_definition_id: args.params.sort_property_definition_id,
-      sort_direction: args.params.sort_direction,
-      group_key: args.params.group_key,
-      ...(args.params.limit != null && { limit: args.params.limit }),
-    } satisfies PostGroupedSoupAstRequest;
-
-    return await dssFetch<GroupedSoupGroupPage>(
-      `/items/soup/ast/grouped${searchParams}`,
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }
-    );
   },
 
   async createChannel(args: CreateChannelRequest) {
