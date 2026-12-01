@@ -198,7 +198,8 @@ external chat replies depend on it. Direct session controls still mint IDs.
 
 ## Checks
 
-- `cargo test -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+- `timeout 30m cargo nextest run -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+  Not plain `cargo test`: a run of this crate can hang for hours.
 - `just run` (from this directory) to run the daemon with
   `--config <repo root>/macrod.toml`, keeping dev off `~/.macrod/macrod.toml`.
 - Self-update end to end (Linux/macOS): `e2e/build_releases.sh /tmp/rel
