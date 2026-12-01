@@ -1,5 +1,6 @@
 import {
   type SearchOperatorCompletion,
+  type SearchOperatorPerson,
   searchNameBeingTyped,
   searchOperatorBeingTyped,
   searchOperatorCompletions,
@@ -275,6 +276,11 @@ export function SearchbarInput(
     bindings?: readonly SearchOperatorBinding[];
     /** What the field searches, when less than everything. */
     scope?: SearchOperatorScope;
+    /**
+     * The people a scoped field offers for what is typed after its person
+     * operator (a channel's members), in place of the person's contacts.
+     */
+    people?: (typed: string) => readonly SearchOperatorPerson[];
     /** The tag and channel names it reads whole when typed across words. */
     knownNames?: SearchOperatorKnownNames;
     /**
@@ -329,7 +335,7 @@ export function SearchbarInput(
     if (!props.operators) return undefined;
     // A scoped field offers people only, so it reads nothing else.
     return props.scope
-      ? createSearchPeopleValues(personTyped)
+      ? createSearchPeopleValues(personTyped, props.people)
       : createSearchOperatorValues(personTyped);
   });
   // The text whose rows were closed, and whether by leaving them (an arrow

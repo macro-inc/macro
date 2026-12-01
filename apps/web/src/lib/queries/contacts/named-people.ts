@@ -92,16 +92,18 @@ export function namedPeopleSetQueryOptions(
 }
 
 /**
- * The people each of `names` names for `userId`, asked once typing settles:
+ * The people each of `names` names for `userId`, asked once typing has
+ * settled for `settleMs` (0 for names that change only when submitted):
  * undefined while a name is waiting to be asked or answered. A failed read,
  * a name not among `names`, or no signed-in user names nobody, so nothing
  * waits on them.
  */
 export function useNamedPeople(
   userId: Accessor<string | undefined>,
-  names: Accessor<readonly string[]>
+  names: Accessor<readonly string[]>,
+  settleMs = NAMES_DEBOUNCE_MS
 ): (name: string) => readonly string[] | undefined {
-  const asked = debouncedDependent(names, NAMES_DEBOUNCE_MS);
+  const asked = settleMs > 0 ? debouncedDependent(names, settleMs) : names;
   const query = useQuery(() => ({
     ...namedPeopleSetQueryOptions(userId() ?? '', asked()),
     enabled: !!userId() && asked().length > 0,
