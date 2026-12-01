@@ -5,7 +5,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
-import type { TraceSpan } from '../../agent/claude.ts';
+import type { TraceSpan } from '../../agent/trace.ts';
 import {
   agentTelemetryId,
   telemetryEnvironment,
