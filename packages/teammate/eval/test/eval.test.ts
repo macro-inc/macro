@@ -21,8 +21,9 @@ import { FAKED, world } from '../world/index.ts';
 const OMITTED = [
   'appraiseCall',
   'clockReport',
-  'commitSelfEdit',
+  'diff',
   'heartbeatCheck',
+  'history',
   'leaveChannel',
   'logMerge',
   'messagesSince',
@@ -30,11 +31,13 @@ const OMITTED = [
   'personCard',
   'prune',
   'purgePerson',
+  'push',
   'recallConversation',
   'resumeJob',
   'scheduleAction',
   'stateCheck',
   'stateWhere',
+  'status',
 ];
 
 const scriptFile = join(import.meta.dir, '..', 'world', 'script.ts');
