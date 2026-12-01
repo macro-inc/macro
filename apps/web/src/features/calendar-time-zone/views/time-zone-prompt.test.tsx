@@ -57,7 +57,10 @@ vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'macro|self' }));
 
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
-  useCalendarTimeZoneSettingFlag: () => () => true,
+  useCalendarTimeZoneSettingFlagState: () => () => ({
+    enabled: true,
+    loading: false,
+  }),
 }));
 
 vi.mock('@queries/calendar/time-zone', () => ({
