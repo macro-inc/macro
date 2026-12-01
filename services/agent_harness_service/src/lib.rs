@@ -25,6 +25,7 @@ mod api;
 mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
+mod brain_gateways;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -1603,10 +1604,41 @@ pub async fn run() -> anyhow::Result<()> {
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
             solves: solver_runs.clone(),
+            recognitions: solver_runs.clone(),
             run_limits,
             solve_limits: captcha_gateway::SolveLimits::default(),
             tasks: brain_tasks.clone(),
         },
+    );
+    let openai_brain = brain_gateway::inbound::axum_router::openai_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::openai::OpenaiWire::new(
+                brain_gateway::outbound::openai::OPENAI_API_URL,
+                config.openai_api_key.as_ref(),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
+    );
+    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
+    // and only to Google's own host.
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google_brain = brain_gateway::inbound::axum_router::google_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::google::GoogleWire::new(
+                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                config.google_generative_ai_api_key.as_ref(),
+                config
+                    .gemini_4_api_key()
+                    .map(|key| (gemini_4_host.as_str(), key)),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
     );
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
@@ -1630,7 +1662,9 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
-    .merge(fireworks_gateway::router(fireworks));
+    .merge(fireworks_gateway::router(fireworks))
+    .merge(openai_brain)
+    .merge(google_brain);
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(

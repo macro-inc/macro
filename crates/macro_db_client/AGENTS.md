@@ -68,6 +68,12 @@ presigned download URL, which is cleared when an outcome is written.
 `from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
 long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 
+`release_channel` (one row per teammate runtime release channel) and
+`hosted_runtime.runtime_channel` / `runtime_version` belong to
+`hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
+written by its `release-channel` CLI; migrations never seed them. Deleting
+a channel returns its computers to the default channel.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,

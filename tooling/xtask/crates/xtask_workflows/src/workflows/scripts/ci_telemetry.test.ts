@@ -65,7 +65,7 @@ function job(overrides: Partial<Job> = {}): Job {
     created_at: at(0, 40),
     started_at: at(1),
     completed_at: at(5),
-    labels: ['namespace-profile-linux-large;overrides.cache-tag=x'],
+    labels: ['namespace-profile-linux-large;overrides.cache-tag=x;job.priority=10'],
     steps: [],
     ...overrides,
   };

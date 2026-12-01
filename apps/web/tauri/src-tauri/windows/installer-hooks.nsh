@@ -27,6 +27,52 @@
   !insertmacro MacroStopBundledMacrod
 !macroend
 
+; Windows keeps a desktop app's notifications in Action Center, where they can
+; still be clicked after the banner is gone or Macro has quit, only when its
+; Start menu shortcut names a toast activator. The bundler sets the shortcut's
+; AppUserModelID but no activator. Macro's toasts open their macro:// launch URI
+; (protocol activation), so this CLSID is a placeholder that no COM server
+; registers. Keep it fixed: the smoke check (windows_installer_smoke.ps1)
+; expects it. This runs on updates too, which keep the existing shortcut.
+!define MACRO_TOAST_ACTIVATOR_CLSID "{C7ABC977-B71E-4CDD-A731-C11732A64F4C}"
+
+!macro MacroSetToastActivator shortcut
+  ${If} ${FileExists} "${shortcut}"
+    !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+    ${If} $0 P<> 0
+      ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+      ${If} $1 P<> 0
+        ${IPersistFile::Load} $1 '("${shortcut}", ${STGM_READWRITE})'
+        ${IUnknown::QueryInterface} $0 '("${IID_IPropertyStore}",.r2)'
+        ${If} $2 P<> 0
+          ; VT_CLSID holds a pointer to the GUID.
+          System::Call '*(&g16 "${MACRO_TOAST_ACTIVATOR_CLSID}")p.r3'
+          System::Call '*${SYSSTRUCT_PROPERTYKEY}(${PKEY_AppUserModel_ToastActivatorCLSID})p.r4'
+          !if "${NSIS_PTR_SIZE}" > 4
+            System::Call '*${SYSSTRUCT_PROPVARIANT}(${VT_CLSID},,&i8 $3)p.r5'
+          !else
+            System::Call '*${SYSSTRUCT_PROPVARIANT}(${VT_CLSID},,&i4 $3)p.r5'
+          !endif
+          ${IPropertyStore::SetValue} $2 '($4,$5)'
+
+          System::Free $3
+          System::Free $4
+          System::Free $5
+          ${IPropertyStore::Commit} $2 ""
+          ${IUnknown::Release} $2 ""
+          ${IPersistFile::Save} $1 '("${shortcut}",1)'
+        ${EndIf}
+        ${IUnknown::Release} $1 ""
+      ${EndIf}
+      ${IUnknown::Release} $0 ""
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  !insertmacro MacroSetToastActivator "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro MacroStopBundledMacrod
 !macroend
