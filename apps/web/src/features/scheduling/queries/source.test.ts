@@ -11,9 +11,12 @@ import {
 type Options = {
   queryKey: readonly unknown[];
   queryFn: () => Promise<unknown>;
+  reconcile?: unknown;
+  refetchInterval?: (query: { state: { data?: unknown } }) => number | false;
 };
 const captured = vi.hoisted(() => ({
   read: undefined as (() => Options) | undefined,
+  result: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock('@queries/client', () => ({ queryClient: {} }));
@@ -21,7 +24,8 @@ vi.mock('@tanstack/solid-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/solid-query')>()),
   useQuery: (read: () => Options) => {
     captured.read = read;
-    return { refetch: async () => {} };
+    const bookings = read().queryKey.includes('bookings');
+    return { refetch: async () => {}, ...(bookings ? captured.result : {}) };
   },
   useMutation: () => ({}),
 }));
@@ -158,4 +162,105 @@ it('reports a cancellation the host’s calendar refused', async () => {
   );
   expect(schedulingClient.cancel).toHaveBeenCalledWith('meeting');
   dispose();
+});
+
+const SCOPE: SchedulingScope = {
+  id: 'scope',
+  name: 'Scope',
+  teamId: 'team',
+  canEdit: true,
+  canManageBookings: true,
+};
+const RANGE = { from: '2026-10-01', to: '2026-10-08' };
+
+it('reads the bookings again while one is still processing', () => {
+  const dispose = createRoot((dispose) => {
+    createSchedulingSource(
+      () => SCOPE,
+      () => RANGE
+    );
+    return dispose;
+  });
+  const options = captured.read!();
+  dispose();
+  expect(options.reconcile).toBe('id');
+  const interval = (statuses: string[]) =>
+    options.refetchInterval!({
+      state: { data: statuses.map((status) => ({ status })) },
+    });
+  expect(interval(['confirmed', 'processing'])).toBe(2000);
+  expect(interval(['confirmed', 'cancelled', 'failed'])).toBe(false);
+  expect(options.refetchInterval!({ state: {} })).toBe(false);
+});
+
+it('reads a booking stuck processing only once a minute after half a minute', () => {
+  vi.useFakeTimers();
+  const dispose = createRoot((dispose) => {
+    createSchedulingSource(
+      () => SCOPE,
+      () => RANGE
+    );
+    return dispose;
+  });
+  const options = captured.read!();
+  dispose();
+  const query = { state: { data: [{ status: 'processing' }] } };
+  try {
+    expect(options.refetchInterval!(query)).toBe(2000);
+    vi.advanceTimersByTime(29_000);
+    expect(options.refetchInterval!(query)).toBe(2000);
+    vi.advanceTimersByTime(2_000);
+    expect(options.refetchInterval!(query)).toBe(60_000);
+    query.state.data = [{ status: 'confirmed' }];
+    expect(options.refetchInterval!(query)).toBe(false);
+    query.state.data = [{ status: 'processing' }];
+    expect(options.refetchInterval!(query)).toBe(2000);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps the bookings on screen when a refresh fails', () => {
+  const booking = { id: 'booking', status: 'confirmed' };
+  const read = (result: Record<string, unknown>) => {
+    captured.result = result;
+    let shown: { bookings: unknown; error: unknown } | undefined;
+    const dispose = createRoot((dispose) => {
+      const source = createSchedulingSource(
+        () => SCOPE,
+        () => RANGE
+      );
+      shown = { bookings: source.bookings(), error: source.error() };
+      return dispose;
+    });
+    dispose();
+    return shown;
+  };
+  try {
+    expect(
+      read({
+        isPending: false,
+        isSuccess: false,
+        isError: true,
+        data: [booking],
+      })
+    ).toEqual({ bookings: [booking], error: undefined });
+    expect(
+      read({
+        isPending: false,
+        isSuccess: false,
+        isError: true,
+        data: undefined,
+      })
+    ).toEqual({
+      bookings: [],
+      error:
+        'Bookings could not be loaded. Try a shorter date range or check your connection.',
+    });
+    expect(read({ isPending: true, isSuccess: false, isError: false })).toEqual(
+      { bookings: [], error: undefined }
+    );
+  } finally {
+    captured.result = undefined;
+  }
 });
