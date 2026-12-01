@@ -33,6 +33,25 @@ Template saves retain their immutable creation request inside the separate edito
 buffer. Task submissions have no template-save checkpoint; saving a template and
 creating a task are independent operations.
 
+## Fixed and relative dates
+
+Date defaults offer Fixed date and Relative date inside the existing property
+popover or touch sheet. New template starts default to apply day (+0); either
+start or due can be cleared. Fixed dates store a `YYYY-MM-DD` calendar label.
+Relative start dates count from the apply day, and relative due dates count from
+the current draft start (or apply day when start is absent). Whole-day arithmetic
+uses the applying device's time zone, including daylight-saving transitions.
+A direct due edit detaches only that draft's due date. Saved template rules remain
+unchanged. Draft recovery retains the apply anchor and active rules.
+
+The additive `dates` configuration has `start` and `due` values, each null,
+`{ "type": "fixed", "date": "2026-12-01" }`, or
+`{ "type": "relative", "days": 14 }`. Offsets are bounded to ±3660 days.
+Configurations without `dates` continue to decode and apply their original
+absolute property defaults as fixed values; no stored template is migrated.
+The SDK accepts the same tagged values through `dates` and exposes `template.dates()`;
+MCP derives its schema from those public SDK types.
+
 ## Markdown initialization
 
 Task creation passes optional pinned property definition IDs through the owned

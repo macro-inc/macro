@@ -69541,6 +69541,17 @@
         "description": "Selected fields, optional task title and sharing defaults, and description Markdown.",
         "required": ["propertyIds", "descriptionMarkdown"],
         "properties": {
+          "dates": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDates",
+                "description": "Relative calendar-day defaults; omission retains legacy absolute property values."
+              }
+            ]
+          },
           "defaults": {
             "type": "array",
             "items": {
@@ -69896,6 +69907,74 @@
         "type": "string",
         "description": "The role a user has within a team.\n\nOrdered least to most privileged so comparisons reflect access strength.",
         "enum": ["member", "admin", "owner"]
+      },
+      "TemplateDate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Whole calendar days, never elapsed 24-hour periods.",
+            "required": ["days", "type"],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Days from the apply date for start, or the start date for due.",
+                "maximum": 3660,
+                "minimum": -3660
+              },
+              "type": {
+                "type": "string",
+                "enum": ["relative"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A fixed calendar date, independent of the date the template is applied.",
+            "required": ["date", "type"],
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date",
+                "description": "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["fixed"]
+              }
+            }
+          }
+        ],
+        "description": "A calendar-day offset, or an explicitly retained fixed date."
+      },
+      "TemplateDates": {
+        "type": "object",
+        "description": "Start and due defaults. Absence of this object preserves legacy date properties.",
+        "properties": {
+          "due": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDate",
+                "description": "Due relative to start, or the apply date when start is unset."
+              }
+            ]
+          },
+          "start": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateDate",
+                "description": "Start relative to the apply date. `null` explicitly leaves start unset."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "TextDirection": {
         "type": "string",

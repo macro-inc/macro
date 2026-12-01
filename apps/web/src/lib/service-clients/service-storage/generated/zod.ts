@@ -89582,6 +89582,12 @@ export const listTaskTemplatesQueryParams = zod.object({
   teamId: zod.uuid().optional(),
 });
 
+export const listTaskTemplatesResponseConfigurationDatesDueDaysMin = -3660;
+export const listTaskTemplatesResponseConfigurationDatesDueDaysMax = 3660;
+
+export const listTaskTemplatesResponseConfigurationDatesStartDaysMin = -3660;
+export const listTaskTemplatesResponseConfigurationDatesStartDaysMax = 3660;
+
 export const listTaskTemplatesResponseItem = zod
   .object({
     canManage: zod
@@ -89591,6 +89597,99 @@ export const listTaskTemplatesResponseItem = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listTaskTemplatesResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                listTaskTemplatesResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listTaskTemplatesResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                listTaskTemplatesResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -89818,10 +89917,109 @@ export const listTaskTemplatesResponse = zod.array(
   listTaskTemplatesResponseItem
 );
 
+export const createTaskTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const createTaskTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const createTaskTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const createTaskTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
 export const createTaskTemplateBody = zod
   .object({
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createTaskTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                createTaskTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createTaskTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                createTaskTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90040,6 +90238,12 @@ export const getTaskTemplateParams = zod.object({
   id: zod.uuid(),
 });
 
+export const getTaskTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const getTaskTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const getTaskTemplateResponseConfigurationDatesStartDaysMin = -3660;
+export const getTaskTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
 export const getTaskTemplateResponse = zod
   .object({
     canManage: zod
@@ -90049,6 +90253,99 @@ export const getTaskTemplateResponse = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getTaskTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                getTaskTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getTaskTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                getTaskTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90277,10 +90574,109 @@ export const updateTaskTemplateParams = zod.object({
   id: zod.uuid(),
 });
 
+export const updateTaskTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const updateTaskTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const updateTaskTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const updateTaskTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
 export const updateTaskTemplateBody = zod
   .object({
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90486,6 +90882,12 @@ export const updateTaskTemplateBody = zod
   })
   .describe('Replace content without changing ownership.');
 
+export const updateTaskTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const updateTaskTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const updateTaskTemplateResponseConfigurationDatesStartDaysMin = -3660;
+export const updateTaskTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
 export const updateTaskTemplateResponse = zod
   .object({
     canManage: zod
@@ -90495,6 +90897,99 @@ export const updateTaskTemplateResponse = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
