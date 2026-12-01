@@ -143,8 +143,8 @@ export const agentClaude = ({
   readonly screenDriver: () => Promise<ScreenDriver>;
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
-  /** Told each wake's id as it starts, with its event (`wakes.ts`). */
-  readonly started?: (event: EventContext, id: string) => void;
+  /** Told each wake's id as it starts, with its event (`wakes.ts`), before the wake runs anything. */
+  readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
 }): Agent => {
@@ -347,7 +347,7 @@ export const agentClaude = ({
     wake: (wake) =>
       trace(wakeSpan, async (span) => {
         const id = wakeId();
-        started?.(wake.event, id);
+        await started?.(wake.event, id);
         span.set('agent.event', wake.event.name);
         span.set('agent.wake_id', id);
         const woke = await wakeOnce(wake, id, span);
