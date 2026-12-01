@@ -1,4 +1,8 @@
-use lexical_conformance::{fixture::Fixture, ledger::Ledger, replay::Replayer};
+use lexical_conformance::{
+    fixture::{Fixture, FixtureSource},
+    ledger::Ledger,
+    replay::Replayer,
+};
 use libtest_mimic::{Arguments, Trial};
 use serde_json::json;
 use std::{
@@ -30,29 +34,36 @@ fn main() {
             if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
             }
-            let fixture: Fixture =
+            // Every nextest case runs this binary afresh, so only the identity is read
+            // here; the case itself decodes its whole fixture.
+            let FixtureSource { source } =
                 serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture bytes"))
-                    .expect("schema 2");
+                    .expect("fixture source");
             cases.push((
                 package.file_name().to_string_lossy().into_owned(),
                 path,
-                fixture,
+                source,
             ));
         }
     }
     ledger
-        .validate(&cases.iter().map(|(_, _, f)| f.clone()).collect::<Vec<_>>())
+        .validate_sources(
+            &cases
+                .iter()
+                .map(|(_, _, source)| source)
+                .collect::<Vec<_>>(),
+        )
         .expect("valid ledger");
     let counts = Arc::new(Mutex::new(BTreeMap::<String, Counts>::new()));
     let blocked = Arc::new(Mutex::new(BTreeMap::<String, usize>::new()));
     let outcomes = Arc::new(Mutex::new(BTreeMap::new()));
     let mut trials = Vec::new();
-    for (package, path, fixture) in cases {
+    for (package, path, source) in cases {
         // nextest lists one trial per line, so a multi-line upstream title must stay one line.
-        let name = format!("upstream::{package}::{}", fixture.source.test.join(" > "))
+        let name = format!("upstream::{package}::{}", source.test.join(" > "))
             .replace('\r', "\\r")
             .replace('\n', "\\n");
-        let expected = ledger.entry(&fixture).cloned();
+        let expected = ledger.entry_for(&source).cloned();
         let strict = ledger.strict_packages.contains(&package);
         let counts = counts.clone();
         let blocked = blocked.clone();
@@ -62,6 +73,9 @@ fn main() {
             path.strip_prefix(&root).expect("fixture path").display()
         );
         trials.push(Trial::test(name, move || {
+            let fixture: Fixture =
+                serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture bytes"))
+                    .expect("schema 2");
             let mut replayer = Replayer::default();
             replayer.strict_keys = strict;
             let result = replayer.replay(&fixture);
