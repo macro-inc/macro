@@ -7,7 +7,8 @@
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
     "test": "bun test --timeout 30000",
-    "check": "bun run typecheck && bun run test"
+    "check": "bun run typecheck && bun run test",
+    "scenarios": "bun test --timeout 60000 scenarios"
   },
   "dependencies": {
     "@livekit/agents": "1.9.5",
