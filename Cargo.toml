@@ -525,6 +525,9 @@ members = [
   "crates/accounts/native_app_service/core",
   "crates/accounts/native_app_service/inbound",
   "crates/accounts/native_app_service/outbound",
+  "crates/accounts/onboarding/core",
+  "crates/accounts/onboarding/inbound",
+  "crates/accounts/onboarding/outbound",
 ]
 
 [workspace.dependencies]
@@ -1298,6 +1301,9 @@ notification_outbound = { path = "crates/notifications/notification/outbound", d
 notification_service_url = { path = "crates/platform/service_urls/notification_service_url" }
 notification_state = { path = "crates/types/notification_state" }
 onboarding = { path = "crates/accounts/onboarding" }
+onboarding_core = { path = "crates/accounts/onboarding/core", default-features = false }
+onboarding_inbound = { path = "crates/accounts/onboarding/inbound", default-features = false }
+onboarding_outbound = { path = "crates/accounts/onboarding/outbound", default-features = false }
 openbao_client = { path = "crates/clients/openbao_client" }
 opensearch_client = { path = "crates/clients/opensearch_client" }
 opensearch_query_builder = { path = "crates/clients/opensearch_query_builder" }

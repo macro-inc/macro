@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::OnboardingStatus;
+use crate::models::OnboardingStatus;
 use connectors::Connectors;
 use connectors::fake::{FakeConnection, FakeConnectors};
 use std::sync::Mutex;

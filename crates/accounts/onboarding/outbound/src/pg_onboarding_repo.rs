@@ -1,9 +1,9 @@
 //! Postgres implementation of [`OnboardingRepo`].
 
-use crate::domain::models::{OnboardingRow, OnboardingStatus, PromptId};
-use crate::domain::ports::{OnboardingRepo, Result};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
+use onboarding_core::models::{OnboardingRow, OnboardingStatus, PromptId};
+use onboarding_core::ports::{OnboardingRepo, Result};
 use sqlx::PgPool;
 use std::str::FromStr;
 
@@ -31,7 +31,7 @@ struct OnboardingDbRow {
 }
 
 impl TryFrom<OnboardingDbRow> for OnboardingRow {
-    type Error = crate::domain::ports::OnboardingError;
+    type Error = onboarding_core::ports::OnboardingError;
 
     fn try_from(row: OnboardingDbRow) -> Result<OnboardingRow> {
         let status = OnboardingStatus::from_str(&row.status)
@@ -60,7 +60,8 @@ impl OnboardingRepo for PgOnboardingRepo {
             user.as_ref(),
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(db_error)?;
         row.try_into()
     }
 
@@ -76,7 +77,8 @@ impl OnboardingRepo for PgOnboardingRepo {
             user.as_ref(),
         )
         .fetch_optional(&self.pool)
-        .await?;
+        .await
+        .map_err(db_error)?;
         row.map(TryInto::try_into).transpose()
     }
 
@@ -105,13 +107,14 @@ impl OnboardingRepo for PgOnboardingRepo {
             skipped,
         )
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .map_err(db_error)?;
         row.try_into()
     }
 
     #[tracing::instrument(skip(self), err)]
     async fn delete_row(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
         sqlx::query!(
             r#"
             DELETE FROM user_onboarding
@@ -120,7 +123,8 @@ impl OnboardingRepo for PgOnboardingRepo {
             user.as_ref(),
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(db_error)?;
         sqlx::query!(
             r#"
             DELETE FROM user_dismissed_prompt
@@ -129,8 +133,9 @@ impl OnboardingRepo for PgOnboardingRepo {
             user.as_ref(),
         )
         .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)?;
         Ok(())
     }
 
@@ -146,7 +151,8 @@ impl OnboardingRepo for PgOnboardingRepo {
             user.as_ref(),
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(db_error)?;
         Ok(rows)
     }
 
@@ -166,16 +172,14 @@ impl OnboardingRepo for PgOnboardingRepo {
             prompt.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(db_error)?;
         Ok(())
     }
 }
 
-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
-// works on sqlx results throughout the crate's outbound code. The raw sqlx
-// error travels inside the report.
-impl From<sqlx::Error> for crate::domain::ports::OnboardingError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Db(rootcause::report!(e).into_dynamic())
-    }
+// The domain error stays sqlx-free; this adapter owns the mapping. The raw
+// sqlx error travels inside the report.
+fn db_error(e: sqlx::Error) -> onboarding_core::ports::OnboardingError {
+    onboarding_core::ports::OnboardingError::Db(rootcause::report!(e).into_dynamic())
 }

@@ -10,10 +10,10 @@ onboarding does not start an import.
 ## Start here
 
 - `src/lib.rs`: crate doc comment.
-- `src/domain/service.rs` + `src/domain/ports.rs`: flow state transitions and
+- `core/src/service.rs` + `core/src/ports.rs`: flow state transitions and
   the ports they need.
-- `src/outbound/pg_onboarding_repo.rs`: the single Postgres adapter.
-- `src/inbound/axum_router.rs`: the `/setup` HTTP routes.
+- `outbound/src/pg_onboarding_repo.rs`: the single Postgres adapter.
+- `inbound/src/axum_router.rs`: the `/setup` HTTP routes.
 
 ## Scope
 

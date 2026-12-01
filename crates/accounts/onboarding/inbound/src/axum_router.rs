@@ -1,8 +1,5 @@
 //! HTTP surface for the onboarding flow.
 
-use crate::domain::models::{DismissedPrompts, OnboardingRow, OnboardingState, PromptId};
-use crate::domain::ports::OnboardingError;
-use crate::domain::service::OnboardingService;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
@@ -13,6 +10,9 @@ use axum::{
 use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
 };
+use onboarding_core::models::{DismissedPrompts, OnboardingRow, OnboardingState, PromptId};
+use onboarding_core::ports::OnboardingError;
+use onboarding_core::service::OnboardingService;
 use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::ToSchema;

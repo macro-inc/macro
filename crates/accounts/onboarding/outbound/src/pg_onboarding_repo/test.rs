@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::models::{OnboardingStatus, PromptId};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use onboarding_core::models::{OnboardingStatus, PromptId};
 
 fn user(email: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email(email).expect("valid test user id")
