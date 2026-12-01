@@ -94,7 +94,14 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup' | 'google_drive';
+  source:
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'asana'
+    | 'clickup'
+    | 'google_drive';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -133,7 +140,14 @@ function WorkspaceImportTool(
     | 'ImportFromGoogleDrive'
   > &
     RenderContext & {
-      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup' | 'google_drive';
+      source:
+        | 'notion'
+        | 'linear'
+        | 'jira'
+        | 'hubspot'
+        | 'asana'
+        | 'clickup'
+        | 'google_drive';
     }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
