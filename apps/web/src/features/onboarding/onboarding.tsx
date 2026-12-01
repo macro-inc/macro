@@ -2,9 +2,8 @@ import { InviteOfferPanel } from '@app/features/gtm-invite/InviteOfferPanel';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { storeListingUrl } from '@core/mobile/native-update-link';
-import { fireAndForget } from '@core/util/fireAndForget';
+import { useSendDesktopLinkEmailMutation } from '@queries/auth/desktop-link-email';
 import { useUserInfoQuery } from '@queries/auth/user-info';
-import { authServiceClient } from '@service-auth/client';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
@@ -26,6 +25,7 @@ export function Onboarding(props: { next?: string }) {
   const context = createAppOnboardingContext();
   const navigate = useNavigate();
   const userInfoQuery = useUserInfoQuery();
+  const desktopLinkEmail = useSendDesktopLinkEmailMutation();
   // Agents never onboard, even when they open the link directly.
   createEffect(() => {
     if (userInfoQuery.data?.isAgent) navigate('/', { replace: true });
@@ -49,7 +49,7 @@ export function Onboarding(props: { next?: string }) {
       setHandoffTarget(target);
       // The handoff screen says to open Macro on a computer; email them the
       // link so it is waiting there. The server sends it once per address.
-      fireAndForget(authServiceClient.sendDesktopLinkEmail(), 'onboarding');
+      desktopLinkEmail.mutate();
     } else navigate(target, { replace: true });
   };
   const flow = () => (

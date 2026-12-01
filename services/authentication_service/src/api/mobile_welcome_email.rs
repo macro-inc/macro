@@ -228,7 +228,7 @@ pub async fn handler(
 /// nothing. Unlike the lead capture it tells Loops nothing: the account
 /// already exists, and `mobile_lead_captured` would enroll it in the lead
 /// nurture.
-#[tracing::instrument(skip(ctx, user_context), err(level = Level::INFO), fields(user_id=user_context.authorization.user.user_context.user_id))]
+#[tracing::instrument(skip(ctx, user_context), err(level = Level::INFO))]
 pub async fn desktop_link_handler(
     State(ctx): State<ApiContext>,
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
