@@ -53,6 +53,42 @@ export const fixturePage = (path: string): Response => {
           },
         };
       </script>`);
+  // Rendered from script, as some sign-up pages do: no data-callback in the
+  // DOM, the callback only in reCAPTCHA's own config, and Continue enabled
+  // only by it. The config's nesting and names mimic reCAPTCHA's minified
+  // ones, with a DOM node inside like the real thing.
+  if (path === '/recaptcha-render-callback')
+    return html(`
+      <form id="signup">
+        <div id="widget" class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="continue" disabled>Continue</button>
+      </form>
+      <script>
+        window.grecaptcha = { getResponse: () => '' };
+        window.___grecaptcha_cfg = {
+          clients: {
+            0: {
+              id: 0,
+              // Another object with a callback but no site key: never the widget's.
+              Ya: { callback: () => { document.body.dataset.wrongCallback = 'ran'; } },
+              Qt: { element: document.getElementById('widget') },
+              Lx: {
+                Dk: {
+                  sitekey: '${recaptchaTestKey}',
+                  size: 'normal',
+                  callback: (token) => {
+                    document.getElementById('continue').disabled = false;
+                    document.body.dataset.token = token;
+                    document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+                    document.body.dataset.response = window.grecaptcha.getResponse();
+                  },
+                },
+              },
+            },
+          },
+        };
+      </script>`);
   if (path === '/recaptcha-v3')
     return html(`
       <script type="text/plain" src="https://www.google.com/recaptcha/api.js?render=${recaptchaTestKey}"></script>

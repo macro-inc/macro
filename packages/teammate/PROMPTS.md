@@ -60,9 +60,9 @@ Per-function docs reach the model only on demand, through
 | Wake | Event | Request text | Source | ~tokens (fixed part) |
 |---|---|---|---|---|
 | Chat message(s) | `conversations` | `replyRequest` (decide, talk-only, failures, wording, attachments/email, calls, people, authority, relevance screen, final reply = log) + "Messages to consider" + "Recent history" | `capabilities/chat/prompt.ts:10,41`; called `events/handlers/chat.ts:136` | 950 + messages + history |
-| Unanswered rescue | task schedule | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:52`, `events/handlers/later.ts:15` | 60 + messages |
+| Unanswered rescue | a job (digest) | `rescueTask`, wrapped as a task (below) | `chat/prompt.ts:52`, `events/handlers/later.ts:15` | 60 + messages |
 | Heartbeat tick | `schedules` | `tickRequest` (notes path, snapshot rules, repo conflict + tracked-file recipes) + snapshot + diff | `capabilities/heartbeat/prompt.ts:6`, `heartbeat/live.ts:320`, `heartbeat/tick.ts:192` | 400 + snapshot |
-| Handed-over task (`doLater`, call `hand_off`) | `schedules` | "You handed yourself this task earlier…" + task + where to report | `capabilities/later/index.ts:36` | 60 + task |
+| Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |

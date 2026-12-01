@@ -169,6 +169,11 @@ Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
 domains must still be rejected as company domains.
 
+With the client cache available, the standalone company and contact dialogs can
+queue a create while offline. The dialog closes with a queued confirmation and
+the record appears in CRM after reconnection. Adding a new record directly to a
+pipeline waits for the server to assign its record ID.
+
 Team admins and owners merge duplicate companies while `enable-crm-merge` is
 on for them. Select two or more companies in a Companies list and press Merge
 in the selection toolbar, or choose Merge companies (several selected) or Merge
@@ -184,14 +189,20 @@ naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
-"try again" notice (or Try again, if the review itself hit it). The dialog
+"try again" notice (or Try again, if the review itself hit it). A review that
+gets no answer (a dropped connection) says it couldn't load and offers Try
+again; a confirm that gets none keeps the review and says to merge again under
+the same request key. Refusals keep their own message. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width.
+Verify with two throwaway companies on desktop and at phone width. The dialog's
+unanswered review and confirm, and a refused review, have a backend-free
+desktop/phone regression over scripted answers:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
@@ -1039,9 +1050,16 @@ After denial, company/contact routes and contact pages, CRM lists, search, CRM
 activity, references, and CRM-derived email thread grants require current access
 on each request. Batched record previews omit denied records too.
 Whole-team pipeline grants no longer apply. Individually or channel-shared
-pipelines retain their own values and opaque company/contact IDs, but resolving
-record names or opening records requires separate CRM access. Text previously
-copied into a pipeline cell remains visible as pipeline content.
+pipelines retain their own values, and each row's company or person keeps its
+name on desktop and phone (agents and the SDK also get its domain or email):
+`POST /crm/pipelines/{id}/previews` names, for anyone who can view the
+pipeline, only the records its rows reference, of a team the viewer belongs
+to, and never an archived company or hidden contact for a member. Clicking
+one opens the record's access-denied state; opening records still requires
+CRM access. Add deal, Add contact, the board's add-to-column action and the
+CRM import under **Settings > Integrations** are hidden only on a proven
+denial, and the server refuses those writes. Text previously copied into a
+pipeline cell remains visible as pipeline content.
 The denied records screen keeps navigation to these pipelines available on
 desktop and phone, including when access is revoked while a record is open.
 An open pipeline record's denied state retains the desktop navigation control,
@@ -1054,8 +1072,8 @@ still arrive under the existing notification policy. Opening the record requires
 current access. Exercise denial and regrant through direct API and agent requests
 as well as the UI. At desktop and phone widths, open records and an individually
 shared pipeline before denial, trigger fresh proof in each view and wait for local
-retirement, then verify record access is denied while the pipeline's own values
-remain visible. Check
+retirement, then verify record access is denied while the pipeline's own values and
+its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
 Regrant and verify fresh results return. Offline authored drafts and unrelated
 documents must survive this transition. Native verification requires a binary

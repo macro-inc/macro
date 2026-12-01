@@ -24,6 +24,7 @@ import {
   type SearchOperators,
   type SearchOperatorTag,
   type SearchOperatorTaskStatus,
+  type SearchQueryParts,
   searchOperatorIndexes,
 } from './search-operators';
 import {
@@ -90,6 +91,12 @@ export type SearchOperatorFilters = {
   /** The operators ask for something no item can be. */
   matchesNothing: boolean;
   /**
+   * An `in:` name without a `#` names a Mail label too, which the view's
+   * feed can't check: listed through it, the operators leave mail out, and
+   * the search service's results keep the mail it matched.
+   */
+  labelsMail: boolean;
+  /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
    * tags, which every item must also meet (`searchOperatorTagAst`).
    */
@@ -119,7 +126,11 @@ function userIds(group: SearchOperatorGroup, userId: string): string[] {
 }
 
 const names = (group: SearchOperatorGroup) =>
-  group.values.flatMap((value) => (value.kind === 'name' ? [value.name] : []));
+  group.values.flatMap((value) =>
+    value.kind === 'name' || value.kind === 'channel-or-label'
+      ? [value.name]
+      : []
+  );
 
 /** The tags a group's bound tokens stand for. */
 const boundTags = (group: SearchOperatorGroup) =>
@@ -190,14 +201,13 @@ export function searchOperatorFilters(
   const from = narrowed(
     groupsOf('from').map((group) => userIds(group, lookup.userId))
   );
-  const channels = narrowed(
-    groupsOf('in').map((group) =>
-      unique([
-        ...names(group).flatMap(lookup.channels),
-        ...boundChannels(group),
-      ])
-    )
+  const inGroups = groupsOf('in').map((group) =>
+    unique([...names(group).flatMap(lookup.channels), ...boundChannels(group)])
   );
+  const channels = shared(inGroups) ?? [];
+  // `in:` reaching no channel leaves channels and calls out, as on the
+  // service, and nothing else: a name without a `#` still names a Mail label.
+  const namesNoChannel = inGroups.length > 0 && channels.length === 0;
   const inboxes = narrowed(
     groupsOf('inbox').map((group) =>
       unique([...names(group).flatMap(lookup.inboxes), ...boundInboxes(group)])
@@ -217,7 +227,12 @@ export function searchOperatorFilters(
   const [firstGroup = [], ...otherGroups] = tagGroups;
   const tags = tagFilters(oneList ? tagGroups.flat() : firstGroup);
 
-  const indexes = searchOperatorIndexes(read);
+  const labelsMail = groupsOf('in').some((group) =>
+    group.values.some((value) => value.kind === 'channel-or-label')
+  );
+  const indexes = searchOperatorIndexes(read).filter(
+    (index) => !namesNoChannel || (index !== 'channels' && index !== 'calls')
+  );
   if (indexes.length === 0) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
@@ -238,8 +253,24 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
   };
+}
+
+/**
+ * The text a query sends the search service: none when an `in:` name alone
+ * is a channel the caller is in, which lists through the view's feed as
+ * `in:#` alone does; its mail label waits for a word.
+ */
+export function searchServiceText(
+  parts: SearchQueryParts,
+  lookup: SearchOperatorLookup
+): string {
+  const namesChannel = parts.channelNamesAlone.some(
+    (name) => lookup.channels(name).length > 0
+  );
+  return namesChannel ? '' : parts.serviceText;
 }
 
 /** `tags` as the view's tag filters, each option once. */
@@ -280,18 +311,25 @@ export function searchOperatorTagAst({
  */
 export function searchOperatorQuery({
   state,
-  indexes,
+  indexes: searched,
   matchesNothing,
+  labelsMail,
 }: SearchOperatorFilters): Query {
+  // The feed can't check a Mail label, so an `in:` name lists no mail here.
+  const indexes = labelsMail
+    ? searched?.filter((index) => index !== 'email')
+    : searched;
   // Nothing can match, so the feed is asked for nothing rather than paged
   // through for rows that would all be dropped.
-  if (matchesNothing) return defineQueryFilters({});
+  if (matchesNothing || indexes?.length === 0) return defineQueryFilters({});
   const query = compileSearchQuery(state);
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
   const include = {
-    ...(indexes && indexes.length > 1 ? searchIndexesFilters(indexes) : {}),
+    ...(indexes && (indexes.length > 1 || state.type === 'all')
+      ? searchIndexesFilters(indexes)
+      : {}),
     ...query.include,
   };
   // A tag narrows every kind that carries tags, as on the service, while a

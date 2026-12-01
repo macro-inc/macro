@@ -6,13 +6,9 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
-import {
-  getUnmaintainedGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-} from '../soup/graphql/active-queries';
+import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 
 export type MarkThreadAsSeenParams = { threadId: string };
 export type MarkThreadAsUnreadParams = { threadId: string };
@@ -27,14 +23,11 @@ export type MarkThreadAsUnreadResult =
 export async function markEmailThreadSeen(
   params: MarkThreadAsSeenParams
 ): Promise<void> {
-  const disposition = await markGraphqlEmailThreadSeen(
+  await markGraphqlEmailThreadSeen(
     getGraphqlSoupClient(),
     params.threadId,
     getUnmaintainedGraphqlSoupRevalidations()
   );
-  if (disposition === 'committed' && !graphqlCacheEnabled()) {
-    await refreshActiveGraphqlSoupQueries({ notificationsOnly: true });
-  }
 }
 
 function observeUnreadSettlement(host: CacheHost, uuid: string) {
@@ -78,8 +71,6 @@ export async function markEmailThreadUnread(
     );
     queued = disposition === 'queued';
     if (queued) return { kind: 'queued', settlement: tracked?.settlement };
-    if (!graphqlCacheEnabled())
-      await refreshActiveGraphqlSoupQueries({ notificationsOnly: true });
     return { kind: 'committed' };
   } finally {
     if (!queued) tracked?.stop();

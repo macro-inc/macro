@@ -804,18 +804,31 @@ it('does not open an import requested before CRM access was proven', () => {
   expect(screen.getByText('Import dialog')).toBeTruthy();
 });
 
-it.each([false, true])(
-  'does not open a shared pipeline record after denial (touch: %s)',
-  (touch) => {
-    fixture.touch = touch;
-    fixture.canAccess = () => false;
-    const { record } = setup('pipeline:sales');
-    fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
-    expect(record.open).not.toHaveBeenCalled();
-    expect(fixture.openWithSplit).not.toHaveBeenCalled();
-    expect(screen.getByText('Sales table')).toBeTruthy();
-  }
-);
+it('shows the denied record state for a shared pipeline row on desktop', () => {
+  fixture.touch = false;
+  fixture.canAccess = () => false;
+  const { record } = setup('pipeline:sales');
+  fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
+  expect(record.open).toHaveBeenCalledExactlyOnceWith([
+    { type: 'company', id: 'acme', name: '' },
+  ]);
+  expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
+  expect(screen.queryByText('Sales record company:acme')).toBeNull();
+  expect(
+    screen.getByRole('group', { name: 'Navigation controls' })
+  ).toBeTruthy();
+});
+
+it('opens a shared pipeline row in its own split on touch after denial', () => {
+  fixture.canAccess = () => false;
+  setup('pipeline:sales');
+  fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
+  expect(fixture.openWithSplit).toHaveBeenCalledExactlyOnceWith(
+    { type: 'company', id: 'acme' },
+    { activate: true }
+  );
+  expect(screen.getByText('Sales table')).toBeTruthy();
+});
 
 it('offers pipeline navigation instead of a denied Companies destination', () => {
   fixture.touch = false;

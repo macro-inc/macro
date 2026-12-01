@@ -544,7 +544,8 @@ function reconciledPage(
         thrownFetchFailure
       ).andThen(({ records }) =>
         tableRows(
-          materializeReconciledSoup(result.keys, records, baseline.items),
+          materializeReconciledSoup(result.keys, records, baseline.items)
+            .records,
           step
         ).map((rows) => ({ rows, next: null }))
       );

@@ -109,7 +109,7 @@ Summarize the launch doc.
 
 Nobody is waiting on a reply: leave what you found in your notes.
 
-Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, then keep going or stop. A milestone worth knowing is reportProgress kind "milestone". End with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If the run ends without it, they are told you stopped without finishing."
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: task, report in thread 1`] = `
@@ -119,7 +119,7 @@ Summarize the launch doc.
 
 Whoever asked is waiting in channel channel-1, in the thread of message message-1.
 
-Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line, then keep going or stop. A milestone worth knowing is reportProgress kind "milestone". End with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If the run ends without it, they are told you stopped without finishing."
+Its task id is later-1. When you hit something you can't get past (a check you can't pass, an answer only a person has), say so with reportProgress, kind "blocker", in a plain line. If you can work around it, keep going; if only a person's answer gets you past it, end the run there without finishTask: the task waits, and starts again with their answer as soon as they reply. A milestone worth knowing is reportProgress kind "milestone". Unless you are ending on such a blocker, end with finishTask exactly once, outcome "done" or "failed": its text is your final word to whoever asked, so put the result, or what stopped you, in it, not in a separate message. If a run that isn't waiting on a person ends without it, they are told you stopped without finishing."
 `;
 
 exports[`wake requests: secrets decided, wake 1`] = `
@@ -477,9 +477,11 @@ longer than a lookup, hand to yourself with \`doLater\`, with the conversation i
 came from and the line saying you're on it, which is posted once the task is
 saved: you are woken for it on its own, with time to do it. In that run, say
 what blocks you with \`reportProgress\` and end with \`finishTask\`, your final
-word where you were asked. Each wake shows you each task you have handed
-yourself and where it stands, so you can say what is going on, and don't hand
-over the same one twice.
+word where you were asked; when only a person's answer gets you further, end
+the run on the blocker and their reply starts the task again. You work on one
+task at a time; the rest wait in line. Each wake shows you each task you have
+handed yourself and where it stands, so you can say what is going on, and
+don't hand over the same one twice.
 
 Anything that should happen on a clock is a schedule (\`setSchedule\`, or
 \`scheduleAction\` for one that messages your owner or wakes you by itself).

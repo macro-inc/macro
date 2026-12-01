@@ -1,12 +1,18 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { Show } from 'solid-js';
+import { createRoot, createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ImportAction } from './import-action';
+import { connectorDescription, ImportAction } from './import-action';
 
-const flags = vi.hoisted(() => ({ on: false }));
+const access = vi.hoisted(() => ({ allowed: true }));
+vi.mock('@service-storage/crm-access-authority', () => ({
+  crmAccessAllowed: () => access.allowed,
+}));
+
+// A rollout flag the test can flip while the action stays mounted.
+const flag = createRoot(() => createSignal(false));
 vi.mock('@app/features/connector-import/primitives/import-flags', () => ({
-  useImportFlags: () => () => flags.on,
+  useImportFlags: () => () => flag[0](),
 }));
 
 // Stands in for the lazily loaded import dialog host.
@@ -28,7 +34,8 @@ vi.mock('@app/features/connector-import/connector-import-dialog', () => ({}));
 
 afterEach(() => {
   cleanup();
-  flags.on = false;
+  access.allowed = true;
+  flag[1](false);
 });
 
 it('opens the importer for just the chosen app', async () => {
@@ -43,16 +50,47 @@ it('offers no import for apps Macro cannot import from', () => {
   expect(screen.queryByRole('button', { name: 'Import from Zoom' })).toBeNull();
 });
 
-it('offers the ClickUp import only while its rollout flag is on', () => {
-  render(() => <ImportAction appSlug="clickup" name="ClickUp" />);
+it('withholds the CRM import from a member whose CRM access is off', () => {
+  render(() => <ImportAction appSlug="hubspot" name="HubSpot" />);
   expect(
-    screen.queryByRole('button', { name: 'Import from ClickUp' })
-  ).toBeNull();
+    screen.getByRole('button', { name: 'Import from HubSpot' })
+  ).toBeTruthy();
   cleanup();
 
-  flags.on = true;
-  render(() => <ImportAction appSlug="clickup" name="ClickUp" />);
+  access.allowed = false;
+  render(() => (
+    <>
+      <ImportAction appSlug="hubspot" name="HubSpot" />
+      <ImportAction appSlug="jira" name="Jira" />
+    </>
+  ));
   expect(
-    screen.getByRole('button', { name: 'Import from ClickUp' })
-  ).toBeTruthy();
+    screen.queryByRole('button', { name: 'Import from HubSpot' })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Import from Jira' })).toBeTruthy();
+  expect(connectorDescription('hubspot', 'HubSpot', () => true)).toBe(
+    'Agents can use HubSpot when you ask them to. Nothing is copied into Macro.'
+  );
+});
+
+it('follows the ClickUp rollout flag while mounted', async () => {
+  const button = () =>
+    screen.queryByRole('button', { name: 'Import from ClickUp' });
+  render(() => <ImportAction appSlug="clickup" name="ClickUp" />);
+  expect(button()).toBeNull();
+
+  flag[1](true);
+  expect(button()).toBeTruthy();
+  fireEvent.click(button() as HTMLElement);
+  expect(
+    (await screen.findByRole('dialog', { name: 'Import tasks' })).textContent
+  ).toBe('ClickUp');
+
+  // Withdrawn while open: the importer closes and stays closed.
+  flag[1](false);
+  expect(button()).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  flag[1](true);
+  expect(button()).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
