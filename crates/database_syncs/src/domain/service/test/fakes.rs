@@ -850,6 +850,7 @@ impl NotionApi for FakeNotion {
         };
         Ok(RowsPage {
             unread: *self.unread.lock().unwrap(),
+            cut: Vec::new(),
             rows: page,
             next: match more {
                 Some(cursor) => RowsNext::More { cursor },

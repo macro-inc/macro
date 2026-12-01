@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::domain::model::{
-    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage,
-    SearchHit, SearchObject,
+    CutReferences, NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged,
+    ReferenceKind, RowsNext, RowsPage, SearchHit, SearchObject,
 };
 use crate::domain::ports::{NotionApi, NotionError};
 
@@ -273,6 +273,9 @@ struct PacerState {
     next: Instant,
     /// No request goes before this, whenever it took its turn.
     held_until: Instant,
+    /// When the last request went, so one woken late still waits an
+    /// interval after it.
+    last_sent: Option<Instant>,
 }
 
 impl RequestPacer {
@@ -284,29 +287,36 @@ impl RequestPacer {
             state: Mutex::new(PacerState {
                 next: now,
                 held_until: now,
+                last_sent: None,
             }),
         }
     }
 
     /// Wait for this request's turn. A hold Notion asks for while a request
-    /// waits holds it too: it takes a new turn after the hold.
+    /// waits holds it too. Whether it goes is decided when it wakes, under
+    /// the lock: it goes only past any hold and an interval after the last
+    /// request that went, so requests woken late never go together.
     pub(crate) async fn wait(&self) {
+        let mut slot = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let slot = state.next.max(state.held_until).max(Instant::now());
+            state.next = slot + self.interval;
+            slot
+        };
         loop {
-            let slot = {
-                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                let slot = state.next.max(state.held_until).max(Instant::now());
-                state.next = slot + self.interval;
-                slot
-            };
             tokio::time::sleep_until(slot).await;
-            let held_until = self
-                .state
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .held_until;
-            if Instant::now() >= held_until {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = Instant::now();
+            let ready_at = state.held_until.max(
+                state
+                    .last_sent
+                    .map_or(now, |last_sent| last_sent + self.interval),
+            );
+            if now >= ready_at {
+                state.last_sent = Some(now);
                 return;
             }
+            slot = ready_at;
         }
     }
 
@@ -457,18 +467,19 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
             if !property.value.truncated() {
                 continue;
             }
-            let people = matches!(property.value, WireValue::People { .. });
-            let references = self.all_references(&page.id, &property.id).await?;
-            property.value = if people {
-                WireValue::People {
+            let Some(kind) = property.value.reference_kind() else {
+                continue;
+            };
+            let references = self.all_references(&page.id, &property.id, kind).await?;
+            property.value = match kind {
+                ReferenceKind::People => WireValue::People {
                     people: references,
                     has_more: false,
-                }
-            } else {
-                WireValue::Relation {
+                },
+                ReferenceKind::Relation => WireValue::Relation {
                     relation: references,
                     has_more: false,
-                }
+                },
             };
         }
         Ok(page.into_page())
@@ -478,26 +489,23 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
         &self,
         page: &NotionId,
         property: &str,
+        kind: ReferenceKind,
     ) -> Result<Vec<wire::WireReference>, NotionError> {
         let mut references = Vec::new();
         let mut cursor: Option<String> = None;
         let mut seen_cursors: HashSet<String> = HashSet::new();
         for _ in 0..REFERENCE_PAGES {
-            let read = NotionRead::PageProperty {
-                page: page.clone(),
-                property: property.to_owned(),
-                cursor: cursor.take(),
-            };
-            let endpoint = <&'static str>::from(read.endpoint());
-            let list: WireList = self.request(read).await?;
-            for item in &list.results {
-                let item = WirePropertyItem::deserialize(item).map_err(|error| {
-                    NotionError::Decode(format!("{endpoint}: {}", serde_class(&error)))
-                })?;
-                references.extend(item.reference().map(|id| wire::WireReference { id }));
-            }
-            match list.next(endpoint)? {
-                Some(next) => cursor = Some(followed(endpoint, &mut seen_cursors, next)?),
+            let listed = self
+                .references_page(page, property, kind, cursor.take())
+                .await?;
+            references.extend(
+                listed
+                    .results
+                    .into_iter()
+                    .map(|id| wire::WireReference { id }),
+            );
+            match listed.next_cursor {
+                Some(next) => cursor = Some(followed("page_property", &mut seen_cursors, next)?),
                 None => return Ok(references),
             }
         }
@@ -506,27 +514,156 @@ impl<Transport: NotionTransport> NotionRestClient<Transport> {
         )))
     }
 
+    /// One page of a property's references, every one of `kind`.
+    async fn references_page(
+        &self,
+        page: &NotionId,
+        property: &str,
+        kind: ReferenceKind,
+        cursor: Option<String>,
+    ) -> Result<Paged<NotionId>, NotionError> {
+        let read = NotionRead::PageProperty {
+            page: page.clone(),
+            property: property.to_owned(),
+            cursor,
+        };
+        let endpoint = <&'static str>::from(read.endpoint());
+        let list: WireList = self.request(read).await?;
+        let mut results = Vec::with_capacity(list.results.len());
+        for item in &list.results {
+            let item = WirePropertyItem::deserialize(item).map_err(|error| {
+                NotionError::Decode(format!("{endpoint}: {}", serde_class(&error)))
+            })?;
+            let id = item.reference(kind).ok_or_else(|| {
+                NotionError::Decode(format!("{endpoint}: an item of another kind"))
+            })?;
+            results.push(id);
+        }
+        Ok(Paged {
+            results,
+            next_cursor: list.next(endpoint)?,
+        })
+    }
+
     /// A query page's rows, and how many of its items could not be read as
-    /// rows (partial or unexpected page objects).
-    async fn pages(&self, list: &WireList) -> Result<(Vec<NotionPage>, usize), NotionError> {
+    /// rows: partial or unexpected page objects, and rows whose cut-off
+    /// references Notion would not list (a row deleted meanwhile, or an
+    /// unreadable listing). With `hydrate` off, cut-off references stay
+    /// cut off and are listed for the caller instead.
+    async fn pages(
+        &self,
+        list: &WireList,
+        hydrate: bool,
+    ) -> Result<(Vec<NotionPage>, usize, Vec<CutReferences>), NotionError> {
         let mut pages = Vec::with_capacity(list.results.len());
         let mut unread = 0;
+        let mut cut = Vec::new();
         for item in &list.results {
-            match WireObject::deserialize(item) {
-                Ok(WireObject::Page(page)) => pages.push(self.complete(page).await?),
+            let page = match WireObject::deserialize(item) {
+                Ok(WireObject::Page(page)) => page,
                 // Child data sources of a wiki are not rows.
-                Ok(WireObject::DataSource(_)) => {}
+                Ok(WireObject::DataSource(_)) => continue,
                 Ok(WireObject::Other) => {
                     unread += 1;
                     skip(item, None);
+                    continue;
                 }
                 Err(error) => {
                     unread += 1;
                     skip(item, Some(&error));
+                    continue;
                 }
+            };
+            if !hydrate {
+                cut.extend(page.properties.iter().filter_map(|(name, property)| {
+                    let kind = property.value.reference_kind()?;
+                    property.value.truncated().then(|| CutReferences {
+                        page: page.id.clone(),
+                        property_id: property.id.clone(),
+                        property: name.clone(),
+                        kind,
+                    })
+                }));
+                pages.push(page.into_page());
+                continue;
+            }
+            let id = page.id.clone();
+            match self.complete(page).await {
+                Ok(page) => pages.push(page),
+                Err(error @ (NotionError::NotFound | NotionError::Decode(_))) => {
+                    unread += 1;
+                    tracing::warn!(
+                        page = %id,
+                        error_class = <&'static str>::from(error.class()),
+                        "skipping a Notion row whose references could not be read"
+                    );
+                }
+                Err(error) => return Err(error),
             }
         }
-        Ok((pages, unread))
+        Ok((pages, unread, cut))
+    }
+
+    /// One page of a data source's rows; see
+    /// [`NotionApi::query_data_source`] and [`NotionApi::query_rows`].
+    async fn query(
+        &self,
+        id: &NotionId,
+        cursor: Option<String>,
+        hydrate: bool,
+    ) -> Result<RowsPage, NotionError> {
+        let cursor = match cursor {
+            Some(cursor) => serde_json::from_str::<QueryCursor>(&cursor).map_err(|error| {
+                NotionError::Decode(format!("query cursor: {}", serde_class(&error)))
+            })?,
+            None => QueryCursor::default(),
+        };
+        let mut body = serde_json::json!({
+            "page_size": PAGE_SIZE,
+            "sorts": [{"timestamp": "created_time", "direction": "ascending"}],
+        });
+        if let Some(after) = cursor.created_on_or_after {
+            body["filter"] = serde_json::json!({
+                "timestamp": "created_time",
+                "created_time": {"on_or_after": after.to_rfc3339_opts(SecondsFormat::Millis, true)},
+            });
+        }
+        if let Some(start) = &cursor.start_cursor {
+            body["start_cursor"] = serde_json::Value::String(start.clone());
+        }
+        let list: WireList = self
+            .request(NotionRead::QueryDataSource {
+                id: id.clone(),
+                body,
+            })
+            .await?;
+        let (rows, unread, cut) = self.pages(&list, hydrate).await?;
+
+        let next = match list.next("query_data_source")? {
+            Some(start) => QueryCursor {
+                start_cursor: Some(start),
+                created_on_or_after: cursor.created_on_or_after,
+            }
+            .resume()?,
+            None if list.incomplete() => match rows.last() {
+                Some(last) if Some(last.created) != cursor.created_on_or_after => QueryCursor {
+                    start_cursor: None,
+                    created_on_or_after: Some(last.created),
+                }
+                .resume()?,
+                _ => {
+                    tracing::warn!(data_source = %id, "query stopped at Notion's cap without progress; rows are missing");
+                    RowsNext::Truncated
+                }
+            },
+            None => RowsNext::End,
+        };
+        Ok(RowsPage {
+            rows,
+            next,
+            unread,
+            cut,
+        })
     }
 }
 
@@ -634,52 +771,25 @@ impl<Transport: NotionTransport> NotionApi for NotionRestClient<Transport> {
         id: &NotionId,
         cursor: Option<String>,
     ) -> Result<RowsPage, NotionError> {
-        let cursor = match cursor {
-            Some(cursor) => serde_json::from_str::<QueryCursor>(&cursor)
-                .map_err(|error| NotionError::Decode(format!("query cursor: {error}")))?,
-            None => QueryCursor::default(),
-        };
-        let mut body = serde_json::json!({
-            "page_size": PAGE_SIZE,
-            "sorts": [{"timestamp": "created_time", "direction": "ascending"}],
-        });
-        if let Some(after) = cursor.created_on_or_after {
-            body["filter"] = serde_json::json!({
-                "timestamp": "created_time",
-                "created_time": {"on_or_after": after.to_rfc3339_opts(SecondsFormat::Millis, true)},
-            });
-        }
-        if let Some(start) = &cursor.start_cursor {
-            body["start_cursor"] = serde_json::Value::String(start.clone());
-        }
-        let list: WireList = self
-            .request(NotionRead::QueryDataSource {
-                id: id.clone(),
-                body,
-            })
-            .await?;
-        let (rows, unread) = self.pages(&list).await?;
+        self.query(id, cursor, true).await
+    }
 
-        let next = match list.next("query_data_source")? {
-            Some(start) => QueryCursor {
-                start_cursor: Some(start),
-                created_on_or_after: cursor.created_on_or_after,
-            }
-            .resume()?,
-            None if list.incomplete() => match rows.last() {
-                Some(last) if Some(last.created) != cursor.created_on_or_after => QueryCursor {
-                    start_cursor: None,
-                    created_on_or_after: Some(last.created),
-                }
-                .resume()?,
-                _ => {
-                    tracing::warn!(data_source = %id, "query stopped at Notion's cap without progress; rows are missing");
-                    RowsNext::Truncated
-                }
-            },
-            None => RowsNext::End,
-        };
-        Ok(RowsPage { rows, next, unread })
+    async fn query_rows(
+        &self,
+        id: &NotionId,
+        cursor: Option<String>,
+    ) -> Result<RowsPage, NotionError> {
+        self.query(id, cursor, false).await
+    }
+
+    async fn page_references(
+        &self,
+        page: &NotionId,
+        property_id: &str,
+        kind: ReferenceKind,
+        cursor: Option<String>,
+    ) -> Result<Paged<NotionId>, NotionError> {
+        self.references_page(page, property_id, kind, cursor).await
     }
 
     async fn users(&self, cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
@@ -766,6 +876,12 @@ fn failure(response: TransportResponse) -> Failure {
             error: NotionError::RateLimited { retry_after },
             retry_after,
         },
+        // Notion's overloaded status, outside the standard set: Notion asks
+        // clients to back off from it as from a rate limit.
+        (status, _) if status.as_u16() == 529 => Failure::Transient {
+            error: NotionError::RateLimited { retry_after },
+            retry_after,
+        },
         (
             StatusCode::INTERNAL_SERVER_ERROR
             | StatusCode::BAD_GATEWAY
@@ -773,12 +889,7 @@ fn failure(response: TransportResponse) -> Failure {
             | StatusCode::GATEWAY_TIMEOUT,
             _,
         ) => Failure::Transient {
-            retry_after: response.retry_after,
-            error: upstream(response),
-        },
-        // Notion's overloaded status, outside the standard set.
-        (status, _) if status.as_u16() == 529 => Failure::Transient {
-            retry_after: response.retry_after,
+            retry_after,
             error: upstream(response),
         },
         // Notion's answer to a revoked or expired token
@@ -844,14 +955,45 @@ fn followed(
     }
 }
 
+/// What an object the client could not read said it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum SkippedKind {
+    Page,
+    DataSource,
+    User,
+    PropertyItem,
+    /// A kind this client does not know.
+    Other,
+    /// No `object` at all.
+    Missing,
+}
+
+/// An unreadable object's id, when it parses as one, and its kind: never
+/// its raw strings, which need not be either.
+fn skipped(item: &serde_json::Value) -> (Option<NotionId>, SkippedKind) {
+    let id = item
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .and_then(NotionId::parse);
+    let kind = match item.get("object").and_then(serde_json::Value::as_str) {
+        None => SkippedKind::Missing,
+        Some("page") => SkippedKind::Page,
+        Some("data_source") => SkippedKind::DataSource,
+        Some("user") => SkippedKind::User,
+        Some("property_item") => SkippedKind::PropertyItem,
+        Some(_) => SkippedKind::Other,
+    };
+    (id, kind)
+}
+
 /// Log an object the client cannot read: its id and the error's class, never
 /// the error's text, which can quote the object's content.
 fn skip(item: &serde_json::Value, error: Option<&serde_json::Error>) {
-    let id = item.get("id").and_then(serde_json::Value::as_str);
-    let object = item.get("object").and_then(serde_json::Value::as_str);
+    let (id, kind) = skipped(item);
     tracing::warn!(
-        id,
-        object,
+        id = id.as_ref().map(NotionId::as_str),
+        object = <&'static str>::from(kind),
         error_class = error.map(serde_class),
         "skipping a Notion object the importer cannot read"
     );
