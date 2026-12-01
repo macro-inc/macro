@@ -17,7 +17,6 @@ import {
   createPerQueryIDBStore,
   type StringKeyPrefix,
 } from './persistence/per-query-idb';
-import { soupKeys } from './soup/keys';
 
 /**
  * The REST channel list and channel activity reads earlier versions saved in
@@ -102,14 +101,16 @@ export function createQueryPersistenceScopes(
     ...(isNativeMobilePlatform()
       ? [
           {
+            // REST Soup list pages are no longer read or persisted. The scope
+            // stays listed so logout still wipes what earlier versions saved
+            // here.
             store: createPerQueryIDBStore({
               dbName: scopedKey('soup-list-queries'),
             }),
             maxAge: { value: 7, unit: 'd' },
             buster,
-            shouldPersist: (queryKey: QueryKey) =>
-              partialMatchKey(queryKey, soupKeys.astItems._def),
-            shouldRestore: hasLoginCookie,
+            shouldPersist: () => false,
+            shouldRestore: () => false,
           } satisfies PersistScope,
           {
             // A cold start draws the periods seen last, in their calendar

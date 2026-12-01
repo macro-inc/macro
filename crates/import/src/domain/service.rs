@@ -32,6 +32,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod admission;
+mod crm_workspace;
 mod hubspot_workspace;
 pub(crate) mod lifecycle;
 mod notion_workspace;
@@ -319,7 +320,8 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         ImportSource,
         Arc<dyn import_tracker::domain::model::TrackerConnections>,
     >,
-    hubspot: Option<HubspotImport>,
+    hubspot: Option<Arc<dyn import_hubspot::domain::HubspotConnections>>,
+    crm_writer: Option<Arc<dyn crate::domain::ports::CrmImportWriter>>,
     rollout: Arc<dyn crate::domain::ports::ImportRollout>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
@@ -330,13 +332,6 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     jobs: WorkspaceJobs,
     mirror_locks: Arc<PersonalMirrorLocks>,
     reservation_clock: Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>,
-}
-
-/// The HubSpot reader and the CRM writer a host wires together.
-#[derive(Clone)]
-struct HubspotImport {
-    reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
-    writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
 }
 
 /// Weak slots keep in-run mirror exclusion per user without retaining inactive locks.
@@ -375,6 +370,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
+            crm_writer: self.crm_writer.clone(),
             rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
@@ -403,6 +399,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
             hubspot: None,
+            crm_writer: None,
             rollout: Arc::new(crate::domain::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
@@ -429,6 +426,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
@@ -442,14 +440,17 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         }
     }
 
-    /// Register the read-only Linear and Jira adapters supplied by the host.
+    /// Register the read-only Linear, Jira and Asana adapters supplied by
+    /// the host.
     pub fn with_tracker_connections(
         mut self,
         linear: Arc<dyn import_tracker::domain::model::TrackerConnections>,
         jira: Arc<dyn import_tracker::domain::model::TrackerConnections>,
+        asana: Arc<dyn import_tracker::domain::model::TrackerConnections>,
     ) -> Self {
         self.trackers.insert(ImportSource::Linear, linear);
         self.trackers.insert(ImportSource::Jira, jira);
+        self.trackers.insert(ImportSource::Asana, asana);
         self
     }
 
@@ -463,6 +464,16 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Read HubSpot portals through `reader`. Hosts without it report
+    /// HubSpot as unavailable.
+    pub fn with_hubspot(
+        mut self,
+        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
+    ) -> Self {
+        self.hubspot = Some(reader);
+        self
+    }
+
     /// Decide which users may plan an import still being rolled out
     /// through `rollout`. Hosts without it leave every flagged import off.
     pub fn with_import_rollout(
@@ -473,14 +484,14 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
-    /// Read HubSpot portals through `reader` and write them into the team's
-    /// CRM through `writer`. Hosts without it report HubSpot as unavailable.
-    pub fn with_hubspot(
+    /// Write every CRM import (HubSpot and later sources) into the team's
+    /// CRM through `writer`. Hosts without it report CRM imports as
+    /// unavailable.
+    pub fn with_crm_writer(
         mut self,
-        reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
         writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
     ) -> Self {
-        self.hubspot = Some(HubspotImport { reader, writer });
+        self.crm_writer = Some(writer);
         self
     }
 
@@ -516,6 +527,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
@@ -781,10 +793,11 @@ where
                 .await
             }
             // Notion rows go through the agent session, never here; Jira,
-            // HubSpot and ClickUp rows only through their reviewed workspace
+            // Asana and HubSpot rows only through their reviewed workspace
             // writes.
             ImportSource::Notion
             | ImportSource::Jira
+            | ImportSource::Asana
             | ImportSource::Hubspot
             | ImportSource::Clickup => return,
         };
@@ -1013,7 +1026,10 @@ where
         for id in &import_ids {
             if let Some(row) = self.repo.get(&user, *id).await?
                 && (row.metadata.get("plan").is_some()
-                    || matches!(row.source, ImportSource::Jira | ImportSource::Clickup))
+                    || matches!(
+                        row.source,
+                        ImportSource::Jira | ImportSource::Asana | ImportSource::Clickup
+                    ))
             {
                 return Err(ImportError::NotReady(
                     "Workspace plans must be approved through their review.",
@@ -1424,6 +1440,11 @@ where
             ImportSource::Jira => {
                 return Err(ImportError::NotReady(
                     "Jira imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Asana => {
+                return Err(ImportError::NotReady(
+                    "Asana imports require an approved workspace review.",
                 ));
             }
             ImportSource::Hubspot => {

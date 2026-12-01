@@ -211,7 +211,7 @@ export function createMergeCommands(
         };
       });
     },
-    commit(input) {
+    commit(input, onHeld) {
       return Telemetry.span('crm.merge.commit', async (span) => {
         span.setAttr('crm.merge.record_type', recordType);
         span.setAttr('crm.record_id', input.survivorId);
@@ -226,7 +226,11 @@ export function createMergeCommands(
                 recordType: recordType === 'company' ? 'COMPANY' : 'CONTACT',
                 sharingRules: input.sharingRules === 'keep' ? 'KEEP' : 'STOP',
               },
-              save
+              save,
+              () => {
+                span.setAttr('crm.merge.held', true);
+                onHeld?.();
+              }
             )
           )
           .catch((error: unknown) => ({ refusal: commitRefusal(error) }));

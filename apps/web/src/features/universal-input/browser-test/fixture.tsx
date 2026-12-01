@@ -32,6 +32,7 @@ import { ComposeSubjectField } from '../../email-compose/components/compose-subj
 import { SearchbarInput } from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
 import { parsePropertyDraft } from '../../property/utils/parse-property-draft';
 import type { InputLayoutParts } from '../context/capabilities';
+import { InputInferenceError } from '../core/failure';
 import { searchDraftText, searchNeedsWord } from '../core/search';
 import { SearchDraft } from '../views/search-draft';
 import { globalSearchRequests } from './global-search-service-fixture';
@@ -659,6 +660,8 @@ export function UniversalInputFixture(
       const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
       await new Promise((r) => setTimeout(r, delay));
+      // `extract-fail` stands in for a model that times out or errors.
+      if (params.has('extract-fail')) throw new InputInferenceError('timeout');
       return {
         revision,
         intent,

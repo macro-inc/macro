@@ -99,8 +99,6 @@ async function boot(world: WorldCore) {
   }));
   vi.doMock('@queries/soup/cache', () => ({
     invalidateAllSoup: () => {},
-    invalidateSoupEntity: () => {},
-    refetchSoupEntity: async () => {},
   }));
   vi.doMock('@queries/soup/graphql/active-queries', () => ({
     getUnmaintainedGraphqlSoupRevalidations: () => [],
@@ -318,11 +316,7 @@ async function boot(world: WorldCore) {
     retryDraft: queue.retryEmailDraftSynchronization,
     readDraft: queue.readEmailDraft,
     watchDrafts: queue.watchEmailDrafts,
-    async saveDraft({
-      completingThread,
-      previousThreadId,
-      ...input
-    }: Parameters<EmailDraftStorage['saveDraft']>[0]) {
+    async saveDraft(input: Parameters<EmailDraftStorage['saveDraft']>[0]) {
       const draftId = input.clientHandles?.draftId ?? input.draft.db_id;
       const threadId =
         input.clientHandles?.threadId ?? input.draft.thread_db_id;
@@ -353,8 +347,6 @@ async function boot(world: WorldCore) {
           }),
           localRevision: local?.revision,
         },
-        completingThread,
-        previousThreadId,
       });
       if (outcome.kind === 'rejected')
         throw new DraftPersistRejected(outcome.code);

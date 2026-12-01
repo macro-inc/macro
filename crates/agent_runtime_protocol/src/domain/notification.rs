@@ -214,6 +214,8 @@ pub enum ImportWorkspace {
     Jira,
     /// HubSpot deal pipelines, companies, contacts and deals.
     Hubspot,
+    /// Asana projects and tasks.
+    Asana,
     /// ClickUp Workspaces, Spaces, Folders, Lists and tasks.
     Clickup,
 }

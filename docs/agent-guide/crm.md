@@ -31,7 +31,8 @@ and People. Members with CRM access receive its task-composer preset. Members
 whose access is proven get the Customer / Contact pill when creating tasks, and
 empty **Companies** and **Contacts** rows in every task's and project's
 Properties panel (see the Tasks guide); neither shows, set or not, while the
-access check is pending, after it fails, or to anyone else. Global task creation uses the standard
+access check is pending, after it fails, or to anyone else, and the same holds
+for a document's Companies and Contacts (see the Documents guide). Global task creation uses the standard
 composer; record-level New task still associates the new task with that record.
 Task creation opens immediately from the focused pane's registered preset,
 without fetching record details. Contact company prefills use already-loaded
@@ -192,15 +193,30 @@ notice; when the merge flag couldn't be read, the review stays open with a
 "try again" notice (or Try again, if the review itself hit it). A review that
 gets no answer (a dropped connection) says it couldn't load and offers Try
 again; a confirm that gets none keeps the review and says to merge again under
-the same request key. Refusals keep their own message. The dialog
+the same request key. Refusals keep their own message. A merge the mutation
+queue holds can be closed: offline, the dialog says so at once; online (a cache
+owner handoff, other writes queued ahead), it says sending is taking longer once
+the merge has been held for two seconds. Once offered, Close stays until the
+merge answers, even if the connection comes back first. Closing clears the list selection, the
+merge still runs once, and its toast (or, if it is refused, a failure toast)
+comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
+as the steps change: the search, the record kept, Try again or Close, a ready
+review's Back (never the merge itself), and the merge when its review stays for
+another try. When the dialog closes, the list's focus and the keyboard return to
+the row of the record that stays after a merge, or else to the row the merge
+was opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
-one "merged … into this" entry with the team-visible values it dropped. The same
+one "merged … into this" entry with the team-visible values it dropped.
+Notifications about a merged company, such as a mention in its Discussion,
+stay in Notifications as notifications about the company that stays and open
+it at their message. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
 Verify with two throwaway companies on desktop and at phone width. The dialog's
-unanswered review and confirm, and a refused review, have a backend-free
+unanswered review and confirm, a refused review, keyboard focus and where it
+lands after closing, and a confirm held offline or online have a backend-free
 desktop/phone regression over scripted answers:
 `bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
@@ -213,6 +229,7 @@ sharing, as for companies; a teammate's notice and Sharing history then say
 people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
+person who stays, as do their notifications, listed in Notifications under the
 person who stays. The routes take `recordType: "contact"`, and the SDK has
 `crm.merges.previewContacts` and `mergeContacts`. Verify with two throwaway
 contacts on desktop and at phone width: the person who stays has every
@@ -220,7 +237,14 @@ address, pipeline entry, task reference and discussion message.
 
 Desktop `Search companies` and `Search people` start as outlined icon buttons
 and expand into the shared Email/Tasks search bar. Command-F expands and focuses
-the field; Close or Escape clears the query and returns to the icon.
+the field. Escape leaves the field with the query kept; Close, or Escape again
+in the list, clears the query and returns to the icon.
+Both searches narrow the list on the server after a short typing pause and keep
+its sort and paging: Companies match a company's name (its own, else a domain's
+directory name) or any of its domains, People a contact's name or email. A
+website address typed or pasted into Companies
+(`https://www.example.com/pricing`) matches by its host. Neither uses the search
+service, so a new company is found at once.
 
 On touch devices, CRM uses the same scrollable pill tabs as Tasks in the top
 header: Companies, People, Sales Tasks, Sales Email, Sales Notes, Sales Calls, available pipelines, and
@@ -586,14 +610,22 @@ members and agents. A message's copied link is the record URL
 `/app/company/<uuid>?comment_id=<message>` (or `/app/contact/…`); opening it, or
 a CRM discussion notification, scrolls to and highlights that message. The
 scroll waits until the header and the Pipelines cards above the Discussion have
-loaded, so cards that arrive late don't push the message out of view, and gives
-up if they take more than ten seconds. On desktop the record opens in Customers
+loaded, so cards that arrive late don't push the message out of view, and for
+the messages themselves, however long either takes: unless you scroll, type or
+press meanwhile, a slow Discussion still lands on the message when it arrives.
+On desktop the record opens in Customers
 with the message in the pane search `sN.crm-record.commentId`, which the next
 record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way
 (on phones, a company's opens its Discussion sheet at it), and each new `seek`
 scrolls to it again. A merged record's old link does the same on the record
-that stays, also when another split already shows that record.
+that stays, also when another split already shows that record. A message that
+reaches a record shown on another tab (a split already showing it, handed a link
+or a Notifications row, or a phone's record page that is already open) brings it
+back to Overview, which holds the Discussion, at that message. A company or
+contact row whose newest outstanding notification is a Discussion one opens at its message
+from any list, on touch too, and a desktop shift-click on it hands the message
+to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
@@ -669,6 +701,13 @@ Every pipeline that tracks a company or contact also has **Outcome**: **Open**, 
 Add deal; select it in filters or board grouping like any other select. New
 entries start Open. Existing exact “Closed won” and “Closed lost” stage labels
 seed the outcome once, with the stages themselves retained.
+
+A pipeline gets a **Projects** column only when someone adds one (**Add
+column**, then **Change type → Projects**; CRM settings add none). Each deal's
+Project then picks a task project with a task's Project field picker, shows on
+the record's Pipelines card like any other field, and opens the project from a
+filled cell; the project lists the deal under **Referenced by**, to viewers who
+can open the pipeline.
 
 **Revenue currency** (and the corresponding field for a migrated Amount column)
 sets the denomination per entry. Existing amounts and new rows default to **USD**;

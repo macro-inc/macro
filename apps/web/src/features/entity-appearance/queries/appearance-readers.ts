@@ -1,9 +1,4 @@
 import { setPreviewAppearance } from '@queries/preview';
-import {
-  getSoupEntityById,
-  hydrateSoupEntity,
-  optimisticUpdateSoupEntity,
-} from '@queries/soup/cache';
 import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas/scheduledAction';
 import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
@@ -26,7 +21,6 @@ type Reader = {
   patch: (appearance: EntityAppearance) => Rollback;
 };
 type Adapter = {
-  soup?: 'document' | 'initiative';
   readers: Reader[];
 };
 
@@ -71,7 +65,6 @@ export function appearanceAdapter(
   }
   const adapters: Record<AppearanceEntityType, () => Adapter> = {
     document: () => ({
-      soup: 'document',
       readers: [
         reader<DocumentMetadata>(
           entityKeys.documentMetadata(id).queryKey,
@@ -81,7 +74,6 @@ export function appearanceAdapter(
       ],
     }),
     initiative: () => ({
-      soup: 'initiative',
       readers: [],
     }),
     saved_view: () => ({
@@ -175,34 +167,6 @@ export function patchAppearanceReaders(
   if (previewBefore !== undefined) {
     rollbacks.push(() => {
       setPreviewAppearance(id, previewBefore.appearance, appearance);
-    });
-  }
-  const soup = adapter.soup;
-  const current = soup && getSoupEntityById(id);
-  if (
-    soup &&
-    current &&
-    (current.tag === 'document' || current.tag === 'initiative')
-  ) {
-    const previous = current.data.appearance;
-    optimisticUpdateSoupEntity({
-      tag: soup,
-      data: { id, appearance },
-      frecency_score: current.frecency_score,
-    });
-    rollbacks.push(() => {
-      const latest = getSoupEntityById(id);
-      if (
-        latest &&
-        (latest.tag === 'document' || latest.tag === 'initiative') &&
-        sameAppearance(latest.data.appearance, appearance)
-      ) {
-        hydrateSoupEntity({
-          tag: soup,
-          data: { id, appearance: previous ?? null },
-          frecency_score: latest.frecency_score,
-        });
-      }
     });
   }
   return () => {

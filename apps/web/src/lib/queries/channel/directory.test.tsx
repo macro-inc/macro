@@ -19,10 +19,8 @@ import {
   type SoupEntityInput,
   SoupUpdatesDocument,
 } from '@service-storage/graphql/generated/graphql';
-import type {
-  GraphqlSoupHydrationPage,
-  GraphqlSoupInput,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupInput } from '@service-storage/graphql-soup';
+import type { GraphqlSoupHydrationPage } from '@service-storage/graphql-soup-fetch';
 import { render } from '@solidjs/testing-library';
 import {
   QueryClient,

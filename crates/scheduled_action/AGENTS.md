@@ -388,6 +388,15 @@ each run.
   suggestion's card; a schedule it can't word reads as its cron.
 - `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
   `src/inbound/event_run_worker.rs`: the three inbound adapters.
+- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+  timer (`crates/task_date_firings`) hands each arriving due or start date to.
+  It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
+  whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
+  moment), so a firing handed over twice runs each routine once, and only
+  routines turned on by its moment take it. Normalizing it checks no actor:
+  the clock starts it, so a date a routine or agent set still fires, paced by
+  the date itself. The run's event is `RoutineEvent::TaskDue` /
+  `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
@@ -437,7 +446,12 @@ each run.
   cancelled `NotEnabled`, and one a receipt filter took too runs as plain
   received mail, under the receipt filter's condition); the host treats
   it as on in dev and local while that key doesn't exist
-  (`FlaggedEventRoutines::with_email_labels_without_flag`).
+  (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
+  `task.starting` follow `enable-task-date-triggers` the same way
+  (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
@@ -621,7 +635,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   publisher's own. Code without inbox filters can't decode a routine that
   picks some, and skips it at intake.
 - `EventReference` rejects unknown keys, so a replica still on older code can't
-  read a run row with a new key: write a new optional key only when it is set.
+  read a run row with a new key, or a new event name such as `task.due`: write
+  a new optional key only when it is set.
   Its dispatcher fails a whole page of pending runs on one such row, stopping
   every routine's event runs, so don't store what only admission needs, as
   the received inbox.

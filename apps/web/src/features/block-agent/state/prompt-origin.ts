@@ -266,6 +266,14 @@ function readFiring(trigger: Element): Firing {
       tail: `· ${taskTitle} changed`,
       destination: taskDestination,
     }))
+    .with('task_due', () => ({
+      tail: `· ${taskTitle} is due`,
+      destination: taskDestination,
+    }))
+    .with('task_starting', () => ({
+      tail: `· ${taskTitle} starts`,
+      destination: taskDestination,
+    }))
     .with(P.union('email_received', 'email_labeled'), (type) => {
       const from = attribute(email, 'from');
       const labeled = type === 'email_labeled';

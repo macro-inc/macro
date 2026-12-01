@@ -5,7 +5,7 @@ use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
-    MAX_CHANNEL_NAMES, SearchOperators, TagFilter, TypedConditions, apply_names,
+    Kinds, MAX_CHANNEL_NAMES, Name, SearchOperators, TagFilter, TypedConditions, apply_names,
     apply_search_operators, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
@@ -69,6 +69,28 @@ fn filter_values(conditions: &TypedConditions, definition: Uuid) -> Vec<Vec<Stri
 struct TypedQuery {
     typed: String,
     operators: usize,
+    /// The kinds the query reaches, by the names `type:` gives them.
+    kinds: Option<Vec<String>>,
+    /// The words left to search for.
+    terms: Option<Vec<String>>,
+}
+
+/// `kinds` by the names `type:` gives them, in the field's order.
+fn kind_names(kinds: Kinds) -> Vec<String> {
+    [
+        ("task", Kinds::TASKS),
+        ("doc", Kinds::DOCUMENTS),
+        ("email", Kinds::EMAIL),
+        ("channel", Kinds::CHANNELS),
+        ("call", Kinds::CALLS),
+        ("folder", Kinds::FOLDERS),
+        ("agent", Kinds::AGENTS),
+        ("calendar", Kinds::CALENDAR),
+    ]
+    .into_iter()
+    .filter(|(_, kind)| kinds.has(*kind))
+    .map(|(name, _)| name.to_string())
+    .collect()
 }
 
 /// Typed queries and how many operators each holds: each is read as the
@@ -82,8 +104,15 @@ fn typed_queries_read_exactly_the_operators_listed() {
         .iter()
         .filter_map(|case| {
             let read = read_search_operators(terms(&case.typed), true);
-            (read.operators != case.operators)
-                .then(|| format!("{} read {} operators", case.typed, read.operators))
+            let kinds = kind_names(read.kinds());
+            let wrong_kinds = case.kinds.as_ref().is_some_and(|want| *want != kinds);
+            let wrong_terms = case.terms.as_ref().is_some_and(|want| *want != read.terms);
+            (read.operators != case.operators || wrong_kinds || wrong_terms).then(|| {
+                format!(
+                    "{} read {} operators, kinds {kinds:?}, terms {:?}",
+                    case.typed, read.operators, read.terms
+                )
+            })
         })
         .collect();
 
@@ -132,16 +161,145 @@ fn type_names_the_kinds_searched() {
     assert_eq!(kinds(&filters), ["folders"]);
 }
 
+/// An item has one type, so types repeated without `OR` are alternatives, as
+/// GitHub's `is:issue is:pr` is.
 #[test]
-fn types_repeated_without_or_must_all_hold() {
+fn types_repeated_without_or_are_alternatives() {
     let (filters, read, _) = apply("type:task type:email launch");
 
-    assert!(
-        kinds(&filters).is_empty(),
-        "no item is both: {:?}",
-        kinds(&filters)
-    );
+    assert_eq!(kinds(&filters), ["documents", "emails"]);
+    assert_eq!(filters.document_filters.sub_types, ["task"]);
     assert_eq!(read.terms, ["launch"]);
+}
+
+/// An `OR` reads the operators beside it as typed, though the one before it
+/// joined an earlier group: between two names it joins nothing.
+#[test]
+fn or_reads_its_neighbours_as_typed() {
+    let read = read_search_operators(terms("type:task tag:a type:doc OR tag:b budget"), true);
+    let tags: Vec<usize> = read
+        .groups
+        .iter()
+        .filter(|group| group.name == Name::Tag)
+        .map(|group| group.values.len())
+        .collect();
+    assert_eq!(tags, [1, 1]);
+    assert_eq!(read.terms, ["budget"]);
+
+    let read = read_search_operators(terms("type:task tag:a type:doc OR type:email budget"), true);
+    let types: Vec<usize> = read
+        .groups
+        .iter()
+        .filter(|group| group.name == Name::Type)
+        .map(|group| group.values.len())
+        .collect();
+    assert_eq!(types, [3]);
+    assert_eq!(read.terms, ["budget"]);
+}
+
+/// Repeated statuses are alternatives too, one status filter of any of them,
+/// while repeated tags must each hold.
+#[test]
+fn statuses_repeated_without_or_are_alternatives() {
+    let (_, _, conditions) = apply("status:in_progress status:completed launch");
+
+    assert_eq!(
+        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+        [vec![
+            StatusOption::InProgress.uuid().to_string(),
+            StatusOption::Completed.uuid().to_string(),
+        ]]
+    );
+}
+
+/// A file type `type:` names narrows the documents searched to it, by the file
+/// types Drive's file type filter groups under it.
+#[test]
+fn a_file_type_narrows_documents_to_it() {
+    let (filters, _, conditions) = apply("type:pdf launch");
+    assert_eq!(kinds(&filters), ["documents"]);
+    assert_eq!(filters.document_filters.file_types, ["pdf"]);
+    assert_eq!(conditions.excluded_sub_types, ["task"]);
+
+    // A group stands for its extensions that search indexes.
+    let (filters, _, _) = apply("type:code launch");
+    assert!(filters.document_filters.file_types.len() > 1);
+    assert!(
+        filters
+            .document_filters
+            .file_types
+            .contains(&"rs".to_string())
+    );
+
+    // Search indexes no image, so images reach no document.
+    let (filters, _, _) = apply("type:images launch");
+    assert!(kinds(&filters).is_empty(), "{:?}", kinds(&filters));
+
+    let (filters, _, _) = apply("type:pdf OR type:docx type:email launch");
+    assert_eq!(kinds(&filters), ["documents", "emails"]);
+    assert_eq!(filters.document_filters.file_types, ["pdf", "docx"]);
+}
+
+/// Markdown is Drive's: Markdown documents that are not tasks, snippets or
+/// skills, which `type:snippet` and `type:skill` name by their sub type.
+#[test]
+fn markdown_leaves_out_what_its_sub_types_name() {
+    let (filters, _, conditions) = apply("type:md launch");
+    assert_eq!(filters.document_filters.file_types, ["md"]);
+    assert_eq!(conditions.excluded_sub_types, ["task", "snippet", "skill"]);
+
+    let (filters, _, _) = apply("type:snippet OR type:skill launch");
+    assert_eq!(kinds(&filters), ["documents"]);
+    assert_eq!(filters.document_filters.sub_types, ["snippet", "skill"]);
+    assert!(filters.document_filters.file_types.is_empty());
+}
+
+/// `doc` beside a file type keeps every document.
+#[test]
+fn doc_beside_a_file_type_keeps_every_document() {
+    let (filters, _, _) = apply("type:doc type:pdf launch");
+    assert!(filters.document_filters.file_types.is_empty());
+}
+
+/// A file type and a kind named by its sub type can't be alternatives in one
+/// document filter, so the search is refused rather than answered wrong.
+#[test]
+fn a_file_type_and_a_sub_type_are_refused_together() {
+    for query in [
+        "type:task OR type:pdf launch",
+        "type:task type:md launch",
+        "type:snippet type:pdf launch",
+    ] {
+        let mut filters = every_kind();
+        let refused = apply_search_operators(
+            &mut filters,
+            terms(query),
+            MatchType::Partial,
+            "macro|me@example.com",
+        );
+        assert!(
+            matches!(refused, Err(SearchError::TypesDontCombine)),
+            "{query}: {refused:?}"
+        );
+    }
+    let (filters, _, _) = apply("type:task OR type:snippet launch");
+    assert_eq!(filters.document_filters.sub_types, ["snippet", "task"]);
+}
+
+/// `open` names every status a task is still worked on in.
+#[test]
+fn open_names_the_statuses_still_worked_on() {
+    let (_, read, conditions) = apply("status:open launch");
+
+    assert_eq!(read.operators, 1);
+    assert_eq!(
+        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+        [vec![
+            StatusOption::NotStarted.uuid().to_string(),
+            StatusOption::InProgress.uuid().to_string(),
+            StatusOption::InReview.uuid().to_string(),
+        ]]
+    );
 }
 
 #[test]
