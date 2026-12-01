@@ -762,6 +762,27 @@ describe('normalizedCacheExchange', () => {
     host = makeFakeHost();
   });
 
+  it('dates a network answer by when its request left', async () => {
+    const h = controlledQueryHarness(host);
+    // The answer arrives at a later clock reading than its request left at.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      h.ops.next(makeOp(705, 'network-only'));
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      now.mockReturnValue(2_000);
+      h.network.next(queryResult(h.forwarded[0]));
+      await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    } finally {
+      now.mockRestore();
+    }
+
+    const metadata = normalizedCacheResultMetadata(h.results[0]!);
+    expect(metadata?.source).toBe('live-network');
+    expect(
+      metadata?.source === 'live-network' ? metadata.requestedAt : undefined
+    ).toBe(1_000);
+  });
+
   it('removes the generation listener when its client lifetime ends', () => {
     const released = vi.fn();
     const listen = vi
@@ -1991,7 +2012,11 @@ describe('normalizedCacheExchange', () => {
     ]);
     expect(results.map(normalizedCacheResultMetadata)).toEqual([
       { source: 'normalized-cache-hit' },
-      { source: 'live-network', persistence: expect.any(Promise) },
+      {
+        source: 'live-network',
+        persistence: expect.any(Promise),
+        requestedAt: expect.any(Number),
+      },
     ]);
     const metadata = normalizedCacheResultMetadata(results[1]!);
     expect(metadata?.source).toBe('live-network');
@@ -2020,6 +2045,7 @@ describe('normalizedCacheExchange', () => {
     expect(metadata).toEqual({
       source: 'live-network',
       persistence: expect.any(Promise),
+      requestedAt: expect.any(Number),
     });
     read.resolve({ kind: 'hit', data: { from: 'cache' } });
     await tick();

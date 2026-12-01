@@ -29,6 +29,7 @@ import {
 } from '@queries/email/send-queue';
 import { deleteRetiredScopeStores } from '@queries/persistence/account-scoped-stores';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
+import { resetSoupFeedInserts } from '@queries/soup/graphql/feed-inserts';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
@@ -160,6 +161,7 @@ function clearLocalSession(
     // Only after the wipes: clearing the cache needs its registered host.
     setGraphqlSoupSessionActive(false);
     resetGraphqlSoupDoneSession();
+    resetSoupFeedInserts();
     queryClient.setQueryData(
       authKeys.userInfo.queryKey,
       unauthenticatedUserInfo
