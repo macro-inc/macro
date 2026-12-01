@@ -39,8 +39,12 @@ vi.mock('@queries/soup/items', () => ({
     options?: () => { meta?: unknown }
   ) => {
     input();
-    mocks.itemsInput = input;
-    mocks.itemsOptionsEvaluated(options?.());
+    const evaluated = options?.();
+    // The view's own list is the one that resets its groups on refresh.
+    if (evaluated && 'onBeforeGraphqlRefresh' in evaluated) {
+      mocks.itemsInput = input;
+    }
+    mocks.itemsOptionsEvaluated(evaluated);
     return {
       data: undefined,
       error: null,
