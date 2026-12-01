@@ -465,6 +465,7 @@ test('channel message filters search by sender, mention and date alone, and seed
   expect(await result.entity.updatedAt()).toBe('2026-01-15T10:05:00Z');
   expect((await result.entity.author()).id).toBe('macro|me@example.com');
   expect(await result.channel.type()).toBe('public');
+  expect(await result.channel.name()).toBe('launch');
   expect(requests).toHaveLength(1);
 });
 

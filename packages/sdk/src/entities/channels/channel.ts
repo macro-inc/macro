@@ -231,7 +231,7 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
 
   /**
    * A handle seeded from a search hit for the channel, or for a message in
-   * it: its type reads without a request.
+   * it: its type, and for a message its name, read without a request.
    *
    * @internal
    */
@@ -239,9 +239,16 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
     client: MacroClient,
     hit: ChannelHit | ChannelMessageHit,
   ): Channel {
-    return new Channel(client, hit.channel_id).withListed(
-      isChannelType(hit.channel_type) ? { channel_type: hit.channel_type } : {},
-    );
+    // A message hit names its channel as the viewer sees it, a direct
+    // message after its other members, as the detail does.
+    const name =
+      'channel_name' in hit ? hit.channel_name?.trim() || undefined : undefined;
+    return new Channel(client, hit.channel_id).withListed({
+      ...(isChannelType(hit.channel_type)
+        ? { channel_type: hit.channel_type }
+        : {}),
+      ...(name ? { channel_name: name } : {}),
+    });
   }
 
   /** Open (creating if needed) the DM channel with a user. */

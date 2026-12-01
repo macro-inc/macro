@@ -40,7 +40,7 @@ const UPDATED_AT_SKEW_MS = 60_000;
  *
  * ## Finding messages
  *
- * Find messages by sender, mention, thread, date or words with one `macro.search.page` (types `['channel']`, the `channels` filter, an empty query when there is no word), reading each result's `r.hit`. `activeSince` and `messagesAfter` are for catching up: `messagesAfter` returns thread roots only, and reading every thread costs a request each.
+ * Find messages by sender, mention, thread, date or words with `macro.search` (types `['channel']`, the `channels` filter, an empty query when there is no word), reading each result's `r.hit`. One page holds 50 results by default, at most 100: follow `nextCursor`, or iterate `macro.search.all`, when every match matters. `activeSince` and `messagesAfter` are for catching up: `messagesAfter` returns thread roots only, and reading every thread costs a request each.
  */
 export class ChannelNamespace {
   /**
