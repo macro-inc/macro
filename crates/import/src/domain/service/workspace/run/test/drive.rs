@@ -135,6 +135,8 @@ struct Reader {
     connected: bool,
     /// Every export and download asked for.
     fetched: Mutex<Vec<String>>,
+    /// How many times My Drive was listed.
+    listings: Mutex<usize>,
 }
 
 fn reader() -> Reader {
@@ -159,6 +161,7 @@ fn reader() -> Reader {
         too_large: HashSet::new(),
         connected: true,
         fetched: Mutex::default(),
+        listings: Mutex::default(),
     }
 }
 
@@ -185,6 +188,7 @@ impl DriveConnections for Reader {
         _: &MacroUserIdStr<'static>,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, DriveError> {
+        *self.listings.lock().unwrap() += 1;
         if !self.connected {
             return Err(DriveError::NotConnected);
         }
@@ -368,13 +372,35 @@ impl DriveImportWriter for Macro {
     }
 }
 
+/// The `enable-google-drive-import` rollout as a switch a test can flip.
+struct Rollout(std::sync::atomic::AtomicBool);
+
+impl Rollout {
+    fn on() -> Arc<Self> {
+        Arc::new(Self(true.into()))
+    }
+    fn turn_off(&self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl crate::domain::ports::ImportRollout for Rollout {
+    async fn enabled_for(&self, _: &MacroUserIdStr<'static>, source: ImportSource) -> bool {
+        assert_eq!(source, ImportSource::GoogleDrive);
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 fn drive_service(
     pool: &PgPool,
     reader: Arc<Reader>,
     writer: Arc<Macro>,
     tracker: TaskTracker,
 ) -> Service {
-    service(pool, Writer::default(), CancellationToken::new(), tracker).with_drive(reader, writer)
+    service(pool, Writer::default(), CancellationToken::new(), tracker)
+        .with_drive(reader, writer)
+        .with_import_rollout(Rollout::on())
 }
 
 /// A review for `owner`'s Drive plan, as the agent presents it.
@@ -584,7 +610,8 @@ async fn a_write_cut_short_by_shutdown_is_finished_by_the_next_process_without_d
     *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
     let tracker = TaskTracker::new();
     let first = service(&pool, Writer::default(), shutdown, tracker.clone())
-        .with_drive(reader.clone(), writer.clone());
+        .with_drive(reader.clone(), writer.clone())
+        .with_import_rollout(Rollout::on());
     first
         .prepare_workspace_import(
             &owner,
@@ -677,4 +704,91 @@ async fn without_a_connection_the_user_is_asked_to_connect_and_no_import_fails(p
         .await
         .unwrap();
     assert_eq!(report.status, None, "{report:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn without_the_rollout_flag_nothing_is_planned_or_read(pool: PgPool) {
+    let owner = teammate(&pool, "drive-flag-off", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    // A host without a flag client: the Drive import is off.
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .with_drive(reader.clone(), Arc::new(Macro::default()));
+
+    let result = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(5),
+        )
+        .await;
+
+    assert!(
+        matches!(
+            result,
+            Err(ImportError::NotRolledOut(ImportSource::GoogleDrive))
+        ),
+        "{result:?}"
+    );
+    assert_eq!(*reader.listings.lock().unwrap(), 0);
+    let report = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, None, "{report:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_approved_after_the_flag_went_off_reads_nothing_from_drive(pool: PgPool) {
+    let owner = teammate(&pool, "drive-flag-turned-off", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let writer = Arc::new(Macro::default());
+    let rollout = Rollout::on();
+    let tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        tracker.clone(),
+    )
+    .with_drive(reader.clone(), writer.clone())
+    .with_import_rollout(rollout.clone());
+    let planned = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+    assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
+    let review = present(&pool, &service, &owner).await;
+
+    rollout.turn_off();
+    let started = service
+        .start_workspace_write(
+            &owner,
+            ImportSource::GoogleDrive,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await;
+    tracker.close();
+    tracker.wait().await;
+
+    assert!(
+        matches!(
+            started,
+            Err(ImportError::NotRolledOut(ImportSource::GoogleDrive))
+        ),
+        "{started:?}"
+    );
+    assert!(reader.fetched.lock().unwrap().is_empty());
+    assert!(writer.documents.lock().unwrap().is_empty());
 }

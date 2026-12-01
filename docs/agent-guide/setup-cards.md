@@ -29,12 +29,14 @@ the server says its connection can be imported from (`importAvailable`),
   Macro.”: its review lists deal pipelines, companies, contacts and deals, with
   owners matched to teammates and counted losses (deals without a company,
   unsupported currencies, personal-provider domains) in the totals, and no
-  sharing choice, since CRM records belong to the team. Google Drive opens the
+  sharing choice, since CRM records belong to the team. With the
+  `enable-google-drive-import` flag on, Google Drive opens the
   Drive importer (`ImportFromGoogleDrive`) with “Import my Google Drive into
   Macro.”: its review lists My Drive's folders, Docs and files under one
   Google Drive folder, with skipped items counted (files over 50 MB,
   shortcuts, Forms and other Google types, file types Macro cannot store) and
-  no sharing choice, since everything is imported privately. Other connectors list
+  no sharing choice, since everything is imported privately; with it off,
+  Google Drive is an agent-led import like Dropbox. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,

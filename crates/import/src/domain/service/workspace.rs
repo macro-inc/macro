@@ -191,6 +191,7 @@ where
         choices: NotionWriteChoices,
     ) -> Result<NotionImportReport> {
         workspace_source(source)?;
+        self.check_rolled_out(user, source).await?;
         self.scoped(source)
             .start_notion_write(user, review, choices)
             .await

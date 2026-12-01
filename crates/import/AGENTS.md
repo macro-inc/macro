@@ -570,7 +570,14 @@ one record. Deleted CRM copies are not re-imported (their targets read as live).
 model (`domain/service/drive_workspace.rs`). The host registers an
 `import_drive::domain::DriveConnections` reader and a `DriveImportWriter`
 (`ai_tools::DriveDocumentWriter`) with `with_drive`; hosts without them answer
-"not available". A plan needs a Google Drive connection with API access
+"not available". The import waits on its rollout flag
+(`ImportSource::rollout_flag`, `enable-google-drive-import`), read through the
+`ImportRollout` port the host sets with `with_import_rollout`
+(`outbound::import_rollout::FlaggedImports`; `ImportsOff`, the default, keeps
+every flagged import off). Planning and starting a write refuse with
+`ImportError::NotRolledOut` before anything is read, and `plan_drive` and
+`write_drive` check again, so a run adopted after the flag went off reads
+nothing; the tool tells the agent it is not available yet. A plan needs a Google Drive connection with API access
 (`DriveError::NotConnected`, which the tool turns into a connect prompt),
 checked before the run starts. Imports are personal (`NotionSharing::Personal`,
 `ImportVisibility::Personal`, no team claim and no team copies, so no team

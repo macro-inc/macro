@@ -66,6 +66,9 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromGoogleD
             },
         }
         .map_err(|error| match error {
+            ImportError::NotRolledOut(source) => {
+                tool_error(super::not_rolled_out_message(source), error)
+            }
             ImportError::Drive(import_drive::domain::DriveError::NotConnected) => tool_error(
                 "Google Drive is not connected. Ask the user to connect Google Drive, then plan again."
                     .into(),

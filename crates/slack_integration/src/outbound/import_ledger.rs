@@ -186,6 +186,7 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         | LedgerError::Tracker(_)
         | LedgerError::Hubspot(_)
         | LedgerError::Drive(_)
+        | LedgerError::NotRolledOut(_)
         | LedgerError::CrmAccessRequired
         | LedgerError::NotionNotConnected
         | LedgerError::NotionSharingRequired

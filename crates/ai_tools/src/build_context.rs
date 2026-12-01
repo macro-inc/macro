@@ -715,6 +715,7 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
                 Arc::new(crate::DriveDocumentWriter::new(entity_creator)),
             )
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
@@ -820,4 +821,15 @@ pub async fn build_tool_service_context_from_env(
 /// every web call fails with a "not configured" error.
 pub fn build_web_search_provider_from_env() -> Arc<dyn web_search::domain::ports::SearchProvider> {
     Arc::new(web_search::outbound::tavily::TavilyClient::from_env())
+}
+
+/// Which users may plan an import still being rolled out: its flag where the
+/// host has a flag client, off where it has none.
+pub fn import_rollout(
+    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import::domain::ports::ImportRollout> {
+    match flags {
+        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import::domain::ports::ImportsOff),
+    }
 }

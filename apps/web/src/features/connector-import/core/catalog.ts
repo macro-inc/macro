@@ -1,3 +1,7 @@
+import {
+  enableGoogleDriveImport,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import IconAirtable from '@icon/import/airtable.svg';
 import IconAsana from '@icon/import/asana.svg';
 import IconBox from '@icon/import/box.svg';
@@ -47,9 +51,10 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
       {
         appSlug: 'google_drive',
         name: 'Google Drive',
-        detail: 'Folders, Docs, PDFs, and files',
+        detail: 'Docs, PDFs, and files',
         icon: IconGoogleDrive as ImportIcon,
         ledger: 'google_drive',
+        ledgerFlag: enableGoogleDriveImport,
       },
       {
         appSlug: 'dropbox',
@@ -188,11 +193,31 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
   },
 };
 
+/**
+ * A category as it is offered now: a row whose reviewed import waits on a
+ * rollout flag that is off is the agent-led import, without its ledger.
+ * Read it in a reactive scope.
+ */
+export function offeredCategory(
+  config: ImportCategoryConfig
+): ImportCategoryConfig {
+  return {
+    ...config,
+    providers: config.providers.map((provider) => {
+      if (!provider.ledgerFlag || isFeatureEnabled(provider.ledgerFlag))
+        return provider;
+      const { ledger: _ledger, ledgerFlag: _flag, ...agentLed } = provider;
+      return agentLed;
+    }),
+  };
+}
+
 /** Where Macro can import an app's data from, if it can. */
 export function importSourceFor(
   appSlug: string
 ): { config: ImportCategoryConfig; provider: ImportProvider } | undefined {
-  for (const config of Object.values(IMPORT_CATEGORIES)) {
+  for (const category of Object.values(IMPORT_CATEGORIES)) {
+    const config = offeredCategory(category);
     const provider = config.providers.find((row) => row.appSlug === appSlug);
     if (provider) return { config, provider };
   }

@@ -19,8 +19,8 @@ use uuid::Uuid;
 use super::ImportServiceImpl;
 use super::workspace::run::JobControl;
 use crate::domain::models::{
-    DriveLoss, DriveLossCount, DriveReport, ImportEntity, ImportKind, ImportStatus, NotionDecision,
-    NotionPlanItem, ScanCounts, WrittenKind, WrittenObject,
+    DriveLoss, DriveLossCount, DriveReport, ImportEntity, ImportKind, ImportSource, ImportStatus,
+    NotionDecision, NotionPlanItem, ScanCounts, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, DriveImportWriter, EntityCreator, ImportError, ImportRepo,
@@ -137,11 +137,28 @@ where
     /// the user has not connected Google Drive, so neither leaves a failed
     /// import.
     pub(super) async fn check_drive_ready(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+        self.check_rolled_out(user, ImportSource::GoogleDrive)
+            .await?;
         let drive = self.drive.as_ref().ok_or(NOT_AVAILABLE)?;
         if !drive.reader.connected(user).await? {
             return Err(DriveError::NotConnected.into());
         }
         Ok(())
+    }
+
+    /// Refuse while `source`'s import is not rolled out to the user. Drive
+    /// checks it before a plan or write starts and again before either reads
+    /// Drive, so a run adopted after the flag went off reads nothing.
+    pub(super) async fn check_rolled_out(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> Result<()> {
+        if self.rollout.enabled_for(user, source).await {
+            Ok(())
+        } else {
+            Err(ImportError::NotRolledOut(source))
+        }
     }
 
     #[tracing::instrument(name = "import.drive.plan", skip_all, fields(items, rows), err)]
@@ -150,6 +167,8 @@ where
         user: &MacroUserIdStr<'static>,
         control: &JobControl,
     ) -> Result<()> {
+        self.check_rolled_out(user, ImportSource::GoogleDrive)
+            .await?;
         let drive = self.drive.clone().ok_or(NOT_AVAILABLE)?;
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
         let walk = async {
@@ -197,6 +216,8 @@ where
         review: Uuid,
         control: &JobControl,
     ) -> Result<usize> {
+        self.check_rolled_out(user, ImportSource::GoogleDrive)
+            .await?;
         let drive = self.drive.clone().ok_or(NOT_AVAILABLE)?;
         let rows = self
             .repo

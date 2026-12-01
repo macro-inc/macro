@@ -46,6 +46,7 @@ describe('agent import handoff', () => {
 
   it("imports Google Drive through Macro's Drive importer", () => {
     const files = IMPORT_CATEGORIES.files;
+    // The catalog row as declared, before its rollout flag is applied.
     const drive = files.providers.find((p) => p.appSlug === 'google_drive')!;
     const handoff = agentImportHandoff(files, drive);
     expect(handoff.input).toBe('Import my Google Drive into Macro.');

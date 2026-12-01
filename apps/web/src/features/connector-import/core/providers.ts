@@ -1,3 +1,4 @@
+import type { RemoteFlag } from '@core/constant/featureFlags';
 import type { ImportSource } from '@service-cognition/import';
 import type { Component, JSX } from 'solid-js';
 
@@ -18,6 +19,11 @@ export type ImportProvider = {
    * and teammates are never handed a duplicate.
    */
   ledger?: ImportSource;
+  /**
+   * A rollout flag the reviewed import (`ledger`) waits on. While it is off
+   * the row is offered as the agent-led import, without a ledger.
+   */
+  ledgerFlag?: RemoteFlag;
 };
 
 type ImportCategoryCopy = {
