@@ -14,7 +14,9 @@ use ai_usage::financial::{
 };
 use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use chrono::Utc;
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
+use team_agents::domain::browser_network::ProxyUpstream;
 use tokio::time::Instant;
 use tracing::{Instrument, Span};
 use uuid::Uuid;
@@ -75,33 +77,79 @@ pub(crate) enum Challenge {
     },
 }
 
-/// The CapSolver task type a challenge is solved with; proxyless only. Its
-/// string form is CapSolver's task type name.
+/// The CapSolver task type a challenge is solved with: proxyless, except an
+/// Enterprise reCAPTCHA solved through the agent's own exit. Its string form
+/// is CapSolver's task type name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 pub(crate) enum TaskType {
     #[strum(serialize = "ReCaptchaV2TaskProxyLess")]
     ReCaptchaV2,
     #[strum(serialize = "ReCaptchaV2EnterpriseTaskProxyLess")]
     ReCaptchaV2Enterprise,
+    #[strum(serialize = "ReCaptchaV2EnterpriseTask")]
+    ReCaptchaV2EnterpriseThroughExit,
     #[strum(serialize = "ReCaptchaV3TaskProxyLess")]
     ReCaptchaV3,
     #[strum(serialize = "ReCaptchaV3EnterpriseTaskProxyLess")]
     ReCaptchaV3Enterprise,
+    #[strum(serialize = "ReCaptchaV3EnterpriseTask")]
+    ReCaptchaV3EnterpriseThroughExit,
     #[strum(serialize = "AntiTurnstileTaskProxyLess")]
     Turnstile,
 }
 
 impl TaskType {
-    /// The `ai_pricing` row a solved task is billed at.
+    /// The `ai_pricing` row a solved task is billed at. A task through the
+    /// agent's exit costs what its proxyless kind does.
     pub(crate) fn pricing_model(self) -> &'static str {
         match self {
             Self::ReCaptchaV2 => "capsolver-recaptcha-v2",
-            Self::ReCaptchaV2Enterprise => "capsolver-recaptcha-v2-enterprise",
+            Self::ReCaptchaV2Enterprise | Self::ReCaptchaV2EnterpriseThroughExit => {
+                "capsolver-recaptcha-v2-enterprise"
+            }
             Self::ReCaptchaV3 => "capsolver-recaptcha-v3",
-            Self::ReCaptchaV3Enterprise => "capsolver-recaptcha-v3-enterprise",
+            Self::ReCaptchaV3Enterprise | Self::ReCaptchaV3EnterpriseThroughExit => {
+                "capsolver-recaptcha-v3-enterprise"
+            }
             Self::Turnstile => "capsolver-turnstile",
         }
     }
+
+    /// Enterprise reCAPTCHA, whose score depends on where it was solved.
+    pub(crate) fn is_enterprise(self) -> bool {
+        match self {
+            Self::ReCaptchaV2Enterprise
+            | Self::ReCaptchaV2EnterpriseThroughExit
+            | Self::ReCaptchaV3Enterprise
+            | Self::ReCaptchaV3EnterpriseThroughExit => true,
+            Self::ReCaptchaV2 | Self::ReCaptchaV3 | Self::Turnstile => false,
+        }
+    }
+}
+
+/// Where a solve reaches the page from when it is not CapSolver's own
+/// address: the agent's residential exit, and its browser's user agent.
+/// The upstream's credentials stay redacted in `Debug`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentExit {
+    pub(crate) upstream: ProxyUpstream,
+    pub(crate) user_agent: Option<String>,
+}
+
+/// The agent's browser network could not be read.
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("the agent's browser network could not be read")]
+pub(crate) struct ExitUnknown;
+
+/// Where an agent's browser exits to the web.
+#[async_trait::async_trait]
+pub(crate) trait AgentExits: Send + Sync + 'static {
+    /// The residential pool upstream the agent's browser exits through, or
+    /// none when it reaches the web directly or there is no pool.
+    async fn upstream_of(
+        &self,
+        agent: &MacroUserIdStr<'static>,
+    ) -> Result<Option<ProxyUpstream>, ExitUnknown>;
 }
 
 /// A challenge checked for sending: its page reduced to scheme, host and
@@ -112,6 +160,8 @@ pub(crate) struct CaptchaTask {
     pub(crate) task_type: TaskType,
     /// The page's host, the only part of it telemetry records.
     pub(crate) host: String,
+    /// The agent's exit the task is solved through; none is proxyless.
+    pub(crate) exit: Option<AgentExit>,
 }
 
 /// Why a challenge can't be sent.
@@ -187,7 +237,26 @@ impl CaptchaTask {
             challenge,
             task_type,
             host,
+            exit: None,
         })
+    }
+
+    /// The task solved through `exit`. Only an Enterprise challenge changes:
+    /// its token is scored against the address and browser that solved it,
+    /// so it must come from where the agent submits it. Any other kind stays
+    /// proxyless and never carries the pool's credentials.
+    pub(crate) fn through(mut self, exit: AgentExit) -> Self {
+        self.task_type = match self.task_type {
+            TaskType::ReCaptchaV2Enterprise | TaskType::ReCaptchaV2EnterpriseThroughExit => {
+                TaskType::ReCaptchaV2EnterpriseThroughExit
+            }
+            TaskType::ReCaptchaV3Enterprise | TaskType::ReCaptchaV3EnterpriseThroughExit => {
+                TaskType::ReCaptchaV3EnterpriseThroughExit
+            }
+            TaskType::ReCaptchaV2 | TaskType::ReCaptchaV3 | TaskType::Turnstile => return self,
+        };
+        self.exit = Some(exit);
+        self
     }
 }
 
@@ -509,6 +578,7 @@ impl KeyBlock {
 /// Solves challenges for agents, once per `solveId`.
 pub(crate) struct Solves<Solver> {
     solver: Arc<Solver>,
+    exits: Arc<dyn AgentExits>,
     ledger: Arc<dyn SolveLedger>,
     recorder: Arc<dyn UsageRecorder>,
     limits: SolveLimits,
@@ -520,6 +590,7 @@ pub(crate) struct Solves<Solver> {
 impl<Solver: CaptchaSolver> Solves<Solver> {
     pub(crate) fn new(
         solver: Arc<Solver>,
+        exits: Arc<dyn AgentExits>,
         ledger: Arc<dyn SolveLedger>,
         recorder: Arc<dyn UsageRecorder>,
         limits: SolveLimits,
@@ -528,12 +599,37 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
     ) -> Self {
         Self {
             solver,
+            exits,
             ledger,
             recorder,
             limits,
             key_block,
             tasks,
         }
+    }
+
+    /// `task` as it is sent for `agent`: an Enterprise challenge through the
+    /// agent's residential exit when it has one, with `user_agent` (its
+    /// browser's); anything else as it is. Only an Enterprise challenge
+    /// reads the agent's browser network. It runs before the solve is
+    /// claimed, so a failed read is a refusal the caller retries, never a
+    /// recorded outcome.
+    pub(crate) async fn place(
+        &self,
+        agent: &BrainCaller,
+        task: CaptchaTask,
+        user_agent: Option<String>,
+    ) -> Result<CaptchaTask, ExitUnknown> {
+        if !task.task_type.is_enterprise() {
+            return Ok(task);
+        }
+        Ok(match self.exits.upstream_of(&agent.user_id).await? {
+            Some(upstream) => task.through(AgentExit {
+                upstream,
+                user_agent: user_agent.filter(|user_agent| !user_agent.trim().is_empty()),
+            }),
+            None => task,
+        })
     }
 
     /// Solve `task` for `agent` on `run`, or answer what the first request
