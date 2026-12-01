@@ -179,6 +179,16 @@ export function invalidateConnectors() {
   });
 }
 
+/**
+ * Read the list again after something the server decides on changed, so a
+ * read already out, which predates the change, cannot answer for it: that
+ * read is cancelled first, or a new read would join it.
+ */
+export async function refreshConnectors() {
+  await queryClient.cancelQueries({ queryKey: connectorKeys.list.queryKey });
+  await invalidateConnectors();
+}
+
 /** The viewer's connectors, read fresh, for a decision made on a click. */
 export async function readConnectors(): Promise<Connector[]> {
   return await queryClient.fetchQuery({

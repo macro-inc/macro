@@ -133,3 +133,105 @@ it('reads the server again when a flag turns on under an open dialog, so its Imp
   posthog.deliver([]);
   await waitFor(() => expect(importHubspot()).toBeNull(), { timeout: 5_000 });
 }, 60_000);
+
+/** A server answer the test lets through when it chooses. */
+function held<T>() {
+  let release!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+function renderPromotion() {
+  render(() => (
+    <QueryClientProvider client={queryClient}>
+      <PosthogProvider>
+        <ConnectorImportPromotion category="crm" applies />
+      </PosthogProvider>
+    </QueryClientProvider>
+  ));
+}
+
+async function openDialog() {
+  fireEvent.click(screen.getByRole('button', { name: 'Import customers' }));
+  // The dialog's code loads on first open.
+  await screen.findByRole(
+    'button',
+    { name: 'Connect Salesforce' },
+    { timeout: 20_000 }
+  );
+}
+
+const importHubspot = () =>
+  screen.queryByRole('button', { name: 'Import from HubSpot' });
+
+it('reads the server again when the flag turns on while the first read is still out', async () => {
+  const client = vi.mocked(cognitionApiServiceClient);
+  // The dialog's first read predates the flag, and answers only later.
+  const first =
+    held<
+      Awaited<ReturnType<typeof cognitionApiServiceClient.listConnectors>>
+    >();
+  client.listConnectors
+    .mockReset()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue(ok([hubspotConnector(true)]));
+  renderPromotion();
+  await openDialog();
+  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(importHubspot()).not.toBeNull(), {
+    timeout: 5_000,
+  });
+  // The read from before the flag answers last, and changes nothing.
+  first.release(ok([hubspotConnector(false)]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(importHubspot()).not.toBeNull();
+  posthog.deliver([]);
+}, 60_000);
+
+it('reads again for each time the flag comes back on', async () => {
+  const client = vi.mocked(cognitionApiServiceClient);
+  client.listConnectors
+    .mockReset()
+    .mockResolvedValueOnce(ok([hubspotConnector(false)]))
+    .mockResolvedValue(ok([hubspotConnector(true)]));
+  renderPromotion();
+  await openDialog();
+  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+
+  posthog.deliver([FLAG]);
+  posthog.deliver([]);
+  posthog.deliver([FLAG]);
+  await waitFor(() => expect(importHubspot()).not.toBeNull(), {
+    timeout: 5_000,
+  });
+  expect(client.listConnectors.mock.calls.length).toBeGreaterThanOrEqual(2);
+  posthog.deliver([]);
+}, 60_000);
+
+it('reads nothing again for a flag that turns on after the dialog closed', async () => {
+  const client = vi.mocked(cognitionApiServiceClient);
+  client.listConnectors
+    .mockReset()
+    .mockResolvedValue(ok([hubspotConnector(false)]));
+  renderPromotion();
+  await openDialog();
+  await waitFor(() => expect(client.listConnectors).toHaveBeenCalledTimes(1));
+  fireEvent.keyDown(document.activeElement ?? document.body, {
+    key: 'Escape',
+  });
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: 'Connect Salesforce' })
+    ).toBeNull()
+  );
+
+  posthog.deliver([FLAG]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(client.listConnectors).toHaveBeenCalledTimes(1);
+  posthog.deliver([]);
+}, 60_000);
