@@ -26,6 +26,7 @@ import {
 } from './config.ts';
 import type { Skills } from './index.ts';
 import { type Listed, run } from './library.ts';
+import { type RoutePorts, route } from './routing.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
@@ -54,6 +55,8 @@ export const skillsContext = (
     readonly captcha: (reason: string) => Promise<boolean>;
     /** How it runs Claude Code: as the agent's wakes do. */
     readonly claude: PeopleClaude;
+    /** The cheap yes/no decision model (Macro's `ai.decide`), for routing. */
+    readonly decide: RoutePorts['decide'];
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
@@ -110,6 +113,19 @@ export const skillsContext = (
         listed,
         parseSkillsConfig(await base.disk.read(switchesPath), switchesPath)
       ),
+    // One span per routing, with how it went; a wake never waits on it long.
+    suggest: (wake) =>
+      base.trace('skill.route', async (span) => {
+        const routed = await route(
+          await skills.list(),
+          { decide: areas.decide, sleep: base.clock.sleep },
+          wake
+        );
+        span.set('skill.route.outcome', routed.kind);
+        if (routed.kind !== 'chosen') return [];
+        span.set('skill.route.chosen', routed.skills.length);
+        return routed.skills;
+      }),
     // One span per run, each step a child; one work-log line with what it touched.
     run: (request) =>
       base.trace('skill.run', async (span) => {

@@ -50,7 +50,11 @@ import {
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
-import { skillsCapabilities } from './capabilities/skills/index.ts';
+import {
+  type SkillsContext,
+  showSkills,
+  skillsCapabilities,
+} from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
@@ -174,6 +178,7 @@ export const assistant = (
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
     },
     claude,
+    decide: chat.decorations.chat.decide,
   });
   const built = behavior()
     .decorate(base)
@@ -227,8 +232,13 @@ export const assistant = (
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
-        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
-      >([showIdentity, showTasks, showPeople, noteAccess])
+        Base &
+          LaterContext &
+          PeopleContext &
+          ChatContext &
+          SecretsNeeds &
+          SkillsContext
+      >([showIdentity, showTasks, showPeople, noteAccess, showSkills])
     );
   // Each skill is in the catalog by its full name, for describe; the
   // always-shown list carries only the skills module's line.
