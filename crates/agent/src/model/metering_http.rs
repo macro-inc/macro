@@ -26,6 +26,7 @@ use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
 
 mod interim_usage;
+pub mod passthrough;
 #[cfg(test)]
 mod test;
 

@@ -41,6 +41,22 @@ describe('searchOperatorCompletions', () => {
     ]);
   });
 
+  it('offers a kind by the other name it takes that is being typed', () => {
+    expect(inserts('type:mee')).toEqual(['type:meeting']);
+    expect(inserts('type:Ev')).toEqual(['type:event']);
+    expect(inserts('type:e')).toEqual(['type:email', 'type:event']);
+    expect(inserts('type:mai')).toEqual(['type:mail']);
+    expect(inserts('type:m'), 'kinds before file types').toEqual([
+      'type:mail',
+      'type:meeting',
+      'type:markdown',
+    ]);
+    expect(inserts('type:cal')).toEqual(['type:call', 'type:calendar']);
+    expect(inserts('type:meetings')).toEqual([]);
+    expect(searchOperatorTypedWhole('type:events', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('type:meet', VALUES)).toBe(false);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',
@@ -164,6 +180,14 @@ describe('searchOperatorCompletions', () => {
     expect(rows('in:#macronaught', false)).toEqual([]);
   });
 
+  it('offers the file types type: takes after its kinds', () => {
+    expect(inserts('type:p')).toEqual(['type:pdf']);
+    expect(inserts('type:sk')).toEqual(['type:skill']);
+    expect(inserts('type:pdf status:'), 'a file type is a document').toEqual(
+      []
+    );
+  });
+
   it('offers the statuses and priorities of the kinds type: narrows to', () => {
     expect(inserts('type:task status:')).toEqual([
       'status:not_started',
@@ -179,14 +203,21 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(inserts('type:call priority:')).toEqual([]);
     expect(inserts('type:task priority:h')).toEqual(['priority:high']);
-    expect(inserts('type:task type:call status:')).toEqual([]);
+    expect(
+      inserts('type:task type:call status:'),
+      'tasks or calls, so the statuses of both'
+    ).toHaveLength(8);
     expect(inserts('status:').length).toBe(8);
   });
 
   it('offers nothing once the operator is whole, whatever its case', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
-    expect(inserts('TYPE:DOC')).toEqual([]);
+    expect(inserts('TYPE:EMAIL')).toEqual([]);
+    expect(
+      inserts('TYPE:DOC'),
+      'a longer value it starts stays offered, as a longer tag does'
+    ).toEqual(['type:docx']);
     expect(inserts('priority:High')).toEqual([]);
     expect(inserts('status:In_Progress')).toEqual([]);
   });

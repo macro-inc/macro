@@ -17,7 +17,7 @@ fn live_extractor() -> impl FieldExtractor {
 
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
-async fn query_only_search_keeps_unsupported_sender_wording() {
+async fn document_search_reads_its_author() {
     use crate::domain::search::{SearchExtractor, SearchType};
     let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
     let primary = ClairicFieldExtractor::from_config(
@@ -52,9 +52,14 @@ async fn query_only_search_keeps_unsupported_sender_wording() {
             let crate::domain::search::SearchSuggestions::DocumentOrFile(fields) = fields else {
                 panic!("expected document search");
             };
+            assert_eq!(fields.query, None, "{text}");
             assert_eq!(
-                fields.query.as_deref(),
-                text.strip_prefix("search documents ")
+                fields.author,
+                text.strip_prefix("search documents from ")
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+                "{text}"
             );
         }
         let fields = fallback
@@ -68,9 +73,14 @@ async fn query_only_search_keeps_unsupported_sender_wording() {
         let crate::domain::search::SearchSuggestions::DocumentOrFile(fields) = fields else {
             panic!("expected document search");
         };
+        assert_eq!(fields.query, None, "{text}");
         assert_eq!(
-            fields.query.as_deref(),
-            text.strip_prefix("search documents ")
+            fields.author,
+            text.strip_prefix("search documents from ")
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            "{text}"
         );
     }
 }
@@ -196,7 +206,15 @@ async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
         ),
         (
             "search documents from Person A",
-            json!({"type":"document-or-file", "query":"from Person A"}),
+            json!({"type":"document-or-file", "query":null, "author":["Person A"]}),
+        ),
+        (
+            "find the frogs doc that Person A shared with me last week",
+            json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]}),
+        ),
+        (
+            "show me the tasks assigned to me that are in progress",
+            json!({"type":"task", "query":null, "status":["in progress"], "priority":[], "assignees":["me"], "created_by":[]}),
         ),
     ] {
         let input = ExtractInputRequest {

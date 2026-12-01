@@ -185,8 +185,7 @@ async fn record<Engine: TurnEngine, Out>(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission,
-        agent_keys,
+        funding: agent_api_keys::domain::SessionFunding::new(agent_keys, admission),
         model_access,
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -1307,6 +1306,45 @@ async fn show_images(
 }
 
 #[tokio::test]
+async fn an_agent_on_its_own_key_summarizes_on_the_key_with_its_own_model() {
+    let engine = Arc::new(CondensingEngine::new());
+    let admission = Arc::new(TestAdmission::new(Err(AiAdmissionError::Denied(
+        DenyReason::AllowanceExhausted,
+    ))));
+    let bot = bot_id::BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    record(
+        Arc::clone(&engine),
+        admission.clone(),
+        Arc::new(crate::testing::TestModelAccess::paid()),
+        Arc::new(OneAgentKey(Some(
+            agent_api_keys::domain::ModelProvider::Anthropic,
+        ))),
+        async |connection, session, state| {
+            be_agent(&state, bot);
+            use_model(&state, "anthropic/claude-sonnet-5-5");
+            // Seven messages of 90,000 tokens: past the summary's share of a
+            // 1,000,000-token window.
+            for _ in 0..7 {
+                prompt(&connection, &session, &big(270_000)).await;
+            }
+            summary_settled(&state).await;
+        },
+    )
+    .await;
+
+    let summaries = engine.summaries.requests();
+    assert!(!summaries.is_empty(), "the conversation was summarized");
+    for summary in &summaries {
+        assert_eq!(summary.model, "anthropic/claude-sonnet-5-5");
+        assert_eq!(summary.agent_key, Some(bot.as_uuid()));
+    }
+    assert!(
+        admission.calls.lock().unwrap().is_empty(),
+        "neither the turns nor their summary ask the owner's allowance"
+    );
+}
+
+#[tokio::test]
 async fn a_long_conversation_is_summarized_in_the_background_while_its_message_runs_on_all_of_it() {
     let engine = Arc::new(CondensingEngine::new());
     let recorded = with_summaries(Arc::clone(&engine), async |connection, session, state| {
@@ -1947,8 +1985,10 @@ async fn serve_with_mcp(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2008,8 +2048,10 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2102,8 +2144,10 @@ async fn first_prompt_waits_for_background_mcp_connect() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::clone(&engine) as Arc<dyn TurnEngine>,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2211,8 +2255,10 @@ where
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -3387,8 +3433,10 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),

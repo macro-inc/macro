@@ -437,18 +437,18 @@ async fn no_connection_is_not_connected() {
 
 #[test]
 fn bodies_never_reach_errors() {
-    // Upstream messages are bounded and carry no record content.
+    // The transport keeps no provider text, so the error carries Macro's.
     let error = map_error(
         HubspotRead::Objects(ObjectType::Contact),
         TrackerError::Upstream {
             status: 400,
-            message: "x".repeat(2000),
+            reason: import_tracker::domain::model::UpstreamReason::Other,
         },
     );
     match error {
         HubspotError::Upstream { status, message } => {
             assert_eq!(status, 400);
-            assert!(message.chars().count() <= 200);
+            assert_eq!(message, "HubSpot rejected this read.");
         }
         other => panic!("{other:?}"),
     }

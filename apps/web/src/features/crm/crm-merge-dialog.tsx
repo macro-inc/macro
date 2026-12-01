@@ -3,7 +3,10 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
+import {
+  crmAccessAllowed,
+  crmAccessAuthority,
+} from '@service-storage/crm-access-authority';
 import { createEffect, on, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { CrmProvider } from './context/crm-context';
@@ -45,44 +48,66 @@ export function CrmMergeModal() {
   return (
     <CrmProvider value={createAppCrmContext()}>
       <Show when={recordMerge.request()} keyed>
-        {(request) => (
-          <MergeDialog
-            open={recordMerge.open()}
-            onOpenChange={(open) => {
-              if (!open) recordMerge.close();
-            }}
-            recordType={request.recordType}
-            records={request.records}
-            onMerged={({ survivor, merged }) => {
-              request.onMerged?.();
-              if (!crmAccessAllowed()) return;
-              const { title, subtext } = mergedNotice(
-                request.recordType,
-                survivor,
-                merged
-              );
-              const notice = toast.success(title, {
-                subtext,
-                duration: isMobile() ? undefined : 8000,
-                dismissStyle: 'icon',
-                actions: [
-                  {
-                    label: t('crm.mergeOpen'),
-                    icon: ArrowSquareOutIcon,
-                    trailingIcon: true,
-                    onClick: () => {
-                      if (notice !== undefined) toast.dismiss(notice);
-                      openWithSplit({
-                        type: request.recordType,
-                        id: survivor.id,
-                      });
+        {(request) => {
+          // A merge closed while it waits for the connection is done for the
+          // person: its selection clears then, not again when the answer comes,
+          // when they may have selected something else.
+          let settled = false;
+          const settle = () => {
+            if (settled) return;
+            settled = true;
+            request.onMerged?.();
+          };
+          // An answer can come after the dialog closed and the person lost
+          // CRM access or signed in to another account on the same page; it
+          // names records only to the account that started the merge.
+          const account = crmAccessAuthority.account();
+          const mayName = () =>
+            crmAccessAllowed() && crmAccessAuthority.account() === account;
+          return (
+            <MergeDialog
+              open={recordMerge.open()}
+              onOpenChange={(open) => {
+                if (!open) recordMerge.close();
+              }}
+              recordType={request.recordType}
+              records={request.records}
+              onClosedWhileHeld={settle}
+              returnFocus={request.returnFocus}
+              onClosedMergeFailed={(message) => {
+                if (mayName()) toast.failure(message);
+              }}
+              onMerged={({ survivor, merged }) => {
+                settle();
+                if (!mayName()) return;
+                const { title, subtext } = mergedNotice(
+                  request.recordType,
+                  survivor,
+                  merged
+                );
+                const notice = toast.success(title, {
+                  subtext,
+                  duration: isMobile() ? undefined : 8000,
+                  dismissStyle: 'icon',
+                  actions: [
+                    {
+                      label: t('crm.mergeOpen'),
+                      icon: ArrowSquareOutIcon,
+                      trailingIcon: true,
+                      onClick: () => {
+                        if (notice !== undefined) toast.dismiss(notice);
+                        openWithSplit({
+                          type: request.recordType,
+                          id: survivor.id,
+                        });
+                      },
                     },
-                  },
-                ],
-              });
-            }}
-          />
-        )}
+                  ],
+                });
+              }}
+            />
+          );
+        }}
       </Show>
     </CrmProvider>
   );

@@ -98,8 +98,8 @@ The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
 
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
-the unset-priority group, in desktop and mobile lists. Verify this order with
-REST and GraphQL Soup before and after refresh; item sorting is independent.
+the unset-priority group, in desktop and mobile lists. Verify this order
+before and after refresh; item sorting is independent.
 
 Task lists, including project and CRM task lists, load a group's next page when
 the end of that group scrolls into view, with a spinner row instead of a
@@ -217,6 +217,15 @@ split, and an already open project is focused instead of opened again), and the
 caret changes the project. Hovering the name turns its icon into an arrow. People
 who can't edit the task get the name alone, so they can still open the project.
 An empty or unavailable project keeps the plain pill, and composers never split it.
+Every picker that changes a task's Project (the task composer on desktop and
+touch, the pill beneath a task title, the Properties side panel, board cards)
+ends with a create row below the list. With nothing typed it reads **New
+project** and opens the project composer in a dialog (a drawer on phones); the
+dialog stays open until the server creates the project, which then becomes the
+task's project, and a failure keeps the draft with the reason. A typed name no
+listed project has reads **Create project “<name>”**: the project is created at
+once, shared with the team, and selected. The row and bulk **Set project** menus
+list existing projects only.
 Other single-value entity rows in the Properties side panel, such as Parent Task
 or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
@@ -463,6 +472,13 @@ board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
 
+A date arriving starts routines with **Task is due** or **Task starts**
+(`task.due`, `task.starting`; see the Routines section of
+[navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
+task owner's zone without one. The server keeps the dates still ahead in
+`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+checks the task again when the moment comes.
+
 Verify dates around midnight and a daylight-saving transition. Check both sort
 directions with tied and undated tasks. Filter during local and service search,
 then edit or clear a due date: loaded rows move between buckets immediately,
@@ -517,6 +533,18 @@ the app says nothing (no failure, and no saved-entry toast or Undo, since the
 reply that held them is lost). Other sessions of the same person
 re-read on the gateway's `time_tracking_changed`, and every session re-reads
 when its live connection comes back.
+
+Every surface counts from the timer's stored start, from its first paint: on
+opening the task, after a reload, in a second tab or split, and when a hidden
+tab shows again. The count corrects for the device's clock only with the
+server's time in this page's own replies, timed from halfway through the
+request, never with a copy the cache hands out again later (another tab's
+reply, a re-read after the page was hidden), which would move the count back
+by that copy's age, nor with a reply slower than ten seconds (its request
+waited out a frozen page). Until the server has answered this page's read of
+the running timer, a task's Start is disabled and the phone title menu leaves
+its Start row out, since a cached copy can miss a timer started elsewhere;
+Stop stays available. Before any copy is read, no count shows.
 
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it
@@ -1342,6 +1370,7 @@ also show up in Files/`All` and in AI-chat document listings.
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import
 tasks** card at the bottom of the Tasks sidebar; see
 [Import from connected apps](setup-cards.md#import-from-connected-apps).
+Asana goes through the reviewed importer only with `enable-asana-import` on.
 
 ### Source experiment
 
@@ -1524,6 +1553,24 @@ with Try again, also when it is deleted while its request view is open.
 Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
+
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row (through the database route's
+`rowId`, so in place and on phones too). The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`

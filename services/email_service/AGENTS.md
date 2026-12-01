@@ -146,6 +146,11 @@ the gateway `/email` prefix.
 ## Gotchas
 
 - A program (`macro_authorization::is_program_run`) reads Macro's own sign-in emails redacted: every API response passes `rewrite_program_json` with `models_email::sign_in_email::hide_sign_in_emails`, and `GET /email/messages/{id}/eml` refuses one with 403. A person reads them whole.
+- The API logs "database pool usage" once a minute (`db_pool_usage.rs`:
+  `db.client.connection.used`, `idle`, `max`). A `used` count that climbs
+  while traffic does not is a pool losing connections; the API's pool is 20
+  per task in production (10 in dev), and once every connection is lost, each
+  request that needs one waits out the 30 s acquire timeout and fails.
 - The API's server spans come from `macro_tower_layers`
   (`api::traced`). tower-http's default `TraceLayer` span is DEBUG, below the
   exporter's INFO filter, so an API wrapped in it sends no server spans.
@@ -225,7 +230,17 @@ the gateway `/email` prefix.
   refused backfill requests per mailbox wait up to 20 s for room so backfill's
   slots don't idle; the rest are sent back as new, delayed messages
   (`email::domain::backfill_jobs::worker`), because waiting out the visibility
-  timeout would spend the queue's 20 deliveries.
+  timeout would spend the queue's 20 deliveries. The provider reads behind
+  opening or downloading an attachment (`attachment_reads`) use
+  `RateBudget::LiveQueued` and the Outlook gate's `RequestBudget::LiveQueued`:
+  the live window and one slot fewer than live, left for live work that is
+  refused at once (sends, sync, calendar), and a refused read waits up to 10 s
+  in a line of its own (`live_waiting`; twelve places for Gmail, six for
+  Outlook), so a burst of conversions from an agent is paced rather than
+  refused. One still refused answers 429 with `Retry-After`.
+  The Outlook projection releases the upload claims of the attachments a
+  pass did not reach when it stops at a refused download, and the event's
+  next try takes them again.
   Inbox sync releases the upload claims of a refused attachment fetch and
   requeues the upsert, because a claimed attachment is never offered again.
 - An attachment row can be deleted after it is claimed: a Gmail draft gets a

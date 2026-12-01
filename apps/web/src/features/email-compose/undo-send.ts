@@ -11,7 +11,6 @@ import {
   EmailSendDeliveryUnconfirmed,
   readEmailSendIntents,
 } from '@queries/email/send-queue';
-import { invalidateSoupEntity } from '@queries/soup/cache';
 import type { EmailDraft } from './core/email-draft';
 import { prepareEmailBodyFromHtml } from './primitives/prepare-email-body';
 import { endUndoSend, tryBeginUndoSend } from './primitives/undo-send-claim';
@@ -135,7 +134,6 @@ export async function runUndoSend(options: {
     await options.onUndone();
 
     toast.success('Send cancelled');
-    invalidateSoupEntity(draftId);
   } catch (e) {
     endUndoSend(draftId);
     Telemetry.error(

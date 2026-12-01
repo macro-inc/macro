@@ -19,7 +19,9 @@ use uuid::Uuid;
 
 use super::super::ImportServiceImpl;
 use super::super::hubspot_workspace::withdraw_kept_companies;
-use super::super::notion_workspace::{confirmed_import_ids, notice_import_ids, report};
+use super::super::notion_workspace::{
+    add_plan_warnings, confirmed_import_ids, notice_import_ids, report,
+};
 use crate::domain::models::{
     ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunErrorKind,
     RunStatus, WrittenKind, explain_failure,
@@ -139,6 +141,12 @@ where
         let ids = notice_import_ids(run.as_ref(), &rows);
         let notices = self.repo.task_notice_counts(user, &ids).await?;
         let mut report = report(run.as_ref(), &rows, &notices)?;
+        add_plan_warnings(
+            &mut report,
+            run.as_ref()
+                .map(|run| run.plan_warnings.clone())
+                .unwrap_or_default(),
+        );
         if self.workspace_source == ImportSource::Notion
             && let Some(writes) = self
                 .confirmed_report_writes(run.as_ref(), user, &rows, settling_write)
@@ -226,6 +234,7 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Notion => Some(ImportWorkspace::Notion),
         ImportSource::Linear => Some(ImportWorkspace::Linear),
         ImportSource::Jira => Some(ImportWorkspace::Jira),
+        ImportSource::Asana => Some(ImportWorkspace::Asana),
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
         ImportSource::Clickup => Some(ImportWorkspace::Clickup),
         ImportSource::Slack => None,

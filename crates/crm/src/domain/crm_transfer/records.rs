@@ -87,6 +87,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     viewer.user_id.as_ref(),
                     &[],
                     Some(false),
+                    None,
                     CrmCompanyListSort::UpdatedAt,
                     cursor,
                     PAGE,

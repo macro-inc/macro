@@ -68,4 +68,6 @@ export default {
   endDate: 'End date',
   editStartDate: 'Edit {{subject}} start date',
   editEndDate: 'Edit {{subject}} end date',
+  previewNotReady: 'The preview isn’t ready yet',
+  tryAgain: 'Try again',
 };

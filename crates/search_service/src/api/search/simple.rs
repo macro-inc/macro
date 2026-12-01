@@ -51,9 +51,18 @@ pub enum SearchError {
     /// Too many `in:#` channel names in one query
     #[error("a search names at most {0} channels with in:#")]
     TooManyChannelNames(usize),
+    /// Too many people's names after `from:`, `assignee:` or `author:`
+    #[error("a search holds at most {0} distinct names across from:, assignee: and author:")]
+    TooManyPersonNames(usize),
     /// Two `from:` in a search of calls, which can't require two speakers
     #[error("a call search names one speaker with from:; join several with OR")]
     SpeakersDontCombine,
+    /// `type:` names a file type and a kind of document by its sub type (a
+    /// task, a snippet or a skill), which one document filter can't join
+    #[error(
+        "type: can't join a file type (type:pdf) with tasks, snippets or skills; search for them separately"
+    )]
+    TypesDontCombine,
     /// No query or terms provided
     #[error("query or terms must be provided")]
     NoQueryOrTermsProvided,
@@ -119,7 +128,9 @@ impl IntoResponse for SearchError {
             | SearchError::TooManyTerms
             | SearchError::OperatorsNeedAWord
             | SearchError::TooManyChannelNames(_)
+            | SearchError::TooManyPersonNames(_)
             | SearchError::SpeakersDontCombine
+            | SearchError::TypesDontCombine
             | SearchError::InvalidCursor
             | SearchError::InvalidCrmCompanyId(_)
             | SearchError::InvalidAgentSessionId(_)

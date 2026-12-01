@@ -238,11 +238,10 @@ Required for anything people act on; Recent is built from activity.
 
 Choose one shape.
 
-**Soup kind** (initiatives, agent sessions, database rows). GraphQL Soup is the
-target, but REST Soup still serves queries GraphQL cannot translate (ascending
-or grouped `notified_at` and `touched_by_me` sorts, and filter ASTs with no
-GraphQL form), so the kind must work on both; a kind that only worked on one
-path showed empty lists on the other. For the GraphQL notified and touched
+**Soup kind** (initiatives, agent sessions, database rows). The web reads Soup
+lists only through GraphQL Soup: a list GraphQL cannot translate shows its
+error state, never a REST read, so the kind needs a GraphQL Soup type and
+filter before any list can show it. For the GraphQL notified and touched
 feeds to show a new row before their next page, give the kind's tag an arm in
 `soupTagEntityType` (`apps/web/src/lib/queries/soup/graphql/entity-input.ts`);
 without one, those feeds show the kind's rows only from their next page, and
@@ -452,10 +451,9 @@ so grep for the sibling kind.
   `client.ts`.
 - **Soup kind:** `soup.graphql` fragment, the GraphQL entity mapper
   `lib/queries/soup/graphql/soup-entity.ts` (`graphqlSoupEntity` and its record
-  helpers; its exhaustive match fails the build for a new union member), the
-  `graphql-soup.ts` mapper (until the REST page fetchers move off it),
-  `lib/queries/soup/transform-utils.ts`, `graphql/entity-input.ts`,
-  `normalized-cache/operations.ts` (mirror the server's opt-in rule), and
+  helpers; its exhaustive match fails the build for a new union member),
+  `graphql/entity-input.ts`, `normalized-cache/operations.ts` (mirror the
+  server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
 - **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,

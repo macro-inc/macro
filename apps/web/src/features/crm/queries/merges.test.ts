@@ -174,7 +174,8 @@ it('after a merge of people, forgets them and drops their unopened reads', async
 
   expect(effects.commit).toHaveBeenCalledWith(
     expect.objectContaining({ recordType: 'CONTACT', survivorId: 'pat' }),
-    expect.anything()
+    expect.anything(),
+    expect.any(Function)
   );
   expect(effects.forget).toHaveBeenCalledWith({
     companies: [],
@@ -214,7 +215,8 @@ it('uses committed tombstones and skips an already revalidated list', async () =
       requestKey: 'key',
       sharingRules: 'STOP',
     },
-    expect.anything()
+    expect.anything(),
+    expect.any(Function)
   );
   // The lists read again behind the answer.
   await vi.waitFor(() =>
@@ -276,6 +278,31 @@ it('answers a commit once the server merged, while open lists still read again',
   expect(answer.ok).toBe(true);
   expect(client.getQueryState(stale)).toBeUndefined();
   await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
+});
+
+it('tells the dialog when the queue holds a commit to send later', async () => {
+  effects.commit.mockImplementation(
+    async (_input: unknown, _span: unknown, onQueued?: () => void) => {
+      onQueued?.();
+      return committed('kept', ['old']);
+    }
+  );
+  const onHeld = vi.fn();
+  const commands = commandsWith({});
+
+  const answer = await commands.commit(
+    {
+      survivorId: 'kept',
+      sourceIds: ['old'],
+      revision: 'r',
+      requestKey: 'key',
+      sharingRules: 'keep',
+    },
+    onHeld
+  );
+
+  expect(onHeld).toHaveBeenCalledOnce();
+  expect(answer.ok).toBe(true);
 });
 
 it('changes nothing locally when a commit is refused', async () => {

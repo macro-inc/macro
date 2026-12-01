@@ -129,6 +129,12 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
+There, `agent.capability_script.exec` (outcome, and on failure why:
+`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
+building the context (`agent.capability_script.context`) and one for the
+script's type check (`agent.capability_script.check`: passed or type
+errors, and how many), whose `agent.script_checker.build` child is the
+cold start every script pays before its first call.
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or

@@ -146,7 +146,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`POST /brain/captcha/runs`, ended early by `POST /brain/captcha/runs/{id}/end` or when its last solve finishes; expiry is the backstop) lives 6 minutes and allows 16 Fireworks calls,
   2 of them in flight, and 2 solves; an agent has at most 1 unexpired run and
   starts at most 20 an hour and 100 a day (`budgetExceeded`), so the per-run
-  call cap is also the calls-per-hour bound (20 × 16), and the in-flight cap
+  call cap is also the calls-per-hour bound (20 × 16), and 6 image
+  recognitions (`RunLimits::recognitions`, counted in `recognitions_used`), and the in-flight cap
   on the run row is a per-agent cap. Every model call and solve sends the run
   as `x-macro-solver-run`: missing, unknown or another agent's run is a 403
   `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429
@@ -192,6 +193,22 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
   `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
   query, or vendor error text. No traceparent goes to CapSolver.
+  `POST /brain/captcha/recognize` (`recognitions.rs`) serves the agent's
+  fallback solver, which clicks or drags on the page itself: one image read
+  per `recognizeId` (`recaptchaTiles` → `ReCaptchaV2Classification`,
+  `vision` → `VisionEngine`, `imageToText` → `ImageToTextTask`), same auth,
+  run header and refusals as `/solve`, bodies up to 2 MiB (base64 images; `/solve`
+  stays at 64 KiB). Answers `recognized` (`taskId`, `answer`), `unrecognized`,
+  `vendorError` or `budgetExceeded` (1 running per agent). It takes one of
+  the run's 6 recognitions and never ends the run (but a run its last solve
+  ended refuses it: `solver_run_ended`). Rows in
+  `agent_captcha_recognitions`; a repeated id on the same run replays the
+  whole answer, one running is a 409 `recognize_in_progress`, another
+  agent's or run's a 409 `recognize_id_taken`. CapSolver usually answers from `createTask`; else
+  it is polled, 30 s in all. Every answered task is billed like a solve, even one the gateway can't use
+  (`capsolver-recaptcha-classification` / `-vision-engine` /
+  `-image-to-text`). Span `captcha_gateway.recognize` (`captcha.kind`,
+  `captcha.image_bytes`, never the image or question).
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
   OpenAI-compatible passthrough the CAPTCHA run's Kimi K3 calls, on
@@ -211,6 +228,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id,
   `brain_fireworks.reasoning_effort` the effort sent). No
   traceparent goes to Fireworks.
+- `src/brain_gateways.rs`: hosts `crates/brain_gateway`'s
+  `/brain/openai/v1/responses` (OpenAI Responses on `OPENAI_API_KEY`,
+  required) for agent teammates' brains. Agents go through the same
+  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
+  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  that offers tools takes the agent's screen notices (framed by
+  `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
+  metering and the error shapes live in the crate (its `AGENTS.md`).
+  Spans `brain.openai.responses`.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router
   constructors: one bearer key `BRAIN_BENCH_KEY` mapped to `--agent` (a
@@ -218,7 +244,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   solver runs in the migrated MacroDB at `--database-url` (required), usage
   printed as JSON lines and served at `GET /_bench/usage`. `FIREWORK_API_KEY`
   and `CAPSOLVER_API_KEY` required (`OVERRIDE_CAPSOLVER_API_URL` for the
-  emulator); `--listen` defaults to loopback `127.0.0.1:8490`, since it
+  emulator); `OPENAI_API_KEY` optional, mounting `/brain/openai` (no screen
+  notices); `--listen` defaults to loopback `127.0.0.1:8490`, since it
   holds real keys behind one bench key. Never deployed.
   `capsolver_live_contract` (ignored) solves the Turnstile and reCAPTCHA v2
   test keys once each through the real adapter, and fails when
@@ -562,6 +589,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   time zone for `run.timezone` comes from `calendar_events`' resolver, their
   calendar settings' default, else their primary calendar's
   (`CalendarTimeZones`).
+  `start_task_dates` runs the task date timer (`crates/task_date_firings`,
+  adapters in `src/scheduling/task_dates.rs`) beside event intake and under
+  its gate: its
+  consumer (group `task-date-firings`) on `stop_consumers`, its sweep on every
+  instance on `workers`, both after the listener is ready. It reads a task
+  through the document repository and the properties repository by id
+  (`PgCurrentTasks`) and an owner's zone through the same `OwnerTimeZones`
+  port as code steps (`owner_zones` in `lib.rs`, one place to swap the
+  resolver), and hands arriving dates to `RoutineTaskDates`.
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its
   credential is minted, so its token and 30-second limit start when it runs;
   a step that never gets one fails with "Macro was busy running other
@@ -607,9 +643,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 ## Tool contracts
 
 - Internal session tools require explicit `acting_as`, resolved by the shared gate, plus existing owner/edit authorization. SDK executions choose one account for the whole program; review decisions use the saved acting account. Keep their restricted prompt/stop route separate from human approval controls.
-- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, or `hubspot`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
-- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear and Jira runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
-- The import service registers read-only Notion, Linear, Jira and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
+- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
+- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira and Asana runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
+- The import service registers read-only Notion, Linear, Jira, Asana and HubSpot readers over the connectors' API connections, and HubSpot's CRM writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).

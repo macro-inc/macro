@@ -68,6 +68,12 @@ import { CalendarSearch } from './CalendarSearch';
 /** What the period controls give up, in order, when they would not fit their row. */
 const CONTROLS_COLLAPSE_ORDER = ['todayLabel'] as const;
 
+const TODAY_BUTTON_SIZES = {
+  touch: 'icon-md',
+  icon: 'icon-lg',
+  label: 'md',
+} as const;
+
 export function Header(props: {
   presentation: 'workspace' | 'preview';
   leading?: JSX.Element;
@@ -269,7 +275,11 @@ export function Header(props: {
       </ButtonGroup.Button>
     );
   };
-  const todayButton = (mobile: boolean) => {
+  // `touch` is the chrome row's island; `icon` is a narrow desktop header's.
+  const todayButton = (presentation: 'touch' | 'icon' | 'label') => {
+    const touch = presentation === 'touch';
+    const iconOnly = presentation !== 'label';
+    const glyphSize = touch ? 'size-6' : 'size-5 mobile:size-6';
     return (
       <Button
         aria-label="Go to today"
@@ -277,17 +287,18 @@ export function Header(props: {
           content: 'Go to today',
           hotkey: TOKENS.calendar.period.today,
         }}
-        variant={mobile ? 'ghost' : 'secondary'}
-        size={mobile ? 'icon-lg' : 'md'}
-        class={mobile ? 'rounded-full' : undefined}
+        variant={iconOnly ? 'ghost' : 'secondary'}
+        size={TODAY_BUTTON_SIZES[presentation]}
+        finish={touch ? 'island' : undefined}
+        class={presentation === 'icon' ? 'rounded-full' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show when={mobile} fallback="Today">
+        <Show when={iconOnly} fallback="Today">
           <span
-            class="relative size-5 mobile:size-6 shrink-0 pointer-events-none"
+            class={cn('pointer-events-none relative shrink-0', glyphSize)}
             aria-hidden="true"
           >
-            <CalendarBlankIcon class="size-5 mobile:size-6" />
+            <CalendarBlankIcon class={glyphSize} />
             <span class="absolute inset-x-0 top-[42%] text-center text-xxs font-medium leading-none tabular-nums">
               {today().getDate()}
             </span>
@@ -310,26 +321,22 @@ export function Header(props: {
           </TouchHeaderLeft>
 
           <TouchHeaderRight>
-            <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-              {todayButton(true)}
-            </ViewShell.TopBarIsland>
+            {todayButton('touch')}
             <Show when={searchEnabled()}>
-              <ViewShell.TopBarIsland class="size-10 justify-center p-0">
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  class="rounded-full"
-                  aria-label={t('calendar.searchEvents')}
-                  onClick={() =>
-                    fireAndForget(
-                      navigate({ route: calendarSearchRoute }),
-                      'calendar-search'
-                    )
-                  }
-                >
-                  <SearchIcon class="size-5 mobile:size-6" />
-                </Button>
-              </ViewShell.TopBarIsland>
+              <Button
+                variant="ghost"
+                size="icon-md"
+                finish="island"
+                aria-label={t('calendar.searchEvents')}
+                onClick={() =>
+                  fireAndForget(
+                    navigate({ route: calendarSearchRoute }),
+                    'calendar-search'
+                  )
+                }
+              >
+                <SearchIcon class="size-6 shrink-0" />
+              </Button>
             </Show>
           </TouchHeaderRight>
         </TouchHeader>
@@ -360,7 +367,7 @@ export function Header(props: {
                 {previous()}
                 {next()}
               </HeaderActionGroup>
-              {todayButton(collapsed('todayLabel'))}
+              {todayButton(collapsed('todayLabel') ? 'icon' : 'label')}
               <div class="flex-1" />
               <Show
                 when={!isCompactHeader()}

@@ -8,16 +8,20 @@ vi.mock('@queries/client', async () => {
 });
 
 const NIL = '00000000-0000-0000-0000-000000000000';
-const contacts = { ccf: { l: { id: NIL } }, crmf: { l: { hidden: false } } };
-const companies = { ccf: { l: { hidden: false } } };
-const documents = { ccf: { l: { id: NIL } } };
+const input = (filters: object) => ({ initial: { filters } });
+const contacts = input({
+  crmCompanyFilter: { literal: { id: NIL } },
+  crmContactFilter: { literal: { hidden: false } },
+});
+const companies = input({ crmCompanyFilter: { literal: { hidden: false } } });
+const documents = input({ crmCompanyFilter: { literal: { id: NIL } } });
 
-function reader(name: string, body: unknown, cacheMaintained: boolean) {
+function reader(name: string, listInput: unknown, cacheMaintained: boolean) {
   const read: string[] = [];
   onTestFinished(
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => body,
+      input: () => listInput,
       cacheMaintained: () => cacheMaintained,
       refresh: async () => {
         read.push(name);
