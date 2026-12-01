@@ -68,6 +68,8 @@ export function createEmbeddedSearchSource(options: {
     !serviceText().trim() &&
     parts().read.groups.some((group) => group.name === 'from');
   const enabled = () => options.enabled() && !needsKeywords();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
   const browseBody = createMemo(() => {
     const operators = operatorFilters();
     const body = compileToAst(ALL);
@@ -142,7 +144,7 @@ export function createEmbeddedSearchSource(options: {
       body: browseBody(),
     }),
     () => ({
-      enabled: enabled() && browsing(),
+      enabled: enabled() && browsing() && !namesPending(),
       keepPreviousData: false,
     })
   );
@@ -153,14 +155,16 @@ export function createEmbeddedSearchSource(options: {
         ? []
         : browsing()
           ? queryReadyGate(browse) && !browse.isPlaceholderData
-            ? operatorFilters()?.matchesNothing
+            ? operatorFilters()?.matchesNothing || namesPending()
               ? []
               : browse.data.entities.filter(matches())
             : []
           : search.data().filter(matches()),
     loading: () =>
       enabled() &&
-      (browsing() ? browse.isPending || browse.isFetching : search.isLoading()),
+      (browsing()
+        ? browse.isPending || browse.isFetching || namesPending()
+        : search.isLoading()),
     error: () =>
       !enabled()
         ? undefined
