@@ -2579,7 +2579,7 @@ describe('company and contact Discussion rows', () => {
     }
   );
 
-  it('opens a desktop row in Customers at its message, handing it to a split already showing the record', async () => {
+  it('opens a desktop row in Customers at its message through the router', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
       activeSplit: vi.fn(),
@@ -2594,12 +2594,7 @@ describe('company and contact Discussion rows', () => {
     );
 
     const [content, options] = openWithSplit.mock.calls.at(-1) as unknown as [
-      {
-        entryMetadata: {
-          route: unknown;
-          search: Record<string, Record<string, string[]>>;
-        };
-      },
+      { entryMetadata: { route: unknown } },
       OpenWithSplitOptions,
     ];
     expect(content.entryMetadata.route).toEqual(
@@ -2611,14 +2606,35 @@ describe('company and contact Discussion rows', () => {
         }
       )
     );
-    expect(content.entryMetadata.search['crm-record'].commentId).toEqual([
-      'message-1',
-    ]);
-    expect(content.entryMetadata.search['crm-record'].seek).toHaveLength(1);
-    // Not a duplicate: the router brings up a split that shows it already.
+    // A search sends the open through the router, whose claim on the record
+    // hands it to a split that already shows the record; matched by its
+    // Customers shell, it would reuse any split showing Customers.
+    const request = options.search?.['crm-record'] as Record<string, string[]>;
+    expect(request.commentId).toEqual(['message-1']);
+    expect(request.seek).toHaveLength(1);
     expect(options).toEqual(
       expect.objectContaining({ preferNewSplit: true, allowDuplicate: false })
     );
+  });
+
+  it('sends the message only to a touch record page that was already open', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const getBlockHandle = vi.fn();
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      {}
+    );
+
+    // A new page reads the message from its params.
+    expect(getBlockHandle).not.toHaveBeenCalled();
   });
 
   it('opens the record without a message when its newest notification is done', async () => {
