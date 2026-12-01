@@ -2,7 +2,8 @@
  * Pi's real ports: its model runtime, pointed at Macro's gateways through
  * the relay, and sessions with nothing discovered. No `~/.pi`, no project
  * files, no extensions but ours, no model catalog fetched: Pi sees only what
- * the wake gives it.
+ * the wake gives it. Pi has no permission prompts and none is added: every
+ * tool a session is given runs without asking.
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { InMemoryCredentialStore } from '@earendil-works/pi-ai';
