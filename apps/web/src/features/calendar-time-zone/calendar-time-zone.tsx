@@ -7,7 +7,7 @@ import {
 } from '@queries/calendar/time-zone';
 import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schemas/setTimeZoneSettingsBody';
 import { createSignal, onCleanup } from 'solid-js';
-import { useCalendarTimeZoneSettingFlag } from '../calendar/hooks/use-calendar-ui-flag';
+import { useCalendarTimeZoneSettingFlagState } from '../calendar/hooks/use-calendar-ui-flag';
 import { deviceTimeZone } from './core/time-zone';
 
 /**
@@ -28,7 +28,8 @@ export function createDeviceTimeZone() {
 
 /** The person's time zone settings, shared by Settings, the prompt and defaults. */
 export function useCalendarTimeZone() {
-  const enabled = useCalendarTimeZoneSettingFlag();
+  const flag = useCalendarTimeZoneSettingFlagState();
+  const enabled = () => flag().enabled;
   const userId = useUserId();
   const query = useCalendarTimeZoneQuery(userId, enabled);
   const save = useSetCalendarTimeZoneMutation();
@@ -52,6 +53,13 @@ export function useCalendarTimeZone() {
     get error() {
       return enabled() && query.isError && query.data === undefined;
     },
+    /**
+     * Whether the person's zone is settled: the flag is known and, while it
+     * is on, the read has finished, whether or not it failed.
+     */
+    get known() {
+      return !flag().loading && !(enabled() && query.isPending);
+    },
     retry: () => query.refetch(),
     /** The zone the person keeps time in, when one is known. */
     timeZone: (): string | undefined => settings()?.timeZone?.timeZone,
@@ -69,6 +77,17 @@ export function useCalendarTimeZone() {
  * the setting is on and known, else the device's.
  */
 export function useDefaultTimeZone() {
+  return useDefaultTimeZoneState().timeZone;
+}
+
+/**
+ * The default zone and whether it is settled yet. Until it is, the default
+ * is the device's, and it can change once when the person's zone arrives.
+ */
+export function useDefaultTimeZoneState() {
   const settings = useCalendarTimeZone();
-  return () => settings.timeZone() ?? deviceTimeZone() ?? 'UTC';
+  return {
+    timeZone: () => settings.timeZone() ?? deviceTimeZone() ?? 'UTC',
+    known: () => settings.known,
+  };
 }

@@ -28,9 +28,6 @@ vi.mock('@queries/storage/binary-document', () => ({
 vi.mock('@queries/email/attachment', () => ({
   getEmailAttachmentDownloadUrl: mocks.getDownloadUrl,
 }));
-vi.mock('@queries/soup/cache', () => ({
-  refetchSoupEntity: () => Promise.resolve(),
-}));
 vi.mock('@filesystem/download', () => ({ downloadFile: mocks.downloadFile }));
 
 beforeEach(() => {

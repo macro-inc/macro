@@ -1,14 +1,23 @@
+import { searchBrowseCases } from '@app/features/next-soup/core/search-browse-cases.fixtures';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import type { CreateSearchStateOptions } from '@app/features/soup/search/create-search-state';
 import type { EntityData } from '@entity';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { createMobileFullTextSearch } from './mobile-full-text-search';
+import {
+  createMobileFullTextSearch,
+  mobileSearchBrowseInput,
+  mobileSearchQuery,
+} from './mobile-full-text-search';
 
 const capture = vi.hoisted(() => ({
   options: undefined as CreateSearchStateOptions | undefined,
   browse: undefined as
-    | { request: () => { body: unknown }; options: () => { enabled: boolean } }
+    | { request: () => unknown; options: () => { enabled: boolean } }
     | undefined,
   pending: false,
   serviceEnabled: true,
@@ -33,8 +42,8 @@ vi.mock('@app/features/soup/search', () => ({
   },
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    request: () => { body: unknown },
+  useSoupItemsQuery: (
+    request: () => unknown,
     options: () => { enabled: boolean }
   ) => {
     capture.browse = { request, options };
@@ -82,7 +91,7 @@ it('sends words with their operators, and lists operators alone through the feed
     setQuery('assignee:me status:in_progress');
     expect(options.enabled?.()).toBe(false);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain(
+    expect(JSON.stringify(capture.browse?.request())).toContain(
       'me@example.com'
     );
 
@@ -135,7 +144,7 @@ it("applies the opener's bound tag by id, beside a word and alone", () => {
     setQuery('tag:"🎉"');
     expect(options.enabled?.()).toBe(false);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain('opt-1');
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-1');
     dispose();
   });
 });
@@ -158,7 +167,7 @@ it('lists every tag group of operators alone through the feed', () => {
     createMobileFullTextSearch(query, () => lookup);
 
     expect(capture.browse?.options().enabled).toBe(true);
-    const body = JSON.stringify(capture.browse?.request().body);
+    const body = JSON.stringify(capture.browse?.request());
     for (const optionId of Object.values(tags)) {
       expect(body).toContain(optionId);
     }
@@ -208,6 +217,15 @@ it('keeps the channel messages the service found while the channel list is still
   });
 });
 
+it.each(Object.entries(searchBrowseCases()))(
+  'sends the first page and input key browsing %s sent before',
+  (text, operators) => {
+    expect(
+      firstPageRecord(mobileSearchBrowseInput(mobileSearchQuery(), operators))
+    ).toEqual(recordedFirstPage(`search.mobile.${text}`));
+  }
+);
+
 it('waits while the names an operator alone gives are still loading, then lists them', () => {
   createRoot((dispose) => {
     const [loaded, setLoaded] = createSignal(false);
@@ -232,9 +250,7 @@ it('waits while the names an operator alone gives are still loading, then lists 
 
     setLoaded(true);
     expect(capture.browse?.options().enabled).toBe(true);
-    expect(JSON.stringify(capture.browse?.request().body)).toContain(
-      'opt-finance'
-    );
+    expect(JSON.stringify(capture.browse?.request())).toContain('opt-finance');
     dispose();
   });
 });
