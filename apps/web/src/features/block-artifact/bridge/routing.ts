@@ -96,6 +96,18 @@ export function sharedPath(documentId: string, name: string): string {
   return `/artifacts/${encodeURIComponent(documentId)}/shared/${encodeURIComponent(name)}`;
 }
 
+/**
+ * Whether `path` is the stored answer of one of this artifact's shared reads:
+ * exactly `/artifacts/{id}/shared/{name}`. Anything below a name (the owner's
+ * preview of what approving would share) is not, so it never skips consent.
+ */
+function isSharedReadPath(path: string, context: RouteContext): boolean {
+  const prefix = `/artifacts/${encodeURIComponent(context.documentId)}/shared/`;
+  if (!path.startsWith(prefix)) return false;
+  const name = path.slice(prefix.length);
+  return name !== '' && !name.includes('/');
+}
+
 /** Where a "Can use" viewer's own-database write goes. */
 export function ownDatabaseOpsPath(documentId: string): string {
   return `/artifacts/${encodeURIComponent(documentId)}/database/ops`;
@@ -149,8 +161,7 @@ export function routeRequest(
       path,
     }) as const;
 
-  const shared = `/artifacts/${encodeURIComponent(context.documentId)}/shared/`;
-  if (service === 'storage' && !write && path.startsWith(shared)) {
+  if (service === 'storage' && !write && isSharedReadPath(path, context)) {
     return send('shared');
   }
   if (context.level === undefined) {

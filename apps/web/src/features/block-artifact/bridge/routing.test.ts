@@ -146,6 +146,21 @@ describe('routeRequest', () => {
       routeRequest('GET', storage(`/databases/${OWN_DB}`), visitor)
     ).toEqual({ ok: false, code: 'sign_in_required' });
   });
+
+  it('serves only a stored answer as a shared read, never what lies below it', () => {
+    for (const path of [
+      `/artifacts/${ARTIFACT}/shared/quotas/preview`,
+      `/artifacts/${ARTIFACT}/shared/`,
+      `/artifacts/${ARTIFACT}/shared`,
+    ]) {
+      expect(
+        routeRequest('GET', storage(path), context({ level: undefined }))
+      ).toEqual({ ok: false, code: 'sign_in_required' });
+      expect(
+        routeRequest('GET', storage(path), context({ level: 'view' }))
+      ).toMatchObject({ ok: true, kind: 'workspace' });
+    }
+  });
 });
 
 describe('isRead', () => {
