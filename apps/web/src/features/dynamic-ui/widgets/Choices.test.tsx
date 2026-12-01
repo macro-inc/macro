@@ -24,7 +24,7 @@ function host(answer?: string) {
   const [sent, setSent] = createSignal(answer);
   const send = vi.fn(async (text: string) => {
     setSent(text);
-    return true;
+    return 'sent' as const;
   });
   const value: ViewReplyHost = { send, answer: sent, canReply: () => true };
   return { value, send };
@@ -103,6 +103,75 @@ describe('Choices', () => {
     );
     await waitFor(() => expect(send).toHaveBeenCalledWith('Mid March'));
     await waitFor(() => expect(view.getByText('Mid March')).toBeTruthy());
+  });
+
+  it('shows what a pick sends when it is more than the label', async () => {
+    const { value, send } = host();
+    const view = render(() => (
+      <ViewReplyProvider host={value}>
+        <Choices
+          prompt="Which date?"
+          options={[
+            { label: 'Looks good', reply: 'Looks good.' },
+            { label: 'January 21', reply: 'Plan for January 21.' },
+          ]}
+        />
+      </ViewReplyProvider>
+    ));
+    const replies = view.container.querySelectorAll('[data-choice-reply]');
+    expect([...replies].map((reply) => reply.textContent)).toEqual([
+      'Sends “Plan for January 21.”',
+    ]);
+    const option = view.getByRole('button', {
+      name: /January 21.*Sends “Plan for January 21\.”/,
+    });
+    fireEvent.click(option);
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith('Plan for January 21.')
+    );
+  });
+
+  it('keeps a pick whose outcome is unknown, and reopens a refused one', async () => {
+    const outcomes = ['unknown', 'refused'] as const;
+    for (const outcome of outcomes) {
+      const send = vi.fn(async () => outcome);
+      const value: ViewReplyHost = {
+        send,
+        answer: () => undefined,
+        canReply: () => true,
+      };
+      const view = render(() => (
+        <ViewReplyProvider host={value}>
+          <Choices prompt="Which date?" options={OPTIONS} />
+        </ViewReplyProvider>
+      ));
+      fireEvent.click(view.getByRole('button', { name: /January 12/ }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      const again = view.getByRole('button', { name: /January 21/ });
+      await waitFor(() =>
+        expect((again as HTMLButtonElement).disabled).toBe(
+          outcome === 'unknown'
+        )
+      );
+      cleanup();
+    }
+  });
+
+  it('waits while the agent is mid-turn', () => {
+    const value: ViewReplyHost = {
+      send: vi.fn(),
+      answer: () => undefined,
+      canReply: () => false,
+    };
+    const view = render(() => (
+      <ViewReplyProvider host={value}>
+        <Choices prompt="Which date?" options={OPTIONS} />
+      </ViewReplyProvider>
+    ));
+    expect(
+      (view.getByRole('button', { name: /January 12/ }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
   });
 
   it('is read-only where nothing can answer', () => {

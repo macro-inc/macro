@@ -27,6 +27,19 @@ export function joinedReply(
     .join(MULTIPLE_REPLY_SEPARATOR);
 }
 
+/** A reply as compared with a label: its words, not its case or end stop. */
+function comparable(text: string): string {
+  return text
+    .trim()
+    .replace(/[.!]+$/, '')
+    .toLocaleLowerCase();
+}
+
+/** Picking the option sends words other than its label. */
+export function sendsOther(option: ChoiceOption): boolean {
+  return comparable(option.reply) !== comparable(option.label);
+}
+
 /** The options an answer picked: its whole text, or each of its lines. */
 export function pickedBy(
   options: readonly ChoiceOption[],
@@ -72,10 +85,12 @@ export function Choices(props: ChoicesProps) {
   const send = async (text: string) => {
     if (!host || !live() || text.trim() === '') return;
     setSending(true);
-    const ok = await host.send(text);
+    const outcome = await host.send(text);
     setSending(false);
-    if (ok) setSent(text);
-    else toast.failure(t('generativeUi.sendFailed'));
+    // Only a refusal leaves the question open: a reply that may have been
+    // taken is never sent twice.
+    if (outcome === 'refused') toast.failure(t('generativeUi.sendFailed'));
+    else setSent(text);
   };
   const start = (text: string) =>
     fireAndForget(send(text), 'dynamic-ui-choices');
@@ -141,6 +156,19 @@ export function Choices(props: ChoicesProps) {
                     <Show when={option.description}>
                       <span class="text-xs leading-4 text-ink-muted wrap-break-word">
                         <InlineText text={option.description} />
+                      </span>
+                    </Show>
+                    {/* What a pick says in the person's name, whenever it is
+                        more than the label: never sent unseen, and part of
+                        the button's accessible name. */}
+                    <Show when={sendsOther(option)}>
+                      <span
+                        data-choice-reply
+                        class="text-xs leading-4 text-ink-subtle wrap-break-word"
+                      >
+                        {t('generativeUi.sends', {
+                          reply: option.reply.trim(),
+                        })}
                       </span>
                     </Show>
                   </span>

@@ -6,6 +6,7 @@ export default {
   cons: 'Cons',
   otherPlaceholder: 'Write your own answer',
   send: 'Send',
+  sends: 'Sends “{{reply}}”',
   sendFailed: 'Your answer couldn’t be sent',
   answered: 'You answered:',
   pickedCount: { other: '{{count}} selected' },

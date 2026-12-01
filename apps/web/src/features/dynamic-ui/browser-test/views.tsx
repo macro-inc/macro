@@ -61,7 +61,7 @@ function fakeHost(): ViewReplyHost & { sent: () => string | undefined } {
     answer: sent,
     send: async (text) => {
       setSent(text);
-      return true;
+      return 'sent' as const;
     },
   };
 }

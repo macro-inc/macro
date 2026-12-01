@@ -90,8 +90,8 @@ export function Render(props: { node: Widget }): JSX.Element {
 }
 
 /**
- * A widget generative UI added: drawn only with its flag on. Off, it is its
- * one-line summary in muted text, or nothing; while the flag loads, nothing.
+ * A widget generative UI added: drawn only with its flag on. Off, and while
+ * the flag loads, it is its one-line summary in muted text, or nothing.
  */
 function Generative(props: {
   summary?: string | null;
@@ -101,7 +101,7 @@ function Generative(props: {
   return (
     <Switch>
       <Match when={state() === 'on'}>{props.children}</Match>
-      <Match when={state() === 'off' && props.summary}>
+      <Match when={state() !== 'on' && props.summary}>
         {(summary) => (
           <p
             data-generative-summary

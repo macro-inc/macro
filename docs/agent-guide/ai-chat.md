@@ -2097,10 +2097,14 @@ inside its card with its first column pinned. Stats colour a change by whether
 it is good news; a comparison lines up facts and marks the recommended option,
 stacked on a phone. Picking a choice sends its reply as the next prompt in the
 same session (several picks together, one to a line, when it allows several,
-or a typed answer when it allows one); once a later prompt exists the choices
-show the pick and take no more input. A view call still in flight shows a
-placeholder card. With the flag off a generative widget shows only its
-one-line summary, muted, and charts draw as before.
+or a typed answer when it allows one); a reply that says more than its label
+shows under it ("Sends …") before anyone picks. Choices wait while the agent's
+turn is open, a pick is never sent twice (only a refused send reopens the
+question), and its prompt is traced with submit surface `view_choice`; once a
+later prompt exists the choices show the pick and take no more input. A view
+call still in flight shows a placeholder card. With the flag off, and while
+flags load, a generative widget shows only its one-line summary, muted, and
+charts draw as before.
 `src/features/dynamic-ui/browser-test/views.browser.e2e.ts` screenshots the
 gallery's samples, or any views file, at desktop and phone widths in both
 themes.

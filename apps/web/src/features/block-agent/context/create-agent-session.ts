@@ -16,6 +16,10 @@ import {
   type IssueResult,
 } from '@core/agent-session/AgentSession';
 import {
+  type PromptSubmitSurface,
+  PromptTrace,
+} from '@core/agent-session/prompt-telemetry';
+import {
   forgetRecentlyViewed,
   isRecentlyViewed,
   retainRecentlyViewed,
@@ -54,6 +58,9 @@ import { issueSessionAction } from '../queries/issue-session-action';
 import type { EffortSelection } from '../state/session-config';
 import { configureSessionModel } from './configure-session-model';
 
+/** Where an action came from, for its prompt's telemetry. */
+export type IssueOptions = { submitSurface?: PromptSubmitSurface };
+
 export type AgentSessionHandle = {
   /** Session row, absent until the load resolves. */
   session: Accessor<AgentSessionResponse | undefined>;
@@ -72,7 +79,10 @@ export type AgentSessionHandle = {
    * Do something to the agent. Folded speculatively at once; settled by the
    * log. `undefined` while the block has no session to act on.
    */
-  issue: (action: AgentAction) => Promise<IssueResult> | undefined;
+  issue: (
+    action: AgentAction,
+    options?: IssueOptions
+  ) => Promise<IssueResult> | undefined;
   /** Confirm a model change, then validate and confirm its optional effort. */
   selectModel: (model: string, effort?: EffortSelection) => Promise<void>;
   /**
@@ -418,11 +428,21 @@ export function createAgentSession(
     loadFailed: () => failure() !== undefined,
     accessDenied: () => failure() instanceof AgentSessionAccessDenied,
     retry: () => fireAndForget(refetch(), 'agent-session'),
-    issue: (action) => {
+    issue: (action, issueOptions) => {
       const current = live();
-      return current
-        ? issueSessionAction(current, action, { userId: options.userId() })
-        : undefined;
+      if (!current) return undefined;
+      const surface = issueOptions?.submitSurface;
+      return issueSessionAction(current, action, {
+        userId: options.userId(),
+        ...(surface && action.type === 'prompt'
+          ? {
+              trace: new PromptTrace(current.id, {
+                newSession: false,
+                submitSurface: surface,
+              }),
+            }
+          : {}),
+      });
     },
     selectModel: async (model, effort) => {
       const current = live();
