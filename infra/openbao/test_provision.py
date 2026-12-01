@@ -193,6 +193,12 @@ class CreateOnly(unittest.TestCase):
         self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
         self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
 
+    def test_a_spec_role_without_audiences_is_refused(self):
+        from openbao_provisioning import TEAM_VAULT_SPEC, team_role
+        role = {key: value for key, value in TEAM_VAULT_SPEC["service_role"].items() if key != "bound_audiences"}
+        with self.assertRaises(ValueError):
+            team_role(role, {"team_id": "synthetic"})
+
     def test_provisioner_policy_pins_the_team_vault_spec(self):
         """The pinned role, KV, and policy parameters come from team_vault_spec.json;
         this is the rendering for the current spec, byte for byte."""

@@ -159,7 +159,10 @@ def jwt_config(public_keys, issuer, algorithms):
 
 def team_role(body, bound_claims):
     """A spec role body with `bound_claims` after `bound_audiences`, the order
-    the provisioner policy pins its parameters in."""
+    the provisioner policy pins its parameters in. Without that key the team
+    binding would silently go missing, so a spec role lacking it is refused."""
+    if "bound_audiences" not in body:
+        raise ValueError("a team vault spec role needs bound_audiences")
     role = {}
     for key, value in body.items():
         role[key] = value
