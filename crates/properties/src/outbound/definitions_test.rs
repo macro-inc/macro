@@ -97,6 +97,43 @@ async fn option_batches_filter_requested_ids_and_caller_visibility(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties"))
 )]
+async fn readable_definition_batch_uses_single_definition_visibility_rule(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool);
+    let team = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
+    let personal = Uuid::parse_str("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")?;
+    let foreign = Uuid::parse_str("dddddddd-dddd-dddd-dddd-dddddddddddd")?;
+    let system = repo.list_property_definitions(None, None, true).await?[0].id;
+    let missing = Uuid::new_v4();
+    let ids = [team, personal, foreign, system, missing];
+
+    let visible = repo
+        .get_readable_property_definitions_batch(&ids, &user_1(), Some(team_1()))
+        .await?;
+    assert_eq!(visible.len(), 3);
+    assert!(visible.contains(&team));
+    assert!(visible.contains(&personal));
+    assert!(visible.contains(&system));
+    assert!(!visible.contains(&foreign));
+    assert!(!visible.contains(&missing));
+    assert!(
+        repo.get_readable_property_definitions_batch(&ids, &user_2(), None)
+            .await?
+            .contains(&system)
+    );
+    assert!(
+        repo.get_readable_property_definitions_batch(&[], &user_1(), Some(team_1()))
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
 async fn list_property_definitions_by_team(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = PropertiesPgRepo::new(pool);
 

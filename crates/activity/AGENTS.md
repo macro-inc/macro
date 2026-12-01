@@ -90,3 +90,4 @@ distribution.
 - The activity topic schema is v2 for the session event; older realtime consumers skip v2 frames during a rolling deployment, and new consumers skip v1 frames. Both feeds recover missed frames through authorized reads on reconnect.
 
 - `domain/visible_reads.rs` owns current project and CRM visibility for personal/team/range reads and overview references. Compose it with the primary-backed `outbound/entity_access_audience` adapter. Keep raw cursors when filtering denied rows; subscription adapters also recheck retained events before emission.
+- `ActivityPayloadVisibility` is a feature-independent, object-safe port for current property and embedded-reference authorization on read-side records. The properties domain supplies `PropertiesActivityPayloadVisibility`; compose it at read boundaries before exposing payloads. Unknown and malformed property actions are dropped rather than exposed.

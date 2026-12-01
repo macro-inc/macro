@@ -13,6 +13,25 @@ use super::{
     overview::{ActivityOverview, ActivityWindow},
 };
 
+/// Filters payload-bearing activity by current property and reference visibility.
+/// Implementations drop undecodable and unauthorized rows, preserving input order.
+/// Errors indicate an unavailable authorization source, never permission denial.
+pub trait ActivityPayloadVisibility: Send + Sync {
+    /// Return only rows safe for `viewer`; `None` has no property access.
+    fn filter_payloads(
+        &self,
+        viewer: Option<MacroUserIdStr<'static>>,
+        records: Vec<ActivityRecord>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<Vec<ActivityRecord>, Box<dyn std::error::Error + Send + Sync>>,
+                > + Send
+                + '_,
+        >,
+    >;
+}
+
 /// Human-readable metadata for a property referenced by an activity event.
 #[cfg(feature = "reads")]
 #[derive(Debug, Clone, PartialEq, Eq)]
