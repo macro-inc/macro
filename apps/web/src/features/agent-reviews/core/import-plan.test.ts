@@ -695,4 +695,23 @@ describe('Attio plans', () => {
       '1 pipeline, 1 company, 1 person, 1 deal'
     );
   });
+
+  it('counts deals with an unmapped owner as deals, beside workspace-member owners', () => {
+    // Two deals owned by one API token: two deals, not two owners.
+    expect(
+      crmTotals(
+        {
+          owners: 1,
+          ownersMatched: 1,
+          created: 0,
+          linked: 0,
+          losses: [{ loss: 'owner_not_member', count: 2 }],
+        },
+        'attio'
+      )
+    ).toEqual([
+      { label: 'Workspace-member owners matched', value: '1 of 1' },
+      { label: 'Deals with an unmapped owner', value: '2' },
+    ]);
+  });
 });

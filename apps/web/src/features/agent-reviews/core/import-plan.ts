@@ -606,7 +606,13 @@ function crmLossLabel(loss: CrmLoss, source: ImportDraft['source']): string {
   const contacts = source === 'attio' ? 'People' : 'Contacts';
   return (
     match(loss)
-      .with('owner_not_member', () => 'Owners not on your team')
+      // Attio counts deals (one per deal, an owner may hold many) whose owner
+      // is no team member or no workspace member at all.
+      .with('owner_not_member', () =>
+        source === 'attio'
+          ? 'Deals with an unmapped owner'
+          : 'Owners not on your team'
+      )
       .with('deal_without_company', () => 'Deals without a company')
       .with('deal_without_pipeline', () => 'Deals in archived pipelines')
       .with('extra_company_links', () => 'Extra company links')
@@ -637,7 +643,12 @@ export function crmTotals(
     ...(report.owners > 0
       ? [
           {
-            label: 'Owners matched',
+            // Attio's owners are workspace members; other owners are counted
+            // as deals with an unmapped owner.
+            label:
+              source === 'attio'
+                ? 'Workspace-member owners matched'
+                : 'Owners matched',
             value: `${report.ownersMatched} of ${report.owners}`,
           },
         ]

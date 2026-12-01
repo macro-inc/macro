@@ -507,6 +507,53 @@ fn a_record_links_to_attios_own_page_for_it() {
     assert_eq!(url(record(101)), None);
 }
 
+/// The plan's rows as staged ledger rows of one review.
+fn staged(review: Uuid, rows: &[PlanRow]) -> Vec<crate::domain::models::ImportEntity> {
+    rows.iter()
+        .map(|row| crate::domain::models::ImportEntity {
+            id: Uuid::now_v7(),
+            user_id: "macro|member@example.com".into(),
+            team_id: None,
+            source: crate::domain::models::ImportSource::Attio,
+            kind: row.kind,
+            foreign_id: row.foreign_id.clone(),
+            parent_id: None,
+            review_id: Some(review),
+            status: ImportStatus::Staged,
+            initiator: crate::domain::models::Initiator::Chat,
+            metadata: row.metadata.clone(),
+            entity_id: None,
+            entity_type: None,
+            last_error: None,
+            waiting_on: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        })
+        .collect()
+}
+
+#[test]
+fn two_deals_owned_by_one_external_actor_count_as_two_deals_not_owners() {
+    let mut inventory = inventory();
+    // Both companied deals are owned by one API token.
+    inventory.deals[0].owner = Some(DealOwner::NotAMember);
+    inventory.deals[1].owner = Some(DealOwner::NotAMember);
+    let review = Uuid::now_v7();
+
+    let attio = report(Some(review), &staged(review, &rows(&inventory))).unwrap();
+
+    assert!(
+        attio.losses.contains(&CrmLossCount {
+            loss: CrmLoss::OwnerNotMember,
+            count: 2
+        }),
+        "{:?}",
+        attio.losses
+    );
+    // The match counts only workspace-member owners, and none is left.
+    assert_eq!((attio.owners, attio.owners_matched), (0, 0));
+}
+
 #[test]
 fn the_attio_report_counts_only_attio_rows() {
     let review = Uuid::now_v7();
