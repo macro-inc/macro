@@ -12,8 +12,9 @@ plus the internal create/delete API and its client.
 (`packages/starter-agent/`), with one initial commit on `main`: the
 template's files, `agent.json` rendered from `agent.example.json` (owner =
 the seed's `creator_id`, `me` = the agent's user id, its name and email), and
-`state/memory/identity/identity.md` when the invite gave a job or a
-personality (none means the agent asks its owner). It upserts the
+`config/persona.json` (the invite's job and personality, as data; the
+teammate package words it) when the invite gave either (none means the agent
+asks its owner). No prompt text is rendered here. It upserts the
 `agent_repos` row with the SHA-256 of a new `mrt_` token, returned once. Git
 requests (`/{agent_user_id}.git/...`, id percent-encoded) go through
 `AgentGitService::serve_git`, which authorizes, enforces limits, and hands the

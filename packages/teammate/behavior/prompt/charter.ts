@@ -3,6 +3,9 @@
  * the owner's standing instructions (the repository's `AGENT.md`) in their
  * place among them.
  */
+import browserGuidance from '../capabilities/browser/guidance.md' with {
+  type: 'text',
+};
 import callsGuidance from '../capabilities/calls/guidance.md' with {
   type: 'text',
 };
@@ -33,6 +36,7 @@ const before = [
   running,
   macro,
   callsGuidance,
+  browserGuidance,
   captchaGuidance,
   secretsGuidance,
   mailboxGuidance,

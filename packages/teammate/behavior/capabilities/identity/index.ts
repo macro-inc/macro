@@ -1,35 +1,82 @@
 /**
  * Identity: who the agent is, as its owner told it. One markdown file in its
- * memory, which the agent writes whole and is shown on every wake.
+ * memory, which the agent writes whole and is shown on every wake. Until it
+ * has written one, what its owner said when inviting it (the repository's
+ * `config/persona.json`, data written at Create) stands in.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
+import { fill } from '../../prompt/fill.ts';
+import seeded from './seeded.md' with { type: 'text' };
+import seededJob from './seeded-job.md' with { type: 'text' };
+import seededPersonality from './seeded-personality.md' with { type: 'text' };
 
 /** The state directory the identity lives in. */
 export const owner = 'identity';
 const identityFile = 'identity.md';
+const configDirectory = 'config';
+const personaFile = 'persona.json';
 
 /** The little of the context identity needs, so a test can give it a fake. */
 export type Needs = {
   readonly state: Pick<Base['state'], 'memory'>;
   readonly disk: Pick<Base['disk'], 'read' | 'write'>;
   readonly join: Base['join'];
+  readonly config: {
+    readonly root: string;
+    readonly identity: Pick<Base['config']['identity'], 'name'>;
+  };
 };
+
+/** What the owner said about the agent when inviting it, as Create wrote it. */
+export const Persona = z.object({
+  jobDescription: z.string(),
+  personality: z.string(),
+});
+export type Persona = z.infer<typeof Persona>;
 
 const file = ({ state, join }: Pick<Needs, 'state' | 'join'>): string =>
   join(state.memory(owner), identityFile);
 
+/** The invite's description, in the agent's own voice; undefined when it said nothing. */
+export const describedBy = (
+  name: string,
+  { jobDescription, personality }: Persona
+): string | undefined => {
+  const job = jobDescription.trim();
+  const manner = personality.trim();
+  if (job === '' && manner === '') return undefined;
+  return fill(seeded, {
+    name: name.trim(),
+    job: job === '' ? '' : fill(seededJob, { job }),
+    personality:
+      manner === '' ? '' : fill(seededPersonality, { personality: manner }),
+  });
+};
+
+const persona = async (context: Needs): Promise<string | undefined> => {
+  const text = await context.disk.read(
+    context.join(context.config.root, configDirectory, personaFile)
+  );
+  if (text === undefined) return undefined;
+  return describedBy(
+    context.config.identity.name,
+    Persona.parse(JSON.parse(text))
+  );
+};
+
 /**
- * What you have written about who you are, or undefined if you haven't yet.
- * It is already in your system prompt on every wake: read it here only from
- * a script.
+ * Who you are: what you have written, or until then what your owner said
+ * when they invited you; undefined if neither says anything. It is already in
+ * your system prompt on every wake: read it here only from a script.
  */
 export const readIdentity = async (
   context: Needs
 ): Promise<string | undefined> => {
   const text = (await context.disk.read(file(context)))?.trim();
-  return text === undefined || text === '' ? undefined : text;
+  return text === undefined || text === '' ? persona(context) : text;
 };
 
 /**

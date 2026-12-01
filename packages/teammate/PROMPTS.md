@@ -1,17 +1,23 @@
 # Teammate prompts
 
-Status: **go given for parts 2+3; building as a stack of PRs.**
+The spec's home is the team-shared Macro document "Spec: Teammate package
+and prompts" (https://macro.com/app/md/01a22e85-6085-7bbd-934a-0de1ed64fbe5);
+this copy follows it.
+
+Status: **stack open, all four merge together** (no merges by workers).
 
 | PR | Branch | What | State |
 |---|---|---|---|
-| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open |
-| 2 | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests move in; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (now repo data the agent tunes); muppet's framework prose moves later | in progress |
-| 3 | next | thin `starter-agent` repo; Create writes `config/persona.json` only, no prose from Rust | todo |
+| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open, CI |
+| 2 (#12559) | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (repo data the agent tunes; a broken one never drops a DM) | open, CI |
+| 2b (#12560) | `wolf/teammate-runtime` | runtime image installs and places `@macro-inc/teammate`; CI checks `packages/teammate` (release worker's commits) | open, CI |
+| 3 (#12561) | `wolf/teammate-thin-repo` | Create writes `config/persona.json` (job, personality) as data, worded by the identity area; a teammate's own capabilities in `capabilities/`; charter says what is the agent's | open, CI |
 | 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
-| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks | listed |
+| — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks; repo `teammate` version vs runtime check; optional: own capabilities out of the key-holding process | listed |
 
+Open decision: an agent's own capabilities run in its key-holding process, the same trust as when it edited its whole repository; `land` is their gate.
 
-Bead mac-goz5.11 · branch `wolf/teammate-prompts`. Sizes are rough: words ×
+Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are rough: words ×
 1.35 ≈ tokens.
 
 ## Part 1 — what the model reads today
@@ -172,7 +178,7 @@ constraint; ✗ = must move)
 |---|---|---|---|---|
 | ✗ | `# How you run` framework (events, code mode, own your code, state, judgement) | `packages/muppet/core/prompt.ts:5`, prepended by `muppet/runtimes/pieces.ts:55` | every wake's system prompt, ships with the image | starter agent prompt files; muppet's runtime takes the composed prompt and adds nothing (`systemPromptFor` drops `framework`) |
 | ✗ | `## Your scripts` / `## Your catalog` headers and wording | `muppet/runtimes/pieces.ts:61–64` | every wake | muppet exposes the catalog as data (`state.code.catalog`, `script`); the starter agent's composer words it |
-| ✗ | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: name, job, personality as given); the starter agent's identity prompt renders it until the teammate writes its own identity |
+| ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
 | ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
 | ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:150` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt (#12503 already writes that) |
 | ? | Image Claude skills (`nix/macro-box/skills/*/SKILL.md`, ~690 words) | `_guest.nix:83` → `/home/macro/.claude/skills` | probably never (agent HOME differs, `settingSources` empty); to confirm | delete for teammates, or move what's useful into `prompts/` |
@@ -182,7 +188,7 @@ constraint; ✗ = must move)
 **How changes reach existing teammates: they don't.** `crates/agent_git`
 copies the whole template, `AGENT.md` and every `prompt.ts` included, into a
 teammate's repo once, at Create (`template.rs:27`, `service.rs:180`); it
-renders only `agent.json` and `identity.md`. After that the repo is the
+renders only `agent.json` and `identity.md` (since PR 3, `config/persona.json`). After that the repo is the
 teammate's. Only muppet's framework prompt (`muppet/core/prompt.ts`) updates,
 with the image. So a wording fix to the charter or a request reaches new
 teammates only, and the charter also holds the owner's "Standing
@@ -206,7 +212,7 @@ gets.
 ```
 packages/starter-agent/
   AGENT.md                  owner's: standing instructions, in their words (teammate edits)
-  config/persona.json       data: name, job, personality as given at invite (seeded by Create)
+  config/persona.json       data: job and personality as given at invite (seeded by Create)
   state/memory/identity/    teammate's: who it is, written with writeIdentity
   prompts/                  product's: every word we write; replaced on update, never edited by the teammate
     README.md               this map, kept current (PROMPTS.md moves here)
@@ -251,7 +257,7 @@ prompt cache holds:
 | 4 | `base/macro.md`, `memory.md`, `self.md`, `owner.md` | all but call (call gets a short subset) |
 | 5 | `capabilities/*.md` for the areas this wake kind uses | per kind |
 | 6 | `AGENT.md` (standing instructions) | all |
-| 7 | Who you are: `identity.md`, else `persona.json` via `identity/unknown.md` | all, calls included |
+| 7 | Who you are: `identity.md`, else `persona.json` worded by `identity/seeded*.md` inside `known.md`, else `unknown.md` | all, calls included |
 | 8 | Live state: tasks handed over, people here, access decided, screen notices | per wake, last |
 | — | Request: `wakes/<kind>.md` + the event's data, once | user message |
 

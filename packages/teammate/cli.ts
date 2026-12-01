@@ -54,8 +54,8 @@ import {
 import { ensureIntroduction } from './behavior/events/handlers/identity.ts';
 import { charter } from './behavior/prompt/charter.ts';
 import {
-  assistant,
   base,
+  assistant as built,
   claude,
   launcherFiles,
   resultFlag,
@@ -117,6 +117,11 @@ const run = async (): Promise<void> => {
             await configured(claude);
             await configured(sandboxProgram);
           });
+          // The package's behavior and the agent's own capabilities: one
+          // that won't load fails the boot here, in the start's trace.
+          const assistant = await phase('agent.start.capabilities', () =>
+            built()
+          );
           const { presence, hosts } = await phase('agent.start.addresses', () =>
             configured(wiring.addresses)
           );
@@ -229,10 +234,12 @@ switch (command) {
     await run();
     break;
   case 'list':
-    print(summarize(assistant.capabilities));
+    print(summarize((await built()).capabilities));
     break;
   case 'describe':
-    print(await describe(assistant.capabilities, rest, scripts.signatures));
+    print(
+      await describe((await built()).capabilities, rest, scripts.signatures)
+    );
     break;
   case 'exec': {
     // With the flag, the result is one marked line, for the agent's process that ran this one.
@@ -245,7 +252,10 @@ switch (command) {
     // Under the agent process's script span, so the run is one trace.
     const executed = await underParent(process.env, () =>
       trace('agent.capability_script.exec', async (span) => {
-        const ran = await execute(assistant.decorations, scripts.load)(source);
+        const ran = await execute(
+          (await built()).decorations,
+          scripts.load
+        )(source);
         span.set('agent.script_outcome', ran.kind);
         return ran;
       })
@@ -278,6 +288,7 @@ switch (command) {
     break;
   }
   default: {
+    const assistant = await built();
     const owner = moduleOf(assistant.capabilities, command);
     if (owner === undefined) {
       const capability = assistant.capabilities[command];

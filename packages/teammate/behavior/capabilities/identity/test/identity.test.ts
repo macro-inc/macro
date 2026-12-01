@@ -25,6 +25,7 @@ const fake = () => {
     clock,
     join,
     state: { memory: (owner: string) => `/state/memory/${owner}` },
+    config: { root: '/repo', identity: { name: 'Sam' } },
     disk: {
       read: async (path: string) => files.get(path),
       write: async (path: string, text: string) => {
@@ -83,7 +84,10 @@ test.each([
     await behavior()
       .decorate({
         ...context,
-        config: { identity: { name, email: 'agent@example.com' } },
+        config: {
+          root: '/repo',
+          identity: { name, email: 'agent@example.com' },
+        },
         agent,
       })
       .use(sectionsInOrder([showIdentity]))
@@ -169,4 +173,41 @@ test("an agent that already knows who it is isn't asked to introduce itself", as
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   await ensureIntroduction(context, schedules);
   expect(await schedules.list()).toEqual([]);
+});
+
+test("until it writes its own, the invite's description is who it is, and it isn't asked again", async () => {
+  const context = fake();
+  context.files.set(
+    '/repo/config/persona.json',
+    JSON.stringify({
+      jobDescription: ' Books venues. ',
+      personality: 'Warm and direct.',
+    })
+  );
+  expect(await readIdentity(context)).toBe(
+    '# Sam\n\nMy owner described me when they invited me.\n\n## What I do\n\nBooks venues.\n\n## How I work and talk\n\nWarm and direct.'
+  );
+
+  context.files.set(
+    '/repo/config/persona.json',
+    JSON.stringify({ jobDescription: '', personality: 'Warm and direct.' })
+  );
+  expect(await readIdentity(context)).toBe(
+    '# Sam\n\nMy owner described me when they invited me.\n\n## How I work and talk\n\nWarm and direct.'
+  );
+  const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
+  await ensureIntroduction(context, schedules);
+  expect(await schedules.list()).toEqual([]);
+
+  await writeIdentity(context, { markdown: 'I am Sam, and I am blunt.' });
+  expect(await readIdentity(context)).toBe('I am Sam, and I am blunt.');
+});
+
+test('an invite that described nothing leaves who it is to its owner', async () => {
+  const context = fake();
+  context.files.set(
+    '/repo/config/persona.json',
+    JSON.stringify({ jobDescription: ' ', personality: '' })
+  );
+  expect(await readIdentity(context)).toBeUndefined();
 });
