@@ -62,3 +62,10 @@ test('the persona words its voice and style when it has them', () => {
   expect(text).toContain('## How I sound\n\nShort and plain.');
   expect(text).toContain('## My working style\n\nSays what it will do first.');
 });
+
+test("a persona that can't be read leaves the starter set without a job, never a failed start", async () => {
+  const text = await readPrinciples(
+    files({ '/agent/config/persona.json': '{ not json' })
+  );
+  expect(text).toBe(starterPrinciples(undefined));
+});

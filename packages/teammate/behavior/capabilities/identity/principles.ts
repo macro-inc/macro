@@ -49,7 +49,10 @@ export const readPrinciples = async (
   const text = (
     await context.disk.read(context.join(context.config.root, principlesFile))
   )?.trim();
-  return text === undefined || text === ''
-    ? starterPrinciples(await readPersona(context))
-    : text;
+  if (text !== undefined && text !== '') return text;
+  // A persona that can't be read words no job into the starter set, rather
+  // than stopping the teammate's start or a call: the persona is only the
+  // starter's first bullet, and the identity section shows what is wrong.
+  const persona = await readPersona(context).catch(() => undefined);
+  return starterPrinciples(persona);
 };
