@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use macro_user_id::user_id::MacroUserIdStr;
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -17,19 +18,27 @@ use crate::models::{
 };
 use crate::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
 
+#[cfg(test)]
 mod charging;
+#[cfg(test)]
 mod comped;
+#[cfg(test)]
 mod first_start;
+#[cfg(test)]
 mod purchase_offers;
+#[cfg(test)]
 mod quarantine;
-pub(crate) mod rollout;
+pub mod rollout;
+#[cfg(test)]
 mod runtime_update_downtime;
+#[cfg(test)]
 mod sold_resources;
+#[cfg(test)]
 mod status;
 
 /// What the fake subscription does with a removal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum RemoveOutcome {
+pub enum RemoveOutcome {
     #[default]
     Removed,
     NoSubscription,
@@ -38,7 +47,7 @@ pub(crate) enum RemoveOutcome {
 
 /// One add request that reached billing.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AddRequest {
+pub struct AddRequest {
     pub computer_id: ComputerId,
     pub price_id: stripe::PriceId,
     pub extra_items: Vec<SubscriptionItem>,
@@ -49,7 +58,7 @@ pub(crate) struct AddRequest {
 /// A subscription with one item per computer. An add replayed with a key
 /// it already charged returns the same item, like Stripe's idempotency.
 #[derive(Default)]
-pub(crate) struct FakeBilling {
+pub struct FakeBilling {
     pub quote_price: Option<stripe::PriceId>,
     pub not_sold: bool,
     pub sales_checks: Mutex<usize>,
@@ -347,20 +356,20 @@ impl Billing for FakeBilling {
     }
 }
 
-pub(crate) fn admin() -> MacroUserIdStr<'static> {
+pub fn admin() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap()
 }
 
-pub(crate) fn key(value: &str) -> PurchaseKey {
+pub fn key(value: &str) -> PurchaseKey {
     PurchaseKey::try_new(value.to_owned()).unwrap()
 }
 
-pub(crate) fn item(value: &str) -> SubscriptionItemId {
+pub fn item(value: &str) -> SubscriptionItemId {
     value.parse().unwrap()
 }
 
 /// A Stripe purchase of a standard computer with the buyer's `purchase_key`.
-pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
+pub fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
     PurchaseRequest {
         billing: PurchaseBilling::Stripe,
         purchase_key: key(purchase_key),
@@ -373,7 +382,7 @@ pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
 }
 
 /// A standard computer of the team in `phase`, billed as `billing`.
-pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
+pub fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
     let funding = match &billing {
         BillingState::Comped { reason } => Funding::Comped {
             reason: reason.clone(),
@@ -1648,8 +1657,10 @@ async fn other_teams_cannot_see_or_change_a_computer() {
     assert!(service.repo.events.lock().unwrap().is_empty());
 }
 
+#[cfg(test)]
 mod capacity;
 
+#[cfg(test)]
 mod waiting;
 
-pub(crate) mod availability;
+pub mod availability;

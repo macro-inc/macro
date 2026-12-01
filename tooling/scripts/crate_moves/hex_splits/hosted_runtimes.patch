@@ -1,8 +1,8 @@
 diff --git a/crates/agents/hosted_runtimes/core/Cargo.toml b/crates/agents/hosted_runtimes/core/Cargo.toml
-index 432f4ddc2fe..c66f28d3330 100644
+index 432f4ddc2fe..e80624b494d 100644
 --- a/crates/agents/hosted_runtimes/core/Cargo.toml
 +++ b/crates/agents/hosted_runtimes/core/Cargo.toml
-@@ -15,13 +15,8 @@ inbound = [
+@@ -15,16 +15,13 @@ inbound = [
    "ports",
  ]
  outbound = [
@@ -16,7 +16,12 @@ index 432f4ddc2fe..c66f28d3330 100644
    "tokio/time",
  ]
  ports = []
-@@ -37,7 +32,6 @@ chrono = { workspace = true, features = ["serde"] }
++# Fakes and service fixtures the adapters' tests share.
++test-utils = []
+ image-upgrade-cli = ["outbound", "tokio/macros"]
+ runtime-update-cli = ["outbound", "tokio/macros"]
+ schema = ["dep:utoipa"]
+@@ -37,7 +34,6 @@ chrono = { workspace = true, features = ["serde"] }
  computer_id = { workspace = true }
  computer_types = { workspace = true }
  feature_flags = { workspace = true }
@@ -24,7 +29,7 @@ index 432f4ddc2fe..c66f28d3330 100644
  futures = { workspace = true }
  harness_id = { workspace = true }
  macro_env = { workspace = true, optional = true }
-@@ -48,7 +42,6 @@ pairing_id = { workspace = true }
+@@ -48,7 +44,6 @@ pairing_id = { workspace = true }
  rootcause = { workspace = true }
  serde = { workspace = true }
  serde_json = { workspace = true }
@@ -32,7 +37,7 @@ index 432f4ddc2fe..c66f28d3330 100644
  strum = { workspace = true }
  thiserror = { workspace = true }
  tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
-@@ -61,7 +54,6 @@ uuid = { workspace = true, features = ["serde", "v7"] }
+@@ -61,7 +56,6 @@ uuid = { workspace = true, features = ["serde", "v7"] }
  zeroize = { workspace = true }
  
  [dev-dependencies]
@@ -40,6 +45,16 @@ index 432f4ddc2fe..c66f28d3330 100644
  opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
  proptest = { workspace = true }
  tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/agents/hosted_runtimes/core/src/fakes.rs b/crates/agents/hosted_runtimes/core/src/fakes.rs
+index e73b1f130e9..ff6ec780e14 100644
+--- a/crates/agents/hosted_runtimes/core/src/fakes.rs
++++ b/crates/agents/hosted_runtimes/core/src/fakes.rs
+@@ -1,4 +1,5 @@
+ //! In-memory fakes of the ports, for domain tests.
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ 
+ use crate::ids::ComputerId;
+ use crate::ports::HostScope;
 diff --git a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs b/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
 index 1119f2feba4..6baad6ec198 100644
 --- a/crates/agents/hosted_runtimes/core/src/image_upgrade.rs
@@ -68,6 +83,22 @@ index 1119f2feba4..6baad6ec198 100644
  #[serde(rename_all = "snake_case")]
  #[strum(serialize_all = "snake_case")]
  pub enum ComputerUpgradeState {
+diff --git a/crates/agents/hosted_runtimes/core/src/lib.rs b/crates/agents/hosted_runtimes/core/src/lib.rs
+index caaa2fcd320..757e23fefb1 100644
+--- a/crates/agents/hosted_runtimes/core/src/lib.rs
++++ b/crates/agents/hosted_runtimes/core/src/lib.rs
+@@ -10,8 +10,9 @@
+ pub mod agent;
+ pub mod claude_sign_in;
+ pub mod enrollment;
+-#[cfg(test)]
+-pub(crate) mod fakes;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod fakes;
+ pub mod ids;
+ pub mod image;
+ pub mod image_upgrade;
 diff --git a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs b/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
 index 2bfbcb72115..f3a46cadb3b 100644
 --- a/crates/agents/hosted_runtimes/core/src/lifecycle/event.rs
@@ -120,6 +151,191 @@ index 8df34024f22..622473c57ef 100644
  }
  
  impl RuntimeBundle {
+diff --git a/crates/agents/hosted_runtimes/core/src/service.rs b/crates/agents/hosted_runtimes/core/src/service.rs
+index 49482bd4f20..ad3ff8b5a2b 100644
+--- a/crates/agents/hosted_runtimes/core/src/service.rs
++++ b/crates/agents/hosted_runtimes/core/src/service.rs
+@@ -32,8 +32,9 @@ mod team_release;
+ mod usage;
+ pub use team_release::TeamComputerRelease;
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ /// Errors from the computer service.
+ #[derive(Debug, thiserror::Error)]
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test.rs b/crates/agents/hosted_runtimes/core/src/service/test.rs
+index 33fdd0ac32e..59e7d1d711b 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::str::FromStr;
+ use std::sync::Mutex;
+@@ -17,19 +18,27 @@ use crate::models::{
+ };
+ use crate::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
+ 
++#[cfg(test)]
+ mod charging;
++#[cfg(test)]
+ mod comped;
++#[cfg(test)]
+ mod first_start;
++#[cfg(test)]
+ mod purchase_offers;
++#[cfg(test)]
+ mod quarantine;
+-pub(crate) mod rollout;
++pub mod rollout;
++#[cfg(test)]
+ mod runtime_update_downtime;
++#[cfg(test)]
+ mod sold_resources;
++#[cfg(test)]
+ mod status;
+ 
+ /// What the fake subscription does with a removal.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+-pub(crate) enum RemoveOutcome {
++pub enum RemoveOutcome {
+     #[default]
+     Removed,
+     NoSubscription,
+@@ -38,7 +47,7 @@ pub(crate) enum RemoveOutcome {
+ 
+ /// One add request that reached billing.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub(crate) struct AddRequest {
++pub struct AddRequest {
+     pub computer_id: ComputerId,
+     pub price_id: stripe::PriceId,
+     pub extra_items: Vec<SubscriptionItem>,
+@@ -49,7 +58,7 @@ pub(crate) struct AddRequest {
+ /// A subscription with one item per computer. An add replayed with a key
+ /// it already charged returns the same item, like Stripe's idempotency.
+ #[derive(Default)]
+-pub(crate) struct FakeBilling {
++pub struct FakeBilling {
+     pub quote_price: Option<stripe::PriceId>,
+     pub not_sold: bool,
+     pub sales_checks: Mutex<usize>,
+@@ -347,20 +356,20 @@ impl Billing for FakeBilling {
+     }
+ }
+ 
+-pub(crate) fn admin() -> MacroUserIdStr<'static> {
++pub fn admin() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn key(value: &str) -> PurchaseKey {
++pub fn key(value: &str) -> PurchaseKey {
+     PurchaseKey::try_new(value.to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn item(value: &str) -> SubscriptionItemId {
++pub fn item(value: &str) -> SubscriptionItemId {
+     value.parse().unwrap()
+ }
+ 
+ /// A Stripe purchase of a standard computer with the buyer's `purchase_key`.
+-pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
++pub fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
+     PurchaseRequest {
+         billing: PurchaseBilling::Stripe,
+         purchase_key: key(purchase_key),
+@@ -373,7 +382,7 @@ pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
+ }
+ 
+ /// A standard computer of the team in `phase`, billed as `billing`.
+-pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
++pub fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> Computer {
+     let funding = match &billing {
+         BillingState::Comped { reason } => Funding::Comped {
+             reason: reason.clone(),
+@@ -1648,8 +1657,10 @@ async fn other_teams_cannot_see_or_change_a_computer() {
+     assert!(service.repo.events.lock().unwrap().is_empty());
+ }
+ 
++#[cfg(test)]
+ mod capacity;
+ 
++#[cfg(test)]
+ mod waiting;
+ 
+-pub(crate) mod availability;
++pub mod availability;
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test/availability.rs b/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
+index 31bd9e8f6c4..14232e39f90 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test/availability.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+ use crate::models::FleetAttachment;
+ use crate::ports::StaticFleetAttachment;
+@@ -52,7 +53,7 @@ async fn detached_catalog_needs_no_prices() {
+ }
+ 
+ /// Comp policy for exercising the registered HTTP routes.
+-pub(crate) struct RouterCompPolicy(pub bool);
++pub struct RouterCompPolicy(pub bool);
+ 
+ impl CompPolicy for RouterCompPolicy {
+     type Err = std::convert::Infallible;
+@@ -61,7 +62,7 @@ impl CompPolicy for RouterCompPolicy {
+     }
+ }
+ 
+-pub(crate) type RouterService = ComputerService<
++pub type RouterService = ComputerService<
+     FakeRepo,
+     FakeBilling,
+     FixedClock,
+@@ -69,7 +70,7 @@ pub(crate) type RouterService = ComputerService<
+     RouterCompPolicy,
+ >;
+ 
+-pub(crate) async fn detached_router_service(
++pub async fn detached_router_service(
+     comped: bool,
+     rollout_enabled: bool,
+ ) -> (std::sync::Arc<RouterService>, ComputerId) {
+@@ -104,11 +105,11 @@ pub(crate) async fn detached_router_service(
+ }
+ 
+ /// The billing calls a router test's service made, in order.
+-pub(crate) fn billing_calls(service: &RouterService) -> Vec<&'static str> {
++pub fn billing_calls(service: &RouterService) -> Vec<&'static str> {
+     service.billing.calls.lock().unwrap().clone()
+ }
+ 
+-pub(crate) fn assert_no_http_work(service: &RouterService) {
++pub fn assert_no_http_work(service: &RouterService) {
+     assert_eq!(service.repo.computers.lock().unwrap().len(), 1);
+     assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
+     assert_eq!(*service.billing.sales_checks.lock().unwrap(), 0);
+diff --git a/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs b/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
+index 9e320adf1a0..c9a6b6713bb 100644
+--- a/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
++++ b/crates/agents/hosted_runtimes/core/src/service/test/rollout.rs
+@@ -1,9 +1,10 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+ use crate::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
+ use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+-pub(crate) fn enabled_rollout() -> ComputerRollout {
++pub fn enabled_rollout() -> ComputerRollout {
+     let mut flags = FakeFeatureFlags::default();
+     flags.set(
+         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
 diff --git a/crates/agents/hosted_runtimes/core/src/size.rs b/crates/agents/hosted_runtimes/core/src/size.rs
 index 22f96ecb63b..db3975f44e7 100644
 --- a/crates/agents/hosted_runtimes/core/src/size.rs
@@ -149,6 +365,30 @@ index 4a4ff951c63..0364cb93428 100644
      for_agent: bool,
      phase: &'static str,
      operation: impl Future<Output = Result<T, E>>,
+diff --git a/crates/agents/hosted_runtimes/inbound/Cargo.toml b/crates/agents/hosted_runtimes/inbound/Cargo.toml
+index 844604901a9..b0e617c606f 100644
+--- a/crates/agents/hosted_runtimes/inbound/Cargo.toml
++++ b/crates/agents/hosted_runtimes/inbound/Cargo.toml
+@@ -38,6 +38,7 @@ utoipa = { workspace = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
++hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ chrono = { workspace = true, features = ["serde"] }
+ model_user = { workspace = true }
+ rootcause = { workspace = true }
+diff --git a/crates/agents/hosted_runtimes/outbound/Cargo.toml b/crates/agents/hosted_runtimes/outbound/Cargo.toml
+index 3f59876a144..2ee446752ca 100644
+--- a/crates/agents/hosted_runtimes/outbound/Cargo.toml
++++ b/crates/agents/hosted_runtimes/outbound/Cargo.toml
+@@ -55,6 +55,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
+ zeroize = { workspace = true }
+ 
+ [dev-dependencies]
++hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+ futures = { workspace = true }
+ macro_db_migrator = { workspace = true }
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg.rs b/crates/agents/hosted_runtimes/outbound/src/pg.rs
 index dc3318bb939..ad5f39df697 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg.rs
@@ -627,6 +867,49 @@ index cf45eb0d641..8bcffa9c13f 100644
  
  const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
  
+diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
+index 78973c85dfb..adcf1043829 100644
+--- a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
++++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
+@@ -109,7 +109,19 @@ impl Stripe {
+     }
+ }
+ 
+-impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
++/// The fake Stripe the service charges, shared with the test that inspects it.
++#[derive(Clone)]
++struct SharedStripe(Arc<Stripe>);
++
++impl std::ops::Deref for SharedStripe {
++    type Target = Stripe;
++
++    fn deref(&self) -> &Stripe {
++        &self.0
++    }
++}
++
++impl hosted_runtimes_core::ports::Billing for SharedStripe {
+     fn sales_available(&self) -> bool {
+         true
+     }
+@@ -294,7 +306,7 @@ impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
+ }
+ 
+ type Service =
+-    ComputerService<PgComputerRepo, Arc<Stripe>, Arc<MovingClock>, StaticFleetAttachment>;
++    ComputerService<PgComputerRepo, SharedStripe, Arc<MovingClock>, StaticFleetAttachment>;
+ 
+ async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo, Arc<MovingClock>) {
+     insert_team(&pool).await;
+@@ -303,7 +315,7 @@ async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo,
+     let clock = MovingClock::new();
+     let service = ComputerService::new(
+         repo.clone(),
+-        stripe,
++        SharedStripe(stripe),
+         clock.clone(),
+         StaticFleetAttachment(hosted_runtimes_core::models::FleetAttachment::Attached),
+     );
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
 index ddf3ad47419..d2c0bb62c0a 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs

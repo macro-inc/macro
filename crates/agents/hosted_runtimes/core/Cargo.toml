@@ -20,6 +20,8 @@ outbound = [
   "tokio/time",
 ]
 ports = []
+# Fakes and service fixtures the adapters' tests share.
+test-utils = []
 image-upgrade-cli = ["outbound", "tokio/macros"]
 runtime-update-cli = ["outbound", "tokio/macros"]
 schema = ["dep:utoipa"]

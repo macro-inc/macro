@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use super::*;
 use crate::models::FleetAttachment;
 use crate::ports::StaticFleetAttachment;
@@ -52,7 +53,7 @@ async fn detached_catalog_needs_no_prices() {
 }
 
 /// Comp policy for exercising the registered HTTP routes.
-pub(crate) struct RouterCompPolicy(pub bool);
+pub struct RouterCompPolicy(pub bool);
 
 impl CompPolicy for RouterCompPolicy {
     type Err = std::convert::Infallible;
@@ -61,7 +62,7 @@ impl CompPolicy for RouterCompPolicy {
     }
 }
 
-pub(crate) type RouterService = ComputerService<
+pub type RouterService = ComputerService<
     FakeRepo,
     FakeBilling,
     FixedClock,
@@ -69,7 +70,7 @@ pub(crate) type RouterService = ComputerService<
     RouterCompPolicy,
 >;
 
-pub(crate) async fn detached_router_service(
+pub async fn detached_router_service(
     comped: bool,
     rollout_enabled: bool,
 ) -> (std::sync::Arc<RouterService>, ComputerId) {
@@ -104,11 +105,11 @@ pub(crate) async fn detached_router_service(
 }
 
 /// The billing calls a router test's service made, in order.
-pub(crate) fn billing_calls(service: &RouterService) -> Vec<&'static str> {
+pub fn billing_calls(service: &RouterService) -> Vec<&'static str> {
     service.billing.calls.lock().unwrap().clone()
 }
 
-pub(crate) fn assert_no_http_work(service: &RouterService) {
+pub fn assert_no_http_work(service: &RouterService) {
     assert_eq!(service.repo.computers.lock().unwrap().len(), 1);
     assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
     assert_eq!(*service.billing.sales_checks.lock().unwrap(), 0);

@@ -32,8 +32,9 @@ mod team_release;
 mod usage;
 pub use team_release::TeamComputerRelease;
 
-#[cfg(test)]
-pub(crate) mod test;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod test;
 
 /// Errors from the computer service.
 #[derive(Debug, thiserror::Error)]

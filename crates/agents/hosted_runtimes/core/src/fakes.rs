@@ -1,4 +1,5 @@
 //! In-memory fakes of the ports, for domain tests.
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 use crate::ids::ComputerId;
 use crate::ports::HostScope;

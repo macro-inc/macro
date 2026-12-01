@@ -109,7 +109,19 @@ impl Stripe {
     }
 }
 
-impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
+/// The fake Stripe the service charges, shared with the test that inspects it.
+#[derive(Clone)]
+struct SharedStripe(Arc<Stripe>);
+
+impl std::ops::Deref for SharedStripe {
+    type Target = Stripe;
+
+    fn deref(&self) -> &Stripe {
+        &self.0
+    }
+}
+
+impl hosted_runtimes_core::ports::Billing for SharedStripe {
     fn sales_available(&self) -> bool {
         true
     }
@@ -294,7 +306,7 @@ impl hosted_runtimes_core::ports::Billing for Arc<Stripe> {
 }
 
 type Service =
-    ComputerService<PgComputerRepo, Arc<Stripe>, Arc<MovingClock>, StaticFleetAttachment>;
+    ComputerService<PgComputerRepo, SharedStripe, Arc<MovingClock>, StaticFleetAttachment>;
 
 async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo, Arc<MovingClock>) {
     insert_team(&pool).await;
@@ -303,7 +315,7 @@ async fn service(pool: PgPool, stripe: Arc<Stripe>) -> (Service, PgComputerRepo,
     let clock = MovingClock::new();
     let service = ComputerService::new(
         repo.clone(),
-        stripe,
+        SharedStripe(stripe),
         clock.clone(),
         StaticFleetAttachment(hosted_runtimes_core::models::FleetAttachment::Attached),
     );

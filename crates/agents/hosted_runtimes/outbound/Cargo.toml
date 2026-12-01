@@ -55,6 +55,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }
 firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }

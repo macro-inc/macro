@@ -10,8 +10,9 @@
 pub mod agent;
 pub mod claude_sign_in;
 pub mod enrollment;
-#[cfg(test)]
-pub(crate) mod fakes;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod fakes;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;

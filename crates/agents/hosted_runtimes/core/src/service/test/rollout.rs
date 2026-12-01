@@ -1,9 +1,10 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use super::*;
 use crate::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
 
-pub(crate) fn enabled_rollout() -> ComputerRollout {
+pub fn enabled_rollout() -> ComputerRollout {
     let mut flags = FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
