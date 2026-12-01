@@ -57,19 +57,26 @@ function EmailButton(props: {
       fallback={
         <Button
           variant={props.primary ? 'primary' : 'secondary'}
-          size="sm"
+          size="xs"
+          finish="flat"
+          class="gap-1"
           disabled={props.disabled}
           tooltip={props.disabled ? props.disabledReason : undefined}
           onClick={() => send(accounts()[0]?.id)}
         >
-          <EnvelopeIcon class="size-3.5" />
+          <EnvelopeIcon class="size-3" />
           {props.label}
         </Button>
       }
     >
       <Dropdown>
-        <Dropdown.Trigger variant={props.primary ? 'primary' : 'secondary'}>
-          <EnvelopeIcon class="size-3.5" />
+        <Dropdown.Trigger
+          variant={props.primary ? 'primary' : 'secondary'}
+          size="xs"
+          finish="flat"
+          class="gap-1"
+        >
+          <EnvelopeIcon class="size-3" />
           {props.label}
         </Dropdown.Trigger>
         <Dropdown.Content>
@@ -100,7 +107,9 @@ export function CompanyRecordActions(props: { company?: CrmCompanyEntity }) {
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
       <Button
         variant="primary"
-        size="sm"
+        size="xs"
+        finish="flat"
+        class="gap-1"
         disabled={!props.company || props.company.hidden}
         onClick={() => {
           const company = props.company;
@@ -108,7 +117,7 @@ export function CompanyRecordActions(props: { company?: CrmCompanyEntity }) {
           crm.openCreateContact({ companyId: company.id });
         }}
       >
-        <PlusIcon class="size-3.5" />
+        <PlusIcon class="size-3" />
         {t('crmRecord.addPerson')}
       </Button>
       <EmailButton
@@ -157,7 +166,9 @@ export function ContactRecordActions(props: {
       />
       <Button
         variant="secondary"
-        size="sm"
+        size="xs"
+        finish="flat"
+        class="gap-1"
         disabled={!email()}
         tooltip={noEmailReason()}
         onClick={() => {
@@ -165,58 +176,67 @@ export function ContactRecordActions(props: {
           if (email) fireAndForget(crm.openDirectMessage(email), 'crm');
         }}
       >
-        <ChatIcon class="size-3.5" />
+        <ChatIcon class="size-3" />
         {t('crmRecord.message')}
       </Button>
       <Button
         variant="secondary"
-        size="sm"
+        size="xs"
+        finish="flat"
+        class="gap-1"
         disabled={!contact()}
         onClick={() => crm.openTaskComposer()}
       >
-        <CheckSquareIcon class="size-3.5" />
+        <CheckSquareIcon class="size-3" />
         {t('crmRecord.addTask')}
       </Button>
       <Dropdown>
-        <Dropdown.Trigger disabled={!contact()}>
-          <SparkleIcon class="size-3.5" />
+        <Dropdown.Trigger
+          size="xs"
+          finish="flat"
+          class="gap-1"
+          disabled={!contact()}
+        >
+          <SparkleIcon class="size-3" />
           {t('crmRecord.askAi')}
         </Dropdown.Trigger>
         <Dropdown.Content>
-          <Dropdown.Item
-            onSelect={() => {
-              const current = contact();
-              if (!current) return;
-              ask({
-                type: 'contact',
-                id: current.id,
-                name: current.name || current.email || '',
-              });
-            }}
-          >
-            {t('crmRecord.askAboutPerson')}
-          </Dropdown.Item>
-          <Dropdown.Item
-            disabled={!contact()?.companyId}
-            disabledReason={
-              contact() && !contact()?.companyId
-                ? t('crmRecord.noCompany')
-                : undefined
-            }
-            onSelect={() => {
-              const current = contact();
-              const companyId = current?.companyId;
-              if (!current || !companyId) return;
-              const company = contactCompanySummary(current);
-              ask({
-                type: 'company',
-                id: companyId,
-                name: company?.name || company?.domain || '',
-              });
-            }}
-          >
-            {t('crmRecord.askAboutCompany')}
-          </Dropdown.Item>
+          <Dropdown.Group>
+            <Dropdown.Item
+              onSelect={() => {
+                const current = contact();
+                if (!current) return;
+                ask({
+                  type: 'contact',
+                  id: current.id,
+                  name: current.name || current.email || '',
+                });
+              }}
+            >
+              {t('crmRecord.askAboutPerson')}
+            </Dropdown.Item>
+            <Dropdown.Item
+              disabled={!contact()?.companyId}
+              disabledReason={
+                contact() && !contact()?.companyId
+                  ? t('crmRecord.noCompany')
+                  : undefined
+              }
+              onSelect={() => {
+                const current = contact();
+                const companyId = current?.companyId;
+                if (!current || !companyId) return;
+                const company = contactCompanySummary(current);
+                ask({
+                  type: 'company',
+                  id: companyId,
+                  name: company?.name || company?.domain || '',
+                });
+              }}
+            >
+              {t('crmRecord.askAboutCompany')}
+            </Dropdown.Item>
+          </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
     </div>
