@@ -266,9 +266,9 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   the times spelled out with their weekdays in the user's time zone
   (`local_time_fields`), because models misname the weekday of an ISO date.
 - A person's time zone has one answer: `CalendarOccurrenceService::time_zone`,
-  the default they chose in Settings → Calendar
-  (`calendar_time_zone_preferences`, `GET`/`PUT /time-zone` on the calendar
-  service), else their primary calendar's zone, else none
+  the default they set (`calendar_time_zone_preferences`, `GET`/`PUT
+  /time-zone` on the calendar service, the SDK's `calendar.setTimeZone`),
+  else their primary calendar's zone, else none
   (`domain::time_zone::TimeZoneFacts::resolve`). Agents' current time, channel
   bots, routine runs, these tools, Focus and anything new that asks for "the
   person's zone" read it there; never read `calendars.time_zone` for that.
