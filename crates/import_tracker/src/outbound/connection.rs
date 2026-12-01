@@ -101,6 +101,13 @@ pub struct Session<S> {
 }
 
 impl<S: ApiConnectionsService> Session<S> {
+    /// Whether `other` (a later resolution of the same user's app) still
+    /// reads through this session's vendor credential: a client checks it
+    /// after a long read before handing what it read on.
+    pub fn uses_same_credential(&self, other: &Session<S>) -> bool {
+        self.handle.uses_same_credential(&other.handle)
+    }
+
     /// Send a fixed provider read, retrying transient and rate-limit failures.
     #[tracing::instrument(skip_all, fields(attempts, status), err)]
     pub async fn read(
