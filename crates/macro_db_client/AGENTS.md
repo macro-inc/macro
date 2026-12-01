@@ -66,7 +66,8 @@ foreign key: the contacts worker removes them on account deletion.
 Firecracker teammate, from the dev CLI or a release rollout (`channel`,
 `release_version` and `batch` set together). Unfinished rows hold the
 computer and keep the presigned download URL, which is cleared when an
-outcome (and `finished_at`) is written. `from_version`, `fenced_at`,
+outcome (and `finished_at`) is written. Rows that settled before migration
+`20261201074757` have an outcome with `finished_at` NULL. `from_version`, `fenced_at`,
 `restarted_at` and `back_online_at` time how long an update keeps the
 teammate unavailable (`crates/hosted_runtimes`).
 
