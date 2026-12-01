@@ -16,7 +16,7 @@ export const sharpShrink: Shrink = async (bytes) => {
   const { default: sharp } = await import('sharp');
   // `limitInputPixels` keeps a decompression bomb from taking the process.
   const input = sharp(bytes, {
-    limitInputPixels: 100_000_000,
+    limitInputPixels: 40_000_000,
     animated: false,
   });
   const { width = 0, height = 0, hasAlpha } = await input.metadata();
