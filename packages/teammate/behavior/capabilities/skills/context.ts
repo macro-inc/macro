@@ -5,6 +5,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import packageJson from '../../../package.json' with { type: 'json' };
 import { packageSkills } from '../../../skills/index.ts';
 import type { Base } from '../../context/index.ts';
 import type { BrowserContext } from '../browser/context.ts';
@@ -17,11 +18,12 @@ import {
   type Needs as SecretsNeeds,
   searchSecrets,
 } from '../secrets/index.ts';
-import { stepModel } from './config.ts';
+import { logStream, stepModel } from './config.ts';
 import type { Skills } from './index.ts';
 import { type Listed, run } from './library.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
+import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
 /** Characters a generated password is drawn from. */
 const passwordAlphabet =
@@ -91,7 +93,19 @@ export const skillsContext = (
   });
   const skills: Skills = {
     list: () => listed,
-    run: (request) => run(listed, kit, request),
+    // One span per run, each step a child; one work-log line with what it touched.
+    run: (request) =>
+      base.trace('skill.run', async (span) => {
+        const counts = tally();
+        const ran = await run(listed, traced(kit, base.trace, counts), request);
+        for (const [key, value] of Object.entries(
+          runAttributes(ran, counts, packageJson.version)
+        ))
+          span.set(key, value);
+        if (ran.outcome.kind === 'failed') span.fail?.('skill_failed');
+        await base.log.event(logStream, workLogLine(ran, counts));
+        return ran;
+      }),
   };
   return behavior<Base>().decorate({ skills });
 };
