@@ -81,6 +81,12 @@ vi.mock('@service-cognition/database-syncs', async (original) => ({
         (made) => (made as { id: string }).id === request.id
       );
       if (existing) return okAsync(existing);
+      // One live sync per source in a database: a create under another id
+      // answers it.
+      const live = world.made.find(
+        (made) => (made as { databaseId: string }).databaseId === databaseId
+      );
+      if (live) return okAsync(live);
       if (world.stopped.has(request.id)) {
         return errAsync([
           { code: 'SYNC_ID_TAKEN', message: 'The sync id is taken' },
@@ -315,5 +321,47 @@ describe('sync pickers while a choice is pending', () => {
     expect(world.syncCreates[1]).toEqual(made);
     expect(world.made).toHaveLength(1);
     await waitFor(() => expect(storedAttempts()).toEqual([]));
+  });
+
+  it('finishes in the replacement when the lost sync was stopped and re-added', async () => {
+    world.lostResponses = 1;
+    const first = picker();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+    const lost = world.syncCreates[0];
+
+    // In Synced tables: stop the sync, then add Granola again.
+    const existing = render(() => (
+      <QueryClientProvider client={queryClient}>
+        <SyncDialog
+          detail={
+            {
+              database: { id: lost?.databaseId, name: 'Granola meetings' },
+              tables: [],
+            } as unknown as DatabaseDetail
+          }
+          onTableAdded={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>
+    ));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Stop syncing' })
+    );
+    await waitFor(() => expect(world.made).toHaveLength(0));
+    await chooseGranola();
+    await waitFor(() => expect(world.made).toHaveLength(1));
+    existing.unmount();
+    const replacement = (world.made[0] as { id: string }).id;
+
+    picker();
+    await chooseGranola();
+    await waitFor(() => expect(storedAttempts()).toEqual([]));
+
+    expect(world.made.map((sync) => (sync as { id: string }).id)).toEqual([
+      replacement,
+    ]);
+    expect(new Set(world.databaseCreates)).toEqual(new Set([lost?.databaseId]));
   });
 });

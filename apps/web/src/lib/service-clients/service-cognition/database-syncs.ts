@@ -43,8 +43,9 @@ export function rateLimit(
 /** 429 keeps its `Retry-After`; anything else is classified by status. */
 /**
  * The message cognition answers a create with when its id names another
- * sync, a stopped one included (`DatabaseSyncError::IdTaken`): only a new id
- * can succeed, unlike its other 409s, which a retry may clear.
+ * sync, or a stopped one with no live replacement of its source
+ * (`DatabaseSyncError::IdTaken`; a live one is answered instead): only a new
+ * id can succeed, unlike its other 409s, which a retry may clear.
  */
 const ID_TAKEN_MESSAGE = 'the id names another sync';
 
