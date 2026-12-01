@@ -151,9 +151,11 @@ export function applySuggestions(
 }
 
 // A code span, closed by a backtick run as long as the one that opened it, or
-// a Markdown escape.
+// a Markdown escape. Matches run left to right, so an escaped backtick is taken
+// by its escape before it can open a span, while an escaped backslash leaves
+// the backtick after it free to open one.
 const CODE_SPAN_OR_ESCAPE =
-  /(?<![\\`])(`+)[\s\S]*?(?<!`)\1(?!`)|\\([!-/:-@[-`{-~])/g;
+  /(?<!`)(`+)[\s\S]*?(?<!`)\1(?!`)|\\([!-/:-@[-`{-~])/g;
 
 /**
  * Command K's editor writes its text as Markdown, which escapes punctuation

@@ -71,6 +71,13 @@ describe('inference decisions', () => {
       guests: [],
     });
     expect(longer.title).toBe('Rename `` `foo\\_bar` `` and foo_bar');
+    // An escaped backslash leaves the backtick after it to open a code span.
+    const afterBackslash = applySuggestions({}, [], {
+      title: '\\\\`foo\\_bar` and \\`x\\_y`',
+      recipients: [],
+      guests: [],
+    });
+    expect(afterBackslash.title).toBe('\\`foo\\_bar` and `x_y`');
   });
   it.each<Intent>([
     'ai',
