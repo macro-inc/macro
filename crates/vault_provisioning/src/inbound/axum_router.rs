@@ -134,6 +134,7 @@ impl From<ProvisionError> for VaultResponse {
             ProvisionError::Unavailable(
                 UnavailableCause::AuditNotRedacting
                 | UnavailableCause::NotBootstrapped
+                | UnavailableCause::LoginRefused
                 | UnavailableCause::Forbidden
                 | UnavailableCause::Vault,
             ) => Self::Unavailable { reason: "openbao" },
