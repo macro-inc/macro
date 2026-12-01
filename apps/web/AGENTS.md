@@ -894,8 +894,9 @@ their view tabs from `createViewControls`;
 `databaseTitleMenuRows`) on touch, `TopBar` on desktop; both read
 `createDatabaseHeader` and `createDatabaseTransfers`. `DatabasePageRecords`
 provides `ColumnMenuContext` on touch, so `DatabaseColumnHeader` draws its menu
-as `ColumnMenuDrawer`, where Change type opens in the same sheet; embedded
-grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
+as `ColumnMenuDrawer`, where Change type opens in the same sheet; a CRM
+pipeline's page (`PipelineDatabaseEditor`) wraps its records in it too, and
+embedded grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
 the real header through that sheet.
 A touch menu item that opens a dialog, starts a rename or switches tables does
 so from the menu's `onCloseAutoFocus`: a Kobalte menu closing over an open
@@ -1308,7 +1309,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   comes back online, and terminates a socket that does not answer within five
   seconds (close 4499, retried). A phone can wake to a socket that reads open but
   is dead; the reconnect is what tells followers such as agent sessions
-  (`subscribeGraphqlSoupReconnected`) to refetch what they missed.
+  (`subscribeGraphqlSoupReconnected`) to refetch what they missed. Mounted
+  lists that show mail read their first page again then, and when the
+  subscriptions reattach on a socket that stayed open, a few seconds after
+  the server listens and once the tab is visible, one pass at a time
+  (`email.lists.catch_up`).
   `graphqlSoupCacheUpdatesLiveSince()` says since when updates have reached the
   cache without a break (socket open for a few seconds, no subscription ended,
   failed or lost a cache write since),
@@ -1526,7 +1531,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   a replace, so a visit the router yields to the claiming pane leaves that pane
   active, and `createNewSplit` activates the claiming pane the router hands a
   Shift-click's new split to (`tests/claimed-replace.test.ts`).
-- Bound Discussion comment readiness waits to ten seconds; recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), timeout, or successful arrival.
+- A linked Discussion message is waited for however long its host or messages take to load (`scrollToRenderedTarget`, and the hosts' `scrollReady` waits); once it renders, its scroll has ten seconds to land. Recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), that timeout, or successful arrival.
 - Keep early DOCX opens loading while exports return processing (409); retry only
   that response, with a bounded wait. See the Word editor walkthrough in
   `docs/agent-guide/documents.md` at the repository root.
@@ -1714,7 +1719,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   cache activity in `cache-activity-telemetry.ts`. Never start a root span per
   cache revision or choose a root by comparing no-op span identity.
 - Reactive GraphQL reads use `createLiveQuery` for a document and
-  `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
+  `useSoupItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
   Call baselines sort by `startedAt` for creation and `endedAt` for recency,
@@ -1743,7 +1748,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
 - Render Tasks due dates in an editable list-property column with a calendar icon for set dates and a slashed calendar for no due date; show only the icon on phones and narrow panes, preserve urgency colors for set dates, keep the current date visible in its dropdown, and limit warning urgency to today and tomorrow.
 - Revalidate Soup queries whose selected sort/group property or date predicate matches an edited definition; compute loaded date-group movement in TypeScript, then refetch authoritative counts and unloaded rows. Keep property sorts and date filters out of the timestamp-only WASM projection.
-- Keep REST grouped Soup item pools and `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
+- Keep grouped GraphQL Soup `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
 
 - Memory tool results use expandable rows on desktop and mobile; explicit preferences and activity reports remain inspectable after each tool call.
 

@@ -370,7 +370,7 @@ Views are released on unsubscribe and bounded by an LRU; eviction is safe becaus
 a subscriber with an unavailable cursor receives a full replacement.
 
 Web code has one default reactive read per data shape: `createSoupLiveQuery` for
-Soup lists, which feature code reaches through `useSoupAstItemsQuery`, and
+Soup lists, which feature code reaches through `useSoupItemsQuery`, and
 `createLiveQuery` for other GraphQL documents. See
 [choosing a reactive read](../../apps/web/docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
 

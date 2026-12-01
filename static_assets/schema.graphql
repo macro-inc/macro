@@ -8993,6 +8993,14 @@ enum GraphqlScheduledActionEventName {
 	"""
 	TASK_PROPERTY_CHANGED
 	"""
+	A task's due date arrived.
+	"""
+	TASK_DUE
+	"""
+	A task's start date arrived.
+	"""
+	TASK_STARTING
+	"""
 	A new email was received.
 	"""
 	EMAIL_MESSAGE_RECEIVED

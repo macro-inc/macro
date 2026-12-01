@@ -1,0 +1,103 @@
+{
+  "emailFilter": {
+    "crmScope": {
+      "domains": [
+        "acme.example.com",
+        "acme.example.org"
+      ]
+    },
+    "tree": {
+      "and": {
+        "left": {
+          "literal": {
+            "importance": true
+          }
+        },
+        "right": {
+          "or": {
+            "left": {
+              "or": {
+                "left": {
+                  "or": {
+                    "left": {
+                      "literal": {
+                        "sender": {
+                          "domain": "acme.example.com"
+                        }
+                      }
+                    },
+                    "right": {
+                      "literal": {
+                        "cc": {
+                          "domain": "acme.example.com"
+                        }
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "or": {
+                    "left": {
+                      "literal": {
+                        "bcc": {
+                          "domain": "acme.example.com"
+                        }
+                      }
+                    },
+                    "right": {
+                      "literal": {
+                        "recipient": {
+                          "domain": "acme.example.com"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "right": {
+              "or": {
+                "left": {
+                  "or": {
+                    "left": {
+                      "literal": {
+                        "sender": {
+                          "domain": "acme.example.org"
+                        }
+                      }
+                    },
+                    "right": {
+                      "literal": {
+                        "cc": {
+                          "domain": "acme.example.org"
+                        }
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "or": {
+                    "left": {
+                      "literal": {
+                        "bcc": {
+                          "domain": "acme.example.org"
+                        }
+                      }
+                    },
+                    "right": {
+                      "literal": {
+                        "recipient": {
+                          "domain": "acme.example.org"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

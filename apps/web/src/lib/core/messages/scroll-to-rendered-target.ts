@@ -11,9 +11,10 @@ export const USER_SCROLL_EVENTS = [
 
 /**
  * Scrolls the message element under `root` whose `data-message-id` is
- * `messageId` into view, now or as soon as it renders. Gives up after
- * `timeoutMs`, or as soon as the user starts scrolling themselves, so a slow
- * load never yanks the view later.
+ * `messageId` into view, now or as soon as it renders, however long its
+ * discussion takes to load. Once it has rendered, the scroll has `timeoutMs`
+ * to land. Gives up as soon as the user scrolls, types or presses, so a slow
+ * load never yanks a view the reader has taken over.
  * Returns a cancel function.
  */
 export function scrollToRenderedTarget(
@@ -67,6 +68,11 @@ export function scrollToRenderedTarget(
           message.bottom >= viewport.bottom - 1;
   };
 
+  // The deadline starts when the message first renders, however late.
+  function startLandingDeadline() {
+    timer ??= setTimeout(settle, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  }
+
   function onScrollEnd() {
     if (isPositioned()) settle();
     else tryScroll(true);
@@ -83,6 +89,7 @@ export function scrollToRenderedTarget(
       root.querySelectorAll<HTMLElement>('[data-message-id]')
     ).find((element) => element.dataset.messageId === messageId);
     if (!target?.isConnected) return false;
+    startLandingDeadline();
     if (!scroller) {
       scroller = getScrollParentElement(root);
       if (scroller) {
@@ -136,7 +143,6 @@ export function scrollToRenderedTarget(
     tryScroll();
   });
   observer.observe(root, { childList: true, subtree: true });
-  timer = setTimeout(settle, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   for (const type of USER_SCROLL_EVENTS)
     window.addEventListener(type, settle, { capture: true, passive: true });
 

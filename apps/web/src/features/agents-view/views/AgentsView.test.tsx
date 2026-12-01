@@ -266,7 +266,7 @@ vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: () => {},
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => {
+  useSoupItemsQuery: () => {
     state.query();
     return { isPending: state.queryPending, data: { entities: [] } };
   },
@@ -439,7 +439,7 @@ vi.mock('../primitives/workspace-mode', () => ({
   createWorkspaceMode: () => ({ mode: () => 'auto', setMode: () => {} }),
 }));
 vi.mock('../queries/agent-conversations-query', () => ({
-  agentConversationsQuery: () => ({}),
+  agentConversationsSoupInput: () => ({}),
 }));
 vi.mock('../queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({

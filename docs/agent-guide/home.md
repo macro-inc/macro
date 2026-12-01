@@ -27,8 +27,7 @@ onto the Home composer to add mention context without moving the items. See
 
 Check live Home recency with two accounts: leave the recipient on Home without
 opening the conversation, then send a DM from the other account. The row should
-move into **Last few minutes** and show unread without reloading, including when
-notifications use GraphQL but Home's notified-at list uses REST. Read the DM,
+move into **Last few minutes** and show unread without reloading. Read the DM,
 return to Home, and repeat; also check a row previously marked done and a thread
 reply. Delay the Home list response while allowing single-entity hydration to
 finish: hydration must not cancel the list refresh or leave an old notification
@@ -37,8 +36,7 @@ Also test a stale response that entirely omits a just-restored, previously done
 row: the row must stay visible. Marking it done again must override that restore,
 and other filter scopes must not inherit the retained membership.
 
-When Home's notified-at list (`enable-inbox-notified-sort`) reads through
-GraphQL, repeat the DM check on Signal: the new notification puts the
+With Home's notified-at list (`enable-inbox-notified-sort`), repeat the DM check on Signal: the new notification puts the
 conversation at the top from one by-id read (none when the device cache holds
 it) and never reads the list again (`feed-inserts.ts`). The row stays until a
 first page of the list lists it, or one requested 30 seconds or more after it

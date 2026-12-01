@@ -1,6 +1,10 @@
 import type { QueryKey } from '@tanstack/solid-query';
 
-/** Detect positive active-state constraints without misreading OR/NOT subtrees. */
+/**
+ * Whether a list's GraphQL Soup input admits only active (unseen or seen)
+ * items, and accepts an item arriving in `incomingState`. A negated subtree
+ * is no witness, and an OR excludes done items only when every branch does.
+ */
 export function soupQueryExcludesDone(
   key: QueryKey,
   incomingState?: 'unseen' | 'seen'
@@ -17,53 +21,38 @@ export function soupQueryExcludesDone(
       ? parts.some((p) => p.acceptsIncoming)
       : parts.every((p) => p.acceptsIncoming),
   });
-  const states = (values: unknown[]): Match => ({
-    excludesDone:
-      values.length > 0 && values.every((v) => v === 'unseen' || v === 'seen'),
-    acceptsIncoming:
-      incomingState === undefined || values.includes(incomingState),
+  const state = (value: string): Match => ({
+    excludesDone: value === 'unseen' || value === 'seen',
+    acceptsIncoming: incomingState === undefined || value === incomingState,
   });
   const inspect = (value: unknown): Match => {
     if (!value || typeof value !== 'object') return unknown;
     if (Array.isArray(value)) return combine(value.map(inspect));
     const node = value as Record<string, unknown>;
     // No safe positive witness can be inferred from a negated subtree.
-    if ('!' in node || 'not' in node) return unknown;
-    if ('|' in node)
-      return Array.isArray(node['|'])
-        ? combine(node['|'].map(inspect), true)
-        : unknown;
+    if ('not' in node) return unknown;
     if ('or' in node) {
       const branches = node.or as { left?: unknown; right?: unknown } | null;
       return branches
         ? combine([inspect(branches.left), inspect(branches.right)], true)
         : unknown;
     }
-    if ('l' in node || 'literal' in node) {
-      const leaf = (node.l ?? node.literal) as Record<string, unknown> | null;
-      if (!leaf || typeof leaf !== 'object') return unknown;
-      const state = leaf.ns ?? leaf.NotificationState ?? leaf.notificationState;
-      if (typeof state === 'string') return states([state.toLowerCase()]);
-      return leaf.comp === false
-        ? { excludesDone: true, acceptsIncoming: true }
+    if ('literal' in node) {
+      const leaf = node.literal as Record<string, unknown> | null;
+      const notificationState = leaf?.notificationState;
+      return typeof notificationState === 'string'
+        ? state(notificationState.toLowerCase())
         : unknown;
     }
+    // The inbox scopes mail to undone threads, and is a witness rather than
+    // a terminal node: every sibling state constraint must also accept the
+    // arriving state.
     const matches: Match[] = [];
-    if (node.emailView === 'inbox') {
+    if (node.emailView === 'INBOX') {
       matches.push({ excludesDone: true, acceptsIncoming: true });
     }
-    const filter = node.notification_filters as
-      | { states?: unknown[] }
-      | undefined;
-    if (Array.isArray(filter?.states) && filter.states.length) {
-      matches.push(states(filter.states));
-    }
-    // Inbox scoping and DTO selections are witnesses, not terminal nodes:
-    // every sibling state constraint must also accept the arriving state.
     for (const [field, child] of Object.entries(node)) {
-      if (field !== 'emailView' && field !== 'notification_filters') {
-        matches.push(inspect(child));
-      }
+      if (field !== 'emailView') matches.push(inspect(child));
     }
     return combine(matches);
   };
