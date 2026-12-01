@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH inserted AS (\n                INSERT INTO database_sync_creates (sync_id, created_by, source, source_config)\n                VALUES ($1, $2, $3, $4)\n                ON CONFLICT (sync_id) DO NOTHING\n                RETURNING created_by, source, source_config, created_at\n            )\n            SELECT created_by AS \"created_by!\", source AS \"source!\",\n                source_config AS \"source_config!\", created_at AS \"created_at!\"\n            FROM inserted\n            UNION ALL\n            SELECT created_by, source, source_config, created_at\n            FROM database_sync_creates\n            WHERE sync_id = $1 AND NOT EXISTS (SELECT 1 FROM inserted)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_by!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "source_config!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "989985071263db1cf6b6c9fb9ba339c0e5e0ea97d4898558490c4952966a1908"
+}
