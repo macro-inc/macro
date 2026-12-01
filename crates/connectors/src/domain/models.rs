@@ -152,12 +152,24 @@ pub enum Status {
 pub struct Surfaces {
     mcp: bool,
     api: bool,
+    api_names_account: bool,
 }
 
 impl Surfaces {
-    /// Surfaces with MCP and API access as given.
+    /// Surfaces with MCP and API access as given, the API naming no account.
     pub(crate) const fn new(mcp: bool, api: bool) -> Self {
-        Self { mcp, api }
+        Self {
+            mcp,
+            api,
+            api_names_account: false,
+        }
+    }
+
+    /// The same surfaces, their API connection naming the vendor account it
+    /// reads when `names` (Pipedream's does; Macro Connect's does not).
+    pub(crate) const fn naming_account(mut self, names: bool) -> Self {
+        self.api_names_account = self.api && names;
+        self
     }
 
     /// Whether it provides MCP tools.
@@ -168,6 +180,13 @@ impl Surfaces {
     /// Whether it provides the app's REST API.
     pub fn api(&self) -> bool {
         self.api
+    }
+
+    /// Whether its REST API names the vendor account it reads, so a caller
+    /// can tell later that the user switched accounts
+    /// ([`ApiHandle::uses_same_credential`]).
+    pub fn api_names_account(&self) -> bool {
+        self.api_names_account
     }
 }
 

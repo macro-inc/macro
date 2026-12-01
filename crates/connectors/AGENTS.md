@@ -65,7 +65,10 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - Revalidate a resolved REST credential after an asynchronous fetch with
   `ApiHandle::uses_same_credential`. Pipedream compares its opaque account ID;
   Macro Connect names none (`ApiHandle::has_credential_identity` is false), so
-  a caller that must revalidate refuses that route up front.
+  a caller that must revalidate refuses that route up front. The listing says
+  the same through `Surfaces::api_names_account`: an import declared
+  `ImportSurface::AccountApi` (Attio's) is `importAvailable` only through a
+  connection whose API names its account.
 
 ## Checks
 

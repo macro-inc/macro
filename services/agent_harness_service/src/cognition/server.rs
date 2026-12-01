@@ -1043,7 +1043,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
-        ("attio", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),

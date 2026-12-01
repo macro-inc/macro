@@ -257,7 +257,7 @@ impl FakeConnectors {
         };
         let pipedream_supported = pipedream_apps
             .into_iter()
-            .map(|app| (app, Surfaces::new(true, true)))
+            .map(|app| (app, Surfaces::new(true, true).naming_account(true)))
             .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source>> = vec![

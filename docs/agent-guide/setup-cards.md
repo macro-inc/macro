@@ -37,8 +37,11 @@ included).
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).
   Connecting Attio goes through Pipedream (or Macro Connect where that rollout
-  is on for the user); an Attio connection made through Attio's own MCP
-  server before that shows as a custom server and does not count for Attio. Other connectors list
+  is on for the user), but only a Pipedream connection offers Import: the
+  import checks it still reads the same Attio account before staging, and a
+  Macro Connect grant names no account. An Attio connection made through
+  Attio's own MCP server before that shows as a custom server and does not
+  count for Attio. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
