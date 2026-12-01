@@ -9,6 +9,7 @@ import {
 } from '../../capabilities/secrets/access.ts';
 import { logStream, pollSchedule } from '../../capabilities/secrets/config.ts';
 import type { Needs } from '../../capabilities/secrets/index.ts';
+import type { Hook } from './prompt.ts';
 
 /** Asks about pending requests, logging (never throwing) when the vault can't be asked. */
 const checked = (context: Needs) =>
@@ -35,7 +36,7 @@ export const pollAccess = async (
 
 /** Every wake asks too, and is told what was decided since. */
 export const noteAccess = async (
-  { add }: { readonly add: (text: string) => void },
+  { add }: Pick<Hook, 'add'>,
   context: Needs
 ): Promise<void> => {
   const resolved = await checked(context);
@@ -53,5 +54,4 @@ export const secretsHandlers = (clock: {
 }) =>
   behavior<Needs>()
     .source({ schedules: clock.sources.schedules })
-    .on((sources) => sources.schedules, pollAccess)
-    .on((sources) => sources.hooks.preWake, noteAccess);
+    .on((sources) => sources.schedules, pollAccess);
