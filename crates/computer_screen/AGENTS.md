@@ -23,6 +23,8 @@ agent's brain waiting while a person drives.
 
 - Owns: `computer_screen_tickets`, `_sessions` (one per socket), `_drives` (one per
   take-over, ended `handBack`, `lapsed` or `refused`), `_driver_leases`, `_agent_notices`.
+- Read by the teammate work log: `PgScreenRepo::drives_since` (take-overs on
+  the agent's work log).
 - Not here: the WebSocket, guest tunnel, RFB gate and media relays, and the
   adapters of `ScreenAccess`/`People` →
   `services/agent_harness_service/src/computers/screen/`; the harness
