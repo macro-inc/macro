@@ -1,4 +1,5 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
+import type { ModelChoice } from '../agent/pi/models.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -27,8 +28,8 @@ export type Config = {
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
   readonly home: string;
-  /** The model every run of the agent is pinned to. */
-  readonly model: string;
+  /** The model every wake runs on. */
+  readonly model: ModelChoice;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
