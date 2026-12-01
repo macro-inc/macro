@@ -116,15 +116,20 @@ export function createTableSync(
 }
 
 /**
- * A synced database being made: its sync's id, and the database once made,
- * so a retry adds the sync to that database rather than making another.
+ * A synced database being made: its sync's id and, once made, the database
+ * with its first table as read before the database was shown anywhere, so a
+ * retry adds the sync to that database rather than making another.
  */
-export type SyncedDatabaseAttempt = { syncId: string; databaseId?: string };
+export type SyncedDatabaseAttempt = {
+  syncId: string;
+  made?: { databaseId: string; first?: { id: string; version: number } };
+};
 
 /**
  * Create a database named `name` whose table is synced with `source`: make
- * the database, add the sync, then drop the first table the new database
- * came with, which the synced table stands in for.
+ * the database, add the sync, then drop the first table the database came
+ * with, which the synced table stands in for, but only at the version read
+ * when it was made: a table someone touched since stays.
  */
 export function createSyncedDatabase(
   attempt: SyncedDatabaseAttempt,
@@ -132,52 +137,58 @@ export function createSyncedDatabase(
   name: string,
   createdFrom: string
 ): ResultAsync<DatabaseSync, 'failed'> {
-  const database: ResultAsync<string, 'failed'> = attempt.databaseId
-    ? okAsync(attempt.databaseId)
+  const made = attempt.made
+    ? okAsync(attempt.made)
     : databasesClient
         .create({ name })
-        .map(({ id }) => {
-          attempt.databaseId = id;
+        .andThen(({ id }) => {
           analytics.track('create_entity', {
             entityType: 'database',
             entityId: id,
             source: createdFrom,
           });
-          return id;
+          return databasesClient.get({ id }).map((detail) => {
+            const first = detail.tables[0]?.table;
+            attempt.made = {
+              databaseId: id,
+              first: first && { id: first.id, version: first.version },
+            };
+            return attempt.made;
+          });
         })
         .mapErr(() => 'failed' as const);
-  return database
-    .andThen((databaseId) =>
-      databaseSyncsClient
-        .create(databaseId, { id: attempt.syncId, source })
-        .mapErr(() => 'failed' as const)
-    )
-    .andThen((sync) =>
-      databasesClient
-        .get({ id: sync.databaseId })
-        .andThen((detail) => {
-          const ops = detail.tables
-            .filter(({ table }) => table.id !== sync.tableId)
-            .map(({ table }) => ({
-              kind: 'table' as const,
-              table: table.id,
-              change: { kind: 'delete' as const },
-            }));
-          return ops.length === 0
-            ? okAsync(undefined)
-            : databasesClient
-                .applyOps({ id: sync.databaseId, request: { ops } })
-                .map(() => undefined);
-        })
-        // The first table staying is no failure: the sync is made.
-        .orElse(() => okAsync(undefined))
-        .map(() => {
+  return made.andThen(({ databaseId, first }) =>
+    databaseSyncsClient
+      .create(databaseId, { id: attempt.syncId, source })
+      .mapErr(() => 'failed' as const)
+      .andThen((sync) =>
+        (first
+          ? databasesClient
+              .applyOps({
+                id: databaseId,
+                request: {
+                  ops: [
+                    {
+                      kind: 'table',
+                      table: first.id,
+                      change: { kind: 'delete' },
+                    },
+                  ],
+                  baseVersions: { [first.id]: first.version },
+                },
+              })
+              .map(() => undefined)
+              // Touched since it was made, so it stays; the sync is made.
+              .orElse(() => okAsync(undefined))
+          : okAsync(undefined)
+        ).map(() => {
           queryClient.invalidateQueries({
             queryKey: databasesKeys.list.queryKey,
           });
           return sync;
         })
-    );
+      )
+  );
 }
 
 /** Ask for a run now; the list reads again until it shows the run's outcome. */

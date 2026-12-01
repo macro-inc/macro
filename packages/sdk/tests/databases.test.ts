@@ -1308,16 +1308,7 @@ describe('Database syncs', () => {
       if (request.url === `${host}/databases`)
         return Response.json(support.database, { status: 201 });
       if (request.url === `${host}/databases/${databaseId}`)
-        return Response.json({
-          ...support,
-          tables: [
-            ...support.tables,
-            {
-              ...support.tables[0],
-              table: { ...ticketsTable, id: syncedTableId, name: 'Roadmap' },
-            },
-          ],
-        });
+        return Response.json(support);
       if (request.url === `${host}/databases/${databaseId}/ops`)
         return Response.json({
           results: [
@@ -1381,6 +1372,11 @@ describe('Database syncs', () => {
       // table the synced one stands in for.
       { method: 'POST', url: `${host}/databases`, body: { name: 'Roadmap' } },
       {
+        method: 'GET',
+        url: `${host}/databases/${databaseId}`,
+        body: undefined,
+      },
+      {
         method: 'POST',
         url: `${cognition}/databases/${databaseId}/syncs`,
         body: {
@@ -1392,15 +1388,11 @@ describe('Database syncs', () => {
         },
       },
       {
-        method: 'GET',
-        url: `${host}/databases/${databaseId}`,
-        body: undefined,
-      },
-      {
         method: 'POST',
         url: `${host}/databases/${databaseId}/ops`,
         body: {
           ops: [{ kind: 'table', table: tableId, change: { kind: 'delete' } }],
+          baseVersions: { [tableId]: ticketsTable.version },
         },
       },
       {

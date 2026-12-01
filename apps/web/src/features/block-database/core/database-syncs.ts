@@ -12,7 +12,9 @@ export function syncSourceName(
   sources: DatabaseSyncSources | undefined
 ): string {
   return match(source)
-    .with({ kind: 'granola_meetings' }, () => t('databaseSyncs.granolaMeetings'))
+    .with({ kind: 'granola_meetings' }, () =>
+      t('databaseSyncs.granolaMeetings')
+    )
     .with(
       { kind: 'notion_data_source' },
       ({ dataSourceId }) =>

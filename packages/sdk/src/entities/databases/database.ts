@@ -742,13 +742,37 @@ export class Database extends MacroEntity<DatabaseDetail> {
     const database = await Database.create(client, {
       name: syncSourceName(source),
     });
+    // The first table as made, read before the database is shown anywhere.
+    const {
+      tables: [first],
+    } = await database.schema();
     const sync = await database.addSync(source);
-    // The synced table stands in for the new database's first table, which
-    // nothing has written to.
-    const { tables } = await database.schema();
-    for (const { table } of tables) {
-      if (table.id !== sync.table.id) {
-        await database.deleteTable(DatabaseTable.byId(database, table.id));
+    if (first) {
+      // The synced table stands in for it, but only while it is as made: a
+      // table that moved since (a row, column or view added) refuses the
+      // delete with a 409, and stays.
+      try {
+        await database.applyOps(
+          [
+            {
+              kind: 'table',
+              table: first.table.id,
+              change: { kind: 'delete' },
+            },
+          ],
+          {
+            baseVersions: [
+              {
+                table: DatabaseTable.byId(database, first.table.id),
+                version: first.table.version,
+              },
+            ],
+          },
+        );
+      } catch (error) {
+        if (!(error instanceof MacroApiError && error.status === 409)) {
+          throw error;
+        }
       }
     }
     return sync;
