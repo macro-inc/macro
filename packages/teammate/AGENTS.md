@@ -77,7 +77,8 @@ in `packages/sdk`:
   child) and `behavior/context/sessions.ts` (the live session files, one
   writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
   `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
-  brain and the side questions still run Claude Code. `offline.test.ts` needs
+  brain still runs Claude Code; side questions (people, a call's judge and
+  ask-weigher) are single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

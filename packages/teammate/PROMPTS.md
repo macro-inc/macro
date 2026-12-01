@@ -24,14 +24,14 @@ Bead mac-goz5.11. Code-side copy: `packages/teammate/PROMPTS.md`. Sizes are roug
 
 ### The main wake (chat, heartbeat, schedules, tasks, first wake)
 
-Every non-call wake is one Claude Agent SDK `query`
-(`behavior/agent/claude.ts:201`). It gets:
+Every non-call wake is one Pi session in the teammate's process
+(`behavior/agent/pi/index.ts`, opened by `behavior/context/pi.ts`). It gets:
 
 **System prompt**, in this order:
 
 | # | Piece | Source | Owner | ~tokens |
 |---|---|---|---|---|
-| 1 | Claude Code's own preset prompt + its built-in tools | `claude.ts:220` (`preset: 'claude_code'`) | Anthropic | large, unmeasured |
+| 1 | Nothing of the brain's own: Pi sends the composed prompt as it is, plus a `<cwd>` line | `context/pi.ts` (`systemPrompt`, no discovery) | — | ~10 |
 | 2 | `# How you run`: events, code mode, "your behavior is code you own", state, judgement | `muppet/core/prompt.ts:5`, joined by `muppet/runtimes/pieces.ts:55` | muppet (ships with the image) | 1,100 |
 | 3 | `## Your scripts`: how a script's `main` starts | `pieces.ts:61` | muppet | 50 |
 | 4 | `## Your catalog`: one line per capability | `pieces.ts:62`, `muppet/core/code.ts:245` | each `capabilities/*/index.ts` | _measuring_ |
@@ -45,13 +45,14 @@ Every non-call wake is one Claude Agent SDK `query`
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also
 break the prompt cache after the charter.
 
-**User message** (`claude.ts:194`): the wake's request, then
+**User message** (`agent/wake.ts` `wakePrompt`): the wake's request, then
 `This was prompted by a "<event>" event:` and the event payload as JSON.
 
-**Tools**: Claude Code's built-ins, `RunCapabilityScript` and
-`DescribeCapabilities` (an in-process MCP server, `claude.ts:147`; their
-descriptions are at `:152,:164`), and the image's stdio MCP servers
-(`computer-use-linux`, `nix/macro-box/_agent.nix:150`, its own tool docs).
+**Tools**: `RunCapabilityScript` and `DescribeCapabilities`
+(`agent/wake.ts` `capabilityTools`), Pi's `bash`, `read`, `write` and
+`edit` with Pi's own descriptions (run in the sandboxed tool host), and the
+image's stdio MCP servers (`computer-use-linux`,
+`nix/macro-box/_agent.nix:150`, its own tool docs).
 Per-function docs reach the model only on demand, through
 `DescribeCapabilities` (doc comments + signatures).
 
@@ -102,11 +103,11 @@ Paths under `behavior/capabilities/`.
 | Prompt | Source | Model / runtime | ~words | Says |
 |---|---|---|---|---|
 | Relevance screen | `chat/screen.ts:15` (threshold `:12`) | Macro `ai.decide` (backend picks the model) | 85 | Is this message addressed to the teammate and wanting something? |
-| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | Agent SDK, `claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts:54`) | 480 | Record what people did as JSON events; words and flattery don't count |
+| People appraisal | `people/appraise.ts:79`, acts from `people/rules.ts:47–137` | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt, no tools (`people/ask.ts`) | 480 | Record what people did as JSON events; words and flattery don't count |
 | People reflection | `people/appraise.ts:324` | same | 100 | "You are {name}…": private and shared view of a person |
 | People card (into chat wakes) | `people/card.ts:83`, `people/rules.ts:294–350` | main wake | 300 | How you feel about them; keep it secret; owner's orders are orders |
-| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | `claude -p`, `claude-sonnet-5-5`, **full Claude Code CLI prompt** (`calls/context/ledgers.ts:128`) | 200 + charter | Join only if useful; unsure = no |
-| Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
+| Join a call nobody rang for? | `calls/judge.ts:103,131` (+ identity + `AGENT.md` cut at 4,000 chars) | one model call (`context/side.ts`), `anthropic/claude-sonnet-5-5`, no system prompt (`calls/context/ledgers.ts`) | 200 + charter | Join only if useful; unsure = no |
+| Leave this call for an ask? | `calls/asks.ts:148` | same | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | Skill subgoal step (Claude path) | `skills/subgoal.md`, question `skills/subgoal.ts` `question` | Agent SDK, `claude-haiku-4-5-20251001`, no tools (`skills/config.ts`) | 230 | Pick one action on an element that is on the page as JSON, or say done or hand back; never type a password or code |
 | Skill field finder | `skills/locate.md` | same | 75 | Which ref fits "the password field", as JSON |
