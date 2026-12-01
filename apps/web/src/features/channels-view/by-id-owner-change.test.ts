@@ -255,4 +255,49 @@ describe('a sidebar channel window across a cache owner change', () => {
       section.dispose();
     }
   });
+
+  it('keeps a channel only the direct read returned until the late new owner’s lookup settles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const replacement = deferred<void>();
+    const section = mountSection(async (owner) => {
+      if (owner === 0) return holdingAll();
+      await replacement.promise;
+      // The new owner answers after the deadline, holding ch-1 only.
+      const answer = holdingAll('new owner');
+      return {
+        ...answer,
+        keys: [answer.keys[0]],
+        upserts: [answer.upserts[0]],
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      section.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({
+          items: IDS.map((id) => row(id, 'server')),
+          next_cursor: null,
+        })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['server ch-1', 'server ch-2']);
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // The cache's row and the direct read's row are both channel
+      // entities, so the section mixes them while the lookup runs.
+      expect(names(section)).toEqual(['new owner ch-1', 'server ch-2']);
+      const lookup = section.wrapped.executions.at(-1);
+      expect(JSON.stringify(lookup?.variables)).toContain('ch-2');
+      lookup?.nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['new owner ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
 });
