@@ -113,11 +113,13 @@ export type Wiring = {
   readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
 };
 
+// A path is missing when it isn't there, or when it runs through a file
+// (`README.md/index.ts`), which can't hold anything.
 const missing = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
   'code' in error &&
-  error.code === 'ENOENT';
+  (error.code === 'ENOENT' || error.code === 'ENOTDIR');
 
 const orMissing =
   <Value>(fallback: Value) =>
