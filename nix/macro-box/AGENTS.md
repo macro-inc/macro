@@ -63,8 +63,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `@macro-inc/teammate/migrate/thin.ts` (with the bundle's `template/`, the
   starter `_agent-runtime.nix` copies) as the agent on the checkout, in a
   `migrate` phase; a plain update of a repository with `behavior/index.ts`
-  exits 7 (needs migration). The journal's `kind` lets recovery put a
-  migration commit back. `start-agent` treats a `package.json` whose
+  exits 7 (needs migration). The journal's `kind` lets recovery put the
+  behavior back under the git lock, keeping memory committed meanwhile. `start-agent` treats a `package.json` whose
   dependency fields match the runtime's `template.json` as unchanged, as a
   migrated repository's first commit is the old template's.
   The launcher preloads Muppet's `host/maintenance.ts` when present in the

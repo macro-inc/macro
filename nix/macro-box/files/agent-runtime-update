@@ -145,22 +145,51 @@ clear_transaction() {
   sync -f "$bundles" || return 1
   rm -f "$fence"
 }
-# A migrate's commit goes back to the head it moved while nothing is on top
-# of it, keeping uncommitted state. With anything on top, it stays: the
-# migration is in history and an operator decides.
+# Puts a migrate's repository back on the behavior it moved, as the agent
+# and under its git lock (the updater's own failure path already holds it).
+# A stopped migration's partial checkout is put back; its commit alone is
+# reset away, keeping uncommitted state; with memory committed on top, a
+# commit undoes it outside state/, keeping that memory. HEAD with no
+# migration on the moved head is left as it is.
 migration_subject='Move to @macro-inc/teammate'
-restore_repository() {
-  local head=$1 kind=$2 now
-  [[ $kind == migrate ]] || return 0
-  now=$(head_revision) || return 1
-  [[ $now == "$head" ]] && return 0
-  if [[ $(git_agent rev-parse --verify --end-of-options "$now^" 2>/dev/null) == "$head" &&
-    $(git_agent log -1 --format=%s --end-of-options "$now") == "$migration_subject" ]]; then
-    as_agent timeout 30 git -C "$workspace" -c core.hooksPath=/dev/null \
-      reset --keep --quiet --end-of-options "$head" || return 1
-    echo "restored the repository to $head"
+# shellcheck disable=SC2016 # Expanded by the agent's shell.
+restore_script='
+set -euo pipefail
+workspace=$1 moved=$2 subject=$3
+git() { command git -C "$workspace" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+rm -f "$workspace/.git/index.lock"
+now=$(git rev-parse --verify HEAD)
+if [[ $now == "$moved" ]]; then
+  git restore --source="$moved" --staged --worktree --no-overlay -- . ":(exclude)state"
+  exit 0
+fi
+mapfile -t ahead < <(git rev-list --first-parent --reverse "$moved..$now")
+migration=${ahead[0]:-}
+[[ -n $migration && $(git rev-parse "$migration^") == "$moved" &&
+  $(git log -1 --format=%s "$migration") == "$subject" ]] || exit 0
+if [[ $now == "$migration" ]]; then
+  git reset --keep --quiet "$moved"
+else
+  index=$workspace/.git/migration-restore-index
+  GIT_INDEX_FILE=$index git read-tree "$moved"
+  GIT_INDEX_FILE=$index git rm -r -q --cached --ignore-unmatch state
+  if git cat-file -e "$now:state" 2>/dev/null; then
+    GIT_INDEX_FILE=$index git read-tree --prefix=state/ "$now:state"
   fi
-  [[ $(head_revision) == "$head" ]]
+  tree=$(GIT_INDEX_FILE=$index git write-tree)
+  rm -f "$index"
+  undo=$(git commit-tree "$tree" -p "$now" -m "revert(agent): undo $subject ${migration:0:12}")
+  git reset --keep --quiet "$undo"
+fi
+echo "restored the behavior of $moved"
+'
+restore_repository() {
+  local head=$1 kind=$2
+  local -a lock=()
+  [[ $kind == migrate ]] || return 0
+  [[ -n ${LAND_LOCK_PID:-} ]] || lock=(flock -w 60 "$git_lock")
+  as_agent mkdir -p -- "$(dirname "$git_lock")" || return 1
+  as_agent "${lock[@]}" timeout 60 bash -c "$restore_script" restore "$workspace" "$head" "$migration_subject"
 }
 reconcile() {
   local mode=$1 previous head invocation token kind
@@ -215,7 +244,7 @@ migrate_repository() {
   as_agent mkdir -p -- "$scratch" || return 1
   as_agent env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 TMPDIR="$scratch" \
-    timeout 120 bun "$candidate/node_modules/@macro-inc/teammate/migrate/thin.ts" "$workspace" \
+    bun "$candidate/node_modules/@macro-inc/teammate/migrate/thin.ts" "$workspace" \
     --apply --drop-changed --template "$candidate/template" >&2
 }
 
@@ -460,10 +489,14 @@ if [[ $kind == migrate ]]; then
   fi
   phase migrate end
   phase switch start
-  if [[ $previous == "$version" && $migrated == "$head" ]]; then
-    echo "runtime $identity is already ready"
-    clear_transaction
-    exit 0
+  if [[ $migrated == "$head" ]]; then
+    # Nothing to move: a plain update's checks, last-good included.
+    verify_revisions
+    if [[ $previous == "$version" ]]; then
+      echo "runtime $identity is already ready"
+      clear_transaction
+      exit 0
+    fi
   fi
   ready_head=$migrated
 else

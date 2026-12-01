@@ -26,8 +26,9 @@ struct Args {
     #[arg(long)]
     request: PathBuf,
     /// `migrate` first moves a fat teammate repository to the thin template.
-    #[arg(long, default_value = "update")]
-    kind: RuntimeUpdateKind,
+    /// Without it, the request file's `kind` (absent: `update`).
+    #[arg(long)]
+    kind: Option<RuntimeUpdateKind>,
     #[arg(long)]
     database_url_file: PathBuf,
 }
@@ -36,8 +37,11 @@ struct Args {
 async fn main() -> Result<(), Report> {
     let args = Args::parse();
     let Environment::Dev = args.environment;
-    let bundle = serde_json::from_slice::<RuntimeBundle>(&std::fs::read(args.request)?)?
-        .with_kind(args.kind);
+    let bundle = serde_json::from_slice::<RuntimeBundle>(&std::fs::read(args.request)?)?;
+    let bundle = match args.kind {
+        Some(kind) => bundle.with_kind(kind),
+        None => bundle,
+    };
     if !bundle.valid() {
         return Err(rootcause::report!("invalid runtime bundle request"));
     }

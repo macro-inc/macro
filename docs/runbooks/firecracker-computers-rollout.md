@@ -256,9 +256,9 @@ lock, the updater runs the bundle's own `@macro-inc/teammate/migrate/thin.ts
 @macro-inc/teammate" commit; every file it drops stays in the parent and is
 named in its message), checks the new head against the bundle and the image
 runtime, then switches and restarts as above and waits for readiness on the
-new head. A failure before readiness puts the repository back on the old
-head (while nothing is committed on the migration) and restores the
-previous runtime. The agent's next sync pushes the migration; a push since
+new head. A failure before readiness, or recovery after a crash, puts the
+repository's behavior back (memory committed meanwhile stays) and restores
+the previous runtime. The agent's next sync pushes the migration; a push since
 rebases onto it. Dry-run it first from a clone
 (`tooling/scripts/teammate-thin-dry-run.sh`, see `packages/teammate`).
 

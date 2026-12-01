@@ -283,3 +283,33 @@ grep -qx -- "- Be brief." AGENT.md
 jq -e .teammate package.json >/dev/null'
 migrated=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
 guest "jq -e '.head == \"$migrated\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+
+echo 'Recovery undoes a migration that memory was committed on, and keeps the memory'
+journal() { # journal <head>: a migrate the guest died in, on the live selection and invocation
+  guest "jq -n --arg previous \"\$(readlink /home/.macro-agent-runtime/current)\" --arg head '$1' \
+    --arg invocation \"\$(systemctl show -P InvocationID macro-agent)\" \
+    '{previous:\$previous,head:\$head,invocation:\$invocation,token:\"t\",phase:\"migrating\",kind:\"migrate\"}' \
+    > /home/.macro-agent-runtime/transaction.json
+  echo t > /run/macro-agent-runtime/fence"
+}
+in_workspace() { # in_workspace <script>: run as the agent in its checkout
+  printf '%s\n' "$1" | docker exec -i "$fixture" "$bin/bash" -lc 'cd /home/macro/agent/workspace && runuser -u macro -- bash -e'
+}
+commit='git -c user.name=Fixture -c user.email=fixture@example.com commit -qm'
+in_workspace "mkdir -p behavior && echo 'export {};' > behavior/index.ts && git add behavior && $commit fat"
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "git rm -rq behavior && $commit 'Move to @macro-inc/teammate' && echo kept > state/note && git add state && $commit memory"
+journal "$moved"
+guest '/opt/fixture/bin/update recover'
+in_workspace 'test -f behavior/index.ts && test "$(cat state/note)" = kept
+git log -1 --format=%s | grep -q "^revert(agent): undo Move to @macro-inc/teammate"'
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'Memory committed during a drain does not wedge the recovery of a migrate'
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "echo again > state/note && git add state && $commit memory"
+after=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+journal "$moved"
+guest '/opt/fixture/bin/update recover'
+guest "test \"\$(runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD)\" = '$after'"
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
