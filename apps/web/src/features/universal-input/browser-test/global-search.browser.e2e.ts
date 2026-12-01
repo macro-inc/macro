@@ -246,7 +246,9 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   });
   await query.click();
   await page.keyboard.press('End');
-  await page.keyboard.type(' status:');
+  // Statuses are offered only for types that have them, so a document
+  // search takes the type rows.
+  await page.keyboard.type(' type:');
   const rows = page.getByRole('listbox', {
     name: 'Search operators',
     exact: true,
@@ -259,12 +261,12 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowUp');
   await expect(rows.getByRole('option', { selected: true })).toHaveText(
-    'status:not_started'
+    'type:task'
   );
   await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
 
   await page.keyboard.press('Enter');
-  await expect(query).toHaveText('type:doc Scope status:not_started');
+  await expect(query).toHaveText('type:doc Scope type:task');
   await expect(query).toBeFocused();
 
   // Escape closes the rows, not the whole menu.
