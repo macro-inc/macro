@@ -46,6 +46,7 @@ const SEARCH_SCHEMAS = {
   'document-or-file': z.strictObject({
     type: z.literal('document-or-file'),
     query: text,
+    author: z.array(z.string()),
   } satisfies SearchDecoderFields<'document-or-file'>),
   folders: z.strictObject({
     type: z.literal('folders'),
