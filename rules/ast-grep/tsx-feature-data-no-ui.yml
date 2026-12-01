@@ -105,6 +105,8 @@ files:
   - apps/web/src/features/auth/queries/**
   - apps/web/src/features/block-form/queries/**
   - apps/web/src/features/block-form/primitives/**
+  - apps/web/src/features/block-video/queries/**
+  - apps/web/src/features/block-video/primitives/**
   - apps/web/src/features/prompt-block/primitives/**
 rule:
   kind: string

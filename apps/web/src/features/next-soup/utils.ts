@@ -650,19 +650,22 @@ export async function navigateCalendarPreviewToTarget(
 }
 
 /**
- * Location a plain row click falls back to when no explicit location is given.
- * Email rows open like plain soup rows — at the latest message, expanded —
- * so only non-email snippet entities (calls) fall back to their row hit.
+ * Location a plain row click falls back to when no explicit location is given:
+ * the hit the row shows, so the item opens at its match. Email rows open like
+ * plain soup rows — at the latest message, expanded — and a call opens at its
+ * snippet hit; channel messages and threads keep their own message target.
  * Clicking a specific content hit still passes an explicit location.
  */
 export const getRowClickFallbackLocation = (
   entity: EntityData
-): SearchLocation | undefined =>
-  entity.type === 'agent_session' && isSearchEntity(entity)
-    ? entity.search.contentHitData?.[0]?.location
-    : isHitSnippetEntity(entity) && !isEmailEntity(entity)
-      ? getSnippetHit(entity)?.location
-      : undefined;
+): SearchLocation | undefined => {
+  if (!isSearchEntity(entity) || isEmailEntity(entity)) return undefined;
+  if (isHitSnippetEntity(entity)) return getSnippetHit(entity)?.location;
+  if (entity.type === 'channel_message' || entity.type === 'channel_thread') {
+    return undefined;
+  }
+  return entity.search.contentHitData?.[0]?.location;
+};
 
 /**
  * Opens an entity in a split, handling navigation to specific locations within the entity.

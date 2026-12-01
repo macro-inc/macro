@@ -1,4 +1,3 @@
-import { ROUTER_BASE_CONCAT } from '@app/constants/routerBase';
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
@@ -405,12 +404,7 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
     startCheckout: (tier, terms, interval) =>
       checkout.mutateAsync(
-        onboardingCheckoutRequest(
-          `${window.location.origin}${ROUTER_BASE_CONCAT}onboarding`,
-          tier,
-          terms,
-          interval
-        )
+        onboardingCheckoutRequest(getWebOrigin(), tier, terms, interval)
       ),
     completeOnboarding: async ({ skipped }) => {
       // Finish the row before publishing tutorialComplete, which lets the
