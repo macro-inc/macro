@@ -44,8 +44,9 @@ with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 ## Gotchas
 
 - Every OpenAI call is forced to `store: false` and `service_tier: default`;
-  `previous_response_id`, `conversation`, `prompt`, `background` and hosted
-  tools are refused: they reach state on Macro's shared OpenAI account or
+  `previous_response_id`, `conversation`, `prompt`, `item_reference` items,
+  reasoning items without `encrypted_content`, any `file_id`, `background`
+  and hosted tools are refused: they reach state on Macro's shared OpenAI account or
   bill outside the token meter.
 - The caller's headers never go upstream, and no `traceparent` goes to a
   vendor.
