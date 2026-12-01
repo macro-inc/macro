@@ -1,6 +1,6 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ThrownResultError } from '@core/util/result';
-import { RoutineAppsCode } from '@service-scheduled-action/generated/schemas';
+import { RoutineAppsCode } from '@service-scheduled-action/generated/schemas/routineAppsCode';
 import {
   isRoutineAppsError,
   type RoutineAppsError,

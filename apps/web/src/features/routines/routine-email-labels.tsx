@@ -9,7 +9,8 @@ import {
   nestLabels,
 } from '@queries/email/nested-labels';
 import { queryReadyGate } from '@queries/gate';
-import { type ApiLabel, ApiLabelType } from '@service-email/generated/schemas';
+import type { ApiLabel } from '@service-email/generated/schemas/apiLabel';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { Button, Checkbox, cn, Input } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 

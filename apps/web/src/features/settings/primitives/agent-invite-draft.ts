@@ -2,7 +2,7 @@ import {
   makePersistedState,
   type PersistenceStorage,
 } from '@app/lib/persistence';
-import { ComputerSize } from '@service-auth/generated/schemas';
+import { ComputerSize } from '@service-auth/generated/schemas/computerSize';
 import { createSignal } from 'solid-js';
 import { z } from 'zod';
 

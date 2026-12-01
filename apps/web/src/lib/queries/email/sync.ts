@@ -4,12 +4,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
 import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
-import {
-  BackfillStatus,
-  type RefreshEmailEvent,
-  RefreshEmailEventOneOfOneoneEvent,
-  RefreshEmailEventOneOfOnethreeEvent,
-} from '@service-email/generated/schemas';
+import { BackfillStatus } from '@service-email/generated/schemas/backfillStatus';
+import type { RefreshEmailEvent } from '@service-email/generated/schemas/refreshEmailEvent';
+import { RefreshEmailEventOneOfOneoneEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOneoneEvent';
+import { RefreshEmailEventOneOfOnethreeEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOnethreeEvent';
 import { leadingAndTrailing, throttle } from '@solid-primitives/scheduled';
 import { clearBackfillProgress, setBackfillProgress } from './backfill';
 import { emailKeys } from './keys';

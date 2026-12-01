@@ -2,7 +2,7 @@ import { useTagOptionSummaries } from '@property/tags/tag-sets-context';
 import { useContactRecipientSource } from '@queries/contacts/recipient-source';
 import { useEmailUserLabelsQuery } from '@queries/email/labels';
 import { queryReadyGate } from '@queries/gate';
-import { ApiLabelType } from '@service-email/generated/schemas';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { type Accessor, createMemo } from 'solid-js';
 import {
   emailSearchNameBeingTyped,
