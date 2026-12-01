@@ -14,7 +14,6 @@ use ai_usage::financial::{
 };
 use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use chrono::Utc;
-use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tracing::{Instrument, Span};
@@ -568,6 +567,7 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
         let limits = self.limits;
         let solve_span = span.clone();
         let key_block = self.key_block.clone();
+        let caller = agent.clone();
         self.tasks.spawn(
             async move {
                 let answer = match ledger.claim(&claim).await {
@@ -589,7 +589,7 @@ impl<Solver: CaptchaSolver> Solves<Solver> {
                             bill(
                                 recorder,
                                 limits.charge_users,
-                                &claim.agent,
+                                &caller,
                                 run,
                                 Billed {
                                     pricing_model: task.task_type.pricing_model(),
@@ -635,13 +635,15 @@ pub(crate) struct Billed<'a> {
 
 /// Observe a task CapSolver answered (it charges only those) in the tracking
 /// journal under its run with CapSolver's task id, and, when `charge_users`
-/// is on, charge it on the legacy recorder, which settles it. The journal has
+/// is on, charge it on the legacy recorder, which settles it: billed to the
+/// agent's creator, kept per agent, as every brain route bills. The journal
+/// attributes the call to the agent that made it, never a payer. The journal has
 /// no credit dimension, so its usage is `UnsupportedDimensions`: any charge
 /// is the recorder's alone.
 pub(crate) async fn bill(
     recorder: Arc<dyn UsageRecorder>,
     charge_users: bool,
-    agent: &MacroUserIdStr<'static>,
+    caller: &BrainCaller,
     run: SolverRunId,
     billed: Billed<'_>,
 ) {
@@ -652,7 +654,8 @@ pub(crate) async fn bill(
     } = billed;
     if charge_users {
         recorder.record(
-            UsageContext::new(AiFeature::AgentSession, agent.clone())
+            UsageContext::new(AiFeature::AgentSession, caller.payer.clone())
+                .with_agent_user(caller.user_id.clone())
                 .into_provider_credits_event(pricing_model.to_owned(), 1),
         );
     }
@@ -669,7 +672,7 @@ pub(crate) async fn bill(
     let invocation = TrackedInvocation {
         run_id,
         invocation_id: InvocationId::new(),
-        user: agent.clone(),
+        user: caller.user_id.clone(),
         feature: AiFeature::AgentSession,
         entity: None,
         model,

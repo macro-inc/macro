@@ -18,6 +18,7 @@ impl BrainAuthenticator for TheAgent {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
                 team_id: Uuid::nil(),
+                payer: MacroUserIdStr::try_from(AGENT.to_owned()).unwrap(),
             }))
         })
     }

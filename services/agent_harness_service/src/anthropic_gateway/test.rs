@@ -587,6 +587,9 @@ mod brain_route {
                 Ok((key == "mak_agent").then(|| BrainCaller {
                     user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                     team_id: TEAM,
+                    payer: MacroUserIdStr::parse_from_str(CREATOR)
+                        .unwrap()
+                        .into_owned(),
                 }))
             })
         }
@@ -692,7 +695,7 @@ mod brain_route {
     }
 
     #[tokio::test]
-    async fn an_agents_brain_calls_with_its_key_and_its_usage_counts_against_the_agent() {
+    async fn an_agents_brain_calls_with_its_key_and_its_usage_is_its_creators_kept_per_agent() {
         let (upstream_url, seen) = fake_anthropic().await;
         let (app, usage) = brain_gateway(&upstream_url, Some(Arc::new(OneAgent))).await;
 
@@ -706,7 +709,11 @@ mod brain_route {
         assert!(seen[0].headers.get("authorization").is_none());
         let events = usage.0.lock().unwrap();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].user.as_ref(), AGENT);
+        assert_eq!(events[0].user.as_ref(), CREATOR);
+        assert_eq!(
+            events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+            Some(AGENT)
+        );
         assert_eq!(events[0].entity, None);
     }
 

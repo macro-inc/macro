@@ -456,6 +456,7 @@ impl<Solver: CaptchaSolver> Recognitions<Solver> {
         let limits = self.limits;
         let key_block = self.key_block.clone();
         let recognize_span = span.clone();
+        let caller = agent.clone();
         self.tasks.spawn(
             async move {
                 let answer = match ledger.claim_recognition(&claim).await {
@@ -494,7 +495,7 @@ impl<Solver: CaptchaSolver> Recognitions<Solver> {
                             solves::bill(
                                 recorder,
                                 limits.charge_users,
-                                &claim.agent,
+                                &caller,
                                 run,
                                 Billed {
                                     pricing_model: task.kind.pricing_model(),

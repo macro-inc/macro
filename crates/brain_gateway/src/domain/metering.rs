@@ -1,10 +1,12 @@
 //! A call's usage, read from the provider's answer with `crates/agent`'s
-//! parser and recorded against the agent when the answer is done.
+//! parser and recorded when the answer is done: billed to the agent's
+//! creator, kept per agent.
 //!
 //! Two records per call, as the Fireworks gateway does: the legacy
 //! [`UsageRecorder`] event bills the tokens at the call's `ai_pricing` row,
 //! and the tracking journal observes the call (begin and finalize, under
-//! the brain's invocation as its run) and never bills. A call whose usage
+//! the brain's invocation as its run) and never bills. The journal
+//! attributes a call to the agent that made it, never to a payer. A call whose usage
 //! never came, or could not be trusted, leaves its journal row with the
 //! reason, never nothing.
 
@@ -52,7 +54,8 @@ impl UsageMeter {
         Self {
             usage: PassthroughUsage::new(model.provider().protocol(), None),
             recorder,
-            context: UsageContext::new(AiFeature::AgentSession, caller.agent.clone()),
+            context: UsageContext::new(AiFeature::AgentSession, caller.payer.clone())
+                .with_agent_user(caller.agent.clone()),
             model,
             tracked,
             tasks,
