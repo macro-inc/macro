@@ -249,12 +249,15 @@ export function useChannelWindow(
         cacheFirst: true,
       }));
       const error = () => query.fetchError ?? query.error;
+      // A cache still reading holds IDs back only until a page answers: a
+      // new cache owner that never answers leaves the direct read's page in
+      // charge, and what that page leaves out is gone.
       const loading = () =>
         !error() &&
         (query.isPending ||
           query.isFetching ||
           query.hasNextPage ||
-          query.cacheStatus === 'loading');
+          (query.cacheStatus === 'loading' && !query.hasPageData));
       // A refetch keeps the rows it already had for IDs still in the chunk,
       // and so does a new lookup the cache answers in part: an ID the cache
       // lacks keeps its last record until a network page or an error settles

@@ -117,6 +117,8 @@ function mountSection(answer: (owner: number) => Promise<unknown>) {
     ...mounted,
     counts,
     network,
+    /** The cache-wrapped client a lookup for what the cache lacks reads through. */
+    wrapped,
     /** A new cache owner: a new generation. */
     changeOwner: async () => {
       owner += 1;
@@ -189,6 +191,65 @@ describe('a sidebar channel window across a cache owner change', () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(names(section)).toEqual(['server ch-1', 'server ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
+
+  it('drops a channel the deadline’s direct read no longer returns, though the new owner never answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const section = mountSection(async (owner) =>
+      owner > 0 ? new Promise(() => {}) : holdingAll()
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      // The server no longer lists ch-2, say because the user left it.
+      section.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [row('ch-1', 'server')], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['server ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
+
+  it('keeps a channel the new owner lacks until its lookup through that owner settles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const replacement = deferred<void>();
+    const section = mountSection(async (owner) => {
+      if (owner === 0) return holdingAll();
+      await replacement.promise;
+      // The new owner holds ch-1 only.
+      const answer = holdingAll('new owner');
+      return {
+        ...answer,
+        keys: [answer.keys[0]],
+        upserts: [answer.upserts[0]],
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Both sources' rows are channel entities; ch-2 keeps its old record
+      // while the lookup for it runs, so the row neither blinks out nor
+      // shows as loading.
+      expect(names(section)).toEqual(['new owner ch-1', 'old owner ch-2']);
+      const lookup = section.wrapped.executions.at(-1);
+      expect(JSON.stringify(lookup?.variables)).toContain('ch-2');
+      lookup?.nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['new owner ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
       expect(afterFirstAnswer(section.counts)).not.toContain(0);
     } finally {
       section.dispose();
