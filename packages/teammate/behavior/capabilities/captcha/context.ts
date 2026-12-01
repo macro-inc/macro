@@ -11,7 +11,7 @@ import { type Page, withCurrentPage } from './page.ts';
 
 export type CaptchaPorts = {
   readonly config: ReturnType<typeof captchaConfig>;
-  /** The browser's DevTools, which the solver's MCP server drives. */
+  /** The browser's DevTools, where the solver finds the challenge's tab again. */
   readonly browserEndpoint: string;
   /** The harness's take-over file (`BrowserConfig.screenDriver`). */
   readonly screenDriver: string;

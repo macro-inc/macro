@@ -369,44 +369,6 @@ PRIVATE:
 (nothing)"
 `;
 
-exports[`side models: captcha solver 1`] = `
-{
-  "build": {
-    "disable": true,
-  },
-  "captcha": {
-    "mode": "primary",
-    "model": "macro/accounts/fireworks/models/kimi-k3",
-    "permission": {
-      "*": "deny",
-      "captcha_*": "allow",
-    },
-    "prompt": 
-"You clear the human check (CAPTCHA) on the agent's current browser tab, using only your two tools.
-1. Call solve_captcha.
-2. If it answers unsolvable, timeout or stillChallenged, call solve_captcha once more. Otherwise stop.
-Never do anything else. Reply with one line: the last outcome."
-,
-    "steps": 8,
-  },
-  "explore": {
-    "disable": true,
-  },
-  "general": {
-    "disable": true,
-  },
-  "plan": {
-    "disable": true,
-  },
-  "summary": {
-    "disable": true,
-  },
-  "title": {
-    "disable": true,
-  },
-}
-`;
-
 exports[`charter: new teammate 1`] = `
 "# Your charter
 
