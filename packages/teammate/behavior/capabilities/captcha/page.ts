@@ -181,7 +181,8 @@ const responseFields: Record<Challenge['kind'], readonly string[]> = {
  * script (`grecaptcha.render(element, { callback })`, which names none in
  * the DOM), the callback reCAPTCHA keeps in `___grecaptcha_cfg.clients` for
  * this site key. Some sign-up pages enable their button only from
- * that callback, so a filled field alone leaves them stuck.
+ * that callback, so a filled field alone leaves them stuck. For v2,
+ * `grecaptcha.getResponse` answers the token too.
  */
 export const injectToken = (
   page: Page,
@@ -196,7 +197,7 @@ export const injectToken = (
   }
 ): Promise<Injected> =>
   page.evaluate(
-    ({ names, token, callback, v3, recaptcha, siteKey }) => {
+    ({ names, token, callback, v3, v2, siteKey }) => {
       const scope = globalThis as unknown as PageGlobals;
       let filled = 0;
       for (const name of names) {
@@ -213,7 +214,11 @@ export const injectToken = (
       // The page's grecaptcha is its own global; v3 asks it for a token.
       type Grecaptcha = {
         execute?: () => Promise<string>;
-        enterprise?: { execute?: () => Promise<string> };
+        getResponse?: () => string;
+        enterprise?: {
+          execute?: () => Promise<string>;
+          getResponse?: () => string;
+        };
       };
       let executeAnswered = false;
       if (v3) {
@@ -235,6 +240,18 @@ export const injectToken = (
           if (grecaptcha.enterprise !== undefined)
             once(grecaptcha.enterprise, grecaptcha.enterprise.execute);
           executeAnswered = true;
+        }
+      }
+
+      // A v2 page often asks the widget for its answer on submit
+      // (`grecaptcha.getResponse()`), which reads reCAPTCHA's own state,
+      // not the field: answer with the token, as a solved widget would.
+      if (v2) {
+        const grecaptcha = scope.grecaptcha as Grecaptcha | undefined;
+        if (grecaptcha !== undefined) {
+          grecaptcha.getResponse = () => token;
+          if (grecaptcha.enterprise !== undefined)
+            grecaptcha.enterprise.getResponse = () => token;
         }
       }
 
@@ -272,11 +289,10 @@ export const injectToken = (
           seen.add(value);
           const fields = value as Record<string, unknown>;
           if ('nodeType' in fields || 'window' in fields) return;
-          const key = fields.sitekey;
           const run = fields.callback;
           if (
             (typeof run === 'function' || typeof run === 'string') &&
-            (key === undefined || key === siteKey)
+            fields.sitekey === siteKey
           )
             found.push(
               typeof run === 'string' ? named(run) : { holder: value, run }
@@ -289,12 +305,18 @@ export const injectToken = (
             }
           }
         };
-        for (const client of Object.values(config.clients)) walk(client, 0);
+        for (const client of Object.values(config.clients)) {
+          try {
+            walk(client, 0);
+          } catch {
+            // A client that can't be read: not where the parameters are.
+          }
+        }
         return found;
       };
 
       const callbacks =
-        callback !== null ? [named(callback)] : recaptcha ? rendered() : [];
+        callback !== null ? [named(callback)] : v2 ? rendered() : [];
       if (callbacks.length === 0)
         return {
           filled,
@@ -302,10 +324,13 @@ export const injectToken = (
             callback === null ? ('none' as const) : ('missing' as const),
           executeAnswered,
         };
+      // One widget's callback runs once, even if reCAPTCHA keeps it twice.
+      const called = new Set<unknown>();
       let ran = false;
       let threw = false;
       for (const { holder, run } of callbacks) {
-        if (typeof run !== 'function') continue;
+        if (typeof run !== 'function' || called.has(run)) continue;
+        called.add(run);
         try {
           (run as (this: unknown, token: string) => unknown).call(
             holder,
@@ -325,7 +350,7 @@ export const injectToken = (
       token,
       callback: callback ?? null,
       v3: challenge.kind === 'recaptchaV3',
-      recaptcha: challenge.kind !== 'turnstile',
+      v2: challenge.kind === 'recaptchaV2',
       siteKey: challenge.siteKey,
     }
   );

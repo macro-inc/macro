@@ -161,12 +161,17 @@ test.skipIf(!available)(
           };
         };
         return {
-          token: document.body.dataset.token,
+          ...document.body.dataset,
           continueDisabled: document.getElementById('continue')?.disabled,
         };
       })
     );
-    expect(seen).toEqual({ token, continueDisabled: false });
+    expect(seen).toEqual({
+      token,
+      calls: '1',
+      response: token,
+      continueDisabled: false,
+    });
   }
 );
 

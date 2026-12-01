@@ -65,10 +65,13 @@ export const fixturePage = (path: string): Response => {
         <button id="continue" disabled>Continue</button>
       </form>
       <script>
+        window.grecaptcha = { getResponse: () => '' };
         window.___grecaptcha_cfg = {
           clients: {
             0: {
               id: 0,
+              // Another object with a callback but no site key: never the widget's.
+              Ya: { callback: () => { document.body.dataset.wrongCallback = 'ran'; } },
               Qt: { element: document.getElementById('widget') },
               Lx: {
                 Dk: {
@@ -77,6 +80,8 @@ export const fixturePage = (path: string): Response => {
                   callback: (token) => {
                     document.getElementById('continue').disabled = false;
                     document.body.dataset.token = token;
+                    document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+                    document.body.dataset.response = window.grecaptcha.getResponse();
                   },
                 },
               },
