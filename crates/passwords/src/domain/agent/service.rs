@@ -1,13 +1,14 @@
 //! Agent vault use cases. Every agent call runs under one 30-second deadline and
-//! admits in a fixed order: flags, directory, wake, provider presence, then the
-//! catalog, policy, kind and selector checks and provider I/O. Authority is
+//! admits in a fixed order: directory lookup, flags of the agent's responsible
+//! human, directory admission, wake, provider presence, then the catalog,
+//! policy, kind and selector checks and provider I/O. Authority is
 //! rechecked after the provider reads of disclosure, verification codes and an
 //! update's own read; writes are authorized when staged and are not retroactive.
 use super::{
     AccessRequestBody, AdmittedAgent, AgentAccessRequestState, AgentAction, AgentCreateItem,
     AgentError, AgentKind, AgentPatchItem, AgentPolicy, AgentSearchHit, AgentSearchPage,
-    AgentSetTotp, AgentTotpCode, AgentWriteResult, DiscloseRequest, Disclosed, Slot,
-    TotpCodeRequest, WakeId, hit, ports::*, request_state, requestable, totp,
+    AgentSetTotp, AgentTotpCode, AgentWriteResult, DirectoryAgent, DiscloseRequest, Disclosed,
+    Slot, TotpCodeRequest, WakeId, hit, ports::*, request_state, requestable, totp,
 };
 use crate::domain::{
     models::{
@@ -131,14 +132,31 @@ impl AgentVaultService {
             .unwrap_or(Err(AgentError::Unavailable))
     }
 
-    /// Flags, directory, wake and provider presence, in that order, before
-    /// any catalog read or side effect.
+    /// Directory lookup, rollout, admission, wake and provider presence, in
+    /// that order, before any catalog read or side effect.
+    ///
+    /// Rollout targeting never matches an agent's own account, so the flags are
+    /// read on its responsible human's, the way agent teammates roll out. That
+    /// human comes from the directory, so the lookup runs first; a caller it
+    /// does not know has no one to evaluate and is the same `not_found` as the
+    /// flags being off, so a non-agent learns nothing about the rollout. A
+    /// failed lookup is `unavailable` for every caller alike.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.admit", fields(team_id = %call.team.0, wake.id = tracing::field::Empty))]
     async fn admit(&self, call: &AgentCall) -> Result<AdmittedAgent, AgentError> {
-        if !self.availability.agent_vault_enabled(&call.key_user).await {
+        let agent = self
+            .directory_agent(&call.key_user)
+            .await?
+            .ok_or(AgentError::NotFound)?;
+        if !self
+            .availability
+            .agent_vault_enabled(&agent.owner_user_id)
+            .await
+        {
             return Err(AgentError::NotFound);
         }
-        self.directory_admits(&call.key_user, call.team).await?;
+        if !admits(&agent, call.team) {
+            return Err(AgentError::InvalidAgent);
+        }
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
         if !self.availability.provider_configured() {
@@ -151,25 +169,30 @@ impl AgentVaultService {
         })
     }
 
+    /// The directory's agent behind the key's user; a record for another
+    /// account is no agent.
+    async fn directory_agent(
+        &self,
+        key_user: &MacroUserIdStr<'_>,
+    ) -> Result<Option<DirectoryAgent>, AgentError> {
+        Ok(self
+            .directory
+            .resolve(key_user)
+            .await
+            .map_err(|_| AgentError::Unavailable)?
+            .filter(|agent| agent.agent_user_id.as_ref() == key_user.as_ref()))
+    }
+
+    /// Current directory admission, for the rechecks after provider reads.
     async fn directory_admits(
         &self,
         key_user: &MacroUserIdStr<'_>,
         team: TeamId,
     ) -> Result<(), AgentError> {
-        let agent = self
-            .directory
-            .resolve(key_user)
-            .await
-            .map_err(|_| AgentError::Unavailable)?
-            .ok_or(AgentError::InvalidAgent)?;
-        let admitted = agent.enabled
-            && agent.computer_live
-            && agent.team_id == team
-            && agent.agent_user_id.as_ref() == key_user.as_ref();
-        if !admitted {
-            return Err(AgentError::InvalidAgent);
+        match self.directory_agent(key_user).await? {
+            Some(agent) if admits(&agent, team) => Ok(()),
+            _ => Err(AgentError::InvalidAgent),
         }
-        Ok(())
     }
 
     fn wake(&self, header: Option<&str>) -> Result<WakeId, AgentError> {
@@ -906,4 +929,9 @@ impl AgentVaultService {
         tracing::Span::current().record("failed", failed);
         Ok(delivered)
     }
+}
+
+/// An enabled agent with a live computer, on the path's team.
+fn admits(agent: &DirectoryAgent, team: TeamId) -> bool {
+    agent.enabled && agent.computer_live && agent.team_id == team
 }
