@@ -92,7 +92,7 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - GitHub's `mcp_servers` row only stores the link's toggle and name; the
   native source skips it and the link source owns GitHub.
 - Deleting an app's `mcp_overlays` row (Attio's, in
-  `20261201135629_hand_attio_back_to_pipedream`) changes which source counts
+  `20261201205532_hand_attio_back_to_pipedream`) changes which source counts
   for that app as soon as the migration runs, whatever any import flag says:
   agents' tools and API access for it come from Pipedream, or from Macro
   Connect for a user whose `macro-connect` flag is on when Connect serves the
