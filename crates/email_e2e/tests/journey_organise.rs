@@ -443,8 +443,12 @@ async fn spam_and_trash_for_several_threads_at_once(provider: Provider) -> Resul
             wait_listed(&inbox, view, id, false).await?;
             wait_listed(&inbox, "inbox", id, true).await?;
         }
+        kept_in_inbox(place)?;
+        assert!(
+            lists(&inbox, "inbox", &kept).await?,
+            "the unselected thread left the inbox"
+        );
     }
-    kept_in_inbox(TRASH)?;
 
     stack.finish().await
 }
