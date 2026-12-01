@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { editedFile, type Guard, type ToolCall } from '../guard.ts';
 
 /**
@@ -33,7 +34,8 @@ const inScripts: readonly RegExp[] = [
   /\bagent-browser\b/,
   // The capability's own ports, which withPage and a call's share use behind their checks.
   /\bbrowser\s*\.\s*(attach|withTab|config\s*\.\s*endpoint)\b/,
-  /\b(attach|withTab)\s*[,}][^\n]*=\s*\w+\s*\.\s*browser\b/,
+  // A destructuring of them: `{ attach } = context.browser`, over lines too.
+  /\{[^{};]*\b(attach|withTab)\b[^{};]*\}\s*=\s*\w+\s*\.\s*browser\b/,
   // The CAPTCHA solver's page, which is its own while it holds the browser.
   /\bcaptcha\s*\.\s*withPage\b/,
   /\bbrowserEndpoint\b/,
@@ -65,16 +67,37 @@ const portOf = (endpoint: string | undefined): string => {
   }
 };
 
-/** Whether a call writes code the agent runs as its own capability (its repository's `capabilities/`). */
+/**
+ * Whether a call writes code the agent runs as its own capability: its
+ * repository's `capabilities/`. Its runs work in its repository and nowhere
+ * else (`agent/profile.ts`), so that is under where the call runs.
+ */
 const ownCapability = (call: ToolCall): boolean => {
   const file = editedFile(call);
-  return file !== undefined && /(^|\/)capabilities\//.test(file);
+  return (
+    file !== undefined &&
+    resolve(call.cwd, file).startsWith(`${resolve(call.cwd, 'capabilities')}/`)
+  );
+};
+
+/**
+ * The text a call would run or write, one value per line as it is written:
+ * never what an edit replaces, which goes away.
+ */
+const textOf = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(textOf).join('\n');
+  if (typeof value !== 'object' || value === null) return '';
+  return Object.entries(value)
+    .filter(([key]) => key !== 'old_string')
+    .map(([, each]) => textOf(each))
+    .join('\n');
 };
 
 /** Why this call is refused, or undefined if it doesn't reach the browser's DevTools. */
 export const drivesBrowserDirectly = (call: ToolCall): string | undefined => {
   const { tool, input, environment } = call;
-  const text = JSON.stringify(input ?? {});
+  const text = textOf(input);
   const port = escaped(portOf(environment[endpointVariable]));
   const atPort = new RegExp(
     `(127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0):${port}\\b`

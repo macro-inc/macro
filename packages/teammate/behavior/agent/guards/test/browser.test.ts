@@ -126,3 +126,59 @@ test("the agent's own capabilities can't connect to its browser either, while re
     })
   ).toBeUndefined();
 });
+
+test('a destructuring is refused only when it takes attach or withTab from the browser itself, over lines too', () => {
+  expect(script('const {\n  attach,\n} = context.browser;')).toBe(
+    browserReason
+  );
+  expect(
+    script('const { attach } = files;\nconst current = app.browser;')
+  ).toBeUndefined();
+});
+
+test("a project's own capabilities directory isn't the agent's", () => {
+  expect(
+    drivesBrowserDirectly({
+      tool: 'Write',
+      input: {
+        file_path: '/work/capabilities/e2e.ts',
+        content: 'await chromium.connectOverCDP(process.env.CDP_URL);',
+      },
+      cwd: '/home/agent/workspace',
+      environment: {},
+    })
+  ).toBeUndefined();
+  expect(
+    drivesBrowserDirectly({
+      tool: 'Write',
+      input: {
+        file_path: 'capabilities/scrape/index.ts',
+        content: 'await chromium.connectOverCDP(process.env.CDP_URL);',
+      },
+      cwd: '/home/agent/workspace',
+      environment: {},
+    })
+  ).toBe(browserReason);
+});
+
+test('an edit that removes a direct connection to the browser is allowed; one that adds it is not', () => {
+  const edit = (old_string: string, new_string: string) =>
+    drivesBrowserDirectly({
+      tool: 'Edit',
+      input: { file_path: '/work/tool/run.ts', old_string, new_string },
+      cwd: '/home/agent/workspace',
+      environment: {},
+    });
+  expect(
+    edit(
+      'await fetch("http://127.0.0.1:9223/json")',
+      'await openPage(context, { url })'
+    )
+  ).toBeUndefined();
+  expect(
+    edit(
+      'await openPage(context, { url })',
+      'await fetch("http://localhost:9223/json")'
+    )
+  ).toBe(browserReason);
+});
