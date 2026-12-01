@@ -1813,6 +1813,20 @@ export type DiscoveryResult = {
 export type DocumentId = string;
 
 /**
+ * Document search reads who wrote, owns or shared a document; it has no date filter.
+ */
+export type DocumentSearchSuggestions = {
+    /**
+     * Names or supplied addresses of the people who wrote, own or shared the documents.
+     */
+    author: Array<string>;
+    /**
+     * Remaining keyword phrase.
+     */
+    query?: string | null;
+};
+
+/**
  * Request body for editing a queued prompt.
  */
 export type EditQueuedActionRequest = {
@@ -2910,7 +2924,7 @@ export type SearchSuggestions = (QuerySearchSuggestions & {
     type: 'all';
 }) | (ChannelSearchSuggestions & {
     type: 'channels';
-}) | (QuerySearchSuggestions & {
+}) | (DocumentSearchSuggestions & {
     type: 'document-or-file';
 }) | (TaskSearchSuggestions & {
     type: 'task';

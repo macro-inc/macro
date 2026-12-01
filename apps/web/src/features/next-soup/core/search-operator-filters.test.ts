@@ -426,6 +426,25 @@ describe('searchFiltersOperatorText', () => {
     expect(read.state.channels).toEqual(state.channels);
   });
 
+  it('writes a document owner as author: beside type:doc and reads it back', () => {
+    const empty = compile('').state;
+    const state = {
+      ...empty,
+      type: 'document-or-file' as const,
+      task: { ...empty.task, createdBy: ['macro|ana@example.com'] },
+    };
+    const { text, bindings } = searchFiltersOperatorText(state, NAMES);
+    expect(text).toBe('type:doc author:ana@example.com');
+    const read = searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(text), true, bindings),
+      LOOKUP
+    );
+    expect(read.state.task.createdBy).toEqual(state.task.createdBy);
+    expect(searchOperatorQuery(read).include?.documentOwnerId).toEqual(
+      state.task.createdBy
+    );
+  });
+
   it('writes a channel, tag or inbox it has no name for by id, still bound to it', () => {
     const channel = searchFiltersOperatorText(
       {

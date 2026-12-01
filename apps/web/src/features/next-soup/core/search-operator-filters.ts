@@ -651,8 +651,11 @@ export function searchFiltersOperatorText(
             state.task.priority.map((id) => PRIORITY_NAMES.get(id))
           ),
           ...anyOf('assignee', state.task.assignees.map(person)),
-          ...anyOf('author', state.task.createdBy.map(person)),
         ]
+      : []),
+    // `author:` is a task's creator or a document's owner.
+    ...(tasks || state.type === 'document-or-file'
+      ? anyOf('author', state.task.createdBy.map(person))
       : []),
     ...(state.type === 'calls' && state.calls.status
       ? [`status:${CALL_STATUS_NAMES.get(state.calls.status)}`]
