@@ -715,3 +715,56 @@ async fn a_create_racing_an_unlink_is_refused_once_the_unlink_commits(pool: PgPo
     assert_eq!(repository.sync(new.id).await.unwrap(), None);
     assert_eq!(repository.claim_due(LEASE).await.unwrap(), None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_finished_run_counts_what_the_ledger_still_lacks(pool: PgPool) {
+    insert_user(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
+    let repository = PgSyncsRepo::new(pool.clone());
+    let new = new_sync(database, table, ALICE, SyncSource::GranolaMeetings);
+    repository.insert_sync(new.clone()).await.unwrap();
+    let lease = repository.claim_due(LEASE).await.unwrap().unwrap().lease;
+    let row = |n: u128| RowId::from_uuid(Uuid::from_u128(n));
+    // Refused in an earlier part of the scan, reserved and never written,
+    // and written.
+    repository
+        .reserve_rows(
+            new.id,
+            lease,
+            &[
+                ("note_refused".to_string(), row(1)),
+                ("note_untried".to_string(), row(2)),
+            ],
+        )
+        .await
+        .unwrap();
+    repository
+        .park_rows(new.id, lease, &["note_refused".to_string()])
+        .await
+        .unwrap();
+    assert!(fenced_write(&pool, new.id, lease, &[written("note_written", row(3))]).await);
+
+    repository
+        .finish(
+            new.id,
+            lease,
+            FinishedRun {
+                columns: new.columns.clone(),
+                detached_columns: vec![],
+                failure: None,
+                read_complete: true,
+                scan: SyncScan::default(),
+                next_run_in: Duration::ZERO,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repository.sync(new.id).await.unwrap().unwrap().status,
+        SyncStatus::Partial {
+            skipped_rows: 2,
+            read_complete: true
+        }
+    );
+}
