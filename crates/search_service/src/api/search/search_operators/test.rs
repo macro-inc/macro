@@ -225,21 +225,152 @@ fn an_author_the_request_leaves_out_matches_nothing() {
 }
 
 #[test]
-fn from_names_senders_and_speakers_only_without_email() {
-    let (filters, read, _) = apply("type:channel OR type:call from:me launch");
+fn from_names_senders_and_speakers_beside_a_type() {
+    let (filters, read, conditions) = apply("type:channel OR type:call from:me launch");
     assert_eq!(kinds(&filters), ["channels", "calls"]);
     assert_eq!(filters.channel_filters.sender_ids, [VIEWER]);
     assert_eq!(filters.call_filters.speaker_ids, [VIEWER]);
     assert_eq!(read.terms, ["launch"]);
+    assert_eq!(conditions.from_me, Some(true));
+}
 
-    let (filters, read, _) = apply("from:me launch");
-    assert_eq!(read.operators, 0);
+#[test]
+fn from_names_who_sent_it_on_every_kind_with_a_sender() {
+    let (filters, read, conditions) = apply("from:Ana@Example.com launch");
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
     assert_eq!(
-        read.terms,
-        ["from:me", "launch"],
-        "the email operator reads it"
+        filters.channel_filters.sender_ids,
+        ["macro|ana@example.com"]
     );
-    assert!(filters.channel_filters.sender_ids.is_empty());
+    assert_eq!(filters.call_filters.speaker_ids, ["macro|ana@example.com"]);
+    assert_eq!(
+        filters.email_filters.text_matches,
+        [item_filters::EmailTextMatch {
+            part: item_filters::EmailTextPart::From,
+            text: "ana@example.com".to_string(),
+            exclude: false,
+        }],
+        "mail from that address, as Mail's from: reads it"
+    );
+    assert_eq!(read.terms, ["launch"]);
+    assert!(conditions.names_senders);
+    assert_eq!(conditions.from_me, None);
+
+    let (filters, _, conditions) = apply("from:me launch");
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(filters.channel_filters.sender_ids, [VIEWER]);
+    assert!(filters.email_filters.text_matches.is_empty());
+    assert_eq!(
+        conditions.from_me,
+        Some(true),
+        "mail from the caller's inboxes"
+    );
+}
+
+#[test]
+fn from_beside_a_channel_keeps_the_search_to_that_channel() {
+    let (filters, read, _) = apply("from:ana@example.com in:#launch test");
+    assert_eq!(kinds(&filters), ["channels", "calls"]);
+    assert_eq!(
+        filters.channel_filters.sender_ids,
+        ["macro|ana@example.com"]
+    );
+    assert_eq!(read.names().channels, ["launch"]);
+    assert_eq!(read.terms, ["test"]);
+}
+
+#[test]
+fn from_stays_mails_where_it_names_no_person_or_only_email_is_left() {
+    for query in [
+        "from:ana launch",
+        "-from:me launch",
+        "type:email from:me launch",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(
+            filters.channel_filters.sender_ids.is_empty(),
+            "{query}: {:?}",
+            read.terms
+        );
+        assert!(
+            read.terms.iter().any(|term| term.contains("from:")),
+            "{query}: the email operators read it"
+        );
+    }
+
+    let mut mail_only = every_kind();
+    mail_only.should_include_documents = false;
+    mail_only.should_include_chats = false;
+    mail_only.should_include_agent_sessions = false;
+    mail_only.should_include_channels = false;
+    mail_only.should_include_call_records = false;
+    mail_only.should_include_projects = false;
+    mail_only.should_include_calendar_events = false;
+    let (read, _) = apply_to(&mut mail_only, "from:me in:travel lunch");
+    assert_eq!(read.operators, 0, "Mail's own field is unchanged");
+}
+
+#[test]
+fn one_of_two_senders_leaves_email_out_which_cannot_match_either() {
+    let (filters, _, conditions) = apply("from:ana@example.com OR from:bo@example.com launch");
+    assert_eq!(kinds(&filters), ["channels", "calls"]);
+    assert_eq!(
+        filters.channel_filters.sender_ids,
+        ["macro|ana@example.com", "macro|bo@example.com"]
+    );
+    assert!(filters.email_filters.text_matches.is_empty());
+    assert_eq!(conditions.from_me, None);
+}
+
+#[test]
+fn two_senders_leave_calls_out_unless_type_asks_for_calls() {
+    let (filters, _, _) = apply("from:me from:bo@example.com launch");
+    assert!(
+        !kinds(&filters).contains(&"calls"),
+        "a call search can't ask for a segment by each"
+    );
+}
+
+#[test]
+fn in_without_a_hash_names_the_channel_and_the_mail_label() {
+    let (filters, read, _) = apply("in:Travel lunch");
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(read.names().channels, ["Travel"]);
+    assert_eq!(
+        filters.email_filters.label_names,
+        [item_filters::EmailLabelMatch {
+            name: "Travel".to_string(),
+            exclude: false,
+        }]
+    );
+    assert_eq!(read.terms, ["lunch"]);
+
+    let (filters, read, _) = apply("in:#launch OR in:travel lunch");
+    assert_eq!(read.names().channels, ["launch", "travel"]);
+    assert_eq!(filters.email_filters.label_names.len(), 1, "the one label");
+
+    let (filters, _, _) = apply("in:launch OR in:travel lunch");
+    assert_eq!(
+        kinds(&filters),
+        ["channels", "calls"],
+        "mail can't meet either of two labels"
+    );
+    assert!(filters.email_filters.label_names.is_empty());
+}
+
+#[test]
+fn in_names_a_mail_view_and_stays_mails_where_only_email_is_left() {
+    for query in [
+        "in:inbox lunch",
+        "in:sent lunch",
+        "in:focus lunch",
+        "-in:travel lunch",
+        "type:email in:travel lunch",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(read.names().channels.is_empty(), "{query}");
+        assert!(filters.email_filters.label_names.is_empty(), "{query}");
+    }
 }
 
 #[test]
@@ -358,6 +489,20 @@ fn too_many_channel_names_are_refused() {
         refused,
         Err(SearchError::TooManyChannelNames(MAX_CHANNEL_NAMES))
     ));
+}
+
+#[test]
+fn a_channel_name_that_reaches_nothing_leaves_the_label_to_search() {
+    let names = named(&[], &[], &[("launch", 20)]);
+
+    let (mut filters, read, _) = apply("in:travel lunch");
+    apply_names(&read, &names, &mut filters, TagFilter::default());
+    assert_eq!(kinds(&filters), ["emails"], "no channel is called travel");
+
+    let (mut filters, read, _) = apply("in:launch notes");
+    apply_names(&read, &names, &mut filters, TagFilter::default());
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(filters.channel_filters.channel_ids, [id(20)]);
 }
 
 #[test]

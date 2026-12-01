@@ -75,6 +75,8 @@ check	connectors_e2e.yml	suite	Connectors end-to-end
 check	connectors_e2e.yml	email-e2e-alert	Tell the connectors channel
 check	deploy-analytics-proxy-dev.yml	deploy	deploy
 check	deploy-observability.yml	deploy	Deploy observability
+check	deploy-openbao.yml	preview	Preview openbao/${{ inputs.env }}
+check	deploy-openbao.yml	up	Deploy openbao/${{ inputs.env }}
 check	deploy-pulumi-stack.yml	setup	Check whether ${{ inputs.pulumi-service-name }} ships service code
 check	deploy-pulumi-stack.yml	check-migrations	Check ${{ inputs.pulumi-service-name }} migrations are applied
 check	deploy-pulumi-stack.yml	deploy	deploy

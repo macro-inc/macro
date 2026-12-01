@@ -3,6 +3,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
 import {
@@ -91,11 +92,12 @@ export function createMobileFullTextSearch(
       searchOperatorQuery(searchOperatorFilters(bound, operatorLookup()))
     );
   };
+  const serviceText = () => searchServiceText(parts(), operatorLookup());
   const search = createSearchState({
     surface: () => 'mobile_search',
-    text: () => parts().serviceText,
+    text: serviceText,
     disableLocalSearch: () => true,
-    enabled: () => !!parts().serviceText.trim(),
+    enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
   });
   // The feed can't tell messages or calls by sender, so a sender alone, with
@@ -103,9 +105,7 @@ export function createMobileFullTextSearch(
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
-    !parts().serviceText.trim() &&
-    operatorFilters() !== undefined &&
-    !needsWord();
+    !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
   const browse = useSoupAstItemsQuery(
     () => {
       const operators = operatorFilters();

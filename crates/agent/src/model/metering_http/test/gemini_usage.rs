@@ -121,15 +121,12 @@ async fn gemini_4_json_uses_a_sensitive_header_and_excludes_shared_models() {
 }
 
 #[tokio::test]
-async fn gemini_4_parallel_tool_replay_meters_final_usage_for_each_request() {
-    use crate::model::{
-        gemini::{GeminiModel, gemini_4_client, gemini_4_key},
-        types::Model,
-    };
+async fn every_gemini_model_replays_parallel_tools_through_one_path() {
+    use crate::model::{gemini::GeminiModel, types::Model};
     use crate::{AgentLoop, StreamPart};
     use ai_usage::NoOpUsageRecorder;
 
-    for slug in ["gemini-4-neon", "gemini-4-carbon"] {
+    for slug in ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"] {
         let owner =
             macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com")
                 .unwrap();
@@ -179,19 +176,13 @@ async fn gemini_4_parallel_tool_replay_meters_final_usage_for_each_request() {
             Bytes::from(format!("data: {interim}\r\n\r\ndata: {reply}\r\n\r\n")),
         ]);
         let id = format!("google/{slug}");
-        let replay = crate::Gemini4ReplaySession::new(&id, vec![]).unwrap();
-        let client = gemini_4_client(
-            transport.clone(),
-            gemini_4_key("fixture-frontier").unwrap(),
-            &[crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON],
-            Some(replay.clone()),
-        )
-        .unwrap();
+        let replay = started(&id, vec![]);
+        let client = replay_client(transport.clone(), &id, replay.clone());
         let model = GeminiModel::new(Model::try_from(id.as_str()).unwrap(), Arc::new(client));
         let agent = AgentLoop::new(Arc::new(NoOpUsageRecorder))
             .with_model(&id)
             .with_max_tokens(20)
-            .test_with_gemini_4_replay(replay.clone());
+            .test_with_gemini_replay(replay.clone());
         let effects = Arc::new(AtomicUsize::new(0));
         let mut session = MeteringContext::new(
             FinancialMode::Activated,
@@ -246,17 +237,9 @@ async fn gemini_4_parallel_tool_replay_meters_final_usage_for_each_request() {
             "ZW1wdHk="
         );
 
-        let cold_replay =
-            crate::Gemini4ReplaySession::new(&id, vec![serde_json::from_value(saved).unwrap()])
-                .unwrap();
+        let cold_replay = started(&id, vec![serde_json::from_value(saved).unwrap()]);
         let cold = Transport::new(format!("data: {reply}\r\n\r\n"));
-        let client = gemini_4_client(
-            cold.clone(),
-            gemini_4_key("fixture-frontier").unwrap(),
-            &[crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON],
-            Some(cold_replay),
-        )
-        .unwrap();
+        let client = replay_client(cold.clone(), &id, cold_replay);
         let mut history = vec![rig_core::message::Message::user("Look up both items")];
         history.extend(crate::to_rig_messages(
             &rounds
@@ -300,15 +283,23 @@ async fn gemini_4_parallel_tool_replay_meters_final_usage_for_each_request() {
 
         let uris = transport.uris.lock().unwrap();
         assert_eq!(uris.len(), 2);
+        let dedicated = crate::requires_gemini_4_client(&id);
         for uri in uris.iter() {
+            let auth = if dedicated { "" } else { "&key=fixture-shared" };
             assert_eq!(
                 uri.to_string(),
                 format!(
-                    "https://generativelanguage.googleapis.com/v1beta/models/{slug}:streamGenerateContent?alt=sse"
+                    "https://generativelanguage.googleapis.com/v1beta/models/{slug}:streamGenerateContent?alt=sse{auth}"
                 ),
             );
         }
-        for headers in transport.headers.lock().unwrap().iter() {
+        for headers in transport
+            .headers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|_| dedicated)
+        {
             assert_eq!(headers["x-goog-api-key"], "fixture-frontier");
             assert!(headers["x-goog-api-key"].is_sensitive());
             assert!(!headers.contains_key("authorization"));
@@ -445,92 +436,171 @@ async fn the_chat_span_records_the_final_chunks_cache_read_for_gemini() {
     assert_eq!(output.as_deref(), Some("2"));
 }
 
+/// A turn's replay state, started on `model`.
+fn started(model: &str, history: Vec<crate::GeminiReplay>) -> crate::GeminiReplaySession {
+    // Each saved turn answers one earlier prompt.
+    let replay = crate::GeminiReplaySession::new(history.into_iter().map(Some).collect());
+    replay.start(model);
+    replay
+}
+
+/// The client a turn on `model` runs on: the dedicated Gemini 4 client for
+/// Neon and Carbon, the shared one otherwise. Both replay through `replay`.
+fn replay_client(
+    transport: Transport,
+    model: &str,
+    replay: crate::GeminiReplaySession,
+) -> rig_core::providers::gemini::Client<MeteredHttpClient<Transport>> {
+    use crate::model::gemini::{gemini_4_client, gemini_4_key};
+    if crate::requires_gemini_4_client(model) {
+        return gemini_4_client(
+            transport,
+            gemini_4_key("fixture-frontier").unwrap(),
+            &[crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON],
+            Some(replay),
+        )
+        .unwrap();
+    }
+    rig_core::providers::gemini::Client::builder()
+        .api_key("fixture-shared")
+        .base_url(macro_service_urls::GoogleGenerativeAiApiUrl::dev().as_str())
+        .http_client(
+            MeteredHttpClient::new(transport, "google", WireProtocol::Gemini)
+                .with_gemini_replay(replay),
+        )
+        .build()
+        .unwrap()
+}
+
 #[tokio::test]
-async fn gemini_4_does_not_execute_tools_before_a_valid_terminal_capture() {
+async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
     use crate::AgentLoop;
-    use crate::model::{
-        gemini::{GeminiModel, gemini_4_client, gemini_4_key},
-        types::Model,
-    };
+    use crate::model::{gemini::GeminiModel, types::Model};
     use ai_usage::NoOpUsageRecorder;
 
-    for invalid in ["missing", "extra-signature", "unfinished", "cancelled"] {
-        let mut parts = vec![
-            json!({"text":"","thoughtSignature":"ZW1wdHk="}),
-            json!({"functionCall":{"id":"call-a","name":"lookup","args":{"name":"a"}}}),
-        ];
-        if invalid != "missing" {
-            parts[1]["thoughtSignature"] = json!("YQ==");
-        }
-        if invalid == "extra-signature" {
-            parts.push(json!({
-                "functionCall":{"id":"call-b","name":"lookup","args":{"name":"b"}},
-                "thoughtSignature":"Yg=="
-            }));
-        }
-        let mut response = json!({"candidates":[{
-            "content":{"role":"model","parts":parts},"finishReason":"STOP"
-        }]});
-        if invalid == "unfinished" {
-            response["candidates"][0]
-                .as_object_mut()
+    let signed_call = json!({"functionCall":{"id":"call-a","name":"lookup","args":{"name":"a"}},"thoughtSignature":"YQ=="});
+    let unsigned_call = json!({"functionCall":{"id":"call-a","name":"lookup","args":{"name":"a"}}});
+    let unsupported = json!({"inlineData":{"mimeType":"image/png","data":"AA=="}});
+    // (case, parts, finished, cancelled, tools that run)
+    let cases = [
+        ("unsigned", vec![unsigned_call.clone()], true, false, 1),
+        (
+            "every call signed",
+            vec![
+                signed_call.clone(),
+                json!({"functionCall":{"id":"call-b","name":"lookup","args":{"name":"b"}},"thoughtSignature":"Yg=="}),
+            ],
+            true,
+            false,
+            2,
+        ),
+        (
+            "no call id",
+            vec![
+                json!({"functionCall":{"name":"lookup","args":{"name":"a"}},"thoughtSignature":"YQ=="}),
+            ],
+            true,
+            false,
+            1,
+        ),
+        (
+            "unsupported unsigned part",
+            vec![unsigned_call, unsupported.clone()],
+            true,
+            false,
+            1,
+        ),
+        (
+            "unsupported signed part",
+            vec![signed_call.clone(), unsupported],
+            true,
+            false,
+            0,
+        ),
+        (
+            "unfinished signed response",
+            vec![signed_call.clone()],
+            false,
+            false,
+            0,
+        ),
+        ("cancelled", vec![signed_call], true, true, 0),
+    ];
+    for model in ["google/gemini-4-hydrogen", crate::GEMINI_4_NEON] {
+        for (case, parts, finished, cancelled, runs) in cases.clone() {
+            let mut response = json!({"candidates":[{"content":{"role":"model","parts":parts}}]});
+            if finished {
+                response["candidates"][0]["finishReason"] = json!("STOP");
+            }
+            // The request that returns the tools' results gets an answer.
+            let done = json!({"candidates":[{"content":{"role":"model","parts":[{"text":"done"}]},"finishReason":"STOP"}]});
+            let transport = Transport::new(format!("data: {done}\n\n"));
+            transport
+                .remaining
+                .lock()
                 .unwrap()
-                .remove("finishReason");
-        }
-        let transport = Transport::new(format!("data: {response}\n\n"));
-        let replay = crate::Gemini4ReplaySession::new(crate::GEMINI_4_NEON, vec![]).unwrap();
-        let client = Arc::new(
-            gemini_4_client(
-                transport.clone(),
-                gemini_4_key("fixture-frontier").unwrap(),
-                &[crate::GEMINI_4_NEON],
-                Some(replay.clone()),
-            )
-            .unwrap(),
-        );
-        let model = GeminiModel::new(Model::try_from(crate::GEMINI_4_NEON).unwrap(), client);
-        let effects = Arc::new(AtomicUsize::new(0));
-        let owner =
-            macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com")
-                .unwrap();
-        let session = AgentLoop::new(Arc::new(NoOpUsageRecorder))
-            .with_model(crate::GEMINI_4_NEON)
-            .test_with_gemini_4_replay(replay.clone())
-            .test_session(
-                Arc::new(
-                    AsyncToolCollection::<Arc<AtomicUsize>>::new()
-                        .add_tool::<Lookup, Arc<AtomicUsize>>(),
-                ),
-                Arc::new(effects.clone()),
-                "system",
-                UsageContext::new(AiFeature::AgentSession, owner),
-                model.completion(),
-            )
-            .await;
-        let (mut session, cancel) = session.cancellable();
-        if invalid == "cancelled" {
-            cancel.cancel();
-        }
-        if let Ok(mut stream) = session
-            .send_message(vec![rig_core::message::Message::user("look up")])
-            .await
-        {
-            while stream.next().await.is_some() {}
-        }
-        assert_eq!(effects.load(Ordering::SeqCst), 0, "{invalid}");
-        // The runtime discards completed capture on cancellation, even if
-        // the provider finished streaming before the cancel was observed.
-        if invalid != "cancelled" {
-            assert!(replay.complete().is_none(), "{invalid}");
+                .push_back(Bytes::from(format!("data: {response}\n\n")));
+            let replay = started(model, vec![]);
+            let client = Arc::new(replay_client(transport.clone(), model, replay.clone()));
+            let gemini = GeminiModel::new(Model::try_from(model).unwrap(), client);
+            let effects = Arc::new(AtomicUsize::new(0));
+            let owner =
+                macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com")
+                    .unwrap();
+            let session = AgentLoop::new(Arc::new(NoOpUsageRecorder))
+                .with_model(model)
+                .test_with_gemini_replay(replay.clone())
+                .test_session(
+                    Arc::new(
+                        AsyncToolCollection::<Arc<AtomicUsize>>::new()
+                            .add_tool::<Lookup, Arc<AtomicUsize>>(),
+                    ),
+                    Arc::new(effects.clone()),
+                    "system",
+                    UsageContext::new(AiFeature::AgentSession, owner),
+                    gemini.completion(),
+                )
+                .await;
+            let (mut session, cancel) = session.cancellable();
+            let mut reply = String::new();
+            if cancelled {
+                cancel.cancel();
+            }
+            if let Ok(mut stream) = session
+                .send_message(vec![rig_core::message::Message::user("look up")])
+                .await
+            {
+                while let Some(part) = stream.next().await {
+                    if let Ok(crate::StreamPart::Content(text)) = part {
+                        reply.push_str(&text);
+                    }
+                }
+            }
+            assert_eq!(effects.load(Ordering::SeqCst), runs, "{model}: {case}");
+            if runs > 0 {
+                assert_eq!(reply, "done", "{model}: {case}");
+            }
+            if case == "no call id" {
+                // Rig sends neither the call nor its result an ID, and the
+                // follow-up still carries the call's signature.
+                let bodies = transport.bodies.lock().unwrap();
+                assert_eq!(bodies.len(), 2, "{model}");
+                let call = &bodies[1]["contents"][1]["parts"][0];
+                assert_eq!(call["thoughtSignature"], "YQ==", "{model}");
+                assert!(call["functionCall"].get("id").is_none(), "{model}");
+                let result = &bodies[1]["contents"][2]["parts"][0]["functionResponse"];
+                assert_eq!(result["name"], "lookup", "{model}");
+                assert!(result.get("id").is_none(), "{model}");
+            }
         }
     }
 }
 
 #[test]
-fn gemini_4_reduces_provider_errors_to_safe_diagnostics() {
-    assert!(gemini_4_finish_reason_is_known("STOP"));
-    assert!(!gemini_4_finish_reason_is_known("private provider hint"));
-    let rejected = sanitize_gemini_4_error(http_client::Error::InvalidStatusCodeWithMessage(
+fn gemini_replay_reduces_provider_errors_to_safe_diagnostics() {
+    assert!(gemini_finish_reason_is_known("STOP"));
+    assert!(!gemini_finish_reason_is_known("private provider hint"));
+    let rejected = sanitize_gemini_error(http_client::Error::InvalidStatusCodeWithMessage(
         reqwest::StatusCode::BAD_REQUEST,
         "private provider signature and request hint".to_owned(),
     ));
@@ -541,6 +611,6 @@ fn gemini_4_reduces_provider_errors_to_safe_diagnostics() {
     assert!(!format!("{rejected:?}").contains("private"));
 
     let content_type = HeaderValue::from_static("private provider id");
-    let rejected = sanitize_gemini_4_error(http_client::Error::InvalidContentType(content_type));
+    let rejected = sanitize_gemini_error(http_client::Error::InvalidContentType(content_type));
     assert!(!format!("{rejected:?}").contains("private"));
 }

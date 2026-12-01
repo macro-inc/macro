@@ -1,4 +1,8 @@
 import type { Page, Route } from '@playwright/test';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
 import { serveFromNode } from './serve-from-node';
 
 /** One occurrence as the storage service lists it. */
@@ -163,9 +167,11 @@ export interface CalendarServer {
 
 /**
  * Answers the calendar's routes as the gateway mounts them: occurrence reads
- * from the storage service, the calendar list and event changes under
- * `/calendar`. A change is applied to `events` before it is answered, as the
- * provider's answer carries the saved event.
+ * from the storage service (the `CalendarOccurrences` GraphQL read a calendar
+ * without the local cache makes, its first sync included), the calendar list
+ * and event changes under `/calendar`. A change is applied
+ * to `events` before it is answered, as the provider's answer carries the
+ * saved event.
  */
 export async function answerCalendar(
   page: Page,
@@ -175,8 +181,13 @@ export async function answerCalendar(
   let waiting: Route[] | undefined;
   let onHeld: (() => void) | undefined;
   const occurrences = () => ({
-    json: { hasMore: false, items: server.events, syncStatus: 'ready' },
+    json: calendarOccurrencesAnswer(server.events),
   });
+  const answerOccurrences = (route: Route) => {
+    if (!waiting) return route.fulfill(occurrences());
+    waiting.push(route);
+    onHeld?.();
+  };
   const server: CalendarServer = {
     events: initial.events,
     patches: [],
@@ -200,11 +211,12 @@ export async function answerCalendar(
       };
     },
   };
-  await page.route('**/dss/calendar-events?*', (route) => {
-    if (!waiting) return route.fulfill(occurrences());
-    waiting.push(route);
-    onHeld?.();
-  });
+  // Soup's other GraphQL reads fall through to the refusal in `serveFromNode`.
+  await page.route('**/dss/items/soup/graphql', (route) =>
+    isCalendarOccurrencesRead(route.request())
+      ? answerOccurrences(route)
+      : route.fallback()
+  );
   // The viewer's own colors, kept apart from the provider's as the server does.
   const customColors = new Map<string, string>();
   await page.route('**/calendar/calendars', (route) => {

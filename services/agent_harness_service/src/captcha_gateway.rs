@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::solver_runs::{
-    self, BudgetLimit, RunLimits, RunStart, SolveLedger, SolverRunId, SolverRuns,
+    self, BudgetLimit, ObservedOutcome, RunLimits, RunStart, SolveLedger, SolverRunId, SolverRuns,
 };
 use solves::{CaptchaSolver, CaptchaTask, Challenge, SolveRefused, Solves};
 
@@ -280,19 +280,31 @@ impl RunAnswer {
     }
 }
 
+/// The body of `/brain/captcha/runs/{run_id}/end`. An agent from before
+/// `observed` sends `{}` or nothing.
+#[derive(Debug, Default, Deserialize)]
+struct EndRunRequest {
+    /// What the agent saw the page do after the run.
+    observed: Option<ObservedOutcome>,
+}
+
 /// `POST /brain/captcha/runs/{run_id}/end`: the solver tool is done with its
-/// run, so the agent may start the next one at once. Idempotent: an ended,
-/// expired or unknown run, or another agent's, answers the same and changes
-/// nothing.
+/// run, so the agent may start the next one at once, and says what it saw
+/// the page do (`{"observed": {"outcome", "evidence"?}}`), kept on the run.
+/// Idempotent: an ended run keeps the first outcome sent; an unknown run, or
+/// another agent's, answers the same and changes nothing.
 async fn end_run<Solver: CaptchaSolver>(
     State(gateway): State<Arc<CaptchaGateway<Solver>>>,
     Path(run_id): Path<Uuid>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
     let span = tracing::info_span!(
         "captcha_gateway.end_run",
         captcha.run_id = %run_id,
         captcha.outcome = Empty,
+        captcha.observed_outcome = Empty,
+        captcha.observed_evidence = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -313,9 +325,41 @@ async fn end_run<Solver: CaptchaSolver>(
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
 
+    if body.len() > MAX_REQUEST_BYTES {
+        return refusal(
+            &span,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "invalid_request",
+            None,
+            "the request is too large",
+        );
+    }
+    let request = if body.is_empty() {
+        EndRunRequest::default()
+    } else {
+        match serde_json::from_slice::<EndRunRequest>(&body) {
+            Ok(request) => request,
+            Err(_) => {
+                return refusal(
+                    &span,
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    None,
+                    "send {} or {observed: {outcome, evidence?}} with a known outcome",
+                );
+            }
+        }
+    };
+    if let Some(observed) = request.observed {
+        span.record("captcha.observed_outcome", <&'static str>::from(observed));
+        if let Some(evidence) = observed.evidence() {
+            span.record("captcha.observed_evidence", <&'static str>::from(evidence));
+        }
+    }
+
     if let Err(error) = gateway
         .runs
-        .end(SolverRunId(run_id), &brain.user_id)
+        .end(SolverRunId(run_id), &brain.user_id, request.observed)
         .instrument(span.clone())
         .await
     {

@@ -4,6 +4,7 @@ import {
   type UrqlMutationExecutorArgs,
   type UrqlQueryResult,
 } from '@app/lib/urql-solid';
+import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import type { FavoritesList } from '@service-storage/generated/schemas/favoritesList';
@@ -177,7 +178,12 @@ function createFavoriteMutation<
       client,
       input,
     }: UrqlMutationExecutorArgs<Data, Variables, Input>) => {
-      const result = await options.execute(client, input);
+      const sent = await options.execute(client, input);
+      // A write that committed without some of its rows succeeded, and its
+      // lists are read again, so it takes the success lifecycle.
+      const result = committedWithMissingRows(sent)
+        ? { ...sent, error: undefined }
+        : sent;
       // Validate before onSuccess, so malformed responses take the error
       // lifecycle too. Server-side failures are already transport errors,
       // allowing the cache exchange to roll back live and replayed writes.

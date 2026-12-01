@@ -9,8 +9,8 @@ use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use uuid::Uuid;
 
 use super::{
-    BudgetLimit, Claimed, LedgerError, RunLimits, RunRefusal, RunStart, SolveClaim, SolveLedger,
-    SolverRunId, SolverRuns,
+    BudgetLimit, Claimed, LedgerError, ObservedOutcome, RunLimits, RunRefusal, RunStart,
+    SolveClaim, SolveLedger, SolverRunId, SolverRuns,
 };
 use crate::captcha_gateway::{KeptOutcome, SolveOutcome, VendorErrorKind};
 
@@ -162,12 +162,26 @@ impl SolverRuns for PgSolverRuns {
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
+        observed: Option<ObservedOutcome>,
     ) -> Result<(), LedgerError> {
+        let outcome = observed.map(<&'static str>::from);
+        let evidence = observed
+            .and_then(ObservedOutcome::evidence)
+            .map(<&'static str>::from);
+        // The run's last solve may have ended it already: the outcome is
+        // still kept, once. A repeated end changes nothing.
         sqlx::query!(
-            r#"UPDATE agent_captcha_runs SET ended_at = now()
-               WHERE id = $1 AND user_id = $2 AND ended_at IS NULL"#,
+            r#"UPDATE agent_captcha_runs
+               SET ended_at = coalesce(ended_at, now()),
+                   observed_outcome = coalesce(observed_outcome, $3),
+                   observed_evidence = CASE WHEN observed_outcome IS NULL THEN $4
+                                            ELSE observed_evidence END
+               WHERE id = $1 AND user_id = $2
+                 AND (ended_at IS NULL OR (observed_outcome IS NULL AND $3::text IS NOT NULL))"#,
             run.0,
             agent.as_ref(),
+            outcome,
+            evidence,
         )
         .execute(&self.pool)
         .await?;

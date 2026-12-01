@@ -61,6 +61,24 @@ export type UrqlQueryRefetchOptions = {
   throwOnError?: boolean;
 };
 
+/** Refetch options for a paged query. */
+export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
+  /**
+   * Never join a refetch that started earlier: wait for it, then read again.
+   * A read that must see a write committed after that refetch began sets it.
+   * A stop or a pagination reset while it waits cancels it, as it cancels
+   * the refetch it waits for: it then reads nothing. A caller that needs the
+   * read whatever happened meanwhile asks `readSince` whether it happened.
+   */
+  fresh?: boolean;
+  /**
+   * Once it aborts, the refetch starts no read: one still waiting for an
+   * earlier refetch or a Load More sends nothing. A refetch already running
+   * still reads every page it set out to.
+   */
+  signal?: AbortSignal;
+};
+
 /** TanStack-style high-level status for an urql query. */
 export type UrqlQueryStatus = 'pending' | 'success' | 'error';
 
@@ -120,19 +138,17 @@ export type UrqlInfiniteQueryPageContext<PageParam> = {
   readonly pageParam: PageParam;
 };
 
-/** Reactive options for a paginated, live urql query. */
-export type UrqlInfiniteQueryOptions<
+/** Options shared by enabled and disabled infinite queries. */
+type UrqlInfiniteQueryCommonOptions<
   PageData,
   Variables extends AnyVariables,
   PageParam,
-  SelectedData = UrqlInfiniteData<PageData, PageParam>,
+  SelectedData,
 > = {
   /** Generated GraphQL document used for every page. */
   query: DocumentInput<PageData, Variables>;
   /** Parameter used for the first page. */
   initialPageParam: PageParam;
-  /** Builds generated query variables for one page parameter. */
-  variables: (pageParam: PageParam, pageIndex: number) => Variables;
   /** Returns the parameter for the page after the current final page. */
   getNextPageParam: (
     lastPage: PageData,
@@ -144,8 +160,6 @@ export type UrqlInfiniteQueryOptions<
   select?: (data: UrqlInfiniteData<PageData, PageParam>) => SelectedData;
   /** Overrides the client supplied by the nearest {@link UrqlProvider}. */
   client?: Client;
-  /** Enables page subscriptions. Defaults to true. */
-  enabled?: boolean;
   /** Default request policy for every page. */
   requestPolicy?: RequestPolicy;
   /** Additional operation context merged into every page execution. */
@@ -158,6 +172,33 @@ export type UrqlInfiniteQueryOptions<
     page: UrqlInfiniteQueryPageContext<PageParam>
   ) => void;
 };
+
+/**
+ * Reactive options for a paginated, live urql query.
+ *
+ * A disabled query may omit `variables`, so a caller whose input is not
+ * resolved yet has no way to build variables for it.
+ */
+export type UrqlInfiniteQueryOptions<
+  PageData,
+  Variables extends AnyVariables,
+  PageParam,
+  SelectedData = UrqlInfiniteData<PageData, PageParam>,
+> = UrqlInfiniteQueryCommonOptions<
+  PageData,
+  Variables,
+  PageParam,
+  SelectedData
+> &
+  (
+    | {
+        /** Builds generated query variables for one page parameter. */
+        variables: (pageParam: PageParam, pageIndex: number) => Variables;
+        /** Enables page subscriptions. Defaults to true. */
+        enabled?: boolean;
+      }
+    | { variables?: undefined; enabled: false }
+  );
 
 /** Stable reactive result returned by {@link createUrqlInfiniteQuery}. */
 export type UrqlInfiniteQueryResult<
@@ -184,6 +225,34 @@ export type UrqlInfiniteQueryResult<
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly isFetchNextPageError: boolean;
+  /**
+   * The order of the latest request a page of this query sent, 0 before any
+   * (`lastSendOrder` in `send-order.ts`): a request sent after a moment has
+   * a greater one than `lastSendOrder()` then.
+   */
+  readonly lastSendOrder: number;
+  /**
+   * The latest send of the page (`lastSendOrder()`) when the query's latest
+   * refetch that sent started, 0 before any (one cancelled before it sends,
+   * including one whose consumer disposes, disables or resets the query as
+   * it hears it start, leaves it): each page it read again answers a send
+   * after it, and a page whose latest whole answer is to an earlier send
+   * still shows a read from before that refetch.
+   */
+  readonly refetchFrom: number;
+  /**
+   * Waits until every page on the list shows the network's answer to a
+   * request sent after `order` (a `lastSendOrder()` reading), then resolves
+   * 'read'. It waits while a refetch or Load More runs, or while a page's
+   * latest request, sent after `order`, is unanswered. It resolves 'unread'
+   * once a page shows rows from the cache, or the answer to an earlier
+   * request, or still waits on one (a pagination reset or a stop cancelled
+   * the read that would have replaced it), when `signal` aborts, or once the
+   * query is destroyed. A page whose answer to a later request is an error
+   * rejects with that error; a failed reply the page does not apply (it keeps
+   * the live view it held) leaves the answer it shows.
+   */
+  readSince(order: number, signal?: AbortSignal): Promise<'read' | 'unread'>;
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(
@@ -192,7 +261,7 @@ export type UrqlInfiniteQueryResult<
     UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
   >;
   refetch(
-    options?: UrqlQueryRefetchOptions
+    options?: UrqlInfiniteQueryRefetchOptions
   ): Promise<
     UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
   >;
