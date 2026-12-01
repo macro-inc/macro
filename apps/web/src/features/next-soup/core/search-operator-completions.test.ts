@@ -145,4 +145,19 @@ describe('searchOperatorTypedWhole', () => {
     expect(searchOperatorTypedWhole('status:in', VALUES)).toBe(false);
     expect(searchOperatorTypedWhole('assignee:ana', VALUES)).toBe(false);
   });
+
+  it('knows a channel’s whole name or a Mail view after in: without a #', () => {
+    const values = { ...VALUES, channels: ['launch', 'launch plan', 'Inbox'] };
+    expect(
+      searchOperatorTypedWhole('in:launch', values),
+      'Enter searches it rather than taking `in:#"launch plan"`'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:"Q3 launch"', VALUES)).toBe(true);
+    expect(
+      searchOperatorTypedWhole('in:inbox', values),
+      'Mail’s view, though the Inbox channel is offered'
+    ).toBe(true);
+    expect(searchOperatorTypedWhole('in:sent', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:lau', values)).toBe(false);
+  });
 });

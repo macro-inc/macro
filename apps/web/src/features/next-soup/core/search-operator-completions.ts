@@ -289,6 +289,19 @@ export function searchOperatorTypedWhole(
   const unquoted = (token: string) =>
     [...token.toLowerCase()].filter((char) => !isPhraseQuote(char)).join('');
   const token = unquoted(searchTokenAtEnd(text) ?? '');
+  // A name after `in:` without a `#` that is one of Mail's views or a
+  // channel's whole name names it already, though no row writes it.
+  const name =
+    token.startsWith('in:') && !token.startsWith('in:#') && token.slice(3);
+  if (
+    name &&
+    (namesMailView(name) ||
+      values.channels.some(
+        (channel) => unquoted(asValue(nameAsTyped(channel))) === name
+      ))
+  ) {
+    return true;
+  }
   return offeredRows(text, values).some(
     (row) => unquoted(row.insert) === token
   );
