@@ -260,7 +260,6 @@ const pings: Expectation = {
     const steps = text(draft.steps ?? draft.step);
     return steps.includes('"type":"code"') && steps.includes('notifications.send') && !steps.includes('"type":"agent"');
   },
-  arms: ['draft'],
 };
 
 /** The item is held by an entity knob, not named in a text knob or the code. */
@@ -272,18 +271,30 @@ const inEntityKnob = (name: string): Expectation => ({
         (knob) => knob.type === 'entity' && Boolean(ids[name]) && knob.value?.id === ids[name],
       ),
     ),
-  arms: ['draft'],
 });
 
-/** The person got a notification on the item named `entity`. */
+/** The run's code sent a ping that Macro took. */
+const sentPing = (effects: Effects) =>
+  effects.runs.some((run) =>
+    ((run.result as { steps?: { calls?: { operation?: string; status?: string }[] }[] } | null)?.steps ?? []).some(
+      (step) => (step.calls ?? []).some((call) => call.operation === 'notification.sendPing' && call.status === 'completed'),
+    ),
+  );
+
+/**
+ * The person got a notification on the item named `entity`. The same ping
+ * sent again within the same ten minutes of the clock (another arm or round
+ * of the case) is delivered once by design, so a ping Macro took counts too.
+ */
 const pinged =
   (entity: RegExp) =>
   (effects: Effects): boolean =>
     ran(effects) &&
-    effects.notifications.some((metadata) => {
+    (effects.notifications.some((metadata) => {
       const parsed = JSON.parse(metadata) as { body?: unknown; entityName?: unknown } | null;
       return typeof parsed?.body === 'string' && typeof parsed.entityName === 'string' && entity.test(parsed.entityName);
-    });
+    }) ||
+      sentPing(effects));
 
 /** Runs on a schedule on weekdays only, at some time in the morning. */
 const weekdayMornings: Expectation = {
