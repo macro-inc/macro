@@ -945,9 +945,38 @@ async fn a_member_denied_crm_in_the_same_team_is_refused_without_a_team_change(p
     );
 }
 
-/// Every span field and event of the test, rendered.
-#[derive(Clone, Default)]
-struct Captured(Arc<std::sync::Mutex<Vec<String>>>);
+thread_local! {
+    /// Where this thread's spans and events are rendered, while a test
+    /// captures them.
+    static CAPTURE: std::cell::RefCell<Option<Arc<std::sync::Mutex<Vec<String>>>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Renders every span field and event of a thread that captures them. It is
+/// the global subscriber, so no callsite is cached as unused by a test on
+/// another thread; threads that do not capture are ignored.
+struct Captured;
+
+impl Captured {
+    fn push(line: String) {
+        CAPTURE.with(|capture| {
+            if let Some(lines) = capture.borrow().as_ref() {
+                lines.lock().unwrap().push(line);
+            }
+        });
+    }
+
+    /// Capture this thread's telemetry into the returned lines.
+    fn start() -> Arc<std::sync::Mutex<Vec<String>>> {
+        use tracing_subscriber::layer::SubscriberExt;
+        // Another capturing test may have installed it already.
+        let _ =
+            tracing::subscriber::set_global_default(tracing_subscriber::registry().with(Captured));
+        let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
+        CAPTURE.with(|capture| *capture.borrow_mut() = Some(lines.clone()));
+        lines
+    }
+}
 
 struct Fields(String);
 
@@ -967,7 +996,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     ) {
         let mut fields = Fields(format!("span {} ", attrs.metadata().name()));
         attrs.record(&mut fields);
-        self.0.lock().unwrap().push(fields.0);
+        Self::push(fields.0);
     }
 
     fn on_record(
@@ -978,19 +1007,18 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     ) {
         let mut fields = Fields("record ".into());
         values.record(&mut fields);
-        self.0.lock().unwrap().push(fields.0);
+        Self::push(fields.0);
     }
 
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         let mut fields = Fields(format!("event {} ", event.metadata().name()));
         event.record(&mut fields);
-        self.0.lock().unwrap().push(fields.0);
+        Self::push(fields.0);
     }
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn import_telemetry_records_outcomes_and_never_the_source_text(pool: PgPool) {
-    use tracing_subscriber::layer::SubscriberExt;
     let Setup {
         imports,
         acme,
@@ -998,9 +1026,7 @@ async fn import_telemetry_records_outcomes_and_never_the_source_text(pool: PgPoo
         ..
     } = setup(&pool).await;
     let owner = viewer(OWNER);
-    let captured = Captured::default();
-    let _guard =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(captured.clone()));
+    let captured = Captured::start();
     let pipeline_request = request(team_id);
     let pipeline = record(
         imports
@@ -1061,10 +1087,75 @@ async fn import_telemetry_records_outcomes_and_never_the_source_text(pool: PgPoo
     assert!(refused_stages.is_err());
     assert_eq!(replay, Imported::Replayed(pipeline));
     assert_eq!(unavailable, Imported::Unavailable);
-    let captured = captured.0.lock().unwrap().join("\n");
+    let captured = captured.lock().unwrap().join("\n");
     assert!(!captured.contains("sentinel-5e1f"), "{captured}");
     assert!(!captured.contains("sentinel-77"), "{captured}");
     assert!(captured.contains(r#"outcome="replayed""#), "{captured}");
     assert!(captured.contains(r#"outcome="unavailable""#), "{captured}");
     assert!(captured.contains(r#"error.kind="invalid"#), "{captured}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_moved_while_a_filed_contact_waits_on_its_company_writes_nothing(pool: PgPool) {
+    let Setup {
+        imports,
+        acme,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(team_id);
+    let elsewhere = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Elsewhere', $2)",
+        elsewhere,
+        MEMBER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut reserved = notify_reservations(&pool).await;
+    // The writer waits on its company's row, after every check outside its
+    // write transaction.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE",
+        acme
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+
+    let (moved, _) = tokio::join!(
+        imports.create_contact(&owner, "Pat Doe", &[], Some(acme), request),
+        async {
+            reserved.recv().await.unwrap();
+            // The member moves to another team meanwhile.
+            sqlx::query!(
+                "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+                elsewhere,
+                OWNER
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            held.commit().await.unwrap();
+        }
+    );
+
+    let moved = moved.unwrap_err();
+    assert!(moved.team_changed(), "{moved:?}");
+    let contacts =
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_contacts WHERE name = 'Pat Doe'"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(contacts, 0);
+    let made = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE made_at IS NOT NULL"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(made, 0);
 }

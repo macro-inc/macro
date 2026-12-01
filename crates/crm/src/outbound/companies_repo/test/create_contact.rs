@@ -571,6 +571,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
         request,
         record_id: reservation.record_id,
         completed: false,
+        member: None,
     });
     let now = Utc::now();
     repo.create_contact_for_team_with_id(
@@ -579,7 +580,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
         "Imported",
         now,
         Some(reservation.record_id),
-        mark,
+        mark.clone(),
     )
     .await?;
     sqlx::query!(

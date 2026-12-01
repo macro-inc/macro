@@ -181,12 +181,17 @@ where
     /// create's own error stands.
     async fn replay_or(
         &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
         request: &ImportRequest,
         kind: ImportRecordKind,
         error: CrmError,
     ) -> Result<ImportedRecord, CrmError> {
-        if matches!(error, CrmError::ImportTeamChanged) {
-            return Err(error);
+        match error {
+            CrmError::ImportTeamChanged => return Err(error),
+            // A create's own access check, or the write's member check,
+            // refused: say whether the member left the team meanwhile.
+            CrmError::AccessDenied => return Err(self.denial(access, request).await?),
+            _ => {}
         }
         let made = self
             .companies_repository
@@ -214,21 +219,32 @@ where
     ) -> Result<(), CrmError> {
         check_request_team(request, access.team_id())?;
         match access.check_access(&self.companies_repository).await {
-            Err(CrmError::AccessDenied) => {
-                let Some(user) = access.member_user() else {
-                    return Err(CrmError::AccessDenied);
-                };
-                match self
-                    .companies_repository
-                    .current_member_access(user)
-                    .await?
-                {
-                    Some((team_id, _)) if team_id == request.team_id => Err(CrmError::AccessDenied),
-                    _ => Err(CrmError::ImportTeamChanged),
-                }
-            }
+            Err(CrmError::AccessDenied) => Err(self.denial(access, request).await?),
             checked => checked,
         }
+    }
+
+    /// A refusal of `access`'s member: [`CrmError::ImportTeamChanged`] when
+    /// they are no longer in the request's team, else
+    /// [`CrmError::AccessDenied`].
+    async fn denial(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: &ImportRequest,
+    ) -> Result<CrmError, CrmError> {
+        let Some(user) = access.member_user() else {
+            return Ok(CrmError::AccessDenied);
+        };
+        Ok(
+            match self
+                .companies_repository
+                .current_member_access(user)
+                .await?
+            {
+                Some((team_id, _)) if team_id == request.team_id => CrmError::AccessDenied,
+                _ => CrmError::ImportTeamChanged,
+            },
+        )
     }
 
     #[tracing::instrument(name = "crm.import.company", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]
@@ -250,8 +266,6 @@ where
                     .made_record(&request, ImportRecordKind::Company, receipt.record_id, true)
                     .await;
             }
-            // Membership may have moved since the first check.
-            self.authorize_import(access, &request).await?;
             let made = self
                 .create_company_as(
                     access,
@@ -262,6 +276,7 @@ where
                         request,
                         record_id: receipt.record_id,
                         completed: true,
+                        member: access.member_user().map(str::to_owned),
                     }),
                 )
                 .await;
@@ -272,7 +287,7 @@ where
                     completed: true,
                 }),
                 Err(error) => {
-                    self.replay_or(&request, ImportRecordKind::Company, error)
+                    self.replay_or(access, &request, ImportRecordKind::Company, error)
                         .await
                 }
             }
@@ -312,13 +327,11 @@ where
                     )
                     .await;
             }
-            // Membership may have moved since the first check, while the
-            // parent was read.
-            self.authorize_import(parent.team(), &request).await?;
             let mark = Some(ImportMark {
                 request,
                 record_id: receipt.record_id,
                 completed,
+                member: parent.team().member_user().map(str::to_owned),
             });
             let made = match parent {
                 ImportContactParent::Company { company, .. } => {
@@ -343,7 +356,7 @@ where
                     completed,
                 }),
                 Err(error) => {
-                    self.replay_or(&request, ImportRecordKind::Contact, error)
+                    self.replay_or(parent.team(), &request, ImportRecordKind::Contact, error)
                         .await
                 }
             }

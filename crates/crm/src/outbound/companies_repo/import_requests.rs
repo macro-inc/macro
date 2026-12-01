@@ -2,10 +2,11 @@
 //! [`crate::outbound::import_requests`]).
 
 use super::*;
-use crate::outbound::import_requests::{complete_contact, mark, read, reserve};
+use crate::outbound::import_requests::{complete_contact, lock_member, mark, read, reserve};
 
 impl CompaniesRepositoryImpl {
-    /// Stamp `import`'s receipt in the transaction that makes its record.
+    /// Check `import`'s member and stamp its receipt in the transaction that
+    /// makes its record, just before that commits.
     pub(super) async fn mark_import(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         import: Option<ImportMark>,
@@ -13,6 +14,28 @@ impl CompaniesRepositoryImpl {
         let Some(import) = import else {
             return Ok(());
         };
+        // After every wait of the write, before it commits: the member must
+        // still be in the request's team with CRM access, and stays so until
+        // the commit.
+        if let Some(member) = &import.member {
+            // A member change holding the row past this returns Contended
+            // for a retry, instead of queueing the domain behind it.
+            sqlx::query!("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut **tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let teams = lock_member(&mut **tx, member)
+                .await
+                .map_err(|e| lock_timeout_as_contended(CrmError::StorageLayerError(e.into())))?;
+            match teams
+                .iter()
+                .find(|(team_id, _)| *team_id == import.request.team_id)
+            {
+                Some((_, true)) => {}
+                Some((_, false)) => return Err(CrmError::AccessDenied),
+                None => return Err(CrmError::ImportTeamChanged),
+            }
+        }
         let marked = mark(&mut **tx, &import)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;

@@ -119,6 +119,32 @@ pub(crate) async fn read_for_update(
     stored.map(StoredReceipt::receipt).transpose()
 }
 
+/// What the import's member is now, read with a share lock held until the
+/// caller's transaction ends, so a membership removal or CRM access change
+/// waits for the write instead of slipping past its check. Taken after the
+/// write's domain and record locks: a shared member lock after a domain lock
+/// is allowed (only exclusive member locks may not follow one).
+pub(crate) async fn lock_member(
+    executor: impl sqlx::PgExecutor<'_>,
+    user_id: &str,
+) -> sqlx::Result<Vec<(Uuid, bool)>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT team_id, (crm_access OR team_role <> 'member') AS "allowed!"
+        FROM team_user
+        WHERE user_id = $1
+        FOR SHARE
+        "#,
+        user_id,
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.team_id, row.allowed))
+        .collect())
+}
+
 /// Stamp `import`'s receipt in the transaction that makes its record: made
 /// now, and completed when that finishes the create. Only the first stamp of
 /// the reserved record takes: `false` when another write made it first (or

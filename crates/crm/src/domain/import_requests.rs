@@ -52,7 +52,7 @@ pub struct ImportReceipt {
 
 /// Stamps an import request's receipt in the transaction that makes its
 /// record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportMark {
     /// The request whose record this transaction makes.
     pub request: ImportRequest,
@@ -61,6 +61,11 @@ pub struct ImportMark {
     pub record_id: Uuid,
     /// Whether making the record finishes the create.
     pub completed: bool,
+    /// The member writing it, whose membership in the request's team and
+    /// CRM access are checked again in the transaction that makes the record
+    /// and held through its commit; `None` for a team-scoped or internal
+    /// caller.
+    pub member: Option<String>,
 }
 
 /// What an import request made, as the CRM holds it now.
