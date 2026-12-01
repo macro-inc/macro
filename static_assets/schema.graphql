@@ -4934,6 +4934,10 @@ input GraphqlCrmCompanyLiteral @oneOf {
 	The hidden option.
 	"""
 	hidden: Boolean
+	"""
+	Text the company's name or a domain contains, case-insensitively.
+	"""
+	search: String
 }
 
 """
