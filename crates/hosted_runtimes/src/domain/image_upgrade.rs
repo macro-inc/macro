@@ -82,16 +82,19 @@ impl std::fmt::Display for UpgradeId {
     }
 }
 
-/// An image version an upgrade may roll out: `<name>/<YYYY-MM-DD><letter>`,
-/// e.g. `macro-box/2026-11-24a`. A branch, `latest` or `main` is refused:
-/// what such a name holds changes, and an upgrade must name one build.
+/// An image version an upgrade may roll out: `<name>/<x.y.z>`, the image
+/// release catalog's (`crate::domain::image_release`), e.g.
+/// `macro-box/1.4.2`, or a dated build from before the catalog,
+/// `<name>/<YYYY-MM-DD><letter>`, e.g. `macro-box/2026-11-24a`. A branch,
+/// `latest` or `main` is refused: what such a name holds changes, and an
+/// upgrade must name one build.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ImageVersion(GuestImage);
 
 /// Not an immutable image version.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is not an image version like macro-box/2026-11-24a")]
+#[error("{0:?} is not an image version like macro-box/1.4.2 or macro-box/2026-11-24a")]
 pub struct InvalidImageVersion(pub String);
 
 impl ImageVersion {
@@ -105,6 +108,12 @@ impl ImageVersion {
         GuestImage::try_new(version)
             .map(Self)
             .map_err(|_| invalid())
+    }
+
+    /// The version of image release `release` (`macro-box/<release>`).
+    pub fn release(release: &semver::Version) -> Self {
+        Self::try_new(&format!("{RELEASED_IMAGE_NAME}/{release}"))
+            .expect("a release's major.minor.patch makes an image version")
     }
 
     /// The guest image it names.
@@ -138,23 +147,38 @@ impl std::fmt::Display for ImageVersion {
     }
 }
 
-/// `<name>/<YYYY>-<MM>-<DD><letter>`, the name lowercase letters, digits
-/// and `-`.
+/// The name of the images the release catalog holds.
+pub const RELEASED_IMAGE_NAME: &str = "macro-box";
+
+/// `<name>/` and then `<YYYY>-<MM>-<DD><letter>` or a plain
+/// `<major>.<minor>.<patch>` (no leading zeros, prerelease or build), the
+/// name lowercase letters, digits and `-`.
 fn image_version(input: &str) -> nom::IResult<&str, ()> {
     use nom::Parser;
+    use nom::branch::alt;
     use nom::bytes::complete::{tag, take_while_m_n, take_while1};
     use nom::character::complete::satisfy;
+    use nom::combinator::{recognize, verify};
 
     let digits = |count| take_while_m_n(count, count, |c: char| c.is_ascii_digit());
-    let (rest, (_, _, _, _, _, _, _, _)) = (
-        take_while1(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-        tag("/"),
+    let dated = recognize((
         digits(4),
         tag("-"),
         digits(2),
         tag("-"),
         digits(2),
         satisfy(|c| c.is_ascii_lowercase()),
+    ));
+    let number = || {
+        verify(take_while1(|c: char| c.is_ascii_digit()), |n: &str| {
+            n == "0" || !n.starts_with('0')
+        })
+    };
+    let release = recognize((number(), tag("."), number(), tag("."), number()));
+    let (rest, _) = (
+        take_while1(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+        tag("/"),
+        alt((dated, release)),
     )
         .parse(input)?;
     Ok((rest, ()))
