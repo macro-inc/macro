@@ -646,16 +646,20 @@ describe('a tag or channel named across words', () => {
 });
 
 describe('searchOperatorPersonNames', () => {
-  it('lists the people named by name, each once, as many as the service resolves', () => {
+  it('lists the people operators alone name by name, each once, as many as the service resolves', () => {
     expect(
       searchOperatorPersonNames(
-        'assignee:Ana from:me author:"Bo Chen" assignee:ana@example.com from:ANA budget'
+        'assignee:Ana assignee:me author:"Bo Chen" assignee:ana@example.com assignee:ANA'
       )
     ).toEqual(['ana', 'bo chen']);
     expect(
       searchOperatorPersonNames(
-        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f budget'
+        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f'
       )
     ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none beside a word, which the service resolves itself', () => {
+    expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
   });
 });

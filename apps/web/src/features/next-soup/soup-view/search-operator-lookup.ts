@@ -54,7 +54,11 @@ export function createSearchOperatorLookup(
     return {
       userId: userId() ?? '',
       pending: (kind) => pending[kind],
-      people,
+      // Offline, a name not yet answered waits for the network, not for us.
+      people: (name) => {
+        const ids = people(name);
+        return ids === undefined && !online() ? [] : ids;
+      },
       tags: (name) => {
         const wanted = name.toLowerCase();
         return tags.flatMap((option) => {

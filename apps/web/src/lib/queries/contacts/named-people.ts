@@ -1,12 +1,24 @@
+import { debouncedDependent } from '@core/util/debounce';
 import { fetchContactNamedPeople } from '@service-storage/graphql-contacts';
-import { queryOptions, useQueries } from '@tanstack/solid-query';
+import {
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { queryReadyGate } from '../gate';
 import { contactsKeys } from './keys';
 
 /** Most people one name reaches, as the search service resolves it. */
 const MAX_PEOPLE_NAMED = 20;
 /** How long an answer stands before the name is asked again. */
 const NAMED_PEOPLE_STALE_MS = 5 * 60 * 1000;
+/** How long typing settles before its names are asked. */
+const NAMES_DEBOUNCE_MS = 300;
+
+/** Each asked name with the user ids of the people it names. */
+type NamedSet = Readonly<Record<string, readonly string[]>>;
 
 async function readNamedPeople(
   name: string,
@@ -36,27 +48,59 @@ export function namedPeopleQueryOptions(userId: string, name: string) {
   });
 }
 
+/** Every one of `names`, each read through its own cached query; a failed read names nobody. */
+async function readNamedSet(
+  client: QueryClient,
+  userId: string,
+  names: readonly string[]
+): Promise<NamedSet> {
+  const answers = await Promise.allSettled(
+    names.map((name) =>
+      client.fetchQuery(namedPeopleQueryOptions(userId, name))
+    )
+  );
+  return Object.fromEntries(
+    names.map((name, index) => {
+      const answer = answers[index];
+      return [name, answer?.status === 'fulfilled' ? answer.value : []];
+    })
+  );
+}
+
 /**
- * The people each of `names` names for `userId`: undefined while a name's
- * first answer is coming. A failed read, a name not among `names`, or no
- * signed-in user names nobody, so nothing waits on them.
+ * The people each of `names` names for `userId`, one query for the set that
+ * keeps the last answers while a new set is asked.
+ */
+export function namedPeopleSetQueryOptions(
+  userId: string,
+  names: readonly string[]
+) {
+  return queryOptions({
+    queryKey: contactsKeys.namedSet(userId, names).queryKey,
+    queryFn: ({ client }) => readNamedSet(client, userId, names),
+    staleTime: NAMED_PEOPLE_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The people each of `names` names for `userId`, asked once typing settles:
+ * undefined while a name is waiting to be asked or answered. A failed read,
+ * a name not among `names`, or no signed-in user names nobody, so nothing
+ * waits on them.
  */
 export function useNamedPeople(
   userId: Accessor<string | undefined>,
   names: Accessor<readonly string[]>
 ): (name: string) => readonly string[] | undefined {
-  const queries = useQueries(() => ({
-    queries: names().map((name) => ({
-      ...namedPeopleQueryOptions(userId() ?? '', name),
-      enabled: !!userId(),
-    })),
+  const asked = debouncedDependent(names, NAMES_DEBOUNCE_MS);
+  const query = useQuery(() => ({
+    ...namedPeopleSetQueryOptions(userId() ?? '', asked()),
+    enabled: !!userId() && asked().length > 0,
   }));
   return (name) => {
-    if (!userId()) return [];
-    const index = names().indexOf(name);
-    if (index === -1) return [];
-    const query = queries[index];
-    if (!query || query.isPending) return undefined;
-    return query.isError ? [] : query.data;
+    if (!userId() || !names().includes(name)) return [];
+    const answers: NamedSet = queryReadyGate(query) ? query.data : {};
+    return Object.hasOwn(answers, name) ? answers[name] : undefined;
   };
 }

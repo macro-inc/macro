@@ -1,0 +1,90 @@
+import { render } from '@solidjs/testing-library';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { type Accessor, createSignal } from 'solid-js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useNamedPeople } from './named-people';
+
+const directory = vi.hoisted(() => ({
+  people: {} as Record<string, string[] | 'fail'>,
+  asked: [] as string[],
+}));
+vi.mock('@service-storage/graphql-contacts', () => ({
+  fetchContactNamedPeople: async ({ search }: { search: string }) => {
+    directory.asked.push(search);
+    const people = directory.people[search];
+    if (people === 'fail') throw new Error('directory unavailable');
+    return {
+      user: {
+        contactsNamedBy: (people ?? []).map((userId) => ({ userId })),
+      },
+    };
+  },
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  directory.people = {};
+  directory.asked = [];
+});
+afterEach(() => vi.useRealTimers());
+
+function mount(names: Accessor<readonly string[]>) {
+  let people: ((name: string) => readonly string[] | undefined) | undefined;
+  const Probe = () => {
+    people = useNamedPeople(() => 'macro|viewer@example.com', names);
+    return null;
+  };
+  render(() => (
+    <QueryClientProvider client={new QueryClient()}>
+      <Probe />
+    </QueryClientProvider>
+  ));
+  if (!people) throw new Error('not mounted');
+  return people;
+}
+
+const settle = async () => {
+  await vi.advanceTimersByTimeAsync(400);
+};
+
+it('answers each name once typing settles, and waits until then', async () => {
+  directory.people = { pine: ['macro|Pine@example.com'] };
+  const [names, setNames] = createSignal<readonly string[]>([]);
+  const people = mount(names);
+
+  setNames(['pine']);
+  expect(people('pine'), 'not asked yet').toBeUndefined();
+  await settle();
+  expect(people('pine')).toEqual(['macro|pine@example.com']);
+  expect(people('other'), 'not among the names').toEqual([]);
+  expect(directory.asked).toEqual(['pine']);
+});
+
+it('keeps the answers it has while a new name is asked', async () => {
+  directory.people = {
+    pine: ['macro|pine@example.com'],
+    bo: ['macro|bo@example.com'],
+  };
+  const [names, setNames] = createSignal<readonly string[]>(['pine']);
+  const people = mount(names);
+  await settle();
+
+  setNames(['pine', 'bo']);
+  expect(people('pine')).toEqual(['macro|pine@example.com']);
+  expect(people('bo'), 'still being asked').toBeUndefined();
+  await settle();
+  expect(people('bo')).toEqual(['macro|bo@example.com']);
+  expect(directory.asked, 'pine is read from its own cache').toEqual([
+    'pine',
+    'bo',
+  ]);
+});
+
+it('names nobody for a name whose read failed, or one a prototype holds', async () => {
+  directory.people = { zed: 'fail' };
+  const [names] = createSignal<readonly string[]>(['zed', 'constructor']);
+  const people = mount(names);
+  await settle();
+  expect(people('zed')).toEqual([]);
+  expect(people('constructor')).toEqual([]);
+});

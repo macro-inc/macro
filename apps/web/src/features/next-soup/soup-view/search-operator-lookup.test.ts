@@ -133,7 +133,7 @@ describe('createSearchOperatorLookup', () => {
           defByOption: () => new Map(),
           loading: () => false,
         },
-        () => 'assignee:Pine OR assignee:slow from:nobody budget'
+        () => 'assignee:Pine OR assignee:slow author:nobody'
       );
       expect(lookup().people?.('pine')).toEqual(['macro|pine@example.com']);
       expect(lookup().people?.('slow'), 'still answering').toBeUndefined();

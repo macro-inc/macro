@@ -380,16 +380,19 @@ const MAX_PERSON_NAMES = 5;
 
 /**
  * The names of people `text` gives after `from:`, `assignee:` or `author:`,
- * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve.
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
+ * only for operators alone, which list through the client's feed. Beside a
+ * word the search service resolves them itself.
  */
 export function searchOperatorPersonNames(text: string): string[] {
-  const names = readSearchOperators(splitSearchTerms(text)).groups.flatMap(
-    (group) =>
-      group.values.flatMap((value) =>
-        value.kind === 'person' && 'name' in value.person
-          ? [value.person.name]
-          : []
-      )
+  const read = readSearchOperators(splitSearchTerms(text));
+  if (read.terms.length > 0) return [];
+  const names = read.groups.flatMap((group) =>
+    group.values.flatMap((value) =>
+      value.kind === 'person' && 'name' in value.person
+        ? [value.person.name]
+        : []
+    )
   );
   return [...new Set(names)].slice(0, MAX_PERSON_NAMES);
 }
