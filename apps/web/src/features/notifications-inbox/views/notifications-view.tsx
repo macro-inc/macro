@@ -337,8 +337,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   // Back and forward change the shown row too; the preview claims what it
-  // shows, and yields to another split that already shows it. Touch has no
-  // preview to claim for.
+  // shows, and yields to another split that already shows it, leaving this
+  // list active as a keyboard move does. Touch has no preview to claim for.
   createEffect(
     on(
       previewTarget,
@@ -350,7 +350,10 @@ export function NotificationsView(props: NotificationsViewProps) {
         ) {
           return;
         }
-        if (projectHeldElsewhere(target) || !guard(target)) {
+        if (
+          projectHeldElsewhere(target) ||
+          !guard(target, undefined, { keepActive: true })
+        ) {
           selection.clear({ replace: true });
         }
       },
