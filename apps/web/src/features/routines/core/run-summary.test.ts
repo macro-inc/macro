@@ -9,6 +9,7 @@ import {
   fieldLabel,
   filterCounts,
   firstProblemCall,
+  foldReach,
   foldSkips,
   groupReads,
   matchesFilter,
@@ -457,6 +458,26 @@ describe('run list', () => {
     expect(rows(0)).toEqual(['a', 'b', '3 more as skips:e', 'f']);
     expect(rows(1)).toEqual(['a', 'b', 'c', '2 more as skips:e', 'f']);
     expect(rows(2)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  it('folds past the page only through the skips of the day it stops in', () => {
+    const now = new Date('2026-11-30T18:00:00');
+    const at = (record: HistoryRecord, day: number, hour: number) => ({
+      ...record,
+      startedAt: new Date(2026, 10, day, hour).toISOString(),
+    });
+    const list = [
+      at(ran('a'), 30, 12),
+      at(skip('b'), 30, 11),
+      at(skip('c'), 30, 10),
+      at(skip('d'), 30, 9),
+      at(skip('e'), 29, 23),
+      at(skip('f'), 29, 22),
+    ];
+    expect(foldReach(list, 1, now)).toBe(1);
+    expect(foldReach(list, 2, now)).toBe(4);
+    expect(foldReach(list, 4, now)).toBe(4);
+    expect(foldReach(list, 5, now)).toBe(6);
   });
 
   it('lists two skips in a row without folding either', () => {

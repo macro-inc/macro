@@ -1658,8 +1658,9 @@ shows and the rest fold into **N more skipped**, which lists them when clicked
 (not under **Skipped**). A fold stays as it was last opened or closed when
 newer runs arrive or more load. A run someone chose or focused stays where it
 is: newer skips fold only the runs after it, newer runs never push it off the
-page, and only closing a fold it is in hides it. Every run, including one that
-only asked AI, opens on the right;
+page, and only closing a fold it is in hides it. A run chosen under **Skipped**
+opens the fold it is in under **All**. Every run, including one that only asked
+AI, opens on the right;
 until one is chosen it is the newest run that wasn't skipped. The run shows its
 outcome (**Failed at step N**), time, how long it took and waited, **Code acted
 as you** or **Code acted as the agent** for runs with code, what started it

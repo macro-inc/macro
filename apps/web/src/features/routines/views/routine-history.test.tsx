@@ -423,25 +423,31 @@ describe('runs list', () => {
     expect(rowNames()).toHaveLength(5);
   });
 
-  it('keeps a focused fold on its row when the page boundary cuts it', () => {
+  it('keeps a focused fold on its row as newer runs push its runs past the page', () => {
     const source = sources();
     const run = (index: number): HistoryRecord => ({
       ...ASK_ONLY,
       id: `run-${index}`,
       resource: { type: 'chat' as const, id: `chat-${index}` },
     });
-    const ran = Array.from({ length: 46 }, (_, index) => run(index + 1));
+    const ran = Array.from({ length: 46 }, (_, index) => run(index + 3));
     const [records, setRecords] = createSignal([...ran, ...SKIPS]);
     render(() => (
       <RoutineHistory {...source} records={records()} isPending={false} />
     ));
     const more = rowButton('3 more skipped');
     more.focus();
-    setRecords([run(0), ...ran, ...SKIPS]);
+    setRecords([run(2), ...ran, ...SKIPS]);
     // The oldest skip is past the page now; the fold keeps its row and focus.
     expect(rowButton('2 more skipped')).toBe(more);
     expect(document.activeElement).toBe(more);
     expect(screen.getByRole('button', { name: 'Load more runs' })).toBeTruthy();
+    setRecords([run(1), run(2), ...ran, ...SKIPS]);
+    expect(rowButton('1 more skipped')).toBe(more);
+    // The page holds the fold's newest run rather than drop the row.
+    setRecords([run(0), run(1), run(2), ...ran, ...SKIPS]);
+    expect(rowButton('1 more skipped')).toBe(more);
+    expect(document.activeElement).toBe(more);
   });
 
   it('keeps the rows still when focus leaves the list for Load more', () => {
@@ -502,6 +508,76 @@ describe('runs list', () => {
     expect(rowButton('3 more skipped')).toBe(more);
     expect(more.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(more);
+  });
+
+  it('closes a fold the page lists only part of', () => {
+    const [skip1, skip2, skip3] = SKIPS;
+    renderHistory([
+      ...Array.from({ length: 48 }, (_, index) => ({
+        ...ASK_ONLY,
+        id: `run-${index}`,
+        resource: { type: 'chat' as const, id: `chat-${index}` },
+      })),
+      skip1!,
+      skip2!,
+      skip3!,
+    ]);
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    fireEvent.click(rowButton('1 more skipped'));
+    // The last page lists the fold's other run and moves focus to it.
+    fireEvent.click(screen.getByRole('button', { name: 'Load more runs' }));
+    expect(document.activeElement).toBe(
+      within(runs().getAllByRole('listitem')[51]!).getByRole('button')
+    );
+    fireEvent.click(filters.getByText('Skipped'));
+    fireEvent.click(filters.getByText('All'));
+    const more = rowButton('1 more skipped');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(rowNames()).toHaveLength(50);
+  });
+
+  it('leaves the folds under All alone when focus moves through Skipped', () => {
+    renderHistory([TRIAGE, ...SKIPS]);
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    fireEvent.click(filters.getByText('Skipped'));
+    within(runs().getAllByRole('listitem')[3]!).getByRole('button').focus();
+    fireEvent.click(filters.getByText('All'));
+    expect(rowNames()).toEqual([
+      'Invoice is overdue',
+      'New email received',
+      '3 more skipped',
+    ]);
+    expect(rowButton('3 more skipped').getAttribute('aria-expanded')).toBe(
+      'false'
+    );
+  });
+
+  it('opens the fold of a run chosen under Skipped', () => {
+    renderHistory([TRIAGE, ...SKIPS]);
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    const more = rowButton('3 more skipped');
+    fireEvent.click(more);
+    fireEvent.click(more);
+    fireEvent.click(filters.getByText('Skipped'));
+    fireEvent.click(
+      within(runs().getAllByRole('listitem')[3]!).getByRole('button')
+    );
+    fireEvent.click(filters.getByText('All'));
+    expect(rowButton('3 more skipped').getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+    const oldest = within(runs().getAllByRole('listitem')[5]!).getByRole(
+      'button'
+    );
+    expect(oldest.getAttribute('aria-current')).toBe('true');
   });
 
   it('filters by how runs ended, with a count on each filter', () => {
