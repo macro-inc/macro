@@ -1000,12 +1000,12 @@ export const settings = {
       surface: 'SX-06',
       fn: ['F-006'],
       state:
-        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress." on 429',
+        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress" with "Try again at <time>" on 429',
       trigger: 'POST /auth/link/gmail|outlook failed',
       source: ['src/lib/core/email-link/index.ts'],
       toasts: [
         'src/lib/core/email-link/index.ts#Failed to start inbox connection',
-        'src/lib/core/email-link/index.ts#TOO_MANY_PENDING_LINKS_MESSAGE',
+        'src/lib/core/email-link/index.ts#Too many inbox connections in progress',
       ],
     },
     {

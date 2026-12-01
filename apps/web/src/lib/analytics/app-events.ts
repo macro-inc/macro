@@ -281,7 +281,8 @@ export type AppEvents = {
   /**
    * How the inbox-link OAuth callback ended. `already_connected` is a plain add
    * whose account chooser returned an inbox the user already had; `connected`
-   * still covers reconnects and calendar upgrades of an existing inbox.
+   * still covers reconnects and calendar upgrades of an existing inbox;
+   * `expired` is a consent whose attempt had expired or been replaced.
    */
   email_link_callback_result: {
     outcome:
@@ -295,6 +296,7 @@ export type AppEvents = {
       | 'identity_conflict'
       | 'changed'
       | 'gmail_not_granted'
+      | 'expired'
       | 'failed'
       | 'exception'
       | 'missing_link_id';

@@ -309,6 +309,19 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   code redirects a link flow to its `original_url` with `email_link_error`
   (`admin_consent_required`, `cancelled`, `failed`); only the `AADSTS` code
   from `error_description` is logged, never the description.
+- Gmail and Outlook connects share one cap on pending attempts:
+  `PENDING_INBOX_LINK_CAP` (5 in 24 h, every provider's rows, refused ones
+  not counted), checked by `macro_db_client::in_progress_user_link::begin_inbox_link`
+  under the user's advisory lock. Starting a connect first releases the
+  user's earlier attempts for that provider that never came back (Google: no
+  `linked_email` yet; Outlook: not claimed), skipping one its callback has
+  locked; attempts that came back stay. GitHub rows share the
+  `email_provider` default `GMAIL`, so a Google attempt is told apart by its
+  non-empty `requested_google_scopes`. The 429 body
+  (`TooManyPendingLinksResponse`) carries `retry_at`, when enough attempts
+  lapse. A Gmail or Outlook consent finished after its attempt expired or was
+  released returns to its `original_url` with `email_link_error=expired`;
+  GitHub keeps its error body.
 - A Google consent that asked for the mailbox but came back without
   `gmail.modify` (the user left the Gmail boxes unchecked) is refused in the
   Google callback before any identity-provider link is written or replaced:
@@ -397,6 +410,9 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   namespace purge before `clear_team` lists or purges ordinary entities. Recheck
   emptiness under the existing team lease and retain its guard in `ClearedTeam`
   through team deletion; drop it before DSS RPC if data appeared.
+- Account deletion and agent removal (team_agents) delete an agent's email
+  mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
+  fails and is retried if that fails; removal goes on and logs it.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each

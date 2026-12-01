@@ -597,6 +597,7 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "github",
+ "github_pull_requests",
  "harness_id",
  "harnesses",
  "jev",
@@ -910,6 +911,57 @@ dependencies = [
  "tracing-subscriber",
  "trigger_context",
  "url",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox",
+ "agent_mailbox_fake_vendor",
+ "axum",
+ "chrono",
+ "email_validator",
+ "http 1.4.0",
+ "lazy-regex",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "model_user",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "unicode-normalization",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_fake_vendor"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox",
+ "axum",
+ "chrono",
+ "clap",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
  "uuid",
  "workspace-hack",
 ]
@@ -8041,6 +8093,7 @@ name = "email_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "agent_mailbox",
  "anyhow",
  "authentication_service_client",
  "aws-sdk-s3",
@@ -24461,6 +24514,8 @@ dependencies = [
  "chrono",
  "cipher 0.4.4",
  "cipher 0.5.2",
+ "clap",
+ "clap_builder",
  "crossbeam-epoch",
  "crossbeam-utils",
  "crypto-bigint 0.5.5",

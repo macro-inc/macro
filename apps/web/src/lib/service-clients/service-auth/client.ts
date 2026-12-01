@@ -97,6 +97,7 @@ import type { UserNames } from './generated/schemas/userNames';
 import type { UserOrganizationResponse } from './generated/schemas/userOrganizationResponse';
 import type { UserTokensResponse } from './generated/schemas/userTokensResponse';
 import type { VerifiedSessionLoginRequest } from './generated/schemas/verifiedSessionLoginRequest';
+import { readTooManyPendingLinks } from './pending-links-refusal';
 
 const authHost = SERVER_HOSTS['auth-service'];
 
@@ -1279,10 +1280,7 @@ export const authServiceClient = {
             return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
           }
           if (response.status === 429) {
-            return {
-              code: 'TOO_MANY_PENDING_LINKS',
-              message: 'Too many pending inbox connections',
-            };
+            return readTooManyPendingLinks(response);
           }
           return {
             code: 'HTTP_ERROR',
@@ -1314,10 +1312,7 @@ export const authServiceClient = {
           return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
         }
         if (response.status === 429) {
-          return {
-            code: 'TOO_MANY_PENDING_LINKS',
-            message: 'Too many pending inbox connections',
-          };
+          return readTooManyPendingLinks(response);
         }
         return {
           code: 'HTTP_ERROR',
