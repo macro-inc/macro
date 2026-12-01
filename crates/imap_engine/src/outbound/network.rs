@@ -40,7 +40,7 @@ pub(crate) enum ResponseLimit {
     Reply,
 }
 impl ResponseLimit {
-    fn bytes(self) -> usize {
+    pub(crate) fn bytes(self) -> usize {
         match self {
             Self::Metadata => 16 * 1024 * 1024,
             Self::Catalog | Self::Reply => 4 * 1024 * 1024,
@@ -60,6 +60,9 @@ pub(crate) enum ReadLimitError {
     Connection,
     #[error("mail sync transfer limit")]
     Sync,
+    /// A literal announced above `MAX_LITERAL`, refused before it is read.
+    #[error("mail literal limit")]
+    Literal,
 }
 
 /// One cumulative application-byte budget shared across sync reconnects.
@@ -73,6 +76,10 @@ impl TransferBudget {
             used: AtomicUsize::new(0),
             limit,
         }
+    }
+    /// Bytes still allowed.
+    pub(crate) fn left(&self) -> usize {
+        self.limit.saturating_sub(self.used.load(Ordering::Relaxed))
     }
     fn charge(&self, bytes: usize) -> io::Result<()> {
         let used = self
@@ -365,6 +372,8 @@ impl Connector {
             line: Vec::new(),
             literal: 0,
             meter,
+            #[cfg(test)]
+            wrote_cr: false,
         })
     }
 }
@@ -379,6 +388,9 @@ pub struct Stream {
     line: Vec<u8>,
     literal: usize,
     meter: ReadMeter,
+    /// The last byte written was a CR, so a LF opening the next write ends a line.
+    #[cfg(test)]
+    wrote_cr: bool,
 }
 impl Stream {
     #[cfg(test)]
@@ -390,12 +402,14 @@ impl Stream {
             line: Vec::new(),
             literal: 0,
             meter: ReadMeter::default(),
+            #[cfg(test)]
+            wrote_cr: false,
         }
     }
     pub(crate) fn attach_sync_budget(&mut self, budget: Arc<TransferBudget>) -> Result<(), Error> {
         budget
             .charge(self.meter.lifetime)
-            .map_err(|_| Error::SnapshotTooLarge)?;
+            .map_err(|_| Error::Throttled)?;
         self.meter.sync_budget = Some(budget);
         Ok(())
     }
@@ -423,6 +437,8 @@ impl Stream {
             line: Vec::new(),
             literal: 0,
             meter: ReadMeter::default(),
+            #[cfg(test)]
+            wrote_cr: false,
         }
     }
 }
@@ -484,7 +500,7 @@ impl AsyncRead for Stream {
                                     buf.set_filled(before);
                                     return Poll::Ready(Err(io::Error::new(
                                         io::ErrorKind::InvalidData,
-                                        "mail literal limit",
+                                        ReadLimitError::Literal,
                                     )));
                                 }
                                 self.literal = n;
@@ -499,13 +515,31 @@ impl AsyncRead for Stream {
         }
     }
 }
+/// Command lines written by every client socket of the process, for scale tests
+/// that report real wire round trips.
+#[cfg(test)]
+pub(crate) static WIRE_COMMAND_LINES: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 impl AsyncWrite for Stream {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         b: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, b)
+        let written = Pin::new(&mut self.inner).poll_write(cx, b);
+        #[cfg(test)]
+        if let Poll::Ready(Ok(n)) = &written {
+            let sent = &b[..*n];
+            let split = self.wrote_cr && sent.first() == Some(&b'\n');
+            let lines = sent.windows(2).filter(|pair| pair == b"\r\n").count() + usize::from(split);
+            if let Some(last) = sent.last() {
+                self.wrote_cr = *last == b'\r';
+            }
+            WIRE_COMMAND_LINES
+                .fetch_add(u64::try_from(lines).unwrap_or(u64::MAX), Ordering::Relaxed);
+        }
+        written
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.inner).poll_flush(cx)

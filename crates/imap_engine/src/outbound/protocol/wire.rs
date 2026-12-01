@@ -51,7 +51,9 @@ pub(super) fn imap_error(e: async_imap::error::Error, login: bool) -> Error {
                     )
                 }) =>
         {
-            Error::SnapshotTooLarge
+            // The pass ran out of its wire budget; its committed pages stand and
+            // the next pass continues.
+            Error::Throttled
         }
         _ => Error::ConnectionUnavailable,
     }

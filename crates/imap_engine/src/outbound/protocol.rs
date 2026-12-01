@@ -3,6 +3,7 @@ use super::network::{
     Connector, MAX_SESSION_BYTES, ResponseLimit, ResponseReader, Stream, TransferBudget,
 };
 mod commands;
+mod folder_reader;
 mod folder_roles;
 mod gmail;
 mod identity;
@@ -12,7 +13,6 @@ mod message;
 mod polling;
 mod sent;
 mod smtp;
-mod snapshot;
 mod wire;
 use crate::domain::{models::*, ports::*, server_features::ServerFeatures};
 use async_imap::Session;
@@ -28,7 +28,6 @@ use tracing::Instrument;
 use wire::{address, command, flag_name, imap_error, line, quoted, response, without_bcc};
 
 const IO_TIMEOUT: Duration = Duration::from_secs(60);
-const MAX_MESSAGES: usize = 1_000_000;
 
 /// Explicit command boundaries keep pooled sockets independent of lifetime bytes.
 trait BoundedResponses {
@@ -78,8 +77,16 @@ impl ProtocolTransport {
         login: &Login,
         budget: Option<std::sync::Arc<TransferBudget>>,
     ) -> Result<Session<Stream>, Error> {
+        Self::open_session(&self.connector, login, budget).await
+    }
+    /// A fresh authenticated session; a synchronization reader reconnects through this.
+    async fn open_session(
+        connector: &Connector,
+        login: &Login,
+        budget: Option<std::sync::Arc<TransferBudget>>,
+    ) -> Result<Session<Stream>, Error> {
         Connector::validate(&login.endpoint, true)?;
-        let mut socket = self.connector.tcp(&login.endpoint).await?;
+        let mut socket = connector.tcp(&login.endpoint).await?;
         if let Some(budget) = budget {
             socket.attach_sync_budget(budget)?;
         }
@@ -119,9 +126,9 @@ impl ProtocolTransport {
             if !line(&mut plain).await?.starts_with(b"m2 OK") {
                 return Err(Error::Forbidden);
             }
-            self.connector.tls(&login.endpoint, plain).await?
+            connector.tls(&login.endpoint, plain).await?
         } else {
-            let mut stream = self.connector.tls(&login.endpoint, socket).await?;
+            let mut stream = connector.tls(&login.endpoint, socket).await?;
             stream.begin_response(ResponseLimit::Reply);
             if !line(&mut stream).await?.starts_with(b"* OK") {
                 return Err(Error::ConnectionUnavailable);
@@ -163,6 +170,9 @@ impl ProtocolTransport {
     }
 
     async fn folders(&self, session: &mut Session<Stream>) -> Result<Vec<(Folder, String)>, Error> {
+        Self::list_folders(session).await
+    }
+    async fn list_folders(session: &mut Session<Stream>) -> Result<Vec<(Folder, String)>, Error> {
         let names = session
             .limit_response(ResponseLimit::Catalog)
             .list(Some(""), Some("*"))
@@ -245,13 +255,11 @@ impl MailTransport for ProtocolTransport {
             .map_err(|_| Error::ConnectionTimedOut)?
             .map(Some)
     }
-    #[tracing::instrument(skip_all, err)]
-    async fn snapshot(
-        &self,
-        c: &Credentials,
-        known: &AccountState,
-    ) -> Result<Vec<RemoteFolder>, Error> {
-        self.snapshot_inner(c, known).await
+    #[tracing::instrument(skip_all, name = "imap.sync.open", err)]
+    async fn open_folders(&self, c: &Credentials) -> Result<Box<dyn FolderReader>, Error> {
+        Ok(Box::new(
+            folder_reader::ProtocolFolderReader::open(self, c).await?,
+        ))
     }
     #[tracing::instrument(skip_all, fields(mail.response.bytes = tracing::field::Empty, mail.connection.read_bytes = tracing::field::Empty), err)]
     async fn message(
@@ -323,14 +331,7 @@ impl MailTransport for ProtocolTransport {
     ) -> Result<WaitOutcome, Error> {
         // The committed catalog identifies the physical watcher; opening a
         // separate TLS/LOGIN session only to rediscover it adds no information.
-        let target = committed
-            .iter()
-            .find(|folder| folder.virtual_label.as_deref() == Some("\\All"))
-            .or_else(|| {
-                committed.iter().find(|folder| {
-                    folder.path.eq_ignore_ascii_case("INBOX") && folder.virtual_label.is_none()
-                })
-            });
+        let target = crate::domain::folder_health::idle_target(committed);
         let Some(target) = target else {
             // The actor owns the growing recovery backoff; an absent physical
             // baseline must not cause a full scan every quiet watch interval.
