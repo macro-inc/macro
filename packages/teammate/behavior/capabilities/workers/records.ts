@@ -27,6 +27,8 @@ export const WorkerRecord = z.object({
       return false;
     }
   }, 'not an instant'),
+  /** Where it runs; absent on records from before there was a choice: Macro's. */
+  on: z.enum(['macro', 'computer']).optional(),
   /** The trace of its start (W3C `traceparent`). */
   traceparent: z.string().optional(),
 });

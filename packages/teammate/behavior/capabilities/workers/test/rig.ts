@@ -29,6 +29,7 @@ export const task = (overrides: Partial<TaskFacts> = {}): TaskFacts => ({
 
 type Session = {
   prompt: string;
+  bot: string;
   pending: Pending[];
   answered: { request: Pending; answer: Answer }[];
   adopted?: { taskId: string; name: string; owner: string };
@@ -47,6 +48,8 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
   const waiting: Waiting[] = [];
   const comments: { taskId: string; text: string }[] = [];
   const watch = { on: false };
+  /** The agent's own coding agent on its computer, when it has one. */
+  const computer: { coder: string | undefined } = { coder: undefined };
   let ids = 0;
   const failures: {
     /** The next create throws after (`made`) or before (`lost`) making the session, or is refused. */
@@ -71,7 +74,8 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
       [...sessions.entries()]
         .filter(([, value]) => value.registered)
         .map(([id]) => id),
-    create: async ({ sessionId, prompt }) => {
+    ownCoder: async () => computer.coder,
+    create: async ({ sessionId, prompt, bot }) => {
       const failing = failures.create;
       failures.create = undefined;
       if (failing === 'lost') throw new Error('socket hang up');
@@ -79,6 +83,7 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
         throw Object.assign(new Error('refused'), { status: 422 });
       sessions.set(sessionId, {
         prompt,
+        bot,
         pending: [],
         answered: [],
         registered: false,
@@ -165,5 +170,6 @@ export const rig = (start = '2026-12-01T20:00:00Z') => {
     comments,
     watch,
     failures,
+    computer,
   };
 };

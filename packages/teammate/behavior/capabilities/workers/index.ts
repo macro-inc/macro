@@ -14,7 +14,13 @@ import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import type { Config } from '../../context/config.ts';
 import type { Log } from '../../context/log.ts';
 import { fill } from '../../prompt/fill.ts';
-import { confirm, endedMark, logStream, maxLive } from './config.ts';
+import {
+  coderBotId,
+  confirm,
+  endedMark,
+  logStream,
+  maxLive,
+} from './config.ts';
 import { refusal, type WorkerStatus, workerName } from './decide.ts';
 import { look } from './look.ts';
 import { type Answer, type Coding, httpStatus } from './macro.ts';
@@ -42,9 +48,21 @@ export type WorkersContext = {
   readonly trace: Trace;
 };
 
+/** Where a worker runs: Macro's coding agent, or the agent's own on its computer. */
+export type WorkerTarget = 'macro' | 'computer';
+
+/** The coding agent each target is, if there is one now. */
+const targets: Readonly<
+  Record<WorkerTarget, (coding: Coding) => Promise<string | undefined>>
+> = {
+  macro: async () => coderBotId,
+  computer: (coding) => coding.ownCoder(),
+};
+
 /** A worker as the agent sees it. */
 export type Worker = {
   readonly name: string;
+  readonly on: WorkerTarget;
   readonly taskId: string;
   readonly sessionUrl: string;
   readonly startedAt: string;
@@ -129,6 +147,11 @@ const outcome = async (
  * what to do, in which repository, what you found, and what done looks
  * like, and name the repository by its GitHub URL in it.
  *
+ * `on` is where it runs: `macro` (the default), Macro's coding agent in a
+ * sandbox of its own; or `computer`, your own coding agent on your
+ * computer, as a user that can't read your files, which only a Large or
+ * XL computer has.
+ *
  * You are told when a worker asks something, stalls, finishes a turn or
  * ends. At most two run at once, and one per task. `warnings` lists what
  * didn't happen after it started (it runs anyway): do those yourself.
@@ -139,6 +162,7 @@ export const startWorker = (
     readonly task: string;
     readonly label: string;
     readonly prompt: string;
+    readonly on?: WorkerTarget;
   }
 ): Promise<{
   readonly name: string;
@@ -151,6 +175,15 @@ export const startWorker = (
     const { workers, config, clock } = context;
     const label = nonEmpty('label', asked.label);
     const prompt = nonEmpty('prompt', asked.prompt);
+    const on = asked.on ?? 'macro';
+    span.set('worker.on', on);
+    const bot = await targets[on](workers.coding);
+    if (bot === undefined) {
+      await outcome(context, span, { op: 'start', outcome: 'no_target' });
+      throw new Error(
+        "your computer has no coding agent: only a Large or XL computer has one, once it is ready. Start the worker on Macro's instead (on: 'macro')"
+      );
+    }
     const [task, live, records] = await Promise.all([
       workers.coding.task(nonEmpty('task', asked.task)),
       workers.coding.live(),
@@ -178,6 +211,7 @@ export const startWorker = (
       name,
       sessionId,
       taskId: task.id,
+      on,
       startedAt: isoText(clock.now()),
       ...(span.traceparent() === undefined
         ? {}
@@ -186,6 +220,7 @@ export const startWorker = (
     const failed = await workers.coding
       .create({
         sessionId,
+        bot,
         prompt: workerPrompt({
           teammate: config.identity.name,
           task: JSON.stringify(task.name),
@@ -327,6 +362,7 @@ export const listWorkers = async (
         : [
             (async () => ({
               name: record.name,
+              on: record.on ?? 'macro',
               taskId: record.taskId,
               sessionUrl: await workers.coding.sessionUrl(record.sessionId),
               startedAt: record.startedAt,

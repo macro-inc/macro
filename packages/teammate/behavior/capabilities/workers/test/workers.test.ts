@@ -1,7 +1,7 @@
 // Starting, following, telling and stopping coding workers, against a fake Macro.
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
-import { maxLive } from '../config.ts';
+import { coderBotId, maxLive } from '../config.ts';
 import {
   answerWorker,
   listWorkers,
@@ -278,5 +278,32 @@ test("what a worker's turn is blocked on is read off its folded log", () => {
       message: 'Open this link',
       fields: [],
     },
+  ]);
+});
+
+test("a worker runs on Macro's coding agent, or on the agent's own computer when it has one", async () => {
+  const { context, sessions, computer, tasks } = rig();
+  const first = await startWorker(context, asked);
+  expect(sessions.get(first.sessionId)?.bot).toBe(coderBotId);
+  const other = task({
+    id: '0190aaaa-0000-7000-8000-000000000003',
+    slug: 'DB-247',
+  });
+  tasks.set(other.id, other);
+  await expect(
+    startWorker(context, { ...asked, task: other.id, on: 'computer' })
+  ).rejects.toThrow('your computer has no coding agent');
+  computer.coder = '0190cccc-0000-7000-8000-000000000001';
+  const second = await startWorker(context, {
+    ...asked,
+    task: other.id,
+    on: 'computer',
+  });
+  expect(sessions.get(second.sessionId)?.bot).toBe(computer.coder);
+  expect(
+    (await listWorkers(context)).map(({ name, on }) => [name, on])
+  ).toEqual([
+    ['DB-245 login redirect', 'macro'],
+    ['DB-247 login redirect', 'computer'],
   ]);
 });
