@@ -1,5 +1,9 @@
 import { render } from '@solidjs/testing-library';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useNamedPeople } from './named-people';
@@ -105,4 +109,18 @@ it('never answers for one viewer with another viewer’s people', async () => {
   expect(people('pine'), 'the new viewer is still being asked').toBeUndefined();
   await settle();
   expect(people('pine')).toEqual(['macro|pinero@example.com']);
+});
+
+it('asks a name whose read failed again on reconnect, not minutes later', async () => {
+  directory.people = { zed: 'fail' };
+  const [names] = createSignal<readonly string[]>(['zed']);
+  const people = mount(names);
+  await settle();
+  expect(people('zed')).toEqual([]);
+
+  directory.people = { zed: ['macro|zed@example.com'] };
+  onlineManager.setOnline(false);
+  onlineManager.setOnline(true);
+  await settle();
+  expect(people('zed')).toEqual(['macro|zed@example.com']);
 });

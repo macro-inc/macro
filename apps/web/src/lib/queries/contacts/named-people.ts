@@ -16,8 +16,14 @@ const NAMED_PEOPLE_STALE_MS = 5 * 60 * 1000;
 /** How long typing settles before its names are asked. */
 const NAMES_DEBOUNCE_MS = 300;
 
-/** Each asked name with the user ids of the people it names. */
-type NamedSet = Readonly<Record<string, readonly string[]>>;
+/**
+ * Each asked name with the user ids of the people it names, and whether any
+ * read failed (those names name nobody until they are asked again).
+ */
+type NamedSet = {
+  people: Readonly<Record<string, readonly string[]>>;
+  failed: boolean;
+};
 
 async function readNamedPeople(
   name: string,
@@ -58,12 +64,16 @@ async function readNamedSet(
       client.fetchQuery(namedPeopleQueryOptions(userId, name))
     )
   );
-  return Object.fromEntries(
+  const people = Object.fromEntries(
     names.map((name, index) => {
       const answer = answers[index];
       return [name, answer?.status === 'fulfilled' ? answer.value : []];
     })
   );
+  return {
+    people,
+    failed: answers.some((answer) => answer.status === 'rejected'),
+  };
 }
 
 /** Whether `key` is a set of names asked for `userId`. */
@@ -83,7 +93,10 @@ export function namedPeopleSetQueryOptions(
   return queryOptions({
     queryKey: contactsKeys.namedSet(userId, names).queryKey,
     queryFn: ({ client }) => readNamedSet(client, userId, names),
-    staleTime: NAMED_PEOPLE_STALE_MS,
+    // A set with a failed read is stale at once, so it is asked again on the
+    // next use or reconnect instead of naming nobody for minutes.
+    staleTime: (query: { state: { data?: NamedSet } }) =>
+      query.state.data?.failed ? 0 : NAMED_PEOPLE_STALE_MS,
     placeholderData: (previous, previousQuery) =>
       previousQuery && asksForViewer(previousQuery.queryKey, userId)
         ? previous
@@ -108,7 +121,7 @@ export function useNamedPeople(
   }));
   return (name) => {
     if (!userId() || !names().includes(name)) return [];
-    const answers: NamedSet = queryReadyGate(query) ? query.data : {};
+    const answers = queryReadyGate(query) ? query.data.people : {};
     return Object.hasOwn(answers, name) ? answers[name] : undefined;
   };
 }

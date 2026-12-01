@@ -391,6 +391,11 @@ export function searchOperatorPersonNames(
 ): string[] {
   const { read } = searchQueryParts(text, [], undefined, known);
   if (read.terms.length > 0) return [];
+  return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
+}
+
+/** The names of people `read` gives after a person operator, each once. */
+function distinctPersonNames(read: SearchOperators): string[] {
   const names = read.groups.flatMap((group) =>
     group.values.flatMap((value) =>
       value.kind === 'person' && 'name' in value.person
@@ -398,7 +403,15 @@ export function searchOperatorPersonNames(
         : []
     )
   );
-  return [...new Set(names)].slice(0, MAX_PERSON_NAMES);
+  return [...new Set(names)];
+}
+
+/**
+ * Whether `read` names more people by name than the search service resolves
+ * (`MAX_PERSON_NAMES` distinct names), a search it refuses.
+ */
+export function namesTooManyPeople(read: SearchOperators): boolean {
+  return distinctPersonNames(read).length > MAX_PERSON_NAMES;
 }
 
 /** The words people use for task statuses, by the status each names. */
