@@ -118,7 +118,10 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
       'mail meets one sender, not either of two'
     ).toEqual(['channels', 'calls']);
-    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(
+      read('from:ana launch').terms,
+      'a name names the people it names'
+    ).not.toContain('from:ana');
     expect(read('-from:me launch').terms).toContain('-from:me');
     expect(read('type:email from:me launch').terms).toContain('from:me');
     expect(read('from:me launch', false).terms).toContain('from:me');
@@ -444,7 +447,7 @@ describe('isUnfinishedSearchOperator', () => {
     ['type:ta', true],
     ['in:#', true],
     ['assignee:ana@', true],
-    ['author:an', true],
+    ['author:an', false],
     ['inbox:ana@', true],
     ['assignee:me', false],
     ['assignee:ana@example', true],
@@ -559,9 +562,11 @@ describe('a field that searches channel messages only', () => {
       'from:ana@example.com',
     ]);
     expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
-    // A bare name names nobody a channel can match: a word, left plain.
-    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
-    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch', CHANNELS)).toEqual(['from:ana']);
+    expect(drawn('type:channel from:ana launch')).toEqual([
+      'type:channel',
+      'from:ana',
+    ]);
     expect(drawn('from:ana launch')).toEqual(['from:ana']);
   });
 });

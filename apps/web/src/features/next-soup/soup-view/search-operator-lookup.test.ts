@@ -26,6 +26,18 @@ vi.mock('@core/context/channels', () => ({
     failed: () => state.directoryFailed,
   }),
 }));
+vi.mock('@queries/contacts/named-people', () => ({
+  // The search text's people's names, each answered as the directory would.
+  useNamedPeople:
+    (_: unknown, names: () => readonly string[]) => (name: string) =>
+      names().includes(name)
+        ? name === 'pine'
+          ? ['macro|pine@example.com']
+          : name === 'slow'
+            ? undefined
+            : []
+        : [],
+}));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@example.com',
 }));
@@ -111,5 +123,23 @@ describe('createSearchOperatorLookup', () => {
       state.directoryFailed = false;
       state.inboxesPending = false;
     }
+  });
+
+  it('resolves the people the search text names, by name', () => {
+    createRoot((dispose) => {
+      const lookup = createSearchOperatorLookup(
+        {
+          options: () => [],
+          defByOption: () => new Map(),
+          loading: () => false,
+        },
+        () => 'assignee:Pine OR assignee:slow from:nobody budget'
+      );
+      expect(lookup().people?.('pine')).toEqual(['macro|pine@example.com']);
+      expect(lookup().people?.('slow'), 'still answering').toBeUndefined();
+      expect(lookup().people?.('nobody')).toEqual([]);
+      expect(lookup().people?.('other'), 'not in the text').toEqual([]);
+      dispose();
+    });
   });
 });

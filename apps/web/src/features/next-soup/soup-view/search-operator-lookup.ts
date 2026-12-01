@@ -1,8 +1,10 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
+import { searchOperatorPersonNames } from '@app/features/next-soup/core/search-operators';
 import { useChannelDirectory } from '@core/context/channels';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
+import { useNamedPeople } from '@queries/contacts/named-people';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { queryReadyGate } from '@queries/gate';
 import { onlineManager } from '@tanstack/solid-query';
@@ -19,9 +21,17 @@ export function createSearchOperatorLookup(
   tagFilter: Pick<
     ReturnType<typeof createTagFilter>,
     'options' | 'defByOption' | 'loading'
-  >
+  >,
+  // The search text, whose people's names the lookup resolves.
+  text: Accessor<string> = () => ''
 ): Accessor<SearchOperatorLookup> {
   const userId = useUserId();
+  const personNames = createMemo(() => searchOperatorPersonNames(text()), [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((name, index) => name === next[index]),
+  });
+  const people = useNamedPeople(userId, personNames);
   const linksQuery = useMailAccountsQuery();
   // A DM goes by the other person's name, as the channel list shows it.
   const channels = useQuickAccess().useList('channel', 'dm').items;
@@ -44,6 +54,7 @@ export function createSearchOperatorLookup(
     return {
       userId: userId() ?? '',
       pending: (kind) => pending[kind],
+      people,
       tags: (name) => {
         const wanted = name.toLowerCase();
         return tags.flatMap((option) => {

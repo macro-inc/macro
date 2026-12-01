@@ -158,7 +158,11 @@ export type SearchOperatorScope = {
 };
 
 /** `me`, or the user an address names. */
-export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
+export type SearchOperatorPerson =
+  | { me: true }
+  | { me: false; userId: string }
+  /** A name, lowercased: the people it names in the caller's directory. */
+  | { me: false; name: string };
 
 /** A tag, by the ids of its option and of the tag set holding it. */
 export type SearchOperatorTag = { propertyId: string; optionId: string };
@@ -356,10 +360,32 @@ const ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${LABEL}(?:\\.${LABEL})+$`);
 /** Something, `@`, something: the address `inbox:` takes. */
 const INBOX_ADDRESS = /^[^@\s]+@[^@\s]+$/;
 
+/** A letter or a digit, as the search service tells a name. */
+const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
+
+/** `me`, an address, or a name (a letter or digit and no `@`). */
 function person(value: string): SearchOperatorPerson | undefined {
   if (value === 'me') return { me: true };
+  if (!value.includes('@'))
+    return LETTER_OR_DIGIT.test(value) ? { me: false, name: value } : undefined;
   if (!ADDRESS.test(value)) return undefined;
   return { me: false, userId: `macro|${value}` };
+}
+
+/**
+ * The names of people `text` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, for a lookup to resolve.
+ */
+export function searchOperatorPersonNames(text: string): string[] {
+  const names = readSearchOperators(splitSearchTerms(text)).groups.flatMap(
+    (group) =>
+      group.values.flatMap((value) =>
+        value.kind === 'person' && 'name' in value.person
+          ? [value.person.name]
+          : []
+      )
+  );
+  return [...new Set(names)];
 }
 
 /** The words people use for task statuses, by the status each names. */

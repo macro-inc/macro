@@ -4,6 +4,7 @@ import type { ContactLookup } from './lookup';
 import type { ContactReferenceRequest } from './references';
 
 export const contactsKeys = createQueryKeys('contacts', {
+  named: (userId: string, name: string) => [userId, name],
   references: (
     owner: string,
     userId: string,
