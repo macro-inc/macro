@@ -17,9 +17,11 @@ There is no New menu entry: artifacts are created by agents through the SDK
 `/app/artifact/<document id>/public` is the public page, outside the flag and
 the split layout: the focused shell with no app chrome. A signed-in member of
 the owner's organization, or anyone with a grant of their own, is sent on to
-`/app/artifact/<document id>`, their own view; everyone else, signed in or not,
-stays as a visitor. It shows the artifact's name, **Sign in** when signed out, the current
-version in the frame, and a footer ("Made by a Macro user, not by Macro.",
+`/app/artifact/<document id>`, their own view; everyone else, signed in or
+not, stays as a visitor. Opening `/app/artifact/<document id>` as someone only
+the public link lets in sends them here. It shows the artifact's name,
+**Sign in** when signed out, the current version in the frame (the page gets
+only shared reads; everything else says "Sign in to see this"), and a footer ("Made by a Macro user, not by Macro.",
 "Never enter passwords on this page.", **Report this page**, which opens a
 reason dialog). A page that doesn't serve (link not public, trashed, or the
 owner's team doesn't allow public links) says "This page isn't available".
@@ -110,11 +112,11 @@ to an artifact the person can no longer open is not shown.
   **Allow public artifact links**. Then choosing it opens a confirmation (a
   sheet on phones) that says people in the organization see what they could
   already open, read-only, that everyone else sees only the page and its
-  shared reads, lists each approved read (frozen or kept up to date), and
-  offers **View as
+  shared reads, lists each approved read (frozen or kept up to date), offers
+  (checked) to freeze the reads kept up to date first, and offers **View as
   visitor** (the public page with `?preview=true`, in a new tab); only
   **Make public** sets the link. While it is public, Copy Link copies the
-  public page's URL.
+  public page's URL, and approving a shared read starts on Freeze.
 - A visitor's token names nobody and is always for the current version: when
   a renewal brings a newer version, the public page reloads the frame on it.
 - Shared reads: the share dialog has an Access card (a tab of the drawer on

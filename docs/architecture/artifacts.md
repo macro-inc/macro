@@ -137,7 +137,7 @@ public link's routes take no credential.
 | `GET /artifacts/{id}/versions/{n}` | view | One version's file table. |
 | `GET /artifacts/{id}/versions/{n}/files` | view | Every file of a version, base64, so an agent can read back the source it will change. |
 | `POST /artifacts/{id}/versions/{n}/restore` | edit | Save version `n` again as the newest. 201, 409 when stale. |
-| `POST /artifacts/{id}/view` | view, signed in, not a visitor | The frame URL and a content token for one version (current by default) and scene. 403 for someone who opens it only as a visitor on its public link. |
+| `POST /artifacts/{id}/view` | view, signed in, not a visitor | The frame URL and a content token for one version (current by default) and scene. 403 `link_only` for someone who opens it only as a visitor on its public link. |
 | `POST /artifacts/{id}/database/ops` | comment ("Can use") | Row changes to its own database; the database op batch's body and answers. |
 | `POST /artifacts/{id}/visitor-preview` | owner | "View as visitor": what the public link serves, on or not. |
 | `POST /artifacts/{id}/public` | none | The visitor's view, while the link serves. Limited per artifact and address. |
@@ -512,9 +512,9 @@ artifact_shared_results              the stored answer, the only thing served
   `{ result, sharedBy: { name }, refreshedAt, frozen }` from the stored
   answer, never by running a query; 409 `waiting_for_approval` (with the
   owner's name) or 404 `not_shared` otherwise. `SharedReadReader` takes a
-  viewer's receipt or a `PublicVisitor` that only the public route builds
-  after verifying its anonymous token; `served_read_response` gives both the
-  same contract.
+  viewer's receipt or a `PublicVisitor` that only the visitor route builds
+  after verifying its anonymous token (see [Public links](#public-links));
+  `served_read_response` gives both the same contract.
 - **Refresh.** A kept-up-to-date read is due hourly (`REFRESH_INTERVAL`),
   now when the owner asks, and now when its database changes: the
   `artifact-shared-reads` consumer of `macro.databases` marks reads of a
@@ -531,8 +531,8 @@ artifact_shared_results              the stored answer, the only thing served
 | Route | Access | Does |
 | --- | --- | --- |
 | `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
-| `GET /artifacts/{id}/shared/{name}` | view (or a verified visitor) | The stored answer. |
-| `POST /artifacts/{id}/public/shared/{name}` | a visitor token for this artifact, in the body | The stored answer, for a visitor on the public link. |
+| `GET /artifacts/{id}/shared/{name}` | view | The stored answer. |
+| `POST /artifacts/{id}/public/shared/{name}` | a visitor token for this artifact, in the body | The stored answer, for a visitor on the public link. Limited per artifact and address. |
 | `GET /artifacts/{id}/shared/{name}/preview` | recorded owner | The declared query's answer today and who gains it. |
 | `POST /artifacts/{id}/shared/{name}/approve` | recorded owner, in person | Share it, frozen or kept up to date. |
 | `POST /artifacts/{id}/shared/{name}/revoke` | recorded owner, in person | Stop sharing it. |
@@ -552,15 +552,15 @@ Team → General, `team_artifact_settings.public_links_enabled`). Then the owner
 can set the link to "Anyone with the link", at View; the share dialog asks
 first, says what a visitor sees and offers "View as visitor".
 
-- **Who gets which view** (`ArtifactsApi::audience`, `service/public.rs`).
-  Signed out is always a visitor. A signed-in person gets their own view, at
-  their level, when they are in the owner's team (`owner_team`, the
-  organization), hold a grant of their own (by name, channel, team or folder:
-  the document's `get_users_by_entity` audience, which never counts the link),
-  or hold more than View (a link grants View at most), or when the link is
-  not public. Everyone else, here only by the public link, is a visitor.
-  `POST /view` refuses a visitor with 403, and whatever issues a person a
-  view or a credential asks `audience` first.
+- **Who gets which view** (`ArtifactsApi::audience`, `service/public.rs`),
+  by the one rule the credential uses (`runtime_service::page_level`; see
+  [API](#api)). Signed out is always a visitor. A signed-in person gets their
+  own view when they hold a grant (to them, a channel or a team, read by
+  `get_document_grant_access`, which never counts the link) or are in the
+  owner's organization, and when they hold more than View or the link is not
+  public. Everyone else, here only by the public link, is a visitor:
+  `POST /view` refuses them with 403 `link_only`, and the block sends them to
+  the public page on that refusal alone.
 - **The public page** (`/app/artifact/<id>/public` in the web app, with no
   app chrome) asks a signed-in person's own view first and opens the artifact
   itself when it is given; otherwise it asks `POST /artifacts/{id}/public` and
@@ -573,18 +573,20 @@ first, says what a visitor sees and offers "View as visitor".
   visitor token for this artifact (`ContentTokens::verify_visitor`; a
   person's token is refused), builds a `PublicVisitor` and answers through
   `served_read_response`, so the body and refusals are those of
-  `GET /artifacts/{id}/shared/{name}`. The frame's visitor mode sends every
-  shared read here (`macro.shared(name)` and the page SDK's own
+  `GET /artifacts/{id}/shared/{name}`. It is limited to 600 reads per
+  artifact and address every ten minutes. The frame's visitor mode sends
+  every shared read here (`macro.shared(name)` and the page SDK's own
   `GET /artifacts/{id}/shared/{name}`), with the content token the frame
   holds (`bridge/bridge.ts`, `visitorSharedPath` in `bridge/routing.ts`);
   everything else answers `sign_in_required`. The public page shows the
   artifact through the same `ArtifactSurface` as the block, in visitor mode,
-  and the block sends someone whose own view is refused (`LinkOnly`) to the
-  public page.
-- **Frozen on a public link.** A shared read is frozen or kept up to date by
-  its approval, the same for every reader; nothing freezes it because the
-  link is public. The public-link confirmation lists each approved read and
-  whether it is frozen, so the owner can freeze one in the Access tab first.
+  and reads nothing else: the name comes with the public view.
+- **Frozen on a public link, unless the owner chooses otherwise.** A shared
+  read is frozen or kept up to date by its approval, the same for every
+  reader. While the link is public the approval dialog starts on Freeze, and
+  turning the link public offers, checked, to freeze every approved read kept
+  up to date first (each is approved again, frozen); a failed freeze leaves
+  the link as it was. There is no separate visitor snapshot.
 - **The visitor's token** is a content token whose viewer is `visitor`, not a
   person's keyed hash. It names the current version only, lasts five minutes,
   and carries no credential, so a visitor gets the page's files and nothing
@@ -608,9 +610,11 @@ page that keeps data; it is refused when someone saved after its base
 version. The namespace's `@agent` guidance tells agents what a page cannot do
 (no network, CDN, forms or popups; relative URLs), never to write workspace
 data into a page's files, and to bring a connected app's data in through a
-routine that writes the artifact's database. `POST /view`, the database ops
-route and the public link's routes are the web app's and are skipped there. There is no AI tool for
-the channel bot yet: an agent in a channel publishes through code mode.
+routine that writes the artifact's database. A shared read declares a
+`SavedQuery` (one found by id with `SavedQuery.byId` serves). `POST /view`,
+the database ops route, the runtime's routes and the public link's routes
+are the web app's and are skipped there. There is no AI tool for the channel
+bot yet: an agent in a channel publishes through code mode.
 
 ## Embeds
 
@@ -658,9 +662,9 @@ document card again.
 (document id, version, scene), `artifact.database_rows` (document and
 database id, op count), `artifact.visitor_view`, `artifact.visitor_preview`,
 `artifact.report`, `artifact.team_settings`, `artifact.update_team_settings`,
-`artifact.open_reports`, `artifact.review_reports` and, for each content
-request,
-`artifact.content_request` (host kind, status) around `artifact.content`
+`artifact.open_reports`, `artifact.review_reports`, `artifact.audience` and,
+for each content request, `artifact.content_request` (host kind, status)
+around `artifact.content`
 (document id, version, path, viewer hash). The runtime adds
 `artifact.credential` (document id, level, scope, limited, consented) around
 `artifact.credential.request` to the authentication service,
@@ -668,6 +672,7 @@ request,
 shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
 is an `artifact.page_request` span (kind, write, status, gesture). Tokens and
 credentials are never recorded.
+
 Shared reads: `artifact.shared_read.{overview,preview,approve,revoke,refresh_now,serve,exposing}`
 (document id, name, grant id, row count; never rows), `artifact.shared_read.refresh`
 per grant (outcome, row count), `artifact.shared_read.refresh_round` per

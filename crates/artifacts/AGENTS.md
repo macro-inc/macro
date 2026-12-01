@@ -7,9 +7,9 @@ Artifacts: HTML pages an agent writes and saves as Macro documents (file type
 content token and the content domain that serves each page from an origin of
 its own inside Macro's frame document; the runtime's server side (a page's
 credential, viewer consent and rail pins); its own database (row changes at
-"Can use"); and public links (the visitor's view, the team switch, reports).
-Hosted by
-`services/document_storage_service`; the web block is
+"Can use"); shared reads; and public links (the visitor's view, the team
+switch, reports). Hosted by `services/document_storage_service`; the web
+block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
 
@@ -19,7 +19,7 @@ Hosted by
   `service/database.rs` chooses and writes an artifact's own database,
   `service/public.rs` serves public links, reports and the team switch.
 - `src/domain/manifest.rs`: what a version may hold, and the declarations
-  refused until their phase lands.
+  refused until their phase lands (model calls).
 - `src/domain/token.rs`: the content token (one version, one viewer, minutes).
 - `src/domain/policy.rs` + `src/domain/origins.rs`: the content domain's
   headers, hosts and the runtime injection.
@@ -46,13 +46,14 @@ Hosted by
   content domain, the `artifact-shared-reads` consumer group.
 - Not here: performing a page's requests → the web app's
   `features/block-artifact/bridge`; signing credentials → the authentication
-  service (`AuthServiceClient::issue_artifact_credential`).
-- Not here: the artifact document, its sharing and its creation activity →
-  `crates/documents` (`DocumentCreator::create_artifact`, the link-share gate
-  in `edit_document`, which reads `team_artifact_settings`); channel grants →
-  `crates/channels` (`reference_sharing.rs`); derived access to the
-  artifact's database → `crates/entity_access` and Soup; row-only writes →
-  `crates/databases` (`DatabaseRowWrites`).
+  service (`AuthServiceClient::issue_artifact_credential`); the artifact
+  document, its sharing and its creation activity → `crates/documents`
+  (`DocumentCreator::create_artifact`, the link-share gate in
+  `edit_document`, which reads `team_artifact_settings`); channel grants →
+  `crates/channels` (`reference_sharing.rs`, which reads live
+  `artifact_grants`); derived access to the artifact's database →
+  `crates/entity_access` and Soup; row-only writes → `crates/databases`
+  (`DatabaseRowWrites`).
 
 ## Boundaries
 
@@ -73,9 +74,11 @@ Hosted by
   old pages would notice. Runtime 2 follows the SDK, which only adds.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
-- A new route a public visitor reaches: no credential, a per-address limit,
-  and a service method that checks the link still serves
-  (`serving_document`).
+- A new route a public visitor reaches: no credential, a per-address limit
+  (`spend`, or `PublicLimiter` from a router without the limiter type), and
+  either a service method that checks the link still serves
+  (`serving_document`) or a check of the visitor's content token
+  (`ContentTokens::verify_visitor`).
 
 ## Checks
 
