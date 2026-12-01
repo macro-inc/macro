@@ -28,23 +28,18 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, 'clipboard');
 });
 
-it('waits for clipboard success and preserves informational toast detail', async () => {
+it('waits for clipboard success and leaves confirmation to the control', async () => {
   let complete!: () => void;
   writeText.mockReturnValue(
     new Promise<void>((resolve) => (complete = resolve))
   );
-  const result = useCopyLink()('https://macro.com/app/task/task-1', {
-    subtext: 'Only people with access can open this link.',
-  });
+  const result = useCopyLink()('https://macro.com/app/task/task-1');
   expect(writeText).toHaveBeenCalledWith(
     'https://macro.com/app/task/task-1?referral_code=ref-code'
   );
-  expect(toast.success).not.toHaveBeenCalled();
   complete();
   expect(await result).toBe(true);
-  expect(toast.success).toHaveBeenCalledWith('Link copied to clipboard.', {
-    subtext: 'Only people with access can open this link.',
-  });
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
 it('returns false on clipboard failure without showing success', async () => {
@@ -52,12 +47,4 @@ it('returns false on clipboard failure without showing success', async () => {
   expect(await useCopyLink()('https://macro.com/app/task/task-1')).toBe(false);
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.failure).toHaveBeenCalledWith('Could not copy link');
-});
-
-it('keeps silent copies silent', async () => {
-  writeText.mockResolvedValue(undefined);
-  expect(
-    await useCopyLink()('https://macro.com/app/task/task-1', { silent: true })
-  ).toBe(true);
-  expect(toast.success).not.toHaveBeenCalled();
 });

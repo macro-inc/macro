@@ -5,7 +5,15 @@ import PushPinIcon from '@icon/system/regular/push-pin.svg';
 import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { Button, ButtonGroup, cn, Dropdown, Tabs, Tooltip } from '@ui';
+import {
+  Button,
+  ButtonGroup,
+  CopyButton,
+  cn,
+  Dropdown,
+  Tabs,
+  Tooltip,
+} from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { useCrmContext } from '../context/crm-context';
@@ -33,7 +41,7 @@ const SavedViewRow = (props: {
   name: string;
   isDefault?: boolean;
   onApply: () => void;
-  onCopyLink: () => void;
+  onCopyLink: () => Promise<boolean>;
   onSetDefault?: () => void;
   onDelete?: () => void;
 }) => (
@@ -68,18 +76,15 @@ const SavedViewRow = (props: {
         </Tooltip>
       )}
     </Show>
-    <Tooltip label="Copy link">
-      <Button
-        aria-label="Copy link"
-        tooltip="Copy link"
-        variant="ghost"
-        size="icon-sm"
-        class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        onClick={props.onCopyLink}
-      >
-        <LinkIcon class="size-3.5" />
-      </Button>
-    </Tooltip>
+    <CopyButton
+      aria-label="Copy link"
+      tooltip="Copy link"
+      variant="ghost"
+      size="icon-sm"
+      class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      onClick={() => props.onCopyLink()}
+      icon={<LinkIcon class="size-3.5" />}
+    />
     <Show when={props.onDelete}>
       {(onDelete) => (
         <Tooltip label="Delete view">
@@ -312,7 +317,7 @@ export function CompanyViewsMenu(
           </Show>
           <Dropdown.CopyItem
             icon={<LinkIcon class="size-4" />}
-            onCopy={() => copyShareLink(captureCurrentView(), { silent: true })}
+            onCopy={() => copyShareLink(captureCurrentView())}
           >
             <span class="flex-1 truncate">Copy link to current view</span>
           </Dropdown.CopyItem>

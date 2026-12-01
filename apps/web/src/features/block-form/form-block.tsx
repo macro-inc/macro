@@ -18,7 +18,6 @@ import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { useCopyLink } from '@core/util/useCopyLink';
 import { getWebOrigin } from '@core/util/webOrigin';
@@ -80,8 +79,7 @@ function FormBlockContent(props: {
   const link = () => respondLink(`${getWebOrigin()}/app/`, formId);
   // Sharing a form hands out its respond link; editors copy theirs apart.
   const copyEntityLink = useCopyLink();
-  const copyRespondLink = () =>
-    fireAndForget(copyEntityLink(link()), 'form-share');
+  const copyRespondLink = () => copyEntityLink(link());
   const shareInput = createFormShareInput({
     formId: () => formId,
     detail: source.detail,
