@@ -1,6 +1,8 @@
 import type {
+  CallError,
   CreatedRoutine,
   HistoryCall,
+  HistoryCodeStep,
   HistoryRecord,
   HistoryStep,
 } from './history';
@@ -37,6 +39,33 @@ export function callTally(calls: readonly HistoryCall[]): CallTally {
     problems: calls.filter(isProblemCall).length,
     ...(calls.length ? { elapsedMs: Math.max(...ends) - first } : {}),
   };
+}
+
+/**
+ * A code step's calls in one line. Steps recorded with totals count every
+ * call, including those past the recorded ones; their recorded calls then
+ * cover only part of the step, so their span says nothing of its length.
+ */
+export function stepTally(step: HistoryCodeStep): CallTally {
+  const recorded = callTally(step.calls);
+  const totals = step.totals;
+  if (!totals) return recorded;
+  const { elapsedMs, ...counts } = recorded;
+  return {
+    ...counts,
+    calls: totals.reads + totals.writes,
+    writes: totals.writes,
+    reads: totals.reads,
+    // Totals count failures only; refused and unfinished calls are in the list.
+    problems: Math.max(recorded.problems, totals.failed),
+    ...(step.callsTruncated || elapsedMs === undefined ? {} : { elapsedMs }),
+  };
+}
+
+/** A call's error as one line: "conflict: Label exists", or its HTTP status. */
+export function callErrorLine(error: CallError): string | undefined {
+  const text = [error.code, error.message].filter(Boolean).join(': ');
+  return text || undefined;
 }
 
 /** Reads of one operation, e.g. twelve `email.getMessage` calls. */

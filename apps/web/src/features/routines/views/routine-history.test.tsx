@@ -467,6 +467,67 @@ describe('run details', () => {
     expect(run.getByText('crm.updateDeal', { selector: 'dd' })).toBeTruthy();
   });
 
+  it('shows why a call failed, every call the step made, and how long each step took', () => {
+    renderHistory([
+      toHistoryRecord({
+        id: 'run-conflict',
+        result: {
+          version: 1,
+          configuration_revision: 3,
+          resource: null,
+          error: 'Error: the label couldn’t be added',
+          steps: [
+            {
+              path: '0',
+              kind: 'code',
+              duration_ms: 4100,
+              calls: [
+                {
+                  operation: 'email.getMessage',
+                  label: 'Get Message',
+                  status: 'completed',
+                  started_ms: 0,
+                  duration_ms: 20,
+                },
+                {
+                  operation: 'email.addLabel',
+                  label: 'Add Label',
+                  write: true,
+                  status: 'failed',
+                  started_ms: 30,
+                  duration_ms: 90,
+                  error: {
+                    status: 409,
+                    code: 'conflict',
+                    message: 'Label exists',
+                  },
+                },
+              ],
+              calls_truncated: true,
+              tally: { reads: 140, writes: 1, failed: 1 },
+              error: 'Error: the label couldn’t be added',
+            },
+          ],
+        },
+        start_time: today(9, 0),
+        end_time: today(9, 0, 5),
+        is_success: false,
+      }),
+    ]);
+    const run = details();
+    expect(run.getByRole('alert').textContent).toContain(
+      'conflict: Label exists'
+    );
+    expect(run.getByText('Code · 4.1 s · failed')).toBeTruthy();
+    expect(run.getByText(/^141 calls · 1 write, 140 reads/)).toBeTruthy();
+    expect(run.getByText('Showing the first 2 of 141 calls.')).toBeTruthy();
+    // The failed call opens inspected, with its response and error.
+    expect(run.getByText('HTTP 409', { selector: 'dd' })).toBeTruthy();
+    expect(
+      run.getByText('conflict: Label exists', { selector: 'dd' })
+    ).toBeTruthy();
+  });
+
   it('explains a skipped run', () => {
     renderHistory([SKIPS[0] as HistoryRecord]);
     expect(

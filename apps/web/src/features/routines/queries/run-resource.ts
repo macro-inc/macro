@@ -25,12 +25,41 @@ const conditionSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unavailable') }),
 ]);
 
+// A malformed diagnostic or count drops that field, not the run's steps.
+const callErrorSchema = z
+  .object({
+    status: z.number().int().optional(),
+    code: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .optional()
+  .catch(undefined);
+const totalsSchema = z
+  .object({
+    reads: z.number().int().nonnegative(),
+    writes: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+  })
+  .optional()
+  .catch(undefined);
+const durationSchema = z.number().nonnegative().optional().catch(undefined);
+
 const stepSchema = z.discriminatedUnion('kind', [
-  z.object({
-    path: z.string(),
-    kind: z.literal('agent'),
-    error: z.string().optional(),
-  }),
+  z
+    .object({
+      path: z.string(),
+      kind: z.literal('agent'),
+      duration_ms: durationSchema,
+      error: z.string().optional(),
+    })
+    .transform((step) => ({
+      path: step.path,
+      kind: step.kind,
+      ...(step.duration_ms === undefined
+        ? {}
+        : { durationMs: step.duration_ms }),
+      ...(step.error === undefined ? {} : { error: step.error }),
+    })),
   z
     .object({
       path: z.string(),
@@ -50,10 +79,13 @@ const stepSchema = z.discriminatedUnion('kind', [
             ]),
             started_ms: z.number(),
             duration_ms: z.number().optional(),
+            error: callErrorSchema,
           })
         )
         .optional(),
       calls_truncated: z.boolean().optional(),
+      tally: totalsSchema,
+      duration_ms: durationSchema,
       waited_ms: z.number().optional(),
       output: z.unknown().optional(),
       error: z.string().optional(),
@@ -68,8 +100,13 @@ const stepSchema = z.discriminatedUnion('kind', [
         status: call.status,
         startedMs: call.started_ms,
         durationMs: call.duration_ms,
+        ...(call.error ? { error: call.error } : {}),
       })),
       callsTruncated: step.calls_truncated ?? false,
+      ...(step.tally ? { totals: step.tally } : {}),
+      ...(step.duration_ms === undefined
+        ? {}
+        : { durationMs: step.duration_ms }),
       waitedMs: step.waited_ms,
       output: step.output,
       error: step.error,

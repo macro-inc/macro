@@ -232,6 +232,90 @@ describe('code steps in run history', () => {
   });
 });
 
+describe('call errors, totals and step times in run history', () => {
+  const steps = (steps: unknown[]) =>
+    toHistoryRecord({
+      id: 'record',
+      result: { version: 1, steps },
+      start_time: '2026-11-01T09:00:00Z',
+      end_time: '2026-11-01T09:00:05Z',
+      is_success: false,
+    }).steps;
+
+  it('decodes why a call failed, every call counted, and how long each step took', () => {
+    expect(
+      steps([
+        {
+          path: '0',
+          kind: 'code',
+          duration_ms: 4100,
+          calls: [
+            {
+              operation: 'email.addLabel',
+              label: 'Add Label',
+              write: true,
+              status: 'failed',
+              started_ms: 10,
+              duration_ms: 90,
+              error: { status: 409, code: 'conflict', message: 'Label exists' },
+            },
+          ],
+          calls_truncated: true,
+          tally: { reads: 140, writes: 3, failed: 1 },
+        },
+        { path: '1', kind: 'agent', duration_ms: 810 },
+      ])
+    ).toEqual([
+      {
+        path: '0',
+        kind: 'code',
+        durationMs: 4100,
+        calls: [
+          {
+            operation: 'email.addLabel',
+            label: 'Add Label',
+            write: true,
+            status: 'failed',
+            startedMs: 10,
+            durationMs: 90,
+            error: { status: 409, code: 'conflict', message: 'Label exists' },
+          },
+        ],
+        callsTruncated: true,
+        totals: { reads: 140, writes: 3, failed: 1 },
+      },
+      { path: '1', kind: 'agent', durationMs: 810 },
+    ]);
+  });
+
+  it('drops a malformed error, total or time and keeps the rest of the step', () => {
+    const [code, agent] =
+      steps([
+        {
+          path: '0',
+          kind: 'code',
+          duration_ms: 'soon',
+          calls: [
+            {
+              operation: 'email.addLabel',
+              label: 'Add Label',
+              status: 'failed',
+              started_ms: 10,
+              error: 'Label exists',
+            },
+          ],
+          tally: { reads: -1, writes: 0, failed: 0 },
+        },
+        { path: '1', kind: 'agent', duration_ms: null, error: 'Timed out' },
+      ]) ?? [];
+    expect(code).toMatchObject({ kind: 'code', calls: [{ status: 'failed' }] });
+    expect(code).not.toHaveProperty('durationMs');
+    expect(code).not.toHaveProperty('totals');
+    expect(code?.kind === 'code' && code.calls[0]).not.toHaveProperty('error');
+    expect(agent).toEqual({ path: '1', kind: 'agent', error: 'Timed out' });
+  });
+});
+
 describe('step outputs and run starts in run history', () => {
   const run = (startedBy: unknown, extra: object = {}) =>
     toHistoryRecord({

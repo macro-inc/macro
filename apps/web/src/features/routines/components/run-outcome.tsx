@@ -3,7 +3,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { For, Match, Show, Switch } from 'solid-js';
 import type { HistoryRecord } from '../core/history';
-import { failurePoint, runActions } from '../core/run-summary';
+import { callErrorLine, failurePoint, runActions } from '../core/run-summary';
 import { runOutcome } from '../core/step-history';
 import { actionText, callFailureText, skipBody } from './run-text';
 
@@ -40,6 +40,14 @@ function RunFailure(props: {
         : []),
     ];
   };
+  // The call's own error, unless the step's error already says it.
+  const callError = () => {
+    const error = point()?.call?.call.error;
+    const line = error && callErrorLine(error);
+    return line && !message().includes(error.message ?? line)
+      ? line
+      : undefined;
+  };
   return (
     <div
       role="alert"
@@ -51,6 +59,13 @@ function RunFailure(props: {
       </p>
       <Show when={where().length}>
         <p class="pl-5.5 text-sm text-ink-muted">{where().join(' ')}</p>
+      </Show>
+      <Show when={callError()}>
+        {(line) => (
+          <p class="select-text break-words pl-5.5 font-mono text-xs text-failure">
+            {line()}
+          </p>
+        )}
       </Show>
     </div>
   );

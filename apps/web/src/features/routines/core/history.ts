@@ -10,6 +10,14 @@ export type CallStatus =
   | 'skipped'
   | 'refused'
   | 'unknown';
+/** Why an SDK call failed, as the API or SDK said. */
+export type CallError = {
+  /** The HTTP status, when a response came back. */
+  status?: number;
+  code?: string;
+  /** At most 200 characters. */
+  message?: string;
+};
 /** One SDK call a code step made, without its arguments or results. */
 export type HistoryCall = {
   /** The SDK operation, e.g. `email.archiveThread`. */
@@ -21,15 +29,34 @@ export type HistoryCall = {
   /** Milliseconds after the step started. */
   startedMs: number;
   durationMs?: number;
+  /** Why it failed; recorded since runs kept call errors. */
+  error?: CallError;
+};
+/** Every call a code step made, including those past the recorded ones. */
+export type HistoryCallTotals = {
+  reads: number;
+  writes: number;
+  /** Calls that failed, also counted as reads or writes. */
+  failed: number;
 };
 /** An Ask AI step in a run. */
-export type HistoryAgentStep = { path: string; kind: 'agent'; error?: string };
+export type HistoryAgentStep = {
+  path: string;
+  kind: 'agent';
+  /** How long the step took, setup included; absent on older runs. */
+  durationMs?: number;
+  error?: string;
+};
 /** A code step in a run. */
 export type HistoryCodeStep = {
   path: string;
   kind: 'code';
   calls: HistoryCall[];
   callsTruncated: boolean;
+  /** Absent on runs recorded before steps counted every call. */
+  totals?: HistoryCallTotals;
+  /** How long the step took, setup and queueing included; absent on older runs. */
+  durationMs?: number;
   /** How long it queued for a free slot, recorded when a second or more. */
   waitedMs?: number;
   /** What `main` returned, as JSON. */

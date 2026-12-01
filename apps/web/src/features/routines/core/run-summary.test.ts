@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistoryCall, HistoryRecord } from './history';
 import type { StepDraft } from './routine-steps';
 import {
+  callErrorLine,
   callTally,
   defaultRun,
   failurePoint,
@@ -15,6 +16,7 @@ import {
   runActions,
   runSteps,
   sentenceLabel,
+  stepTally,
   stepTitle,
   writesFirst,
 } from './run-summary';
@@ -68,6 +70,36 @@ describe('call summary', () => {
       reads: 0,
       problems: 0,
     });
+  });
+
+  it('counts every call from a step’s totals, past the recorded ones', () => {
+    const recorded = [
+      call('a', { startedMs: 0, durationMs: 100 }),
+      call('b', { write: true, status: 'refused', startedMs: 100 }),
+      call('c', { status: 'unknown', startedMs: 200 }),
+    ];
+    expect(
+      stepTally({
+        ...code(recorded),
+        callsTruncated: true,
+        totals: { reads: 140, writes: 3, failed: 1 },
+      })
+    ).toEqual({ calls: 143, writes: 3, reads: 140, problems: 2 });
+    expect(
+      stepTally({
+        ...code(recorded.slice(0, 1)),
+        totals: { reads: 1, writes: 0, failed: 0 },
+      })
+    ).toEqual({ calls: 1, writes: 0, reads: 1, problems: 0, elapsedMs: 100 });
+    expect(stepTally(code(recorded))).toEqual(callTally(recorded));
+  });
+
+  it('reads a call error as its code and message', () => {
+    expect(
+      callErrorLine({ status: 409, code: 'conflict', message: 'Exists' })
+    ).toBe('conflict: Exists');
+    expect(callErrorLine({ message: 'offline' })).toBe('offline');
+    expect(callErrorLine({ status: 500 })).toBeUndefined();
   });
 
   it('lists problems, then writes, then reads grouped by operation', () => {

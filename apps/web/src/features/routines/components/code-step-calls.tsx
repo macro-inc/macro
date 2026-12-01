@@ -5,9 +5,10 @@ import { For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { HistoryCall, HistoryCodeStep } from '../core/history';
 import {
-  callTally,
+  callErrorLine,
   firstProblemCall,
   isProblemCall,
+  stepTally,
   writesFirst,
 } from '../core/run-summary';
 import {
@@ -62,6 +63,24 @@ function CallInspector(props: { call: HistoryCall }) {
         {field(
           t('routineRuns.tookLabel'),
           formatDuration(props.call.durationMs ?? 0)
+        )}
+      </Show>
+      <Show when={props.call.error?.status}>
+        {(status) =>
+          field(
+            t('routineRuns.responseLabel'),
+            t('routineRuns.httpStatus', { status: status() })
+          )
+        }
+      </Show>
+      <Show when={props.call.error && callErrorLine(props.call.error)}>
+        {(line) => (
+          <div class="contents">
+            <dt class="text-ink-muted">{t('routineRuns.errorLabel')}</dt>
+            <dd class="min-w-0 select-text break-words font-mono text-failure">
+              {line()}
+            </dd>
+          </div>
         )}
       </Show>
     </dl>
@@ -146,7 +165,7 @@ function CallRow(props: {
  */
 export function CodeStepCalls(props: { step: HistoryCodeStep }) {
   const calls = () => props.step.calls;
-  const tally = () => callTally(calls());
+  const tally = () => stepTally(props.step);
   const groups = () => writesFirst(calls());
   const readCount = () =>
     groups().reads.reduce((sum, group) => sum + group.calls.length, 0);
@@ -311,7 +330,12 @@ export function CodeStepCalls(props: { step: HistoryCodeStep }) {
         </Switch>
         <Show when={props.step.callsTruncated}>
           <p class="px-3 pb-1 text-xs text-ink-muted">
-            {t('routineRuns.truncated')}
+            {props.step.totals
+              ? t('routineRuns.truncatedOf', {
+                  shown: calls().length,
+                  count: tally().calls,
+                })
+              : t('routineRuns.truncated')}
           </p>
         </Show>
       </Card>

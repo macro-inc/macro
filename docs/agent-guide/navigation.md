@@ -1661,13 +1661,16 @@ outcome (**Failed at step N**), time, how long it took and waited, **Code acted
 as you** or **Code acted as the agent** for runs with code, what started it
 with **Open item**, then what it did (its changes, **Asked AI**, routines it
 created), or for a failed run the step and call that failed it. **Steps** lists
-every step of the configuration the run used, those it never reached marked
-**didn’t run**. A code step shows what it **Returned** by field (**Show JSON**)
+every step of the configuration the run used, with how long each took, those
+it never reached marked **didn’t run**. A code step shows what it **Returned** by field (**Show JSON**)
 and folds its calls into one line (**30 calls · 2 writes, 28 reads**); opened,
 **Writes first** lists calls that didn't go through, then **Changes**, then reads
 grouped by operation behind **Show N reads**, and **In order** lists every call
-by when it started. **Inspect** shows a call's operation, kind, status, start
-and duration; a step that failed opens with its failed call inspected. An **Ask
+by when it started; a step past 128 calls says **Showing the first 128 of N
+calls.** and still counts all N. **Inspect** shows a call's operation, kind,
+status, start and duration, and for a failed call its **Response** (**HTTP
+409**) and **Error** (`conflict: Label exists`), which a failed run's alert
+repeats; a step that failed opens with its failed call inspected. An **Ask
 AI** step has **Open conversation**, with **Open in new split** beside it on
 desktop. **Created by this run** lists the routines it created, each opening
 its page. Shift-click or Shift+Enter on a row opens the run's conversation in a
