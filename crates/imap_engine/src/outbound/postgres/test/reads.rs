@@ -65,7 +65,12 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
             path: "INBOX".into(),
             uid_validity: 1,
             highest_modseq: None,
-            sync_tier: None,
+            messages: None,
+            last_full_sync: None,
+            full_sync_due: None,
+            physical: true,
+            progress: Default::default(),
+            projection: Default::default(),
             sequence: 0,
             journal: Vec::new(),
         },
@@ -124,17 +129,17 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
             draft_correlation: None,
         },
     );
-    writer.state.locations.push(Location {
-        folder_id: "inbox".into(),
-        uid_validity: 1,
-        uid: 1,
-        message_id: "m:one".into(),
-        fingerprint: MessageFingerprint::new(
+    writer.state.locations.push(Location::new(
+        "inbox".into(),
+        1,
+        1,
+        "m:one".into(),
+        MessageFingerprint::new(
             b"synthetic",
             chrono::DateTime::from_timestamp(0, 0).unwrap(),
             0,
         ),
-    });
+    ));
     repo.save(&mut writer).await.unwrap();
     let one = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
@@ -155,6 +160,9 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),

@@ -115,10 +115,7 @@ async fn gmail_wire_scans_only_three_physical_folders_and_derives_native_label_f
         imap: login.clone(),
         smtp: login,
     };
-    let snapshot = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let snapshot = super::lab_snapshot(&protocol, &credentials).await.unwrap();
     server.await.unwrap();
     let selected = selects.lock().unwrap();
     assert_eq!(selected.len(), 3);
@@ -133,8 +130,8 @@ async fn gmail_wire_scans_only_three_physical_folders_and_derives_native_label_f
         .unwrap();
     assert_eq!(inbox.path, "All Mail");
     assert_eq!(inbox.messages.len(), 1);
-    assert_eq!(inbox.messages[0].gmail_message_id, Some(42));
-    assert_eq!(inbox.messages[0].native_thread_id.as_deref(), Some("g:30"));
+    assert_eq!(inbox.messages[0].native.message_id.as_deref(), Some("g:2a"));
+    assert_eq!(inbox.messages[0].native.thread_id.as_deref(), Some("g:30"));
     let project = snapshot
         .iter()
         .find(|f| f.folder.name == "Envoyés")
@@ -143,13 +140,10 @@ async fn gmail_wire_scans_only_three_physical_folders_and_derives_native_label_f
     assert_eq!(project.virtual_label.as_deref(), Some("Envoyés"));
     assert!(
         project.messages[0]
-            .gmail_labels
+            .labels
             .as_ref()
             .unwrap()
             .contains(&"Envoyés".to_owned())
     );
-    assert!(Arc::ptr_eq(
-        &inbox.messages[0].mime,
-        &project.messages[0].mime
-    ));
+    assert_eq!(inbox.messages[0].mime, project.messages[0].mime);
 }

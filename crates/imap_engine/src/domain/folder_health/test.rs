@@ -41,3 +41,41 @@ fn quiet_primary_requires_two_independent_ahead_observations_in_the_same_epoch()
     assert!(!stale.stale_after_probe(status(8, 11, 2), Some(server), 2500));
     assert!(!stale.should_probe(None, 3000, 500));
 }
+
+#[test]
+fn a_gmail_label_feed_watches_and_wakes_its_physical_all_mail_folder() {
+    use crate::domain::models::{Folder, FolderRole, FolderState};
+    let folder = |id: &str, physical: bool| {
+        let mut state = FolderState::new(
+            Folder {
+                sync_enabled: true,
+                id: id.into(),
+                parent_id: None,
+                name: id.into(),
+                role: FolderRole::Other,
+                has_children: false,
+                total_items: None,
+            },
+            "[Gmail]/All Mail".into(),
+        );
+        state.physical = physical;
+        state.virtual_label = Some(if physical {
+            "\\All".into()
+        } else {
+            "Work".into()
+        });
+        (id.to_owned(), state)
+    };
+    let folders = [folder("all", true), folder("work", false)]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let physical = super::physical_folder(&folders, &folders["work"]).unwrap();
+    assert_eq!(physical.folder.id, "all");
+    assert_eq!(
+        super::physical_folder(&folders, &folders["all"])
+            .unwrap()
+            .folder
+            .id,
+        "all"
+    );
+}

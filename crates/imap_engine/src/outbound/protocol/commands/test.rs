@@ -270,7 +270,12 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
             path: "INBOX".into(),
             uid_validity: 1,
             highest_modseq: None,
-            sync_tier: None,
+            messages: None,
+            last_full_sync: None,
+            full_sync_due: None,
+            physical: true,
+            progress: Default::default(),
+            projection: Default::default(),
             sequence: 0,
             journal: Vec::new(),
         },
@@ -293,17 +298,17 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
             draft_correlation: None,
         },
     );
-    state.locations.push(Location {
-        folder_id: "inbox".into(),
-        uid_validity: 1,
-        uid: 1,
-        message_id: "m:one".into(),
-        fingerprint: MessageFingerprint::new(
+    state.locations.push(Location::new(
+        "inbox".into(),
+        1,
+        1,
+        "m:one".into(),
+        MessageFingerprint::new(
             b"synthetic",
             chrono::DateTime::from_timestamp(0, 0).unwrap(),
             0,
         ),
-    });
+    ));
     let repository = Arc::new(MemoryRepository {
         fingerprint_calls: Default::default(),
         fingerprint_failure: Default::default(),
@@ -311,6 +316,9 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(state),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),

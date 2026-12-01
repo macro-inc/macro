@@ -23,6 +23,35 @@ pub(crate) struct MemoryRepository {
     pub(crate) owner_available: std::sync::atomic::AtomicBool,
     pub(crate) state: std::sync::Mutex<AccountState>,
     pub(crate) saved_unknown: std::sync::atomic::AtomicBool,
+    /// Unreadable locations by (folder, UIDVALIDITY, UID).
+    pub(crate) unreadable: std::sync::Mutex<BTreeMap<(String, u32, u32), UnreadableReason>>,
+    /// Rows returned by the largest single range read.
+    pub(crate) largest_range: std::sync::atomic::AtomicUsize,
+    /// Locations whose flags a reply left stale, by (folder, UIDVALIDITY, UID).
+    pub(crate) stale: std::sync::Mutex<BTreeSet<(String, u32, u32)>>,
+}
+impl Default for MemoryRepository {
+    fn default() -> Self {
+        Self {
+            fingerprint_calls: Default::default(),
+            fingerprint_failure: Default::default(),
+            renewal: Default::default(),
+            revision: Default::default(),
+            scoped_acquire_errors: Default::default(),
+            owner_claims: Default::default(),
+            owner_gate: Default::default(),
+            owner_errors: Default::default(),
+            releases: Default::default(),
+            acquire_gate: None,
+            command_leases: None,
+            owner_available: AtomicBool::new(true),
+            state: Default::default(),
+            saved_unknown: AtomicBool::new(false),
+            unreadable: Default::default(),
+            largest_range: Default::default(),
+            stale: Default::default(),
+        }
+    }
 }
 impl MemoryRepository {
     fn view(&self, binding: Binding, lease_id: Option<Uuid>) -> Account {
@@ -108,7 +137,11 @@ impl Repository for MemoryRepository {
         Ok(self.view(binding, Some(Uuid::now_v7())))
     }
 
-    async fn acquire_scoped(&self, binding: Binding, _: StateSelection) -> Result<Account, Error> {
+    async fn acquire_scoped(
+        &self,
+        binding: Binding,
+        selection: StateSelection,
+    ) -> Result<Account, Error> {
         if self
             .scoped_acquire_errors
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
@@ -116,7 +149,9 @@ impl Repository for MemoryRepository {
         {
             return Err(Error::AccountBusy);
         }
-        self.acquire(binding).await
+        let mut account = self.acquire(binding).await?;
+        account.loaded_for_sync = matches!(selection, StateSelection::Sync);
+        Ok(account)
     }
     async fn frozen_submission(
         &self,
@@ -151,32 +186,33 @@ impl Repository for MemoryRepository {
         }
         Ok(())
     }
-    async fn lookup_locations(
-        &self,
-        account: &Account,
-        fingerprints: &[MessageFingerprint],
-    ) -> Result<Vec<Location>, Error> {
-        account.lease_id.ok_or(Error::Conflict)?;
-        self.fingerprint_calls
-            .lock()
-            .unwrap()
-            .push(fingerprints.len());
-        if self.fingerprint_failure.load(Ordering::Acquire) {
-            return Err(Error::ConnectionUnavailable);
-        }
-        let requested = fingerprints.iter().copied().collect::<BTreeSet<_>>();
-        Ok(self
-            .state
-            .lock()
-            .unwrap()
-            .locations
-            .iter()
-            .filter(|l| requested.contains(&l.fingerprint))
-            .cloned()
-            .collect())
-    }
     async fn save_health(&self, account: &mut Account) -> Result<(), Error> {
-        self.save(account).await
+        account.lease_id.ok_or(Error::Conflict)?;
+        let small = account.state.small_state();
+        let mut state = self.state.lock().unwrap();
+        let AccountState {
+            needs_reauth,
+            mailbox_issue,
+            unreadable_messages,
+            notification_pending,
+            notification_pending_since,
+            send_day,
+            sends_today,
+            send_penalty_until,
+            sent_effects_cursor,
+            ..
+        } = small;
+        state.needs_reauth = needs_reauth;
+        state.mailbox_issue = mailbox_issue;
+        state.unreadable_messages = unreadable_messages;
+        state.notification_pending = notification_pending;
+        state.notification_pending_since = notification_pending_since;
+        state.send_day = send_day;
+        state.sends_today = sends_today;
+        state.send_penalty_until = send_penalty_until;
+        state.sent_effects_cursor = sent_effects_cursor;
+        account.revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
+        Ok(())
     }
 
     async fn save(&self, account: &mut Account) -> Result<(), Error> {
@@ -190,7 +226,16 @@ impl Repository for MemoryRepository {
             self.saved_unknown.store(true, Ordering::Release);
         }
         let mut state = self.state.lock().unwrap();
-        *state = account.state.clone();
+        if account.loaded_for_sync {
+            // A sync account writes mailbox rows through FolderIndex; its own save
+            // carries only draft and account changes, like the Postgres row diff.
+            state.drafts = account.state.drafts.clone();
+            state.sent_effects_cursor = account.state.sent_effects_cursor.clone();
+            state.notification_pending = account.state.notification_pending;
+            state.notification_pending_since = account.state.notification_pending_since;
+        } else {
+            *state = account.state.clone();
+        }
         account.revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
         Ok(())
     }
@@ -420,18 +465,17 @@ impl MailTransport for UncertainTransport {
     async fn verify(&self, _: &Credentials) -> Result<(), Error> {
         Ok(())
     }
-    async fn snapshot(
+    async fn open_folders(
         &self,
         credentials: &Credentials,
-        _: &AccountState,
-    ) -> Result<Vec<RemoteFolder>, Error> {
+    ) -> Result<Box<dyn FolderReader>, Error> {
         if let Some(control) = &self.provider_work {
             control.wait(credentials).await?;
             if let Some(error) = control.failures.get(&0) {
                 return Err(*error);
             }
         }
-        Ok(Vec::new())
+        Ok(Box::new(EmptyReader))
     }
     async fn apply(
         &self,
@@ -536,6 +580,752 @@ impl Notifier for RecordingNotifier {
             return Err(Error::ConnectionUnavailable);
         }
         self.0.lock().unwrap().push(notification);
+        Ok(())
+    }
+}
+
+impl MemoryRepository {
+    pub(crate) fn largest_range_read(&self) -> usize {
+        self.largest_range.load(Ordering::Acquire)
+    }
+    fn live(&self, key: &FolderKey) -> Vec<crate::domain::sync_core::StoredRow> {
+        let state = self.state.lock().unwrap();
+        let stale = self.stale.lock().unwrap();
+        let mut rows = state
+            .locations
+            .iter()
+            .filter(|l| {
+                l.folder_id == key.folder_id
+                    && l.uid_validity == key.uid_validity
+                    && l.uid > 0
+                    && l.vanished_at.is_none()
+            })
+            .map(|l| crate::domain::sync_core::StoredRow {
+                uid: l.uid,
+                message_id: Some(l.message_id.clone()),
+                flags: l.flags.clone(),
+                modseq: l.modseq,
+                labels: l.gmail_labels.clone(),
+                needs_refresh: stale.contains(&(l.folder_id.clone(), l.uid_validity, l.uid)),
+            })
+            .collect::<Vec<_>>();
+        rows.extend(
+            self.unreadable
+                .lock()
+                .unwrap()
+                .keys()
+                .filter(|(folder, epoch, _)| *folder == key.folder_id && *epoch == key.uid_validity)
+                .map(|(_, _, uid)| crate::domain::sync_core::StoredRow {
+                    uid: *uid,
+                    message_id: None,
+                    flags: Vec::new(),
+                    modseq: None,
+                    labels: None,
+                    needs_refresh: false,
+                }),
+        );
+        rows.sort_by_key(|r| r.uid);
+        rows
+    }
+    /// The folder state epoch maintenance compares rows with; 0 means not yet known.
+    fn current_epoch(state: &AccountState, folder_id: &str) -> Option<u32> {
+        state.folders.get(folder_id).map(|f| f.uid_validity)
+    }
+    /// Mirror `write_health`: page writes persist account health and wake intent.
+    fn write_health(&self, account: &mut Account) {
+        let small = account.state.small_state();
+        let mut state = self.state.lock().unwrap();
+        state.notification_pending = small.notification_pending;
+        state.notification_pending_since = small.notification_pending_since;
+        state.unreadable_messages = small.unreadable_messages;
+        state.mailbox_issue = small.mailbox_issue;
+        account.revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
+    }
+}
+
+fn same(location: &Location, locator: &crate::domain::sync_core::identity::Locator) -> bool {
+    location.folder_id == locator.folder_id
+        && location.uid_validity == locator.uid_validity
+        && location.uid == locator.uid
+}
+
+#[async_trait::async_trait]
+impl FolderIndex for MemoryRepository {
+    async fn window_end(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        after: u32,
+        rows: u32,
+    ) -> Result<Option<u32>, Error> {
+        Ok(self
+            .live(key)
+            .into_iter()
+            .filter(|r| r.message_id.is_some() && r.uid > after)
+            .nth(usize::try_from(rows.saturating_sub(1)).unwrap())
+            .map(|r| r.uid))
+    }
+    async fn read_range(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        range: crate::domain::sync_core::UidRange,
+    ) -> Result<Vec<crate::domain::sync_core::StoredRow>, Error> {
+        let rows = self
+            .live(key)
+            .into_iter()
+            .filter(|r| range.contains(r.uid))
+            .collect::<Vec<_>>();
+        self.largest_range.fetch_max(rows.len(), Ordering::AcqRel);
+        Ok(rows)
+    }
+    async fn read_uids(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        uids: &[u32],
+    ) -> Result<Vec<crate::domain::sync_core::StoredRow>, Error> {
+        Ok(self
+            .live(key)
+            .into_iter()
+            .filter(|r| uids.contains(&r.uid))
+            .collect())
+    }
+    async fn read_locations(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        after: u32,
+        limit: u32,
+    ) -> Result<Vec<Location>, Error> {
+        let mut rows = self
+            .state
+            .lock()
+            .unwrap()
+            .locations
+            .iter()
+            .filter(|l| {
+                l.folder_id == key.folder_id
+                    && l.uid_validity == key.uid_validity
+                    && l.uid > after
+                    && l.vanished_at.is_none()
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|l| l.uid);
+        rows.truncate(usize::try_from(limit).unwrap());
+        Ok(rows)
+    }
+    async fn read_repairs(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        after: u32,
+        limit: u32,
+        include_unreadable: bool,
+    ) -> Result<Vec<RepairRow>, Error> {
+        let mut rows = self
+            .unreadable
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((folder, epoch, uid), reason)| {
+                *folder == key.folder_id
+                    && *epoch == key.uid_validity
+                    && *uid > after
+                    && (include_unreadable || **reason == UnreadableReason::Pending)
+            })
+            .map(|((_, _, uid), reason)| RepairRow {
+                uid: *uid,
+                reason: Some(*reason),
+            })
+            .collect::<Vec<_>>();
+        rows.extend(
+            self.stale
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(folder, epoch, uid)| {
+                    *folder == key.folder_id && *epoch == key.uid_validity && *uid > after
+                })
+                .map(|(_, _, uid)| RepairRow {
+                    uid: *uid,
+                    reason: None,
+                }),
+        );
+        rows.sort_by_key(|row| row.uid);
+        rows.truncate(usize::try_from(limit).unwrap());
+        Ok(rows)
+    }
+    async fn owed_repairs(&self, _: &Account, key: &FolderKey) -> Result<OwedRepairs, Error> {
+        let unreadable = self.unreadable.lock().unwrap();
+        let mine =
+            |folder: &String, epoch: &u32| *folder == key.folder_id && *epoch == key.uid_validity;
+        Ok(OwedRepairs {
+            soon: unreadable.iter().any(|((folder, epoch, _), reason)| {
+                mine(folder, epoch) && *reason == UnreadableReason::Pending
+            }) || self
+                .stale
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(folder, epoch, _)| mine(folder, epoch)),
+            unreadable: unreadable.iter().any(|((folder, epoch, _), reason)| {
+                mine(folder, epoch) && *reason != UnreadableReason::Pending
+            }),
+        })
+    }
+    async fn locations_at(
+        &self,
+        _: &Account,
+        folders: &[String],
+        uid_validity: u32,
+        uids: &[u32],
+    ) -> Result<Vec<Location>, Error> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .locations
+            .iter()
+            .filter(|l| {
+                folders.contains(&l.folder_id)
+                    && l.uid_validity == uid_validity
+                    && uids.contains(&l.uid)
+                    && l.vanished_at.is_none()
+            })
+            .cloned()
+            .collect())
+    }
+    async fn members(
+        &self,
+        _: &Account,
+        key: &FolderKey,
+        ids: &[String],
+        excluding: &[u32],
+    ) -> Result<BTreeSet<String>, Error> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .locations
+            .iter()
+            .filter(|l| {
+                l.folder_id == key.folder_id
+                    && l.uid_validity == key.uid_validity
+                    && l.uid > 0
+                    && l.vanished_at.is_none()
+                    && ids.contains(&l.message_id)
+                    && !excluding.contains(&l.uid)
+            })
+            .map(|l| l.message_id.clone())
+            .collect())
+    }
+    async fn live_messages(
+        &self,
+        _: &Account,
+        ids: &[String],
+        excluding: &[crate::domain::sync_core::identity::Locator],
+    ) -> Result<BTreeSet<String>, Error> {
+        let state = self.state.lock().unwrap();
+        Ok(state
+            .locations
+            .iter()
+            .filter(|l| {
+                l.uid > 0
+                    && l.vanished_at.is_none()
+                    && ids.contains(&l.message_id)
+                    && Self::current_epoch(&state, &l.folder_id)
+                        .is_some_and(|epoch| epoch == 0 || epoch == l.uid_validity)
+                    && !excluding.iter().any(|locator| same(l, locator))
+            })
+            .map(|l| l.message_id.clone())
+            .collect())
+    }
+    async fn locations_of(&self, _: &Account, ids: &[String]) -> Result<Vec<Location>, Error> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .locations
+            .iter()
+            .filter(|l| ids.contains(&l.message_id) && l.uid > 0)
+            .cloned()
+            .collect())
+    }
+    async fn canonical_locations(
+        &self,
+        _: &Account,
+        ids: &[String],
+        excluding: &[crate::domain::sync_core::identity::Locator],
+        skip_folders: &[String],
+    ) -> Result<BTreeMap<String, Location>, Error> {
+        let state = self.state.lock().unwrap();
+        let mut found = state
+            .locations
+            .iter()
+            .filter(|l| {
+                l.uid > 0
+                    && l.vanished_at.is_none()
+                    && ids.contains(&l.message_id)
+                    && !skip_folders.contains(&l.folder_id)
+                    && Self::current_epoch(&state, &l.folder_id)
+                        .is_some_and(|epoch| epoch == 0 || epoch == l.uid_validity)
+                    && !excluding.iter().any(|locator| same(l, locator))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        found.sort_by(|a, b| (&a.folder_id, a.uid).cmp(&(&b.folder_id, b.uid)));
+        let mut chosen = BTreeMap::new();
+        for location in found {
+            chosen
+                .entry(location.message_id.clone())
+                .or_insert(location);
+        }
+        Ok(chosen)
+    }
+    async fn reserved_elsewhere(
+        &self,
+        _: &Account,
+        ids: &[String],
+        destination: &str,
+        now: DateTime<Utc>,
+    ) -> Result<BTreeSet<String>, Error> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .locations
+            .iter()
+            .filter(|l| {
+                l.uid == 0
+                    && ids.contains(&l.message_id)
+                    && l.folder_id != destination
+                    && l.fresh_since.is_some_and(|reserved| {
+                        reserved > now - crate::domain::sync_core::MOVE_RESERVATION_TTL
+                    })
+            })
+            .map(|l| l.message_id.clone())
+            .collect())
+    }
+    async fn candidates(
+        &self,
+        account: &Account,
+        fingerprints: &[MessageFingerprint],
+        destination: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Location>, Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        self.fingerprint_calls
+            .lock()
+            .unwrap()
+            .push(fingerprints.len());
+        if self.fingerprint_failure.load(Ordering::Acquire) {
+            return Err(Error::ConnectionUnavailable);
+        }
+        let state = self.state.lock().unwrap();
+        Ok(state
+            .locations
+            .iter()
+            .filter(|l| fingerprints.contains(&l.fingerprint))
+            .filter(|l| {
+                if l.uid == 0 {
+                    // A reservation for the destination, matchable until it expires.
+                    return destination == Some(l.folder_id.as_str())
+                        && l.fresh_since.is_some_and(|reserved| {
+                            reserved > now - crate::domain::sync_core::MOVE_RESERVATION_TTL
+                        });
+                }
+                l.vanished_at.is_some()
+                    || l.fresh_since.is_some()
+                    || Self::current_epoch(&state, &l.folder_id)
+                        .is_none_or(|epoch| epoch != 0 && epoch != l.uid_validity)
+            })
+            .cloned()
+            .collect())
+    }
+    async fn messages(&self, _: &Account, ids: &[String]) -> Result<Vec<Message>, Error> {
+        let state = self.state.lock().unwrap();
+        // Metadata only, as the Postgres index reads it.
+        Ok(ids
+            .iter()
+            .filter_map(|id| state.messages.get(id).cloned())
+            .map(|mut message| {
+                if !message.source_complete {
+                    message.mime_base64.clear();
+                }
+                message
+            })
+            .collect())
+    }
+    async fn thread_refs(
+        &self,
+        _: &Account,
+        references: &[String],
+    ) -> Result<BTreeMap<String, String>, Error> {
+        let state = self.state.lock().unwrap();
+        Ok(references
+            .iter()
+            .filter_map(|r| state.thread_refs.get(r).map(|t| (r.clone(), t.clone())))
+            .collect())
+    }
+    async fn sent_drafts(
+        &self,
+        _: &Account,
+        message_ids: &[String],
+    ) -> Result<BTreeMap<String, (String, DraftState)>, Error> {
+        let state = self.state.lock().unwrap();
+        let mut found = BTreeMap::new();
+        for (id, draft) in &state.drafts {
+            let message_id = draft
+                .frozen_content
+                .as_ref()
+                .unwrap_or(&draft.input.content)
+                .get("message_id")
+                .and_then(serde_json::Value::as_str)
+                .map(|value| value.trim_matches(['<', '>']).to_owned());
+            if let Some(message_id) = message_id.filter(|value| message_ids.contains(value)) {
+                let mut projected = draft.clone();
+                projected.frozen_content = None;
+                projected.input.content =
+                    serde_json::json!({"message_id": draft.input.content.get("message_id")});
+                found.insert(message_id, (id.clone(), projected));
+            }
+        }
+        Ok(found)
+    }
+    async fn apply(
+        &self,
+        account: &mut Account,
+        commit: PageCommit,
+        now: DateTime<Utc>,
+    ) -> Result<(), Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        {
+            let mut state = self.state.lock().unwrap();
+            for folder in commit.folders {
+                let entry = state
+                    .folders
+                    .entry(folder.folder.id.clone())
+                    .or_insert_with(|| folder.clone());
+                let journal = entry.journal.clone();
+                // Counters belong to an incarnation: a new epoch clears them.
+                let counters = if entry.uid_validity == folder.uid_validity {
+                    (
+                        entry.uid_next,
+                        entry.messages,
+                        entry.highest_modseq,
+                        entry.last_full_sync,
+                        entry.full_sync_due,
+                    )
+                } else {
+                    (None, None, None, None, None)
+                };
+                *entry = folder.clone();
+                (
+                    entry.uid_next,
+                    entry.messages,
+                    entry.highest_modseq,
+                    entry.last_full_sync,
+                    entry.full_sync_due,
+                ) = counters;
+                let mut merged = journal;
+                for change in folder.journal {
+                    if !merged.contains(&change) {
+                        merged.push(change);
+                    }
+                }
+                if let Some(oldest) = entry.sequence.checked_sub(JOURNAL_RETAINED) {
+                    merged.retain(|change| change.sequence > oldest);
+                }
+                entry.journal = merged;
+            }
+            for (id, draft) in commit.drafts {
+                if let Some(stored) = state.drafts.get_mut(&id) {
+                    let content = stored.input.content.clone();
+                    *stored = draft;
+                    stored.input.content = content;
+                }
+            }
+            for id in &commit.removed_messages {
+                state.messages.remove(id);
+            }
+            for (id, mut message) in commit.messages {
+                // A metadata-only write keeps the stored headers.
+                if message.mime_base64.is_empty()
+                    && let Some(stored) = state.messages.get(&id)
+                {
+                    message.mime_base64 = stored.mime_base64.clone();
+                }
+                state.messages.insert(id, message);
+            }
+            state.thread_refs.extend(commit.thread_refs);
+            state
+                .locations
+                .retain(|l| !commit.removed_locations.iter().any(|r| same(l, r)));
+            state.locations.retain(|l| {
+                l.uid != 0
+                    || !commit
+                        .removed_reservations
+                        .iter()
+                        .any(|(folder, message)| *folder == l.folder_id && *message == l.message_id)
+            });
+            let mut unreadable = self.unreadable.lock().unwrap();
+            let mut stale = self.stale.lock().unwrap();
+            unreadable.retain(|(folder, epoch, uid), _| {
+                !commit
+                    .removed_locations
+                    .iter()
+                    .any(|r| r.folder_id == *folder && r.uid_validity == *epoch && r.uid == *uid)
+                    && !commit
+                        .locations
+                        .contains_key(&(folder.clone(), *epoch, *uid))
+            });
+            for (key, location) in commit.locations {
+                stale.remove(&key);
+                state.locations.retain(|l| {
+                    !(l.folder_id == location.folder_id
+                        && l.uid_validity == location.uid_validity
+                        && l.uid == location.uid)
+                });
+                state.locations.push(location);
+            }
+            for (key, uid, reason) in commit.unreadable {
+                unreadable.insert((key.folder_id, key.uid_validity, uid), reason);
+            }
+            for (key, uid) in commit.stale {
+                stale.insert((key.folder_id, key.uid_validity, uid));
+            }
+            for vanished in &commit.vanished {
+                for location in state.locations.iter_mut().filter(|l| same(l, vanished)) {
+                    location.vanished_at = Some(now);
+                    location.fresh_since = None;
+                }
+            }
+        }
+        self.write_health(account);
+        Ok(())
+    }
+    async fn checkpoint(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        {
+            let mut state = self.state.lock().unwrap();
+            let journal = state
+                .folders
+                .get(&folder.folder.id)
+                .map(|f| f.journal.clone())
+                .unwrap_or_default();
+            let mut stored = folder.clone();
+            stored.journal = journal;
+            state.folders.insert(folder.folder.id.clone(), stored);
+        }
+        self.write_health(account);
+        Ok(())
+    }
+    async fn reset_folder(&self, account: &mut Account, folder: &FolderState) -> Result<(), Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        {
+            let mut state = self.state.lock().unwrap();
+            // A rebuild (same epoch) retires the feed's rows at once.
+            if state
+                .folders
+                .get(&folder.folder.id)
+                .is_some_and(|stored| stored.uid_validity == folder.uid_validity)
+            {
+                state.locations.retain(|l| l.folder_id != folder.folder.id);
+            }
+            let mut reset = folder.clone();
+            reset.journal.clear();
+            reset.uid_next = None;
+            reset.messages = None;
+            reset.highest_modseq = None;
+            reset.last_full_sync = None;
+            reset.full_sync_due = None;
+            // The caller's progress for the new incarnation commits with the reset.
+            state.folders.insert(folder.folder.id.clone(), reset);
+        }
+        self.write_health(account);
+        Ok(())
+    }
+    async fn retiring(&self, _: &Account, _: &str) -> Result<bool, Error> {
+        Ok(false)
+    }
+    async fn remove_folder(&self, account: &mut Account, folder_id: &str) -> Result<(), Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        self.state.lock().unwrap().folders.remove(folder_id);
+        self.write_health(account);
+        Ok(())
+    }
+    async fn maintain(
+        &self,
+        account: &mut Account,
+        now: DateTime<Utc>,
+        vanished_before: DateTime<Utc>,
+        reserved_before: DateTime<Utc>,
+        batch: u32,
+    ) -> Result<Maintenance, Error> {
+        account.lease_id.ok_or(Error::Conflict)?;
+        let batch = usize::try_from(batch).unwrap();
+        let mut round = Maintenance::default();
+        {
+            let mut state = self.state.lock().unwrap();
+            let epochs = state
+                .folders
+                .iter()
+                .map(|(id, f)| (id.clone(), f.uid_validity))
+                .collect::<BTreeMap<_, _>>();
+            for location in state
+                .locations
+                .iter_mut()
+                .filter(|l| {
+                    l.uid > 0
+                        && l.vanished_at.is_none()
+                        && epochs
+                            .get(&l.folder_id)
+                            .is_none_or(|epoch| *epoch != 0 && *epoch != l.uid_validity)
+                })
+                .take(batch)
+            {
+                location.vanished_at = Some(now);
+                location.fresh_since = None;
+                round.retired += 1;
+            }
+            {
+                let mut unreadable = self.unreadable.lock().unwrap();
+                let before = unreadable.len();
+                unreadable.retain(|(folder, epoch, _), _| {
+                    epochs
+                        .get(folder)
+                        .is_some_and(|current| *current == 0 || current == epoch)
+                });
+                round.retired_unreadable = u32::try_from(before - unreadable.len()).unwrap();
+            }
+            let due = state
+                .locations
+                .iter()
+                .filter(|l| l.uid > 0 && l.vanished_at.is_some_and(|at| at < vanished_before))
+                .take(batch)
+                .map(|l| {
+                    (
+                        l.folder_id.clone(),
+                        l.uid_validity,
+                        l.uid,
+                        l.message_id.clone(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            state.locations.retain(|l| {
+                !due.iter().any(|(folder, epoch, uid, _)| {
+                    *folder == l.folder_id && *epoch == l.uid_validity && *uid == l.uid
+                })
+            });
+            round.expired = u32::try_from(due.len()).unwrap();
+            let orphaned = due
+                .iter()
+                .map(|(_, _, _, id)| id.clone())
+                .collect::<BTreeSet<_>>();
+            for id in orphaned {
+                let kept = state.locations.iter().any(|l| l.message_id == id)
+                    || state
+                        .messages
+                        .get(&id)
+                        .is_some_and(|m| m.source_complete && m.draft_correlation.is_some());
+                if !kept && state.messages.remove(&id).is_some() {
+                    round.deleted_messages += 1;
+                }
+            }
+            let expiring = state
+                .locations
+                .iter()
+                .filter(|l| {
+                    l.uid == 0
+                        && l.fresh_since
+                            .is_some_and(|reserved| reserved < reserved_before)
+                })
+                .map(|l| l.message_id.clone())
+                .collect::<BTreeSet<_>>();
+            let before = state.locations.len();
+            state.locations.retain(|l| {
+                l.uid != 0
+                    || l.fresh_since
+                        .is_none_or(|reserved| reserved >= reserved_before)
+            });
+            round.expired_reservations = u32::try_from(before - state.locations.len()).unwrap();
+            // A reservation that was a message's last reference takes the message along.
+            for id in expiring {
+                let kept = state.locations.iter().any(|l| l.message_id == id)
+                    || state
+                        .messages
+                        .get(&id)
+                        .is_some_and(|m| m.source_complete && m.draft_correlation.is_some());
+                if !kept && state.messages.remove(&id).is_some() {
+                    round.deleted_messages += 1;
+                }
+            }
+        }
+        if round != Maintenance::default() {
+            if round.deleted_messages > 0 {
+                account.state.mark_notification_pending();
+            }
+            self.write_health(account);
+        }
+        Ok(round)
+    }
+    async fn unreadable_count(&self, _: &Account) -> Result<u32, Error> {
+        Ok(u32::try_from(
+            self.unreadable
+                .lock()
+                .unwrap()
+                .values()
+                .filter(|reason| **reason != UnreadableReason::Pending)
+                .count(),
+        )
+        .unwrap())
+    }
+}
+
+/// A server with no folders, for tests about admission and leases rather than mail.
+pub(crate) struct EmptyReader;
+#[async_trait::async_trait]
+impl FolderReader for EmptyReader {
+    fn caps(&self) -> crate::domain::sync_core::ServerCaps {
+        Default::default()
+    }
+    async fn catalog(
+        &mut self,
+        _: &crate::domain::account_settings::FolderPreferences,
+    ) -> Result<Vec<CatalogFolder>, Error> {
+        Ok(Vec::new())
+    }
+    async fn status(
+        &mut self,
+        _: &str,
+    ) -> Result<Option<crate::domain::sync_core::MailboxStatus>, Error> {
+        Ok(None)
+    }
+    async fn select(
+        &mut self,
+        _: &str,
+    ) -> Result<Option<crate::domain::sync_core::MailboxStatus>, Error> {
+        Ok(None)
+    }
+    async fn fetch(&mut self, _: FetchSet, _: FetchItems, _: Option<u64>) -> Result<(), Error> {
+        Err(Error::Invalid)
+    }
+    async fn next_rows(&mut self, _: usize) -> Result<Option<FetchedRows>, Error> {
+        Ok(None)
+    }
+    async fn abandon(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+    fn set_deadline(&mut self, _: tokio::time::Instant) {}
+    fn transfer_left(&self) -> usize {
+        usize::MAX
+    }
+    fn response_limit(&self, _: bool) -> usize {
+        0
+    }
+    async fn logout(self: Box<Self>) -> Result<(), Error> {
         Ok(())
     }
 }

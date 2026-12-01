@@ -390,12 +390,6 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
             .unwrap();
     }
     promote(&repository, old).await;
-    if matches!(during_data, DuringSmtpData::ChangeFolderSettings) {
-        let mut account = repository.acquire(old).await.unwrap();
-        account.state.sync_retry_at = Some(Utc::now() + chrono::Duration::hours(1));
-        repository.save_health(&mut account).await.unwrap();
-        repository.release(&account).await.unwrap();
-    }
 
     let engine = Arc::new(
         Engine::new_for_test(
@@ -562,9 +556,6 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
         )
         .await
         .unwrap();
-    if matches!(during_data, DuringSmtpData::ChangeFolderSettings) {
-        assert!(stored.state.sync_retry_at.is_none());
-    }
     let stored = &stored.state.drafts[&draft.id];
     assert_eq!(stored.submission.as_ref(), Some(&expected));
     assert!(!stored.sent_copy_attempted);

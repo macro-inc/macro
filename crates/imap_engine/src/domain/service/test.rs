@@ -4,8 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod admission;
 mod credential_health;
+pub(crate) mod fake_server;
 mod fakes;
 mod fingerprint;
+pub(crate) mod folder_sync;
 mod idle;
 mod ownership;
 mod reads;
@@ -15,203 +17,23 @@ pub(crate) use fakes::{
     MemoryRepository, ProviderWorkControl, RecordingNotifier, TestCipher, UncertainTransport,
 };
 
-#[test]
-fn moving_and_uidvalidity_reset_preserve_identity_and_emit_folder_removals() {
-    let received = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
-    let mime=b"From: sender@example.net\r\nTo: receiver@example.net\r\nMessage-ID: <stable@example.net>\r\nSubject: example\r\n\r\nHello".to_vec();
-    let mut state = AccountState::default();
-    merge_snapshot(
-        &mut state,
-        vec![RemoteFolder {
-            virtual_label: None,
-            uid_next: None,
-            phantom: None,
-            detected_role: None,
-            monitored: true,
-            folder: Folder {
-                sync_enabled: true,
-                id: "inbox".into(),
-                parent_id: None,
-                name: "INBOX".into(),
-                role: FolderRole::Inbox,
-                has_children: false,
-                total_items: Some(1),
-            },
-            path: "INBOX".into(),
-            uid_validity: 10,
-            highest_modseq: None,
-            sync_tier: SyncTier::Full,
-            messages: vec![RemoteMessage {
-                gmail_labels: None,
-                uid: 1,
-                flags: Vec::new(),
-                mime: mime.clone().into(),
-                size: 100,
-                received_at: received,
-                modseq: None,
-                gmail_message_id: None,
-                native_message_id: None,
-                native_thread_id: None,
-            }],
-        }],
-    )
-    .unwrap();
-    let original = state.messages.keys().next().unwrap().clone();
-    let checkpoint = changes(&state, "inbox", None).unwrap().position;
-    merge_snapshot(
-        &mut state,
-        vec![
-            RemoteFolder {
-                virtual_label: None,
-                uid_next: None,
-                phantom: None,
-                detected_role: None,
-                monitored: true,
-                folder: Folder {
-                    sync_enabled: true,
-                    id: "inbox".into(),
-                    parent_id: None,
-                    name: "INBOX".into(),
-                    role: FolderRole::Inbox,
-                    has_children: false,
-                    total_items: Some(0),
-                },
-                path: "INBOX".into(),
-                uid_validity: 10,
-                highest_modseq: None,
-                sync_tier: SyncTier::Full,
-                messages: Vec::new(),
-            },
-            RemoteFolder {
-                virtual_label: None,
-                uid_next: None,
-                phantom: None,
-                detected_role: None,
-                monitored: true,
-                folder: Folder {
-                    sync_enabled: true,
-                    id: "archive".into(),
-                    parent_id: None,
-                    name: "Archive".into(),
-                    role: FolderRole::Archive,
-                    has_children: false,
-                    total_items: Some(1),
-                },
-                path: "Archive".into(),
-                uid_validity: 20,
-                highest_modseq: None,
-                sync_tier: SyncTier::Full,
-                messages: vec![RemoteMessage {
-                    gmail_labels: None,
-                    uid: 99,
-                    flags: vec!["\\Seen".into()],
-                    mime: mime.clone().into(),
-                    size: 100,
-                    received_at: received,
-                    modseq: None,
-                    gmail_message_id: None,
-                    native_message_id: None,
-                    native_thread_id: None,
-                }],
-            },
-        ],
-    )
-    .unwrap();
-    assert_eq!(state.messages.len(), 1);
-    assert_eq!(state.messages.get(&original).unwrap().folder_id, "archive");
-    assert_eq!(
-        changes(&state, "inbox", Some(&checkpoint)).unwrap().removed,
-        vec![original.clone()]
-    );
-    let old_archive = changes(&state, "archive", None).unwrap().position;
-    merge_snapshot(
-        &mut state,
-        vec![RemoteFolder {
-            virtual_label: None,
-            uid_next: None,
-            phantom: None,
-            detected_role: None,
-            monitored: true,
-            folder: Folder {
-                sync_enabled: true,
-                id: "archive".into(),
-                parent_id: None,
-                name: "Archive".into(),
-                role: FolderRole::Archive,
-                has_children: false,
-                total_items: Some(1),
-            },
-            path: "Archive".into(),
-            uid_validity: 21,
-            highest_modseq: None,
-            sync_tier: SyncTier::Full,
-            messages: vec![RemoteMessage {
-                gmail_labels: None,
-                uid: 3,
-                flags: vec!["\\Seen".into()],
-                mime: mime.into(),
-                size: 100,
-                received_at: received,
-                modseq: None,
-                gmail_message_id: None,
-                native_message_id: None,
-                native_thread_id: None,
-            }],
-        }],
-    )
-    .unwrap();
-    assert!(state.messages.contains_key(&original));
-    assert_eq!(
-        changes(&state, "archive", Some(&old_archive)).unwrap_err(),
-        Error::CursorOutdated
-    );
-}
-
-#[test]
-fn equal_message_id_with_different_content_never_deduplicates_or_crosses_accounts() {
-    let received = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
-    let mut first = AccountState::default();
-    let mut second = AccountState::default();
-    for (state, body) in [(&mut first, "One"), (&mut second, "Two")] {
-        merge_snapshot(
-            state,
-            vec![RemoteFolder {
-                virtual_label: None,
-                uid_next: None,
-                phantom: None,
-                detected_role: None,
-                monitored: true,
-                folder: Folder {
-                    sync_enabled: true,
-                    id: "inbox".into(),
-                    parent_id: None,
-                    name: "INBOX".into(),
-                    role: FolderRole::Inbox,
-                    has_children: false,
-                    total_items: Some(1),
-                },
-                path: "INBOX".into(),
-                uid_validity: 10,
-                highest_modseq: None,
-                sync_tier: SyncTier::Full,
-                messages: vec![RemoteMessage {
-                    gmail_labels: None,
-                    uid: 1,
-                    flags: Vec::new(),
-                    size: 100,
-                    mime: format!("Message-ID: <same@attacker.example>\r\n\r\n{body}")
-                        .into_bytes()
-                        .into(),
-                    received_at: received,
-                    modseq: None,
-                    gmail_message_id: None,
-                    native_message_id: None,
-                    native_thread_id: None,
-                }],
-            }],
-        )
-        .unwrap();
+#[tokio::test]
+async fn equal_message_id_with_different_content_never_deduplicates_or_crosses_accounts() {
+    let mut states = Vec::new();
+    for body in ["One", "Two"] {
+        let server = sync_cost::inbox(0);
+        server.with(|s| {
+            let mut message = fake_server::FakeMessage::numbered(1);
+            message.header =
+                format!("Message-ID: <same@attacker.example>\r\nSubject: {body}\r\n\r\n")
+                    .into_bytes();
+            s.append("INBOX", message);
+        });
+        let f = sync_cost::fixture(server);
+        f.engine.execute(f.binding, sync_cost::SYNC).await.unwrap();
+        states.push(f.repository.state.lock().unwrap().clone());
     }
+    let (first, second) = (&states[0], &states[1]);
     assert_ne!(first.messages.keys().next(), second.messages.keys().next());
     assert_ne!(
         first.messages.values().next().unwrap().thread_id,
@@ -222,13 +44,8 @@ fn equal_message_id_with_different_content_never_deduplicates_or_crosses_account
 #[test]
 fn initial_pages_use_keyset_and_later_changes_remain_visible() {
     let mut state = AccountState::default();
-    let mut folder = FolderState {
-        monitored: true,
-        virtual_label: None,
-        uid_next: None,
-        phantom: None,
-        detected_role: None,
-        folder: Folder {
+    let mut folder = FolderState::new(
+        Folder {
             sync_enabled: true,
             id: "inbox".into(),
             parent_id: None,
@@ -237,26 +54,23 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
             has_children: false,
             total_items: None,
         },
-        path: "INBOX".into(),
-        uid_validity: 10,
-        highest_modseq: None,
-        sync_tier: Some(SyncTier::Full),
-        sequence: 501,
-        journal: Vec::new(),
-    };
+        "INBOX".into(),
+    );
+    folder.uid_validity = 10;
+    folder.sequence = 501;
     for n in 0..501 {
         let id = format!("m:{n:04}");
-        state.locations.push(Location {
-            folder_id: "inbox".into(),
-            uid_validity: 10,
-            uid: n + 1,
-            message_id: id.clone(),
-            fingerprint: MessageFingerprint::new(
+        state.locations.push(Location::new(
+            "inbox".into(),
+            10,
+            n + 1,
+            id.clone(),
+            MessageFingerprint::new(
                 id.as_bytes(),
                 chrono::DateTime::from_timestamp(0, 0).unwrap(),
                 0,
             ),
-        });
+        ));
         folder.journal.push(Change {
             sequence: u64::from(n) + 1,
             id,
@@ -268,17 +82,13 @@ fn initial_pages_use_keyset_and_later_changes_remain_visible() {
     assert!(first.has_more);
     assert_eq!(first.changed.len(), 500);
     state.locations.retain(|l| l.message_id != "m:0001");
-    state.locations.push(Location {
-        folder_id: "inbox".into(),
-        uid_validity: 10,
-        uid: 999,
-        message_id: "m:0000a".into(),
-        fingerprint: MessageFingerprint::new(
-            b"new",
-            chrono::DateTime::from_timestamp(0, 0).unwrap(),
-            0,
-        ),
-    });
+    state.locations.push(Location::new(
+        "inbox".into(),
+        10,
+        999,
+        "m:0000a".into(),
+        MessageFingerprint::new(b"new", chrono::DateTime::from_timestamp(0, 0).unwrap(), 0),
+    ));
     let folder = state.folders.get_mut("inbox").unwrap();
     folder.sequence = 502;
     folder.journal.push(Change {
@@ -302,6 +112,9 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -458,6 +271,9 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -564,107 +380,6 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
 }
 
-#[test]
-fn interrupted_uidvalidity_reset_keeps_the_committed_view_until_a_complete_pass() {
-    let mut state = AccountState::default();
-    let folder = Folder {
-        sync_enabled: true,
-        id: "inbox".into(),
-        parent_id: None,
-        name: "INBOX".into(),
-        role: FolderRole::Inbox,
-        has_children: false,
-        total_items: Some(1),
-    };
-    let source=b"From: sender@example.net\r\nMessage-ID: <epoch-interrupted@example.net>\r\nSubject: stable\r\n\r\n".to_vec();
-    let message = RemoteMessage {
-        gmail_labels: None,
-        uid: 1,
-        flags: Vec::new(),
-        mime: source.into(),
-        size: 80,
-        received_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
-        modseq: None,
-        gmail_message_id: None,
-        native_message_id: None,
-        native_thread_id: None,
-    };
-    merge_snapshot(
-        &mut state,
-        vec![RemoteFolder {
-            virtual_label: None,
-            uid_next: Some(2),
-            phantom: None,
-            detected_role: None,
-            monitored: true,
-            folder: folder.clone(),
-            path: "INBOX".into(),
-            uid_validity: 10,
-            highest_modseq: None,
-            sync_tier: SyncTier::Full,
-            messages: vec![message.clone()],
-        }],
-    )
-    .unwrap();
-    let id = state.messages.keys().next().unwrap().clone();
-    let cursor = changes(&state, "inbox", None).unwrap().position;
-    let marker = super::super::folder_health::PhantomFolder::failed(
-        None,
-        super::super::folder_health::FolderStatus {
-            uid_validity: Some(20),
-            uid_next: Some(5),
-            messages: 1,
-        },
-        Utc::now().timestamp_millis(),
-    );
-    // A tagged SELECT refusal after STATUS observes the replacement epoch cannot erase the prior committed view.
-    merge_snapshot(
-        &mut state,
-        vec![RemoteFolder {
-            virtual_label: None,
-            uid_next: Some(2),
-            phantom: Some(marker),
-            detected_role: None,
-            monitored: false,
-            folder: folder.clone(),
-            path: "INBOX".into(),
-            uid_validity: 10,
-            highest_modseq: None,
-            sync_tier: SyncTier::Full,
-            messages: Vec::new(),
-        }],
-    )
-    .unwrap();
-    assert!(state.messages.contains_key(&id));
-    assert_eq!(state.folders["inbox"].uid_validity, 10);
-    assert!(changes(&state, "inbox", Some(&cursor)).is_ok());
-    let mut replacement = message;
-    replacement.uid = 4;
-    merge_snapshot(
-        &mut state,
-        vec![RemoteFolder {
-            virtual_label: None,
-            uid_next: Some(5),
-            phantom: None,
-            detected_role: None,
-            monitored: true,
-            folder,
-            path: "INBOX".into(),
-            uid_validity: 20,
-            highest_modseq: None,
-            sync_tier: SyncTier::Full,
-            messages: vec![replacement],
-        }],
-    )
-    .unwrap();
-    assert_eq!(state.messages.keys().next(), Some(&id));
-    assert!(state.folders["inbox"].phantom.is_none());
-    assert!(matches!(
-        changes(&state, "inbox", Some(&cursor)),
-        Err(Error::CursorOutdated)
-    ));
-}
-
 mod gmail;
 
 #[tokio::test]
@@ -677,6 +392,9 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -821,6 +539,9 @@ async fn an_actor_that_loses_its_first_owner_claim_exits_instead_of_holding_capa
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(false),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -872,6 +593,9 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -975,13 +699,4 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
     // the persisted current state above proves it was subsequently cleared.
     assert!(repository.saved_unknown.load(Ordering::Acquire));
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
-}
-
-fn merge_snapshot(
-    state: &mut AccountState,
-    remote: Vec<RemoteFolder>,
-) -> Result<super::sync::SnapshotChanges, Error> {
-    let fingerprints = super::sync::new_fingerprints(state, &remote);
-    let matches = state.locations.clone();
-    super::sync::merge_snapshot(state, remote, &fingerprints, &matches)
 }

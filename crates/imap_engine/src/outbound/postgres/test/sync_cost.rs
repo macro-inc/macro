@@ -3,7 +3,7 @@ use crate::domain::service::{
     Engine,
     test::{
         RecordingNotifier, TestCipher,
-        sync_cost::{SnapshotTransport, inbox},
+        sync_cost::{SYNC, inbox},
     },
 };
 use std::sync::Arc;
@@ -25,34 +25,41 @@ async fn unchanged_ten_thousand_message_sync_preserves_the_committed_revision(po
     .unwrap();
     sqlx::query!("INSERT INTO imap_accounts(link_id,user_id,sync_generation,grant_generation,credential_ciphertext,state) VALUES($1,'owner',1,1,decode('01','hex'),$2)", binding.link_id, serde_json::to_value(AccountState::default()).unwrap())
         .execute(&pool).await.unwrap();
-    let repository = Arc::new(PgRepository::new(pool));
+    let repository = Arc::new(PgRepository::new(pool.clone()));
     let notifier = Arc::new(RecordingNotifier::default());
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
         repository.clone(),
         Arc::new(TestCipher),
-        Arc::new(SnapshotTransport::new(vec![
-            inbox(10_000, 10_001),
-            inbox(10_000, 10_001),
-        ])),
+        Arc::new(inbox(10_000)),
         tokio_util::task::TaskTracker::new(),
         tokio_util::sync::CancellationToken::new(),
     )
     .with_notifier(notifier.clone());
-    engine.execute(binding, Operation::Sync).await.unwrap();
+    engine.execute(binding, SYNC).await.unwrap();
     let before = repository
         .acquire_scoped(binding, StateSelection::Sync)
         .await
         .unwrap();
-    assert_eq!(before.state.messages.len(), 10_000);
+    assert_eq!(indexed(&pool, binding.link_id).await, Some(10_000));
     repository.release(&before).await.unwrap();
-    engine.execute(binding, Operation::Sync).await.unwrap();
+    engine.execute(binding, SYNC).await.unwrap();
     let after = repository
         .acquire_scoped(binding, StateSelection::Sync)
         .await
         .unwrap();
     assert_eq!(after.revision, before.revision);
-    assert_eq!(after.state.messages.len(), 10_000);
+    assert_eq!(indexed(&pool, binding.link_id).await, Some(10_000));
     repository.release(&after).await.unwrap();
     assert_eq!(notifier.0.lock().unwrap().len(), 1);
+}
+
+async fn indexed(pool: &PgPool, link: Uuid) -> Option<i64> {
+    sqlx::query_scalar!(
+        "SELECT count(*) FROM imap_message_locations WHERE link_id = $1",
+        link
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }

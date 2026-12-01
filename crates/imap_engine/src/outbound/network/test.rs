@@ -50,6 +50,7 @@ fn input(bytes: Vec<u8>) -> Stream {
         line: Vec::new(),
         literal: 0,
         meter: ReadMeter::default(),
+        wrote_cr: false,
     }
 }
 

@@ -53,6 +53,9 @@ async fn a_planned_idle_restart_stays_stable_and_rearms_without_rescanning() {
         owner_available: AtomicBool::new(true),
         state: Default::default(),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
     });
     let idle = Arc::new(IdleWorkControl {
         entries: Default::default(),
@@ -163,6 +166,9 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
         owner_available: AtomicBool::new(true),
         state: Default::default(),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
     });
     let idle = Arc::new(IdleWorkControl {
         entries: Default::default(),
@@ -282,4 +288,25 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
     cancelled.cancel();
     actor.await.unwrap();
+}
+
+#[test]
+fn a_watched_folder_wake_scopes_the_pass_and_any_other_wake_checks_every_folder() {
+    let wake = super::super::actor::AccountWake::default();
+    wake.folder("b".into());
+    wake.folder("a".into());
+    assert_eq!(
+        wake.take(),
+        SyncScope::Folders {
+            ids: vec!["a".into(), "b".into()]
+        }
+    );
+    wake.folder("a".into());
+    wake.all();
+    assert_eq!(wake.take(), SyncScope::All);
+    assert_eq!(
+        wake.take(),
+        SyncScope::All,
+        "a wake without a request checks every folder"
+    );
 }

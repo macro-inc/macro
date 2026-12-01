@@ -440,6 +440,9 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
         owner_available: AtomicBool::new(true),
         state: Default::default(),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
     });
     // The repository and cipher are test adapters; all mailbox commands and
     // headers below cross verified TLS to the real Dovecot lab.
@@ -451,7 +454,15 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
         tokio_util::task::TaskTracker::new(),
         tokio_util::sync::CancellationToken::new(),
     );
-    engine.execute(binding, Operation::Sync).await.unwrap();
+    engine
+        .execute(
+            binding,
+            Operation::Sync {
+                scope: SyncScope::All,
+            },
+        )
+        .await
+        .unwrap();
     let committed = repository.state.lock().unwrap().clone();
     assert!(committed.messages.is_empty());
     assert!(
@@ -475,7 +486,15 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
     .expect("mail already in SELECT must not wait for IDLE")
     .unwrap();
     assert_eq!(outcome, WaitOutcome::Changed);
-    engine.execute(binding, Operation::Sync).await.unwrap();
+    engine
+        .execute(
+            binding,
+            Operation::Sync {
+                scope: SyncScope::All,
+            },
+        )
+        .await
+        .unwrap();
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(repository.state.lock().unwrap().messages.len(), 1);
     assert_eq!(repository.state.lock().unwrap().locations.len(), 1);

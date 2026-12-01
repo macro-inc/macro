@@ -18,7 +18,12 @@ fn folder(id: &str, path: &str, label: Option<&str>, role: FolderRole) -> Folder
         path: path.into(),
         uid_validity: 1,
         highest_modseq: None,
-        sync_tier: None,
+        messages: None,
+        last_full_sync: None,
+        full_sync_due: None,
+        physical: true,
+        progress: Default::default(),
+        projection: Default::default(),
         sequence: 0,
         journal: Vec::new(),
     }

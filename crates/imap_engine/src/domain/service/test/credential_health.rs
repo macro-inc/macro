@@ -47,6 +47,9 @@ fn fixture(failure: Error) -> Fixture {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),
@@ -263,11 +266,8 @@ async fn failed_host_hint_is_flushed_before_idle_without_waiting_for_another_sna
     } = fixture(Error::CredentialsUnavailable);
     cipher.recovered.store(true, Ordering::Release);
     // The empty remote snapshot removes a previously indexed mailbox.
-    merge_snapshot(
-        &mut repository.state.lock().unwrap(),
-        super::sync_cost::inbox(1, 2),
-    )
-    .unwrap();
+    *repository.state.lock().unwrap() =
+        super::sync_cost::indexed_inbox(b"Message-ID: <1@example.net>\r\n\r\n", 64);
     // The host is unavailable while that mailbox change is committed.
     notifier.1.store(20, Ordering::Release);
     let cancel = CancellationToken::new();
@@ -291,11 +291,8 @@ async fn failed_host_hint_is_flushed_before_idle_without_waiting_for_another_sna
 #[tokio::test(start_paused = true)]
 async fn unavailable_host_hint_does_not_block_the_next_provider_round() {
     let mut fixture = fixture(Error::CredentialsUnavailable);
-    merge_snapshot(
-        &mut fixture.repository.state.lock().unwrap(),
-        super::sync_cost::inbox(1, 2),
-    )
-    .unwrap();
+    *fixture.repository.state.lock().unwrap() =
+        super::sync_cost::indexed_inbox(b"Message-ID: <1@example.net>\r\n\r\n", 64);
     fixture.cipher.recovered.store(true, Ordering::Release);
     fixture.notifier.1.store(u32::MAX, Ordering::Release);
     let cancel = CancellationToken::new();

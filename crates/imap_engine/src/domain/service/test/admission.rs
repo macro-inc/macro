@@ -9,6 +9,9 @@ async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -71,6 +74,9 @@ async fn smtp_receives_the_original_deadline_after_waiting_for_admission() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -147,6 +153,9 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -188,7 +197,12 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
         .unwrap();
     let mut queued_syncs = Vec::new();
     for _ in 0..16 {
-        let mut queued = Box::pin(engine.execute(binding, Operation::Sync));
+        let mut queued = Box::pin(engine.execute(
+            binding,
+            Operation::Sync {
+                scope: SyncScope::All,
+            },
+        ));
         assert!(futures::poll!(queued.as_mut()).is_pending());
         queued_syncs.push(queued);
     }
@@ -213,43 +227,8 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
 #[tokio::test]
 async fn ingestion_burst_does_not_queue_a_user_message_read() {
     for class in [OperationClass::Ingestion, OperationClass::Import] {
-        let mut state = AccountState::default();
-        merge_snapshot(
-            &mut state,
-            vec![RemoteFolder {
-                virtual_label: None,
-                uid_next: Some(2),
-                phantom: None,
-                detected_role: None,
-                monitored: true,
-                folder: Folder {
-                    sync_enabled: true,
-                    id: "inbox".into(),
-                    parent_id: None,
-                    name: "INBOX".into(),
-                    role: FolderRole::Inbox,
-                    has_children: false,
-                    total_items: Some(1),
-                },
-                path: "INBOX".into(),
-                uid_validity: 1,
-                highest_modseq: None,
-                sync_tier: SyncTier::Full,
-                messages: vec![RemoteMessage {
-                    gmail_labels: None,
-                    uid: 1,
-                    flags: Vec::new(),
-                    mime: Arc::from(b"Message-ID: <ingestion@example.net>\r\n\r\n".as_slice()),
-                    size: 64,
-                    received_at: Utc::now(),
-                    modseq: None,
-                    gmail_message_id: None,
-                    native_message_id: None,
-                    native_thread_id: None,
-                }],
-            }],
-        )
-        .unwrap();
+        let state =
+            super::sync_cost::indexed_inbox(b"Message-ID: <ingestion@example.net>\r\n\r\n", 64);
         let message_id = state.messages.keys().next().unwrap().clone();
         let repository = Arc::new(MemoryRepository {
             fingerprint_calls: Default::default(),
@@ -258,6 +237,9 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
             scoped_acquire_errors: Default::default(),
             state: std::sync::Mutex::new(state),
             saved_unknown: AtomicBool::new(false),
+            unreadable: Default::default(),
+            largest_range: Default::default(),
+            stale: Default::default(),
             command_leases: None,
             owner_available: AtomicBool::new(true),
             owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -356,6 +338,9 @@ async fn queued_accounts_rotate_after_stalled_and_cancelled_sync_rounds() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -401,7 +386,12 @@ async fn queued_accounts_rotate_after_stalled_and_cancelled_sync_rounds() {
     let mut rounds = Vec::new();
     let began = tokio::time::Instant::now();
     for binding in &bindings {
-        let mut round = Box::pin(engine.execute(*binding, Operation::Sync));
+        let mut round = Box::pin(engine.execute(
+            *binding,
+            Operation::Sync {
+                scope: SyncScope::All,
+            },
+        ));
         assert!(futures::poll!(round.as_mut()).is_pending());
         rounds.push(Some(round));
     }
@@ -453,6 +443,9 @@ async fn configured_sync_capacity_bounds_started_rounds_without_limiting_binding
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -501,8 +494,18 @@ async fn configured_sync_capacity_bounds_started_rounds_without_limiting_binding
         link_id: Uuid::now_v7(),
         ..first
     };
-    let mut active = Box::pin(engine.execute(first, Operation::Sync));
-    let mut queued = Box::pin(engine.execute(second, Operation::Sync));
+    let mut active = Box::pin(engine.execute(
+        first,
+        Operation::Sync {
+            scope: SyncScope::All,
+        },
+    ));
+    let mut queued = Box::pin(engine.execute(
+        second,
+        Operation::Sync {
+            scope: SyncScope::All,
+        },
+    ));
     assert!(futures::poll!(active.as_mut()).is_pending());
     assert!(futures::poll!(queued.as_mut()).is_pending());
     assert_eq!(observed.try_recv().unwrap(), first.link_id);
@@ -524,6 +527,9 @@ async fn sync_state_loading_counts_toward_the_round_work_budget() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -556,7 +562,12 @@ async fn sync_state_loading_counts_toward_the_round_work_budget() {
         sync_generation: 1,
         grant_generation: 1,
     };
-    let mut round = Box::pin(engine.execute(binding, Operation::Sync));
+    let mut round = Box::pin(engine.execute(
+        binding,
+        Operation::Sync {
+            scope: SyncScope::All,
+        },
+    ));
     assert!(futures::poll!(round.as_mut()).is_pending());
     tokio::time::advance(SYNC_ROUND_BUDGET).await;
     match futures::poll!(round.as_mut()) {
@@ -601,6 +612,9 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
         scoped_acquire_errors: Default::default(),
         state: std::sync::Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -639,7 +653,12 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
         grant_generation: 1,
     };
     async {
-        let mut queued = Box::pin(engine.execute(binding, Operation::Sync));
+        let mut queued = Box::pin(engine.execute(
+            binding,
+            Operation::Sync {
+                scope: SyncScope::All,
+            },
+        ));
         assert!(futures::poll!(queued.as_mut()).is_pending());
         engine.report_admission_saturation();
         assert_eq!(capture.closed.load(Ordering::Relaxed), 1);

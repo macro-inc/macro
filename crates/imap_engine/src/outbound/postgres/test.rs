@@ -1,5 +1,5 @@
 mod credential_health;
-mod fingerprint;
+mod folder_index;
 mod reads;
 mod restart;
 mod send_lifetime;
@@ -260,12 +260,11 @@ async fn connection_owner_takeover_is_fenced_and_old_owner_cannot_release_succes
         .unwrap();
     let mut size_limited = repo.acquire(binding).await.unwrap();
     size_limited.state.mailbox_issue =
-        Some(models_email::service::link::MailboxIssue::SnapshotTooLarge);
-    size_limited.state.sync_size_failures = 6;
-    size_limited.state.sync_retry_at = Some(Utc::now() + Duration::hours(24));
+        Some(models_email::service::link::MailboxIssue::CredentialsUnreadable);
+    size_limited.state.unreadable_messages = 6;
     repo.save_health(&mut size_limited).await.unwrap();
     repo.release(&size_limited).await.unwrap();
-    // A manual reconnect advances the binding and clears the durable delay
+    // A manual reconnect advances the binding and clears mailbox health
     // without deleting the mailbox index or logging in to a provider here.
     let reconnect = Uuid::now_v7();
     repo.put_verification(VerifiedAccount {
@@ -302,8 +301,7 @@ async fn connection_owner_takeover_is_fenced_and_old_owner_cannot_release_succes
         .unwrap();
     let reconnected = repo.acquire(binding).await.unwrap();
     assert_eq!(reconnected.state.mailbox_issue, None);
-    assert_eq!(reconnected.state.sync_size_failures, 0);
-    assert_eq!(reconnected.state.sync_retry_at, None);
+    assert_eq!(reconnected.state.unreadable_messages, 0);
     repo.release(&reconnected).await.unwrap();
     // Cancellation during hydration drops the still-uncommitted claim. A peer
     // fails fast on its row lock and can acquire immediately after rollback.
@@ -514,7 +512,12 @@ async fn large_mailbox_point_reads_and_writes_preserve_unloaded_rows(pool: PgPoo
         path: "INBOX".into(),
         uid_validity: 1,
         highest_modseq: Some(1),
-        sync_tier: Some(SyncTier::Condstore),
+        messages: None,
+        last_full_sync: None,
+        full_sync_due: None,
+        physical: true,
+        progress: Default::default(),
+        projection: Default::default(),
         sequence: 0,
         journal: Vec::new(),
     };
@@ -567,20 +570,14 @@ async fn large_mailbox_point_reads_and_writes_preserve_unloaded_rows(pool: PgPoo
     .unwrap();
     sqlx::query!(
         r#"
-        INSERT INTO imap_state_entries (link_id, kind, key, folder_id, message_id, fingerprint, document)
+        INSERT INTO imap_message_locations (link_id, folder_id, uid_validity, uid, message_id, fingerprint)
         SELECT
             $1,
-            'location',
-            'inbox:1:' || n,
             'inbox',
+            1,
+            n,
             'm:' || lpad(n::text, 6, '0'),
-            decode(md5(n::text)||md5(n::text),'hex'),
-            jsonb_build_object(
-                'folder_id', 'inbox',
-                'uid_validity', 1,
-                'uid', n,
-                'message_id', 'm:' || lpad(n::text, 6, '0')
-            )
+            decode(md5(n::text)||md5(n::text),'hex')
         FROM
             generate_series(1, 100000) n
         "#,
@@ -613,8 +610,9 @@ async fn large_mailbox_point_reads_and_writes_preserve_unloaded_rows(pool: PgPoo
         .acquire_scoped(binding, StateSelection::Sync)
         .await
         .unwrap();
-    assert_eq!(full.state.messages.len(), 100_000);
-    assert_eq!(full.state.locations.len(), 100_000);
+    // Sync reads mailbox rows page by page; its acquisition holds folders and drafts only.
+    assert!(full.state.messages.is_empty());
+    assert!(full.state.locations.is_empty());
     assert_eq!(full.state.folders.len(), 1);
     repo.release(&full).await.unwrap();
     let untouched = sqlx::query_scalar!(
@@ -765,9 +763,12 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
     };
     let repository = PgRepository::new(pool.clone());
     let mut draft_account = repository.acquire(binding).await.unwrap();
-    let bytes =
-        serde_json::json!({"message_id":"one@example.net","attachments":[vec![1_u8; 256 * 1024]]});
-    for id in ["m:one", "m:other"] {
+    let frozen = |message_id: &str| serde_json::json!({"message_id": message_id, "attachments": [vec![1_u8; 256 * 1024]]});
+    let bytes = frozen("other@example.net");
+    for (id, message_id) in [
+        ("m:one", "one@example.net"),
+        ("m:other", "other@example.net"),
+    ] {
         draft_account.state.drafts.insert(
             id.into(),
             DraftState {
@@ -783,13 +784,13 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
                     correlation: Uuid::now_v7(),
                     revision: 1,
                     reply_to: None,
-                    content: serde_json::json!({"message_id":"one@example.net"}),
+                    content: serde_json::json!({"message_id": message_id}),
                 },
                 attachments: Default::default(),
                 submission: Some(SubmissionOutcome::Accepted),
                 sent_copy_pending: true,
                 sent_copy_attempted: false,
-                frozen_content: Some(bytes.clone()),
+                frozen_content: Some(frozen(message_id)),
                 answered_pending: false,
             },
         );
@@ -840,45 +841,78 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
         .acquire_scoped(binding, StateSelection::Sync)
         .await
         .unwrap();
-    assert_eq!(sync.state.drafts.len(), 3);
-    assert!(
-        sync.state.drafts["m:unsent"]
-            .input
-            .content
-            .get("body_html")
-            .is_none()
-    );
+    // Sync loads only accepted drafts with post-send effects pending, as Message-IDs.
     assert_eq!(
-        sync.state.drafts["m:unsent"].input.content,
-        serde_json::json!({"message_id": "unsent@example.net"}),
+        sync.state
+            .drafts
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["m:one", "m:other"]
     );
-    assert!(sync.state.messages["m:one"].mime_base64.is_empty());
-    assert!(sync.state.messages["m:one"].source_complete);
     assert!(
         sync.state
             .drafts
             .values()
             .all(|draft| draft.frozen_content.is_none())
     );
+    assert!(
+        sync.state.messages.is_empty(),
+        "sync reads messages page by page"
+    );
+    let found = repository
+        .sent_drafts(
+            &sync,
+            &[
+                "one@example.net".to_owned(),
+                "unsent@example.net".to_owned(),
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 2);
+    let (unsent_key, unsent_projection) = &found["unsent@example.net"];
+    assert_eq!(unsent_key, "m:unsent");
+    assert!(unsent_projection.input.content.get("body_html").is_none());
+    assert_eq!(
+        unsent_projection.input.content,
+        serde_json::json!({"message_id": "unsent@example.net"}),
+    );
+    assert!(
+        found
+            .values()
+            .all(|(_, draft)| draft.frozen_content.is_none())
+    );
     assert_eq!(
         repository.frozen_submission(&sync, "m:one").await.unwrap(),
-        Some(bytes.clone())
+        Some(frozen("one@example.net"))
     );
-    sync.state
-        .drafts
-        .get_mut("m:one")
-        .unwrap()
-        .sent_copy_pending = false;
+    let mut accepted = found["one@example.net"].1.clone();
+    accepted.sent_copy_pending = false;
     // A metadata-only write must not replace the stored draft content.
-    sync.state
-        .drafts
-        .get_mut("m:unsent")
-        .unwrap()
-        .answered_pending = true;
-    let sent = sync.state.messages.get_mut("m:one").unwrap();
+    let mut unsent = unsent_projection.clone();
+    unsent.answered_pending = true;
+    // The provider's Sent copy replaces the app-sent fallback.
+    let mut sent = read.state.messages["m:one"].clone();
     sent.source_complete = false;
     sent.mime_base64 = "aGVhZGVy".into();
-    repository.save(&mut sync).await.unwrap();
+    repository
+        .apply(
+            &mut sync,
+            PageCommit {
+                messages: [(sent.id.clone(), sent)].into_iter().collect(),
+                drafts: [
+                    ("m:one".to_owned(), accepted),
+                    ("m:unsent".to_owned(), unsent),
+                ]
+                .into_iter()
+                .collect(),
+                ..PageCommit::default()
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap();
     assert!(
         repository
             .frozen_submission(&sync, "m:one")
@@ -960,9 +994,7 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
     }
     promote(&repo, binding).await;
     let mut limited = repo.acquire(binding).await.unwrap();
-    limited.state.mailbox_issue = Some(models_email::service::link::MailboxIssue::SnapshotTooLarge);
-    limited.state.sync_size_failures = 6;
-    limited.state.sync_retry_at = Some(Utc::now() + Duration::hours(24));
+    limited.state.unreadable_messages = 6;
     repo.save_health(&mut limited).await.unwrap();
     sqlx::query!(
         r#"
@@ -1015,8 +1047,7 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
     .await
     .unwrap();
     let state: AccountState = serde_json::from_value(state).unwrap();
-    assert_eq!(state.sync_retry_at, None);
-    assert_eq!(state.sync_size_failures, 6);
+    assert_eq!(state.unreadable_messages, 6);
     assert!(matches!(
         repo.update(binding, &prefs).await,
         Err(Error::Conflict)

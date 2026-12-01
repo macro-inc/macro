@@ -25,10 +25,139 @@ pub(super) fn committed_inbox() -> FolderState {
         path: "INBOX".into(),
         uid_validity: 1,
         highest_modseq: Some(1),
-        sync_tier: None,
+        messages: None,
+        last_full_sync: None,
+        full_sync_due: None,
+        physical: true,
+        progress: Default::default(),
+        projection: Default::default(),
         sequence: 1,
         journal: Vec::new(),
     }
+}
+
+/// What a lab account holds, read through the synchronization reader: every
+/// physical folder's rows and headers, and each Gmail label feed's members.
+pub(super) struct LabFolder {
+    pub(super) folder: Folder,
+    pub(super) path: String,
+    pub(super) uid_validity: u32,
+    pub(super) highest_modseq: Option<u64>,
+    pub(super) virtual_label: Option<String>,
+    pub(super) messages: Vec<LabMessage>,
+}
+pub(super) struct LabMessage {
+    pub(super) uid: u32,
+    pub(super) flags: Vec<String>,
+    pub(super) labels: Option<Vec<String>>,
+    pub(super) modseq: Option<u64>,
+    pub(super) native: crate::domain::sync_core::NativeIds,
+    pub(super) size: u32,
+    pub(super) mime: Vec<u8>,
+}
+
+pub(super) async fn lab_snapshot(
+    protocol: &ProtocolTransport,
+    credentials: &Credentials,
+) -> Result<Vec<LabFolder>, Error> {
+    use crate::domain::sync_core::UidRange;
+    let mut reader = protocol.open_folders(credentials).await?;
+    let catalog = reader
+        .catalog(&crate::domain::account_settings::FolderPreferences::default())
+        .await?;
+    let mut folders = Vec::new();
+    for entry in catalog.iter().filter(|entry| entry.physical) {
+        let Some(selected) = reader.select(&entry.path).await? else {
+            continue;
+        };
+        let mut uids = Vec::new();
+        if let Some(last) = selected
+            .uid_next
+            .map(|next| next.saturating_sub(1))
+            .filter(|last| *last > 0)
+        {
+            reader
+                .fetch(
+                    FetchSet::Window(UidRange { first: 1, last }),
+                    FetchItems { headers: false },
+                    None,
+                )
+                .await?;
+            while let Some(rows) = reader.next_rows(1000).await? {
+                uids.extend(rows.page.rows.into_iter().map(|row| row.uid));
+            }
+        }
+        let mut messages = Vec::new();
+        for chunk in uids.chunks(1000) {
+            reader
+                .fetch(
+                    FetchSet::Uids(chunk.to_vec()),
+                    FetchItems { headers: true },
+                    None,
+                )
+                .await?;
+            while let Some(mut rows) = reader.next_rows(1000).await? {
+                for row in rows.page.rows {
+                    messages.push(LabMessage {
+                        uid: row.uid,
+                        flags: row.flags.unwrap_or_default(),
+                        labels: row.labels,
+                        modseq: row.modseq,
+                        native: row.native,
+                        size: row.size.unwrap_or(0),
+                        mime: rows.headers.remove(&row.uid).unwrap_or_default(),
+                    });
+                }
+            }
+        }
+        folders.push(LabFolder {
+            folder: entry.folder.clone(),
+            path: entry.path.clone(),
+            uid_validity: selected.uid_validity.unwrap_or(0),
+            highest_modseq: selected.highest_modseq,
+            virtual_label: entry.virtual_label.clone(),
+            messages,
+        });
+    }
+    for entry in catalog
+        .iter()
+        .filter(|entry| !entry.physical && entry.folder.sync_enabled)
+    {
+        let Some(label) = &entry.virtual_label else {
+            continue;
+        };
+        let Some(all) = folders.iter().find(|f| f.path == entry.path) else {
+            continue;
+        };
+        let messages = all
+            .messages
+            .iter()
+            .filter(|m| {
+                m.labels
+                    .as_ref()
+                    .is_some_and(|labels| labels.contains(label))
+            })
+            .map(|m| LabMessage {
+                uid: m.uid,
+                flags: m.flags.clone(),
+                labels: m.labels.clone(),
+                modseq: m.modseq,
+                native: m.native.clone(),
+                size: m.size,
+                mime: m.mime.clone(),
+            })
+            .collect();
+        folders.push(LabFolder {
+            folder: entry.folder.clone(),
+            path: entry.path.clone(),
+            uid_validity: all.uid_validity,
+            highest_modseq: all.highest_modseq,
+            virtual_label: entry.virtual_label.clone(),
+            messages,
+        });
+    }
+    reader.logout().await?;
+    Ok(folders)
 }
 
 #[test]
@@ -109,10 +238,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
         .await
         .unwrap();
     session.logout().await.unwrap();
-    let snapshot = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let snapshot = lab_snapshot(&protocol, &credentials).await.unwrap();
     let inbox = snapshot
         .iter()
         .find(|f| f.folder.role == FolderRole::Inbox)
@@ -171,10 +297,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
         )
         .await
         .unwrap();
-    let moved = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let moved = lab_snapshot(&protocol, &credentials).await.unwrap();
     assert_eq!(
         moved
             .iter()
@@ -197,10 +320,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
     other.email = format!("other-{}@maillab.example.net", uuid::Uuid::now_v7());
     other.imap.endpoint.username = other.email.clone();
     other.smtp.endpoint.username = other.email.clone();
-    let isolated = protocol
-        .snapshot(&other, &AccountState::default())
-        .await
-        .unwrap();
+    let isolated = lab_snapshot(&protocol, &other).await.unwrap();
     assert!(isolated.iter().all(|f| f.messages.is_empty()));
     assert_eq!(
         protocol
@@ -453,6 +573,9 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         scoped_acquire_errors: Default::default(),
         state: Mutex::new(AccountState::default()),
         saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),
@@ -632,10 +755,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         .await
         .unwrap();
     session.logout().await.unwrap();
-    let snapshot = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let snapshot = lab_snapshot(&protocol, &credentials).await.unwrap();
     let inbox = snapshot
         .iter()
         .find(|f| f.folder.role == FolderRole::Inbox)
@@ -674,10 +794,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         .await
         .unwrap();
     assert!(receipt.destination_uid.is_some());
-    let moved = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let moved = lab_snapshot(&protocol, &credentials).await.unwrap();
     let target = moved.iter().find(|f| f.path == destination).unwrap();
     assert!(
         target
@@ -718,10 +835,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
         )
         .await
         .unwrap();
-    let after = protocol
-        .snapshot(&credentials, &AccountState::default())
-        .await
-        .unwrap();
+    let after = lab_snapshot(&protocol, &credentials).await.unwrap();
     let sent = after
         .iter()
         .find(|f| f.folder.role == FolderRole::Sent)
