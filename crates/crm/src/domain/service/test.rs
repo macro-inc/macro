@@ -244,6 +244,7 @@ impl CompaniesRepository for StubRepo {
     async fn complete_import_request(
         &self,
         _request: &crate::domain::import_requests::ImportRequest,
+        _record_id: &uuid::Uuid,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }

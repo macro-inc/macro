@@ -213,21 +213,54 @@ async fn concurrent_imports_of_one_pipeline_make_one(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_import_planned_for_another_team_is_refused(pool: PgPool) {
-    let Fixture { workflows, .. } = fixture(&pool).await;
+async fn an_import_planned_for_another_team_is_refused_as_a_team_change(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
     let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
     let elsewhere = ImportRequest {
         team_id: Uuid::now_v7(),
         id: Uuid::now_v7(),
     };
 
-    let refused = workflows.import_pipeline(&owner, deals(), elsewhere).await;
-
-    assert!(refused.is_err());
-    let count = sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM crm_import_requests")
-        .fetch_one(&pool)
+    let refused = workflows
+        .import_pipeline(&owner, deals(), elsewhere)
         .await
-        .unwrap();
+        .unwrap_err();
+    let entry = workflows
+        .import_entry(
+            &owner,
+            pipeline.pipeline.pipeline.id,
+            deal(acme, "https://crm.example.com/1"),
+            elsewhere,
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(refused, WorkflowError::Crm(CrmError::ImportTeamChanged)),
+        "{refused:?}"
+    );
+    assert!(
+        matches!(entry, WorkflowError::Crm(CrmError::ImportTeamChanged)),
+        "{entry:?}"
+    );
+    let count = sqlx::query_scalar!(
+        "SELECT count(*) AS \"n!\" FROM crm_import_requests WHERE team_id <> $1",
+        pipeline.pipeline.pipeline.team_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(count, 0);
 }
 
@@ -350,4 +383,203 @@ async fn a_deleted_imported_entry_is_unavailable_not_added_again(pool: PgPool) {
     );
     let found = workflows.find(&owner, id, everything()).await.unwrap();
     assert_eq!(found.matched, 0);
+}
+
+/// Fails the stamp of every deal entry receipt, as a stop between the row and
+/// its receipt would.
+async fn fail_entry_stamps(pool: &PgPool) {
+    sqlx::query(
+        "CREATE FUNCTION fail_entry_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             IF NEW.kind = 'deal_entry' AND NEW.made_at IS NOT NULL AND OLD.made_at IS NULL THEN
+                 RAISE EXCEPTION 'stopped before the receipt';
+             END IF;
+             RETURN NEW;
+         END $$",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER fail_entry_stamp BEFORE UPDATE ON crm_import_requests
+         FOR EACH ROW EXECUTE FUNCTION fail_entry_stamp()",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deal_entry_and_its_receipt_commit_together(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let member = viewer(MEMBER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    fail_entry_stamps(&pool).await;
+
+    let stopped = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await;
+
+    assert!(stopped.is_err());
+    // Nothing of the stopped write is left: no row for a replay to miss.
+    assert_eq!(
+        workflows
+            .find(&owner, id, everything())
+            .await
+            .unwrap()
+            .matched,
+        0
+    );
+    sqlx::query("DROP TRIGGER fail_entry_stamp ON crm_import_requests")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // A teammate taking over, then the first writer, add it once.
+    let taken_over = row(workflows
+        .import_entry(
+            &member,
+            id,
+            deal(acme, "https://crm.example.com/1"),
+            renewal,
+        )
+        .await
+        .unwrap());
+    let again = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap();
+    assert_eq!(
+        again,
+        ImportedEntry::Live {
+            row: taken_over,
+            replayed: true
+        }
+    );
+    assert_eq!(
+        workflows
+            .find(&owner, id, everything())
+            .await
+            .unwrap()
+            .matched,
+        1
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_imported_entry_replays_as_itself_after_its_link_is_edited(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    let made = row(workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap());
+    workflows
+        .update(
+            &owner,
+            id,
+            vec![EntryUpdate {
+                target: EntryTarget::Entry(databases::domain::models::RowId::from_uuid(made)),
+                set: vec![set("Source link", "https://crm.example.com/edited")],
+            }],
+            None,
+        )
+        .await
+        .unwrap();
+
+    let again = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        again,
+        ImportedEntry::Live {
+            row: made,
+            replayed: true
+        }
+    );
+    let found = workflows.find(&owner, id, everything()).await.unwrap();
+    assert_eq!(found.matched, 1);
+    assert_eq!(
+        field(&found.entries[0], "Source link"),
+        Some(&FieldValue::Links(vec![
+            "https://crm.example.com/edited".into()
+        ]))
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_entry_of_a_trashed_imported_pipeline_is_unavailable(pool: PgPool) {
+    let Fixture {
+        workflows,
+        pipelines,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    row(workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap());
+    pipelines
+        .set_trashed(
+            access
+                .generate_entity_access_receipt(
+                    &owner.user_id,
+                    None,
+                    &id.to_string(),
+                    EntityType::CrmPipeline,
+                )
+                .await
+                .unwrap(),
+            true,
+        )
+        .await
+        .unwrap();
+
+    let again = workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap();
+
+    assert_eq!(again, ImportedEntry::Unavailable);
+    assert_eq!(
+        workflows.imported_entry(&owner, id, renewal).await.unwrap(),
+        Some(ImportedEntry::Unavailable)
+    );
 }

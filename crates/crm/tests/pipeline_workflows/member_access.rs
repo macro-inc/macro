@@ -175,4 +175,10 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
         .await
         .unwrap();
     assert!(found.entries.is_empty());
+    // A refused import leaves no receipt behind.
+    let receipts = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_import_requests"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(receipts, 0);
 }

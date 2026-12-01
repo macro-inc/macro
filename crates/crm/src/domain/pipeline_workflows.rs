@@ -35,8 +35,10 @@ use uuid::Uuid;
 use super::{
     auth::CrmTeamReceipt,
     import_requests::ImportRequest,
+    model::CrmError,
     pipelines::{
-        CreatePipeline, ImportedPipeline, PipelineRecordType, PipelineService,
+        CreatePipeline, ImportEntryWrite, ImportedPipeline, PipelineError, PipelineRecordType,
+        PipelineService,
         records::{PipelineRecord, record_id},
     },
     service::CrmService,
@@ -140,6 +142,22 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
         }
     }
 
+    /// What an import `request` made of a pipeline, when it made one: the
+    /// pipeline, untouched, or unavailable once deleted or trashed; `None`
+    /// while it made none.
+    fn imported_pipeline(
+        &self,
+        viewer: &Viewer,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<Option<ImportedPipelineOverview>, WorkflowError>> + Send {
+        let _ = (viewer, request);
+        async {
+            Err(WorkflowError::Invalid(
+                "This CRM does not take imports.".into(),
+            ))
+        }
+    }
+
     /// What an import `request` made of an entry of `pipeline`, when it made
     /// one: its row, or unavailable once deleted; `None` when it made none.
     fn imported_entry(
@@ -207,32 +225,92 @@ where
     Crm: CrmService,
     Access: EntityAccessService,
 {
-    /// The viewer's view of `pipeline`, which must be in `request`'s team: an
-    /// entry's receipt is only ever read through a pipeline of its own team.
-    async fn import_pipeline_view(
+    /// The viewer's current team, which must be the one `request` was
+    /// planned for.
+    async fn import_team(
+        &self,
+        viewer: &Viewer,
+        request: &ImportRequest,
+    ) -> Result<CrmTeamReceipt<MemberTeamRole>, WorkflowError> {
+        let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
+        if team.team_id() != request.team_id {
+            return Err(CrmError::ImportTeamChanged.into());
+        }
+        Ok(team)
+    }
+
+    /// An imported pipeline with its fields, as the viewer reads it.
+    async fn imported_overview(
+        &self,
+        viewer: &Viewer,
+        imported: ImportedPipeline,
+    ) -> Result<ImportedPipelineOverview, WorkflowError> {
+        let (id, replayed) = match imported {
+            ImportedPipeline::Live { pipeline, replayed } => (pipeline.pipeline.id, replayed),
+            ImportedPipeline::Unavailable => return Ok(ImportedPipelineOverview::Unavailable),
+        };
+        let view = self.receipt::<ViewAccessLevel>(viewer, id).await?;
+        Ok(ImportedPipelineOverview::Live {
+            overview: Box::new(self.overview(&view).await?),
+            replayed,
+        })
+    }
+
+    /// The entry row `row` a request made in `pipeline`: live, or
+    /// unavailable once the row was deleted or its pipeline is gone (trashed,
+    /// deleted or no longer visible). A pipeline of another team is refused.
+    async fn made_entry(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
         request: &ImportRequest,
-    ) -> Result<EntityAccessReceipt<ViewAccessLevel>, WorkflowError> {
-        let view = self.receipt::<ViewAccessLevel>(viewer, pipeline).await?;
-        if self.pipelines.get(view.clone()).await?.pipeline.team_id != request.team_id {
+        row: Uuid,
+    ) -> Result<ImportedEntry, WorkflowError> {
+        let view = match self.receipt::<ViewAccessLevel>(viewer, pipeline).await {
+            Ok(view) => view,
+            Err(WorkflowError::Access(
+                AccessError::NotFound(_)
+                | AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_),
+            )) => return Ok(ImportedEntry::Unavailable),
+            Err(error) => return Err(error),
+        };
+        let found = match self.pipelines.get(view.clone()).await {
+            Ok(found) => found,
+            Err(PipelineError::NotFound) => return Ok(ImportedEntry::Unavailable),
+            Err(error) => return Err(error.into()),
+        };
+        if found.pipeline.team_id != request.team_id {
             return Err(WorkflowError::Invalid(
                 "The pipeline is not in the team the import was planned for.".into(),
             ));
         }
-        Ok(view)
+        if found.pipeline.trashed_at.is_some() {
+            return Ok(ImportedEntry::Unavailable);
+        }
+        let id = RowId::from_uuid(row);
+        let rows = self.pipelines.read_rows(view, &[id]).await?;
+        Ok(if rows.iter().any(|stored| stored.row_id == id) {
+            ImportedEntry::Live {
+                row,
+                replayed: true,
+            }
+        } else {
+            ImportedEntry::Unavailable
+        })
     }
 
-    /// [`PipelineWorkflowService::add`], giving the new rows `ids` when set.
+    /// [`PipelineWorkflowService::add`]. With an import request and its
+    /// reserved row id, the one addition takes that id and commits with the
+    /// request's receipt; `None` when another write made it first.
     async fn add_rows(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
         additions: Vec<EntryAddition>,
         allow_duplicates: bool,
-        ids: Option<Vec<RowId>>,
-    ) -> Result<AddedEntries, WorkflowError> {
+        import: Option<(ImportRequest, Uuid)>,
+    ) -> Result<Option<AddedEntries>, WorkflowError> {
         if additions.is_empty() {
             return Err(WorkflowError::Invalid(
                 "Name at least one entry to add.".into(),
@@ -261,11 +339,24 @@ where
         let (added, version) = if inserts.is_empty() {
             (Vec::new(), None)
         } else {
+            let ids = import.map(|(_, row)| vec![RowId::from_uuid(row)]);
             let op = DatabaseOp::Rows {
                 table: overview.pipeline.pipeline.table_id,
                 change: RowsChange::Insert { rows: inserts, ids },
             };
-            let (results, version) = self.apply(receipt, viewer, OpBatch::from(vec![op])).await?;
+            let batch = OpBatch::from(vec![op]);
+            let (results, version) = match import {
+                None => self.apply(receipt, viewer, batch).await?,
+                Some((request, row)) => {
+                    match self
+                        .apply_import(receipt, viewer, batch, request, row)
+                        .await?
+                    {
+                        Some(applied) => applied,
+                        None => return Ok(None),
+                    }
+                }
+            };
             let added = results
                 .into_iter()
                 .flat_map(|result| match result {
@@ -293,11 +384,11 @@ where
                 .map(|row| entry_view(&overview, row, &records))
                 .collect()
         };
-        Ok(AddedEntries {
+        Ok(Some(AddedEntries {
             added: views(&added),
             already_present: views(&already),
             version,
-        })
+        }))
     }
 
     async fn receipt<T: RequiredPermission>(
@@ -590,6 +681,33 @@ where
     }
 
     /// Apply `ops` as the viewer, with the table's version after the write.
+    /// [`Self::apply`] for an import request's entry; `None` when another
+    /// write made it first.
+    async fn apply_import(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: &Viewer,
+        batch: OpBatch,
+        request: ImportRequest,
+        row: Uuid,
+    ) -> Result<Option<(Vec<OpResult>, Option<TableVersion>)>, WorkflowError> {
+        let written = self
+            .pipelines
+            .apply_import_entry(receipt, viewer.acting_bot, batch, request, row)
+            .await
+            .map_err(refused_rows)?;
+        let applied = match written {
+            ImportEntryWrite::Added(applied) => applied,
+            ImportEntryWrite::Made(_) => return Ok(None),
+        };
+        let version = applied
+            .results
+            .iter()
+            .filter_map(OpResult::table_version)
+            .next_back();
+        Ok(Some((applied.results, version)))
+    }
+
     async fn apply(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -600,15 +718,7 @@ where
             .pipelines
             .apply_ops(receipt, viewer.acting_bot, batch)
             .await
-            .map_err(|error| match error {
-                // Treat a refused row as a caller-correctable workflow error.
-                // CSV import retries these individually and reports invalid rows
-                // while still accepting the valid rows in the same batch.
-                super::pipelines::PipelineError::Database(
-                    databases::domain::models::DatabaseError::InvalidOp(refusal),
-                ) => WorkflowError::Invalid(refusal.reason),
-                other => other.into(),
-            })?;
+            .map_err(refused_rows)?;
         let version = applied
             .results
             .iter()
@@ -619,6 +729,18 @@ where
 }
 
 /// The ops that give a new pipeline its requested stages and fields.
+/// A refused row is a caller-correctable workflow error. CSV import retries
+/// these individually and reports invalid rows while still accepting the
+/// valid rows in the same batch.
+fn refused_rows(error: PipelineError) -> WorkflowError {
+    match error {
+        PipelineError::Database(databases::domain::models::DatabaseError::InvalidOp(refusal)) => {
+            WorkflowError::Invalid(refusal.reason)
+        }
+        other => other.into(),
+    }
+}
+
 fn schema_ops(
     overview: &PipelineOverview,
     input: &NewPipeline,
@@ -869,17 +991,35 @@ where
         allow_duplicates: bool,
     ) -> Result<AddedEntries, WorkflowError> {
         self.add_rows(viewer, pipeline, additions, allow_duplicates, None)
-            .await
+            .await?
+            .ok_or_else(|| WorkflowError::Invalid("No entry was added.".into()))
     }
 
-    #[tracing::instrument(name = "crm.import.pipeline_workflow", skip_all, fields(request_id = %request.id, replayed = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "crm.import.pipeline_lookup", skip_all, fields(request_id = %request.id))]
+    async fn imported_pipeline(
+        &self,
+        viewer: &Viewer,
+        request: ImportRequest,
+    ) -> Result<Option<ImportedPipelineOverview>, WorkflowError> {
+        let team = self.import_team(viewer, &request).await?;
+        match self.pipelines.imported_pipeline(&team, request).await? {
+            Some(imported) => self.imported_overview(viewer, imported).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    #[tracing::instrument(name = "crm.import.pipeline_workflow", skip_all, fields(request_id = %request.id))]
     async fn import_pipeline(
         &self,
         viewer: &Viewer,
         input: NewPipeline,
         request: ImportRequest,
     ) -> Result<ImportedPipelineOverview, WorkflowError> {
-        let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
+        let team = self.import_team(viewer, &request).await?;
+        // What the request made comes before any check of this call's input.
+        if let Some(imported) = self.pipelines.imported_pipeline(&team, request).await? {
+            return self.imported_overview(viewer, imported).await;
+        }
         let fields = input
             .fields
             .iter()
@@ -899,26 +1039,17 @@ where
                 fields,
             )
             .await?;
-        let (id, replayed) = match imported {
-            ImportedPipeline::Live { pipeline, replayed } => (pipeline.pipeline.id, replayed),
-            ImportedPipeline::Unavailable => return Ok(ImportedPipelineOverview::Unavailable),
-        };
-        tracing::Span::current().record("replayed", replayed);
-        let view = self.receipt::<ViewAccessLevel>(viewer, id).await?;
-        Ok(ImportedPipelineOverview::Live {
-            overview: Box::new(self.overview(&view).await?),
-            replayed,
-        })
+        self.imported_overview(viewer, imported).await
     }
 
-    #[tracing::instrument(name = "crm.import.entry_lookup", skip_all, fields(%pipeline, request_id = %request.id), err)]
+    #[tracing::instrument(name = "crm.import.entry_lookup", skip_all, fields(%pipeline, request_id = %request.id))]
     async fn imported_entry(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
         request: ImportRequest,
     ) -> Result<Option<ImportedEntry>, WorkflowError> {
-        let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
+        let team = self.import_team(viewer, &request).await?;
         let Some(receipt) = self
             .pipelines
             .read_import_entry(&team, request)
@@ -927,22 +1058,12 @@ where
         else {
             return Ok(None);
         };
-        let view = self
-            .import_pipeline_view(viewer, pipeline, &request)
-            .await?;
-        let row = RowId::from_uuid(receipt.record_id);
-        let rows = self.pipelines.read_rows(view, &[row]).await?;
-        Ok(Some(if rows.iter().any(|stored| stored.row_id == row) {
-            ImportedEntry::Live {
-                row: receipt.record_id,
-                replayed: true,
-            }
-        } else {
-            ImportedEntry::Unavailable
-        }))
+        self.made_entry(viewer, pipeline, &request, receipt.record_id)
+            .await
+            .map(Some)
     }
 
-    #[tracing::instrument(name = "crm.import.entry", skip_all, fields(%pipeline, request_id = %request.id, replayed = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "crm.import.entry", skip_all, fields(%pipeline, request_id = %request.id, outcome = tracing::field::Empty))]
     async fn import_entry(
         &self,
         viewer: &Viewer,
@@ -950,49 +1071,70 @@ where
         addition: EntryAddition,
         request: ImportRequest,
     ) -> Result<ImportedEntry, WorkflowError> {
-        let team = self.team(viewer).await?.ok_or(WorkflowError::NoTeam)?;
-        let receipt = self.pipelines.reserve_import_entry(&team, request).await?;
-        let row = RowId::from_uuid(receipt.record_id);
-        let view = self
-            .import_pipeline_view(viewer, pipeline, &request)
-            .await?;
-        let present = |rows: Vec<StorageRow>| rows.iter().any(|stored| stored.row_id == row);
-        if receipt.made {
-            tracing::Span::current().record("replayed", true);
-            let rows = self.pipelines.read_rows(view, &[row]).await?;
-            return Ok(if present(rows) {
-                ImportedEntry::Live {
-                    row: receipt.record_id,
-                    replayed: true,
-                }
-            } else {
-                ImportedEntry::Unavailable
-            });
-        }
-        let added = self
-            .add_rows(viewer, pipeline, vec![addition], true, Some(vec![row]))
-            .await;
-        if let Err(error) = added {
-            // The row may already be there: a concurrent writer for the same
-            // request inserted it, or a stopped one did before marking the
-            // receipt. Only a row of this pipeline, read as this team's
-            // member, counts.
-            if !present(self.pipelines.read_rows(view, &[row]).await?) {
-                return Err(error);
+        let imported = async {
+            let team = self.import_team(viewer, &request).await?;
+            if let Some(receipt) = self
+                .pipelines
+                .read_import_entry(&team, request)
+                .await?
+                .filter(|receipt| receipt.made)
+            {
+                return self
+                    .made_entry(viewer, pipeline, &request, receipt.record_id)
+                    .await;
             }
-            tracing::Span::current().record("replayed", true);
-            self.pipelines.complete_import_entry(&team, request).await?;
-            return Ok(ImportedEntry::Live {
-                row: receipt.record_id,
-                replayed: true,
-            });
+            // Authorized on the pipeline before anything is reserved.
+            let edit = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
+            let view = edit.clone().try_into_requirement::<ViewAccessLevel>()?;
+            if self.pipelines.get(view).await?.pipeline.team_id != request.team_id {
+                return Err(WorkflowError::Invalid(
+                    "The pipeline is not in the team the import was planned for.".into(),
+                ));
+            }
+            let receipt = self.pipelines.reserve_import_entry(&team, request).await?;
+            if receipt.made {
+                return self
+                    .made_entry(viewer, pipeline, &request, receipt.record_id)
+                    .await;
+            }
+            let added = self
+                .add_rows(
+                    viewer,
+                    pipeline,
+                    vec![addition],
+                    true,
+                    Some((request, receipt.record_id)),
+                )
+                .await?;
+            match added {
+                Some(_) => Ok(ImportedEntry::Live {
+                    row: receipt.record_id,
+                    replayed: false,
+                }),
+                // Another write made it while this one waited for the lock.
+                None => {
+                    self.made_entry(viewer, pipeline, &request, receipt.record_id)
+                        .await
+                }
+            }
         }
-        tracing::Span::current().record("replayed", false);
-        self.pipelines.complete_import_entry(&team, request).await?;
-        Ok(ImportedEntry::Live {
-            row: receipt.record_id,
-            replayed: false,
-        })
+        .await;
+        let span = tracing::Span::current();
+        match &imported {
+            Ok(ImportedEntry::Live {
+                replayed: false, ..
+            }) => span.record("outcome", "created"),
+            Ok(ImportedEntry::Live { .. }) => span.record("outcome", "replayed"),
+            Ok(ImportedEntry::Unavailable) => span.record("outcome", "unavailable"),
+            Err(error) => {
+                tracing::warn!(
+                    error.kind = error.import_error_kind(),
+                    "the entry import failed"
+                );
+                span.record("outcome", "failed")
+            }
+        };
+        imported
     }
     #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]
     async fn update(

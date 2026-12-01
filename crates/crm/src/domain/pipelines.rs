@@ -28,7 +28,10 @@ use databases::domain::{
         TableId, ViewId, Viewer,
     },
     provisioning::{ProvisionedColumn, StorageBlueprint},
-    storage::{DatabaseStorageService, StorageRow, StorageRows, StorageRowsQuery, StorageRowsRead},
+    storage::{
+        DatabaseStorageService, DatabaseStorageTransactions, StorageRow, StorageRows,
+        StorageRowsQuery, StorageRowsRead,
+    },
 };
 use entity_access::domain::{
     models::{
@@ -210,6 +213,24 @@ pub struct PipelineBlueprint {
     pub import: Option<ImportMark>,
 }
 
+/// An import request's receipt, locked for a write.
+#[derive(Debug, Clone, Copy)]
+pub enum LockedImportRequest {
+    /// The receipt, if the request was reserved.
+    Locked(Option<ImportReceipt>),
+    /// Another write for the same request held it past the lock timeout.
+    Contended,
+}
+
+/// What an import entry write did.
+#[derive(Debug, Clone)]
+pub enum ImportEntryWrite {
+    /// Added the entry and stamped its receipt, in one transaction.
+    Added(AppliedOps),
+    /// Another write made the entry first; this is its receipt.
+    Made(ImportReceipt),
+}
+
 /// What an import request's pipeline is now.
 #[derive(Debug, Clone)]
 pub enum ImportedPipeline {
@@ -246,6 +267,21 @@ pub enum PipelineError {
     /// Persistence failure.
     #[error("Pipeline storage failed: {0}")]
     Storage(rootcause::Report),
+}
+
+impl PipelineError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a pipeline's name or stages.
+    pub fn import_error_kind(&self) -> &'static str {
+        match self {
+            PipelineError::Invalid(_) => "invalid",
+            PipelineError::NotFound => "not_found",
+            PipelineError::Access(_) => "access",
+            PipelineError::Crm(error) => error.import_error_kind(),
+            PipelineError::Database(_) => "database",
+            PipelineError::Storage(_) => "storage",
+        }
+    }
 }
 
 /// Persistence contract. Transactions and grant writes belong to the adapter.
@@ -335,10 +371,24 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         request: &ImportRequest,
     ) -> impl Future<Output = Result<Option<ImportReceipt>, Self::Error>> + Send;
-    /// Mark an import `request`'s record made and its create finished.
-    fn complete_import_request(
+    /// The receipt `request` was reserved with, locked in `guard`'s
+    /// transaction until it ends.
+    fn lock_import_request_in(
         &self,
+        guard: &mut Self::Guard,
         request: &ImportRequest,
+    ) -> impl Future<Output = Result<LockedImportRequest, Self::Error>> + Send;
+    /// Stamp `mark`'s receipt in `guard`'s transaction; `false` when another
+    /// write made its record first.
+    fn mark_import_in(
+        &self,
+        guard: &mut Self::Guard,
+        mark: &ImportMark,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    /// Commit what was written in `guard`'s transaction, releasing its locks.
+    fn commit_write(
+        &self,
+        guard: Self::Guard,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Change the owning team's grant; ownership remains unchanged.
     fn share(
@@ -389,9 +439,22 @@ pub trait PipelineService: Send + Sync + 'static {
         let _ = (team, input, request, stages, fields);
         async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
     }
+    /// What another CRM's import `request` made of a pipeline, when it made
+    /// one: the pipeline, untouched, or unavailable once deleted, trashed or
+    /// no longer visible; `None` while it made none. A caller no longer in
+    /// the request's team is refused.
+    fn imported_pipeline(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<Option<ImportedPipeline>, PipelineError>> + Send {
+        let _ = (team, request);
+        async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
+    }
     /// Reserve another CRM's import `request` for an entry (row) of a
     /// pipeline, or read the receipt it was reserved with before. A caller no
-    /// longer in the request's team is refused.
+    /// longer in the request's team, or without CRM access, is refused before
+    /// anything is written.
     fn reserve_import_entry(
         &self,
         team: &CrmTeamReceipt<MemberTeamRole>,
@@ -401,8 +464,8 @@ pub trait PipelineService: Send + Sync + 'static {
         async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
     }
     /// The receipt another CRM's import `request` for a pipeline entry was
-    /// reserved with, if it was. A caller no longer in the request's team is
-    /// refused.
+    /// reserved with, if it was. A caller no longer in the request's team, or
+    /// without CRM access, is refused.
     fn read_import_entry(
         &self,
         team: &CrmTeamReceipt<MemberTeamRole>,
@@ -411,13 +474,20 @@ pub trait PipelineService: Send + Sync + 'static {
         let _ = (team, request);
         async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
     }
-    /// Mark an import `request`'s entry made and its create finished.
-    fn complete_import_entry(
+    /// [`Self::apply_ops`] for an import `request`'s entry `record_id` (its
+    /// reserved row id): the rows and the request's receipt commit in one
+    /// transaction, under the pipeline's write lock and the receipt's row
+    /// lock. When another write made the entry first, nothing is written and
+    /// its receipt is returned.
+    fn apply_import_entry(
         &self,
-        team: &CrmTeamReceipt<MemberTeamRole>,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
         request: ImportRequest,
-    ) -> impl Future<Output = Result<(), PipelineError>> + Send {
-        let _ = (team, request);
+        record_id: Uuid,
+    ) -> impl Future<Output = Result<ImportEntryWrite, PipelineError>> + Send {
+        let _ = (receipt, acting_bot, batch, request, record_id);
         async { Err(PipelineError::Invalid("This CRM does not take imports.")) }
     }
     /// Visible, live pipelines of this CRM.
@@ -691,9 +761,7 @@ fn check_request_team(
     if request.team_id == team.team_id() {
         Ok(())
     } else {
-        Err(PipelineError::Invalid(
-            "The import was planned for another team; plan it again.",
-        ))
+        Err(super::model::CrmError::ImportTeamChanged.into())
     }
 }
 
@@ -715,12 +783,43 @@ pub(crate) fn import_blueprint(
     blueprint.database.columns.extend(fields);
     blueprint.import = Some(ImportMark {
         request,
+        record_id,
         completed: true,
     });
     blueprint
 }
 
 impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A, S> {
+    /// Check an import request against the caller's current team and their
+    /// CRM access in it, before anything is read or reserved.
+    async fn authorize_import(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: &ImportRequest,
+    ) -> Result<(), PipelineError> {
+        check_request_team(request, team)?;
+        team.check_access(&self.repo).await?;
+        Ok(())
+    }
+
+    /// The made receipt of a pipeline `request`, if it made one.
+    async fn made_pipeline(
+        &self,
+        request: &ImportRequest,
+    ) -> Result<Option<ImportReceipt>, PipelineError> {
+        match self
+            .repo
+            .read_import_request(request)
+            .await
+            .map_err(storage)?
+        {
+            Some(receipt) if receipt.kind != ImportRecordKind::Pipeline => Err(
+                PipelineError::Invalid("This import request already made another kind of record."),
+            ),
+            receipt => Ok(receipt.filter(|receipt| receipt.made)),
+        }
+    }
+
     async fn reserve(
         &self,
         request: &ImportRequest,
@@ -743,19 +842,21 @@ impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A,
         team_id: Uuid,
         id: Uuid,
     ) -> Result<ImportedPipeline, PipelineError> {
-        tracing::Span::current().record("replayed", true);
         let Some(pipeline) = self.repo.get_many(&[id]).await.map_err(storage)?.pop() else {
             return Ok(ImportedPipeline::Unavailable);
         };
         if pipeline.team_id != team_id || pipeline.trashed_at.is_some() {
             return Ok(ImportedPipeline::Unavailable);
         }
-        let grant = *self
+        let Some(grant) = self
             .access
             .pipelines_access(creator, &[id])
             .await?
             .get(&id)
-            .ok_or(PipelineError::NotFound)?;
+            .copied()
+        else {
+            return Ok(ImportedPipeline::Unavailable);
+        };
         Ok(ImportedPipeline::Live {
             pipeline: Box::new(AccessiblePipeline { pipeline, grant }),
             replayed: true,
@@ -763,10 +864,88 @@ impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A,
     }
 }
 
-impl<R, D, A, S> PipelineService for PipelineServiceImpl<R, D, A, S>
+impl<R, D, A, S> PipelineServiceImpl<R, D, A, S>
 where
     R: PipelineRepo,
     D: DatabaseStorageService,
+    A: EntityAccessService + AccessiblePipelines,
+    S: StageDefinitionStore,
+{
+    /// Check a row or schema batch against `receipt`'s pipeline, take the
+    /// pipeline's write lock, and fill the batch's defaults and stage rules:
+    /// everything before the batch is applied, which the caller does while
+    /// holding the returned guard.
+    async fn prepare_write(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        mut batch: OpBatch,
+    ) -> Result<(Pipeline, Viewer, R::Guard, OpBatch), PipelineError> {
+        use models_databases::{DatabaseOp, TableChange};
+        let pipeline = self.pipeline(&receipt).await?;
+        for op in &batch.ops {
+            let table = match op {
+                DatabaseOp::Rows { table, .. } | DatabaseOp::View { table, .. } => *table,
+                DatabaseOp::Column { table, .. } => *table,
+                DatabaseOp::Table {
+                    table,
+                    change: TableChange::ReorderColumns { .. },
+                } => *table,
+                _ => {
+                    return Err(PipelineError::Invalid(
+                        "A pipeline has one table; customize its columns and records",
+                    ));
+                }
+            };
+            if table != pipeline.table_id {
+                return Err(PipelineError::NotFound);
+            }
+        }
+        let viewer = Viewer {
+            user_id: actor(&receipt)?,
+            acting_bot,
+        };
+        // A pipeline grant does not grant access to the records it references.
+        // The editor may reference records from any team they can access.
+        if let Some(record_type) = pipeline.record_type {
+            for id in primary_references(&pipeline, record_type, &batch)? {
+                self.access
+                    .generate_entity_access_receipt::<ViewAccessLevel>(
+                        &viewer.user_id,
+                        None,
+                        &id.to_string(),
+                        match record_type {
+                            PipelineRecordType::Company => EntityType::CrmCompany,
+                            PipelineRecordType::Contact => EntityType::CrmContact,
+                        },
+                    )
+                    .await?;
+            }
+        }
+        let guard = self
+            .repo
+            .lock_write(pipeline.id)
+            .await
+            .map_err(storage)?
+            .ok_or(PipelineError::NotFound)?;
+        // Insert defaults come first so they can satisfy a stage's required fields.
+        // The table read for them also serves the stage rules.
+        let mut table = None;
+        if pipeline.commercial_fields.has_system_fields() {
+            let loaded = self.pipeline_table(&pipeline).await?;
+            pipeline.commercial_fields.prepare(&loaded, &mut batch)?;
+            table = Some(loaded);
+        }
+        self.validate_stage_requirements(&pipeline, table, &mut batch)
+            .await?;
+        Ok((pipeline, viewer, guard, batch))
+    }
+}
+
+impl<R, D, A, S> PipelineService for PipelineServiceImpl<R, D, A, S>
+where
+    R: PipelineRepo,
+    D: DatabaseStorageTransactions<Transaction = R::Guard>,
     A: EntityAccessService + AccessiblePipelines,
     S: StageDefinitionStore,
 {
@@ -828,12 +1007,27 @@ where
         })
     }
 
+    async fn imported_pipeline(
+        &self,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<Option<ImportedPipeline>, PipelineError> {
+        self.authorize_import(team, &request).await?;
+        let Some(receipt) = self.made_pipeline(&request).await? else {
+            return Ok(None);
+        };
+        let creator = actor(team.receipt())?;
+        self.imported(&creator, team.team_id(), receipt.record_id)
+            .await
+            .map(Some)
+    }
+
     async fn reserve_import_entry(
         &self,
         team: &CrmTeamReceipt<MemberTeamRole>,
         request: ImportRequest,
     ) -> Result<ImportReceipt, PipelineError> {
-        check_request_team(&request, team)?;
+        self.authorize_import(team, &request).await?;
         self.reserve(&request, ImportRecordKind::DealEntry).await
     }
 
@@ -842,7 +1036,7 @@ where
         team: &CrmTeamReceipt<MemberTeamRole>,
         request: ImportRequest,
     ) -> Result<Option<ImportReceipt>, PipelineError> {
-        check_request_team(&request, team)?;
+        self.authorize_import(team, &request).await?;
         match self
             .repo
             .read_import_request(&request)
@@ -856,19 +1050,68 @@ where
         }
     }
 
-    async fn complete_import_entry(
+    #[tracing::instrument(name = "crm.import.entry_write", skip_all, fields(request_id = %request.id, outcome = tracing::field::Empty))]
+    async fn apply_import_entry(
         &self,
-        team: &CrmTeamReceipt<MemberTeamRole>,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: OpBatch,
         request: ImportRequest,
-    ) -> Result<(), PipelineError> {
-        check_request_team(&request, team)?;
-        self.repo
-            .complete_import_request(&request)
+        record_id: Uuid,
+    ) -> Result<ImportEntryWrite, PipelineError> {
+        let (pipeline, viewer, mut guard, batch) =
+            self.prepare_write(receipt, acting_bot, batch).await?;
+        if pipeline.team_id != request.team_id {
+            return Err(PipelineError::Invalid(
+                "The pipeline is not in the team the import was planned for.",
+            ));
+        }
+        let locked = self
+            .repo
+            .lock_import_request_in(&mut guard, &request)
             .await
-            .map_err(storage)
+            .map_err(storage)?;
+        let LockedImportRequest::Locked(current) = locked else {
+            return Err(super::model::CrmError::Contended.into());
+        };
+        let current = current
+            .filter(|current| {
+                current.kind == ImportRecordKind::DealEntry && current.record_id == record_id
+            })
+            .ok_or(PipelineError::Invalid(
+                "The import request was not reserved for this entry.",
+            ))?;
+        let span = tracing::Span::current();
+        if current.made {
+            span.record("outcome", "already_made");
+            return Ok(ImportEntryWrite::Made(current));
+        }
+        let applied = self
+            .databases
+            .apply_storage_ops_in(&mut guard, pipeline.database_id, viewer, batch)
+            .await?;
+        let mark = ImportMark {
+            request,
+            record_id,
+            completed: true,
+        };
+        // The receipt is locked, so only this write can stamp it.
+        if !self
+            .repo
+            .mark_import_in(&mut guard, &mark)
+            .await
+            .map_err(storage)?
+        {
+            return Err(PipelineError::Invalid(
+                "The import request was not reserved for this entry.",
+            ));
+        }
+        self.repo.commit_write(guard).await.map_err(storage)?;
+        span.record("outcome", "created");
+        Ok(ImportEntryWrite::Added(applied))
     }
 
-    #[tracing::instrument(name = "crm.import.pipeline", skip_all, fields(team_id = %team.team_id(), request_id = %request.id, replayed = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "crm.import.pipeline", skip_all, fields(team_id = %team.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]
     async fn import_pipeline(
         &self,
         team: CrmTeamReceipt<MemberTeamRole>,
@@ -877,67 +1120,87 @@ where
         stages: Vec<String>,
         fields: Vec<ProvisionedColumn>,
     ) -> Result<ImportedPipeline, PipelineError> {
-        check_request_team(&request, &team)?;
-        if input.record_type.is_none() {
-            return Err(PipelineError::Invalid(
-                "An imported pipeline tracks companies or contacts.",
-            ));
-        }
-        let name = name(&input.name)?;
-        team.check_access(&self.repo).await?;
-        let creator = actor(team.receipt())?;
-        if !self
-            .repo
-            .crm_enabled(team.team_id())
-            .await
-            .map_err(storage)?
-        {
-            return Err(super::model::CrmError::CrmDisabledForTeam.into());
-        }
-        let receipt = self.reserve(&request, ImportRecordKind::Pipeline).await?;
-        if receipt.made {
-            return self
-                .imported(&creator, team.team_id(), receipt.record_id)
-                .await;
-        }
-        let blueprint = import_blueprint(
-            team.team_id(),
-            creator.clone(),
-            CreatePipeline { name, ..input },
-            stages,
-            fields,
-            request,
-            receipt.record_id,
-        );
-        if let Err(error) = self.repo.create(&blueprint).await {
-            // A concurrent create for the same request made it first: its
-            // transaction rolled this one back on the pipeline's id.
-            if self
-                .reserve(&request, ImportRecordKind::Pipeline)
-                .await?
-                .made
-            {
+        let imported = async {
+            self.authorize_import(&team, &request).await?;
+            let creator = actor(team.receipt())?;
+            // What the request made comes before any check of this call's
+            // input, which describes a pipeline to make.
+            if let Some(receipt) = self.made_pipeline(&request).await? {
                 return self
                     .imported(&creator, team.team_id(), receipt.record_id)
                     .await;
             }
-            return Err(storage(error));
+            if input.record_type.is_none() {
+                return Err(PipelineError::Invalid(
+                    "An imported pipeline tracks companies or contacts.",
+                ));
+            }
+            let name = name(&input.name)?;
+            if !self
+                .repo
+                .crm_enabled(team.team_id())
+                .await
+                .map_err(storage)?
+            {
+                return Err(super::model::CrmError::CrmDisabledForTeam.into());
+            }
+            let receipt = self.reserve(&request, ImportRecordKind::Pipeline).await?;
+            if receipt.made {
+                return self
+                    .imported(&creator, team.team_id(), receipt.record_id)
+                    .await;
+            }
+            let blueprint = import_blueprint(
+                team.team_id(),
+                creator.clone(),
+                CreatePipeline { name, ..input },
+                stages,
+                fields,
+                request,
+                receipt.record_id,
+            );
+            if let Err(error) = self.repo.create(&blueprint).await {
+                // Another write for the same request made it first: its
+                // stamp, or its pipeline id, rolled this one back.
+                if self.made_pipeline(&request).await?.is_some() {
+                    return self
+                        .imported(&creator, team.team_id(), receipt.record_id)
+                        .await;
+                }
+                return Err(storage(error));
+            }
+            let pipeline = self
+                .repo
+                .get_many(&[blueprint.id])
+                .await
+                .map_err(storage)?
+                .pop()
+                .ok_or(PipelineError::NotFound)?;
+            Ok(ImportedPipeline::Live {
+                pipeline: Box::new(AccessiblePipeline {
+                    pipeline,
+                    grant: AccessLevel::Owner,
+                }),
+                replayed: false,
+            })
         }
-        tracing::Span::current().record("replayed", false);
-        let pipeline = self
-            .repo
-            .get_many(&[blueprint.id])
-            .await
-            .map_err(storage)?
-            .pop()
-            .ok_or(PipelineError::NotFound)?;
-        Ok(ImportedPipeline::Live {
-            pipeline: Box::new(AccessiblePipeline {
-                pipeline,
-                grant: AccessLevel::Owner,
-            }),
-            replayed: false,
-        })
+        .await;
+        let span = tracing::Span::current();
+        match &imported {
+            Ok(ImportedPipeline::Live {
+                replayed: false, ..
+            }) => span.record("outcome", "created"),
+            Ok(ImportedPipeline::Live { .. }) => span.record("outcome", "replayed"),
+            Ok(ImportedPipeline::Unavailable) => span.record("outcome", "unavailable"),
+            Err(error) => {
+                tracing::warn!(
+                    error.kind = error.import_error_kind(),
+                    "the pipeline import failed"
+                );
+                span.record("outcome", "failed")
+            }
+        };
+        imported
     }
 
     async fn list(
@@ -1401,65 +1664,10 @@ where
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         acting_bot: Option<BotId>,
-        mut batch: OpBatch,
+        batch: OpBatch,
     ) -> Result<AppliedOps, PipelineError> {
-        use models_databases::{DatabaseOp, TableChange};
-        let pipeline = self.pipeline(&receipt).await?;
-        for op in &batch.ops {
-            let table = match op {
-                DatabaseOp::Rows { table, .. } | DatabaseOp::View { table, .. } => *table,
-                DatabaseOp::Column { table, .. } => *table,
-                DatabaseOp::Table {
-                    table,
-                    change: TableChange::ReorderColumns { .. },
-                } => *table,
-                _ => {
-                    return Err(PipelineError::Invalid(
-                        "A pipeline has one table; customize its columns and records",
-                    ));
-                }
-            };
-            if table != pipeline.table_id {
-                return Err(PipelineError::NotFound);
-            }
-        }
-        let viewer = Viewer {
-            user_id: actor(&receipt)?,
-            acting_bot,
-        };
-        // A pipeline grant does not grant access to the records it references.
-        // The editor may reference records from any team they can access.
-        if let Some(record_type) = pipeline.record_type {
-            for id in primary_references(&pipeline, record_type, &batch)? {
-                self.access
-                    .generate_entity_access_receipt::<ViewAccessLevel>(
-                        &viewer.user_id,
-                        None,
-                        &id.to_string(),
-                        match record_type {
-                            PipelineRecordType::Company => EntityType::CrmCompany,
-                            PipelineRecordType::Contact => EntityType::CrmContact,
-                        },
-                    )
-                    .await?;
-            }
-        }
-        let _guard = self
-            .repo
-            .lock_write(pipeline.id)
-            .await
-            .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
-        // Insert defaults come first so they can satisfy a stage's required fields.
-        // The table read for them also serves the stage rules.
-        let mut table = None;
-        if pipeline.commercial_fields.has_system_fields() {
-            let loaded = self.pipeline_table(&pipeline).await?;
-            pipeline.commercial_fields.prepare(&loaded, &mut batch)?;
-            table = Some(loaded);
-        }
-        self.validate_stage_requirements(&pipeline, table, &mut batch)
-            .await?;
+        let (pipeline, viewer, _guard, batch) =
+            self.prepare_write(receipt, acting_bot, batch).await?;
         Ok(self
             .databases
             .apply_storage_ops(pipeline.database_id, viewer, batch)

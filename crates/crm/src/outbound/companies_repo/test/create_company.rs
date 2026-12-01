@@ -347,3 +347,69 @@ async fn name_only_company_does_not_require_contribution(pool: PgPool) -> anyhow
     assert!(company.company.domains.is_empty());
     Ok(())
 }
+
+/// A writer that reserved a request before another made its record, and only
+/// writes after that record was deleted, does not make it again.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stale_import_writer_does_not_remake_a_deleted_record(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
+    let team_id = Uuid::now_v7();
+    seed_team(&pool, team_id, "macro|owner@example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let request = ImportRequest {
+        team_id,
+        id: Uuid::now_v7(),
+    };
+    // Both writers read the same unmade reservation.
+    let reservation = repo
+        .reserve_import_request(&request, ImportRecordKind::Company)
+        .await?;
+    assert!(!reservation.made);
+    let mark = Some(ImportMark {
+        request,
+        record_id: reservation.record_id,
+        completed: true,
+    });
+    let now = Utc::now();
+    repo.create_company_for_team_with_id(
+        &team_id,
+        None,
+        "Imported",
+        now,
+        Some(reservation.record_id),
+        mark,
+    )
+    .await?;
+    sqlx::query!(
+        "DELETE FROM crm_companies WHERE id = $1",
+        reservation.record_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let stale = repo
+        .create_company_for_team_with_id(
+            &team_id,
+            None,
+            "Imported",
+            now,
+            Some(reservation.record_id),
+            mark,
+        )
+        .await;
+
+    assert!(
+        matches!(stale, Err(CrmError::ImportRequestAlreadyMade)),
+        "{stale:?}"
+    );
+    let companies = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_companies WHERE id = $1"#,
+        reservation.record_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(companies, 0);
+    Ok(())
+}

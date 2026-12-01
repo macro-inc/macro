@@ -389,10 +389,12 @@ pub trait CompaniesRepository:
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
 
-    /// Mark `request`'s create finished.
+    /// Finish `request`'s made contact `record_id` (as reserved), once its
+    /// further addresses were added.
     fn complete_import_request(
         &self,
         request: &ImportRequest,
+        record_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// The company or contact `record_id` of `team_id` is now: itself while

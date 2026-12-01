@@ -4,8 +4,8 @@ use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference, PipelineRepo,
-    PipelineSharing, records::PipelineRecord,
+    LockedImportRequest, Pipeline, PipelineBlueprint, PipelineRecordType, PipelineReference,
+    PipelineRepo, PipelineSharing, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -28,6 +28,10 @@ pub enum PipelineRepoError {
     /// Database provisioning failure.
     #[error("Database provisioning failed: {0}")]
     Database(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// Another write made the import request's pipeline first, so this one
+    /// rolled back.
+    #[error("another write already made this import request's pipeline")]
+    ImportAlreadyMade,
 }
 
 /// A pipeline as `get_many` and `lock_live_many` read it.
@@ -133,7 +137,7 @@ where
         if let Some(import) = &blueprint.import
             && !super::import_requests::mark(&mut **transaction, import).await?
         {
-            return Err(PipelineRepoError::Sqlx(sqlx::Error::RowNotFound));
+            return Err(PipelineRepoError::ImportAlreadyMade);
         }
         Ok(())
     }
@@ -451,16 +455,35 @@ where
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn complete_import_request(&self, request: &ImportRequest) -> Result<(), Self::Error> {
-        super::import_requests::mark(
-            &self.pool,
-            &ImportMark {
-                request: *request,
-                completed: true,
-            },
-        )
-        .await?;
-        Ok(())
+    async fn lock_import_request_in(
+        &self,
+        guard: &mut Self::Guard,
+        request: &ImportRequest,
+    ) -> Result<LockedImportRequest, Self::Error> {
+        match super::import_requests::read_for_update(&mut **guard, request).await {
+            Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
+            // The guard's lock_timeout: another write holds the receipt.
+            Err(error)
+                if error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03") =>
+            {
+                Ok(LockedImportRequest::Contended)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn mark_import_in(
+        &self,
+        guard: &mut Self::Guard,
+        mark: &ImportMark,
+    ) -> Result<bool, Self::Error> {
+        Ok(super::import_requests::mark(&mut **guard, mark).await?)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn commit_write(&self, guard: Self::Guard) -> Result<(), Self::Error> {
+        Ok(guard.commit().await?)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -552,3 +575,6 @@ impl<Database: Send + Sync> crate::domain::auth::CrmMemberAccess for PgPipelineR
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
     }
 }
+
+#[cfg(test)]
+mod test;

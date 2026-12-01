@@ -56,6 +56,9 @@ pub struct ImportReceipt {
 pub struct ImportMark {
     /// The request whose record this transaction makes.
     pub request: ImportRequest,
+    /// The record id the request was reserved with: the record this
+    /// transaction makes.
+    pub record_id: Uuid,
     /// Whether making the record finishes the create.
     pub completed: bool,
 }

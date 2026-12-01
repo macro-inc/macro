@@ -2,7 +2,7 @@
 //! [`crate::outbound::import_requests`]).
 
 use super::*;
-use crate::outbound::import_requests::{mark, read, reserve};
+use crate::outbound::import_requests::{complete_contact, mark, read, reserve};
 
 impl CompaniesRepositoryImpl {
     /// Stamp `import`'s receipt in the transaction that makes its record.
@@ -17,9 +17,7 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if !marked {
-            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
-                "the import request was not reserved"
-            )));
+            return Err(CrmError::ImportRequestAlreadyMade);
         }
         Ok(())
     }
@@ -56,21 +54,33 @@ impl CompaniesRepositoryImpl {
         }
     }
 
-    pub(super) async fn complete_request(&self, request: &ImportRequest) -> Result<(), CrmError> {
-        Self::mark_import_on(&self.pool, request).await
-    }
-
-    async fn mark_import_on(pool: &PgPool, request: &ImportRequest) -> Result<(), CrmError> {
-        mark(
-            pool,
-            &ImportMark {
-                request: *request,
-                completed: true,
-            },
-        )
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(())
+    /// Finish a made contact's create; finishing one already finished is a
+    /// no-op.
+    pub(super) async fn complete_request(
+        &self,
+        request: &ImportRequest,
+        record_id: &Uuid,
+    ) -> Result<(), CrmError> {
+        let storage = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
+        if complete_contact(&self.pool, request, *record_id)
+            .await
+            .map_err(storage)?
+        {
+            return Ok(());
+        }
+        match read(&self.pool, request).await.map_err(storage)? {
+            Some(receipt)
+                if receipt.kind == ImportRecordKind::Contact
+                    && receipt.record_id == *record_id
+                    && receipt.made
+                    && receipt.completed =>
+            {
+                Ok(())
+            }
+            _ => Err(CrmError::InvalidRequest(
+                "This import request has no unfinished contact to finish.".into(),
+            )),
+        }
     }
 
     /// The company or contact `record_id` of `team_id` is now: itself while it

@@ -358,3 +358,18 @@ pub enum WorkflowError {
     #[error(transparent)]
     Access(#[from] AccessError),
 }
+
+impl WorkflowError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a pipeline's name, field or stage.
+    pub fn import_error_kind(&self) -> &'static str {
+        match self {
+            WorkflowError::Invalid(_) => "invalid",
+            WorkflowError::Forbidden(_) => "forbidden",
+            WorkflowError::NoTeam => "no_team",
+            WorkflowError::Pipeline(error) => error.import_error_kind(),
+            WorkflowError::Crm(error) => error.import_error_kind(),
+            WorkflowError::Access(_) => "access",
+        }
+    }
+}

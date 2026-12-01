@@ -97,9 +97,33 @@ pub(crate) async fn read(
     stored.map(StoredReceipt::receipt).transpose()
 }
 
+/// The receipt `request` was reserved with, locked until `executor`'s
+/// transaction ends, so a write deciding on it cannot race another.
+pub(crate) async fn read_for_update(
+    executor: impl sqlx::PgExecutor<'_>,
+    request: &ImportRequest,
+) -> sqlx::Result<Option<ImportReceipt>> {
+    let stored = sqlx::query_as!(
+        StoredReceipt,
+        r#"
+        SELECT kind, record_id, made_at IS NOT NULL AS "made!", completed_at IS NOT NULL AS "completed!"
+        FROM crm_import_requests
+        WHERE team_id = $1 AND request_id = $2
+        FOR UPDATE
+        "#,
+        request.team_id,
+        request.id,
+    )
+    .fetch_optional(executor)
+    .await?;
+    stored.map(StoredReceipt::receipt).transpose()
+}
+
 /// Stamp `import`'s receipt in the transaction that makes its record: made
-/// now, and completed when that finishes the create. `false` when the request
-/// was never reserved.
+/// now, and completed when that finishes the create. Only the first stamp of
+/// the reserved record takes: `false` when another write made it first (or
+/// the request was never reserved for that record), so this one must roll
+/// back.
 pub(crate) async fn mark(
     executor: impl sqlx::PgExecutor<'_>,
     import: &ImportMark,
@@ -107,15 +131,40 @@ pub(crate) async fn mark(
     let marked = sqlx::query!(
         r#"
         UPDATE crm_import_requests
-        SET made_at = COALESCE(made_at, now()),
-            completed_at = CASE WHEN $3 THEN COALESCE(completed_at, now()) ELSE completed_at END
-        WHERE team_id = $1 AND request_id = $2
+        SET made_at = now(),
+            completed_at = CASE WHEN $4 THEN now() END
+        WHERE team_id = $1 AND request_id = $2 AND record_id = $3 AND made_at IS NULL
         "#,
         import.request.team_id,
         import.request.id,
+        import.record_id,
         import.completed,
     )
     .execute(executor)
     .await?;
     Ok(marked.rows_affected() == 1)
+}
+
+/// Finish a made contact's create, once its further addresses were added.
+/// `false` when the request has no made, unfinished contact receipt for
+/// `record_id`.
+pub(crate) async fn complete_contact(
+    executor: impl sqlx::PgExecutor<'_>,
+    request: &ImportRequest,
+    record_id: Uuid,
+) -> sqlx::Result<bool> {
+    let completed = sqlx::query!(
+        r#"
+        UPDATE crm_import_requests
+        SET completed_at = now()
+        WHERE team_id = $1 AND request_id = $2 AND record_id = $3
+          AND kind = 'contact' AND made_at IS NOT NULL AND completed_at IS NULL
+        "#,
+        request.team_id,
+        request.id,
+        record_id,
+    )
+    .execute(executor)
+    .await?;
+    Ok(completed.rows_affected() == 1)
 }
