@@ -74,7 +74,15 @@ fn a_due_or_start_date_set_on_a_task_by_anyone_is_scheduled() {
 
 #[test]
 fn a_date_emptied_or_deleted_is_cleared() {
-    let emptied = updated(EntityType::Task, SystemPropertyKey::DUE_DATE_UUID, None);
+    let PropertyTopicEvent::EntityPropertyUpdated(mut emptied) =
+        updated(EntityType::Task, SystemPropertyKey::DUE_DATE_UUID, None)
+    else {
+        unreachable!("an update event");
+    };
+    emptied.previous_value = Some(PropertyValue::Date(DateValue::with_time(at(
+        "2026-12-05T15:00:00Z",
+    ))));
+    let emptied = PropertyTopicEvent::EntityPropertyUpdated(emptied);
     let deleted = PropertyTopicEvent::EntityPropertyDeleted(EntityPropertyDeletedMetadata {
         entity_property_id: Uuid::from_u128(1),
         entity_id: TASK.to_string(),
@@ -134,6 +142,26 @@ fn other_properties_and_entities_change_nothing() {
             SystemPropertyKey::DUE_DATE_UUID,
             date
         )),
+        None
+    );
+}
+
+#[test]
+fn a_date_saved_again_unchanged_changes_nothing() {
+    let due = Some(PropertyValue::Date(DateValue::with_time(at(
+        "2026-12-05T15:00:00Z",
+    ))));
+    let PropertyTopicEvent::EntityPropertyUpdated(mut data) = updated(
+        EntityType::Task,
+        SystemPropertyKey::DUE_DATE_UUID,
+        due.clone(),
+    ) else {
+        unreachable!("an update event");
+    };
+    data.previous_value = due;
+
+    assert_eq!(
+        date_change(&PropertyTopicEvent::EntityPropertyUpdated(data)),
         None
     );
 }

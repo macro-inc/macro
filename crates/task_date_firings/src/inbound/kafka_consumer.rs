@@ -54,6 +54,12 @@ pub fn date_change(event: &PropertyTopicEvent) -> Option<DateChange> {
                 &data.entity_id,
                 data.property_definition_id,
             )?;
+            // Saved again unchanged: the date set before still stands, and a
+            // newer set time would make a firing not yet swept look set after
+            // its moment.
+            if data.value == data.previous_value {
+                return None;
+            }
             Some(match &data.value {
                 Some(PropertyValue::Date(value)) => DateChange::Set(ScheduledDate {
                     task_id,
