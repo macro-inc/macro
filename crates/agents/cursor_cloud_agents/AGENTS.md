@@ -20,7 +20,7 @@ notifications as it arrives.
 - `inbound/src/acp.rs`: newline-delimited JSON-RPC ACP adapter (stdio or
   in-process duplex pipe).
 - `outbound/src/postgres_journal.rs`: the hosted session journal (Postgres);
-  `outbound/src/memory_journal.rs` for standalone/tests.
+  `core/src/memory_journal.rs` for standalone/tests.
 - `REPLAY.md`: the native journal, recovery, and migration-rollout contract —
   read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
 

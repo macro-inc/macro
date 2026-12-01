@@ -71,6 +71,9 @@ pub mod translate;
 /// Durable native inputs and their complete replay machine.
 pub mod journal;
 
+/// Process-local journal for standalone agents and tests.
+pub mod memory_journal;
+
 /// Replaying recorded raw SSE back through decode → translate.
 #[cfg(any(test, feature = "test-utils"))]
 pub mod replay;

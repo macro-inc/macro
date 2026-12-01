@@ -644,6 +644,42 @@ pub struct CursorSessionService<Cursor, Notifier, Chooser, Store> {
     images: Arc<dyn PromptImageFetcher>,
 }
 
+/// Hooks for the inbound adapter's tests, which drive the service through the
+/// served ACP transport and can't reach its session state.
+#[cfg(feature = "test-support")]
+impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
+where
+    Cursor: CursorAgents + CursorArtifacts + RunStream,
+    Notifier: SessionNotifier,
+    Chooser: RepositoryChooser,
+    Store: ArtifactStore,
+{
+    /// Bind session `id` to the Cursor `agent`, as a first prompt would.
+    #[doc(hidden)]
+    pub fn set_agent_for_test(&self, id: &SessionId, agent: CursorAgentId) {
+        self.session(id)
+            .expect("session exists")
+            .state
+            .lock()
+            .expect("session state poisoned")
+            .agent = Some(agent);
+    }
+
+    /// Journal `input` for session `id` without publishing it, as recovery
+    /// captures history for a load to show.
+    #[doc(hidden)]
+    pub async fn journal_silently_for_test(
+        &self,
+        id: &SessionId,
+        run: Option<&CursorRunId>,
+        input: JournalInput,
+    ) -> Result<(), SessionError> {
+        let session = self.session(id)?;
+        self.ensure_journal(id, &session).await?;
+        self.capture(id, &session, run, input, Emit::Silent).await
+    }
+}
+
 impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
 where
     Cursor: CursorAgents + CursorArtifacts + RunStream,

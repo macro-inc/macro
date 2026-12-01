@@ -172,7 +172,7 @@ fn serve_over_channel_with_models(
             cursor,
             notifier.clone(),
             FixedChooser(None, false),
-            Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
+            Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default()),
             cursor_cloud_agents_core::ports::NoArtifactStore,
         )
         .with_default_model(default_model.map(str::to_owned))
@@ -436,7 +436,7 @@ async fn serve_runs_a_whole_conversation_over_an_in_process_pipe() {
         cursor,
         notifier.clone(),
         FixedChooser(None, false),
-        Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default()),
+        Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default()),
         cursor_cloud_agents_core::ports::NoArtifactStore,
     ));
     let serve_task = tokio::spawn(serve(service, notifier, agent_reader, agent_writer));

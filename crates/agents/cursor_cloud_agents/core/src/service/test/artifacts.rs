@@ -1,8 +1,8 @@
 //! Walkthrough artifacts reaching the client as ordinary assistant text.
 use super::*;
 use crate::artifact::ArtifactListing;
+use crate::memory_journal::MemoryJournal;
 use crate::testing::FakeArtifactStore;
-use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
 
 type ArtifactService =
     CursorSessionService<FakeCursor, RecordingNotifier, FixedChooser, FakeArtifactStore>;

@@ -1,7 +1,7 @@
 //! Explicit process-local journal for standalone agents and tests.
+use crate::journal::{CursorJournal, JournalEntry, JournalInput};
+use crate::model::CursorRunId;
 use agent_client_protocol::schema::v1::SessionId;
-use cursor_cloud_agents_core::journal::{CursorJournal, JournalEntry, JournalInput};
-use cursor_cloud_agents_core::model::CursorRunId;
 use futures::future::BoxFuture;
 use std::{collections::HashMap, sync::Mutex};
 /// Process-local storage; production harnesses must inject PostgreSQL storage.

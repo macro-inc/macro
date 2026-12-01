@@ -32,6 +32,7 @@ use crate::api::wire::{
     McpServerSelection, MeResponse, ModelSelection, PromptBody, PromptImage, RepoSelection,
 };
 use cursor_cloud_agents_core::artifact::{ArtifactListing, FetchedArtifact};
+use cursor_cloud_agents_core::event::MAX_SSE_PAYLOAD;
 use cursor_cloud_agents_core::model::{
     ConversationLine, ConversationSpeaker, CursorAgentId, CursorModel, CursorRunId, McpServer,
     ModelChoice, ModelParam, ModelVariant, RepoUrl, RunListing,
@@ -41,28 +42,6 @@ use cursor_cloud_agents_core::ports::{
 };
 use cursor_cloud_agents_core::prompt_image::CursorPromptImage;
 use futures::Stream;
-use std::num::NonZeroUsize;
-
-/// The largest single SSE record payload this agent will buffer, 16 MiB.
-///
-/// A bound is required rather than optional: without one, a stream that never
-/// sends a blank line grows a buffer until the process dies, which the
-/// hand-rolled decoder this replaced was quietly vulnerable to.
-///
-/// 16 MiB rather than `sse_core`'s 512 KiB default because Cursor's tool
-/// results embed whole file contents — a `read_file` on a large source file is
-/// ordinary traffic, not an attack, and a run should not fail for it. The
-/// largest payload in the recorded corpus is 7.7 KB, so this is far past any
-/// legitimate one while still bounded. Shared with [`cursor_cloud_agents_core::replay`] so a
-/// fixture decodes exactly as the wire does; a second limit somewhere else
-/// would mean the corpus no longer tests what production runs.
-///
-/// Typed `NonZeroUsize` so the zero case is a compile error rather than a
-/// runtime unwrap.
-pub(crate) const MAX_SSE_PAYLOAD: NonZeroUsize = match NonZeroUsize::new(16 * 1024 * 1024) {
-    Some(limit) => limit,
-    None => panic!("the payload limit is a non-zero literal"),
-};
 
 fn prompt_body(text: &str, images: &[CursorPromptImage]) -> PromptBody {
     PromptBody {

@@ -17,9 +17,9 @@
 mod test;
 
 use crate::event::CursorEvent;
+use crate::event::MAX_SSE_PAYLOAD;
 use crate::translate::TranslateMachine;
 use agent_client_protocol::schema::v1::SessionUpdate;
-use cursor_cloud_agents_outbound::api::MAX_SSE_PAYLOAD;
 use sse_core::SseEvent;
 
 /// A complete native record, including the provider ID when present.
@@ -37,7 +37,7 @@ pub use crate::journal::NativeRecord as Record;
 ///
 /// # Panics
 /// If a fixture carries a payload past
-/// [`MAX_SSE_PAYLOAD`](cursor_cloud_agents_outbound::api::MAX_SSE_PAYLOAD). Fixtures are
+/// [`MAX_SSE_PAYLOAD`](crate::event::MAX_SSE_PAYLOAD). Fixtures are
 /// part of the test suite; one that cannot be decoded should fail loudly.
 #[must_use]
 pub fn chunked(sse: &str, chunk_size: usize) -> Vec<Record> {

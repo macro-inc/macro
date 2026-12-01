@@ -1,5 +1,5 @@
 use super::*;
-use cursor_cloud_agents_outbound::memory_journal::MemoryJournal;
+use crate::memory_journal::MemoryJournal;
 
 fn native_result(run: &str, branch: &str) -> NativeRecord {
     native_result_in_repository(run, branch, "github.com/macro-inc/macro")

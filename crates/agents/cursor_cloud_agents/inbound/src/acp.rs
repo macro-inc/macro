@@ -26,6 +26,8 @@
 //! a turn is streaming.
 
 #[cfg(test)]
+mod service_test;
+#[cfg(test)]
 mod test;
 
 use agent_client_protocol::schema::ProtocolVersion;

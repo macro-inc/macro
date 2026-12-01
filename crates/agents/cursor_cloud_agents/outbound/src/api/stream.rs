@@ -321,7 +321,7 @@ impl Reader {
 /// decoder holds a partial record in its own buffers and only whole ones are
 /// yielded. `recording` taps the bytes before the decoder sees them, so a
 /// fixture is byte-identical to the wire. `limit` bounds one record's
-/// payload; see [`crate::api::MAX_SSE_PAYLOAD`].
+/// payload; see [`cursor_cloud_agents_core::event::MAX_SSE_PAYLOAD`].
 pub(crate) fn records(
     response: reqwest::Response,
     facts: ConnectionFacts,

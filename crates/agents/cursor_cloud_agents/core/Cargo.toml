@@ -8,6 +8,8 @@ version = "0.1.0"
 default = ["postgres"]
 postgres = ["dep:agent_session"]
 test-utils = []
+# Hooks the inbound adapter's tests drive the service through.
+test-support = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

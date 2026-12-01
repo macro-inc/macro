@@ -396,36 +396,35 @@ where
         let session_id = session.id;
         let owner = session.owner_user()?.clone();
         let owner_binding: Option<agent_session::domain::connection::AttachmentActivation>;
-        let journal: Arc<dyn cursor_cloud_agents::domain::journal::CursorJournal> = match &self
-            .journal_storage
-        {
-            JournalStorage::Postgres { pool, replica } => {
-                let journal = Arc::new(
-                    cursor_cloud_agents::outbound::postgres_journal::PgCursorJournal::new(
-                        pool.clone(),
-                        session_id,
-                        *replica,
-                    ),
-                );
-                let activated = journal.clone();
-                owner_binding = Some(Box::new(move |claim| {
-                    activated
-                        .activate(claim.session, claim.replica, claim.fence)
-                        .map_err(|e| {
-                            agent_runtime_protocol::domain::ports::TransportError::Client(
-                                e.to_string(),
-                            )
-                            .into()
-                        })
-                }));
-                journal
-            }
-            #[cfg(test)]
-            JournalStorage::Memory => {
-                owner_binding = None;
-                Arc::new(cursor_cloud_agents::outbound::memory_journal::MemoryJournal::default())
-            }
-        };
+        let journal: Arc<dyn cursor_cloud_agents::domain::journal::CursorJournal> =
+            match &self.journal_storage {
+                JournalStorage::Postgres { pool, replica } => {
+                    let journal = Arc::new(
+                        cursor_cloud_agents::outbound::postgres_journal::PgCursorJournal::new(
+                            pool.clone(),
+                            session_id,
+                            *replica,
+                        ),
+                    );
+                    let activated = journal.clone();
+                    owner_binding = Some(Box::new(move |claim| {
+                        activated
+                            .activate(claim.session, claim.replica, claim.fence)
+                            .map_err(|e| {
+                                agent_runtime_protocol::domain::ports::TransportError::Client(
+                                    e.to_string(),
+                                )
+                                .into()
+                            })
+                    }));
+                    journal
+                }
+                #[cfg(test)]
+                JournalStorage::Memory => {
+                    owner_binding = None;
+                    Arc::new(cursor_cloud_agents::domain::memory_journal::MemoryJournal::default())
+                }
+            };
         let claim = Arc::new(OnceLock::new());
         let activated_claim = claim.clone();
         let owner_binding: agent_session::domain::connection::AttachmentActivation =

@@ -1,10 +1,10 @@
 //! Actual served Cursor load frames, folded by the same generic machine as WASM.
 use super::*;
+use crate::acp::{AcpNotifier, serve_transport};
 use agent_client_protocol::{Channel, RawJsonRpcMessage, TransportFrame};
 use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
 use agent_fold::domain::model::FoldedMessage;
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
-use cursor_cloud_agents_inbound::acp::{AcpNotifier, serve_transport};
 
 pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
     replay_with_tail(journal, id, None).await
@@ -36,7 +36,7 @@ pub(super) async fn replay_with_runs(
         notifier.clone(),
         FixedChooser(None, false),
         journal,
-        crate::ports::NoArtifactStore,
+        cursor_cloud_agents_core::ports::NoArtifactStore,
     ));
     service.restore_session(id.clone(), Some(CursorAgentId::new("agent")), None);
     let (agent, mut client) = Channel::duplex();
@@ -231,18 +231,16 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
         let cursor = FakeCursor::new();
         let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
         let notifier = AcpNotifier::new().with_reload(reload_tx);
-        let journal =
-            Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default());
+        let journal = Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default());
         let service = Arc::new(CursorSessionService::new(
             cursor.clone(),
             notifier.clone(),
             FixedChooser(None, false),
             journal.clone(),
-            crate::ports::NoArtifactStore,
+            cursor_cloud_agents_core::ports::NoArtifactStore,
         ));
         let id = service.new_session(Path::new(""), vec![]);
-        service.session(&id).unwrap().state.lock().unwrap().agent =
-            Some(CursorAgentId::new("agent"));
+        service.set_agent_for_test(&id, CursorAgentId::new("agent"));
         let late_gate = if late {
             Some(cursor.script_create_gate())
         } else {
@@ -437,30 +435,20 @@ fn conversation_texts(messages: &[FoldedMessage]) -> Vec<String> {
 
 #[tokio::test]
 async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without_stealing_turn() {
-    let (service, _, _) = service(None);
+    let (service, _, _, journal) = service(None);
     let id = service.new_session(Path::new(""), vec![]);
-    let session = service.session(&id).unwrap();
-    service.ensure_journal(&id, &session).await.unwrap();
     service
-        .capture(
+        .journal_silently_for_test(
             &id,
-            &session,
             None,
             JournalInput::Prompt(vec![ContentBlock::Text(TextContent::new("R2"))]),
-            Emit::Silent,
         )
         .await
         .unwrap();
     let r1 = CursorRunId::new("R1");
     let r2 = CursorRunId::new("R2");
     service
-        .capture(
-            &id,
-            &session,
-            Some(&r2),
-            JournalInput::PromptAccepted(2),
-            Emit::Silent,
-        )
+        .journal_silently_for_test(&id, Some(&r2), JournalInput::PromptAccepted(2))
         .await
         .unwrap();
     let opened = CursorEvent::ToolCall(ToolCallEvent {
@@ -478,17 +466,15 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
     ];
     for event in &prefix {
         service
-            .capture(
+            .journal_silently_for_test(
                 &id,
-                &session,
                 Some(&r1),
-                JournalInput::Sse(crate::testing::raw_record(event.clone())),
-                Emit::Silent,
+                JournalInput::Sse(cursor_cloud_agents_core::testing::raw_record(event.clone())),
             )
             .await
             .unwrap();
     }
-    let loaded = replay(service.journal.clone(), id.clone()).await;
+    let loaded = replay(journal.clone(), id.clone()).await;
     assert_eq!(
         loaded.len(),
         2,
@@ -515,7 +501,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
         CursorEvent::Done,
     ]);
     let messages = replay_with_runs(
-        service.journal.clone(),
+        journal.clone(),
         id,
         Some(vec![
             (r1, recovered),
@@ -563,16 +549,16 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
     let cursor = FakeCursor::new();
     let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
     let notifier = AcpNotifier::new().with_reload(reload_tx);
-    let journal = Arc::new(cursor_cloud_agents_outbound::memory_journal::MemoryJournal::default());
+    let journal = Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default());
     let service = Arc::new(CursorSessionService::new(
         cursor.clone(),
         notifier.clone(),
         FixedChooser(None, false),
         journal.clone(),
-        crate::ports::NoArtifactStore,
+        cursor_cloud_agents_core::ports::NoArtifactStore,
     ));
     let id = service.new_session(Path::new(""), vec![]);
-    service.session(&id).unwrap().state.lock().unwrap().agent = Some(CursorAgentId::new("agent"));
+    service.set_agent_for_test(&id, CursorAgentId::new("agent"));
     cursor.script_run_listings(vec![RunListing {
         id: CursorRunId::new("R1"),
         status: RunStatus::Running,
