@@ -6,15 +6,25 @@ const WEB_SOURCE = path.resolve(import.meta.dirname, '../..');
 const DOCS = path.resolve(import.meta.dirname, '../../../../docs');
 const DOCS_SITE = 'https://macro.com/docs/';
 
-type DocsLink = { file: string; page: string; heading?: string };
+type DocsTarget = { page: string; heading?: string };
+type DocsLink = DocsTarget & { file: string };
 
-/** Every docs link the app's source writes: `${DOCS_BASE}/page#heading`, or
- * the full `https://docs.macro.com/page#heading` or
- * `https://macro.com/docs/page#heading`. */
+/** The docs links a source file writes: `${DOCS_BASE}/page#heading`, or the
+ * full `https://docs.macro.com/page#heading` or
+ * `https://macro.com/docs/page#heading`, a query string allowed before the
+ * heading. */
+function docsLinksIn(source: string): DocsTarget[] {
+  const link =
+    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com|https:\/\/macro\.com\/docs)\/([\w/-]+)(?:\?[^#\s'"`]*)?(?:#([\p{L}\p{N}_-]+))?/gu;
+  return [...source.matchAll(link)].map(([, page, heading]) => ({
+    page,
+    heading,
+  }));
+}
+
+/** Every docs link the app's source writes. */
 function appDocsLinks(): DocsLink[] {
   const links: DocsLink[] = [];
-  const link =
-    /(?:\$\{DOCS_BASE\}|https:\/\/docs\.macro\.com|https:\/\/macro\.com\/docs)\/([\w/-]+)(?:#([\p{L}\p{N}_-]+))?/gu;
   const visit = (directory: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = path.join(directory, entry.name);
@@ -25,8 +35,8 @@ function appDocsLinks(): DocsLink[] {
       }
       if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name))
         continue;
-      for (const [, page, heading] of readFileSync(file, 'utf8').matchAll(link))
-        links.push({ file: path.relative(WEB_SOURCE, file), page, heading });
+      for (const target of docsLinksIn(readFileSync(file, 'utf8')))
+        links.push({ file: path.relative(WEB_SOURCE, file), ...target });
     }
   };
   visit(WEB_SOURCE);
@@ -82,8 +92,11 @@ function headingIds(mdx: string): Set<string> {
       line
     );
     if (!heading) continue;
+    // The build reads a heading's text from parsed Markdown, so emphasis
+    // markers never reach the id; an underscore inside a word is no marker.
     const text = heading[2]
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/(?<![\p{L}\p{N}_])(_+)(?=\S)(.*?\S)\1(?![\p{L}\p{N}_])/gu, '$2')
       .replace(/[`*]/g, '');
     if (heading[1] === '#' && text === title) continue;
 
@@ -138,6 +151,32 @@ describe('docs heading ids', () => {
       '~~~',
     ].join('\r\n');
     expect([...headingIds(mdx)]).toEqual(['café-notes', 'search-operators']);
+  });
+
+  it('reads the words inside emphasis and keeps underscores inside words', () => {
+    const mdx = [
+      '## _Search mail_',
+      '## The snake_case field',
+      '## __init__ files',
+    ].join('\n');
+    expect([...headingIds(mdx)]).toEqual([
+      'search-mail',
+      'the-snake_case-field',
+      'init-files',
+    ]);
+  });
+});
+
+describe('docs link text', () => {
+  it('reads the heading after a query string', () => {
+    const source = [
+      "const a = 'https://macro.com/docs/product/search?source=app#missing-heading';",
+      "const b = 'https://docs.macro.com/product/search#search-mail';",
+    ].join('\n');
+    expect(docsLinksIn(source)).toEqual([
+      { page: 'product/search', heading: 'missing-heading' },
+      { page: 'product/search', heading: 'search-mail' },
+    ]);
   });
 });
 
