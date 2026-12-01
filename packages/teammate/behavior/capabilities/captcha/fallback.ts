@@ -188,6 +188,10 @@ const lookAgain = async (page: Page): Promise<Detection> => {
 /** How long after it went in a token is still worth submitting: under the providers' two minutes. */
 const tokenFreshMs = 90_000;
 
+/** Whether a token that went in at `since` is still worth submitting at `now` (milliseconds). */
+export const tokenStillFresh = (since: number, now: number): boolean =>
+  now - since < tokenFreshMs;
+
 /** The same token widget as before: a new one, or another kind, is a new check. */
 const sameWidget = (after: Detection, before: Detection): boolean =>
   after.kind === 'supported' &&
@@ -634,7 +638,7 @@ const drive = async (
     after.kind === 'supported' &&
     (trigger === 'injected' || injectedHere) &&
     // Well inside a token's two-minute life, so the agent's submit still carries a live one.
-    performance.now() - tokenAt < tokenFreshMs &&
+    tokenStillFresh(tokenAt, performance.now()) &&
     sameWidget(after, first) &&
     solvePageUrl(page.url()) === startPage &&
     (await controls.tokenInField(responseFields[after.challenge.kind])) &&

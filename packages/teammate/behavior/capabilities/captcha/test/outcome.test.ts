@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { fallbackTrigger } from '../fallback.ts';
+import { fallbackTrigger, tokenStillFresh } from '../fallback.ts';
 import { bestOutcome } from '../index.ts';
 
 test('a solved attempt stands; otherwise the last attempt says what the page is like now', () => {
@@ -42,4 +42,10 @@ test('the fallback takes over only where a short look at the page can help', () 
   expect(
     fallbackTrigger({ outcome: 'solved', evidence: 'challengeGone' })
   ).toBeUndefined();
+});
+
+test('a token is worth submitting for 90 seconds after it went in, not after', () => {
+  expect(tokenStillFresh(1_000, 1_000)).toBe(true);
+  expect(tokenStillFresh(1_000, 90_999)).toBe(true);
+  expect(tokenStillFresh(1_000, 91_000)).toBe(false);
 });
