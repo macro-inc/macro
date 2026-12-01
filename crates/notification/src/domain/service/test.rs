@@ -4,6 +4,7 @@ mod access_request_delivery;
 mod android;
 mod channel_settings;
 mod ios_navigation;
+mod mobile_push_preference;
 mod status_updates;
 
 use crate::domain::channel_settings::ChannelNotificationSettings;
@@ -112,6 +113,7 @@ struct MockRepository {
     muted_users: HashSet<MacroUserIdStr<'static>>,
     unsubscribed_users: HashSet<MacroUserIdStr<'static>>,
     type_disabled_users: HashSet<MacroUserIdStr<'static>>,
+    disabled_types: HashMap<&'static str, HashSet<MacroUserIdStr<'static>>>,
     channel_settings: HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>,
     section_settings:
         HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
@@ -139,6 +141,7 @@ impl MockRepository {
             muted_users: HashSet::new(),
             unsubscribed_users: HashSet::new(),
             type_disabled_users: HashSet::new(),
+            disabled_types: HashMap::new(),
             channel_settings: HashMap::new(),
             section_settings: HashMap::new(),
             device_endpoints: HashMap::new(),
@@ -209,6 +212,19 @@ impl MockRepository {
 
     fn with_type_disabled_user(mut self, user_id: MacroUserIdStr<'static>) -> Self {
         self.type_disabled_users.insert(user_id);
+        self
+    }
+
+    /// Disable only `notification_event_type` for `user_id`.
+    fn with_disabled_type(
+        mut self,
+        notification_event_type: &'static str,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Self {
+        self.disabled_types
+            .entry(notification_event_type)
+            .or_default()
+            .insert(user_id);
         self
     }
 
@@ -627,10 +643,14 @@ impl NotificationRepository for MockRepository {
 
     async fn get_users_with_type_disabled<'a>(
         &self,
-        _notification_event_type: &str,
+        notification_event_type: &str,
         _user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashSet<MacroUserIdStr<'static>>, Report> {
-        Ok(self.type_disabled_users.clone())
+        let mut disabled = self.type_disabled_users.clone();
+        if let Some(users) = self.disabled_types.get(notification_event_type) {
+            disabled.extend(users.iter().cloned());
+        }
+        Ok(disabled)
     }
 
     async fn get_disabled_notification_types(
