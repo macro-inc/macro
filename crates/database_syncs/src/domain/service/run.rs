@@ -20,12 +20,12 @@ use super::{DatabaseSyncsServiceImpl, LEASE, SourceError, cadence};
 use crate::domain::columns::reconcile;
 use crate::domain::models::{
     ClaimedSync, DatabaseSync, DatabaseSyncError, DetachedColumn, FinishedRun, SyncFailure,
-    SyncField, SyncId, SyncedColumn,
+    SyncField, SyncId, SyncScan, SyncedColumn,
 };
-use crate::domain::plan::{
-    Fingerprint, RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan,
+use crate::domain::plan::{RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan};
+use crate::domain::ports::{
+    DatabaseSyncsRepo, GranolaMeetings, SyncTables, TeamDirectory, WrittenRow,
 };
-use crate::domain::ports::{DatabaseSyncsRepo, GranolaMeetings, SyncTables, TeamDirectory};
 use crate::domain::source::SourceItem;
 
 /// Rows per write. A run writes, then records, one batch at a time.
@@ -113,6 +113,10 @@ impl From<SourceError> for RunFailure {
                 rootcause::report!("the source rate limited the run"),
             ),
             SourceError::Unavailable(cause) => failed(SyncFailure::SourceUnavailable, cause),
+            SourceError::ResumeRejected => failed(
+                SyncFailure::SourceUnavailable,
+                rootcause::report!("the source refused where the read resumed"),
+            ),
             SourceError::Internal(cause) => failed(SyncFailure::Internal, cause),
         }
     }
@@ -130,10 +134,10 @@ struct RunCounts {
     /// after [`REFUSALS_PER_BATCH`] refusals, and refused-before rows past
     /// [`RETRIES_PER_RUN`].
     skipped: usize,
-    /// Whether the run read the whole source.
+    /// Whether the run ended a clean scan: the source was read in full.
     complete: bool,
-    /// Where the next run resumes reading.
-    read_cursor: Option<String>,
+    /// The scan after the run.
+    scan: SyncScan,
 }
 
 /// The columns a run leaves the sync with, kept as the run changes them so
@@ -153,7 +157,8 @@ struct Target {
 }
 
 /// A row's cells for every synced column the source still has, cleared
-/// where the row has no value, with option ids the column knows.
+/// where the row has no value, with option ids the column knows. A field
+/// the read could not tell for the row is left out, so its cell stays.
 fn render(
     item: SourceItem,
     columns: &[&SyncedColumn],
@@ -162,6 +167,7 @@ fn render(
     let mut values: HashMap<SyncField, CellValue> = item.values.into_iter().collect();
     let cells = columns
         .iter()
+        .filter(|column| !item.unknown.contains(&column.field))
         .map(|column| CellWrite {
             column: column.column,
             value: match values.remove(&column.field) {
@@ -184,6 +190,7 @@ fn render(
     SourceRow {
         external_id: item.external_id,
         cells,
+        revision: item.revision,
     }
 }
 
@@ -265,20 +272,24 @@ impl Pending<'_> {
         }
     }
 
-    fn recorded(&self) -> Vec<(String, RowId, Fingerprint)> {
+    fn recorded(&self) -> Vec<WrittenRow> {
         match self {
             Pending::Inserts(rows) => rows
                 .iter()
-                .map(|(insert, id)| (insert.external_id.clone(), *id, insert.fingerprint))
+                .map(|(insert, id)| WrittenRow {
+                    external_id: insert.external_id.clone(),
+                    row_id: *id,
+                    fingerprint: insert.fingerprint,
+                    revision: insert.revision,
+                })
                 .collect(),
             Pending::Updates(rows) => rows
                 .iter()
-                .map(|update| {
-                    (
-                        update.external_id.clone(),
-                        update.row_id,
-                        update.fingerprint,
-                    )
+                .map(|update| WrittenRow {
+                    external_id: update.external_id.clone(),
+                    row_id: update.row_id,
+                    fingerprint: update.fingerprint,
+                    revision: update.revision,
                 })
                 .collect(),
         }
@@ -304,7 +315,8 @@ where
             database_id = %sync.database_id,
             table_id = %sync.table_id,
             source = sync.source.kind().as_ref(),
-            resumed = claimed.read_cursor.is_some(),
+            resumed = claimed.scan.cursor.is_some(),
+            scan_generation = tracing::field::Empty,
             inserted = tracing::field::Empty,
             updated = tracing::field::Empty,
             deleted = tracing::field::Empty,
@@ -320,12 +332,7 @@ where
         };
         let target_lease = claimed.lease;
 
-        let run = self.run(
-            &sync,
-            target_lease,
-            claimed.read_cursor.clone(),
-            &mut columns,
-        );
+        let run = self.run(&sync, target_lease, claimed.scan.clone(), &mut columns);
         let Ok(result) = tokio::time::timeout(RUN_BUDGET, run.instrument(span.clone())).await
         else {
             // The writes so far are recorded; the lease expires and the next
@@ -348,6 +355,7 @@ where
                 span.record("refused", counts.refused);
                 span.record("skipped", counts.skipped);
                 span.record("complete", counts.complete);
+                span.record("scan_generation", counts.scan.generation);
                 span.record(
                     "outcome",
                     if counts.skipped == 0 && counts.complete {
@@ -362,12 +370,12 @@ where
                     failure: None,
                     skipped_rows: u32::try_from(counts.skipped).unwrap_or(u32::MAX),
                     read_complete: counts.complete,
-                    next_run_in: if counts.read_cursor.is_some() {
+                    next_run_in: if counts.scan.cursor.is_some() {
                         RESUME_AFTER
                     } else {
                         cadence(sync.source.kind())
                     },
-                    read_cursor: counts.read_cursor,
+                    scan: counts.scan,
                 }
             }
             Err(run_failure) => {
@@ -385,8 +393,9 @@ where
                     failure: Some(run_failure.failure),
                     skipped_rows: 0,
                     read_complete: true,
-                    // A resumed read that keeps failing starts over.
-                    read_cursor: None,
+                    // A failed run read nothing for the scan: the next one
+                    // resumes it where the last good part stopped.
+                    scan: claimed.scan,
                     next_run_in: cadence(sync.source.kind()),
                 }
             }
@@ -410,7 +419,7 @@ where
         &self,
         sync: &DatabaseSync,
         lease: Uuid,
-        read_cursor: Option<String>,
+        scan: SyncScan,
         columns: &mut RunColumns,
     ) -> Result<RunCounts, RunFailure> {
         let receipt = self
@@ -452,9 +461,33 @@ where
             .find(|table| table.id == sync.table_id)
             .ok_or_else(unavailable)?;
 
-        let read = self
-            .read_source(&sync.created_by, sync.id, &sync.source, read_cursor)
-            .await?;
+        // A run with no cursor starts a new scan; one whose cursor the source
+        // refuses starts a new scan too.
+        let new_scan = SyncScan {
+            generation: scan.generation + 1,
+            clean: true,
+            cursor: None,
+        };
+        let mut scan = if scan.cursor.is_some() {
+            scan
+        } else {
+            new_scan.clone()
+        };
+        let read = match self
+            .read_source(&sync.created_by, sync.id, &sync.source, scan.cursor.clone())
+            .await
+        {
+            Err(SourceError::ResumeRejected) => {
+                scan = new_scan;
+                self.read_source(&sync.created_by, sync.id, &sync.source, None)
+                    .await?
+            }
+            read => read?,
+        };
+        let started_scan = scan.cursor.is_none();
+        let ends_scan = read.resume.is_none();
+        scan.clean &= read.clean;
+        let complete = ends_scan && scan.clean;
 
         let changes = reconcile(
             sync.table_id,
@@ -469,19 +502,18 @@ where
         columns.columns = changes.columns;
         columns.detached = changes.detached;
 
-        // A field the source dropped, or one this read could not tell (people
-        // whose directory is unreadable), keeps its column and cells,
-        // unwritten.
-        let wanted_fields: Vec<&SyncField> = read
-            .wanted
-            .iter()
-            .map(|column| &column.field)
-            .filter(|field| !read.unknown_fields.contains(field))
-            .collect();
+        // A field the source dropped keeps its column and cells, unwritten.
+        let wanted_fields: Vec<&SyncField> =
+            read.wanted.iter().map(|column| &column.field).collect();
         let written: Vec<&SyncedColumn> = columns
             .columns
             .iter()
             .filter(|column| wanted_fields.contains(&&column.field))
+            .collect();
+        let read_ids: Vec<String> = read
+            .items
+            .iter()
+            .map(|item| item.external_id.clone())
             .collect();
         let rows: Vec<SourceRow> = read
             .items
@@ -500,11 +532,19 @@ where
             .existing_rows(sync.database_id, sync.table_id, &mapped)
             .await
             .map_err(database_failure)?;
-        let planned = plan(&mappings, &present, rows, read.complete);
+        let planned = plan(
+            &mappings,
+            &present,
+            rows,
+            complete.then_some(scan.generation),
+        );
 
         let mut counts = RunCounts {
-            complete: read.complete,
-            read_cursor: read.resume,
+            complete,
+            scan: SyncScan {
+                cursor: read.resume,
+                ..scan.clone()
+            },
             ..RunCounts::default()
         };
         for batch in planned.inserts.chunks(BATCH) {
@@ -551,6 +591,18 @@ where
             self.write(&target, Pending::Updates(retry_updates), &mut counts)
                 .await?;
         }
+
+        // A scan that spans runs remembers which rows each part read, so the
+        // part that ends it deletes only rows no part read.
+        if !(started_scan && ends_scan) {
+            for ids in read_ids.chunks(BATCH) {
+                self.fenced(
+                    self.repository
+                        .mark_seen(target.sync_id, target.lease, scan.generation, ids)
+                        .await,
+                )?;
+            }
+        }
         Ok(counts)
     }
 
@@ -559,23 +611,27 @@ where
         self.try_apply(target, ops).await?.map_err(database_failure)
     }
 
-    /// Apply ops if the run still holds its lease, keeping the databases
+    /// Apply ops while the run holds its lease, keeping the databases
     /// service's answer for the caller to read.
     async fn try_apply(
         &self,
         target: &Target,
         ops: Vec<DatabaseOp>,
     ) -> Result<Result<(), DatabaseError>, RunFailure> {
-        self.fenced(
-            self.repository
-                .holds_lease(target.sync_id, target.lease)
-                .await,
-        )?;
-        Ok(self
-            .tables
-            .apply(target.receipt.clone(), target.viewer.clone(), ops)
+        // The lease is held, so the sync is neither deleted nor taken over,
+        // until the write commits.
+        let applied = self
+            .repository
+            .while_holding(
+                target.sync_id,
+                target.lease,
+                self.tables
+                    .apply(target.receipt.clone(), target.viewer.clone(), ops),
+            )
             .await
-            .map(|_| ()))
+            .map_err(repository_failure)?
+            .ok_or_else(lease_lost)?;
+        Ok(applied.map(|_| ()))
     }
 
     /// A fenced repository write's answer: lost leases stop the run.

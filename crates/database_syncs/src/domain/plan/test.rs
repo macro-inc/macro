@@ -23,6 +23,8 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
         row_id: KICKOFF_ROW,
         fingerprint: Some(fingerprint(&kickoff)),
         refused_at: None,
+        revision: None,
+        seen_generation: 0,
     }];
 
     let planned = plan(
@@ -32,13 +34,15 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
             SourceRow {
                 external_id: "kickoff".to_string(),
                 cells: kickoff,
+                revision: None,
             },
             SourceRow {
                 external_id: "review".to_string(),
                 cells: review.clone(),
+                revision: None,
             },
         ],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -48,6 +52,7 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
                 external_id: "review".to_string(),
                 row_id: None,
                 fingerprint: fingerprint(&review),
+                revision: None,
                 cells: review,
             }],
             updates: vec![],
@@ -72,6 +77,8 @@ fn a_changed_source_row_rewrites_its_row() {
         row_id: KICKOFF_ROW,
         fingerprint: Some(fingerprint(&before)),
         refused_at: None,
+        revision: None,
+        seen_generation: 0,
     }];
 
     let planned = plan(
@@ -80,8 +87,9 @@ fn a_changed_source_row_rewrites_its_row() {
         vec![SourceRow {
             external_id: "kickoff".to_string(),
             cells: after.clone(),
+            revision: None,
         }],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -92,6 +100,7 @@ fn a_changed_source_row_rewrites_its_row() {
                 external_id: "kickoff".to_string(),
                 row_id: KICKOFF_ROW,
                 fingerprint: fingerprint(&after),
+                revision: None,
                 cells: after,
             }],
             deletes: vec![],
@@ -108,16 +117,20 @@ fn a_complete_read_deletes_the_rows_the_source_lost() {
             row_id: KICKOFF_ROW,
             fingerprint: Some([1; 32]),
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         },
         RowMapping {
             external_id: "review".to_string(),
             row_id: REVIEW_ROW,
             fingerprint: Some([2; 32]),
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         },
     ];
 
-    let planned = plan(&mappings, &HashSet::from([KICKOFF_ROW]), vec![], true);
+    let planned = plan(&mappings, &HashSet::from([KICKOFF_ROW]), vec![], Some(1));
 
     assert_eq!(
         planned,
@@ -146,9 +159,11 @@ fn an_incomplete_read_deletes_nothing() {
         row_id: KICKOFF_ROW,
         fingerprint: Some([1; 32]),
         refused_at: None,
+        revision: None,
+        seen_generation: 0,
     }];
 
-    let planned = plan(&mappings, &HashSet::from([KICKOFF_ROW]), vec![], false);
+    let planned = plan(&mappings, &HashSet::from([KICKOFF_ROW]), vec![], None);
 
     assert_eq!(planned, SyncPlan::default());
 }
@@ -169,12 +184,16 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             row_id: KICKOFF_ROW,
             fingerprint: None,
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         },
         RowMapping {
             external_id: "review".to_string(),
             row_id: REVIEW_ROW,
             fingerprint: None,
             refused_at: None,
+            revision: None,
+            seen_generation: 0,
         },
     ];
 
@@ -185,13 +204,15 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             SourceRow {
                 external_id: "kickoff".to_string(),
                 cells: kickoff.clone(),
+                revision: None,
             },
             SourceRow {
                 external_id: "review".to_string(),
                 cells: review.clone(),
+                revision: None,
             },
         ],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -201,12 +222,14 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
                 external_id: "review".to_string(),
                 row_id: Some(REVIEW_ROW),
                 fingerprint: fingerprint(&review),
+                revision: None,
                 cells: review,
             }],
             updates: vec![RowUpdate {
                 external_id: "kickoff".to_string(),
                 row_id: KICKOFF_ROW,
                 fingerprint: fingerprint(&kickoff),
+                revision: None,
                 cells: kickoff,
             }],
             deletes: vec![],
@@ -226,6 +249,8 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
         row_id: KICKOFF_ROW,
         fingerprint: Some(fingerprint(&kickoff)),
         refused_at: None,
+        revision: None,
+        seen_generation: 0,
     }];
 
     let planned = plan(
@@ -234,8 +259,9 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
         vec![SourceRow {
             external_id: "kickoff".to_string(),
             cells: kickoff.clone(),
+            revision: None,
         }],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -245,6 +271,7 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
                 external_id: "kickoff".to_string(),
                 row_id: None,
                 fingerprint: fingerprint(&kickoff),
+                revision: None,
                 cells: kickoff,
             }],
             updates: vec![],
@@ -272,13 +299,15 @@ fn a_source_row_listed_twice_is_written_once() {
             SourceRow {
                 external_id: "kickoff".to_string(),
                 cells: first.clone(),
+                revision: None,
             },
             SourceRow {
                 external_id: "kickoff".to_string(),
                 cells: second,
+                revision: None,
             },
         ],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -288,6 +317,7 @@ fn a_source_row_listed_twice_is_written_once() {
                 external_id: "kickoff".to_string(),
                 row_id: None,
                 fingerprint: fingerprint(&first),
+                revision: None,
                 cells: first,
             }],
             updates: vec![],
@@ -318,12 +348,16 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
             row_id: KICKOFF_ROW,
             fingerprint: None,
             refused_at: at(30),
+            revision: None,
+            seen_generation: 0,
         },
         RowMapping {
             external_id: "review".to_string(),
             row_id: REVIEW_ROW,
             fingerprint: Some(fingerprint(&cells("Review"))),
             refused_at: at(10),
+            revision: None,
+            seen_generation: 0,
         },
     ];
 
@@ -334,17 +368,20 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
             SourceRow {
                 external_id: "kickoff".to_string(),
                 cells: cells("Kickoff"),
+                revision: None,
             },
             SourceRow {
                 external_id: "review".to_string(),
                 cells: cells("Review, renamed"),
+                revision: None,
             },
             SourceRow {
                 external_id: "retro".to_string(),
                 cells: cells("Retro"),
+                revision: None,
             },
         ],
-        true,
+        Some(1),
     );
 
     assert_eq!(
@@ -354,6 +391,7 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
                 external_id: "retro".to_string(),
                 row_id: None,
                 fingerprint: fingerprint(&cells("Retro")),
+                revision: None,
                 cells: cells("Retro"),
             }],
             updates: vec![],
@@ -363,15 +401,148 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
                     external_id: "review".to_string(),
                     row_id: REVIEW_ROW,
                     fingerprint: fingerprint(&cells("Review, renamed")),
+                    revision: None,
                     cells: cells("Review, renamed"),
                 }),
                 RowRetry::Insert(RowInsert {
                     external_id: "kickoff".to_string(),
                     row_id: Some(KICKOFF_ROW),
                     fingerprint: fingerprint(&cells("Kickoff")),
+                    revision: None,
                     cells: cells("Kickoff"),
                 }),
             ],
         }
     );
+}
+
+fn titled(title: &str) -> Vec<CellWrite> {
+    vec![CellWrite {
+        column: TITLE,
+        value: CellValue::Text(title.to_string()),
+    }]
+}
+
+fn edited(hour: u32) -> Option<DateTime<Utc>> {
+    Some(Utc.with_ymd_and_hms(2026, 11, 6, hour, 0, 0).unwrap())
+}
+
+#[test]
+fn a_read_older_than_the_row_as_written_changes_nothing() {
+    let mappings = vec![RowMapping {
+        external_id: "kickoff".to_string(),
+        row_id: KICKOFF_ROW,
+        fingerprint: Some(fingerprint(&titled("Kickoff, v2"))),
+        refused_at: None,
+        revision: edited(10),
+        seen_generation: 0,
+    }];
+
+    let stale = plan(
+        &mappings,
+        &HashSet::from([KICKOFF_ROW]),
+        vec![SourceRow {
+            external_id: "kickoff".to_string(),
+            cells: titled("Kickoff, v1"),
+            revision: edited(9),
+        }],
+        Some(1),
+    );
+    let same_time = plan(
+        &mappings,
+        &HashSet::from([KICKOFF_ROW]),
+        vec![SourceRow {
+            external_id: "kickoff".to_string(),
+            cells: titled("Kickoff, renamed in Macro"),
+            revision: edited(10),
+        }],
+        Some(1),
+    );
+
+    assert_eq!(stale, SyncPlan::default());
+    assert_eq!(
+        same_time.updates.len(),
+        1,
+        "an equal revision may still differ"
+    );
+}
+
+#[test]
+fn a_row_listed_twice_is_planned_at_its_newest_revision() {
+    let planned = plan(
+        &[],
+        &HashSet::new(),
+        vec![
+            SourceRow {
+                external_id: "kickoff".to_string(),
+                cells: titled("Kickoff, v2"),
+                revision: edited(10),
+            },
+            SourceRow {
+                external_id: "kickoff".to_string(),
+                cells: titled("Kickoff, v1"),
+                revision: edited(9),
+            },
+            SourceRow {
+                external_id: "review".to_string(),
+                cells: titled("Review, v1"),
+                revision: edited(9),
+            },
+            SourceRow {
+                external_id: "review".to_string(),
+                cells: titled("Review, v2"),
+                revision: edited(10),
+            },
+        ],
+        Some(1),
+    );
+
+    assert_eq!(
+        planned
+            .inserts
+            .iter()
+            .map(|insert| (insert.external_id.as_str(), insert.cells.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("kickoff", titled("Kickoff, v2")),
+            ("review", titled("Review, v2")),
+        ]
+    );
+}
+
+#[test]
+fn the_run_ending_a_scan_deletes_only_rows_no_part_of_it_read() {
+    let mapping = |external_id: &str, row: u128, seen_generation: i64| RowMapping {
+        external_id: external_id.to_string(),
+        row_id: RowId::from_uuid(Uuid::from_u128(row)),
+        fingerprint: Some(fingerprint(&titled(external_id))),
+        refused_at: None,
+        revision: None,
+        seen_generation,
+    };
+    let mappings = vec![
+        mapping("read_earlier", 200, 7),
+        mapping("read_now", 201, 6),
+        mapping("gone", 202, 6),
+    ];
+    let present = HashSet::from([200, 201, 202].map(|row| RowId::from_uuid(Uuid::from_u128(row))));
+    let read_now = || {
+        vec![SourceRow {
+            external_id: "read_now".to_string(),
+            cells: titled("read_now"),
+            revision: None,
+        }]
+    };
+
+    let ending = plan(&mappings, &present, read_now(), Some(7));
+    let mid_scan = plan(&mappings, &present, read_now(), None);
+
+    assert_eq!(
+        ending.deletes,
+        vec![RowDelete {
+            external_id: "gone".to_string(),
+            row_id: Some(RowId::from_uuid(Uuid::from_u128(202))),
+        }]
+    );
+    assert!(mid_scan.deletes.is_empty());
 }

@@ -311,8 +311,8 @@ pub struct ClaimedSync {
     pub sync: DatabaseSync,
     /// The lease; finishing the run takes it.
     pub lease: Uuid,
-    /// Where to resume reading the source, when the last run stopped early.
-    pub read_cursor: Option<String>,
+    /// Where the sync's scan of its source stands.
+    pub scan: SyncScan,
     /// The W3C traceparent of the request that last made the sync due.
     pub traceparent: Option<String>,
 }
@@ -331,10 +331,24 @@ pub struct FinishedRun {
     pub skipped_rows: u32,
     /// Whether a successful run read the whole source.
     pub read_complete: bool,
-    /// Where the next run resumes reading; `None` starts from the beginning.
-    pub read_cursor: Option<String>,
+    /// Where the sync's scan of its source stands after the run.
+    pub scan: SyncScan,
     /// When it runs next, unless something marks it due sooner.
     pub next_run_in: std::time::Duration,
+}
+
+/// A sync's scan of its source, which may span runs: each run reads a part
+/// and stamps the rows it read with the scan's generation, so the run that
+/// ends a clean scan deletes exactly the rows no part of it read.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SyncScan {
+    /// The scan in progress, or the last one finished.
+    pub generation: i64,
+    /// Whether every part so far read every row it was given.
+    pub clean: bool,
+    /// Where the next part starts; `None` once the scan ended, so the next
+    /// run starts a new one.
+    pub cursor: Option<String>,
 }
 
 /// Why a sync use case failed.

@@ -10,8 +10,8 @@ use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
 use databases::domain::ports::CreatorAccess;
 use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
 use import_notion::domain::model::{
-    NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage,
-    SearchHit, SearchObject,
+    CutReferences, NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged,
+    ReferenceKind, RowsNext, RowsPage, SearchHit, SearchObject,
 };
 use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
 use import_notion::domain::views::{NotionView, ViewScope};
@@ -24,13 +24,13 @@ use uuid::Uuid;
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncSource,
-    SyncStatus,
+    ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncId, SyncScan,
+    SyncSource, SyncStatus,
 };
-use crate::domain::plan::{Fingerprint, RowMapping};
+use crate::domain::plan::RowMapping;
 use crate::domain::ports::{
     CreateClaim, DatabaseSyncsRepo, GranolaMeetings, SyncDatabase, SyncTable, SyncTables,
-    TeamDirectory,
+    TeamDirectory, WrittenRow,
 };
 
 /// The lease every fake claim hands out.
@@ -58,8 +58,8 @@ pub(crate) struct FakeRepo {
     pub(crate) finished: Arc<Mutex<Vec<FinishedRun>>>,
     /// The lease each sync is held under.
     pub(crate) leases: Arc<Mutex<HashMap<SyncId, Uuid>>>,
-    /// Where each sync's next run resumes reading.
-    pub(crate) read_cursors: Arc<Mutex<HashMap<SyncId, String>>>,
+    /// Where each sync's scan stands.
+    pub(crate) scans: Arc<Mutex<HashMap<SyncId, SyncScan>>>,
     /// The cursor each claim handed its run.
     pub(crate) claimed_cursors: Arc<Mutex<Vec<Option<String>>>>,
     /// Synced database creates, by sync id.
@@ -69,9 +69,11 @@ pub(crate) struct FakeRepo {
     pub(crate) racing_sync: Arc<Mutex<Option<NewSyncRecord>>>,
     /// Times rows were refused at, one second apart.
     pub(crate) clock: Arc<Mutex<i64>>,
-    /// The database a parallel create gives the claim just before this
-    /// attempt does.
-    pub(crate) racing_claim: Arc<Mutex<Option<(DatabaseId, TableId)>>>,
+    /// Creates whose requests stopped, for the worker to finish.
+    pub(crate) abandoned: Arc<Mutex<Vec<SyncId>>>,
+    /// Runs inside the next held-lease write, before it: another worker
+    /// trying to take the sync over or delete it.
+    pub(crate) while_held: Arc<Mutex<Option<Hook>>>,
 }
 
 impl FakeRepo {
@@ -210,15 +212,25 @@ impl DatabaseSyncsRepo for FakeRepo {
             return Ok(None);
         };
         self.leases.lock().unwrap().insert(sync_id, LEASE);
-        let read_cursor = self.read_cursors.lock().unwrap().get(&sync_id).cloned();
+        let scan = self
+            .scans
+            .lock()
+            .unwrap()
+            .get(&sync_id)
+            .cloned()
+            .unwrap_or(SyncScan {
+                generation: 0,
+                clean: true,
+                cursor: None,
+            });
         self.claimed_cursors
             .lock()
             .unwrap()
-            .push(read_cursor.clone());
+            .push(scan.cursor.clone());
         Ok(Some(ClaimedSync {
             sync,
             lease: LEASE,
-            read_cursor,
+            scan,
             traceparent: None,
         }))
     }
@@ -234,8 +246,27 @@ impl DatabaseSyncsRepo for FakeRepo {
             .collect())
     }
 
-    async fn holds_lease(&self, sync_id: SyncId, lease: Uuid) -> Result<bool, rootcause::Report> {
-        Ok(self.held(sync_id, lease))
+    async fn while_holding<Work>(
+        &self,
+        sync_id: SyncId,
+        lease: Uuid,
+        work: Work,
+    ) -> Result<Option<Work::Output>, rootcause::Report>
+    where
+        Work: Future + Send,
+        Work::Output: Send,
+    {
+        if !self.held(sync_id, lease) {
+            return Ok(None);
+        }
+        // Held: a takeover or delete attempted now waits for the write, so
+        // it lands after.
+        let waiting = self.while_held.lock().unwrap().take();
+        let output = work.await;
+        if let Some(Hook(waiting)) = waiting {
+            waiting();
+        }
+        Ok(Some(output))
     }
 
     async fn reserve_rows(
@@ -263,6 +294,8 @@ impl DatabaseSyncsRepo for FakeRepo {
                     row_id: *row_id,
                     fingerprint: None,
                     refused_at,
+                    revision: None,
+                    seen_generation: 0,
                 },
             ));
         }
@@ -273,25 +306,51 @@ impl DatabaseSyncsRepo for FakeRepo {
         &self,
         sync_id: SyncId,
         lease: Uuid,
-        rows: &[(String, RowId, Fingerprint)],
+        rows: &[WrittenRow],
     ) -> Result<bool, rootcause::Report> {
         if !self.held(sync_id, lease) {
             return Ok(false);
         }
         let mut stored = self.rows.lock().unwrap();
-        for (external_id, row_id, fingerprint) in rows {
+        for row in rows {
+            let seen_generation = stored
+                .iter()
+                .find(|(owner, mapping)| {
+                    *owner == sync_id && mapping.external_id == row.external_id
+                })
+                .map_or(0, |(_, mapping)| mapping.seen_generation);
             stored.retain(|(owner, mapping)| {
-                !(*owner == sync_id && &mapping.external_id == external_id)
+                !(*owner == sync_id && mapping.external_id == row.external_id)
             });
             stored.push((
                 sync_id,
                 RowMapping {
-                    external_id: external_id.clone(),
-                    row_id: *row_id,
-                    fingerprint: Some(*fingerprint),
+                    external_id: row.external_id.clone(),
+                    row_id: row.row_id,
+                    fingerprint: Some(row.fingerprint),
                     refused_at: None,
+                    revision: row.revision,
+                    seen_generation,
                 },
             ));
+        }
+        Ok(true)
+    }
+
+    async fn mark_seen(
+        &self,
+        sync_id: SyncId,
+        lease: Uuid,
+        generation: i64,
+        external_ids: &[String],
+    ) -> Result<bool, rootcause::Report> {
+        if !self.held(sync_id, lease) {
+            return Ok(false);
+        }
+        for (owner, mapping) in self.rows.lock().unwrap().iter_mut() {
+            if *owner == sync_id && external_ids.contains(&mapping.external_id) {
+                mapping.seen_generation = generation;
+            }
         }
         Ok(true)
     }
@@ -343,27 +402,23 @@ impl DatabaseSyncsRepo for FakeRepo {
             .or_insert_with(|| CreateClaim {
                 created_by: created_by.clone(),
                 source: source.clone(),
-                database: None,
+                created_at: Utc::now(),
             })
             .clone())
     }
 
-    async fn claim_database(
+    async fn abandoned_create(
         &self,
-        sync_id: SyncId,
-        database_id: DatabaseId,
-        starter_table: TableId,
-    ) -> Result<Option<(DatabaseId, TableId)>, rootcause::Report> {
-        let mut claims = self.claims.lock().unwrap();
-        let Some(claim) = claims.get_mut(&sync_id) else {
-            return Ok(None);
-        };
-        if let Some(racing) = self.racing_claim.lock().unwrap().take() {
-            claim.database.get_or_insert(racing);
+        _retry_in: std::time::Duration,
+    ) -> Result<Option<(SyncId, CreateClaim)>, rootcause::Report> {
+        let mut abandoned = self.abandoned.lock().unwrap();
+        while !abandoned.is_empty() {
+            let sync_id = abandoned.remove(0);
+            if let Some(claim) = self.claims.lock().unwrap().get(&sync_id) {
+                return Ok(Some((sync_id, claim.clone())));
+            }
         }
-        Ok(Some(
-            *claim.database.get_or_insert((database_id, starter_table)),
-        ))
+        Ok(None)
     }
 
     async fn drop_claim(&self, sync_id: SyncId) -> Result<(), rootcause::Report> {
@@ -381,18 +436,10 @@ impl DatabaseSyncsRepo for FakeRepo {
             return Ok(false);
         }
         self.leases.lock().unwrap().remove(&sync_id);
-        match &run.read_cursor {
-            Some(cursor) => {
-                self.read_cursors
-                    .lock()
-                    .unwrap()
-                    .insert(sync_id, cursor.clone());
-                self.due.lock().unwrap().push(sync_id);
-            }
-            None => {
-                self.read_cursors.lock().unwrap().remove(&sync_id);
-            }
+        if run.scan.cursor.is_some() {
+            self.due.lock().unwrap().push(sync_id);
         }
+        self.scans.lock().unwrap().insert(sync_id, run.scan.clone());
         let mut syncs = self.syncs.lock().unwrap();
         if let Some(sync) = syncs.iter_mut().find(|sync| sync.id == sync_id) {
             sync.columns = run.columns.clone();
@@ -423,7 +470,13 @@ pub(crate) struct FakeTables {
     pub(crate) batches: Arc<Mutex<Vec<Vec<DatabaseOp>>>>,
     /// How many requests it refused for one row.
     pub(crate) refusals: Arc<Mutex<usize>>,
-    pub(crate) created_databases: Arc<Mutex<Vec<(String, String)>>>,
+    /// Each database made: its owner, id and name.
+    pub(crate) created_databases: Arc<Mutex<Vec<(String, DatabaseId, String)>>>,
+    /// Runs once, when the next database create starts: such as a parallel
+    /// attempt finishing first.
+    pub(crate) before_create: Arc<Mutex<Option<Hook>>>,
+    /// Fails the next database create, as a process stop would.
+    pub(crate) fail_next_create: Arc<Mutex<bool>>,
     /// Runs once, after the next batch is applied.
     pub(crate) after_apply: Arc<Mutex<Option<Hook>>>,
     /// Fails the next batch, as a process stop would.
@@ -672,12 +725,28 @@ impl SyncTables for FakeTables {
     async fn create_database(
         &self,
         owner: &MacroUserIdStr<'static>,
+        database_id: DatabaseId,
         name: String,
-    ) -> Result<(DatabaseId, TableId), DatabaseError> {
-        // The first database is 500 (starter table 501), the next 502, ...
-        let made = self.created_databases.lock().unwrap().len() as u128;
-        let database_id = DatabaseId::from_uuid(Uuid::from_u128(500 + 2 * made));
-        let starter = TableId::from_uuid(Uuid::from_u128(501 + 2 * made));
+    ) -> Result<TableId, DatabaseError> {
+        let hook = self.before_create.lock().unwrap().take();
+        if let Some(Hook(hook)) = hook {
+            hook();
+        }
+        if std::mem::take(&mut *self.fail_next_create.lock().unwrap()) {
+            return Err(DatabaseError::Repo(rootcause::report!(
+                "the process stopped"
+            )));
+        }
+        let starter = databases::domain::models::FirstTableIds::for_database(database_id).table;
+        let mut created = self.created_databases.lock().unwrap();
+        // Under a known id, a replay by the same owner finds the database.
+        if let Some((made_for, _, _)) = created.iter().find(|(_, id, _)| *id == database_id) {
+            return if made_for == &owner.to_string() {
+                Ok(starter)
+            } else {
+                Err(DatabaseError::Unauthorized)
+            };
+        }
         self.databases.lock().unwrap().insert(
             database_id,
             vec![SyncTable {
@@ -686,16 +755,8 @@ impl SyncTables for FakeTables {
                 columns: vec![],
             }],
         );
-        self.created_databases
-            .lock()
-            .unwrap()
-            .push((owner.to_string(), name));
-        Ok((database_id, starter))
-    }
-
-    async fn delete_database(&self, database_id: DatabaseId) -> Result<(), DatabaseError> {
-        self.databases.lock().unwrap().remove(&database_id);
-        Ok(())
+        created.push((owner.to_string(), database_id, name));
+        Ok(starter)
     }
 }
 
@@ -768,6 +829,20 @@ pub(crate) struct FakeNotion {
     pub(crate) users_forbidden: Arc<Mutex<bool>>,
     /// Whether every request is rate limited.
     pub(crate) rate_limited: Arc<Mutex<bool>>,
+    /// Rows whose relation "Projects" (property id "pj") Notion cut off at
+    /// its inline limit, with the pages it references, listed one per
+    /// request.
+    pub(crate) cut_relations: Arc<Mutex<HashMap<NotionId, Vec<NotionId>>>>,
+    /// How long each reference listing takes.
+    pub(crate) reference_delay: Arc<Mutex<Duration>>,
+    /// Rows whose references Notion answers 404 for.
+    pub(crate) gone_rows: Arc<Mutex<HashSet<NotionId>>>,
+    /// Query cursors Notion fails with a transient error.
+    pub(crate) failing_cursors: Arc<Mutex<HashSet<String>>>,
+    /// How many user directory pages were read.
+    pub(crate) directory_reads: Arc<Mutex<usize>>,
+    /// How many reference pages were read.
+    pub(crate) reference_reads: Arc<Mutex<usize>>,
 }
 
 impl NotionApi for FakeNotion {
@@ -860,7 +935,67 @@ impl NotionApi for FakeNotion {
         })
     }
 
+    async fn query_rows(
+        &self,
+        id: &NotionId,
+        cursor: Option<String>,
+    ) -> Result<RowsPage, NotionError> {
+        if let Some(cursor) = &cursor
+            && self.failing_cursors.lock().unwrap().contains(cursor)
+        {
+            return Err(NotionError::Upstream {
+                status: 503,
+                body: String::new(),
+            });
+        }
+        let mut page = self.query_data_source(id, cursor).await?;
+        let cut = self.cut_relations.lock().unwrap();
+        page.cut = page
+            .rows
+            .iter()
+            .filter(|row| cut.contains_key(&row.id))
+            .map(|row| CutReferences {
+                page: row.id.clone(),
+                property_id: "pj".to_string(),
+                property: "Projects".to_string(),
+                kind: ReferenceKind::Relation,
+            })
+            .collect();
+        Ok(page)
+    }
+
+    async fn page_references(
+        &self,
+        page: &NotionId,
+        property_id: &str,
+        kind: ReferenceKind,
+        cursor: Option<String>,
+    ) -> Result<Paged<NotionId>, NotionError> {
+        assert_eq!((property_id, kind), ("pj", ReferenceKind::Relation));
+        *self.reference_reads.lock().unwrap() += 1;
+        let delay = *self.reference_delay.lock().unwrap();
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        if self.gone_rows.lock().unwrap().contains(page) {
+            return Err(NotionError::NotFound);
+        }
+        let references = self
+            .cut_relations
+            .lock()
+            .unwrap()
+            .get(page)
+            .cloned()
+            .unwrap_or_default();
+        let at: usize = cursor.map_or(0, |cursor| cursor.parse().unwrap());
+        Ok(Paged {
+            results: references.get(at).cloned().into_iter().collect(),
+            next_cursor: (at + 1 < references.len()).then(|| (at + 1).to_string()),
+        })
+    }
+
     async fn users(&self, _cursor: Option<String>) -> Result<Paged<NotionUser>, NotionError> {
+        *self.directory_reads.lock().unwrap() += 1;
         if *self.users_forbidden.lock().unwrap() {
             return Err(NotionError::Forbidden);
         }
