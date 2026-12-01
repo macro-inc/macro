@@ -14,8 +14,10 @@ use uuid::Uuid;
 pub struct RefiledNotification {
     /// The notification.
     pub id: Uuid,
-    /// The merged entity it was filed under.
+    /// The merged entity it, and each recipient's copy, was filed under.
     pub previous: String,
+    /// The users whose copy of the entity moved with it, in order.
+    pub recipients: Vec<String>,
 }
 
 /// File every notification about `sources` under `survivor`, and its
@@ -29,8 +31,8 @@ pub async fn refile_notifications_in(
     survivor: &str,
 ) -> Result<Vec<RefiledNotification>, sqlx::Error> {
     let entity_type: &str = entity_type.into();
-    // The data-modifying CTEs all run, read or not; `recipients` reaches each
-    // notification's rows through idx_user_notification_notification.
+    // `recipients` reaches each notification's rows through
+    // idx_user_notification_notification.
     let rows = sqlx::query!(
         r#"WITH filed AS (
                SELECT id, event_item_id
@@ -47,10 +49,17 @@ pub async fn refile_notifications_in(
                SET event_item_id = $3
                FROM refiled
                WHERE un.notification_id = refiled.id
-               RETURNING un.notification_id
+               RETURNING un.notification_id, un.user_id
            )
-           SELECT id AS "id!", previous AS "previous!" FROM refiled
-           ORDER BY id"#,
+           SELECT r.id AS "id!", r.previous AS "previous!",
+                  COALESCE(
+                      array_agg(rc.user_id ORDER BY rc.user_id) FILTER (WHERE rc.user_id IS NOT NULL),
+                      '{}'
+                  ) AS "recipients!"
+           FROM refiled r
+           LEFT JOIN recipients rc ON rc.notification_id = r.id
+           GROUP BY r.id, r.previous
+           ORDER BY r.id"#,
         entity_type,
         sources,
         survivor,
@@ -63,6 +72,7 @@ pub async fn refile_notifications_in(
         .map(|row| RefiledNotification {
             id: row.id,
             previous: row.previous,
+            recipients: row.recipients,
         })
         .collect())
 }

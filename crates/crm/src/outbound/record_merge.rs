@@ -1206,14 +1206,22 @@ where
         )
         .await
         .map_err(db)?;
-        changes.extend(notifications.into_iter().map(|refiled| {
-            MergeChange::new(
+        for refiled in notifications {
+            changes.extend(refiled.recipients.iter().map(|user_id| {
+                MergeChange::new(
+                    "notifications",
+                    "user_notification",
+                    json!({ "user_id": user_id, "notification_id": refiled.id }),
+                    json!({ "event_item_id": refiled.previous }),
+                )
+            }));
+            changes.push(MergeChange::new(
                 "notifications",
                 "notification",
                 json!({ "id": refiled.id }),
                 json!({ "event_item_id": refiled.previous }),
-            )
-        }));
+            ));
+        }
         Ok((changes, written))
     }
 

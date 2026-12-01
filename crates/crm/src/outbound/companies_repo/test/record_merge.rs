@@ -2323,8 +2323,8 @@ impl World {
     }
 
     /// The record a notification is filed under, its owner's copy, and what
-    /// merges logged it was filed under before.
-    async fn filed(&self, notification: Uuid) -> (String, String, Vec<Value>) {
+    /// merges logged each was filed under before, by table.
+    async fn filed(&self, notification: Uuid) -> (String, String, Vec<(String, Value)>) {
         let entity: String =
             sqlx::query_scalar("SELECT event_item_id FROM notification WHERE id = $1")
                 .bind(notification)
@@ -2338,9 +2338,10 @@ impl World {
         .fetch_one(&self.pool)
         .await
         .unwrap();
-        let logged: Vec<Value> = sqlx::query_scalar(
-            "SELECT previous FROM crm_merge_changes
-             WHERE owner = 'notifications' AND table_name = 'notification' AND row_key->>'id' = $1
+        let logged: Vec<(String, Value)> = sqlx::query_as(
+            "SELECT table_name, previous FROM crm_merge_changes
+             WHERE owner = 'notifications'
+             AND (row_key->>'id' = $1 OR row_key->>'notification_id' = $1)
              ORDER BY merge_id, seq",
         )
         .bind(notification.to_string())
@@ -2364,12 +2365,16 @@ async fn a_merged_companys_notifications_are_filed_under_the_one_that_stays(pool
         .await
         .unwrap();
 
+    let before = json!({ "event_item_id": merged.to_string() });
     assert_eq!(
         world.filed(on_merged).await,
         (
             stays.to_string(),
             stays.to_string(),
-            vec![json!({ "event_item_id": merged.to_string() })]
+            vec![
+                ("user_notification".to_string(), before.clone()),
+                ("notification".to_string(), before),
+            ]
         )
     );
     assert_eq!(
@@ -2401,14 +2406,18 @@ async fn a_merged_contacts_notifications_follow_it_to_the_last_one_it_went_into(
         .await
         .unwrap();
 
+    let from_first = json!({ "event_item_id": first.to_string() });
+    let from_second = json!({ "event_item_id": second.to_string() });
     assert_eq!(
         world.filed(on_first).await,
         (
             last.to_string(),
             last.to_string(),
             vec![
-                json!({ "event_item_id": first.to_string() }),
-                json!({ "event_item_id": second.to_string() }),
+                ("user_notification".to_string(), from_first.clone()),
+                ("notification".to_string(), from_first),
+                ("user_notification".to_string(), from_second.clone()),
+                ("notification".to_string(), from_second),
             ]
         )
     );

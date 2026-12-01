@@ -77,10 +77,12 @@ async fn a_merged_entitys_notifications_are_filed_under_the_one_that_stays(pool:
         RefiledNotification {
             id: on_merged,
             previous: merged.clone(),
+            recipients: vec![OTHER.to_string(), VIEWER.to_string()],
         },
         RefiledNotification {
             id: on_also_merged,
             previous: also_merged.clone(),
+            recipients: vec![VIEWER.to_string()],
         },
     ];
     expected.sort_by_key(|refiled| refiled.id);
