@@ -104,7 +104,8 @@ function WorkspaceScanProgress(props: {
           {scanned().pages}{' '}
           {match(props.source)
             .with('notion', () => 'pages')
-            .with('linear', 'jira', 'asana', () => 'issues')
+            .with('linear', 'jira', () => 'issues')
+            .with('asana', () => 'tasks')
             .with('hubspot', () => 'records')
             .exhaustive()}
           <Show when={props.source !== 'hubspot'}>
