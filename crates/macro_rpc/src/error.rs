@@ -141,10 +141,13 @@ impl<Codes: ErrorCodes> RpcError<Codes> {
     }
 }
 
-/// Whether a failed call never reached the service, so sending it again is
-/// safe for an idempotent call: `UNAVAILABLE` without a domain code. A
-/// domain code that asks for a retry (a resource still being built, say) is
-/// the caller's to pace.
+/// Whether a failed call may be sent again: `UNAVAILABLE` without a
+/// domain code. That covers a call that never reached the service (no
+/// connection, a load-shed refusal) but also one whose connection was lost
+/// after it was sent, which the service may have acted on: sending it again
+/// is safe only because only calls marked idempotent are retried. A domain
+/// code that asks for a retry (a resource still being built, say) is the
+/// caller's to pace.
 pub(crate) fn never_reached<Codes: ErrorCodes>(status: &Status) -> bool {
     status.code() == Code::Unavailable && error_code::<Codes>(status).is_none()
 }

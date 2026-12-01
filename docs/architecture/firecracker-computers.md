@@ -8,7 +8,8 @@ its own (`grpcPort`, 8445), as gRPC (`crates/firecracker_host_rpc`, built on
 `crates/macro_rpc`). The agent advertises its gRPC port in `GET /v1/host`;
 the fleet reads that on every registration pass and uses gRPC while it is
 advertised and answers (a port the network does not let through yet keeps
-the host on REST, with a warning), REST otherwise, so hosts move (and roll
+the host on REST, with a warning; a port in use that stops answering three
+passes in a row is dropped the same way), REST otherwise, so hosts move (and roll
 back) one at a time. A failing gRPC call is never retried over REST. REST goes away once every host serves gRPC. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in

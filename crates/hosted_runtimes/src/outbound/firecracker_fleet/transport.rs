@@ -4,12 +4,17 @@
 //! The choice is the agent's answer to `GET /v1/host` (`grpcPort`), read
 //! over REST on every registration and memory pass: an upgraded agent
 //! moves its fleet to gRPC on the next pass, a rolled-back one moves it
-//! back. Before moving, the fleet asks the agent for its host over gRPC
-//! once: an advertised port the network does not let through (a firewall
-//! not yet opened) keeps the fleet on REST, with a warning, and is asked
-//! again a minute later. A choice that changes is logged, and every
-//! discovery records the transport on its span. It is never a fallback: a
-//! failing gRPC call fails, it is not retried over REST.
+//! back.
+//!
+//! gRPC must also answer. Before moving, the fleet asks the agent for its
+//! host over gRPC: an advertised port the network does not let through (a
+//! firewall not yet opened), or one no client can be built for, keeps the
+//! fleet on REST with a warning, and is asked again a minute later. While on
+//! gRPC, every discovery asks again: after three passes in a row without an
+//! answer the fleet drops gRPC, logs it, and treats the port as unanswered.
+//! That is a re-check of the choice, not a fallback: a failing gRPC call
+//! still fails, it is never retried over REST. A choice that changes is
+//! logged, and every discovery records the transport on its span.
 //!
 //! REST goes away, with this module's REST half and the discovery call,
 //! once every host advertises gRPC.
@@ -58,6 +63,10 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// asked again.
 const PROBE_INTERVAL: Duration = Duration::from_secs(60);
 
+/// Discoveries in a row in which the gRPC port in use must not answer
+/// before the fleet drops it.
+const RECHECK_FAILURES: u8 = 3;
+
 /// What the fleet uses, and what it last found unreachable.
 #[derive(Debug, Default)]
 struct Selection {
@@ -65,6 +74,8 @@ struct Selection {
     grpc: Option<(u16, HostRpcClient)>,
     /// An advertised port that did not answer, and when.
     unanswered: Option<(u16, Instant)>,
+    /// Discoveries in a row in which the gRPC port in use did not answer.
+    failed_rechecks: u8,
 }
 
 /// The REST client, and the gRPC one while the agent advertises gRPC.
@@ -135,10 +146,7 @@ impl HostTransport {
             let unanswered_recently = selected
                 .unanswered
                 .is_some_and(|(port, at)| Some(port) == grpc_port && at.elapsed() < PROBE_INTERVAL);
-            (
-                selected.grpc.as_ref().map(|(port, _)| *port),
-                unanswered_recently,
-            )
+            (selected.grpc.clone(), unanswered_recently)
         };
         let Some(port) = grpc_port else {
             if current.is_some() {
@@ -151,16 +159,27 @@ impl HostTransport {
             }
             return Ok(TransportKind::Rest);
         };
-        if current == Some(port) {
-            return Ok(TransportKind::Grpc);
+
+        // On gRPC already: check it still answers.
+        if let Some((current_port, client)) = current
+            && current_port == port
+        {
+            return Ok(self.recheck(host_name, port, &client).await);
         }
         if unanswered_recently {
             return Ok(TransportKind::Rest);
         }
 
-        let client = self.grpc_client(port)?;
-        match client.with_timeout(PROBE_TIMEOUT).host().await {
-            Ok(_) => {
+        // Advertised and not in use: move once it answers.
+        let answered = match self.grpc_client(port) {
+            Ok(client) => match client.with_timeout(PROBE_TIMEOUT).host().await {
+                Ok(_) => Ok(client),
+                Err(error) => Err(error.to_string()),
+            },
+            Err(error) => Err(error.to_string()),
+        };
+        match answered {
+            Ok(client) => {
                 tracing::info!(
                     host = host_name,
                     transport = "grpc",
@@ -170,6 +189,7 @@ impl HostTransport {
                 let mut selected = self.lock();
                 selected.grpc = Some((port, client));
                 selected.unanswered = None;
+                selected.failed_rechecks = 0;
                 Ok(TransportKind::Grpc)
             }
             Err(error) => {
@@ -186,6 +206,42 @@ impl HostTransport {
                 Ok(TransportKind::Rest)
             }
         }
+    }
+
+    /// Ask the gRPC port in use for the host; drop it after
+    /// [`RECHECK_FAILURES`] discoveries in a row without an answer.
+    async fn recheck(&self, host_name: &str, port: u16, client: &HostRpcClient) -> TransportKind {
+        let error = match client.with_timeout(PROBE_TIMEOUT).host().await {
+            Ok(_) => {
+                self.lock().failed_rechecks = 0;
+                return TransportKind::Grpc;
+            }
+            Err(error) => error,
+        };
+        let mut selected = self.lock();
+        selected.failed_rechecks = selected.failed_rechecks.saturating_add(1);
+        if selected.failed_rechecks < RECHECK_FAILURES {
+            tracing::warn!(
+                host = host_name,
+                transport = "grpc",
+                grpc_port = port,
+                failures = selected.failed_rechecks,
+                error = %error,
+                "host agent's gRPC port did not answer a re-check"
+            );
+            return TransportKind::Grpc;
+        }
+        tracing::warn!(
+            host = host_name,
+            transport = "rest",
+            grpc_port = port,
+            error = %error,
+            "host agent's gRPC port stopped answering; dropping it until it answers again"
+        );
+        selected.grpc = None;
+        selected.failed_rechecks = 0;
+        selected.unanswered = Some((port, Instant::now()));
+        TransportKind::Rest
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Selection> {

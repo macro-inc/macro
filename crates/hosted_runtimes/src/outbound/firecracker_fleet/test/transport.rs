@@ -284,3 +284,26 @@ async fn a_failing_grpc_call_fails_rather_than_falling_back_to_rest() {
         "{error:?}"
     );
 }
+
+#[tokio::test]
+async fn a_grpc_port_that_stops_answering_is_dropped_after_three_rechecks() {
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let grpc_port = serve_grpc(&tasks, &shutdown).await;
+    let server = MockServer::start().await;
+    let fleet = fleet(&server);
+    agent_advertises(&server, Some(grpc_port)).await;
+    fleet.host().await.unwrap();
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
+
+    fleet.host().await.unwrap();
+    fleet.host().await.unwrap();
+    let after_two = fleet.instances().await;
+    fleet.host().await.unwrap();
+    let after_three = fleet.instances().await.unwrap();
+
+    assert!(after_two.is_err(), "still gRPC after two failed re-checks");
+    assert!(after_three.is_empty(), "REST after the third");
+}
