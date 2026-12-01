@@ -79,6 +79,8 @@ a channel returns its computers to the default channel. `release_channel.resumed
 `release_channel.image_version` / `candidate_image_version` name guest image
 releases (`firecracker-images/releases/<version>.json`), plain
 major.minor.patch, NULL while a channel names none.
+`hosted_runtime_host.images_staged_at` is when a host was found holding every
+channel image; purchases go only to hosts with it and `admitting`.
 
 ## Boundaries
 

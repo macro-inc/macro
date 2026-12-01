@@ -56,7 +56,11 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
    cloning ([host agent](../architecture/firecracker-computers.md), **Storage**).
 2. **Connect the control plane**: pin the agent's certificate in the harness
    config, then register the host row with `admitting = false` (the column
-   defaults to true). The overcommit settings are per host and change without
+   defaults to true). A row added this way has no `images_staged_at`: it
+   takes no purchase, even once admitting, until the channel image pass has
+   staged every release channel's image target and candidate on it and set
+   it (`computer.channel_images.pass`, `opened`; an error is logged each pass
+   once it has waited 2 h). The overcommit settings are per host and change without
    a deploy. Measured defaults for a 32 vCPU / 128 GiB host: 2 vCPUs and 16 GiB
    reserved, CPU ratio 600 %, RAM ratio 400 %, two sold per awake computer,
    memory watermarks 70 / 80 / 90 % (relieve, stop admitting and hibernate the
@@ -189,7 +193,8 @@ not shared across `zfs send`.
   30 s the harness's channel image pass (`computer.channel_images.pass`)
   stages each channel's image target and candidate on every admitting
   Firecracker host, and only those, and makes a candidate every such host
-  holds the channel's image. New computers still boot the images
+  holds the channel's image. With no admitting Firecracker host a
+  candidate stays a candidate (`held_back`). New computers still boot the images
   `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` name, and existing computers
   move only through the image rollout above; both follow the channel's
   image in a later change.
