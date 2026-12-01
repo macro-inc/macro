@@ -1,0 +1,666 @@
+//! Writing an approved plan: folders parent-first, owner-only filing,
+//! resumable Docs and files, and settlement.
+
+use super::*;
+
+/// Kinds in write order: folders before what is filed in them.
+pub(super) const WRITE_ORDER: [ImportKind; 3] = [
+    ImportKind::DriveFolder,
+    ImportKind::DriveDocument,
+    ImportKind::DriveFile,
+];
+
+impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
+where
+    R: ImportRepo + CanonicalImportRepo + NotionPlanRepo + NotionRunRepo + WrittenObjects + Clone,
+    S: McpConnectionsService,
+    C: EntityCreator + WorkspaceWriter,
+    W: SlackWorkspaceSource,
+    N: NotionConnections,
+{
+    #[tracing::instrument(name = "import.drive.write", skip_all, fields(%review, written, failed), err)]
+    pub(in crate::domain::service) async fn write_drive(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        review: Uuid,
+        control: &JobControl,
+    ) -> Result<usize> {
+        self.check_rolled_out(user).await?;
+        let drive = self.drive.clone().ok_or(NOT_AVAILABLE)?;
+        let rows = self
+            .repo
+            .list(user, Some(self.workspace_source), None)
+            .await?;
+        let by_id: HashMap<Uuid, &ImportEntity> = rows
+            .iter()
+            .filter(|row| row.user_id == user.as_ref())
+            .map(|row| (row.id, row))
+            .collect();
+        let todo: Vec<&ImportEntity> = by_id
+            .values()
+            .copied()
+            .filter(|row| row.review_id == Some(review) && row.status == ImportStatus::Importing)
+            .collect();
+        // A resumed write whose approved rows were never claimed (its
+        // process died between admitting the write and claiming them) has
+        // nothing to do; it must not read as a finished import.
+        if todo.is_empty() && by_id.values().any(|row| unclaimed_copy(row, review)) {
+            return Err(ImportError::WriteNeverStarted);
+        }
+        let todo = parent_first(todo, &by_id);
+        let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
+        let mut state = WriteState {
+            by_id,
+            // Folders already in Macro, by ledger row; each write adds its own.
+            folders: rows
+                .iter()
+                .filter(|row| {
+                    row.user_id == user.as_ref()
+                        && row.kind == ImportKind::DriveFolder
+                        && row.status == ImportStatus::Imported
+                })
+                .filter_map(|row| Some((row.id, row.entity_id.as_deref()?.parse().ok()?)))
+                .collect(),
+            // Folders a stopped write already made, read once for the whole write.
+            earlier: self
+                .repo
+                .written(user, &ids)
+                .await?
+                .into_iter()
+                .filter(|object| object.kind == WrittenKind::Folder && object.object.is_empty())
+                .map(|object| (object.import_id, object.macro_id))
+                .collect(),
+            failed: HashSet::new(),
+            twins: HashMap::new(),
+        };
+        let mut failed = 0;
+        let mut written = 0;
+        for kind in WRITE_ORDER {
+            let span = tracing::info_span!(
+                "import.drive.write.phase",
+                kind = kind.as_ref(),
+                objects = tracing::field::Empty,
+                written = tracing::field::Empty,
+                failed = tracing::field::Empty
+            );
+            let phase = async {
+                let objects: Vec<&ImportEntity> = todo
+                    .iter()
+                    .copied()
+                    .filter(|row| row.kind == kind)
+                    .collect();
+                tracing::Span::current().record("objects", objects.len());
+                let mut phase_failed = 0;
+                let mut phase_written = 0;
+                for row in objects {
+                    if control.reason().is_some() {
+                        return Ok::<_, ImportError>(phase_failed);
+                    }
+                    let result = self.write_filed(user, row, &mut state, &drive).await;
+                    match result {
+                        Ok(Some(id)) => {
+                            written += 1;
+                            phase_written += 1;
+                            if row.kind == ImportKind::DriveFolder {
+                                state.folders.insert(row.id, id);
+                            }
+                        }
+                        Ok(None) => {}
+                        // Cut short by shutdown: the row stays importing for
+                        // the process that adopts the run.
+                        Err(_) if control.handed_over() => return Ok(phase_failed),
+                        Err(error) => {
+                            phase_failed += 1;
+                            state.failed.insert(row.id);
+                            let reason = write_failure(&error, row);
+                            if connection_lost(&error) {
+                                // Nothing more can be read: the run fails so
+                                // the card asks to reconnect (a connection that
+                                // disappeared reads as a lost grant mid-write);
+                                // what is written stays, and the next approval
+                                // resumes. A row that cannot be marked keeps
+                                // that reason for the run.
+                                if let Err(marking) =
+                                    self.repo.mark_import_failed(user, row.id, reason).await
+                                {
+                                    tracing::warn!(error = %marking, "a Drive row could not be marked failed");
+                                }
+                                return Err(DriveError::AccessLost.into());
+                            }
+                            if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
+                                // Macro's own failure; Drive's are typed and textless.
+                                tracing::warn!(error = %error, "a Drive item could not be written");
+                            }
+                            self.repo.mark_import_failed(user, row.id, reason).await?;
+                        }
+                    }
+                    self.notify(user).await;
+                }
+                tracing::Span::current().record("failed", phase_failed);
+                tracing::Span::current().record("written", phase_written);
+                Ok(phase_failed)
+            };
+            failed += phase.instrument(span).await?;
+            if control.reason().is_some() {
+                break;
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("written", written);
+        span.record("failed", failed);
+        Ok(failed)
+    }
+
+    /// Write `row` where it is filed. A Doc or file an earlier attempt
+    /// finished is settled before anything else. When the guard refuses the
+    /// filing (its folder was shared after the check), the folder is
+    /// replaced by a new private twin and the item written there once more.
+    async fn write_filed(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        state: &mut WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<Option<Uuid>> {
+        let unfinished = if matches!(row.kind, ImportKind::DriveDocument | ImportKind::DriveFile) {
+            match earlier_target(user, row, drive).await? {
+                Earlier::Done => {
+                    let id = document_id(row.id);
+                    let marked = self.settle(user, row, id).await?;
+                    return Ok(marked.map(|_| id));
+                }
+                Earlier::Unfinished => true,
+                Earlier::Free => false,
+            }
+        } else {
+            false
+        };
+        let folder = match self.destination(user, row, state, drive).await? {
+            Destination::Folder(folder) => folder,
+            Destination::Deferred => return Err(ImportError::NotReady(PARENT_FAILED)),
+        };
+        match self
+            .write_drive_item(user, row, folder, unfinished, &mut state.earlier, drive)
+            .await
+        {
+            Err(error) if refused(&error) => {
+                let Some(parent) = row.parent_id.and_then(|id| state.by_id.get(&id).copied())
+                else {
+                    return Err(error);
+                };
+                let folder = self.private_twin(user, parent, true, state, drive).await?;
+                self.write_drive_item(
+                    user,
+                    row,
+                    Some(folder),
+                    unfinished,
+                    &mut state.earlier,
+                    drive,
+                )
+                .await
+            }
+            written => written,
+        }
+    }
+
+    /// Clear what an earlier attempt left unfinished under `row`'s id, now
+    /// that its replacement content is in hand. `Some` when the row is
+    /// settled instead: the copy turned out to be done meanwhile.
+    async fn clear_unfinished(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        drive: &super::super::DriveImport,
+    ) -> Result<Option<Option<Uuid>>> {
+        let id = document_id(row.id);
+        match drive.writer.clear_unfinished(user, id).await? {
+            DriveTarget::Free => Ok(None),
+            DriveTarget::Complete => {
+                let marked = self.settle(user, row, id).await?;
+                Ok(Some(marked.map(|_| id)))
+            }
+            DriveTarget::Trashed => Err(ImportError::NotReady(IN_TRASH)),
+            DriveTarget::Stored | DriveTarget::Unfinished => {
+                Err(ImportError::NotReady(STORED_CHANGED))
+            }
+        }
+    }
+
+    /// Record, before creating it, the document `row` writes. The marker
+    /// keeps the row (and so its id, and the document id derived from it)
+    /// through the next plan, so an item whose copy was made but whose row
+    /// could not be marked imported is settled later, never copied twice.
+    async fn record_intent(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+    ) -> Result<()> {
+        self.repo
+            .record_written(
+                user,
+                &[WrittenObject::own(
+                    row.id,
+                    WrittenKind::Document,
+                    document_id(row.id),
+                )],
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Where `row` is filed. Its folder when that folder is in Macro, kept
+    /// owner-only; at the top when the owner left the folder out (or it is
+    /// the import's root); deferred when its folder failed in this write.
+    async fn destination(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        state: &mut WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<Destination> {
+        let Some(parent) = row.parent_id.and_then(|id| state.by_id.get(&id).copied()) else {
+            return Ok(Destination::Folder(None));
+        };
+        if state.failed.contains(&parent.id) {
+            return Ok(Destination::Deferred);
+        }
+        match state.folders.get(&parent.id).copied() {
+            Some(folder) => {
+                let folder = self.owner_only(user, parent, folder, state, drive).await?;
+                Ok(Destination::Folder(Some(folder)))
+            }
+            // Written parents come first, so an importing one was cut short.
+            None if parent.status == ImportStatus::Importing => Ok(Destination::Deferred),
+            None => Ok(Destination::Folder(None)),
+        }
+    }
+
+    /// `folder` (Drive folder row `row`'s Macro folder) when no one but the
+    /// owner can reach it, else its private twin: a personal folder of the
+    /// same name, kept on the row as the latest `private_twin:<generation>`
+    /// marker and reused while it is live and private, so an import never
+    /// adds to a folder the owner shared. One twin per folder per write.
+    async fn owner_only(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        folder: Uuid,
+        state: &mut WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<Uuid> {
+        if let Some(twin) = state.twins.get(&row.id) {
+            return Ok(*twin);
+        }
+        if !drive.writer.folder_is_shared(user, folder).await? {
+            return Ok(folder);
+        }
+        self.private_twin(user, row, false, state, drive).await
+    }
+
+    /// Folder row `row`'s private twin: the latest recorded one while it is
+    /// live and reaches no one else (unless `replace`, after the guard
+    /// refused filing in it), else a new generation.
+    async fn private_twin(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        replace: bool,
+        state: &mut WriteState<'_>,
+        drive: &super::super::DriveImport,
+    ) -> Result<Uuid> {
+        let latest = self
+            .repo
+            .written(user, &[row.id])
+            .await?
+            .into_iter()
+            .filter(|object| object.kind == WrittenKind::Folder)
+            .filter_map(|object| Some((twin_generation(&object.object)?, object.macro_id)))
+            .max_by_key(|(generation, _)| *generation);
+        if !replace
+            && let Some((_, twin)) = latest
+            && drive.writer.folder_exists(user, twin).await?
+            && !drive.writer.folder_is_shared(user, twin).await?
+        {
+            state.twins.insert(row.id, twin);
+            return Ok(twin);
+        }
+        let generation = latest.map_or(0, |(generation, _)| generation + 1);
+        let parent = match Box::pin(self.destination(user, row, state, drive)).await? {
+            Destination::Folder(parent) => parent,
+            Destination::Deferred => None,
+        };
+        let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
+        let twin = drive
+            .writer
+            .create_folder(user, &meta.title, parent, ImportVisibility::Personal)
+            .await?;
+        self.repo
+            .record_written(
+                user,
+                &[WrittenObject {
+                    import_id: row.id,
+                    kind: WrittenKind::Folder,
+                    object: twin_key(generation),
+                    macro_id: twin,
+                }],
+            )
+            .await?;
+        state.twins.insert(row.id, twin);
+        Ok(twin)
+    }
+
+    /// Write one item and mark its row imported. `None` when its row left
+    /// importing meanwhile, so nothing is filed under it.
+    async fn write_drive_item(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        folder: Option<Uuid>,
+        unfinished: bool,
+        earlier: &mut HashMap<Uuid, Uuid>,
+        drive: &super::super::DriveImport,
+    ) -> Result<Option<Uuid>> {
+        let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
+        let file = import_drive::domain::FileId::try_from(row.foreign_id.clone())?;
+        let dates = match (meta.created, meta.modified) {
+            (Some(created), Some(modified)) => Some(SourceDates {
+                created,
+                last_edited: modified,
+            }),
+            _ => None,
+        };
+        let visibility = ImportVisibility::Personal;
+        let id = match &meta.object {
+            DriveObject::Folder => match earlier.get(&row.id).copied() {
+                // A folder made before a crash is reused, never made again.
+                Some(id) => id,
+                None => {
+                    let id = drive
+                        .writer
+                        .create_folder(user, &meta.title, folder, visibility)
+                        .await?;
+                    self.repo
+                        .record_written(
+                            user,
+                            &[WrittenObject::own(row.id, WrittenKind::Folder, id)],
+                        )
+                        .await?;
+                    earlier.insert(row.id, id);
+                    id
+                }
+            },
+            DriveObject::Document => {
+                let exported = drive
+                    .reader
+                    .export(user, &file, ExportFormat::Markdown, EXPORT_LIMIT)
+                    .await?;
+                let exported = String::from_utf8(exported)
+                    .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
+                let markdown = without_embedded_images(&exported);
+                if unfinished && let Some(settled) = self.clear_unfinished(user, row, drive).await?
+                {
+                    return Ok(settled);
+                }
+                self.record_intent(user, row).await?;
+                drive
+                    .writer
+                    .create_markdown(
+                        user,
+                        document_id(row.id),
+                        &meta.title,
+                        &markdown,
+                        folder,
+                        dates,
+                        visibility,
+                    )
+                    .await?
+            }
+            DriveObject::File {
+                file_type, export, ..
+            } => {
+                let bytes = match export {
+                    Some(format) => {
+                        drive
+                            .reader
+                            .export(user, &file, *format, EXPORT_LIMIT)
+                            .await?
+                    }
+                    None => drive.reader.download(user, &file, FILE_LIMIT).await?,
+                };
+                if unfinished && let Some(settled) = self.clear_unfinished(user, row, drive).await?
+                {
+                    return Ok(settled);
+                }
+                self.record_intent(user, row).await?;
+                drive
+                    .writer
+                    .create_file(
+                        user,
+                        document_id(row.id),
+                        &meta.title,
+                        *file_type,
+                        bytes,
+                        folder,
+                        dates,
+                        visibility,
+                    )
+                    .await?
+            }
+            DriveObject::Skipped => {
+                return Err(ImportError::NotReady(
+                    "This item cannot be imported; plan again to see why.",
+                ));
+            }
+        };
+        let marked = self.settle(user, row, id).await?;
+        Ok(marked.map(|_| id))
+    }
+
+    /// Mark `row` imported as `id`, whose copy is in Macro. A failure here is
+    /// [`ImportError::CopyNotRecorded`], never a failed save: the copy stays
+    /// and the next run settles it.
+    async fn settle(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: &ImportEntity,
+        id: Uuid,
+    ) -> Result<Option<()>> {
+        self.repo
+            .mark_imported(user, row.id, &id.to_string(), entity_type(row.kind), None)
+            .await
+            .map(|marked| marked.map(|_| ()))
+            .map_err(|error| {
+                tracing::warn!(error = %error, "a Drive copy could not be recorded");
+                ImportError::CopyNotRecorded
+            })
+    }
+}
+
+/// What a write knows about the user's Drive ledger.
+pub(super) struct WriteState<'a> {
+    /// Every row of the user's Drive ledger, by id.
+    by_id: HashMap<Uuid, &'a ImportEntity>,
+    /// Macro folders of folder rows, imported before or in this write.
+    folders: HashMap<Uuid, Uuid>,
+    /// Folders a stopped write made before its row was marked.
+    earlier: HashMap<Uuid, Uuid>,
+    /// Rows that failed in this write.
+    failed: HashSet<Uuid>,
+    /// Private twins resolved in this write, by folder row.
+    twins: HashMap<Uuid, Uuid>,
+}
+
+/// Where a row is filed.
+pub(super) enum Destination {
+    /// In this Macro folder, or at the top.
+    Folder(Option<Uuid>),
+    /// Not now: its folder failed in this write.
+    Deferred,
+}
+
+/// The reason a row waits for its folder.
+pub(super) const PARENT_FAILED: &str = "Its folder could not be imported; plan again to retry it.";
+/// The written-object key of a folder row's private twin of `generation`.
+pub(super) fn twin_key(generation: u32) -> String {
+    format!("private_twin:{generation}")
+}
+
+/// The generation a written-object key names, when it is a private twin's.
+pub(super) fn twin_generation(key: &str) -> Option<u32> {
+    key.strip_prefix("private_twin:")?.parse().ok()
+}
+
+/// Whether `row` is one of `review`'s items to copy that its write never
+/// claimed: still staged, neither importing, imported nor left out.
+pub(super) fn unclaimed_copy(row: &ImportEntity, review: Uuid) -> bool {
+    row.review_id == Some(review)
+        && row.status == ImportStatus::Staged
+        && serde_json::from_value::<DriveMeta>(row.metadata.clone())
+            .is_ok_and(|meta| meta.plan.decision == Some(NotionDecision::Copy))
+}
+
+/// `rows` with every folder after its ancestors among them, then the rest;
+/// ties keep ledger order. Built from parent links, never from row order.
+pub(super) fn parent_first<'a>(
+    mut rows: Vec<&'a ImportEntity>,
+    by_id: &HashMap<Uuid, &'a ImportEntity>,
+) -> Vec<&'a ImportEntity> {
+    let depth = |row: &ImportEntity| {
+        let mut depth = 0usize;
+        let mut current = row.parent_id;
+        while let Some(parent) = current.and_then(|id| by_id.get(&id)) {
+            depth += 1;
+            // A malformed cycle stops here instead of looping.
+            if depth > by_id.len() {
+                break;
+            }
+            current = parent.parent_id;
+        }
+        depth
+    };
+    rows.sort_by_cached_key(|row| (depth(row), row.created_at, row.id));
+    rows
+}
+
+/// Whether the user's Google Drive connection stopped working for every
+/// read, not just this item's.
+pub(super) fn connection_lost(error: &ImportError) -> bool {
+    matches!(
+        error,
+        ImportError::Drive(
+            DriveError::NotConnected | DriveError::AccessLost | DriveError::MissingScope
+        )
+    )
+}
+
+/// Whether the guard refused filing because the destination is shared.
+pub(super) fn refused(error: &ImportError) -> bool {
+    matches!(error, ImportError::Other(error) if error.downcast_ref::<PrivateFilingRefused>().is_some())
+}
+
+/// What an earlier attempt left for a Doc or file row, after anything
+/// stored was finished in place.
+pub(super) enum Earlier {
+    /// The copy is done: settle the row without reading Drive.
+    Done,
+    /// Something unfinished is there with no stored content: read Drive,
+    /// then clear it and create the copy.
+    Unfinished,
+    /// Nothing is there.
+    Free,
+}
+
+/// What an earlier attempt left under the row's id. A copy whose content
+/// was stored but never marked ready is finished in place, never removed.
+pub(super) async fn earlier_target(
+    user: &MacroUserIdStr<'static>,
+    row: &ImportEntity,
+    drive: &super::super::DriveImport,
+) -> Result<Earlier> {
+    let id = document_id(row.id);
+    match drive.writer.prepare_target(user, id).await? {
+        DriveTarget::Complete => Ok(Earlier::Done),
+        DriveTarget::Stored => {
+            if drive.writer.finish_stored(user, id).await? {
+                Ok(Earlier::Done)
+            } else {
+                Err(ImportError::NotReady(STORED_CHANGED))
+            }
+        }
+        DriveTarget::Unfinished => Ok(Earlier::Unfinished),
+        DriveTarget::Free => Ok(Earlier::Free),
+        DriveTarget::Trashed => Err(ImportError::NotReady(IN_TRASH)),
+    }
+}
+
+/// The reason a row whose copy was made could not be marked imported.
+pub(in crate::domain::service) const COPY_NOT_RECORDED: &str = "Its copy is in Macro, but Macro could not record it yet; the next run settles it without copying it again.";
+/// The reason a row waits on a copy in the user's trash.
+pub(super) const IN_TRASH: &str =
+    "Its earlier copy is in your trash; restore it, or empty the trash and plan again.";
+/// The reason a row waits on a stored copy that changed while it was finished.
+pub(super) const STORED_CHANGED: &str =
+    "Its earlier copy changed while Macro was finishing it; plan again to retry it.";
+
+/// What a failed row shows: Macro's own words for each kind of failure,
+/// never Drive's text or a file's name.
+pub(super) fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static str {
+    let ImportError::Drive(error) = error else {
+        return match error {
+            ImportError::NotReady(reason) => reason,
+            ImportError::NotRolledOut(_) => {
+                "The Google Drive import is not turned on for this account."
+            }
+            ImportError::CopyNotRecorded => COPY_NOT_RECORDED,
+            _ => "Macro could not save this item; plan again to retry it.",
+        };
+    };
+    let export = serde_json::from_value::<DriveMeta>(row.metadata.clone())
+        .ok()
+        .and_then(|meta| match meta.object {
+            DriveObject::Document => Some(ExportFormat::Markdown),
+            DriveObject::File { export, .. } => export,
+            DriveObject::Folder | DriveObject::Skipped => None,
+        });
+    match error {
+        DriveError::ExportTooLarge => match export {
+            Some(ExportFormat::Markdown) | None => {
+                "Google Drive would not export this Doc because it is too large."
+            }
+            Some(ExportFormat::Xlsx) => {
+                "Google Drive would not export this Sheet because it is too large."
+            }
+            Some(ExportFormat::Pptx) => {
+                "Google Drive would not export this Slides deck because it is too large."
+            }
+        },
+        DriveError::TooLarge { .. } => "Larger than the 50 MB import limit.",
+        DriveError::SizeUnknown => "Google Drive does not say how large this file is.",
+        DriveError::Restricted => "Its owner does not allow downloading it.",
+        DriveError::Trashed => "It was moved to the trash in Google Drive.",
+        DriveError::AccessDenied => "Google Drive no longer lets you read it.",
+        DriveError::NotFound => "It is no longer in Google Drive.",
+        DriveError::NotConnected => "Google Drive is not connected; reconnect it and plan again.",
+        DriveError::AccessLost => {
+            "The Google Drive connection stopped working; reconnect it and plan again."
+        }
+        DriveError::ProjectQuota => {
+            "Macro's daily Google Drive quota is used up; try again tomorrow."
+        }
+        DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
+            "Google Drive could not list this item; plan again."
+        }
+        DriveError::MissingScope => {
+            "The Google Drive connection may not read files; reconnect it and plan again."
+        }
+        DriveError::RateLimited => {
+            "Google Drive's quota for your account ran out; try again later."
+        }
+        DriveError::Unavailable | DriveError::Transport(_) => {
+            "Google Drive could not be reached; try again later."
+        }
+        DriveError::Upstream { .. } | DriveError::Decode(_) => {
+            "Google Drive could not give this item; plan again to retry it."
+        }
+    }
+}
