@@ -18,7 +18,7 @@ use firecracker_host_api::{
     HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use firecracker_host_rpc::{
-    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves, until_last,
+    ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves,
 };
 use futures::StreamExt;
 use tokio::time::Instant;
@@ -193,17 +193,26 @@ impl<Operations: HostOperations> HostControl for GrpcHost<Operations> {
         // Two streams polled together whenever the answer is: writing stdin
         // to the guest never waits on reading its output, nor the other way
         // round. (Both wait while the caller reads no output: the answer is
-        // polled only as it is sent.) The input side yields nothing; it ends
-        // at the caller's half-close or a failed write.
-        let to_guest =
-            futures::stream::unfold((input, to_guest), |(mut input, mut to_guest)| async move {
-                let frame = match input.next().await? {
-                    ExecInput::Stdin(bytes) => Frame::Stdin(bytes),
-                    ExecInput::CloseStdin => Frame::CloseStdin,
-                };
-                write_frame(&mut to_guest, &frame).await.ok()?;
-                Some((None::<Result<ExecOutput, ErrorResponse>>, (input, to_guest)))
-            });
+        // polled only as it is sent.) The input side yields nothing until
+        // it ends at the caller's half-close, or yields the error a write to
+        // the guest failed with, which ends the exec.
+        let to_guest = futures::stream::unfold(Some((input, to_guest)), |state| async move {
+            let (mut input, mut to_guest) = state?;
+            let frame = match input.next().await? {
+                ExecInput::Stdin(bytes) => Frame::Stdin(bytes),
+                ExecInput::CloseStdin => Frame::CloseStdin,
+            };
+            match write_frame(&mut to_guest, &frame).await {
+                Ok(()) => Some((None, Some((input, to_guest)))),
+                Err(error) => {
+                    let lost = ErrorResponse {
+                        code: ErrorCode::GuestUnreachable,
+                        message: format!("writing the program's stdin: {error}"),
+                    };
+                    Some((Some(Err::<ExecOutput, _>(lost)), None))
+                }
+            }
+        });
         let from_guest = futures::stream::unfold(Some(from_guest), |from_guest| async move {
             let mut from_guest = from_guest?;
             let output = match read_frame(&mut from_guest).await {
@@ -220,10 +229,10 @@ impl<Operations: HostOperations> HostControl for GrpcHost<Operations> {
             let next = (!output.is_last()).then_some(from_guest);
             Some((Some(Ok(output)), next))
         });
-        // `select` runs until both sides end; the program's last frame ends
-        // the answer.
+        // `select` runs until both sides end; the RPC adapter ends the
+        // answer at the program's last frame.
         let output = futures::stream::select(from_guest, to_guest).filter_map(std::future::ready);
-        Ok(until_last(output))
+        Ok(output.boxed())
     }
 }
 
