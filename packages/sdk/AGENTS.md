@@ -263,6 +263,10 @@ the existing gateway prefixes.
 
 ## Gotchas
 
+- The code-mode runtime can opt into bounded SDK failure diagnostics through
+  its default request observer. Public `MacroOpts.onRequest` events contain
+  only the operation lifecycle.
+
 - `traceContext: true` (off by default) sends the active OpenTelemetry
   context (`traceparent`, `tracestate`) with every request through the
   process's registered propagator, so Macro's spans join the caller's trace.

@@ -12,6 +12,9 @@ export type RequestActivity = {
   status: 'started' | 'completed' | 'failed' | 'skipped' | 'refused';
 };
 
+type RequestFailure = { status?: number; code?: string; message?: string };
+type RuntimeActivity = RequestActivity & { error?: RequestFailure };
+
 /** What a gate decides for one operation; `undefined` lets it run. */
 export type RequestVerdict =
   | undefined
@@ -19,7 +22,8 @@ export type RequestVerdict =
   | { refuse: string };
 
 let nextId = 0;
-let defaultObserver: ((event: RequestActivity) => void) | undefined;
+let defaultObserver: ((event: RuntimeActivity) => void) | undefined;
+let includeErrors = false;
 let defaultGate:
   | ((operation: { service: string; operation: string }) => RequestVerdict)
   | undefined;
@@ -32,9 +36,52 @@ export function setDefaultRequestVerbHeader(enabled: boolean) {
 
 /** @internal Install runtime diagnostics before constructing SDK clients. */
 export function setDefaultRequestObserver(
-  observer: (event: RequestActivity) => void,
+  observer: ((event: RuntimeActivity) => void) | undefined,
+  options?: { includeErrors: boolean },
 ) {
   defaultObserver = observer;
+  includeErrors = options?.includeErrors ?? false;
+}
+
+// Bound before crossing the child protocol. Iterate by code point, and make
+// the value safe for JSON and Postgres even if the error was created in JS.
+function errorText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  let text = '';
+  let length = 0;
+  for (const char of value) {
+    if (length++ === 200) break;
+    if (char === '\0') continue;
+    const code = char.charCodeAt(0);
+    text += char.length === 1 && code >= 0xd800 && code <= 0xdfff ? '�' : char;
+  }
+  return text || undefined;
+}
+
+function failureDetails(
+  cause: unknown,
+  response: unknown,
+): RequestFailure | undefined {
+  const fields =
+    cause !== null && typeof cause === 'object'
+      ? (cause as Record<string, unknown>)
+      : {};
+  const status = response instanceof Response ? response.status : fields.status;
+  const error: RequestFailure = {};
+  if (
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status > 0 &&
+    status <= 65535
+  ) {
+    error.status = status;
+  }
+  const code = errorText(fields.code);
+  const message =
+    errorText(cause) ?? errorText(fields.message) ?? errorText(fields.error);
+  if (code !== undefined) error.code = code;
+  if (message !== undefined) error.message = message;
+  return Object.keys(error).length ? error : undefined;
 }
 
 /**
@@ -56,11 +103,26 @@ export function observeSdk<T extends object>(
 ): T {
   if (!observer && !defaultObserver && !defaultGate && !sendVerbHeader)
     return sdk;
-  const notify = (event: RequestActivity) => {
-    for (const callback of [defaultObserver, observer]) {
+  const notify = (
+    event: RequestActivity,
+    failure?: () => RequestFailure | undefined,
+  ) => {
+    let runtimeEvent: RuntimeActivity = event;
+    if (includeErrors && failure) {
+      try {
+        const error = failure();
+        if (error) runtimeEvent = { ...event, error };
+      } catch {
+        // An arbitrary thrown value can have getters that throw.
+      }
+    }
+    for (const [callback, value] of [
+      [defaultObserver, runtimeEvent],
+      [observer, event],
+    ] as const) {
       try {
         // Diagnostics must never fail the operation, including an async observer.
-        void Promise.resolve(callback?.(event)).catch(() => {});
+        void Promise.resolve(callback?.(value)).catch(() => {});
       } catch {
         // A consumer's diagnostics callback cannot change an API outcome.
       }
@@ -101,15 +163,26 @@ export function observeSdk<T extends object>(
         notify({ ...event, status: 'started' });
         try {
           const result: unknown = await Reflect.apply(method, target, args);
-          const failed =
+          if (
             result !== null &&
             typeof result === 'object' &&
             'error' in result &&
-            result.error != null;
-          notify({ ...event, status: failed ? 'failed' : 'completed' });
+            result.error != null
+          ) {
+            notify({ ...event, status: 'failed' }, () =>
+              failureDetails(
+                result.error,
+                'response' in result ? result.response : undefined,
+              ),
+            );
+          } else {
+            notify({ ...event, status: 'completed' });
+          }
           return result;
         } catch (error) {
-          notify({ ...event, status: 'failed' });
+          notify({ ...event, status: 'failed' }, () =>
+            failureDetails(error, undefined),
+          );
           throw error;
         }
       };

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   observeSdk,
   type RequestActivity,
+  setDefaultRequestObserver,
   setDefaultRequestVerbHeader,
 } from './activity';
 
@@ -35,6 +36,66 @@ describe('SDK activity', () => {
       expect(options.headers).toEqual({ 'x-test': 'kept' });
     } finally {
       setDefaultRequestVerbHeader(false);
+    }
+  });
+  test('the runtime can opt in to bounded diagnostics for returned and thrown failures', async () => {
+    const runtimeEvents: unknown[] = [];
+    const publicEvents: RequestActivity[] = [];
+    setDefaultRequestObserver(
+      (event) => {
+        if (event.status === 'failed') runtimeEvents.push(event.error);
+      },
+      { includeErrors: true },
+    );
+    const reason = Object.assign(new Error('offline'), { code: 'NETWORK' });
+    const response = {
+      error: {
+        code: 'conflict',
+        message: '😀'.repeat(201),
+        details: 'private',
+      },
+      response: new Response(null, { status: 409 }),
+      request: new Request('https://api.example.test/items'),
+    };
+    const sdk = observeSdk(
+      {
+        async rejected() {
+          return response;
+        },
+        async offline() {
+          throw reason;
+        },
+        async plainText() {
+          return {
+            response: new Response(null, { status: 502 }),
+            error: 'Bad gateway',
+          };
+        },
+        async noMessage() {
+          return { response: new Response(null, { status: 503 }), error: {} };
+        },
+      },
+      'storage',
+      (event) => {
+        publicEvents.push(event);
+      },
+    );
+    try {
+      expect(await sdk.rejected()).toBe(response);
+      await expect(sdk.offline()).rejects.toBe(reason);
+      await sdk.plainText();
+      await sdk.noMessage();
+      expect(runtimeEvents).toEqual([
+        { status: 409, code: 'conflict', message: '😀'.repeat(200) },
+        { code: 'NETWORK', message: 'offline' },
+        { status: 502, message: 'Bad gateway' },
+        { status: 503 },
+      ]);
+      expect(
+        publicEvents.every((event) => !Object.hasOwn(event, 'error')),
+      ).toBe(true);
+    } finally {
+      setDefaultRequestObserver(undefined);
     }
   });
   test('attaches the verb to a call made without options', async () => {
