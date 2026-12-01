@@ -1,6 +1,6 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { storageServiceClient } from '@service-storage/client';
 import { type Accessor, createEffect, on } from 'solid-js';
@@ -14,7 +14,11 @@ import {
 } from '../bridge/dialogs';
 import { artifactLimits } from '../bridge/limiter';
 import { serviceHosts } from '../bridge/routing';
-import { type ArtifactSession, artifactSession } from '../bridge/session';
+import {
+  type ArtifactSession,
+  artifactSession,
+  LINK_ONLY,
+} from '../bridge/session';
 import type { PageMessage } from '../core/frame-message';
 
 /** The runtime contract that has the SDK bridge. */
@@ -25,8 +29,18 @@ const hosts = serviceHosts(SERVER_HOSTS);
 /** The app's session for an artifact, over the storage service. */
 export function sessionFor(documentId: string): ArtifactSession {
   return artifactSession(documentId, {
-    fetchCredential: async (id) =>
-      await throwOnErr(() => storageServiceClient.artifacts.credential(id)),
+    fetchCredential: async (id) => {
+      try {
+        return await throwOnErr(() =>
+          storageServiceClient.artifacts.credential(id)
+        );
+      } catch (error) {
+        // Refused to someone outside the owner's organization whom only the
+        // artifact's link lets in: the page gets the visitor's view.
+        if (thrownResultErrorHasCode(error, 'FORBIDDEN')) return LINK_ONLY;
+        throw error;
+      }
+    },
     grantConsent: async (id) =>
       await throwOnErr(() => storageServiceClient.artifacts.grantConsent(id)),
     confirmConsent,
@@ -56,7 +70,10 @@ export function createArtifactRuntime(options: {
     const documentId = options.documentId();
     return createBridge({
       documentId,
-      level: () => (options.visitor() ? undefined : current.level()),
+      // A visitor, or a person whom only the link lets in, lends the page
+      // nothing: shared reads only.
+      level: () =>
+        options.visitor() || current.linkOnly() ? undefined : current.level(),
       ownDatabaseId: options.ownDatabaseId,
       hosts,
       credential: async () => (await current.credential()).token,
@@ -82,14 +99,15 @@ export function createArtifactRuntime(options: {
   const sendInit = () => {
     if (options.runtime() !== BRIDGED_RUNTIME) return;
     const visitor = options.visitor();
-    const level = visitor ? undefined : session().level();
+    const lendsNothing = visitor || session().linkOnly();
+    const level = lendsNothing ? undefined : session().level();
     options.relay({
       type: 'macro:init',
       viewer: {
         signedIn: !visitor,
         level: level ?? 'view',
         canChange: level !== undefined && level !== 'view',
-        consented: !visitor && session().consent() === 'granted',
+        consented: !lendsNothing && session().consent() === 'granted',
       },
       props: options.props(),
     });
@@ -118,7 +136,12 @@ export function createArtifactRuntime(options: {
   );
   createEffect(
     on(
-      [options.props, () => session().consent(), () => session().level()],
+      [
+        options.props,
+        () => session().consent(),
+        () => session().level(),
+        () => session().linkOnly(),
+      ],
       sendInit,
       { defer: true }
     )

@@ -24,6 +24,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model::document::DocumentBasic;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
+use models_permissions::share_permission::access_level::AccessLevel;
 
 use crate::api::context::DocumentService;
 
@@ -188,11 +189,15 @@ impl CredentialIssuer for AuthServiceCredentialIssuer {
 #[derive(Clone)]
 pub(crate) struct DssArtifactAccess {
     repository: PgAccessRepository,
+    pool: sqlx::PgPool,
 }
 
 impl DssArtifactAccess {
-    pub(crate) fn new(repository: PgAccessRepository) -> Self {
-        Self { repository }
+    pub(crate) fn new(pool: sqlx::PgPool) -> Self {
+        Self {
+            repository: PgAccessRepository::new(pool.clone()),
+            pool,
+        }
     }
 }
 
@@ -208,5 +213,24 @@ impl ArtifactAccess for DssArtifactAccess {
             .await
             .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("{error:?}")))?;
         Ok(levels.into_keys().collect())
+    }
+
+    async fn granted_level(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> Result<Option<AccessLevel>, ArtifactError> {
+        self.repository
+            .get_document_grant_access(document_id, &user.0)
+            .await
+            .map_err(|error| ArtifactError::Internal(anyhow::anyhow!("{error:?}")))
+    }
+
+    async fn in_owner_organization(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> Result<bool, ArtifactError> {
+        artifacts::outbound::pg_runtime::in_owner_organization(&self.pool, user, document_id).await
     }
 }
