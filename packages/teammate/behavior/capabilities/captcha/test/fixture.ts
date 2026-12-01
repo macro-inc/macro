@@ -55,6 +55,10 @@ export const fixturePage = (path: string): Response => {
     return renderedSignup(`
       fetch('/verify', { method: 'POST', body: token })
         .then(() => { window.location.href = '/sent'; });`);
+  // The callback says it's done, then moves on two seconds later, on a timer.
+  if (path === '/recaptcha-timer-redirect')
+    return renderedSignup(`
+      setTimeout(() => { window.location.href = '/sent'; }, 2000);`);
   // The callback only enables Continue; pressing it posts the form to the
   // page's own API, which turns the token down (`/api/signup`).
   if (path === '/signup-submit')

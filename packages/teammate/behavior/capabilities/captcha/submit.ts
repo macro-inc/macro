@@ -86,6 +86,8 @@ type RequestWillBeSent = {
   readonly requestId: string;
   readonly type?: string;
   readonly wallTime: number;
+  /** Whether the page made it right after a person's (or the agent's) click or key. */
+  readonly hasUserGesture?: boolean;
   readonly request: {
     readonly url: string;
     readonly method: string;
@@ -138,8 +140,8 @@ export const watchTab = ({
   readonly injectedAt: number;
   readonly watchMs: number;
   readonly signal?: AbortSignal;
-  /** Called once requests are being watched. */
-  readonly onWatching?: () => void;
+  /** Called once requests are being watched, with when that was (ms since the epoch). */
+  readonly onWatching?: (at: number) => void;
 }): Promise<Submitted> =>
   new Promise<Submitted>((resolve) => {
     let socket: WebSocket;
@@ -234,7 +236,10 @@ export const watchTab = ({
           sent.redirectResponse === undefined &&
           submitMethods.has(sent.request.method) &&
           submitTypes.has(sent.type ?? '') &&
-          sent.request.isSameSite === true
+          sent.request.isSameSite === true &&
+          // A form's own submit, or a request a press started: not the
+          // page's analytics, autosave or polling.
+          (sent.type === 'Document' || sent.hasUserGesture === true)
         ) {
           const url = new URL(sent.request.url);
           candidate = {
@@ -281,7 +286,12 @@ export const watchTab = ({
         answers.delete(message.id);
         return;
       }
-      if (message.method !== undefined) onEvent(message.method, message.params);
+      if (message.method === undefined) return;
+      try {
+        onEvent(message.method, message.params);
+      } catch {
+        // An event not shaped as expected: not the submit.
+      }
     });
     socket.on('open', () => {
       opened = true;
@@ -290,7 +300,7 @@ export const watchTab = ({
         maxResourceBufferSize: bodyCapBytes,
         maxTotalBufferSize: bodyCapBytes * 4,
       }).then(() => {
-        if (!done) onWatching?.();
+        if (!done) onWatching?.(Date.now());
       });
       void send('Inspector.enable');
     });
@@ -315,7 +325,7 @@ export const watchPageSubmit = async (
     readonly endpoint: string;
     readonly watchMs: number;
     readonly signal?: AbortSignal;
-    readonly onWatching?: () => void;
+    readonly onWatching?: (at: number) => void;
   },
   watch: SubmitWatch,
   parent?: string
@@ -332,9 +342,14 @@ export const watchPageSubmit = async (
           injectedAt: watch.injectedAt,
           watchMs: needs.watchMs,
           ...(needs.signal === undefined ? {} : { signal: needs.signal }),
-          ...(needs.onWatching === undefined
-            ? {}
-            : { onWatching: needs.onWatching }),
+          // How late the watch started: a submit before then can't be seen.
+          onWatching: (at) => {
+            span.set(
+              'captcha.submit.watch_started_after_ms',
+              Math.max(0, at - watch.injectedAt)
+            );
+            needs.onWatching?.(at);
+          },
         });
         if (submitted.kind === 'notSeen') {
           span.set('captcha.submit.seen', false);

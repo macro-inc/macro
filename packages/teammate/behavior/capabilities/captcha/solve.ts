@@ -195,16 +195,18 @@ const apply = async (
     span.set('captcha.callback_from', injected.callbackFrom);
     span.set('captcha.callbacks_found', injected.callbacksFound);
     span.set('captcha.execute_answered', injected.executeAnswered);
+    span.set('captcha.callback_timer_ms', injected.timerMs);
   }
   // A page whose callback ran has reacted, or started to, by now: looked at
-  // soon unless still busy. Without one, it may yet react through its own
+  // soon (or once the callback's own timers are due) unless still busy. Without one, it may yet react through its own
   // listeners, so it gets the whole wait.
   try {
     await settle(
       page,
       before,
       settleMs,
-      injected?.callback === 'ran' ? activity : undefined
+      injected?.callback === 'ran' ? activity : undefined,
+      injected?.timerMs
     );
   } finally {
     activity.stop();

@@ -90,7 +90,8 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   is looked at after about 1 s, unless its own site's requests are still in flight or a navigation
   has started, in which case the wait goes on (up to 5 s) until it is quiet or it navigates. A page
   that only enables its button answers fast; one that checks the token with its server and then
-  redirects is still seen navigating. A redirect on a bare timer past 1 s, with no request, is not.
+  redirects is still seen navigating. Timers the callback sets while it runs are waited for too
+  (up to 5 s), so a page that moves on `setTimeout(next, 2000)` is also seen navigating.
   Ending the run tells the harness that outcome's kind (and a `solved`
   one's evidence, nothing else of it), which it keeps on the run; a failed end doesn't fail the call.
 - **Bounded.** One harness run per call and at most 2 attempts; a second only after `unsolvable`,
@@ -116,7 +117,7 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   with a `captcha.fallback.tool` child per tool call, `captcha.solve` per attempt,
   `captcha.harness_solve` and `captcha.apply` (what putting the token in did: fields filled, where
   the callback was found, whether it ran), with the kind, host, outcome, evidence and CapSolver
-  task id. Never the token, site key, path or query.
+  task id. Never the token, site key, the challenge page's path, or any query.
 - **Read where the page can't lie.** The facts `detect` reads (widgets, markers, scripts, title, a puzzle)
   and the count of fields holding the token are read in a DevTools isolated world (`isolated.ts`),
   whose `querySelectorAll`, `getAttribute`, `value` and `document.title` are its own: a page that
@@ -129,9 +130,10 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   page's Continue itself, seconds later. A detached process (`submit-process.ts`, started through
   `CaptchaPorts.watchSubmit`) watches the solved tab, over a DevTools connection of its own and
   never the browser lease, for up to 2 minutes (`submitWatchMs`) for the first POST or PUT document,
-  XHR or fetch Chrome counts the same site as the page. It records one span, `captcha.page_submit`
+  XHR or fetch Chrome counts the same site as the page (an XHR or fetch only when a press started
+  it, so not the page's analytics or polling). It records one span, `captcha.page_submit`
   (a child of the solve's): run and solve ids, method, host and path (no query), status, the time
-  since the token went in, and a top-level `error` or `code` from a JSON answer when it is a short
+  since the token went in, how late the watch started, and a top-level `error` or `code` from a JSON answer when it is a short
   code (`^[a-z0-9_.-]{1,64}$`), read from at most 64 KB and never kept otherwise; or
   `captcha.submit.seen=false`. It disconnects at that answer, when the tab closes, when its time is
   up, or on SIGTERM. It never blocks or fails the solve.

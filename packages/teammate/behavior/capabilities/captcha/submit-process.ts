@@ -10,6 +10,9 @@ import { z } from 'zod';
 import { startTelemetryAs, trace } from '../../context/telemetry.ts';
 import { watchPageSubmit } from './submit.ts';
 
+/** Most time the span's export gets before the process exits. */
+const flushMs = 10_000;
+
 /** What the process is started with. */
 export const SubmitProcessInput = z.object({
   endpoint: z.string(),
@@ -28,11 +31,11 @@ export const SubmitProcessInput = z.object({
 export type SubmitProcessInput = z.infer<typeof SubmitProcessInput>;
 
 if (import.meta.main) {
-  const input = SubmitProcessInput.parse(JSON.parse(process.argv[2] ?? ''));
-  await startTelemetryAs({ environment: process.env, agentId: input.agentId });
   const stop = new AbortController();
   process.once('SIGTERM', () => stop.abort());
   process.once('SIGINT', () => stop.abort());
+  const input = SubmitProcessInput.parse(JSON.parse(process.argv[2] ?? ''));
+  await startTelemetryAs({ environment: process.env, agentId: input.agentId });
   await watchPageSubmit(
     {
       trace,
@@ -43,6 +46,7 @@ if (import.meta.main) {
     input.watch,
     input.traceparent
   );
-  await Telemetry.flush();
+  // An exporter that hangs doesn't keep the process past its watch.
+  await Promise.race([Telemetry.flush(), Bun.sleep(flushMs)]);
   process.exit(0);
 }
