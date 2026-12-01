@@ -54,18 +54,6 @@ impl CrmKinds {
         [self.pipeline, self.company, self.contact, self.deal]
     }
 
-    /// The Macro entity type each kind becomes, as the ledger records it.
-    fn entity_type(self, kind: ImportKind) -> &'static str {
-        if kind == self.pipeline {
-            "crm_pipeline"
-        } else if kind == self.contact {
-            "crm_contact"
-        } else if kind == self.deal {
-            "database_row"
-        } else {
-            "crm_company"
-        }
-    }
 }
 
 /// What one planned CRM object becomes. Writing never reads the source
@@ -92,6 +80,18 @@ pub(in crate::domain::service) enum CrmObject {
     },
     /// A deal, an entry of its pipeline.
     Deal(Box<DealPlan>),
+}
+
+impl CrmObject {
+    /// The Macro entity type the object becomes, as the ledger records it.
+    fn entity_type(&self) -> &'static str {
+        match self {
+            Self::Pipeline { .. } => "crm_pipeline",
+            Self::Company { .. } => "crm_company",
+            Self::Contact { .. } => "crm_contact",
+            Self::Deal(_) => "database_row",
+        }
+    }
 }
 
 /// A deal's entry, as planned.
@@ -353,7 +353,6 @@ where
                             &mut known,
                             writer.as_ref(),
                             control,
-                            kinds,
                         )
                         .await;
                     match result {
@@ -390,10 +389,6 @@ where
         Ok(failed)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one object's write needs the whole write's state"
-    )]
     async fn write_crm_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -402,7 +397,6 @@ where
         known: &mut Known,
         writer: &dyn CrmImportWriter,
         control: &JobControl,
-        kinds: CrmKinds,
     ) -> Result<Option<Uuid>> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
@@ -466,7 +460,7 @@ where
                 user,
                 row.id,
                 &id.to_string(),
-                kinds.entity_type(row.kind),
+                meta.object.entity_type(),
                 Some(team),
             )
             .await?;
