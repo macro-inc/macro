@@ -140,20 +140,20 @@ where
         };
         // The provider's answer is read on a task of `tasks`, so a caller
         // that hangs up before it came still has its usage metered.
-        let (answered, answer) = tokio::sync::oneshot::channel();
+        let (answered, reply) = tokio::sync::oneshot::channel();
         let wire = self.wire.clone();
         let tasks = self.tasks.clone();
         let answer_span = span.clone();
         self.tasks.spawn(
             async move {
                 let mut answered = answered;
-                let reply = answer(wire, call, meter, carried, tasks, answer_span.clone());
-                tokio::pin!(reply);
-                let reply = tokio::select! {
-                    reply = &mut reply => reply,
+                let work = answer(wire, call, meter, carried, tasks, answer_span.clone());
+                tokio::pin!(work);
+                let answer = tokio::select! {
+                    answer = &mut work => answer,
                     () = answered.closed() => {
                         answer_span.record("brain.caller", "hung_up");
-                        if tokio::time::timeout(stream::DRAIN_TIMEOUT, reply).await.is_err() {
+                        if tokio::time::timeout(stream::DRAIN_TIMEOUT, work).await.is_err() {
                             tracing::warn!(
                                 "a brain answer outlived its drain after the caller hung up"
                             );
@@ -163,11 +163,11 @@ where
                 };
                 // A caller gone by now drops the answer; a stream's pump
                 // then drains it.
-                let _ = answered.send(reply);
+                let _ = answered.send(answer);
             }
             .instrument(span.clone()),
         );
-        answer.await.unwrap_or(Err(Rejection::UPSTREAM_UNREACHABLE))
+        reply.await.unwrap_or(Err(Rejection::UPSTREAM_UNREACHABLE))
     }
 
     /// Claim the agent's notices and put them in the request. A failed read

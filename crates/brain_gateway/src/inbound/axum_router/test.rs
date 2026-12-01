@@ -58,12 +58,15 @@ impl BrainCallers for Callers {
     }
 }
 
+/// Where each claim's settling is reported: delivered, and the claims.
+type Settled = tokio::sync::mpsc::UnboundedSender<(bool, Vec<u32>)>;
+
 /// Hands out its pending notices once and says how each claim settled.
 #[derive(Default)]
 struct Notices {
     pending: Mutex<Vec<u32>>,
     claimed: Mutex<u32>,
-    settled: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(bool, Vec<u32>)>>>,
+    settled: Mutex<Option<Settled>>,
 }
 
 impl ScreenNotices for Notices {
