@@ -7,9 +7,18 @@
  * parts its `needs` name.
  */
 import type { Stepped } from '../browser/browse.ts';
+import type { Scope } from '../memory/config.ts';
+import type { Entry } from '../memory/entry.ts';
+import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
 import type { SecretField } from '../secrets/wire.ts';
 import type { Applied, History, Proposal, ScheduleView } from './self.ts';
+
+/** One memory area's policy, as a self skill reads it from `config/memory.json`. */
+export type MemoryPolicy = {
+  readonly compactAfterEntries?: number;
+  readonly retentionDays?: number;
+};
 
 /**
  * One browser subgoal: an instruction plus where to stop. The same shape as
@@ -152,6 +161,26 @@ export type Kit = {
      * not; either way it goes in the changes log.
      */
     readonly propose: (proposal: Proposal) => Promise<Applied>;
+    /** Its memory, through the memory capability: what tidying reads and rewrites. */
+    readonly memory: {
+      readonly policy: () => Promise<Readonly<Record<Scope, MemoryPolicy>>>;
+      readonly catalog: (scope: Scope) => Promise<readonly Line[]>;
+      readonly recall: (scope: Scope, id: string) => Promise<Entry | undefined>;
+      readonly remember: (
+        scope: Scope,
+        entry: {
+          readonly title: string;
+          readonly body: string;
+          readonly tags?: readonly string[];
+          readonly id?: string;
+        }
+      ) => Promise<string>;
+      readonly forget: (scope: Scope, id: string) => Promise<boolean>;
+      /** Removes what the retention policy says is due; returns what went. */
+      readonly prune: () => Promise<
+        readonly { readonly scope: Scope; readonly id: string }[]
+      >;
+    };
   };
   /** Now, as an ISO instant: for "mail since". */
   readonly now: () => string;

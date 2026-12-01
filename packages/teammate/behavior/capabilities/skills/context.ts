@@ -11,6 +11,8 @@ import { packageSkills } from '../../../skills/index.ts';
 import type { Base } from '../../context/index.ts';
 import type { BrowserContext } from '../browser/context.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
+import { readLayout, type Scope } from '../memory/config.ts';
+import { catalog, forget, prune, recall, remember } from '../memory/index.ts';
 import { type PeopleClaude, sdkAsk } from '../people/ask.ts';
 import {
   copySecret,
@@ -30,7 +32,7 @@ import {
   thinkModel,
 } from './config.ts';
 import type { Skills } from './index.ts';
-import type { Kit } from './kit.ts';
+import type { Kit, MemoryPolicy } from './kit.ts';
 import { type Listed, run } from './library.ts';
 import { type RoutePorts, route } from './routing.ts';
 import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
@@ -123,7 +125,32 @@ export const skillsContext = (
       .now()
       .subtract({ hours: 7 * 24 })
       .toString();
+  const memory: Kit['self']['memory'] = {
+    policy: async () => {
+      const layout = await readLayout(base);
+      const of = (scope: Scope): MemoryPolicy => {
+        const { compactAfterEntries, retentionDays } = layout[scope];
+        return {
+          ...(compactAfterEntries === undefined ? {} : { compactAfterEntries }),
+          ...(retentionDays === undefined ? {} : { retentionDays }),
+        };
+      };
+      return {
+        identity: of('identity'),
+        people: of('people'),
+        notes: of('notes'),
+        projects: of('projects'),
+      };
+    },
+    catalog: (scope) => catalog(base, { scope }),
+    recall: (scope, id) => recall(base, { scope, id }),
+    remember: async (scope, entry) =>
+      (await remember(base, { scope, ...entry })).id,
+    forget: (scope, id) => forget(base, { scope, id }),
+    prune: () => prune(base),
+  };
   const self = {
+    memory,
     history: async (since: string) => ({
       since,
       skills: tallied(await linesSince(base.log.file(logStream), since)),

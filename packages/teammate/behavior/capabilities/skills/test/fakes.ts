@@ -11,4 +11,12 @@ export const unusedSelf: Kit['self'] = {
   think: unused,
   schedules: unused,
   propose: unused,
+  memory: {
+    policy: unused,
+    catalog: unused,
+    recall: unused,
+    remember: unused,
+    forget: unused,
+    prune: unused,
+  },
 };
