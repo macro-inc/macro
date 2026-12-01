@@ -1,10 +1,10 @@
 //! Direct HTTP implementation of the device flow observed in Codex and OpenCode.
 
-use crate::domain::{
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use codex_cloud_agents_core::{
     Credentials, DeviceLogin, Environment, EnvironmentRepository, LoginPoll, OAuth, Secret,
     unix_now,
 };
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::{Client, Response, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::time::Duration;

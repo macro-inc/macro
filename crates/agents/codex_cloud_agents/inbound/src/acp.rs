@@ -1,11 +1,11 @@
 //! ACP v1 transport and cloud event projection.
-use crate::domain::acp_session::{Outcome, SessionService, SessionSink, SessionStore};
-use crate::domain::cloud::CloudEvent;
-use crate::domain::runtime::CloudRuntime;
 use agent_client_protocol::schema::{ProtocolVersion, v1::*};
 use agent_client_protocol::{
     Agent, ByteStreams, Client, ConnectionTo, on_receive_notification, on_receive_request,
 };
+use codex_cloud_agents_core::acp_session::{Outcome, SessionService, SessionSink, SessionStore};
+use codex_cloud_agents_core::cloud::CloudEvent;
+use codex_cloud_agents_core::runtime::CloudRuntime;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};

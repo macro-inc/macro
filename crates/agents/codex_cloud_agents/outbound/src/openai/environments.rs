@@ -1,7 +1,7 @@
 //! Project repository identity without retaining provider setup or secret fields.
 
 use super::{Environment, EnvironmentRepository};
-use crate::domain::cloud::CloudId;
+use codex_cloud_agents_core::cloud::CloudId;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -75,7 +75,7 @@ impl ProviderRepository {
             return None;
         }
         let default_branch = self.default_branch.as_deref()?;
-        crate::domain::cloud::validate_branch(default_branch).ok()?;
+        codex_cloud_agents_core::cloud::validate_branch(default_branch).ok()?;
         Some(EnvironmentRepository {
             full_name: full_name.into(),
             clone_url: url.to_string(),

@@ -1,6 +1,6 @@
 //! Incremental SSE framing. Interpretation belongs after durable journal append.
 
-use crate::domain::cloud::{CloudEventStream, NativeRecord};
+use codex_cloud_agents_core::cloud::{CloudEventStream, NativeRecord};
 use std::collections::VecDeque;
 use std::time::Duration;
 

@@ -524,6 +524,9 @@ members = [
   "crates/agents/agent_runtime_protocol/outbound",
   "crates/agents/codex_connection/core",
   "crates/agents/codex_connection/outbound",
+  "crates/agents/codex_cloud_agents/core",
+  "crates/agents/codex_cloud_agents/inbound",
+  "crates/agents/codex_cloud_agents/outbound",
 ]
 
 [workspace.dependencies]
@@ -1009,6 +1012,9 @@ code_execution_core = { path = "crates/agents/code_execution_core" }
 code_execution_outbound = { path = "crates/agents/code_execution_outbound" }
 code_mode_assets = { path = "crates/agents/code_mode_assets" }
 codex_cloud_agents = { path = "crates/agents/codex_cloud_agents" }
+codex_cloud_agents_core = { path = "crates/agents/codex_cloud_agents/core", default-features = false }
+codex_cloud_agents_inbound = { path = "crates/agents/codex_cloud_agents/inbound", default-features = false }
+codex_cloud_agents_outbound = { path = "crates/agents/codex_cloud_agents/outbound", default-features = false }
 codex_connection = { path = "crates/agents/codex_connection" }
 codex_connection_core = { path = "crates/agents/codex_connection/core", default-features = false }
 codex_connection_outbound = { path = "crates/agents/codex_connection/outbound", default-features = false }

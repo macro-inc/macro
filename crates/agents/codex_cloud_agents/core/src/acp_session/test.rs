@@ -4,10 +4,10 @@ fn text(value: &str) -> Vec<agent_client_protocol::schema::v1::ContentBlock> {
         agent_client_protocol::schema::v1::TextContent::new(value),
     )]
 }
-use crate::domain::cloud::CloudConversation;
-use crate::domain::cloud::{CloudEventStream, CloudTasks, CreatedTask, TaskSnapshot, TurnSnapshot};
-use crate::domain::{CredentialStore, OAuth, Probe};
-use crate::domain::{Credentials, DeviceLogin, Environment, LoginPoll, Secret};
+use crate::cloud::CloudConversation;
+use crate::cloud::{CloudEventStream, CloudTasks, CreatedTask, TaskSnapshot, TurnSnapshot};
+use crate::{CredentialStore, OAuth, Probe};
+use crate::{Credentials, DeviceLogin, Environment, LoginPoll, Secret};
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 
@@ -214,7 +214,7 @@ fn service(state: Arc<State>, journal: Journal) -> SessionService<Probe<Provider
     SessionService::new(
         Arc::new(Probe::new(Provider(state), Auth)),
         journal,
-        Some(crate::domain::runtime::CloudTarget {
+        Some(crate::runtime::CloudTarget {
             environment: CloudId::new("env_test".into()).unwrap(),
             branch: "main".into(),
             repository_url: None,
@@ -270,7 +270,7 @@ async fn stale_parent_refuses_provider_follow_up() {
             &StoredSession {
                 account_id: "test-account".into(),
                 connection_id: "test-account".into(),
-                target: Some(crate::domain::runtime::CloudTarget {
+                target: Some(crate::runtime::CloudTarget {
                     environment: CloudId::new("env_test".into()).unwrap(),
                     branch: "main".into(),
                     repository_url: None,
@@ -332,7 +332,7 @@ async fn receipt_persistence_failure_keeps_session_uncertain_in_memory_and_on_di
     let service = SessionService::new(
         Arc::new(Probe::new(Provider(state.clone()), Auth)),
         FailingReceiptJournal(journal.clone()),
-        Some(crate::domain::runtime::CloudTarget {
+        Some(crate::runtime::CloudTarget {
             environment: CloudId::new("env_test".into()).unwrap(),
             branch: "main".into(),
             repository_url: None,
@@ -354,7 +354,7 @@ async fn loading_session_from_another_account_rejects_replay_before_emitting_con
             &id,
             &StoredSession {
                 account_id: "another-account".into(),
-                target: Some(crate::domain::runtime::CloudTarget {
+                target: Some(crate::runtime::CloudTarget {
                     environment: CloudId::new("env_test".into()).unwrap(),
                     branch: "main".into(),
                     repository_url: None,
@@ -535,7 +535,7 @@ async fn prompt_waiting_for_recovery_revalidates_fence_before_provider_work() {
             inner: Journal::default(),
             fenced: fenced.clone(),
         },
-        Some(crate::domain::runtime::CloudTarget {
+        Some(crate::runtime::CloudTarget {
             environment: CloudId::new("env_test".into()).unwrap(),
             branch: "main".into(),
             repository_url: None,
@@ -629,7 +629,7 @@ async fn failed_native_append_never_delivers_unpersisted_provider_output() {
     let service = SessionService::new(
         Arc::new(Probe::new(Provider(provider.clone()), Auth)),
         FailingNativeJournal(journal.clone()),
-        Some(crate::domain::runtime::CloudTarget {
+        Some(crate::runtime::CloudTarget {
             environment: CloudId::new("env_test".into()).unwrap(),
             branch: "main".into(),
             repository_url: None,

@@ -1,8 +1,10 @@
 //! Source-derived task HTTP endpoints, isolated from the OAuth lifecycle.
 
 use super::{OpenAi, decode};
-use crate::domain::Credentials;
-use crate::domain::cloud::{CloudId, CloudTasks, CreatedTask, Launch, TaskSnapshot, TurnId};
+use codex_cloud_agents_core::Credentials;
+use codex_cloud_agents_core::cloud::{
+    CloudId, CloudTasks, CreatedTask, Launch, TaskSnapshot, TurnId,
+};
 use serde::Deserialize;
 
 mod conversation;

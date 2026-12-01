@@ -1,9 +1,9 @@
 //! Durable cloud conversations bound to the host session's management claim.
 
-use crate::domain::acp_session::{SessionStore, StoredSession};
-use crate::domain::cloud::TurnId;
-use crate::domain::journal::{JournalEntry, JournalInput};
 use agent_session_id::{AgentSessionId, ManagerFence, ReplicaId};
+use codex_cloud_agents_core::acp_session::{SessionStore, StoredSession};
+use codex_cloud_agents_core::cloud::TurnId;
+use codex_cloud_agents_core::journal::{JournalEntry, JournalInput};
 use sqlx::PgPool;
 use std::sync::{Arc, OnceLock};
 

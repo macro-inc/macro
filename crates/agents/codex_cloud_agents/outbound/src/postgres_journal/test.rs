@@ -199,7 +199,7 @@ async fn native_read_rejects_gaps_instead_of_replaying_partial_history(pool: PgP
 
 #[sqlx::test(migrations = false)]
 async fn unknown_native_payloads_roundtrip_verbatim_without_translation(pool: PgPool) {
-    use crate::domain::cloud::NativeRecord;
+    use codex_cloud_agents_core::cloud::NativeRecord;
     let (journal, id) = active(&pool).await;
     journal
         .append(&id, 0, None, &JournalInput::HistoryComplete)

@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::cloud::ExternalPullRequest;
-use crate::domain::runtime::{CloudRuntime, RuntimeIdentity};
+use crate::cloud::ExternalPullRequest;
+use crate::runtime::{CloudRuntime, RuntimeIdentity};
 
 struct Runtime {
     prs: Mutex<Vec<ExternalPullRequest>>,

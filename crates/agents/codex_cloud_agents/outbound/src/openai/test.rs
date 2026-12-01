@@ -1,5 +1,4 @@
 use super::*;
-use crate::domain::cloud::{CloudId, CloudTasks, Launch};
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -7,6 +6,7 @@ use axum::{
     response::Response as AxumResponse,
     routing::any,
 };
+use codex_cloud_agents_core::cloud::{CloudId, CloudTasks, Launch};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 

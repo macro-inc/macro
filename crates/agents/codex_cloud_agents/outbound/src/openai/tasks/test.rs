@@ -26,8 +26,6 @@ fn task_projection_checks_identity_and_unknown_status_is_not_terminal() {
 
 #[tokio::test]
 async fn conversation_routes_payloads_and_replay_match_desktop_contract() {
-    use crate::domain::Secret;
-    use crate::domain::cloud::CloudConversation;
     use axum::{
         Router,
         body::{Body, to_bytes},
@@ -35,6 +33,8 @@ async fn conversation_routes_payloads_and_replay_match_desktop_contract() {
         response::Response,
         routing::any,
     };
+    use codex_cloud_agents_core::Secret;
+    use codex_cloud_agents_core::cloud::CloudConversation;
     use futures::StreamExt;
     let app = Router::new().fallback(any(async |request: Request| {
         let (parts, body) = request.into_parts();

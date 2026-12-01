@@ -57,6 +57,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`code_execution_outbound`](code_execution_outbound/AGENTS.md) |  |
 | [`code_mode_assets`](code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
 | [`codex_cloud_agents`](codex_cloud_agents/AGENTS.md) | Part of agent sessions: Codex cloud transport and ACP conversations — OAuth/credentials, the OpenAI cloud-task HTTP client, and the ACP adapter used by both the … |
+| [`codex_cloud_agents/core`](codex_cloud_agents/core/AGENTS.md) (package `codex_cloud_agents_core`) | Part of `codex_cloud_agents`: the domain: models, ports and services. No I/O. |
+| [`codex_cloud_agents/inbound`](codex_cloud_agents/inbound/AGENTS.md) (package `codex_cloud_agents_inbound`) | Part of `codex_cloud_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`codex_cloud_agents/outbound`](codex_cloud_agents/outbound/AGENTS.md) (package `codex_cloud_agents_outbound`) | Part of `codex_cloud_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`codex_connection`](codex_connection/AGENTS.md) | Part of agent sessions: owner-bound Codex OAuth connections — durable device login and encrypted credential storage/rotation for hosted Codex sessions. |
 | [`codex_connection/core`](codex_connection/core/AGENTS.md) (package `codex_connection_core`) | Part of `codex_connection`: the domain: models, ports and services. No I/O. |
 | [`codex_connection/outbound`](codex_connection/outbound/AGENTS.md) (package `codex_connection_outbound`) | Part of `codex_connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |

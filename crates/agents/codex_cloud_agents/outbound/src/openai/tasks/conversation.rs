@@ -1,11 +1,11 @@
 //! Desktop 26.908.70816 WHAM continuation, cancellation and turn subscription.
 
 use super::{CreateResponse, receipt, stream};
-use crate::domain::Credentials;
-use crate::domain::cloud::{
+use crate::openai::{OpenAi, decode};
+use codex_cloud_agents_core::Credentials;
+use codex_cloud_agents_core::cloud::{
     CloudConversation, CloudEventStream, CloudId, CreatedTask, TaskSnapshot, TurnId,
 };
-use crate::outbound::openai::{OpenAi, decode};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -84,7 +84,7 @@ impl CloudConversation for OpenAi {
             .send()
             .await
             .map_err(|_| rootcause::report!("turn observation failed (network/timeout)"))?;
-        let body = crate::outbound::openai::native_body(response, "read turn").await?;
+        let body = crate::openai::native_body(response, "read turn").await?;
         let snapshot = TaskSnapshot::from_native(task, &body)?;
         if !snapshot.turns.iter().any(|item| {
             item.source == "current_assistant_turn" && item.id.as_deref() == Some(turn.as_str())

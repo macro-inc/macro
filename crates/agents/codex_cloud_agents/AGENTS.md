@@ -9,13 +9,13 @@ sessions.
 
 ## Start here
 
-- `src/domain.rs` + `src/domain/cloud.rs`, `src/domain/journal.rs`: provider-
+- `core/src/lib.rs` + `core/src/cloud.rs`, `core/src/journal.rs`: provider-
   independent vocabulary (`Launch`, `TurnId`, `CloudId`) and the journal port.
-- `src/domain/acp_session.rs`: the ACP session service tying a prompt to a
+- `core/src/acp_session.rs`: the ACP session service tying a prompt to a
   cloud turn.
-- `src/outbound/openai.rs` + `src/outbound/openai/tasks.rs`: the OpenAI cloud-
+- `outbound/src/openai.rs` + `outbound/src/openai/tasks.rs`: the OpenAI cloud-
   task HTTP client and its streaming adapter.
-- `src/inbound/acp.rs`: ACP protocol adapter (citations, session updates).
+- `inbound/src/acp.rs`: ACP protocol adapter (citations, session updates).
 - `src/main.rs` / `src/bin/codex_acp.rs`: two composition roots — a direct-
   OAuth probe CLI and the stdio ACP binary for Zed.
 
@@ -35,11 +35,11 @@ sessions.
 
 ## Recipes
 
-- Add an OpenAI cloud-task endpoint: `src/outbound/openai/tasks.rs` →
-  `src/outbound/openai/tasks/stream.rs` (if streamed) → `src/domain/cloud.rs`
+- Add an OpenAI cloud-task endpoint: `outbound/src/openai/tasks.rs` →
+  `outbound/src/openai/tasks/stream.rs` (if streamed) → `core/src/cloud.rs`
   (if it changes the domain vocabulary).
-- Change ACP translation (citations, message shaping): `src/inbound/acp.rs` →
-  `src/inbound/acp/citations.rs` → its `test.rs`/snapshots.
+- Change ACP translation (citations, message shaping): `inbound/src/acp.rs` →
+  `inbound/src/acp/citations.rs` → its `test.rs`/snapshots.
 
 ## Checks
 

@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Codex cloud transport and ACP conversations for standalone and hosted runtimes.
+//!
 //! Device-login lifecycle independent of HTTP and filesystem implementation.
 
 use serde::{Deserialize, Serialize};

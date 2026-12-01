@@ -1,6 +1,6 @@
 //! Metadata refresh consumes provider facts without replaying assistant output.
 use super::*;
-use crate::domain::cloud::ExternalPullRequest;
+use crate::cloud::ExternalPullRequest;
 
 fn repository(url: &str) -> Option<String> {
     let path = url.strip_prefix("https://github.com/")?;
