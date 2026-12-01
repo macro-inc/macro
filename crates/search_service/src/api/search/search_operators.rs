@@ -178,6 +178,9 @@ enum Person {
     Me,
     /// The lowercased user id of the person an address names.
     User(String),
+    /// A name, lowercased: the people it names in the caller's directory,
+    /// resolved once the search has its turn.
+    Named(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,7 +293,9 @@ impl Group {
         ids
     }
 
-    /// The user ids of the people this operator names, `me` being `user_id`.
+    /// The user ids of the people this operator names by `me` or an
+    /// address, `me` being `user_id`; the people a name names come with
+    /// [`apply_names`].
     fn user_ids(&self, user_id: &str) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         for value in &self.values {
@@ -304,6 +309,20 @@ impl Group {
             }
         }
         ids
+    }
+
+    /// The names of people this operator gives, lowercased.
+    fn person_names(&self) -> impl Iterator<Item = &str> {
+        self.values.iter().filter_map(|value| match value {
+            Value::Person(Person::Named(name)) => Some(name.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Whether a name stands among this operator's people, so its people are
+    /// known only once the names resolve.
+    fn names_people(&self) -> bool {
+        self.person_names().next().is_some()
     }
 
     fn names(&self) -> impl Iterator<Item = &str> {
@@ -329,9 +348,18 @@ fn address(value: &str) -> Option<&str> {
     parsed.ok().map(|_| value)
 }
 
+/// The person a lowercased `value` names: `me`, an address, or a name
+/// (anything with a letter or digit and no `@`), whose people the caller's
+/// directory says.
 fn person(value: &str) -> Option<Person> {
     if value == "me" {
         return Some(Person::Me);
+    }
+    if !value.contains('@') {
+        return value
+            .chars()
+            .any(char::is_alphanumeric)
+            .then(|| Person::Named(value.to_string()));
     }
     let user_id = format!("macro|{}", address(value)?);
     let user_id = MacroUserId::parse_from_str(&user_id).ok()?.lowercase();
@@ -658,10 +686,17 @@ impl SearchOperators {
                 .map(str::to_string)
                 .collect()
         };
+        let people = [Name::Assignee, Name::Author, Name::From]
+            .into_iter()
+            .flat_map(|name| self.groups_named(name))
+            .flat_map(Group::person_names)
+            .map(str::to_string)
+            .collect();
         TypedNames {
             tags: collect(Name::Tag),
             inboxes: collect(Name::Inbox),
             channels: collect(Name::Channel),
+            people,
         }
     }
 }
@@ -800,6 +835,8 @@ pub(in crate::api::search) fn apply_search_operators(
                 SystemPropertyKey::PRIORITY_UUID,
                 group.option_ids(),
             )),
+            // People named by name narrow once the names resolve.
+            Name::Assignee | Name::Author if group.names_people() => {}
             Name::Assignee => conditions.property_filters.push(property_filter(
                 SystemPropertyKey::ASSIGNEES_UUID,
                 group.user_ids(user_id),
@@ -814,12 +851,8 @@ pub(in crate::api::search) fn apply_search_operators(
             }
             Name::From => {
                 conditions.names_senders = true;
-                let people = group.user_ids(user_id);
-                if !narrow_ids(&mut filters.channel_filters.sender_ids, &people) {
-                    filters.should_include_channels = false;
-                }
-                if !narrow_ids(&mut filters.call_filters.speaker_ids, &people) {
-                    filters.should_include_call_records = false;
+                if !group.names_people() {
+                    narrow_senders(filters, &group.user_ids(user_id));
                 }
                 if group.reaches_email() {
                     apply_mail_sender(group, filters, &mut conditions);
@@ -922,25 +955,41 @@ fn searchable_file_types(kinds: &[FileKind]) -> Vec<String> {
     file_types
 }
 
-/// The mail a `from:` of one person reaches: from that address, as Mail's
-/// `from:` reads it, or for `me` from one of the caller's own inboxes.
+/// The channel messages and call segments of `people`, as `from:` names them.
+fn narrow_senders(filters: &mut SearchEntityFilters, people: &[String]) {
+    if !narrow_ids(&mut filters.channel_filters.sender_ids, people) {
+        filters.should_include_channels = false;
+    }
+    if !narrow_ids(&mut filters.call_filters.speaker_ids, people) {
+        filters.should_include_call_records = false;
+    }
+}
+
+/// The mail a `from:` of one person reaches: from that address, or a sender
+/// that name names, as Mail's `from:` reads them (so a name finds external
+/// senders too), or for `me` from one of the caller's own inboxes.
 fn apply_mail_sender(
     group: &Group,
     filters: &mut SearchEntityFilters,
     conditions: &mut TypedConditions,
 ) {
-    match group.values.as_slice() {
-        [Value::Person(Person::Me)] => conditions.from_me = Some(true),
-        [Value::Person(Person::User(user_id))] => {
-            let address = user_id.strip_prefix("macro|").unwrap_or(user_id);
-            filters.email_filters.text_matches.push(EmailTextMatch {
-                part: EmailTextPart::From,
-                text: address.to_string(),
-                exclude: false,
-            });
+    let text = match group.values.as_slice() {
+        [Value::Person(Person::Me)] => {
+            conditions.from_me = Some(true);
+            return;
         }
-        _ => {}
-    }
+        [Value::Person(Person::User(user_id))] => user_id
+            .strip_prefix("macro|")
+            .unwrap_or(user_id)
+            .to_string(),
+        [Value::Person(Person::Named(name))] => name.clone(),
+        _ => return,
+    };
+    filters.email_filters.text_matches.push(EmailTextMatch {
+        part: EmailTextPart::From,
+        text,
+        exclude: false,
+    });
 }
 
 /// The tags a search requires: groups that must each hold, any one option
@@ -976,14 +1025,43 @@ impl TagFilter {
 /// them for the caller: each `tag:` (or `tag:` values joined by `OR`) is a
 /// group the request's own `tags` must also meet, by any of its option ids,
 /// `inbox:` narrows the inboxes searched and `in:#` the channels and calls.
-/// A name that reaches nothing leaves out the kinds its operator narrows, as
-/// a `label:` naming nothing does, so no kind the operators kept can match.
+/// A person's name after `assignee:`, `author:` or `from:` stands for the
+/// people it names, beside any `me` (`user_id`) or address the same
+/// operator gives: assignees come back as a property filter, authors narrow
+/// the documents' owners, and senders the channel messages and call
+/// segments. A name that reaches nothing leaves out the kinds its operator
+/// narrows, as a `label:` naming nothing does, so no kind the operators kept
+/// can match; mail keeps Mail's own match of a sender's name.
 pub(in crate::api::search) fn apply_names(
     read: &SearchOperators,
     named: &NamedIds,
     filters: &mut SearchEntityFilters,
     mut tags: TagFilter,
-) -> TagFilter {
+    user_id: &str,
+) -> (TagFilter, Vec<PropertyFilterArg>) {
+    let mut property_filters = Vec::new();
+    for group in read.groups.iter().filter(|group| group.names_people()) {
+        let mut people = group.user_ids(user_id);
+        for id in group.person_names().flat_map(|name| named.people(name)) {
+            if !people.contains(id) {
+                people.push(id.clone());
+            }
+        }
+        match group.name {
+            Name::Assignee if people.is_empty() => filters.should_include_documents = false,
+            Name::Assignee => {
+                property_filters.push(property_filter(SystemPropertyKey::ASSIGNEES_UUID, people))
+            }
+            Name::Author => {
+                if !narrow_ids(&mut filters.document_filters.owners, &people) {
+                    filters.should_include_documents = false;
+                }
+            }
+            Name::From => narrow_senders(filters, &people),
+            _ => {}
+        }
+    }
+
     for group in read.groups_named(Name::Tag) {
         let mut ids: Vec<String> = Vec::new();
         for id in group.names().flat_map(|name| named.tag(name)) {
@@ -994,7 +1072,7 @@ pub(in crate::api::search) fn apply_names(
         }
         if ids.is_empty() {
             leave_out_everything(filters);
-            return tags;
+            return (tags, property_filters);
         }
         tags.require(ids);
     }
@@ -1028,7 +1106,7 @@ pub(in crate::api::search) fn apply_names(
         }
     }
 
-    tags
+    (tags, property_filters)
 }
 
 /// Whether `filters` still reach a kind whose search needs a word to

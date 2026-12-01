@@ -19005,6 +19005,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "comms_db_client",
+ "contacts",
  "crm",
  "document_sub_type",
  "email_db_client",

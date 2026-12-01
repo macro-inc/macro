@@ -438,12 +438,8 @@ fn from_beside_a_channel_keeps_the_search_to_that_channel() {
 }
 
 #[test]
-fn from_stays_mails_where_it_names_no_person_or_only_email_is_left() {
-    for query in [
-        "from:ana launch",
-        "-from:me launch",
-        "type:email from:me launch",
-    ] {
+fn from_stays_mails_where_it_is_left_out_or_only_email_is_left() {
+    for query in ["-from:me launch", "type:email from:me launch"] {
         let (filters, read, _) = apply(query);
         assert!(
             filters.channel_filters.sender_ids.is_empty(),
@@ -466,6 +462,14 @@ fn from_stays_mails_where_it_names_no_person_or_only_email_is_left() {
     mail_only.should_include_calendar_events = false;
     let (read, _) = apply_to(&mut mail_only, "from:me in:travel lunch");
     assert_eq!(read.operators, 0, "Mail's own field is unchanged");
+}
+
+#[test]
+fn from_a_name_is_read_here_where_it_reaches_channels_or_calls() {
+    let (_, read, _) = apply("from:ana launch");
+    assert_eq!(read.operators, 1);
+    assert_eq!(read.terms, ["launch"]);
+    assert_eq!(read.names().people, ["ana"]);
 }
 
 #[test]
@@ -654,11 +658,11 @@ fn a_channel_name_that_reaches_nothing_leaves_the_label_to_search() {
     let names = named(&[], &[], &[("launch", 20)]);
 
     let (mut filters, read, _) = apply("in:travel lunch");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert_eq!(kinds(&filters), ["emails"], "no channel is called travel");
 
     let (mut filters, read, _) = apply("in:launch notes");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
     assert_eq!(filters.channel_filters.channel_ids, [id(20)]);
 }
@@ -706,7 +710,7 @@ fn id(n: u128) -> String {
 
 fn tags_for(query: &str, named: &NamedIds, requested: TagFilter) -> TagFilter {
     let (mut filters, read, _) = apply(&format!("{query} launch"));
-    apply_names(&read, named, &mut filters, requested)
+    apply_names(&read, named, &mut filters, requested, VIEWER).0
 }
 
 fn groups(groups: &[&[u128]]) -> TagFilter {
@@ -794,7 +798,7 @@ fn a_tag_name_that_reaches_nothing_matches_nothing() {
     let names = named(&[("finance", &[])], &[], &[]);
     let (mut filters, read, _) = apply("tag:finance launch");
 
-    let tags = apply_names(&read, &names, &mut filters, TagFilter::default());
+    let (tags, _) = apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
 
     assert!(kinds(&filters).is_empty());
     assert_eq!(tags, TagFilter::default());
@@ -807,7 +811,7 @@ fn names_narrow_the_requests_own_inboxes_and_channels() {
     let mut filters = every_kind();
     filters.email_filters.link_ids = vec![id(11)];
     let (read, _) = apply_to(&mut filters, "inbox:ana@example.com launch");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert!(
         kinds(&filters).is_empty(),
         "the request reads another inbox only"
@@ -816,7 +820,7 @@ fn names_narrow_the_requests_own_inboxes_and_channels() {
     let mut filters = every_kind();
     filters.channel_filters.channel_ids = vec![id(20), id(21)];
     let (read, _) = apply_to(&mut filters, "in:#launch notes");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert_eq!(filters.channel_filters.channel_ids, [id(20)]);
 }
 
@@ -825,24 +829,130 @@ fn inbox_and_channel_names_narrow_to_what_they_reach() {
     let names = named(&[], &[("ana@example.com", 10)], &[("launch", 20)]);
 
     let (mut filters, read, _) = apply("inbox:ana@example.com launch");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert_eq!(kinds(&filters), ["emails"]);
     assert_eq!(filters.email_filters.link_ids, [id(10)]);
 
     let (mut filters, read, _) = apply("in:#Launch notes");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert_eq!(kinds(&filters), ["channels", "calls"]);
     assert_eq!(filters.channel_filters.channel_ids, [id(20)]);
     assert_eq!(filters.call_filters.channel_ids, [id(20)]);
 
     let (mut filters, read, _) = apply("inbox:bo@example.com launch");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert!(
         kinds(&filters).is_empty(),
         "an inbox the caller doesn't read"
     );
 
     let (mut filters, read, _) = apply("in:#ops launch");
-    apply_names(&read, &names, &mut filters, TagFilter::default());
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
     assert!(kinds(&filters).is_empty(), "a channel the caller isn't in");
+}
+
+fn people(named: &[(&str, &[&str])]) -> NamedIds {
+    NamedIds::default().with_people(
+        named
+            .iter()
+            .map(|(name, ids)| {
+                (
+                    name.to_string(),
+                    ids.iter().map(|id| id.to_string()).collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn a_persons_name_reads_as_an_operator_its_people_known_once_it_resolves() {
+    let (_, read, conditions) = apply("assignee:Pine budget");
+    assert_eq!(read.operators, 1);
+    assert_eq!(read.terms, ["budget"]);
+    assert!(conditions.property_filters.is_empty());
+    assert_eq!(read.names().people, ["pine"]);
+
+    let (_, read, _) = apply("assignee:pine@ budget");
+    assert_eq!(read.operators, 0, "a half-typed address names no one");
+}
+
+#[test]
+fn an_assignee_by_name_is_any_of_the_people_it_names_beside_me() {
+    let names = people(&[(
+        "pine",
+        &["macro|pine@example.com", "macro|pinero@example.com"],
+    )]);
+    let (mut filters, read, _) = apply("assignee:me OR assignee:pine budget");
+    let (_, property_filters) =
+        apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+
+    assert_eq!(property_filters.len(), 1);
+    assert_eq!(
+        property_filters[0].definition_id,
+        SystemPropertyKey::ASSIGNEES_UUID.to_string()
+    );
+    assert_eq!(
+        property_filters[0].values,
+        [VIEWER, "macro|pine@example.com", "macro|pinero@example.com"]
+    );
+    assert_eq!(kinds(&filters), ["documents"]);
+}
+
+#[test]
+fn an_author_by_name_narrows_the_documents_to_theirs() {
+    let names = people(&[("pine", &["macro|pine@example.com"])]);
+    let (mut filters, read, _) = apply("author:pine budget");
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(filters.document_filters.owners, ["macro|pine@example.com"]);
+    assert_eq!(kinds(&filters), ["documents"]);
+}
+
+#[test]
+fn from_a_name_names_its_people_as_senders_and_keeps_mails_own_match() {
+    let names = people(&[(
+        "ana",
+        &["macro|ana@example.com", "macro|anabel@example.com"],
+    )]);
+    let (mut filters, read, conditions) = apply("from:Ana budget");
+    assert!(conditions.names_senders);
+    assert_eq!(
+        filters.email_filters.text_matches,
+        [item_filters::EmailTextMatch {
+            part: item_filters::EmailTextPart::From,
+            text: "ana".to_string(),
+            exclude: false,
+        }],
+        "mail from anyone that name names, external senders too"
+    );
+
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(kinds(&filters), ["emails", "channels", "calls"]);
+    assert_eq!(
+        filters.channel_filters.sender_ids,
+        ["macro|ana@example.com", "macro|anabel@example.com"]
+    );
+    assert_eq!(
+        filters.call_filters.speaker_ids,
+        ["macro|ana@example.com", "macro|anabel@example.com"]
+    );
+}
+
+#[test]
+fn a_name_that_names_nobody_leaves_out_what_its_operator_narrows() {
+    let nobody = people(&[]);
+
+    let (mut filters, read, _) = apply("assignee:zed budget");
+    let (_, property_filters) =
+        apply_names(&read, &nobody, &mut filters, TagFilter::default(), VIEWER);
+    assert!(property_filters.is_empty());
+    assert!(kinds(&filters).is_empty());
+
+    let (mut filters, read, _) = apply("from:zed budget");
+    apply_names(&read, &nobody, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(
+        kinds(&filters),
+        ["emails"],
+        "mail still matches a sender by that name"
+    );
 }

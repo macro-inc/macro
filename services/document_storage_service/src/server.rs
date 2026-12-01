@@ -2154,6 +2154,11 @@ async fn run_server() -> anyhow::Result<()> {
         contact_reads.clone(),
     );
 
+    // A name typed after a search operator names the people `contactsNamedBy`
+    // would, through the same per-viewer reads.
+    let search_people_names: Arc<dyn search_service::SearchPeopleNames> =
+        Arc::new(search_service::ContactsPeopleNames(contact_reads.clone()));
+
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
     // contacts read. Lists come from the list-aware tables whichever store
@@ -2790,6 +2795,7 @@ async fn run_server() -> anyhow::Result<()> {
             search_service::LanePolicy::DEFAULT,
         )),
         api_key_search_buckets,
+        search_people_names,
         saved_views,
         sync_sessions,
         dictation_state,
