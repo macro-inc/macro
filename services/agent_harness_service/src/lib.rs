@@ -1603,6 +1603,7 @@ pub async fn run() -> anyhow::Result<()> {
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
             solves: solver_runs.clone(),
+            recognitions: solver_runs.clone(),
             run_limits,
             solve_limits: captcha_gateway::SolveLimits::default(),
             tasks: brain_tasks.clone(),
