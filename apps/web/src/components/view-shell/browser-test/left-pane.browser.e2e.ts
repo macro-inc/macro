@@ -194,3 +194,22 @@ test('folded, the left pane has no title row or collapse control', async ({
   await expect(hide(page)).toHaveCount(0);
   await expect(show(page)).toHaveCount(0);
 });
+
+test('folding with an item open in a hosted header keeps the way back to the list', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.goto(`${FIXTURE}?workspace&hosted`);
+  const listFrame = page.locator('[data-view-shell-list]');
+  const back = page.getByRole('button', { name: 'Back' });
+  await page.locator('[data-workspace-row="3"]').tap();
+  await hide(page).tap();
+  await expect(listFrame).toBeHidden();
+  // Beside the list there is nothing to go back to.
+  await expect(back).toHaveCount(0);
+
+  await page.setViewportSize({ width: 466, height: 678 });
+  await expect(back).toBeVisible();
+  await back.tap();
+  await expect(page.locator('[data-workspace-row="3"]')).toBeVisible();
+});

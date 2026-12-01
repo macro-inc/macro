@@ -23,6 +23,7 @@ import { ChannelDetailLayout } from '@channel/Channel/ChannelDetailLayout';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { PillTabs } from '@components/app/mobile/PillTabs';
+import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
   SplitPanelContext,
@@ -405,17 +406,34 @@ function CollectionWorkspaceFixture(
               class="flex size-full min-h-0 flex-col"
               data-testid="workspace-preview"
             >
-              <ViewShell.TopBar class="touch:flex">
-                <span>Preview {selected()}</span>
-                {/* As archiving or deleting the open item does. */}
-                <button
-                  type="button"
-                  class="pointer-events-auto ml-auto"
-                  onClick={() => setSelected(undefined)}
+              {/* A hosted header, as touch Mail's thread has. */}
+              <Show
+                when={new URLSearchParams(location.search).has('hosted')}
+                fallback={
+                  <ViewShell.TopBar class="touch:flex">
+                    <span>Preview {selected()}</span>
+                    {/* As archiving or deleting the open item does. */}
+                    <button
+                      type="button"
+                      class="pointer-events-auto ml-auto"
+                      onClick={() => setSelected(undefined)}
+                    >
+                      Close preview
+                    </button>
+                  </ViewShell.TopBar>
+                }
+              >
+                <SplitHeaderScope.Root
+                  panel={
+                    {
+                      isPanelActive: () => true,
+                      isInlinePreview: false,
+                    } as SplitPanelContextType
+                  }
                 >
-                  Close preview
-                </button>
-              </ViewShell.TopBar>
+                  <SplitHeaderScope.TopBar returnToList />
+                </SplitHeaderScope.Root>
+              </Show>
               <textarea
                 class="ml-12 min-h-0 flex-1"
                 aria-label="Preview draft"

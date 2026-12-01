@@ -14,6 +14,7 @@ import {
   PriorityCollapseOverflowSensor,
 } from '../priority-collapse/PriorityCollapseOverflowSensor';
 import { useTouchTopBarsFloat } from '../view-shell/touch-top-bar';
+import { ViewReturnToListButton } from '../view-shell/ViewNavigationControls';
 import { ViewShell } from '../view-shell/ViewShell';
 import {
   SplitPanelContext,
@@ -132,20 +133,33 @@ function useScopeOrThrow() {
  * The pane's top bar showing hosted contributions: the title and its
  * islands lead, actions trail. On touch it floats like a split header.
  */
-function TopBar(props: { leading?: JSX.Element; class?: string }) {
+function TopBar(props: {
+  leading?: JSX.Element;
+  /**
+   * Leads with Back while the pane is a collection detail covering its
+   * narrow list, as `ViewShell.TopBar`'s own navigation does.
+   */
+  returnToList?: boolean;
+  class?: string;
+}) {
   const scope = useScopeOrThrow();
   const floats = useTouchTopBarsFloat();
   const leading = children(() => props.leading);
   return (
     <ViewShell.TopBar
       navigation={
-        <Show when={leading()}>
-          {(content) => (
-            <ViewShell.TopBarTitle class="shrink-0">
-              <div class="flex shrink-0 items-center">{content()}</div>
-            </ViewShell.TopBarTitle>
-          )}
-        </Show>
+        <>
+          <Show when={props.returnToList}>
+            <ViewReturnToListButton />
+          </Show>
+          <Show when={leading()}>
+            {(content) => (
+              <ViewShell.TopBarTitle class="shrink-0">
+                <div class="flex shrink-0 items-center">{content()}</div>
+              </ViewShell.TopBarTitle>
+            )}
+          </Show>
+        </>
       }
       ref={scope.headerCollapse.setRow}
       class={cn(

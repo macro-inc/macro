@@ -169,7 +169,9 @@ inset; check with `useTouchTopBarsFloat`.
 A detail whose standalone view has a split header shows that same header in a
 touch preview. The host wraps the pane in `SplitHeaderScope.Root` and renders
 `SplitHeaderScope.TopBar`; the detail fills that bar as it fills its own
-split's header. A detail with a mobile view renders it, and its `MobileHeader`
+split's header. A hosted bar replaces the shell's navigation, so a detail that
+can cover its narrow list (touch Mail's thread, after folding with it open)
+passes `returnToList` to lead with Back there. A detail with a mobile view renders it, and its `MobileHeader`
 lands in the bar: `HostedMarkdownHeader` (`MobileMarkdownHeader`) for documents
 and tasks, `MobileEmailThread` for Mail threads, `MobileAgentSessionHeader` for
 agent sessions. Those views read the item from its feature context, not from a

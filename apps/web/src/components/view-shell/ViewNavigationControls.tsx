@@ -147,9 +147,23 @@ export function ViewNavigationControls(
   return (
     <Show
       when={returnToList?.()}
-      keyed
       fallback={<SidebarNavigationControls size={props.size} />}
     >
+      <ViewReturnToListButton size={props.size} />
+    </Show>
+  );
+}
+
+/**
+ * Back from a narrow collection detail that covers its list. A bar whose host
+ * owns its leading content (`SplitHeaderScope.TopBar`) still leads with it.
+ */
+export function ViewReturnToListButton(
+  props: { size?: 'icon-xs' | 'icon-md' } = {}
+) {
+  const returnToList = useContext(ViewShellReturnToListContext);
+  return (
+    <Show when={returnToList?.()} keyed>
       {(onBack) => (
         <ViewListBackButton
           size={props.size}

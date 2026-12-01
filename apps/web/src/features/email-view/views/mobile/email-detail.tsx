@@ -8,8 +8,8 @@ import type { JSX } from 'solid-js';
 
 /**
  * A thread in touch Mail: the thread's own mobile header, as a standalone
- * thread has, in the pane's top bar. The workspace adds Back while the thread
- * covers the list.
+ * thread has, in the pane's top bar, led by Back while the thread covers the
+ * list (after folding with a thread open beside it).
  */
 export function MobileEmailDetail(
   props: EmailBlockViewProps & {
@@ -21,7 +21,7 @@ export function MobileEmailDetail(
   return (
     <SplitHeaderScope.Root>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <SplitHeaderScope.TopBar />
+        <SplitHeaderScope.TopBar returnToList />
         {props.frame(() => (
           <MobileEmailThread
             title={props.title}

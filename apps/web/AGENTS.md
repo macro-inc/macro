@@ -251,7 +251,8 @@ Wide-touch left panes have a backend-free regression,
 and a docked Chat aside name their view in their floating header row and
 scroll beneath it, collapse beside an open item and come back from the item's
 first island, the choice survives a reload, a list returns when nothing is
-open, and folded layouts get no title. The suite's
+open, folded layouts get no title, and folding with an item open in a hosted
+header (`?hosted`, as touch Mail's thread has) keeps Back. The suite's
 `touch-sidebar.browser.e2e.ts` also checks that a sheet row that applies on
 press (Mail's inbox rows) presses nothing in the list beneath it, even with a
 second tap while the sheet closes.
