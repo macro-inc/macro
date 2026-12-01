@@ -104,18 +104,19 @@ export function summarizeRun(
   return first ? describeHistoryStep(first, steps) : 'Ran';
 }
 
-/** Runs of one day, newest first, under the day's label. */
-export type RunDay = { key: string; label: string; records: HistoryRecord[] };
+/** Which day a group of runs is: today, yesterday, or a date. */
+export type RunDayName =
+  | { kind: 'today' }
+  | { kind: 'yesterday' }
+  | { kind: 'date'; date: Date; withYear: boolean };
 
-function dayLabel(date: Date, now: Date): string {
-  if (isSameDay(date, now)) return 'Today';
-  if (isSameDay(date, subDays(now, 1))) return 'Yesterday';
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    ...(isSameYear(date, now) ? {} : { year: 'numeric' }),
-  }).format(date);
+/** Runs of one day, newest first, under the day's name. */
+export type RunDay = { key: string; day: RunDayName; records: HistoryRecord[] };
+
+function dayName(date: Date, now: Date): RunDayName {
+  if (isSameDay(date, now)) return { kind: 'today' };
+  if (isSameDay(date, subDays(now, 1))) return { kind: 'yesterday' };
+  return { kind: 'date', date, withYear: !isSameYear(date, now) };
 }
 
 /**
@@ -133,7 +134,7 @@ export function runDays(
     const key = date.toDateString();
     const day = days.get(key);
     if (day) day.records.push(record);
-    else days.set(key, { key, label: dayLabel(date, now), records: [record] });
+    else days.set(key, { key, day: dayName(date, now), records: [record] });
   }
   return [...days.values()];
 }

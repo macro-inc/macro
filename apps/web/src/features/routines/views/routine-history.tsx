@@ -1,15 +1,9 @@
+import { t } from '@app/lib/i18n';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
-import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
-import ClockIcon from '@icon/system/regular/clock.svg';
-import MinusIcon from '@icon/system/regular/minus.svg';
-import StopIcon from '@icon/system/regular/stop.svg';
-import XIcon from '@icon/system/regular/x.svg';
-import { Button, cn } from '@ui';
+import { Button, cn, Tabs } from '@ui';
 import {
   type Accessor,
   createMemo,
-  createSignal,
   For,
   type JSX,
   Match,
@@ -17,36 +11,47 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
-import { outcomeLabel, RunDetail } from '../components/routine-run-detail';
-import type {
-  HistoryRecord,
-  HistoryResource,
-  HistorySkip,
-  HistoryStep,
-} from '../core/history';
-import {
-  describeSkip,
-  failedStep,
-  type RunOutcome,
-  runDays,
-  runOutcome,
-} from '../core/step-history';
-
-export type { HistoryRecord } from '../core/history';
-
+import { createStore } from 'solid-js/store';
+import { match } from 'ts-pattern';
+import { RunDetail } from '../components/routine-run-detail';
+import { MoreSkippedRow, RunListRow } from '../components/run-list-row';
+import { dayLabel, runSummaryLine, runTime } from '../components/run-text';
 import type { HistoryMetadata } from '../context/history';
+import type { HistoryRecord, HistoryResource } from '../core/history';
+import type { StepDraft } from '../core/routine-steps';
 import { type RunItem, runItem } from '../core/run-start';
+import {
+  defaultRun,
+  filterCounts,
+  foldSkips,
+  matchesFilter,
+  RUN_FILTERS,
+  type RunFilter,
+  type RunListEntry,
+  runSteps,
+  stepTitle,
+} from '../core/run-summary';
+import { runDays, runOutcome } from '../core/step-history';
 
 export type { HistoryMetadata } from '../context/history';
+export type { HistoryRecord } from '../core/history';
+
+/** Runs listed before "Load more runs", and how many more each press shows. */
+const PAGE_SIZE = 50;
 
 type RoutineHistoryProps = {
   records: readonly HistoryRecord[];
   isPending: boolean;
   createChatMetadata: (id: string) => Accessor<HistoryMetadata>;
   createAgentMetadata: (id: string) => Accessor<HistoryMetadata>;
+  /** Opens a run's conversation, here or in a new split. */
   onOpen: (resource: HistoryResource, newSplit: boolean) => void;
-  /** Describes what a run did at a step, for routines with steps. */
-  describeStep?: (step: HistoryStep, record: HistoryRecord) => string;
+  /** Offer new splits; phones open everything in place. */
+  splits?: boolean;
+  /** The steps of the configuration a run used, when the routine still has it. */
+  stepsOf?: (record: HistoryRecord) => StepDraft[] | undefined;
+  /** What started a run, in a few words. */
+  describeTrigger?: (record: HistoryRecord) => string | undefined;
   /** A run's header line: what started it, when, and since when. */
   describeStart?: (record: HistoryRecord) => string | undefined;
   /** Opens a routine the run created. */
@@ -55,474 +60,339 @@ type RoutineHistoryProps = {
   onOpenItem?: (item: RunItem, newSplit: boolean) => void;
 };
 
-function OutcomeIcon(props: { outcome: RunOutcome }) {
-  return (
-    <span class="mt-0.5 flex size-4 items-center justify-center">
-      <Switch>
-        <Match when={props.outcome === 'succeeded'}>
-          <CheckIcon class="size-4 text-success" />
-        </Match>
-        <Match when={props.outcome === 'failed'}>
-          <XIcon class="size-4 text-failure" />
-        </Match>
-        <Match when={props.outcome === 'skipped'}>
-          <CircleDashedIcon class="size-3.5 text-ink-muted" />
-        </Match>
-        <Match when={props.outcome === 'nothing'}>
-          <MinusIcon class="size-3.5 text-ink-muted" />
-        </Match>
-        <Match when={props.outcome === 'stopped'}>
-          <StopIcon class="size-3.5 text-ink-muted" />
-        </Match>
-        <Match when={props.outcome === 'running'}>
-          <ClockIcon class="size-3.5 text-ink-muted" />
-        </Match>
-      </Switch>
-      <span class="sr-only">{outcomeLabel(props.outcome)}</span>
-    </span>
-  );
+/** What a run is called when nothing better names it: what started it, or its first step. */
+function plainTitle(
+  record: HistoryRecord,
+  history: RoutineHistoryProps
+): string {
+  const trigger = history.describeTrigger?.(record);
+  if (trigger) return trigger;
+  const [first] = runSteps(record, history.stepsOf?.(record));
+  const kind = first?.kind === 'ran' ? first.step.kind : first?.planned.kind;
+  const title = first && kind ? stepTitle(first, kind) : undefined;
+  return title ?? t('routineRuns.untitled');
 }
 
-function runTime(record: HistoryRecord): string | undefined {
-  if (!record.startedAt) return undefined;
-  const date = new Date(record.startedAt);
-  return Number.isNaN(date.getTime())
-    ? undefined
-    : date.toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-}
+/** How a run reads: its title, and its conversation while that can be opened. */
+type RunNaming = (
+  title: Accessor<string>,
+  conversation: Accessor<HistoryResource | undefined>
+) => JSX.Element;
 
-type RunRowProps = {
+/** A run's conversation name, while it loads, or the run's plain title once it's gone. */
+function SessionTitle(props: {
   record: HistoryRecord;
-  title: string;
-  /** Rows that report a non-event (a skip) read lighter. */
-  quiet?: boolean;
-  summary?: string;
-  failure?: boolean;
-  selected?: boolean;
-  /** Selected only until someone chooses, so narrow screens don't mark it. */
-  selectedByDefault?: boolean;
-  /** What the row does when chosen; absent rows are plain text. */
-  onActivate?: (newSplit: boolean) => void;
-  trailing?: JSX.Element;
-  expanded?: boolean;
-};
-
-/** One run in the list: how it ended, what it was, when, and what it did. */
-function RunRow(props: RunRowProps) {
-  const content = () => (
-    <>
-      <OutcomeIcon outcome={runOutcome(props.record)} />
-      <span
-        class={cn(
-          'min-w-0 truncate text-sm',
-          props.quiet ? 'text-ink-muted' : 'font-medium text-ink'
-        )}
-      >
-        {props.title}
-      </span>
-      <Show
-        when={props.trailing}
-        fallback={
-          <time class="whitespace-nowrap text-xs tabular-nums text-ink-muted">
-            {runTime(props.record) ?? ''}
-          </time>
-        }
-      >
-        {props.trailing}
-      </Show>
-      <Show when={props.summary}>
-        <span
-          class={cn(
-            'col-span-2 col-start-2 min-w-0 truncate text-xs',
-            props.failure ? 'text-failure' : 'text-ink-muted'
-          )}
-        >
-          {props.summary}
-        </span>
-      </Show>
-    </>
-  );
-  const layout =
-    'grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-0.5 rounded-[10px] px-2.5 py-2 text-left';
-  return (
-    <div role="listitem" aria-label={props.title}>
-      <Show
-        when={props.onActivate}
-        fallback={<div class={layout}>{content()}</div>}
-      >
-        {(activate) => (
-          <button
-            type="button"
-            aria-current={props.selected ? 'true' : undefined}
-            aria-expanded={props.expanded}
-            class={cn(
-              layout,
-              'outline-none focus-visible:bg-list-highlighted not-touch:hover:bg-list-hover',
-              props.selected && 'bg-list-highlighted',
-              props.selectedByDefault && '@max-[720px]/runs:bg-transparent'
-            )}
-            onClick={(event) => activate()(event.shiftKey)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return;
-              event.preventDefault();
-              activate()(event.shiftKey);
-            }}
-          >
-            {content()}
-          </button>
-        )}
-      </Show>
-    </div>
-  );
-}
-
-/** The step as it would read had it succeeded; its error shows apart. */
-function withoutError(step: HistoryStep): HistoryStep {
-  return { ...step, error: undefined };
-}
-
-/** It ended in a failure; a run its owner stopped is recorded unsuccessful but did not fail. */
-function failedRun(record: HistoryRecord): boolean {
-  return record.success === false && !record.stopped;
-}
-
-/** What a run with nothing to show is called. */
-function emptyRunTitle(record: HistoryRecord): string {
-  if (record.stopped) return 'Stopped';
-  return failedRun(record) && record.error ? 'Run failed' : 'Run unavailable';
-}
-
-/** What a run with no step to name it is called. */
-function fallbackTitle(record: HistoryRecord): string {
-  if (record.stopped) return 'Stopped';
-  return failedRun(record) ? 'Run failed' : 'Ran steps';
-}
-
-/** Whether a run has steps worth showing beyond its agent's transcript. */
-function hasStepDetail(record: HistoryRecord): boolean {
-  return Boolean(
-    record.id &&
-      !record.skipped &&
-      (record.steps?.some((step) => step.kind !== 'agent' || step.error) ||
-        // A run that failed before any step or session opens its reason.
-        (failedRun(record) && record.error && !record.resource))
-  );
+  resource: HistoryResource;
+  history: RoutineHistoryProps;
+  children: RunNaming;
+}) {
+  const metadata =
+    props.resource.type === 'chat'
+      ? props.history.createChatMetadata(props.resource.id)
+      : props.history.createAgentMetadata(props.resource.id);
+  const title = () => {
+    const current = metadata();
+    if (current.status === 'pending') return t('routineRuns.loading');
+    const name = current.status === 'ready' ? current.entity.name.trim() : '';
+    return name || plainTitle(props.record, props.history);
+  };
+  // Only a conversation known to exist opens; a deleted one has nothing to show.
+  const conversation = () =>
+    metadata().status === 'ready' ? props.resource : undefined;
+  return <>{props.children(title, conversation)}</>;
 }
 
 /**
- * A run with steps in two lines: what it did first, then the rest, or the
- * step that failed. Runs record no name for the item that triggered them.
+ * What a run is called. A run that asked AI is named by its conversation;
+ * other runs by what started them, until runs record the item they were about.
  */
-function stepLines(
-  record: HistoryRecord,
-  describe: (step: HistoryStep) => string
-): { title: string; summary?: string; failure: boolean } {
-  const steps = record.steps ?? [];
-  const [first, ...rest] = steps.map((step) => describe(withoutError(step)));
-  const failed = failedStep(record);
-  const failure = failed
-    ? describe(failed)
-    : failedRun(record)
-      ? record.error
-      : undefined;
-  return {
-    title: first ?? fallbackTitle(record),
-    summary: failure ?? (rest.join(' · ') || undefined),
-    failure: Boolean(failure),
-  };
-}
-
-function SkippedRow(props: { record: HistoryRecord; skip: HistorySkip }) {
-  return (
-    <RunRow
-      record={props.record}
-      title={describeSkip(props.skip)}
-      quiet
-      summary={
-        props.skip.reason === 'not_met'
-          ? `${Math.round(props.skip.probability * 100)}% likely yes`
-          : (props.record.error ?? undefined)
-      }
-      failure={props.skip.reason === 'unavailable'}
-    />
-  );
-}
-
-/** A run that only ran its agent: its row opens the conversation. */
-function SessionRow(props: {
-  record: HistoryRecord;
-  resource: HistoryResource;
-  createMetadata: (id: string) => Accessor<HistoryMetadata>;
-  onOpen: RoutineHistoryProps['onOpen'];
-}) {
-  const metadata = props.createMetadata(props.resource.id);
-  const title = () => {
-    const current = metadata();
-    return current.status === 'ready'
-      ? current.entity.name.trim() || 'Untitled run'
-      : current.status === 'pending'
-        ? 'Loading…'
-        : 'Run unavailable';
-  };
-  const ready = () => metadata().status === 'ready';
-  return (
-    <RunRow
-      record={props.record}
-      title={title()}
-      summary={
-        failedRun(props.record) ? (props.record.error ?? undefined) : 'Asked AI'
-      }
-      failure={failedRun(props.record)}
-      onActivate={
-        ready()
-          ? (newSplit) => props.onOpen(props.resource, newSplit)
-          : undefined
-      }
-    />
-  );
-}
-
-function RunEntry(props: {
+function RunTitle(props: {
   record: HistoryRecord;
   history: RoutineHistoryProps;
-  selected: boolean;
-  selectedByDefault: boolean;
-  onSelect: () => void;
+  children: RunNaming;
 }) {
-  const describe = (step: HistoryStep) =>
-    props.history.describeStep?.(step, props.record) ?? step.kind;
-  const lines = () => stepLines(props.record, describe);
+  // Keyed by the conversation, so a refetched run keeps its row.
+  const conversation = () => {
+    const resource = props.record.resource;
+    return resource && `${resource.type}:${resource.id}`;
+  };
   return (
     <Show
-      when={!hasStepDetail(props.record) && props.record.resource}
+      when={conversation()}
       keyed
-      fallback={
-        <Show
-          when={props.record.steps?.length || hasStepDetail(props.record)}
-          fallback={
-            <RunRow
-              record={props.record}
-              title={emptyRunTitle(props.record)}
-              summary={
-                failedRun(props.record)
-                  ? (props.record.error ?? undefined)
-                  : undefined
-              }
-              failure={!props.record.stopped}
-            />
-          }
-        >
-          <RunRow
-            record={props.record}
-            title={lines().title}
-            summary={lines().summary}
-            failure={lines().failure}
-            selected={props.selected}
-            selectedByDefault={props.selected && props.selectedByDefault}
-            onActivate={
-              hasStepDetail(props.record) ? () => props.onSelect() : undefined
-            }
-          />
-        </Show>
-      }
-    >
-      {(resource) => (
-        <Suspense fallback={<RunRow record={props.record} title="Loading…" />}>
-          <SessionRow
-            record={props.record}
-            resource={resource}
-            createMetadata={
-              resource.type === 'chat'
-                ? props.history.createChatMetadata
-                : props.history.createAgentMetadata
-            }
-            onOpen={props.history.onOpen}
-          />
-        </Suspense>
+      fallback={props.children(
+        () => plainTitle(props.record, props.history),
+        () => undefined
       )}
+    >
+      {(_conversation) => {
+        const resource = props.record.resource;
+        // A metadata source that suspends holds this row, never the editor.
+        return resource ? (
+          <Suspense
+            fallback={props.children(
+              () => t('routineRuns.loading'),
+              () => undefined
+            )}
+          >
+            <SessionTitle
+              record={props.record}
+              resource={resource}
+              history={props.history}
+            >
+              {props.children}
+            </SessionTitle>
+          </Suspense>
+        ) : null;
+      }}
     </Show>
   );
 }
 
-/** Where a skipped record sits in its run of consecutive skips. */
-type SkipRun = { first: HistoryRecord; length: number };
-
-function skipRuns(records: readonly HistoryRecord[]) {
-  const runs = new Map<HistoryRecord, SkipRun>();
-  let run: SkipRun | undefined;
-  for (const record of records) {
-    if (!record.skipped) {
-      run = undefined;
-      continue;
-    }
-    if (!run) run = { first: record, length: 0 };
-    run.length += 1;
-    runs.set(record, run);
-  }
-  return runs;
-}
-
-/** A skipped run, or the row its run of consecutive skips collapses into. */
-function SkippedEntry(props: {
+/** One run in the list, chosen to show beside it. */
+function RunRow(props: {
   record: HistoryRecord;
-  skip: HistorySkip;
-  run: SkipRun | undefined;
-  open: boolean;
-  onToggle: () => void;
+  history: RoutineHistoryProps;
+  selected: boolean;
+  selectedByDefault: boolean;
+  onSelect: (newSplit: boolean, conversation?: HistoryResource) => void;
 }) {
-  const grouped = () => (props.run?.length ?? 1) > 1;
+  const summary = () => runSummaryLine(props.record);
   return (
-    <>
-      <Show when={grouped() && props.run?.first === props.record}>
-        <RunRow
-          record={props.record}
-          title={`${props.run?.length ?? 0} skipped by the condition`}
-          quiet
-          expanded={props.open}
-          trailing={
-            <span class="text-xs text-accent-ink">
-              {props.open ? 'Hide' : 'Show'}
-            </span>
+    <RunTitle record={props.record} history={props.history}>
+      {(title, conversation) => (
+        <RunListRow
+          outcome={runOutcome(props.record)}
+          title={title()}
+          summary={summary().text}
+          failure={summary().failure}
+          time={runTime(props.record)}
+          selected={props.selected}
+          selectedByDefault={props.selectedByDefault}
+          onSelect={
+            props.record.id
+              ? (newSplit) => props.onSelect(newSplit, conversation())
+              : undefined
           }
-          onActivate={() => props.onToggle()}
         />
-      </Show>
-      <Show when={!grouped() || props.open}>
-        <SkippedRow record={props.record} skip={props.skip} />
-      </Show>
-    </>
+      )}
+    </RunTitle>
   );
 }
+
+function filterLabel(filter: RunFilter): string {
+  return match(filter)
+    .with('all', () => t('routineRuns.all'))
+    .with('acted', () => t('routineRuns.acted'))
+    .with('failed', () => t('routineRuns.failed'))
+    .with('skipped', () => t('routineRuns.skipped'))
+    .exhaustive();
+}
+
+/** A day of the list: its heading and its rows, keyed so rows survive a refetch. */
+type ListDay = {
+  key: string;
+  label: string;
+  entries: Record<string, RunListEntry>;
+  order: string[];
+};
 
 /**
- * Every run of a routine, by day, beside what the selected one did. Runs that
- * only ran an agent open its conversation instead.
+ * Every run of a routine by day, filtered by how it ended, beside what the
+ * chosen one did. Narrow panes show the list until a run is chosen.
  */
 export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
-  const [visibleCount, setVisibleCount] = createSignal(50);
-  const visibleRecords = createMemo(() =>
-    props.records.slice(0, visibleCount())
+  const [state, setState] = createStore({
+    filter: 'all' as RunFilter,
+    visible: PAGE_SIZE,
+    /** The run someone chose; until then the newest that ran shows. */
+    chosenId: undefined as string | undefined,
+    /** Folded skips someone opened, by the key of their row. */
+    openSkips: [] as string[],
+  });
+  const chooseFilter = (filter: RunFilter) =>
+    setState({ filter, visible: PAGE_SIZE });
+  const counts = createMemo(() => filterCounts(props.records));
+  const filtered = createMemo(() =>
+    props.records.filter((record) => matchesFilter(record, state.filter))
   );
-  // The run someone chose. Until then the newest run with steps shows beside
-  // the list, except on narrow screens, which show the list alone.
-  const [chosenId, setChosenId] = createSignal<string>();
+  const visibleRecords = createMemo(() => filtered().slice(0, state.visible));
   const chosen = () =>
-    props.records.find(
-      (record) => record.id && record.id === chosenId() && hasStepDetail(record)
+    state.chosenId
+      ? visibleRecords().find((record) => record.id === state.chosenId)
+      : undefined;
+  const selected = () => chosen() ?? defaultRun(visibleRecords());
+  // Skips fold everywhere but under Skipped, which is asking for them.
+  const days = createMemo((): ListDay[] =>
+    runDays(visibleRecords()).map((day) => {
+      const entries = foldSkips(
+        day.records,
+        state.openSkips,
+        state.filter !== 'skipped'
+      );
+      return {
+        key: day.key,
+        label: dayLabel(day.day),
+        entries: Object.fromEntries(entries.map((entry) => [entry.key, entry])),
+        order: entries.map((entry) => entry.key),
+      };
+    })
+  );
+  const dayKeys = createMemo(() => days().map((day) => day.key));
+  const toggleSkips = (key: string) =>
+    setState('openSkips', (open) =>
+      open.includes(key) ? open.filter((each) => each !== key) : [...open, key]
     );
-  const selected = () => chosen() ?? visibleRecords().find(hasStepDetail);
-  const days = createMemo(() => runDays(visibleRecords()));
-  const runs = createMemo(() => skipRuns(visibleRecords()));
-  // Keyed by the run's newest record id, which survives history refetches.
-  const [expanded, setExpanded] = createSignal(new Set<string>());
-  const toggle = (first: HistoryRecord | undefined) => {
-    const id = first?.id;
-    if (!id) return;
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  // Shift opens a run's conversation in a new split, as other lists do.
+  const choose = (
+    record: HistoryRecord,
+    newSplit: boolean,
+    conversation?: HistoryResource
+  ) => {
+    if (newSplit && props.splits && conversation)
+      props.onOpen(conversation, true);
+    else setState('chosenId', record.id ?? undefined);
   };
-  const isOpen = (run: SkipRun | undefined) => {
-    const id = run?.first.id;
-    return !!id && expanded().has(id);
-  };
+  const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
+    resource ? () => props.onOpen(resource, newSplit) : undefined;
+  const isSelected = (record: HistoryRecord) =>
+    Boolean(record.id) && selected()?.id === record.id;
   return (
     <div class="@container/runs flex min-h-0 flex-1">
       <div
         class={cn(
-          'min-h-0 min-w-0 overflow-y-auto px-2 py-2.5',
+          'flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto px-2 py-2.5',
           selected()
             ? 'w-[26rem] shrink-0 border-r border-edge-muted @max-[720px]/runs:w-full @max-[720px]/runs:border-r-0'
             : 'flex-1',
           chosen() && '@max-[720px]/runs:hidden'
         )}
       >
-        <Show
-          when={props.records.length > 0}
-          fallback={
+        <Switch>
+          <Match when={props.records.length === 0}>
             <div
               role="status"
               class="px-4 py-16 text-center text-sm text-ink-muted"
             >
-              {props.isPending ? 'Loading…' : 'No runs yet.'}
+              {props.isPending
+                ? t('routineRuns.loading')
+                : t('routineRuns.empty')}
             </div>
-          }
-        >
-          <div
-            role="list"
-            aria-label="Routine runs"
-            class={cn(!selected() && 'mx-auto w-full max-w-3xl')}
-          >
-            {/* Keyed by date, so a new page or run keeps the rows it has. */}
-            <For each={days().map((day) => day.key)}>
-              {(key) => {
-                const day = () => days().find((each) => each.key === key);
-                return (
-                  <>
-                    <div
-                      role="presentation"
-                      class="px-2.5 pb-1 pt-3 text-xs font-medium text-ink-muted first:pt-1"
-                    >
-                      {day()?.label}
-                    </div>
-                    <For each={day()?.records ?? []}>
-                      {(record) => (
-                        <Show
-                          when={record.skipped}
-                          fallback={
-                            <RunEntry
-                              record={record}
-                              history={props}
-                              selected={
-                                Boolean(record.id) &&
-                                selected()?.id === record.id
-                              }
-                              selectedByDefault={!chosen()}
-                              onSelect={() =>
-                                setChosenId(record.id ?? undefined)
-                              }
-                            />
-                          }
-                        >
-                          {(skip) => (
-                            <SkippedEntry
-                              record={record}
-                              skip={skip()}
-                              run={runs().get(record)}
-                              open={isOpen(runs().get(record))}
-                              onToggle={() => toggle(runs().get(record)?.first)}
-                            />
-                          )}
-                        </Show>
-                      )}
-                    </For>
-                  </>
-                );
-              }}
-            </For>
-          </div>
-          <Show when={props.records.length > visibleCount()}>
-            <Button
-              variant="ghost"
+          </Match>
+          <Match when={props.records.length}>
+            <Tabs
+              aria-label={t('routineRuns.filtersLabel')}
+              variant="pills"
               size="sm"
-              class={cn('m-1.5', !selected() && 'mx-auto flex')}
-              onClick={() => setVisibleCount((count) => count + 50)}
+              touch="pills"
+              class={cn('px-1.5', !selected() && 'mx-auto w-full max-w-3xl')}
+              value={state.filter}
+              onChange={chooseFilter}
+              options={RUN_FILTERS.map((filter) => ({
+                value: filter,
+                label: filterLabel(filter),
+                count: filter === 'all' ? undefined : counts()[filter],
+              }))}
+            />
+            <Show
+              when={visibleRecords().length}
+              fallback={
+                <div
+                  role="status"
+                  class="px-4 py-16 text-center text-sm text-ink-muted"
+                >
+                  {t('routineRuns.emptyFilter')}
+                </div>
+              }
             >
-              Load more runs
-            </Button>
-          </Show>
-        </Show>
+              <div
+                role="list"
+                aria-label={t('routineRuns.listLabel')}
+                class={cn(!selected() && 'mx-auto w-full max-w-3xl')}
+              >
+                {/* Keyed by date and run, so a new page or run keeps the rows it has. */}
+                <For each={dayKeys()}>
+                  {(key) => {
+                    const day = () => days().find((each) => each.key === key);
+                    return (
+                      <>
+                        <div
+                          role="presentation"
+                          class="px-2.5 pb-1 pt-3 text-xs font-medium text-ink-muted first:pt-1"
+                        >
+                          {day()?.label}
+                        </div>
+                        <For each={day()?.order ?? []}>
+                          {(entryKey) => {
+                            const entry = () => day()?.entries[entryKey];
+                            const run = () => {
+                              const current = entry();
+                              return current?.kind === 'run'
+                                ? current.record
+                                : undefined;
+                            };
+                            const folded = () => {
+                              const current = entry();
+                              return current?.kind === 'moreSkipped'
+                                ? current.records
+                                : undefined;
+                            };
+                            return (
+                              <Switch>
+                                <Match when={run()}>
+                                  {(record) => (
+                                    <RunRow
+                                      record={record()}
+                                      history={props}
+                                      selected={isSelected(record())}
+                                      selectedByDefault={
+                                        isSelected(record()) && !chosen()
+                                      }
+                                      onSelect={(newSplit, conversation) =>
+                                        choose(record(), newSplit, conversation)
+                                      }
+                                    />
+                                  )}
+                                </Match>
+                                <Match when={folded()}>
+                                  {(records) => (
+                                    <MoreSkippedRow
+                                      count={records().length}
+                                      time={
+                                        records()[0] && runTime(records()[0])
+                                      }
+                                      open={state.openSkips.includes(entryKey)}
+                                      onToggle={() => toggleSkips(entryKey)}
+                                    />
+                                  )}
+                                </Match>
+                              </Switch>
+                            );
+                          }}
+                        </For>
+                      </>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+            <Show when={filtered().length > state.visible}>
+              <Button
+                variant="ghost"
+                size="sm"
+                class={cn('m-1.5 self-start', !selected() && 'self-center')}
+                onClick={() =>
+                  setState('visible', (count) => count + PAGE_SIZE)
+                }
+              >
+                {t('routineRuns.loadMore')}
+              </Button>
+            </Show>
+          </Match>
+        </Switch>
       </div>
       <Show when={selected()}>
         {(record) => {
-          const describe = (step: HistoryStep) =>
-            props.describeStep?.(step, record()) ?? step.kind;
-          const resource = () => record().resource;
           const openItem = () => {
             const run = record().run;
             const item = run && runItem(run.start);
@@ -540,27 +410,27 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 variant="ghost"
                 size="sm"
                 class="mx-3 mt-3 hidden @max-[720px]/runs:inline-flex"
-                onClick={() => setChosenId(undefined)}
+                onClick={() => setState('chosenId', undefined)}
               >
                 <CaretLeftIcon class="size-4" />
-                Runs
+                {t('routineRuns.back')}
               </Button>
-              <RunDetail
-                record={record()}
-                title={stepLines(record(), describe).title}
-                describe={describe}
-                startLine={props.describeStart?.(record())}
-                onOpenItem={openItem()}
-                onOpenRoutine={props.onOpenRoutine}
-                onOpenConversation={
-                  resource()
-                    ? () => {
-                        const target = resource();
-                        if (target) props.onOpen(target, false);
-                      }
-                    : undefined
-                }
-              />
+              <RunTitle record={record()} history={props}>
+                {(title, conversation) => (
+                  <RunDetail
+                    record={record()}
+                    title={title()}
+                    planned={props.stepsOf?.(record())}
+                    startLine={props.describeStart?.(record())}
+                    onOpenItem={openItem()}
+                    onOpenRoutine={props.onOpenRoutine}
+                    onOpenConversation={openIn(conversation(), false)}
+                    onOpenConversationInSplit={
+                      props.splits ? openIn(conversation(), true) : undefined
+                    }
+                  />
+                )}
+              </RunTitle>
             </div>
           );
         }}

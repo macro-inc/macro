@@ -110,7 +110,7 @@ test('a paused routine’s reason and proposed update can be selected and copied
 test('a run’s step output can be selected and copied', async ({ page }) => {
   const { errors } = await open(page);
   const run = page.getByRole('region', { name: 'Run details' }).first();
-  await run.getByRole('button', { name: 'Show output' }).click();
+  await run.getByRole('button', { name: 'Show JSON' }).click();
 
   const output = await dragAndCopy(page, run.locator('pre'));
   expect(output.selected).toContain('"newest": "Quarterly invoice"');

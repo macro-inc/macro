@@ -43,8 +43,12 @@ import {
   describeTrigger,
   summarizeTriggerLabels,
 } from '../core/routine-triggers';
-import { type RunItem, runStartLine } from '../core/run-start';
-import { describeHistoryStep, stepsForRun } from '../core/step-history';
+import {
+  describeRunStart,
+  type RunItem,
+  runStartLine,
+} from '../core/run-start';
+import { stepsForRun } from '../core/step-history';
 import {
   createRoutineDetail,
   RoutineConflictError,
@@ -183,6 +187,9 @@ export function RoutineDetailView(props: {
     if (!prompt()) return false;
     return props.onCopyPrompt(prompt());
   };
+  /** Who started a run by hand: "you", or their name. */
+  const runPerson = (id: string) =>
+    id === props.userId() ? 'you' : getDisplayName(tryMacroId(id)) || 'someone';
   /** Why the Enabled switch can't change right now. */
   const activationHint = () => {
     if (!activationDisabled() || !isOwned()) return undefined;
@@ -507,23 +514,22 @@ export function RoutineDetailView(props: {
               </Show>
               <RoutineHistory
                 records={props.source.history()}
+                splits={!isTouchDevice()}
+                describeTrigger={(record) =>
+                  record.run && describeRunStart(record.run.start, runPerson)
+                }
                 describeStart={(record) =>
                   record.run &&
                   runStartLine(
                     record.run,
                     record.startedAt,
-                    (id) =>
-                      id === props.userId()
-                        ? 'you'
-                        : getDisplayName(tryMacroId(id)) || 'someone',
+                    runPerson,
                     formatDateAndTime
                   )
                 }
                 onOpenItem={props.onOpenItem}
                 onOpenRoutine={props.onOpenRoutine}
-                describeStep={(step, record) =>
-                  describeHistoryStep(step, stepsForRun(record, routine()))
-                }
+                stepsOf={(record) => stepsForRun(record, routine())}
                 isPending={props.source.historyLoading()}
                 createChatMetadata={props.slots.createChatMetadata}
                 createAgentMetadata={props.slots.createAgentMetadata}

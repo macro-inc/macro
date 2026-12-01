@@ -121,12 +121,13 @@ describe('routine run outcomes', () => {
       ],
       now
     );
-    expect(
-      days.map((day) => [day.label, day.records.map((r) => r.id)])
-    ).toEqual([
-      ['Today', ['a', 'b', 'e']],
-      ['Yesterday', ['c']],
-      [expect.stringMatching(/Oct 20/), ['d']],
+    expect(days.map((day) => [day.day, day.records.map((r) => r.id)])).toEqual([
+      [{ kind: 'today' }, ['a', 'b', 'e']],
+      [{ kind: 'yesterday' }, ['c']],
+      [
+        { kind: 'date', date: new Date(2026, 9, 20, 9), withYear: false },
+        ['d'],
+      ],
     ]);
   });
 });

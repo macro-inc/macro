@@ -22,18 +22,22 @@ export type HistoryCall = {
   startedMs: number;
   durationMs?: number;
 };
+/** An Ask AI step in a run. */
+export type HistoryAgentStep = { path: string; kind: 'agent'; error?: string };
+/** A code step in a run. */
+export type HistoryCodeStep = {
+  path: string;
+  kind: 'code';
+  calls: HistoryCall[];
+  callsTruncated: boolean;
+  /** How long it queued for a free slot, recorded when a second or more. */
+  waitedMs?: number;
+  /** What `main` returned, as JSON. */
+  output?: unknown;
+  error?: string;
+};
 /** What one step did in a run, in the order it happened. */
-export type HistoryStep =
-  | { path: string; kind: 'agent'; error?: string }
-  | {
-      path: string;
-      kind: 'code';
-      calls: HistoryCall[];
-      callsTruncated: boolean;
-      /** What `main` returned, as JSON. */
-      output?: unknown;
-      error?: string;
-    };
+export type HistoryStep = HistoryAgentStep | HistoryCodeStep;
 /** What started a run. */
 export type HistoryStart =
   | { kind: 'schedule'; schedule: string; timezone: string }

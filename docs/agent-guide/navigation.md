@@ -1645,20 +1645,34 @@ last run under the title, and a routine made from a template links to it there
 contains **Turn on** / **Turn off** and **Copy prompt**, which copies the
 instructions of the first **Ask AI** step, including unsaved edits.
 
-**Runs** has two panes. The list groups runs under **Today**, **Yesterday** and
-dates; each row has a status icon (check, cross, dashed circle for skipped, minus
-for a run that changed nothing), a title (the first thing the run did), the time
-and a line with the rest, failures in red. Runs a trigger's condition skipped
-read **Condition not met · 12% likely yes** or **Condition couldn’t be
-checked**; consecutive skips collapse into one **N skipped by the condition**
-row with **Show**. The newest run with steps is open on the right: its title,
-time, outcome, how long it took and, for runs with code steps, **Code acted as
-you** or **Code acted as the agent**, then a timeline with each AI decision and
-its probability bar, each action with a check or a cross and its reason, and
-**Open conversation** when the run had an agent session. Below 720px the list
-shows alone and a run opens full width with a **Runs** back button. A run that
-only ran its agent opens its session when clicked or on Enter; Shift opens it
-in another split. **Back to routines** returns to the list in the same pane.
+**Runs** has two panes. **All**, **Acted**, **Failed** and **Skipped** above the
+list filter it, each with its count (**Skipped** includes runs that changed
+nothing). The list groups runs under **Today**, **Yesterday** and dates; each
+row has a dot for how it ended (green when it acted, red when it failed, hollow
+when it was skipped or changed nothing), a title (the run's conversation name,
+else what started it, else its first step's title, else **Untitled run**), the
+time, and a line with what it did (**Add label, Create draft, Asked AI**), its
+failure in red, or why it was skipped (**Condition not met · 12% likely yes**,
+**Condition couldn’t be checked**). After the first of several skips in a row
+the rest fold into **N more skipped**, which lists them when clicked (not under
+**Skipped**). Every run, including one that only asked AI, opens on the right;
+until one is chosen it is the newest run that wasn't skipped. The run shows its
+outcome (**Failed at step N**), time, how long it took and waited, **Code acted
+as you** or **Code acted as the agent** for runs with code, what started it
+with **Open item**, then what it did (its changes, **Asked AI**, routines it
+created), or for a failed run the step and call that failed it. **Steps** lists
+every step of the configuration the run used, those it never reached marked
+**didn’t run**. A code step shows what it **Returned** by field (**Show JSON**)
+and folds its calls into one line (**30 calls · 2 writes, 28 reads**); opened,
+**Writes first** lists calls that didn't go through, then **Changes**, then reads
+grouped by operation behind **Show N reads**, and **In order** lists every call
+by when it started. **Inspect** shows a call's operation, kind, status, start
+and duration; a step that failed opens with its failed call inspected. An **Ask
+AI** step has **Open conversation**, with **Open in new split** beside it on
+desktop. **Created by this run** lists the routines it created, each opening
+its page. Shift-click or Shift+Enter on a row opens the run's conversation in a
+new split. Below 720px the list shows alone and a run opens full width with a
+**Runs** back button. **Back to routines** returns to the list in the same pane.
 
 The apps chip in New routine (**Add apps**) and **Add connection** under
 **Connections** on a routine's page open the app picker: search the Pipedream catalog and pick the apps the
