@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 
 use super::models::{BrainModel, Provider};
-use super::rejection::Rejection;
+use super::rejection::{Rejection, RejectionKind};
 
 #[cfg(test)]
 mod test;
@@ -15,6 +15,10 @@ mod test;
 pub enum Operation {
     /// OpenAI `POST /v1/responses`.
     Responses,
+    /// Gemini `models/{model}:generateContent`: one JSON answer.
+    GenerateContent,
+    /// Gemini `models/{model}:streamGenerateContent?alt=sse`: an SSE stream.
+    StreamGenerateContent,
 }
 
 /// Where a request came in: the route and what its path and query said.
@@ -22,6 +26,14 @@ pub enum Operation {
 pub enum Target {
     /// `/brain/openai/v1/responses`.
     OpenaiResponses,
+    /// `/brain/google/v1beta/models/{call}`, where `call` is
+    /// `{model}:{method}`, with the request's query.
+    Google {
+        /// The path's last segment, `{model}:{method}`.
+        call: String,
+        /// The query, without its `?`.
+        query: Option<String>,
+    },
 }
 
 impl Target {
@@ -29,6 +41,7 @@ impl Target {
     pub fn provider(&self) -> Provider {
         match self {
             Self::OpenaiResponses => Provider::Openai,
+            Self::Google { .. } => Provider::Google,
         }
     }
 }
@@ -64,6 +77,12 @@ const OPENAI_FILE_ID: &str = "file_id";
 const OPENAI_SERVICE_TIER: &str = "default";
 /// Tiers a caller may name, all served at [`OPENAI_SERVICE_TIER`].
 const OPENAI_STANDARD_TIERS: &[&str] = &["auto", "default"];
+/// The one Gemini tool kind a brain may declare: its own functions. Google
+/// Search, code execution, URL context and the rest bill outside the token
+/// meter.
+const GEMINI_FUNCTION_TOOLS: &str = "functionDeclarations";
+/// The one query a Gemini call takes: a stream as server-sent events.
+const GEMINI_SSE_QUERY: &str = "alt=sse";
 
 /// Hold `body`, sent to `target`, to the gateway's policy. `allowed` names
 /// the models the gateway serves, for the refusal when `model` is another.
@@ -76,6 +95,7 @@ pub fn check(
         .map_err(|_| Rejection::invalid("request body must be a JSON object"))?;
     match target {
         Target::OpenaiResponses => openai_responses(body, &allowed),
+        Target::Google { call, query } => gemini(call, query.as_deref(), body, &allowed),
     }
 }
 
@@ -163,6 +183,77 @@ fn openai_responses(
         operation: Operation::Responses,
         body,
         streaming,
+    })
+}
+
+fn gemini(
+    call: &str,
+    query: Option<&str>,
+    body: Map<String, Value>,
+    allowed: &impl Fn(BrainModel) -> bool,
+) -> Result<Checked, Rejection> {
+    let (_, requested, method) = lazy_regex::regex_captures!(
+        r"^([a-z0-9.-]+):(generateContent|streamGenerateContent)$",
+        call
+    )
+    .ok_or(Rejection::new(
+        RejectionKind::UnsupportedEndpoint,
+        "Macro's Gemini gateway serves only models/{model}:generateContent and :streamGenerateContent",
+    ))?;
+    let operation = match method {
+        "streamGenerateContent" => Operation::StreamGenerateContent,
+        _ => Operation::GenerateContent,
+    };
+    // Macro's paid keys are the only credential: a key in the URL (a free
+    // tier one, say) is refused, never forwarded.
+    match (operation, query.filter(|query| !query.is_empty())) {
+        (Operation::StreamGenerateContent, Some(GEMINI_SSE_QUERY))
+        | (Operation::GenerateContent, None) => {}
+        (Operation::StreamGenerateContent, _) => {
+            return Err(Rejection::invalid(
+                "stream with `?alt=sse` and no other query; send the agent's key as a bearer token",
+            ));
+        }
+        _ => {
+            return Err(Rejection::invalid(
+                "send no query; send the agent's key as a bearer token",
+            ));
+        }
+    }
+    let model = model(Provider::Google, requested, allowed)?;
+
+    if body.get("cachedContent").is_some_and(set) {
+        return Err(Rejection::invalid(
+            "explicit cached content is not available; Gemini caches the prompt's prefix itself",
+        ));
+    }
+    if let Some(tools) = body.get("tools").filter(|tools| set(tools)) {
+        let tools = tools
+            .as_array()
+            .ok_or(Rejection::invalid("`tools` must be an array"))?;
+        let only_functions = tools.iter().all(|tool| {
+            tool.as_object()
+                .is_some_and(|tool| tool.keys().all(|kind| kind == GEMINI_FUNCTION_TOOLS))
+        });
+        if !only_functions {
+            return Err(Rejection::invalid(
+                "only `functionDeclarations` tools are available; Google's own tools are not",
+            ));
+        }
+    }
+    match body
+        .get("generationConfig")
+        .and_then(|config| config.get("candidateCount"))
+    {
+        None | Some(Value::Null) => {}
+        Some(count) if count.as_u64() == Some(1) => {}
+        Some(_) => return Err(Rejection::invalid("`candidateCount` must be 1")),
+    }
+    Ok(Checked {
+        model,
+        streaming: operation == Operation::StreamGenerateContent,
+        operation,
+        body,
     })
 }
 

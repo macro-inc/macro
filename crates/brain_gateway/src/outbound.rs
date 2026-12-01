@@ -1,5 +1,6 @@
 //! One adapter per provider, each forwarding with Macro's key.
 
+pub mod google;
 pub mod openai;
 
 use axum::http::header;

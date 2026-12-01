@@ -82,3 +82,58 @@ fn no_frames_change_nothing() {
     assert!(!insert(Operation::Responses, &mut body, &[]));
     assert_eq!(Value::Object(body), json!({ "input": "hello" }));
 }
+
+#[test]
+fn gemini_notices_join_the_users_last_turn_after_its_function_responses() {
+    let mut body = object(json!({
+        "contents": [
+            { "role": "model", "parts": [{ "functionCall": { "name": "bash" }, "thoughtSignature": "c2ln" }] },
+            { "role": "user", "parts": [{ "functionResponse": { "name": "bash", "response": {} } }] },
+        ],
+    }));
+    assert!(insert(
+        Operation::StreamGenerateContent,
+        &mut body,
+        &frames()
+    ));
+    assert_eq!(
+        body["contents"][1]["parts"],
+        json!([
+            { "functionResponse": { "name": "bash", "response": {} } },
+            { "text": "<macro-runtime-notice>{\"id\":1}</macro-runtime-notice>" },
+            { "text": "<macro-runtime-notice>{\"id\":2}</macro-runtime-notice>" },
+        ])
+    );
+    assert_eq!(
+        body["contents"][0],
+        json!({ "role": "model", "parts": [{ "functionCall": { "name": "bash" }, "thoughtSignature": "c2ln" }] })
+    );
+}
+
+#[test]
+fn gemini_notices_after_a_model_turn_are_a_new_user_turn() {
+    let mut body = object(json!({
+        "contents": [{ "role": "model", "parts": [{ "text": "done" }] }],
+    }));
+    assert!(insert(
+        Operation::GenerateContent,
+        &mut body,
+        &frames()[..1]
+    ));
+    assert_eq!(
+        body["contents"][1],
+        json!({
+            "role": "user",
+            "parts": [{ "text": "<macro-runtime-notice>{\"id\":1}</macro-runtime-notice>" }],
+        })
+    );
+}
+
+#[test]
+fn a_gemini_body_with_no_contents_goes_as_it_came() {
+    for body in [json!({}), json!({ "contents": [] })] {
+        let mut changed = object(body.clone());
+        assert!(!insert(Operation::GenerateContent, &mut changed, &frames()));
+        assert_eq!(Value::Object(changed), body);
+    }
+}

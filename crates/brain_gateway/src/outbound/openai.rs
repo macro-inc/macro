@@ -68,6 +68,11 @@ impl ProviderWire for OpenaiWire {
     async fn forward(&self, call: ProviderCall) -> Result<WireResponse, WireError> {
         let path = match call.operation {
             Operation::Responses => RESPONSES_PATH,
+            Operation::GenerateContent | Operation::StreamGenerateContent => {
+                return Err(WireError(rootcause::report!(
+                    "OpenAI does not serve Gemini's API"
+                )));
+            }
         };
         let mut headers = HeaderMap::new();
         headers.insert(header::AUTHORIZATION, self.authorization.clone());

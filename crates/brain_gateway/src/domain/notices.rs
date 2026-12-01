@@ -18,6 +18,7 @@ pub fn insert(operation: Operation, body: &mut Map<String, Value>, frames: &[Str
     }
     match operation {
         Operation::Responses => responses(body, frames),
+        Operation::GenerateContent | Operation::StreamGenerateContent => gemini(body, frames),
     }
 }
 
@@ -47,5 +48,36 @@ fn responses(body: &mut Map<String, Value>, frames: &[String]) -> bool {
         "input".to_owned(),
         Value::Array(items.into_iter().chain([notice]).collect()),
     );
+    true
+}
+
+/// Gemini: more `text` parts in the last `contents` turn when it is the
+/// user's (after any `functionResponse` parts), or one more user turn.
+fn gemini(body: &mut Map<String, Value>, frames: &[String]) -> bool {
+    let Some(contents) = body
+        .get_mut("contents")
+        .and_then(Value::as_array_mut)
+        .filter(|contents| !contents.is_empty())
+    else {
+        return false;
+    };
+    let parts: Vec<Value> = frames
+        .iter()
+        .map(|frame| json!({ "text": frame }))
+        .collect();
+    let users_turn = contents.last().is_some_and(|last| {
+        last.get("role").and_then(Value::as_str) == Some("user")
+            && last.get("parts").is_some_and(Value::is_array)
+    });
+    let existing = contents
+        .last_mut()
+        .filter(|_| users_turn)
+        .and_then(|last| last.get_mut("parts"))
+        .and_then(Value::as_array_mut);
+    if let Some(existing) = existing {
+        existing.extend(parts);
+    } else {
+        contents.push(json!({ "role": "user", "parts": parts }));
+    }
     true
 }
