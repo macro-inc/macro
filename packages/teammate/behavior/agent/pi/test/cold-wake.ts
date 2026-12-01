@@ -30,6 +30,7 @@ const agent = agentPi({
   openSession: piSessions({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
+    skills: [],
   }),
   sessions: sessionFiles({
     directory: join(root, 'sessions'),
