@@ -534,8 +534,8 @@ reply, a re-read after the page was hidden), which would move the count back
 by that copy's age, nor with a reply slower than ten seconds (its request
 waited out a frozen page). Until the server has answered this page's read of
 the running timer, a task's Start is disabled and the phone title menu leaves
-its timer row out, since a cached copy can miss a timer started elsewhere;
-before any copy is read, no count shows.
+its Start row out, since a cached copy can miss a timer started elsewhere;
+Stop stays available. Before any copy is read, no count shows.
 
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it

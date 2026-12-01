@@ -28,6 +28,9 @@ function loadingTimer() {
   const start = vi.fn<RunningTimerState['start']>(() =>
     Promise.resolve(ok({ kind: 'committed' as const, data: undefined }))
   );
+  const stop = vi.fn<RunningTimerState['stop']>(() =>
+    Promise.resolve(ok({ kind: 'committed' as const, data: undefined }))
+  );
   const state: RunningTimerState = {
     timer,
     seconds: () => (timer() ? 7 * 60 + 5 : 0),
@@ -36,7 +39,7 @@ function loadingTimer() {
     busy: () => false,
     offline: () => false,
     start,
-    stop: vi.fn(),
+    stop,
     discard: vi.fn(),
     exclusive: vi.fn(),
   };
@@ -44,7 +47,7 @@ function loadingTimer() {
     setTimer(running);
     setPending(false);
   };
-  return { state, start, settle };
+  return { state, start, stop, settle, setTimer };
 }
 
 function renderButton(runningTimer: RunningTimerState): void {
@@ -89,4 +92,17 @@ it('offers Start once the read shows no timer running', () => {
     name: 'Start timer',
   });
   expect(button.disabled).toBe(false);
+});
+
+it('lets Stop through while the read is pending on the timed task', () => {
+  const { state, stop, setTimer } = loadingTimer();
+  setTimer(RUNNING);
+  renderButton(state);
+
+  const button = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Stop the timer at 0:07:05',
+  });
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  expect(stop).toHaveBeenCalledOnce();
 });

@@ -17,8 +17,9 @@ export function TaskTimerButton(props: { taskId: string }): JSX.Element {
   const timer = capabilities.runningTimer;
   const actions = createTimerActions(capabilities);
   const timingThis = () => timer.timer()?.taskId === props.taskId;
+  const disabled = () => timer.busy() || timer.offline();
   // Until the running timer is known, Start would stop and save it.
-  const disabled = () => timer.busy() || timer.offline() || timer.pending();
+  const startDisabled = () => disabled() || timer.pending();
   const offlineTooltip = () =>
     timer.offline() ? { content: t('timeTracking.timerOffline') } : undefined;
 
@@ -30,7 +31,7 @@ export function TaskTimerButton(props: { taskId: string }): JSX.Element {
           variant="secondary"
           size="sm"
           class="@max-[48rem]/split-header:gap-0"
-          disabled={disabled()}
+          disabled={startDisabled()}
           aria-label={t('timeTracking.startTimer')}
           tooltip={
             offlineTooltip() ?? { content: t('timeTracking.startTimer') }

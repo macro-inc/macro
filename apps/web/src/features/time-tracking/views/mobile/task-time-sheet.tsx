@@ -155,7 +155,9 @@ export function TaskTimeSheet(
                       running={timingThis()}
                       seconds={timer.seconds()}
                       disabled={
-                        timer.busy() || timer.offline() || timer.pending()
+                        timer.busy() ||
+                        timer.offline() ||
+                        (!timingThis() && timer.pending())
                       }
                       disabledReason={
                         timer.offline()
