@@ -24,7 +24,7 @@ import type { Precondition } from '../behavior/capabilities/skills/skill.ts';
 export const handedBack = (result: SubgoalResult): Stopped => {
   const evidence = evidenceOf(result.page, result.detail);
   return match(result.reason)
-    .with('blocked', 'captcha', 'dialog', () =>
+    .with('blocked', 'captcha', 'dialog', 'no_code', () =>
       blocked(`${result.reason}: ${result.detail}`, evidence)
     )
     .otherwise((reason) => failed(`${reason}: ${result.detail}`, evidence));

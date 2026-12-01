@@ -77,25 +77,29 @@ export const signUp = skill({
         ['secret_field']
       );
     }
-    // Only the site's own mail, and only a link to the site itself.
+    // Only the site's own mail, and only a link to the site itself. A code
+    // field still on the page wants the emailed code (the fast loop types
+    // one itself, so its page has none left); otherwise a confirmation link
+    // may still come, and a site that sends none is checked as it is.
     const mail = { from: nameOf(host), since };
-    const found = await s.mailbox.link(mail);
-    const link = found !== undefined && onSite(found, host) ? found : undefined;
-    if (link !== undefined) {
-      await s.open(link);
-      await reach(s, {
-        goal: 'Confirm the email if the page asks you to press a button; stop when it says the email is confirmed or shows the account.',
-      });
-    } else {
+    if (hasField(step.page, /code/i)) {
       const code = await s.mailbox.code(mail);
       if (code === undefined)
         return s.chat.ask(
-          `I signed up to ${host} as ${address}, but no confirmation email came. Should I try again later?`
+          `I signed up to ${host} as ${address}, but no confirmation code came. Should I try again later?`
         );
       await s.enter(code, 'the verification code field');
       await reach(s, {
         goal: 'Submit the code; stop when the account shows.',
       });
+    } else {
+      const found = await s.mailbox.link(mail);
+      if (found !== undefined && onSite(found, host)) {
+        await s.open(found);
+        await reach(s, {
+          goal: 'Confirm the email if the page asks you to press a button; stop when it says the email is confirmed or shows the account.',
+        });
+      }
     }
     return s.verify(
       'signed up',
