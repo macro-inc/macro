@@ -17,7 +17,7 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
   pieces (PrivateLink endpoint, certificate validation, logs destination).
 - `topology.ts`: the replacement's stack config (`openbao:nodeCount`,
   `instanceType`, `hostname`, `vpcCidr`), validated.
-- `node-bootstrap.ts`: a node's first-boot user data (volume, TLS, Docker,
+- `node-bootstrap.ts`: a node's user data and its every-boot units (volume, TLS, Docker,
   systemd unit).
 - `account.ts`: the OpenBao account ID and the one provider for it
   (`openbaoAccount`). Every file creating resources there imports it.
@@ -48,6 +48,11 @@ set Pulumi mocks and module mocks globally.
   group, reorder or remove `ZONES`, or move a volume's zone. Node volumes are
   `protect` + `retainOnDelete`. Never replace a node's network interface: its
   address is the node's Raft address.
+- Each node has its own role, which may attach only its own volume and
+  interface; keep attach permissions per node. Setup belongs in the
+  `openbao-setup` unit, which runs on every boot, so keep it idempotent.
+- The seal key's administrators are the deploy role and break-glass only; keep
+  `kms:CreateGrant` and data-plane actions out of that statement.
 - Nothing secret goes in user data (anyone who can describe the instance reads
   it); the node TLS key comes from its SSM SecureString. Keep the AMI pinned by
   ID and instance types x86_64 Nitro.
