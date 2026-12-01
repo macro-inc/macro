@@ -23,6 +23,11 @@ export type PerQueryPersistence = {
 export type ClearablePerQueryPersistence = PerQueryPersistence & {
   /** Clear durable entries and fence pending/in-flight writes. */
   clear: () => Promise<void>;
+  /**
+   * Drop pending writes and close the database for good: a later read or
+   * write fails instead of reopening (and so recreating) it.
+   */
+  dispose: () => void;
 };
 
 /** A query key prefix of strings only, at least one. Its stored keys are
@@ -59,11 +64,11 @@ function database(dbName: string): RecoverableIDB {
 }
 
 async function withStore<T>(
-  dbName: string,
+  db: RecoverableIDB,
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T> {
-  const tx = await database(dbName).transaction(STORE_NAME, mode);
+  const tx = await db.transaction(STORE_NAME, mode);
   return new Promise<T>((resolve, reject) => {
     const store = tx.objectStore(STORE_NAME);
     const req = fn(store);
@@ -96,6 +101,12 @@ export function createPerQueryIDBStore(
   const pendingDeletes = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let generation = 0;
+  let disposed = false;
+  const idb = (): RecoverableIDB => {
+    if (disposed)
+      throw new DOMException('Query store disposed', 'InvalidStateError');
+    return database(dbName);
+  };
   let writes: Promise<void> = Promise.resolve();
 
   async function settle(operation: Promise<unknown>): Promise<void> {
@@ -127,7 +138,7 @@ export function createPerQueryIDBStore(
 
     try {
       await enqueueWrite(async () => {
-        const tx = await database(dbName).transaction(STORE_NAME, 'readwrite');
+        const tx = await idb().transaction(STORE_NAME, 'readwrite');
         if (generation !== currentGeneration) return;
         const store = tx.objectStore(STORE_NAME);
 
@@ -169,28 +180,33 @@ export function createPerQueryIDBStore(
     get: async (queryHash) => {
       await writes;
       return withStore<PersistedQueryEntry | undefined>(
-        dbName,
+        idb(),
         'readonly',
         (store) => store.get(queryHash)
       );
     },
 
     set: (entry) => {
+      if (disposed) return;
       pendingDeletes.delete(entry.queryHash);
       pendingPuts.set(entry.queryHash, entry);
       scheduleFlush();
     },
 
     remove: (queryHash) => {
+      if (disposed) return;
       pendingPuts.delete(queryHash);
       pendingDeletes.add(queryHash);
       scheduleFlush();
     },
 
     prune: (keep) => {
+      if (disposed) return Promise.resolve();
       const currentGeneration = generation;
       return enqueueWrite(async () => {
-        const tx = await database(dbName).transaction(STORE_NAME, 'readwrite');
+        // Disposed while queued: the store is closed, so there is nothing to do.
+        if (generation !== currentGeneration) return;
+        const tx = await idb().transaction(STORE_NAME, 'readwrite');
         if (generation !== currentGeneration) return;
         const cursorRequest = tx.objectStore(STORE_NAME).openCursor();
         cursorRequest.onsuccess = () => {
@@ -209,9 +225,12 @@ export function createPerQueryIDBStore(
     },
 
     removeKeyPrefixes: (prefixes) => {
+      if (disposed) return Promise.resolve();
       const currentGeneration = generation;
       return enqueueWrite(async () => {
-        const tx = await database(dbName).transaction(STORE_NAME, 'readwrite');
+        // Disposed while queued: the store is closed, so there is nothing to do.
+        if (generation !== currentGeneration) return;
+        const tx = await idb().transaction(STORE_NAME, 'readwrite');
         if (generation !== currentGeneration) return;
         const store = tx.objectStore(STORE_NAME);
         for (const range of prefixes.flatMap(keyPrefixRanges)) {
@@ -238,13 +257,14 @@ export function createPerQueryIDBStore(
     },
 
     clear: async () => {
+      if (disposed) return;
       generation += 1;
       if (timer) clearTimeout(timer);
       timer = null;
       pendingPuts.clear();
       pendingDeletes.clear();
       await enqueueWrite(async () => {
-        const tx = await database(dbName).transaction(STORE_NAME, 'readwrite');
+        const tx = await idb().transaction(STORE_NAME, 'readwrite');
         tx.objectStore(STORE_NAME).clear();
         await new Promise<void>((resolve, reject) => {
           tx.oncomplete = () => resolve();
@@ -252,6 +272,19 @@ export function createPerQueryIDBStore(
           tx.onabort = () => reject(tx.error);
         });
       });
+    },
+
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      generation += 1;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      pendingPuts.clear();
+      pendingDeletes.clear();
+      const owner = dbCache.get(dbName);
+      dbCache.delete(dbName);
+      if (owner) fireAndForget(owner.close(), 'query-persistence');
     },
   };
 }
