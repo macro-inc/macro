@@ -183,10 +183,12 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<bool, PgComputerError> {
         // A retried attempt fences and restarts again: its stamps replace
         // the earlier attempt's, so an online report pairs with this one.
+        // The first reported source version stays: a retry after a finished
+        // swap reads the target as the current selection.
         let updated = match progress {
             RuntimeUpdateProgress::Replacing(version) => sqlx::query!(
                 r#"
-                UPDATE agent_runtime_update SET from_version = $3
+                UPDATE agent_runtime_update SET from_version = COALESCE(from_version, $3)
                 WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
                 "#,
                 id,

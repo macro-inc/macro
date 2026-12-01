@@ -266,8 +266,8 @@ staged), `drain_wait`, `switch`, `restart_ready` and `rollback`. A phase
 that never ends records `completed = false`. The controller stamps
 `fenced_at` (drain start) and `restarted_at` (restart start) on the
 `agent_runtime_update` row as they happen, and `from_version`. The agent's
-next online report stamps `back_online_at` on the computer's newest update
-and emits `computer.runtime_update.back_online` with `unavailable_ms`
+next online report within 30 minutes of the restart (`BACK_ONLINE_WINDOW`)
+stamps `back_online_at` on the computer's newest update and emits `computer.runtime_update.back_online` with `unavailable_ms`
 (fence to online), `offline_ms` (restart to online) and the update's
 `outcome`, which is empty while it is still verifying. A rollback restarts
 the agent twice; only the first online report after the candidate's
@@ -275,7 +275,9 @@ restart counts, which is the restored runtime's when the candidate never
 came up. Stamps are best
 effort: a failed write logs a warning and never fails the update or the
 report. In Datadog, `operation_name:computer.runtime_update.back_online`
-gives p50/p95 of `@unavailable_ms` grouped by `@to_version`, and
+gives p50/p95 of `@unavailable_ms` grouped by `@to_version` (an agent that
+takes 30 minutes or more to come back is not in these; count updates with
+`restarted_at` set and no `back_online_at` for those), and
 `operation_name:computer.runtime_update.guest @outcome:rolled_back` counts
 rollbacks.
 

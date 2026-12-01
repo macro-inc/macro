@@ -86,13 +86,14 @@ where
                 fleet.update_guest_runtime(request.computer, request.id, &request.bundle, progress),
             );
             // Stamp each step as it happens: the restarted agent's online
-            // report can arrive before the update finishes.
-            let stamps = async {
+            // report can arrive before the update finishes. The stamps share
+            // the attempt's deadline, so a stalled write can't hold the result.
+            let stamps = tokio::time::timeout_at(attempt_deadline, async {
                 while let Some(step) = reported.recv().await {
                     self.stamp_runtime_update(holder, &request, &step).await;
                 }
-            };
-            let (report, ()) = tokio::join!(update, stamps);
+            });
+            let (report, _) = tokio::join!(update, stamps);
             let report = report.map_err(internal)?.map_err(internal)?;
             (report.outcome, report.from_version)
         } else {
