@@ -62,6 +62,23 @@ describe('model-owned search fields', () => {
     ).toBe('');
     expect(extractedSearchFields({ query: null, type: 'all' }).query).toBe('');
   });
+  it('filters a document search by the author it names, as Search reads author:', () => {
+    const fields = extractedSearchFields({
+      type: 'document-or-file',
+      query: 'frogs',
+      author: ['Julia'],
+    });
+    const resolved = resolveSearchFilters(
+      JSON.stringify(fields.searchFilters),
+      [julia],
+      []
+    );
+    expect(fields.query).toBe('frogs');
+    expect(resolved.unresolved).toEqual([]);
+    expect(compileSearchQuery(resolved.state).include?.documentOwnerId).toEqual(
+      [julia.id]
+    );
+  });
   it('maps task status and priority while distinguishing assignees from creators', () => {
     const fields = extractedSearchFields({
       type: 'task',

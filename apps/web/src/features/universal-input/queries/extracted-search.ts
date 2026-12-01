@@ -96,18 +96,14 @@ export function extractedSearchFields(input: SearchExtraction) {
         inboxIds: value.inboxes.length ? value.inboxes : undefined,
       });
     })
-    .with(
-      {
-        type: P.union(
-          'all',
-          'document-or-file',
-          'folders',
-          'agent',
-          'calendar'
-        ),
-      },
-      () => {}
-    )
+    .with({ type: 'document-or-file' }, (value) => {
+      // Search reads `author:` beside `type:doc` as the document's owner.
+      filters.task = searchFiltersSchema.shape.task.parse({
+        ...filters.task,
+        createdBy: value.author,
+      });
+    })
+    .with({ type: P.union('all', 'folders', 'agent', 'calendar') }, () => {})
     .exhaustive(() => {
       throw new Error('Choose a supported search type');
     });
