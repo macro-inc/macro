@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO team_agent_stdio_servers (agent_user_id, name, description)\n               SELECT $1, catalog.name, catalog.description\n               FROM UNNEST($2::text[], $3::text[]) AS catalog (name, description)\n               ON CONFLICT (agent_user_id, name)\n               DO UPDATE SET\n                   description = EXCLUDED.description,\n                   enabled = team_agent_stdio_servers.enabled\n                       AND team_agent_stdio_servers.description = EXCLUDED.description",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b15b752d0d6e0f75931cf86f650ddf0803e2ddbec722d4b7ae727c51ae71a80"
+}

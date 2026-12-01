@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM team_agent_stdio_servers\n               WHERE agent_user_id = $1 AND NOT (name = ANY($2::text[]))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dd1e0228b0969553a8a88cfd34461bf6f15796111f73e80f436cc0d94d68c8ee"
+}

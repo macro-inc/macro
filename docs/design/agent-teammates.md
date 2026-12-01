@@ -85,10 +85,16 @@ The agent's process is the only one that holds its credentials.
   that adds the key, for HTTP calls and for the call speech WebSockets only.
 - **Claude Code and scripts** run under bubblewrap with the credentials
   directory hidden, so a script that guesses the path finds nothing.
-- **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
+- **Stdio MCP servers** Claude Code gets directly (computer-use-linux) come
+  from `MUPPET_MCP_SERVERS_JSON`. Local servers scripts reach through the `mcp`
+  capability come only from the image's catalog, `MUPPET_MCP_STDIO_CATALOG_JSON`
+  (the `mcpStdioCatalog` option), and only once the owner turned them on (see
+  Connected apps).
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
-  the first refusal of a day DMs the owner.
+  the first refusal of a day DMs the owner. Connected-app and stdio calls are
+  capped per wake and per day too (`mcpCallsPerWake`, `mcpCallsPerDay`;
+  200 and 2000 by default), enforced in the agent's relay.
 
 The runtime's contract with the image (variables, exit codes, files) is in
 `packages/starter-agent/README.md`.
@@ -105,6 +111,24 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
+
+## Connected apps
+
+A teammate's owner connects apps (the connector catalog: Pipedream or
+Macro Connect) and remote MCP servers for it in Macro, through
+`/teammates/{account}/connectors` (the `/connectors` routes, for an account
+its inviter manages while they are on its team; never a program, and never
+the teammate itself, which `/connectors` refuses). The connections are stored under the teammate's own
+account, whichever vendor account the owner signs in to, and removing one
+revokes it. The teammate's scripts list, search and call them through
+`/teammates/me/connected-apps…` on the harness, with the teammate's own key
+through the relay: the same egress credential resolution and call budgets as
+a session, over everything it connected, and no approval step. Local stdio
+servers run only from the image's catalog (the allowlist the teammate
+reports at `/teammates/me/stdio-servers`) and only when its owner turned
+them on; a changed description turns a server off. The runtime enforces that
+gate, so against a teammate that edits its own code it is advisory, like any
+process it could start from its shell.
 
 ## Secrets
 

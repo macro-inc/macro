@@ -76,6 +76,18 @@ stacks. Process isolation belongs to
   `CodeModeError::ConnectedAppRateLimited` (HTTP 429 with `Retry-After`) is
   a call egress's budget (`agent_egress::outbound::budgeted_mcp`) could not
   get through; it did not run.
+- `src/domain/teammate_apps.rs`: an agent teammate's own connected apps and
+  local stdio servers, outside any session. `GET|POST /teammates/me/connected-apps…`
+  (`src/inbound/teammate_router.rs`) admits only a teammate's own account
+  (`Teammates`, over `team_agents`) and calls through `agent_egress`'s
+  `AccountMcpExchange` (harness adapter
+  `agent_harness_service/src/code_mode/teammate_apps.rs`): nothing is held
+  for approval, since a teammate spends only its own connections. Search is
+  `connected_apps::search_across`, shared with executions.
+  `GET|PUT /teammates/me/stdio-servers` reads and reports the image's stdio
+  catalog (the allowlist); `GET /teammates/{account}/stdio-servers` and
+  `PUT …/{name}` let only the teammate's owner (its inviter) turn servers on.
+  Rows are `team_agent_stdio_servers` (`src/outbound/stdio_servers.rs`).
 - `src/domain/ui_commands.rs`: a running execution's `macro.ui.open`.
   `POST /agent-sessions/{id}/ui-commands` admits the same way connected apps
   do, then sends only for a turn a person prompted from an app tab

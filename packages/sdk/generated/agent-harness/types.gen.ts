@@ -3034,6 +3034,16 @@ export type SetAgentSessionArchivedRequest = {
     archived: boolean;
 };
 
+/**
+ * Turn a stdio server on or off.
+ */
+export type SetStdioServer = {
+    /**
+     * Whether the teammate may run it.
+     */
+    enabled: boolean;
+};
+
 export type SharePermissionV2 = {
     /**
      * The channel share permissions for the item
@@ -3066,6 +3076,48 @@ export type StartFreshAgentConversationRequest = {
      * Current session id shown in the conversation metadata.
      */
     sessionId: string;
+};
+
+/**
+ * The image's catalog, as the teammate reports it.
+ */
+export type StdioCatalog = {
+    /**
+     * Every server the image can run.
+     */
+    catalog: Array<StdioCatalogEntry>;
+};
+
+/**
+ * One local stdio server the teammate's image can run.
+ */
+export type StdioCatalogEntry = {
+    /**
+     * What it does, from the catalog.
+     */
+    description: string;
+    /**
+     * Its name in the image's catalog.
+     */
+    name: string;
+};
+
+/**
+ * One local stdio server and whether the owner turned it on.
+ */
+export type StdioServer = {
+    /**
+     * What it does, from the catalog.
+     */
+    description: string;
+    /**
+     * Whether the teammate may run it.
+     */
+    enabled: boolean;
+    /**
+     * Its name in the image's catalog.
+     */
+    name: string;
 };
 
 /**
@@ -5206,6 +5258,190 @@ export type ClaudeSignOutResponses = {
 };
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    401: unknown;
+    403: unknown;
+};
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type SearchOwnConnectedAppToolsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Keywords matched against tool names and descriptions, e.g. `linear issue`.
+         */
+        query: string;
+    };
+    url: '/teammates/me/connected-apps/tools';
+};
+
+export type SearchOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: unknown;
+};
+
+export type SearchOwnConnectedAppToolsResponses = {
+    200: ConnectedToolSearch;
+};
+
+export type SearchOwnConnectedAppToolsResponse = SearchOwnConnectedAppToolsResponses[keyof SearchOwnConnectedAppToolsResponses];
+
+export type CallOwnConnectedAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/calls';
+};
+
+export type CallOwnConnectedAppToolErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+    404: unknown;
+    429: unknown;
+    502: unknown;
+};
+
+export type CallOwnConnectedAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnConnectedAppToolResponse = CallOwnConnectedAppToolResponses[keyof CallOwnConnectedAppToolResponses];
+
+export type ListOwnConnectedAppToolsData = {
+    body?: never;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/tools';
+};
+
+export type ListOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type ListOwnConnectedAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
+
+export type ListOwnStdioServersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/stdio-servers';
+};
+
+export type ListOwnStdioServersErrors = {
+    401: unknown;
+    403: unknown;
+};
+
+export type ListOwnStdioServersResponses = {
+    200: Array<StdioServer>;
+};
+
+export type ListOwnStdioServersResponse = ListOwnStdioServersResponses[keyof ListOwnStdioServersResponses];
+
+export type ReportOwnStdioServersData = {
+    body: StdioCatalog;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/stdio-servers';
+};
+
+export type ReportOwnStdioServersErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+};
+
+export type ReportOwnStdioServersResponses = {
+    200: Array<StdioServer>;
+};
+
+export type ReportOwnStdioServersResponse = ReportOwnStdioServersResponses[keyof ReportOwnStdioServersResponses];
+
+export type ListTeammateStdioServersData = {
+    body?: never;
+    path: {
+        /**
+         * The teammate's Macro user id
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/stdio-servers';
+};
+
+export type ListTeammateStdioServersErrors = {
+    401: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type ListTeammateStdioServersResponses = {
+    200: Array<StdioServer>;
+};
+
+export type ListTeammateStdioServersResponse = ListTeammateStdioServersResponses[keyof ListTeammateStdioServersResponses];
+
+export type SetTeammateStdioServerData = {
+    body: SetStdioServer;
+    path: {
+        /**
+         * The teammate's Macro user id
+         */
+        account: string;
+        /**
+         * The server's name in the image's catalog
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/stdio-servers/{name}';
+};
+
+export type SetTeammateStdioServerErrors = {
+    400: unknown;
+    401: unknown;
+    403: unknown;
+    404: unknown;
+};
+
+export type SetTeammateStdioServerResponses = {
+    204: void;
+};
+
+export type SetTeammateStdioServerResponse = SetTeammateStdioServerResponses[keyof SetTeammateStdioServerResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

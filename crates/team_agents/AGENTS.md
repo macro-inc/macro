@@ -87,7 +87,11 @@ agent runtime reports the same way.
 ## Start here
 
 - `src/domain/service.rs`: invite, list, remove and enrollment issuance.
-- `src/domain/ports.rs`: what the service needs from other crates.
+- `src/domain/ports.rs`: what the service needs from other crates, and
+  `TeamAgentManagers`, which other services ask who manages a teammate (its
+  inviter while on its team; `PgTeamAgentsRepo` answers). The harness uses it
+  to admit a teammate's own connected-app routes and its owner's
+  connection and stdio-server routes.
 - `src/domain/admission.rs`: agent admission for the vault.
 
 ## Scope

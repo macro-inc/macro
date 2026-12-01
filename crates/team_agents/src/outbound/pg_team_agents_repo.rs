@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
-use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
+use crate::domain::ports::{AgentAccounts, TeamAgentManagers, TeamAgentRepository};
 
 #[cfg(test)]
 mod test;
@@ -41,6 +41,30 @@ impl PgTeamAgentsRepo {
     /// Build the repository on a pool.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+}
+
+impl TeamAgentManagers for PgTeamAgentsRepo {
+    type Err = PgTeamAgentsError;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<Option<Option<MacroUserIdStr<'static>>>, PgTeamAgentsError> {
+        let row = sqlx::query!(
+            r#"SELECT member.user_id AS "manager?"
+               FROM team_agents agent
+               LEFT JOIN team_user member
+                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by
+               WHERE agent.user_id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(|row| row.manager.map(user_id).transpose())
+            .transpose()
     }
 }
 

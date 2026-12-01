@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE team_agent_stdio_servers\n               SET enabled = $3\n               WHERE agent_user_id = $1 AND name = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44dda26654d0aeac6df3c0da6ef4e5d655b095e224e51cc753bdb4c54367ffa7"
+}

@@ -4180,6 +4180,349 @@
         }
       }
     },
+    "/teammates/me/connected-apps": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The connected apps and custom MCP servers the calling teammate has.",
+        "operationId": "list_own_connected_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Find tools across the calling teammate's connected apps by keywords.",
+        "operationId": "search_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Keywords matched against tool names and descriptions, e.g. `linear issue`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolSearch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/calls": {
+      "post": {
+        "tags": ["teammates"],
+        "summary": "Call one tool of the calling teammate's connected app, as the teammate.",
+        "operationId": "call_own_connected_app_tool",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallConnectedTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          },
+          "502": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The tools one of the calling teammate's connected apps serves.",
+        "operationId": "list_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedTool"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/me/stdio-servers": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The local stdio servers the calling teammate's image can run, and which\nits owner turned on.",
+        "operationId": "list_own_stdio_servers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StdioServer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": ["teammates"],
+        "summary": "Report the calling teammate's image catalog of local stdio servers.",
+        "operationId": "report_own_stdio_servers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StdioCatalog"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StdioServer"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/{account}/stdio-servers": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "An owned teammate's local stdio servers, for its owner.",
+        "operationId": "list_teammate_stdio_servers",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The teammate's Macro user id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StdioServer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/teammates/{account}/stdio-servers/{name}": {
+      "put": {
+        "tags": ["teammates"],
+        "summary": "Turn an owned teammate's local stdio server on or off.",
+        "operationId": "set_teammate_stdio_server",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The teammate's Macro user id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The server's name in the image's catalog",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStdioServer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/universal_input/classify": {
       "post": {
         "tags": ["universal_input::inbound::axum_router"],
@@ -8709,6 +9052,18 @@
           }
         }
       },
+      "SetStdioServer": {
+        "type": "object",
+        "description": "Turn a stdio server on or off.",
+        "required": ["enabled"],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the teammate may run it."
+          }
+        },
+        "additionalProperties": false
+      },
       "SharePermissionV2": {
         "type": "object",
         "required": ["id", "owner"],
@@ -8784,6 +9139,56 @@
             "type": "string",
             "format": "uuid",
             "description": "Current session id shown in the conversation metadata."
+          }
+        }
+      },
+      "StdioCatalog": {
+        "type": "object",
+        "description": "The image's catalog, as the teammate reports it.",
+        "required": ["catalog"],
+        "properties": {
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StdioCatalogEntry"
+            },
+            "description": "Every server the image can run."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StdioCatalogEntry": {
+        "type": "object",
+        "description": "One local stdio server the teammate's image can run.",
+        "required": ["name", "description"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it does, from the catalog."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the image's catalog."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StdioServer": {
+        "type": "object",
+        "description": "One local stdio server and whether the owner turned it on.",
+        "required": ["name", "description", "enabled"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it does, from the catalog."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the teammate may run it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the image's catalog."
           }
         }
       },
@@ -9265,6 +9670,10 @@
     {
       "name": "agent-sessions",
       "description": "Agent sessions"
+    },
+    {
+      "name": "teammates",
+      "description": "An agent teammate's own connected apps"
     },
     {
       "name": "agent-models",

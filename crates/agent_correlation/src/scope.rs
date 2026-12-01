@@ -132,6 +132,10 @@ const SENDS: &[(&str, &str)] = &[
         "POST",
         "/agent-sessions/{id}/code-executions/{id}/connected-apps/servers",
     ),
+    // An agent teammate's own app calls, and what may run on its computer.
+    ("POST", "/teammates/me/connected-apps/{id}/{id}/calls"),
+    ("PUT", "/teammates/me/stdio-servers"),
+    ("PUT", "/teammates/{id}/stdio-servers/{id}"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),

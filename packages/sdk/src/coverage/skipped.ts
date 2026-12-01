@@ -25,6 +25,17 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps and stdio servers: its runtime's
+  // `mcp` capability calls them through its relay, and its owner manages
+  // them in the web app.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'listOwnStdioServers',
+  'listTeammateStdioServers',
+  'reportOwnStdioServers',
+  'searchOwnConnectedAppTools',
+  'setTeammateStdioServer',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',

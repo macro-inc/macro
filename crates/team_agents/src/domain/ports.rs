@@ -80,6 +80,21 @@ pub trait AgentAccounts: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AgentAccountFacts>, Self::Err>> + Send;
 }
 
+/// Who manages an agent teammate: the person who invited it, while they
+/// are on its team. Services that let a teammate's owner change what it may
+/// use (its connections, its local servers) ask here.
+pub trait TeamAgentManagers: Send + Sync + 'static {
+    /// Storage failure.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// `None` when `user` is no teammate; `Some(None)` for a teammate nobody
+    /// manages now (its inviter left the team or was deleted).
+    fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<Option<MacroUserIdStr<'static>>>, Self::Err>> + Send;
+}
+
 /// Team membership through the teams domain.
 pub trait TeamMembership: Send + Sync + 'static {
     /// Join the agent to the receipt's team with an included seat.

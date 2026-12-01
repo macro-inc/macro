@@ -64,6 +64,12 @@ foreign key: the contacts worker removes them on account deletion.
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
 
+`team_agent_stdio_servers` is owned by `agent_code_mode`
+(`outbound/stdio_servers.rs`): each agent teammate's image catalog of local
+stdio MCP servers and which its owner turned on. It cascades with the
+teammate's `team_agents` row; reports serialize on a transaction advisory
+lock, never a lock on `team_agents`.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,
