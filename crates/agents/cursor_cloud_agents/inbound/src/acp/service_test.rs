@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use agent_client_protocol::schema::v1::{ContentBlock, SessionId, SessionUpdate, TextContent};
+use agent_client_protocol::schema::v1::{
+    ContentBlock, SessionId, SessionUpdate, StopReason, TextContent,
+};
 use cursor_cloud_agents_core::event::{CursorEvent, InteractionUpdate, ToolCallEvent, Truncation};
 use cursor_cloud_agents_core::journal::{CursorJournal, JournalInput};
 use cursor_cloud_agents_core::memory_journal::MemoryJournal;

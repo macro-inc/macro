@@ -782,17 +782,19 @@ index b6eda633183..c23ce936588 100644
  
 diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
 new file mode 100644
-index 00000000000..9face4829aa
+index 00000000000..7b23d9defe0
 --- /dev/null
 +++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,382 @@
 +//! The session service driven through the served ACP transport: what a
 +//! client's load shows, folded as the web app folds it.
 +
 +use std::path::Path;
 +use std::sync::Arc;
 +
-+use agent_client_protocol::schema::v1::{ContentBlock, SessionId, SessionUpdate, TextContent};
++use agent_client_protocol::schema::v1::{
++    ContentBlock, SessionId, SessionUpdate, StopReason, TextContent,
++};
 +use cursor_cloud_agents_core::event::{CursorEvent, InteractionUpdate, ToolCallEvent, Truncation};
 +use cursor_cloud_agents_core::journal::{CursorJournal, JournalInput};
 +use cursor_cloud_agents_core::memory_journal::MemoryJournal;
@@ -1170,10 +1172,10 @@ diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs b/c
 similarity index 94%
 rename from crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs
 rename to crates/agents/cursor_cloud_agents/inbound/src/acp/service_test/fold.rs
-index 1540f00b110..1e3d0f80254 100644
+index 1540f00b110..8d56154b4c4 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/service/test/fold.rs
 +++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test/fold.rs
-@@ -1,10 +1,10 @@
+@@ -1,10 +1,11 @@
  //! Actual served Cursor load frames, folded by the same generic machine as WASM.
  use super::*;
 +use crate::acp::{AcpNotifier, serve_transport};
@@ -1182,10 +1184,11 @@ index 1540f00b110..1e3d0f80254 100644
  use agent_fold::domain::model::FoldedMessage;
  use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
 -use cursor_cloud_agents_inbound::acp::{AcpNotifier, serve_transport};
++use futures::StreamExt as _;
  
  pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
      replay_with_tail(journal, id, None).await
-@@ -36,7 +36,7 @@ pub(super) async fn replay_with_runs(
+@@ -36,7 +37,7 @@ pub(super) async fn replay_with_runs(
          notifier.clone(),
          FixedChooser(None, false),
          journal,
@@ -1194,7 +1197,7 @@ index 1540f00b110..1e3d0f80254 100644
      ));
      service.restore_session(id.clone(), Some(CursorAgentId::new("agent")), None);
      let (agent, mut client) = Channel::duplex();
-@@ -231,18 +231,16 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
+@@ -231,18 +232,16 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
          let cursor = FakeCursor::new();
          let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
          let notifier = AcpNotifier::new().with_reload(reload_tx);
@@ -1216,7 +1219,7 @@ index 1540f00b110..1e3d0f80254 100644
          let late_gate = if late {
              Some(cursor.script_create_gate())
          } else {
-@@ -437,30 +435,20 @@ fn conversation_texts(messages: &[FoldedMessage]) -> Vec<String> {
+@@ -437,30 +436,20 @@ fn conversation_texts(messages: &[FoldedMessage]) -> Vec<String> {
  
  #[tokio::test]
  async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without_stealing_turn() {
@@ -1250,7 +1253,7 @@ index 1540f00b110..1e3d0f80254 100644
          .await
          .unwrap();
      let opened = CursorEvent::ToolCall(ToolCallEvent {
-@@ -478,17 +466,15 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
+@@ -478,17 +467,15 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
      ];
      for event in &prefix {
          service
@@ -1271,7 +1274,7 @@ index 1540f00b110..1e3d0f80254 100644
      assert_eq!(
          loaded.len(),
          2,
-@@ -515,7 +501,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
+@@ -515,7 +502,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
          CursorEvent::Done,
      ]);
      let messages = replay_with_runs(
@@ -1280,7 +1283,7 @@ index 1540f00b110..1e3d0f80254 100644
          id,
          Some(vec![
              (r1, recovered),
-@@ -563,16 +549,16 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
+@@ -563,16 +550,16 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
      let cursor = FakeCursor::new();
      let (reload_tx, mut reload_rx) = tokio::sync::mpsc::unbounded_channel();
      let notifier = AcpNotifier::new().with_reload(reload_tx);

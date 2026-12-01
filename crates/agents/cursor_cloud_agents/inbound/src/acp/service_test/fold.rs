@@ -5,6 +5,7 @@ use agent_client_protocol::{Channel, RawJsonRpcMessage, TransportFrame};
 use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
 use agent_fold::domain::model::FoldedMessage;
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+use futures::StreamExt as _;
 
 pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
     replay_with_tail(journal, id, None).await
