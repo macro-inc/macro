@@ -37966,6 +37966,7 @@
           "startedAt",
           "shareWithTeam",
           "isActive",
+          "recordingEnabled",
           "participants",
           "guests",
           "transcript"
@@ -38028,6 +38029,10 @@
               "$ref": "#/components/schemas/CallRecordParticipant"
             },
             "description": "Macro-account participants (both active and historic)."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
           },
           "recordingPreviewUrl": {
             "type": ["string", "null"],

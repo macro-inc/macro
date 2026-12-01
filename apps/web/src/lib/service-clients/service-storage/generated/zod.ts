@@ -4839,6 +4839,11 @@ export const getCallRecordResponse = zod
           )
       )
       .describe('Macro-account participants (both active and historic).'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
+      ),
     recordingPreviewUrl: zod
       .string()
       .nullish()

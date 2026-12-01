@@ -2832,6 +2832,11 @@ export type CallRecord = {
      */
     participants: Array<CallRecordParticipant>;
     /**
+     * Whether the call's owner recorded it. When false, no recording,
+     * transcript or AI summary was made. Imported calls are always true.
+     */
+    recordingEnabled: boolean;
+    /**
      * Presigned URL for the call recording preview image, if available.
      */
     recordingPreviewUrl?: string | null;

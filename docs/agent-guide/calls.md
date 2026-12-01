@@ -813,9 +813,10 @@ call, or the organizer of a meeting (`calls.created_by` in both cases). When a
 call starts, it copies its owner's Settings › Calls choices onto its `calls`
 row, so changing them mid-call never affects a call in progress. With
 **Record calls** off, neither the recorder (egress) nor the transcription agent
-starts, so the call has no recording, transcript or AI summary; its record
-page shows the title, people and chat, and `call.started` reports
-`recording_enabled: false`. With **Tell people they’re being recorded** on
+starts, so the call has no recording, transcript or AI summary; the call
+record carries `recordingEnabled: false` (kept when the call is archived), its
+page shows the title, people and chat, and its Transcript says the call wasn't
+recorded. `call.started` reports `recording_enabled: false`. With **Tell people they’re being recorded** on
 (and recording on), every join response except the owner's carries
 `recordingNotice: true`, and the in-call surface (`CallOverlay`, for channel
 calls, meetings and guests) shows **This call is being recorded** once

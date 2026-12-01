@@ -1852,6 +1852,7 @@ fn call_record_for_mutation() -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -2999,6 +3000,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: vec![CallRecordTranscriptSegment {

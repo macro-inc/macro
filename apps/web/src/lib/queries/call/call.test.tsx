@@ -128,6 +128,7 @@ const record = (over: Partial<CallRecord>): CallRecord => ({
   transcript: [],
   teamShareAccessLevel: null,
   shareWithTeam: false,
+  recordingEnabled: true,
   ...over,
 });
 
@@ -158,6 +159,7 @@ describe('call team sharing helpers', () => {
       queryClient.getQueryData(callKeys.record(standalone.callId).queryKey)
     ).toMatchObject({
       shareWithTeam: false,
+      recordingEnabled: true,
       teamShareAccessLevel: null,
     });
   });
@@ -192,6 +194,7 @@ describe('call team sharing helpers', () => {
       sharePermissionFromCallRecord(
         record({
           shareWithTeam: false,
+          recordingEnabled: true,
           teamShareAccessLevel: null,
         })
       )
@@ -267,6 +270,7 @@ describe('call team sharing helpers', () => {
         record({
           isActive: false,
           shareWithTeam: false,
+          recordingEnabled: true,
           teamShareAccessLevel: null,
         })
       )
@@ -287,6 +291,7 @@ describe('call team sharing helpers', () => {
     expect(queryClient.getQueryData<CallRecord>(key)).toMatchObject({
       teamShareAccessLevel: null,
       shareWithTeam: false,
+      recordingEnabled: true,
     });
   });
 
