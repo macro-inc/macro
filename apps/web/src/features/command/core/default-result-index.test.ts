@@ -58,6 +58,12 @@ describe('defaultCommandResultIndex', () => {
     expect(
       defaultCommandResultIndex([search('"plan q3"'), row('Q3 plan')])
     ).toBe(0);
+    expect(
+      defaultCommandResultIndex([search('"q3,plan"'), row('q3 draft plan')])
+    ).toBe(0);
+    expect(
+      defaultCommandResultIndex([search('pine,teo'), row('Teo, Pine')])
+    ).toBe(1);
   });
 
   it('reads #name as the channel name it asks for', () => {

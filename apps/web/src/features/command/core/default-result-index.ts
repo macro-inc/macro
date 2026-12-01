@@ -1,3 +1,4 @@
+import { isPhraseQuote } from '@app/components/view-shell/search-terms';
 import {
   isUnfinishedEmailSearchOperator,
   readsAsEmailSearchOperator,
@@ -29,10 +30,19 @@ function asksForSearch(query: string) {
  * not: such a match finds nearly any short query. */
 function holdsEveryWord(row: CommandRow, query: string) {
   const text = foldName(row.searchText);
-  const words = splitSearchTerms(foldName(query)).flatMap((term) =>
-    term.split(',').filter(Boolean)
-  );
+  const words = splitSearchTerms(commasAsSpaces(foldName(query)));
   return words.length > 0 && words.every((word) => text.includes(word));
+}
+
+/** Commas separate words, as spaces do, except inside a quoted phrase. */
+function commasAsSpaces(query: string) {
+  let quoted = false;
+  let text = '';
+  for (const char of query) {
+    if (isPhraseQuote(char)) quoted = !quoted;
+    text += char === ',' && !quoted ? ' ' : char;
+  }
+  return text;
 }
 
 /**
