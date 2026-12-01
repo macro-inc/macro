@@ -42,7 +42,10 @@ const PROMPTS: &[(&str, &[&str])] = &[
         "Ping me on the Q3 plan doc at 9am tomorrow",
         &["routines", "notifications"],
     ),
-    ("Ping Sam about the launch checklist task", &["notifications"]),
+    (
+        "Ping Sam about the launch checklist task",
+        &["notifications"],
+    ),
     (
         "Add a Status column to the Hiring table and mark the first three rows done",
         &["databases"],
