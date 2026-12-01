@@ -88,6 +88,16 @@
     line-height: var(--text-base--line-height);
   }
 
+  /* Both time-grid renderers use the same Week event content. Keep its
+     outer event rectangle and the slot geometry unchanged. */
+  html[data-touch-device="true"] .calendar-view :is(.fc, .calendar-light-grid) .fc-timeGridWeek-view .calendar-event-title {
+    font-size: var(--text-xxs);
+    line-height: var(--leading-normal);
+  }
+
+  html[data-touch-device="true"] .calendar-view :is(.fc, .calendar-light-grid) .fc-timeGridWeek-view :is(.calendar-event-content-layout, .calendar-event-content-layout-single-line) {
+    padding: 1px 4px;
+  }
   html[data-touch-device="true"] .calendar-view .fc-timeGridDay-view .fc-col-header-cell {
     text-align: left;
   }

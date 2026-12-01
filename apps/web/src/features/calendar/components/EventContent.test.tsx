@@ -3,6 +3,10 @@
  */
 
 import type { CalendarEvent } from '@app/features/calendar/types';
+import {
+  layoutPhoneMonthWeek,
+  phoneMonthBarCapacity,
+} from '@app/features/calendar-view/core/phone-month-layout';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -123,6 +127,64 @@ describe('the location on a day view event chip', () => {
       expect(screen.getByText(location)).toBeTruthy();
       cleanup();
     }
+  });
+});
+
+describe('phone Month row density', () => {
+  it('fits one more complete row at five and six week heights', () => {
+    expect(phoneMonthBarCapacity(500, 5)).toBe(3);
+    expect(phoneMonthBarCapacity(600, 6)).toBe(3);
+    expect(phoneMonthBarCapacity(800, 6)).toBe(4);
+  });
+
+  it('keeps per-day overflow independent of a busy neighboring day', () => {
+    const shared = event({
+      id: 'shared',
+      allDay: true,
+      start: '2026-11-02',
+      end: '2026-11-04',
+    });
+    const monday = new Date(2026, 10, 2);
+    const tuesday = new Date(2026, 10, 3);
+    const capacity = phoneMonthBarCapacity(500, 5);
+    const layout = layoutPhoneMonthWeek(
+      [
+        {
+          date: monday,
+          events: [
+            shared,
+            ...Array.from({ length: 3 }, (_, index) =>
+              event({
+                id: `monday-${index}`,
+                allDay: true,
+                start: '2026-11-02',
+                end: '2026-11-03',
+              })
+            ),
+          ],
+        },
+        {
+          date: tuesday,
+          events: [
+            shared,
+            event({
+              id: 'tuesday',
+              allDay: true,
+              start: '2026-11-03',
+              end: '2026-11-04',
+            }),
+          ],
+        },
+      ],
+      capacity
+    );
+
+    expect(layout.hidden).toEqual([2, 0]);
+    expect(
+      layout.bars
+        .filter((bar) => bar.startColumn === 1)
+        .map((bar) => bar.event.id)
+    ).toContain('tuesday');
   });
 });
 
