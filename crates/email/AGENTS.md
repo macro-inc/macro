@@ -746,6 +746,16 @@ tools — hexagonal, heavily feature-gated.
   (link deletion) retries in the same delivery, each a bounded number of times
   inside its lease or visibility timeout. The purge's batches run in
   `email_db_client` without the timeout.
+- `maintain_lease` (`domain/mailbox.rs`) renews a unit's lease every 30 s
+  beside the unit, never instead of it: a renewal can wait on a row the
+  unit's open transaction holds (a message's ingest locks its queue row), and
+  a unit left unpolled while it waits never commits, so its transaction held
+  the mailbox's link row until the database's 5-minute
+  idle-in-transaction timeout. The unit wins when both are ready, a renewal
+  still running when the unit ends is awaited (never dropped mid-query), and
+  a renewal's lock timeout waits for the next tick; any other renewal error
+  cancels the unit. A message's `complete_message` runs after its renewals
+  stop, since it deletes the leased row.
 - The user writes in `email_pg_repo` that lock an inbox's link row (draft
   save and send admission, attachments, discard, resolution, transfer,
   scheduling, Undo send, mailbox actions, sender policy) open with
@@ -873,12 +883,20 @@ tools — hexagonal, heavily feature-gated.
   never requeues the folder. Off, live passes are not claimed and rounds read
   as before. Health, progress, import completion and the folder counts read
   `kind = 'mail_folder'` only: keep live passes out of them.
-- "outlook import completed" fires from `settle_import` (`mailbox_pg.rs`)
-  under the link lock, once per import run: the folder-catalog stream's
-  `import_completed_at` is stamped when every folder is enumerated and no
-  import row is left. A resync must reset `import_started_at` and
-  `import_completed_at` and log "outlook import started", as
-  `outbound/mailbox_pg/lifecycle.rs` does.
+- "outlook import completed" fires once per import run, decided by
+  `settle_import` (`outbound/mailbox_pg/settle.rs`) under the link lock: the
+  folder-catalog stream's `import_completed_at` is stamped when every folder
+  is enumerated and no import row is left. A resync must reset
+  `import_started_at` and `import_completed_at` and log "outlook import
+  started", as `outbound/mailbox_pg/lifecycle.rs` does. Under the lock
+  `settle_import` only decides: the completion's message count and the
+  attachment recheck it calls for read the whole mailbox, a minute or more on
+  a large one, so `finish_settle` runs them after the commit. The recheck
+  (`outlook.import.attachment_recheck`) runs on one worker at a time under a
+  transaction-scoped advisory lock, checks again that it is still due, and
+  stays due when it fails, for the next settle. Never put work that grows
+  with the mailbox inside a link-locked transaction: every webhook and sync
+  write for the mailbox waits on it.
 - A message reconciliation that keeps failing is abandoned
   (`message_retry` in `domain/mailbox.rs`), one the database refuses
   (`Unstorable`) after 3 tries, 10 minutes apart, as a Graph permanent

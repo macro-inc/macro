@@ -25,6 +25,7 @@ mod projection;
 mod purge;
 mod reimport;
 mod settings;
+mod settle;
 #[cfg(test)]
 mod test;
 mod watches;
@@ -361,8 +362,9 @@ impl MailboxSyncRepository for PgMailboxSync {
         .await
         .map_err(db_error)?
         .rows_affected();
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
         tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
         Ok(CommittedPage {
             queued,
             import_completed,
@@ -608,8 +610,9 @@ impl MailboxSyncRepository for PgMailboxSync {
         "#,lease.mailbox.link_id,lease.mailbox.sync_generation,lease.provider_id.as_str(),lease.lease_id,
             lease.notification.as_ref().map(|notification| notification.received_at))
             .execute(&mut *tx).await.map_err(db_error)?;
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
         tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
         Ok(import_completed)
     }
 
@@ -705,57 +708,6 @@ impl PgMailboxSync {
             return Err(MailboxError::Stale);
         }
         Ok(())
-    }
-
-    // Called under the link lock after each page or reconciliation, so one
-    // caller at a time sees the import finish.
-    async fn settle_import(
-        tx: &mut sqlx::PgConnection,
-        mailbox: MailboxKey,
-    ) -> Result<Option<ImportCompleted>, MailboxError> {
-        let state = sqlx::query!(r#"SELECT
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND initial_complete) AS "catalog_complete!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND import_completed_at IS NULL) AS "import_open!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='mail_folder' AND NOT attachments_rechecked) AS "recheck_pending!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind IN ('mail_folder','folder_catalog') AND NOT initial_complete) AS "streams_incomplete!",
-            EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND available_at <> 'infinity') AS "queued!",
-            EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND is_import AND available_at <> 'infinity') AS "imports_queued!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_one(&mut *tx).await.map_err(db_error)?;
-        let enumerated = state.catalog_complete && !state.streams_incomplete;
-        // All correspondence is now ingested, regardless of folder/page delivery order.
-        if enumerated && state.recheck_pending && !state.queued {
-            sqlx::query!(r#"
-                INSERT INTO email_projection_outbox(id,link_id,generation,payload)
-                SELECT gen_random_uuid(),m.link_id,$2,jsonb_build_object('kind','attachment_recheck','message_id',m.id)
-                FROM email_messages m WHERE m.link_id=$1 AND m.provider_id IS NOT NULL AND NOT m.is_draft
-                    AND EXISTS(SELECT 1 FROM email_attachments a WHERE a.message_id=m.id AND a.reference_url IS NULL)
-            "#,mailbox.link_id,mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?;
-            sqlx::query!("UPDATE email_sync_streams SET attachments_rechecked=true WHERE link_id=$1 AND generation=$2 AND kind='mail_folder'",mailbox.link_id,mailbox.sync_generation)
-                .execute(&mut *tx).await.map_err(db_error)?;
-        }
-        // The import run is done once every folder is enumerated and no import
-        // row is left but abandoned ones; live changes may still be queued.
-        if !(enumerated && state.import_open && !state.imports_queued) {
-            return Ok(None);
-        }
-        let Some(run) = sqlx::query!(r#"
-            UPDATE email_sync_streams SET import_completed_at = now()
-            WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND import_completed_at IS NULL
-            RETURNING import_started_at, import_completed_at AS "completed_at!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_optional(&mut *tx).await.map_err(db_error)? else {
-            return Ok(None);
-        };
-        let size = sqlx::query!(r#"SELECT
-            (SELECT count(*) FROM email_messages WHERE link_id=$1 AND provider_id IS NOT NULL) AS "messages!",
-            (SELECT count(*) FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='mail_folder') AS "folders!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_one(&mut *tx).await.map_err(db_error)?;
-        Ok(Some(ImportCompleted {
-            mailbox,
-            started_at: run.import_started_at,
-            completed_at: run.completed_at,
-            messages: size.messages,
-            folders: size.folders,
-        }))
     }
 }
 
