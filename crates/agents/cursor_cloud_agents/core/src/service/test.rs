@@ -2631,7 +2631,7 @@ struct RefusedChooser;
 impl RepositoryChooser for RefusedChooser {
     async fn choose(&self, _: &str, _: &Path) -> Result<SessionIntent, rootcause::Report> {
         Err(
-            rootcause::report!(agent_session::domain::error::AiAdmissionError::Unavailable)
+            rootcause::report!(agent_session_core::error::AiAdmissionError::Unavailable)
                 .into_dynamic(),
         )
     }
@@ -2640,7 +2640,7 @@ impl RepositoryChooser for RefusedChooser {
 #[cfg(feature = "postgres")]
 #[tokio::test]
 async fn admission_refusal_is_typed_aborted_and_never_sent_to_cursor() {
-    use agent_session::domain::error::AiAdmissionError;
+    use agent_session_core::error::AiAdmissionError;
     let cursor = FakeCursor::new();
     let service = CursorSessionService::new(
         cursor.clone(),

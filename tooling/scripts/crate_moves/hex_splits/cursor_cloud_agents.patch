@@ -82,17 +82,58 @@ index 35889f55c88..98a5771b6d4 100644
    read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
  
 diff --git a/crates/agents/cursor_cloud_agents/core/Cargo.toml b/crates/agents/cursor_cloud_agents/core/Cargo.toml
-index 2a23a03fba7..fb73da686ed 100644
+index 2a23a03fba7..bd25bb3bf9c 100644
 --- a/crates/agents/cursor_cloud_agents/core/Cargo.toml
 +++ b/crates/agents/cursor_cloud_agents/core/Cargo.toml
-@@ -7,6 +7,7 @@ version = "0.1.0"
+@@ -6,14 +6,15 @@ version = "0.1.0"
+ 
  [features]
  default = ["postgres"]
- postgres = ["dep:agent_session"]
+-postgres = ["dep:agent_session"]
++postgres = ["dep:agent_session_core"]
 +# Fakes, recorded fixtures and service hooks other crates test with.
  test-utils = []
  
  [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent-client-protocol = { workspace = true }
+ agent_runtime_protocol = { workspace = true }
+-agent_session = { workspace = true, default-features = true, optional = true }
++agent_session_core = { workspace = true, default-features = true, optional = true }
+ bytes = { workspace = true }
+ futures = { workspace = true }
+ nom = { workspace = true }
+@@ -22,7 +23,7 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sse-core = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["io-std", "io-util", "net", "sync", "time"] }
++tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+ tokio-util = { workspace = true, features = ["compat"] }
+ tracing = { workspace = true }
+ 
+diff --git a/crates/agents/cursor_cloud_agents/core/src/error.rs b/crates/agents/cursor_cloud_agents/core/src/error.rs
+index 7085fd0377a..40fdfac03ae 100644
+--- a/crates/agents/cursor_cloud_agents/core/src/error.rs
++++ b/crates/agents/cursor_cloud_agents/core/src/error.rs
+@@ -11,7 +11,7 @@ pub enum SessionError {
+     /// A Macro-funded hosted helper was refused; the owner's Cursor budget is unrelated.
+     #[cfg(feature = "postgres")]
+     #[error(transparent)]
+-    Admission(#[from] agent_session::domain::error::AiAdmissionError),
++    Admission(#[from] agent_session_core::error::AiAdmissionError),
+     /// The client referenced a session this agent never created.
+     #[error("unknown session {0}")]
+     UnknownSession(SessionId),
+@@ -38,7 +38,7 @@ impl From<rootcause::Report> for SessionError {
+     fn from(report: rootcause::Report) -> Self {
+         #[cfg(feature = "postgres")]
+         if let Some(error) =
+-            report.downcast_current_context::<agent_session::domain::error::AiAdmissionError>()
++            report.downcast_current_context::<agent_session_core::error::AiAdmissionError>()
+         {
+             return Self::Admission(*error);
+         }
 diff --git a/crates/agents/cursor_cloud_agents/core/src/event.rs b/crates/agents/cursor_cloud_agents/core/src/event.rs
 index cbf8e509798..973ecb82d11 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/event.rs
@@ -229,7 +270,7 @@ index 6f940073476..a4a11d921f4 100644
  where
      Cursor: CursorAgents + CursorArtifacts + RunStream,
 diff --git a/crates/agents/cursor_cloud_agents/core/src/service/test.rs b/crates/agents/cursor_cloud_agents/core/src/service/test.rs
-index 04e06e9b2a9..38330aa690c 100644
+index 04e06e9b2a9..a768d47dc43 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/service/test.rs
 +++ b/crates/agents/cursor_cloud_agents/core/src/service/test.rs
 @@ -22,7 +22,7 @@ fn service(repo: Option<RepoUrl>) -> (Arc<Service>, FakeCursor, RecordingNotifie
@@ -647,7 +688,23 @@ index 04e06e9b2a9..38330aa690c 100644
          NoArtifactStore,
      ));
      let id = service.new_session(Path::new(""), vec![]);
-@@ -2961,7 +2646,7 @@ async fn admission_refusal_is_typed_aborted_and_never_sent_to_cursor() {
+@@ -2946,7 +2631,7 @@ struct RefusedChooser;
+ impl RepositoryChooser for RefusedChooser {
+     async fn choose(&self, _: &str, _: &Path) -> Result<SessionIntent, rootcause::Report> {
+         Err(
+-            rootcause::report!(agent_session::domain::error::AiAdmissionError::Unavailable)
++            rootcause::report!(agent_session_core::error::AiAdmissionError::Unavailable)
+                 .into_dynamic(),
+         )
+     }
+@@ -2955,13 +2640,13 @@ impl RepositoryChooser for RefusedChooser {
+ #[cfg(feature = "postgres")]
+ #[tokio::test]
+ async fn admission_refusal_is_typed_aborted_and_never_sent_to_cursor() {
+-    use agent_session::domain::error::AiAdmissionError;
++    use agent_session_core::error::AiAdmissionError;
+     let cursor = FakeCursor::new();
+     let service = CursorSessionService::new(
          cursor.clone(),
          RecordingNotifier::new(),
          RefusedChooser,

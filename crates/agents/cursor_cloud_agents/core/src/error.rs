@@ -11,7 +11,7 @@ pub enum SessionError {
     /// A Macro-funded hosted helper was refused; the owner's Cursor budget is unrelated.
     #[cfg(feature = "postgres")]
     #[error(transparent)]
-    Admission(#[from] agent_session::domain::error::AiAdmissionError),
+    Admission(#[from] agent_session_core::error::AiAdmissionError),
     /// The client referenced a session this agent never created.
     #[error("unknown session {0}")]
     UnknownSession(SessionId),
@@ -38,7 +38,7 @@ impl From<rootcause::Report> for SessionError {
     fn from(report: rootcause::Report) -> Self {
         #[cfg(feature = "postgres")]
         if let Some(error) =
-            report.downcast_current_context::<agent_session::domain::error::AiAdmissionError>()
+            report.downcast_current_context::<agent_session_core::error::AiAdmissionError>()
         {
             return Self::Admission(*error);
         }

@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [features]
 default = ["postgres"]
-postgres = ["dep:agent_session"]
+postgres = ["dep:agent_session_core"]
 # Fakes, recorded fixtures and service hooks other crates test with.
 test-utils = []
 
@@ -14,7 +14,7 @@ test-utils = []
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent-client-protocol = { workspace = true }
 agent_runtime_protocol = { workspace = true }
-agent_session = { workspace = true, default-features = true, optional = true }
+agent_session_core = { workspace = true, default-features = true, optional = true }
 bytes = { workspace = true }
 futures = { workspace = true }
 nom = { workspace = true }
@@ -23,7 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sse-core = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["io-std", "io-util", "net", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
 tokio-util = { workspace = true, features = ["compat"] }
 tracing = { workspace = true }
 
