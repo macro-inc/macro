@@ -3,6 +3,9 @@
 
 use crate::domain::models::RuntimeVersion;
 
+#[cfg(test)]
+mod test;
+
 /// Where the frame document's script is served on the frame origin.
 pub const FRAME_SCRIPT_PATH: &str = "/__macro/frame/1.js";
 
@@ -16,5 +19,8 @@ pub const FRAME_SCRIPT: &str = include_str!("assets/frame-1.js");
 pub fn runtime_script(runtime: RuntimeVersion) -> &'static str {
     match runtime {
         RuntimeVersion::V1 => include_str!("assets/runtime-1.js"),
+        // Built from `packages/code-mode-sdk/src/artifact-runtime.ts` with
+        // the SDK, as code mode's bundle is.
+        RuntimeVersion::V2 => code_mode_assets::ARTIFACT_RUNTIME,
     }
 }
