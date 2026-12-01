@@ -25,6 +25,7 @@ import {
 import { PrAgentSessionsChip } from '@entity/views/PrAgentSessionsChip';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import {
+  assertQueryAccount,
   currentQueryAccount,
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
@@ -178,7 +179,10 @@ export function ReviewsBoard(props: {
     updatePending(review.id, { stage: toStage, updatedAt: review.updatedAt });
     try {
       await match(action)
-        .with('merge', () => merge.mutateAsync(target))
+        .with('merge', () => {
+          assertQueryAccount(account);
+          return merge.mutateAsync({ ...target, queryAccount: account });
+        })
         .with('convert-to-draft', () =>
           setDraft.mutateAsync({ ...target, draft: true })
         )

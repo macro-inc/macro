@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { queryClient } from '@queries/client';
+import { pullRequestMentionKeys } from '@queries/storage/keys';
 import { invalidateActivePrDetail } from '@queries/storage/pr-detail-sync';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { authServiceClient } from '@service-auth/client';
@@ -42,11 +43,6 @@ vi.mock('@queries/auth/account-scope', () => ({
     )
       throw new Error('Query account changed');
   },
-  mutationQueryAccount: (context: { meta?: { queryAccount?: unknown } }) =>
-    context.meta?.queryAccount,
-}));
-vi.mock('@queries/auth/use-query-account', () => ({
-  useQueryAccount: () => () => mocks.account,
 }));
 vi.mock('@queries/client', async () => {
   const { MutationCache, QueryClient } = await import('@tanstack/solid-query');
@@ -403,6 +399,10 @@ describe('MergePullRequestButton', () => {
     vi.mocked(confirmDialog).mockResolvedValue(true);
     const onMerged = vi.fn();
     renderButton({ status: 'open', onMerged });
+    const mentionKey = pullRequestMentionKeys.byGithubKey(
+      'macro-inc/macro/pull/6369'
+    ).queryKey;
+    queryClient.setQueryData(mentionKey, 'current');
 
     fireEvent.click(screen.getByRole('button'));
     try {
@@ -415,6 +415,7 @@ describe('MergePullRequestButton', () => {
 
     expect(mocks.success).not.toHaveBeenCalled();
     expect(onMerged).not.toHaveBeenCalled();
+    expect(queryClient.getQueryState(mentionKey)?.isInvalidated).toBe(false);
   });
 
   it('retries unknown mergeability three times and resets the budget on invalidation', async () => {

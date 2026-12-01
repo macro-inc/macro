@@ -66,6 +66,7 @@ export function createMergePullRequestAction(options: {
       owner: snapshot.owner,
       repo: snapshot.repo,
       number: snapshot.number,
+      queryAccount: account,
     };
     try {
       await mutation.mutateAsync(input);

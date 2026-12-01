@@ -38,11 +38,6 @@ vi.mock('@queries/auth/account-scope', () => ({
     )
       throw new Error('Query account changed');
   },
-  mutationQueryAccount: (context: { meta?: { queryAccount?: unknown } }) =>
-    context.meta?.queryAccount,
-}));
-vi.mock('@queries/auth/use-query-account', () => ({
-  useQueryAccount: () => () => mocks.account,
 }));
 vi.mock('@queries/client', async () => {
   const { MutationCache, QueryClient } = await import('@tanstack/solid-query');
