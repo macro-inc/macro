@@ -214,6 +214,7 @@ fn pipeline_app(service: Arc<Service>, access: Arc<Access>) -> axum::Router {
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
+                    artifact_id: None,
                     user_id: user_id.into(),
                     fusion_user_id: "test-fusion-user".into(),
                     organization_id: None,
