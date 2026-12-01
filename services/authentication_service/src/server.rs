@@ -1213,12 +1213,15 @@ async fn run_computer_billing_effects(
     service: Arc<crate::api::context::ComputerServiceType>,
     stop: CancellationToken,
 ) {
+    let wake = service.billing_wake();
     let mut interval = tokio::time::interval(COMPUTER_BILLING_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
+        // A purchase that queued a charge wakes the pass at once.
         tokio::select! {
             () = stop.cancelled() => return,
             _ = interval.tick() => {}
+            () = wake.notified() => {}
         }
         match service.run_billing_effects().await {
             Ok(_) => {}
