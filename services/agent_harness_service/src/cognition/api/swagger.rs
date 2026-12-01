@@ -111,7 +111,6 @@ use utoipa::OpenApi;
             import_api::cancel_workspace_handler,
             import_api::cancel_notion_handler,
             database_syncs_api::sources_handler,
-            database_syncs_api::create_synced_database_handler,
             database_syncs_api::create_sync_handler,
             database_syncs_api::list_syncs_handler,
             database_syncs_api::sync_now_handler,

@@ -105,6 +105,9 @@ pub struct SyncPlan {
     /// Rows the table refused before, least recently refused first; a run
     /// tries them after everything else, and only some of them.
     pub retries: Vec<RowRetry>,
+    /// Rows the table holds as the source has them, read at a newer
+    /// revision than recorded: the ledger's revision moves forward.
+    pub revisions: Vec<(String, DateTime<Utc>)>,
 }
 
 /// The fingerprint of a row's cells.
@@ -155,6 +158,11 @@ pub fn plan(
 
         let write = if present.contains(&mapping.row_id) {
             if mapping.fingerprint == Some(row_fingerprint) {
+                if let Some(revision) = row.revision
+                    && mapping.revision.is_none_or(|written| written < revision)
+                {
+                    planned.revisions.push((row.external_id, revision));
+                }
                 continue;
             }
             RowRetry::Update(RowUpdate {

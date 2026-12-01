@@ -183,7 +183,7 @@ async fn search_decodes_pages_and_data_sources_and_skips_what_it_cannot_read() {
 #[tokio::test(start_paused = true)]
 async fn the_last_page_of_a_search_has_no_cursor() {
     let transport = ScriptedTransport::new(vec![ok(json!({
-        "object": "list",
+        "object": "list", "type": "page_or_data_source",
         "results": [],
         "next_cursor": null,
         "has_more": false
@@ -420,7 +420,7 @@ async fn concurrent_requests_on_one_connection_are_spaced_out() {
 async fn users_skip_bots_and_a_forbidden_listing_stays_forbidden() {
     let transport = ScriptedTransport::new(vec![
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "user",
             "results": [
                 {"object": "user", "id": "ee5f0f84-409a-440f-983a-a5315961c6e4", "type": "person", "name": "Ada", "person": {"email": "ada@example.com"}},
                 {"object": "user", "id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1", "type": "person", "name": "Grace", "person": {}},
@@ -493,20 +493,20 @@ async fn a_query_past_notions_result_cap_restarts_from_the_last_creation_time() 
     };
     let transport = ScriptedTransport::new(vec![
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [row("598337872cf94fdf8782e53db20768a5", "2026-01-01T00:00:00.000Z")],
             "next_cursor": "notion-cursor",
             "has_more": true
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [row("c7f0aa501f0e4a529a17e2f6f3a3b0c1", "2026-02-01T12:00:00.000Z")],
             "next_cursor": null,
             "has_more": false,
             "request_status": {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [
                 row("c7f0aa501f0e4a529a17e2f6f3a3b0c1", "2026-02-01T12:00:00.000Z"),
                 row("ee5f0f84409a440f983aa5315961c6e4", "2026-02-02T00:00:00.000Z")
@@ -576,14 +576,14 @@ async fn a_cap_that_makes_no_progress_drains_the_rows_it_listed_as_incomplete() 
     };
     let transport = ScriptedTransport::new(vec![
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [row("598337872cf94fdf8782e53db20768a5")],
             "next_cursor": null,
             "has_more": false,
             "request_status": {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [
                 row("598337872cf94fdf8782e53db20768a5"),
                 row("c7f0aa501f0e4a529a17e2f6f3a3b0c1")
@@ -643,7 +643,7 @@ async fn a_truncated_relation_is_fetched_in_full() {
             "property_item": {"id": "pJ%3B", "type": "relation", "relation": {}}
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "property_item",
             "results": [
                 {"object": "property_item", "id": "pJ%3B", "type": "relation", "relation": {"id": "a1b2c3d4-0000-4000-8000-000000000002"}}
             ],
@@ -750,7 +750,7 @@ async fn a_query_page_missing_its_results_or_has_more_is_not_an_empty_end() {
 #[tokio::test(start_paused = true)]
 async fn a_row_the_client_cannot_read_leaves_the_drain_incomplete() {
     let transport = ScriptedTransport::new(vec![ok(json!({
-        "object": "list",
+        "object": "list", "type": "page_or_data_source",
         "results": [
             query_row("598337872cf94fdf8782e53db20768a5"),
             // A partial page object, as Notion documents it.
@@ -769,7 +769,7 @@ async fn a_row_the_client_cannot_read_leaves_the_drain_incomplete() {
     assert_eq!(page.unread, 1);
 
     let transport = ScriptedTransport::new(vec![ok(json!({
-        "object": "list",
+        "object": "list", "type": "page_or_data_source",
         "results": [
             query_row("598337872cf94fdf8782e53db20768a5"),
             {"object": "page", "id": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1"}
@@ -789,7 +789,7 @@ async fn a_cursor_notion_repeats_ends_a_drain_with_an_error() {
     let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
     let page = |id: &str| {
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [query_row(id)],
             "next_cursor": "same",
             "has_more": true
@@ -808,7 +808,7 @@ async fn a_cursor_notion_repeats_ends_a_drain_with_an_error() {
 
     let users = || {
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "user",
             "results": [],
             "next_cursor": "same",
             "has_more": true
@@ -824,7 +824,7 @@ async fn a_cursor_notion_repeats_ends_a_drain_with_an_error() {
 async fn a_relation_listing_that_repeats_its_cursor_is_an_error() {
     let more = || {
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "property_item",
             "results": [
                 {"object": "property_item", "id": "pJ%3B", "type": "relation", "relation": {"id": "a1b2c3d4-0000-4000-8000-000000000001"}}
             ],
@@ -879,7 +879,7 @@ async fn people_at_the_inline_limit_are_fetched_in_full_without_a_has_more_marke
             }
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "property_item",
             "results": listed,
             "next_cursor": null,
             "has_more": false
@@ -1145,9 +1145,9 @@ async fn incomplete_view_lists_are_errors_and_view_reads_retry_and_preserve_acce
     let id = NotionId::parse("00000000-0000-4000-8000-000000000001").unwrap();
     let transport = ScriptedTransport::new(vec![
         ok(
-            json!({"object":"list", "results":[], "has_more":false, "next_cursor":null, "request_status":{"type":"incomplete"}}),
+            json!({"object":"list", "type": "page_or_data_source", "results":[], "has_more":false, "next_cursor":null, "request_status":{"type":"incomplete"}}),
         ),
-        ok(json!({"object":"list", "results":[], "has_more":true, "next_cursor":null})),
+        ok(json!({"object":"list", "type": "page_or_data_source", "results":[], "has_more":true, "next_cursor":null})),
         TransportResponse {
             status: StatusCode::TOO_MANY_REQUESTS,
             retry_after: Some(Duration::from_secs(2)),
@@ -1438,7 +1438,7 @@ async fn a_list_without_its_list_discriminator_is_not_an_empty_end() {
 async fn a_last_page_that_still_names_a_cursor_is_not_the_end() {
     let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
     let transport = ScriptedTransport::new(vec![ok(json!({
-        "object": "list",
+        "object": "list", "type": "page_or_data_source",
         "results": [query_row("598337872cf94fdf8782e53db20768a5")],
         "next_cursor": "c7f0aa50-1f0e-4a52-9a17-e2f6f3a3b0c1",
         "has_more": false
@@ -1457,7 +1457,7 @@ async fn a_row_without_its_properties_is_unread_not_empty() {
     let mut bare = query_row("c7f0aa501f0e4a529a17e2f6f3a3b0c1");
     bare.as_object_mut().unwrap().remove("properties");
     let transport = ScriptedTransport::new(vec![ok(json!({
-        "object": "list",
+        "object": "list", "type": "page_or_data_source",
         "results": [query_row("598337872cf94fdf8782e53db20768a5"), bare],
         "next_cursor": null,
         "has_more": false
@@ -1502,7 +1502,7 @@ async fn a_row_whose_property_cannot_be_read_is_unread_and_the_rows_beside_it_ar
     for answer in [not_found, unreadable] {
         let transport = ScriptedTransport::new(vec![
             ok(json!({
-                "object": "list",
+                "object": "list", "type": "page_or_data_source",
                 "results": [
                     row_with_more_relations("c7f0aa501f0e4a529a17e2f6f3a3b0c1"),
                     query_row("598337872cf94fdf8782e53db20768a5")
@@ -1535,13 +1535,13 @@ async fn a_row_query_leaves_cut_off_references_to_the_caller_one_page_at_a_time(
     let row = NotionId::parse("c7f0aa501f0e4a529a17e2f6f3a3b0c1").unwrap();
     let transport = ScriptedTransport::new(vec![
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "page_or_data_source",
             "results": [row_with_more_relations("c7f0aa501f0e4a529a17e2f6f3a3b0c1")],
             "next_cursor": null,
             "has_more": false
         })),
         ok(json!({
-            "object": "list",
+            "object": "list", "type": "property_item",
             "results": [
                 {"object": "property_item", "id": "pJ%3B", "type": "relation", "relation": {"id": "a1b2c3d4-0000-4000-8000-000000000001"}}
             ],
@@ -1666,4 +1666,28 @@ fn an_unreadable_object_is_logged_by_its_parsed_id_and_a_known_kind_only() {
         super::skipped(&json!([])),
         (None, super::SkippedKind::Missing)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_must_name_its_cursor_and_its_type_to_end() {
+    let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
+    for body in [
+        // The cursor's key is missing, not null.
+        json!({"object": "list", "type": "page_or_data_source", "page_or_data_source": {}, "results": [], "has_more": false}),
+        // No list type.
+        json!({"object": "list", "results": [], "next_cursor": null, "has_more": false}),
+        // Another endpoint's list.
+        json!({"object": "list", "type": "user", "user": {}, "results": [], "next_cursor": null, "has_more": false}),
+        // A blank cursor to follow.
+        json!({"object": "list", "type": "page_or_data_source", "page_or_data_source": {}, "results": [], "next_cursor": " ", "has_more": true}),
+    ] {
+        let transport = ScriptedTransport::new(vec![ok(body.clone())]);
+
+        let drained = crate::domain::inventory::all_rows(&client_of(&transport), &source).await;
+
+        assert!(
+            matches!(drained, Err(NotionError::Decode(_))),
+            "{body}: {drained:?}"
+        );
+    }
 }

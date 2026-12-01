@@ -28,11 +28,27 @@ const INLINE_REFERENCES: usize = 25;
 pub(super) struct WireList {
     #[expect(dead_code, reason = "read only to require Notion's list discriminator")]
     object: WireListObject,
+    /// What the list holds, which names its endpoint's list.
+    #[serde(rename = "type")]
+    kind: String,
     pub results: Vec<serde_json::Value>,
-    #[serde(default)]
+    /// Required, though null on the last page: a list without it is not
+    /// Notion's.
+    #[serde(deserialize_with = "present")]
     pub next_cursor: Option<String>,
     pub has_more: bool,
     pub request_status: Option<WireRequestStatus>,
+}
+
+/// A field that must be present, though it may be null.
+fn present<'de, Deserializer, Value>(
+    deserializer: Deserializer,
+) -> Result<Option<Value>, Deserializer::Error>
+where
+    Deserializer: serde::Deserializer<'de>,
+    Value: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
 }
 
 /// The only `object` a list may have.
@@ -48,8 +64,21 @@ impl WireList {
     /// that says it is the last yet names a cursor contradicts itself:
     /// neither is the end.
     pub fn next(&self, endpoint: &str) -> Result<Option<String>, NotionError> {
+        let expected = match endpoint {
+            "users" => "user",
+            "page_property" => "property_item",
+            _ => "page_or_data_source",
+        };
+        if self.kind != expected {
+            return Err(NotionError::Decode(format!(
+                "{endpoint}: a list of another type"
+            )));
+        }
         match (self.has_more, &self.next_cursor) {
             (false, None) => Ok(None),
+            (true, Some(cursor)) if cursor.trim().is_empty() => Err(NotionError::Decode(format!(
+                "{endpoint}: a blank next_cursor"
+            ))),
             (true, Some(cursor)) => Ok(Some(cursor.clone())),
             (true, None) => Err(NotionError::Decode(format!(
                 "{endpoint}: has_more without next_cursor"

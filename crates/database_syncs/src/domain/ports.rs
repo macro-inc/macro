@@ -11,7 +11,7 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
     AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId, SyncSource,
+    NewSyncRecord, SourceKind, SyncId,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -22,13 +22,6 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
     fn create_sync(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
-        sync: NewSync,
-    ) -> impl Future<Output = Result<DatabaseSync, DatabaseSyncError>> + Send;
-
-    /// Create a database, named after the source, whose one table is synced.
-    fn create_synced_database(
-        &self,
-        user: &MacroUserIdStr<'static>,
         sync: NewSync,
     ) -> impl Future<Output = Result<DatabaseSync, DatabaseSyncError>> + Send;
 
@@ -71,8 +64,8 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
 
 /// Where syncs and the rows they wrote are kept.
 pub trait DatabaseSyncsRepo: Send + Sync + 'static {
-    /// Store a new sync, due at once. A sync already stored under its id is
-    /// left as it is.
+    /// Store a new sync, due at once. A sync already stored under its id,
+    /// or one deleted under it, is left as it is.
     fn insert_sync(
         &self,
         sync: NewSyncRecord,
@@ -90,8 +83,8 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         database_id: DatabaseId,
     ) -> impl Future<Output = Result<Vec<DatabaseSync>, rootcause::Report>> + Send;
 
-    /// Delete a sync of the database, with its row records; whether there
-    /// was one.
+    /// Delete a sync of the database, with its row records, and keep its id
+    /// from being stored again; whether there was one.
     fn delete_sync(
         &self,
         database_id: DatabaseId,
@@ -125,20 +118,6 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         sync_id: SyncId,
     ) -> impl Future<Output = Result<Vec<RowMapping>, rootcause::Report>> + Send;
 
-    /// Run `work` while holding the sync's lease, so the sync is neither
-    /// deleted nor taken over until `work` is done: `None`, without running
-    /// it, when the run no longer holds the lease (another worker took it
-    /// over, the sync is gone, or the lease ran out).
-    fn while_holding<Work>(
-        &self,
-        sync_id: SyncId,
-        lease: uuid::Uuid,
-        work: Work,
-    ) -> impl Future<Output = Result<Option<Work::Output>, rootcause::Report>> + Send
-    where
-        Work: Future + Send,
-        Work::Output: Send;
-
     /// Reserve row ids for inserts about to be sent, so a run cut short
     /// retries them under the same ids. Like every row write here, it
     /// changes nothing and answers `false` unless the run holds `lease`.
@@ -149,12 +128,13 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         rows: &[(String, RowId)],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Record rows as written with these cells, at these source revisions.
-    fn record_rows(
+    /// Move rows' recorded source revisions forward to these, never back:
+    /// rows the source still holds as written, read at a newer revision.
+    fn advance_revisions(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
-        rows: &[WrittenRow],
+        rows: &[(String, chrono::DateTime<chrono::Utc>)],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
     /// Stamp source rows as read by scan `generation`.
@@ -184,29 +164,6 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// Claim a synced database's create under its sync id, before anything
-    /// is made: the claim stored under the id, this one or an earlier
-    /// attempt's.
-    fn claim_create(
-        &self,
-        sync_id: SyncId,
-        created_by: &MacroUserIdStr<'static>,
-        source: &SyncSource,
-    ) -> impl Future<Output = Result<CreateClaim, rootcause::Report>> + Send;
-
-    /// A claim whose create neither finished nor was retried for a while,
-    /// for the worker to finish; it is not handed out again for `retry_in`.
-    fn abandoned_create(
-        &self,
-        retry_in: std::time::Duration,
-    ) -> impl Future<Output = Result<Option<(SyncId, CreateClaim)>, rootcause::Report>> + Send;
-
-    /// Remove a claim once its sync is stored, or once the worker gives up.
-    fn drop_claim(
-        &self,
-        sync_id: SyncId,
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
-
     /// End a run that holds `lease`; whether it still held it.
     fn finish(
         &self,
@@ -214,17 +171,6 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         lease: uuid::Uuid,
         run: FinishedRun,
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
-}
-
-/// A synced database's create, claimed under its sync id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CreateClaim {
-    /// Who claimed it.
-    pub created_by: MacroUserIdStr<'static>,
-    /// What it syncs.
-    pub source: SyncSource,
-    /// When.
-    pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
 /// A row as written: its source id, table row, cells' fingerprint, and the
@@ -276,7 +222,7 @@ pub trait SyncTables: Send + Sync + 'static {
         rows: &[RowId],
     ) -> impl Future<Output = Result<HashSet<RowId>, DatabaseError>> + Send;
 
-    /// Apply ops as `viewer`, all or none.
+    /// Apply ops as `viewer`, all or none: a new synced table's.
     fn apply(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -284,14 +230,28 @@ pub trait SyncTables: Send + Sync + 'static {
         ops: Vec<DatabaseOp>,
     ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 
-    /// Create the database `database_id` for `owner`, or find the one an
-    /// earlier attempt made under that id: its starter table.
-    fn create_database(
+    /// Apply a run's ops as `viewer`, all or none, only while the run holds
+    /// the sync's lease, recording `written` in the sync's ledger in the same
+    /// transaction: [`DatabaseError::SyncLeaseLost`] when it no longer does.
+    fn apply_fenced(
         &self,
-        owner: &MacroUserIdStr<'static>,
-        database_id: DatabaseId,
-        name: String,
-    ) -> impl Future<Output = Result<TableId, DatabaseError>> + Send;
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        ops: Vec<DatabaseOp>,
+        fence: SyncFence<'_>,
+    ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
+}
+
+/// A run's write: under which sync and lease, and the rows it leaves the
+/// ledger with.
+#[derive(Debug, Clone, Copy)]
+pub struct SyncFence<'rows> {
+    /// The sync.
+    pub sync_id: SyncId,
+    /// The lease the run holds.
+    pub lease: uuid::Uuid,
+    /// The rows the write leaves recorded.
+    pub written: &'rows [WrittenRow],
 }
 
 /// The user's Granola meetings imported into Macro.

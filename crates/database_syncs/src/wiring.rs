@@ -8,7 +8,7 @@ mod test;
 use std::sync::Arc;
 
 use call::domain::imports::CallImportService;
-use databases::domain::ports::{DatabaseRowReads, DatabasesProjectService, DatabasesService};
+use databases::domain::ports::{DatabaseRowReads, DatabasesService, DatabasesSyncWrites};
 use databases::outbound::entity_access_creators::EntityAccessCreators;
 use entity_access::domain::ports::EntityAccessService;
 use granola_sync::domain::ports::Accounts;
@@ -53,7 +53,7 @@ pub fn build_service<Databases, EntityAccess, Notion, Teams>(
     sources: SyncSources<Notion, Teams>,
 ) -> PgDatabaseSyncsService<Databases, EntityAccess, Notion, Teams>
 where
-    Databases: DatabasesService + DatabasesProjectService + DatabaseRowReads,
+    Databases: DatabasesService + DatabasesSyncWrites + DatabaseRowReads,
     EntityAccess: EntityAccessService,
     Notion: NotionConnections,
     Teams: TeamRepository + Send + Sync + 'static,

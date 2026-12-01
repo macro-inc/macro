@@ -12,7 +12,6 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{DatabaseId, RowId, TableId};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use std::future::Future;
 use uuid::Uuid;
 
 use crate::domain::models::{
@@ -20,13 +19,8 @@ use crate::domain::models::{
     SyncScan, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
-use crate::domain::ports::{CreateClaim, DatabaseSyncsRepo, WrittenRow};
+use crate::domain::ports::DatabaseSyncsRepo;
 use crate::trace_context;
-
-/// How long a write may hold a sync's lease row; under the session's own
-/// `idle_in_transaction_session_timeout` (120 s), so the lock is always let
-/// go by this transaction, never by the session ending.
-const HELD_WRITE_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
 
 /// [`DatabaseSyncsRepo`] over MacroDB.
 #[derive(Debug, Clone)]
@@ -163,7 +157,8 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             INSERT INTO database_syncs
                 (id, database_id, table_id, created_by, source, source_config, columns,
                     due_traceparent)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $8
+            WHERE NOT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1)
             ON CONFLICT (id) DO NOTHING
             "#,
             sync.id,
@@ -229,8 +224,17 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         database_id: DatabaseId,
         sync_id: SyncId,
     ) -> Result<bool, rootcause::Report> {
+        // One statement: the sync goes and its id is kept from coming back,
+        // whatever a create of it still in flight does.
         let deleted = sqlx::query!(
-            "DELETE FROM database_syncs WHERE id = $1 AND database_id = $2",
+            r#"
+            WITH deleted AS (
+                DELETE FROM database_syncs WHERE id = $1 AND database_id = $2 RETURNING id
+            )
+            INSERT INTO database_sync_tombstones (sync_id)
+            SELECT id FROM deleted
+            ON CONFLICT (sync_id) DO NOTHING
+            "#,
             sync_id,
             database_id.as_uuid(),
         )
@@ -302,7 +306,11 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             SET lease_id = $1,
                 lease_expires_at = now() + make_interval(secs => $2),
                 due_at = 'infinity',
-                due_traceparent = NULL
+                due_traceparent = NULL,
+                -- A run with nowhere to resume starts a scan: it gets a
+                -- generation of its own, kept even if the run never finishes.
+                scan_generation = scan_generation + (read_cursor IS NULL)::int,
+                scan_clean = scan_clean OR read_cursor IS NULL
             FROM picked
             WHERE database_syncs.id = picked.id
             RETURNING database_syncs.id, database_id, table_id, created_by, source,
@@ -383,38 +391,6 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
             .collect()
     }
 
-    #[tracing::instrument(skip(self, lease, work), err)]
-    async fn while_holding<Work>(
-        &self,
-        sync_id: SyncId,
-        lease: Uuid,
-        work: Work,
-    ) -> Result<Option<Work::Output>, rootcause::Report>
-    where
-        Work: Future + Send,
-        Work::Output: Send,
-    {
-        // The lock on the sync's row lasts until this transaction ends, after
-        // `work`: a delete waits for `work` to commit and a takeover skips the
-        // row, so nothing `work` commits can land after either. `work` takes
-        // a second connection while this one waits, and is cut off well
-        // before the session would end itself for idling.
-        let mut transaction = self.pool.begin().await?;
-        sqlx::query_scalar!(
-            "SELECT set_config('idle_in_transaction_session_timeout', '120s', true)"
-        )
-        .fetch_one(&mut *transaction)
-        .await?;
-        if !lease_held(&mut transaction, sync_id, lease).await? {
-            return Ok(None);
-        }
-        let output = tokio::time::timeout(HELD_WRITE_LIMIT, work)
-            .await
-            .map_err(|_| rootcause::report!("a write under the lease ran too long"))?;
-        transaction.commit().await?;
-        Ok(Some(output))
-    }
-
     #[tracing::instrument(skip(self, lease, rows), fields(rows = rows.len()), err)]
     async fn reserve_rows(
         &self,
@@ -447,38 +423,30 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
     }
 
     #[tracing::instrument(skip(self, lease, rows), fields(rows = rows.len()), err)]
-    async fn record_rows(
+    async fn advance_revisions(
         &self,
         sync_id: SyncId,
         lease: Uuid,
-        rows: &[WrittenRow],
+        rows: &[(String, DateTime<Utc>)],
     ) -> Result<bool, rootcause::Report> {
-        let external_ids: Vec<String> = rows.iter().map(|row| row.external_id.clone()).collect();
-        let row_ids: Vec<Uuid> = rows.iter().map(|row| row.row_id.into_uuid()).collect();
-        let fingerprints: Vec<Vec<u8>> = rows.iter().map(|row| row.fingerprint.to_vec()).collect();
-        let revisions: Vec<Option<DateTime<Utc>>> = rows.iter().map(|row| row.revision).collect();
+        let external_ids: Vec<String> = rows.iter().map(|(id, _)| id.clone()).collect();
+        let revisions: Vec<DateTime<Utc>> = rows.iter().map(|(_, revision)| *revision).collect();
         let mut transaction = self.pool.begin().await?;
         if !lease_held(&mut transaction, sync_id, lease).await? {
             return Ok(false);
         }
         sqlx::query!(
             r#"
-            INSERT INTO database_sync_rows
-                (sync_id, external_id, row_id, fingerprint, source_revision)
-            SELECT $1, external_id, row_id, fingerprint, source_revision
-            FROM UNNEST($2::text[], $3::uuid[], $4::bytea[], $5::timestamptz[])
-                AS written(external_id, row_id, fingerprint, source_revision)
-            ON CONFLICT (sync_id, external_id)
-                DO UPDATE SET row_id = EXCLUDED.row_id,
-                    fingerprint = EXCLUDED.fingerprint,
-                    source_revision = EXCLUDED.source_revision,
-                    refused_at = NULL
+            UPDATE database_sync_rows AS stored
+            SET source_revision = read.revision
+            FROM UNNEST($2::text[], $3::timestamptz[]) AS read(external_id, revision)
+            WHERE stored.sync_id = $1
+                AND stored.external_id = read.external_id
+                AND (stored.source_revision IS NULL OR stored.source_revision < read.revision)
             "#,
             sync_id,
             &external_ids,
-            &row_ids,
-            &fingerprints,
-            &revisions as &[Option<DateTime<Utc>>],
+            &revisions,
         )
         .execute(&mut *transaction)
         .await?;
@@ -560,123 +528,6 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         .await?;
         transaction.commit().await?;
         Ok(true)
-    }
-
-    #[tracing::instrument(skip(self, created_by, source), err)]
-    async fn claim_create(
-        &self,
-        sync_id: SyncId,
-        created_by: &MacroUserIdStr<'static>,
-        source: &SyncSource,
-    ) -> Result<CreateClaim, rootcause::Report> {
-        let (kind, config) = stored_source(source)?;
-        // One statement: the claim this inserts, or the one already stored.
-        let row = sqlx::query!(
-            r#"
-            WITH inserted AS (
-                INSERT INTO database_sync_creates (sync_id, created_by, source, source_config)
-                VALUES ($1, $2, $3, $4)
-                ON CONFLICT (sync_id) DO NOTHING
-                RETURNING created_by, source, source_config, created_at
-            )
-            SELECT created_by AS "created_by!", source AS "source!",
-                source_config AS "source_config!", created_at AS "created_at!"
-            FROM inserted
-            UNION ALL
-            SELECT created_by, source, source_config, created_at
-            FROM database_sync_creates
-            WHERE sync_id = $1 AND NOT EXISTS (SELECT 1 FROM inserted)
-            "#,
-            sync_id,
-            created_by.as_ref(),
-            kind.as_ref(),
-            config,
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        // A claim another attempt committed while this statement ran is
-        // outside its snapshot: read it with a fresh one.
-        let row = match row {
-            Some(row) => (
-                row.created_by,
-                row.source,
-                row.source_config,
-                row.created_at,
-            ),
-            None => {
-                let row = sqlx::query!(
-                    r#"
-                    SELECT created_by, source, source_config, created_at
-                    FROM database_sync_creates
-                    WHERE sync_id = $1
-                    "#,
-                    sync_id,
-                )
-                .fetch_one(&self.pool)
-                .await?;
-                (
-                    row.created_by,
-                    row.source,
-                    row.source_config,
-                    row.created_at,
-                )
-            }
-        };
-        let (created_by, source, source_config, created_at) = row;
-        Ok(CreateClaim {
-            created_by: MacroUserIdStr::try_from(created_by)
-                .map_err(|error| rootcause::report!("stored creator is not a user id: {error}"))?,
-            source: read_source(&source, source_config)?,
-            created_at,
-        })
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn abandoned_create(
-        &self,
-        retry_in: std::time::Duration,
-    ) -> Result<Option<(SyncId, CreateClaim)>, rootcause::Report> {
-        let row = sqlx::query!(
-            r#"
-            UPDATE database_sync_creates
-            SET retry_at = now() + make_interval(secs => $1)
-            WHERE sync_id = (
-                SELECT sync_id FROM database_sync_creates
-                WHERE retry_at <= now()
-                ORDER BY retry_at
-                LIMIT 1
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING sync_id, created_by, source, source_config, created_at
-            "#,
-            retry_in.as_secs_f64(),
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        row.map(|row| {
-            Ok((
-                row.sync_id,
-                CreateClaim {
-                    created_by: MacroUserIdStr::try_from(row.created_by).map_err(|error| {
-                        rootcause::report!("stored creator is not a user id: {error}")
-                    })?,
-                    source: read_source(&row.source, row.source_config)?,
-                    created_at: row.created_at,
-                },
-            ))
-        })
-        .transpose()
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn drop_claim(&self, sync_id: SyncId) -> Result<(), rootcause::Report> {
-        sqlx::query!(
-            "DELETE FROM database_sync_creates WHERE sync_id = $1",
-            sync_id,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
     }
 
     #[tracing::instrument(skip(self, run), err)]

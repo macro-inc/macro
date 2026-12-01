@@ -58,6 +58,7 @@ fn a_new_source_row_is_inserted_and_an_unchanged_one_left_alone() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -105,6 +106,7 @@ fn a_changed_source_row_rewrites_its_row() {
             }],
             deletes: vec![],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -148,6 +150,7 @@ fn a_complete_read_deletes_the_rows_the_source_lost() {
                 },
             ],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -234,6 +237,7 @@ fn an_unfinished_insert_is_rewritten_when_its_row_exists_and_retried_under_its_i
             }],
             deletes: vec![],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -277,6 +281,7 @@ fn a_row_deleted_in_macro_comes_back_as_a_new_row() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -323,6 +328,7 @@ fn a_source_row_listed_twice_is_written_once() {
             updates: vec![],
             deletes: vec![],
             retries: vec![],
+            revisions: vec![],
         }
     );
 }
@@ -412,6 +418,7 @@ fn rows_the_table_refused_are_retried_after_the_others_least_recently_refused_fi
                     cells: cells("Kickoff"),
                 }),
             ],
+            revisions: vec![],
         }
     );
 }
