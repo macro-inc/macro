@@ -57,6 +57,8 @@ export interface CreatedEntity {
  * - `task.status_changed`: a task's status changes.
  * - `task.priority_changed`: a task's priority changes.
  * - `task.property_changed`: any property on a task changes, such as its assignees, due date, project or effort, including status and priority.
+ * - `task.due`: a task you can access comes due: at its due time, or at 9:00 on its due day in its owner's time zone when it has no time. Whoever set the date, it fires once, and not for a task completed, canceled or in the Trash by then. Usually limited to selected tasks.
+ * - `task.starting`: a task's start date arrives, the same way. Not its status: a task moving to In Progress is `task.status_changed`.
  * - `email.message_received`: new mail arrives in any of your inboxes, yours or one
  *   delegated to you. Excludes spam, trash, drafts and historical imports.
  * - `email.labeled`: a thread in one of those inboxes gains a Gmail label or

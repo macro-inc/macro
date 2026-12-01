@@ -7,6 +7,7 @@ import type {
   DocumentInput,
   OperationResult,
 } from '@urql/core';
+import { mapGraphqlProperties } from '../../queries/soup/graphql/record-fields';
 import {
   CreateInitiativeDocument,
   type CreateInitiativeInput,
@@ -23,7 +24,6 @@ import {
 import {
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
-  mapGraphqlProperties,
 } from './graphql-soup';
 
 type InitiativeAccess = Lowercase<GraphqlEntityAccessLevel>;

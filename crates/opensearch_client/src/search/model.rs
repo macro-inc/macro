@@ -227,9 +227,9 @@ pub(crate) struct Hit<T> {
     /// nothing enforces, so it must not be used to identify the entity.
     #[serde(rename = "_index")]
     pub index: String,
-    /// Names of the query clauses this hit matched. The unified query names
-    /// each entity's clause after that entity, which is how a hit is resolved
-    /// to a type. Absent when the query named no clauses.
+    /// Names of the query clauses this hit matched. The unified query gives
+    /// each entity's clause a filter named after that entity, which is how a
+    /// hit is resolved to a type. Absent when the query named no clauses.
     #[serde(default)]
     pub matched_queries: Vec<String>,
     #[serde(rename = "_score")]

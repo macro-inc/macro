@@ -46,3 +46,60 @@ fn creation_conflicts_explain_what_to_change() {
         assert!(description.contains(expected), "{description}");
     }
 }
+
+fn company(id: u128, name: &str, domain: &str) -> crate::domain::model::CrmCompanyForSoup {
+    let id = uuid::Uuid::from_u128(id);
+    let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    crate::domain::model::CrmCompanyForSoup {
+        company: crate::domain::model::CrmCompany {
+            id,
+            team_id: uuid::Uuid::from_u128(99),
+            email_sync: true,
+            hidden: false,
+            created_at: at,
+            updated_at: at,
+            domains: vec![crate::domain::model::CrmDomain {
+                id: uuid::Uuid::now_v7(),
+                company_id: id,
+                domain: domain.to_owned(),
+                created_at: at,
+            }],
+        },
+        name: Some(name.to_owned()),
+        description: None,
+        viewed_at: None,
+    }
+}
+
+#[test]
+fn list_companies_search_matches_a_pasted_website_by_its_host() {
+    let all = || {
+        vec![
+            company(1, "Acme", "acme.example"),
+            company(2, "Bolt", "bolt.example"),
+        ]
+    };
+    for (search, expected) in [
+        (
+            Some("https://www.ACME.example/pricing?ref=ad"),
+            vec![uuid::Uuid::from_u128(1)],
+        ),
+        (Some("bolt"), vec![uuid::Uuid::from_u128(2)]),
+        (
+            Some("  "),
+            vec![uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)],
+        ),
+        (
+            None,
+            vec![uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)],
+        ),
+    ] {
+        let mut companies = all();
+        super::list_companies::retain_search(&mut companies, search);
+        assert_eq!(
+            companies.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+            expected,
+            "{search:?}"
+        );
+    }
+}

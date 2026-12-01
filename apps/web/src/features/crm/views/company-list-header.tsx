@@ -1,9 +1,7 @@
-import type { SystemSortOption } from '@app/features/next-soup/soup-view/sort-options';
 import { useListLayout } from '@entity/composed/list-entity/shared';
-import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
 import { cn } from '@ui/utils/classname';
 import { createMemo, For, Show } from 'solid-js';
-import { useCrmWorkspace } from '../context/workspace-context';
+import { CrmSortHeader } from './list-sort-header';
 import { useCrmDisplayOptions } from './use-crm';
 import '../../next-soup/soup-view/views/tasks/list-property-value.css';
 import {
@@ -30,11 +28,10 @@ export function ResponsiveCompanyListHeader(props: { class?: string }) {
 /**
  * Sticky table header mirroring the column template of CompanyGridLayout
  * so the column labels line up with the property values in each row.
- * The trailing Last Interaction column is clickable to sort (backed by
- * `updated_at`, which carries `crm_companies.last_interaction`).
+ * The Customer column sorts by name and the trailing Last Interaction
+ * column by `updated_at`, which carries `crm_companies.last_interaction`.
  */
 function CompanyListHeader(props: { class?: string }) {
-  const { soup } = useCrmWorkspace();
   const displayOptions = useCrmDisplayOptions();
 
   // Mirror the row grid: hidden display-option columns collapse here too so
@@ -44,15 +41,6 @@ function CompanyListHeader(props: { class?: string }) {
       (col) => displayOptions.options().listColumns[col.id]
     )
   );
-  const activeSort = createMemo(() => soup.sort.active()[0]);
-  const setSort = (id: SystemSortOption) => {
-    if (activeSort()?.id === id) {
-      soup.sort.flip(id);
-    } else {
-      soup.sort.setAll([id]);
-    }
-  };
-
   return (
     <div
       // px-3 (12px) matches each row's total horizontal inset — the row's
@@ -76,8 +64,8 @@ function CompanyListHeader(props: { class?: string }) {
       }}
     >
       <div style={{ 'grid-area': 'indicator' }} />
-      <div style={{ 'grid-area': 'content' }} class="truncate">
-        Customer
+      <div style={{ 'grid-area': 'content' }} class="flex items-center min-w-0">
+        <CrmSortHeader sortId="name" label="Customer" align="start" />
       </div>
       <For each={visibleColumns()}>
         {(col) => (
@@ -93,28 +81,11 @@ function CompanyListHeader(props: { class?: string }) {
         style={{ 'grid-area': 'timestamp' }}
         class="flex items-center min-w-0"
       >
-        <button
-          type="button"
-          onClick={() => setSort('updated_at')}
-          class={cn(
-            'flex items-center gap-1 min-w-0 w-full h-full justify-end',
-            'hover:text-ink transition-colors',
-            activeSort()?.id === 'updated_at' && 'text-ink'
-          )}
-        >
-          <span class="truncate">Last Interaction</span>
-          <ArrowDownIcon
-            class={cn(
-              'size-3 shrink-0 transition-transform',
-              activeSort()?.id === 'updated_at'
-                ? 'text-ink'
-                : 'text-ink-extra-muted',
-              activeSort()?.id === 'updated_at' &&
-                activeSort()?.reversed &&
-                'rotate-180'
-            )}
-          />
-        </button>
+        <CrmSortHeader
+          sortId="updated_at"
+          label="Last Interaction"
+          align="end"
+        />
       </div>
     </div>
   );

@@ -1,10 +1,8 @@
 /**
  * GraphQL transport for entity-property option selections (the tag picker).
  *
- * The REST twin's optimism writes the normy-normalized Soup cache, which the
- * GraphQL transport never populates, so a selection committed there would only
- * surface on a full reload. Here the optimism is a normalized-cache write of
- * the same property records Soup rows and the properties query already read.
+ * The optimism is a normalized-cache write of the same property records Soup
+ * rows and the properties query already read.
  */
 
 import {

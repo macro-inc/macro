@@ -2,6 +2,7 @@
 
 mod content_events;
 mod lifecycle;
+mod upload_ready;
 
 #[cfg(test)]
 mod tests;
@@ -1721,7 +1722,8 @@ impl<
         .await
     }
 
-    #[tracing::instrument(err, skip(self, document))]
+    // The principal names a user, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, principal, document))]
     async fn create_document(
         &self,
         principal: &CreationPrincipal,

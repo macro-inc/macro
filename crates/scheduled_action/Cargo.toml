@@ -41,6 +41,7 @@ properties = { path = "../properties", default-features = false, features = ["ou
 routine_program = { path = "../routine_program", features = ["schema"] }
 system_properties = { path = "../system_properties" }
 trigger_context = { path = "../trigger_context" }
+task_date_firings = { path = "../task_date_firings" }
 rdkafka = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }

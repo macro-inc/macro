@@ -123,8 +123,11 @@ export default {
   policyActionRevoke: 'Mailbox access revoked',
   policyActionTargets: 'Live rule targets changed',
   policyActionMerged: 'Companies merged',
+  policyActionPeopleMerged: 'People merged',
   emailSharingChangedBody:
     'Companies your sharing rules named were merged, so your rules were updated.',
+  emailSharingChangedPeopleBody:
+    'People your sharing rules named were merged, so your rules were updated.',
   policyActionUnknown: 'Sharing changed',
   policyActorMember: 'You',
   policyActorAgent: 'Your agent',
@@ -462,6 +465,18 @@ export default {
   mergeStale: 'Something changed since the review. Check it again.',
   mergeUnconfirmed:
     'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.',
+  mergeAvailabilityUnknown:
+    'We couldn’t check whether merging is on for your team. Try again.',
+  mergeReviewUnanswered: 'We couldn’t load the review. Try again.',
+  mergeWaitingForConnection:
+    'You’re offline. The merge finishes when you’re back online, and you can close this.',
+  mergeHeld:
+    'Sending the merge is taking longer than usual. It finishes on its own, and you can close this.',
+  mergeNotFinished: 'The merge into {{name}} didn’t finish. {{reason}}',
+  mergeUnconfirmedClosed:
+    'We couldn’t confirm the merge into {{name}}. If they’re still listed separately, merge them again.',
+  mergeStaleClosed:
+    'Something changed since the review. Start the merge again.',
   mergeRefusePermission: 'Only team admins and owners can merge companies.',
   mergeRefuseUnavailable:
     'Merging companies isn’t available for your team yet.',

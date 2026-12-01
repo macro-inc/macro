@@ -10,14 +10,11 @@ vi.mock('@queries/client', async () => {
 });
 
 describe('refreshPropertyQueries', () => {
-  it('invalidates REST lists but refreshes only unmaintained GraphQL lists after a confirmed option write', async () => {
+  it('invalidates recently viewed but refreshes only unmaintained GraphQL lists after a confirmed option write', async () => {
     onTestFinished(() => queryClient.clear());
-    const key = soupKeys.astItems({
-      params: {
-        sort_method: 'property',
-        sort_property_definition_id: 'tag-definition',
-      },
-      body: {},
+    const key = soupKeys.recentlyViewed({
+      sortMethod: 'PROPERTY',
+      sortPropertyDefinitionId: 'tag-definition',
     }).queryKey;
     queryClient.setQueryData(key, []);
 
@@ -29,9 +26,11 @@ describe('refreshPropertyQueries', () => {
         isEnabled: () => true,
         refresh: maintained,
         cacheMaintained: () => true,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'tag-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'tag-definition',
+          },
         }),
       })
     );
@@ -40,9 +39,11 @@ describe('refreshPropertyQueries', () => {
         isEnabled: () => true,
         refresh: unmaintained,
         cacheMaintained: () => false,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'tag-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'tag-definition',
+          },
         }),
       })
     );
@@ -50,9 +51,11 @@ describe('refreshPropertyQueries', () => {
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         refresh: unrelated,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'other-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'other-definition',
+          },
         }),
       })
     );
@@ -75,27 +78,40 @@ describe('refreshPropertyQueries', () => {
     'refreshes option-filtered readers with unmaintainedOnly=%s without refreshing unrelated lists',
     async (unmaintainedOnly) => {
       onTestFinished(() => queryClient.clear());
-      const filtered = {
-        propf: { l: { pd: 'tag-definition', v: { so: 'tag-option' } } },
-      };
-      const unrelated = {
-        propf: { l: { pd: 'other-definition', v: { so: 'tag-definition' } } },
-      };
-      const ordinary = { df: { l: { dst: 'task' } } };
-      const bodies = [filtered, unrelated, ordinary];
-      const keys = bodies.map(
-        (body) =>
-          soupKeys.astItems({ params: { sort_method: 'updated_at' }, body })
-            .queryKey
+      const property = (definition: string, option: string) => ({
+        initial: {
+          filters: {
+            propertiesFilter: {
+              literal: {
+                propertyDefinitionId: definition,
+                value: { selectOption: option },
+              },
+            },
+          },
+        },
+      });
+      const inputs = [
+        property('tag-definition', 'tag-option'),
+        property('other-definition', 'tag-definition'),
+        {
+          initial: {
+            filters: {
+              documentFilter: { literal: { subType: 'TASK' as const } },
+            },
+          },
+        },
+      ];
+      const keys = inputs.map(
+        (input) => soupKeys.recentlyViewed(input.initial).queryKey
       );
-      const readers = bodies.map((body) => {
+      const readers = inputs.map((input) => {
         const refresh = vi.fn(async () => {});
         onTestFinished(
           registerActiveGraphqlSoupQuery({
             isEnabled: () => true,
             refresh,
             cacheMaintained: () => false,
-            body: () => body,
+            input: () => input,
           })
         );
         return refresh;
@@ -106,7 +122,7 @@ describe('refreshPropertyQueries', () => {
           isEnabled: () => true,
           refresh: maintained,
           cacheMaintained: () => true,
-          body: () => filtered,
+          input: () => inputs[0],
         })
       );
       for (const key of keys) queryClient.setQueryData(key, []);

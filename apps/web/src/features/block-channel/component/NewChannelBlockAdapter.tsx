@@ -33,6 +33,7 @@ import {
   ChannelSurface,
   type ChannelSurfaceApi,
   type ChannelTargetRequest,
+  useChannelFind,
 } from '@channel/Channel/ChannelSurface';
 import {
   ChannelTabProvider,
@@ -90,7 +91,6 @@ import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
   useChannel,
   useChannelCanCall,
-  useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -103,6 +103,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData, canEditChannelIdentity } from '@entity';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import PictureIcon from '@icon/system/regular/image.svg';
+import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import RenameIcon from '@icon/system/regular/pencil-line.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { useChannelParticipantsQuery } from '@queries/channel/channel-participants';
@@ -122,6 +123,7 @@ import {
   useContext,
 } from 'solid-js';
 import { ActiveCallHeader } from '../../channel/Call/views/ActiveCallHeader';
+import { useChannelBlockName } from './channel-block-name';
 import { ChannelTopLeft } from './Top';
 
 const CHANNEL_STATE_ENTRY_KEY = 'channel.state';
@@ -158,7 +160,7 @@ const initialChannelTab = (options: {
 function NewTop(props: { channelId: string }) {
   const { activeTab, setActiveTab } = useChannelTab();
   const panel = useSplitPanelOrThrow();
-  const channelName = useChannelName(props.channelId);
+  const channelName = useChannelBlockName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
   const screenHarnessId = useDmScreenHarnessId(props.channelId);
@@ -171,6 +173,7 @@ function NewTop(props: { channelId: string }) {
   const participants = () =>
     participantsQuery.isLoading ? [] : participantsQuery.data;
   const tabs = useChannelTabItems(props.channelId);
+  const find = useChannelFind();
 
   const channelEntity = () => {
     const ch = channel();
@@ -251,6 +254,13 @@ function NewTop(props: { channelId: string }) {
           entity={channelEntity()}
           mobileViews={isMobile() ? mobileViews() : undefined}
           tools={[
+            {
+              label: () => t('entityActions.findInChannel'),
+              icon: MagnifyingGlassIcon,
+              hotkeyToken: TOKENS.channel.findInChannel,
+              action: () => find?.(),
+              condition: () => !!find,
+            },
             {
               label: () => t('entityActions.askMacro'),
               icon: ChatWithAgentIcon,

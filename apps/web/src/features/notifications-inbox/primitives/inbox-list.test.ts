@@ -48,9 +48,11 @@ function fakeFeed(overrides: Partial<InboxFeedSource> = {}) {
 
 function notices() {
   const dismiss = vi.fn();
+  const disposeUndo = vi.fn();
   const undoEntries: { undo: () => Promise<void>; onUndone: () => void }[] = [];
   return {
     dismiss,
+    disposeUndo,
     undoEntries,
     value: {
       pushUndo: vi.fn((entry: (typeof undoEntries)[number]) => {
@@ -60,6 +62,7 @@ function notices() {
             await entry.undo();
             entry.onUndone();
           },
+          dispose: disposeUndo,
         };
       }),
       announceDone: vi.fn<InboxDoneNotices['announceDone']>(() => dismiss),
@@ -127,21 +130,85 @@ describe('createInboxList', () => {
     expect(n.dismiss).toHaveBeenCalled();
   });
 
-  it('announces a failed done instead of an undo', async () => {
+  it('announces a done before the server answers, and its early undo waits for it', async () => {
+    const undo = vi.fn(async () => {});
+    let land!: () => void;
     const { feed } = fakeFeed({
-      markDone: vi.fn(async () => {
-        throw new Error('offline');
-      }),
+      markDone: vi.fn(
+        () =>
+          new Promise<{ undo: () => Promise<void> }>((resolve) => {
+            land = () => resolve({ undo });
+          })
+      ),
     });
     const n = notices();
     const list = createInboxList(feed, n.value);
 
-    await list.markDone([row('a#task')]);
+    const done = list.markDone([row('a#task')]);
+    expect(n.value.announceDone).toHaveBeenCalledWith(1, expect.any(Function));
 
-    expect(n.value.announceFailure).toHaveBeenCalled();
-    expect(n.value.announceDone).not.toHaveBeenCalled();
-    expect(n.value.pushUndo).not.toHaveBeenCalled();
+    const announcedUndo = vi.mocked(n.value.announceDone).mock.calls[0][1];
+    const reversal = announcedUndo();
+    expect(n.dismiss).toHaveBeenCalledOnce();
+    expect(undo).not.toHaveBeenCalled();
+
+    land();
+    await done;
+    await reversal;
+    expect(undo).toHaveBeenCalledOnce();
+    expect(n.dismiss).toHaveBeenCalled();
   });
+
+  it('announces one notification done before the server answers', async () => {
+    let land!: () => void;
+    const { feed } = fakeFeed({
+      markNotificationDone: vi.fn(
+        () =>
+          new Promise<{ undo: () => Promise<void> }>((resolve) => {
+            land = () => resolve({ undo: vi.fn(async () => {}) });
+          })
+      ),
+    });
+    const n = notices();
+    const list = createInboxList(feed, n.value);
+
+    const done = list.markNotificationDone(row('a#task'), {
+      id: 'n1',
+    } as never);
+    expect(n.value.announceDone).toHaveBeenCalledWith(1, expect.any(Function));
+
+    land();
+    await done;
+    expect(n.value.announceFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'takes back the notice and undo of a failed done (undo=%s)',
+    async (requestUndo) => {
+      let fail!: (error: Error) => void;
+      const { feed } = fakeFeed({
+        markDone: vi.fn(
+          () =>
+            new Promise<{ undo: () => Promise<void> }>((_resolve, reject) => {
+              fail = reject;
+            })
+        ),
+      });
+      const n = notices();
+      const list = createInboxList(feed, n.value);
+
+      const done = list.markDone([row('a#task')]);
+      const announcedUndo = vi.mocked(n.value.announceDone).mock.calls[0][1];
+      const reversal = requestUndo ? announcedUndo() : Promise.resolve();
+      fail(new Error('offline'));
+      await done;
+      await reversal;
+
+      expect(n.disposeUndo).toHaveBeenCalledOnce();
+      expect(n.dismiss).toHaveBeenCalled();
+      expect(n.value.announceFailure).toHaveBeenCalledOnce();
+    }
+  );
 
   it('announces a clear with its count and puts its undo on the stack', async () => {
     const undo = vi.fn(async () => {});

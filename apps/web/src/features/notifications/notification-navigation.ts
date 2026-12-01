@@ -6,12 +6,14 @@ import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState
 import { analytics } from '@app/lib/analytics';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  channelFallbackNameState,
   getChannelParams,
   navigateToChannelMessage,
 } from '@block-channel/utils/link';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import type {
+  EntryState,
   SplitContent,
   SplitHandle,
   SplitManager,
@@ -40,6 +42,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/project-content';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
@@ -47,6 +50,7 @@ import {
 } from './document-comment-location';
 import { GITHUB_EVENT_TYPES } from './github-event-types';
 import { isChannelNotification } from './notification-helpers';
+import { getNotificationChannelName } from './notification-metadata';
 import type { NotificationSource } from './notification-source';
 import { CHANNEL_EVENT_TYPES } from './notification-source';
 import {
@@ -122,14 +126,22 @@ function openSplitIfNotOpen(
   layoutManager: SplitManager,
   type: BlockName | BlockAlias | 'component',
   id: string,
-  options: OpenOptions & { params?: Record<string, unknown> } = {}
+  options: OpenOptions & {
+    params?: Record<string, unknown>;
+    state?: EntryState;
+  } = {}
 ) {
   const existing = layoutManager.getSplitByContent(type, id);
   if (existing) {
     existing.activate();
     options.onApplied?.();
   } else {
-    openContent(layoutManager, contentReference(type, id), options);
+    const content = contentReference(type, id);
+    openContent(
+      layoutManager,
+      options.state ? { ...content, state: options.state } : content,
+      options
+    );
   }
   if (options.params && type !== 'component') {
     goToLocationInSplit(layoutManager, type, id, options.params).catch(
@@ -196,6 +208,7 @@ function openPingLink(
 ): ((layoutManager: SplitManager, newSplit?: boolean) => Promise<void>) | null {
   const id = notification.entity_id;
   const message = pingMessage(notification);
+  const channelName = getNotificationChannelName(notification);
   if (message) {
     return async (lm: SplitManager, newSplit = false) => {
       await navigateToChannelMessage(
@@ -207,6 +220,7 @@ function openPingLink(
           splitManager: lm,
           preferNewSplit: newSplit,
           sourceHandle,
+          fallbackName: channelName,
           ...(onApplied ? { onApplied } : {}),
         }
       );
@@ -233,17 +247,17 @@ function openPingLink(
   return async (lm: SplitManager, newSplit = false) => {
     const options = { newSplit, sourceHandle, onApplied };
     if (block) {
-      openSplitIfNotOpen(lm, block, id, options);
+      openSplitIfNotOpen(lm, block, id, {
+        ...options,
+        state: channelFallbackNameState(channelName),
+      });
       return;
     }
 
     if (notification.entity_type === 'initiative') {
-      openSplitIfNotOpen(
-        lm,
-        'component',
-        projectRouteId({ id, section: 'overview' }),
-        options
-      );
+      // The project's Tasks-hosted identity, so the router hands it to a
+      // split already showing the project; the legacy route id matches none.
+      openContent(lm, projectHostedContent(id, 'overview'), options);
       return;
     }
 
@@ -350,12 +364,14 @@ async function openChannelNotification(
 ) {
   const channelId = notification.entity_id;
   const { messageId, threadId } = getChannelNotificationParams(notification);
+  const channelName = getNotificationChannelName(notification);
 
   if (!messageId) {
     openSplitIfNotOpen(layoutManager, 'channel', channelId, {
       newSplit,
       sourceHandle,
       onApplied,
+      state: channelFallbackNameState(channelName),
     });
     return;
   }
@@ -365,6 +381,7 @@ async function openChannelNotification(
     splitManager: layoutManager,
     preferNewSplit: newSplit,
     sourceHandle,
+    fallbackName: channelName,
     ...(onApplied ? { onApplied } : {}),
   });
 }
@@ -456,6 +473,9 @@ function getSupportedHandler(
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       .with('entity_access_requested', 'entity_access_granted', () => {
@@ -629,6 +649,9 @@ function getSupportedHandler(
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       // Every agent-session kind opens the session itself: the chip in the
@@ -708,14 +731,13 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
+          openContent(
             lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
+            projectHostedContent(
+              notification.entity_id,
+              'overview',
+              meta.content.messageId
+            ),
             { newSplit, sourceHandle, onApplied }
           );
         };

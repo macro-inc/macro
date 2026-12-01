@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The entry point Claude Code settings run as the PreToolUse hook, for sessions outside the
-# SDK: it holds the tool call to the agent's guards (behavior/agent/guards, through `bin/agent guard`).
+# SDK: it holds the tool call to the agent's guards (the teammate package's behavior/agent/guards, through `bin/agent guard`).
 # Always exits 0: only exit 2 blocks a tool, and a guard that exits 2 on its own bug refuses
 # every Bash, Write, and Edit in the session, with no way to fix it from inside. If the guard
 # can't answer (Bun or nix gone, a syntax error anywhere it imports, a checkout without the
@@ -20,7 +20,7 @@ deny() {
 }
 
 # The agent's process, with or without a working identity, marks every child's environment
-# (behavior/context/identity.ts). The machine user's own sessions don't have the mark.
+# (the teammate package's behavior/context/identity.ts). The machine user's own sessions don't have the mark.
 if [[ -n ${AGENT_SESSION:-} ]]; then
   config='(\.git/config|\.gitconfig|\.config/git/config)'
   identity=
