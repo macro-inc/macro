@@ -3,6 +3,7 @@ import { agentsRouteId } from '@app/features/agents-view/core/route';
 import { createAgentRosterSource } from '@app/features/agents-view/queries/agent-roster-source';
 import { createComposerModels } from '@app/features/agents-view/queries/composer-models';
 import { buildAgentPrompt } from '@app/features/agents-view/queries/composer-prompt';
+import { createConversationDefaults } from '@app/features/agents-view/queries/conversation-defaults';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { createDocumentWithTags } from '@app/features/block-md/queries/create-document-with-tags';
 import { createDocumentComposerTags } from '@app/features/block-md/util/documentComposerProperties';
@@ -54,7 +55,7 @@ import type { LexicalEditor } from 'lexical';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import { v7 as uuidv7 } from 'uuid';
-import type { RosterAgent } from '../agents-view/core/roster';
+import { MACRO_PERSONA_ID, type RosterAgent } from '../agents-view/core/roster';
 import {
   exportCalendarDescription,
   sanitizeCalendarDescription,
@@ -94,8 +95,21 @@ export function createInputActions(
   );
   const chat = useChatInputContext();
   const roster = createAgentRosterSource();
+  const conversationDefaults = createConversationDefaults();
+  /** The saved chat default, while it can start; a draft with no pick uses it. */
+  const chatDefault = () => {
+    const saved = conversationDefaults.defaults().chat;
+    const agent = roster
+      .roster()
+      .find((option) => option.id === saved?.agentId);
+    if (!saved || !agent || agent.unavailableReason) return;
+    return { agent, model: saved.model };
+  };
   const selectedAgent = () =>
-    roster.roster().find((agent) => agent.id === (fields().botId || 'macro'));
+    fields().botId
+      ? roster.roster().find((agent) => agent.id === fields().botId)
+      : (chatDefault()?.agent ??
+        roster.roster().find((agent) => agent.id === MACRO_PERSONA_ID));
   const catalog = createComposerModels(selectedAgent);
   const email = createEmailComposeContext();
   const startGoogleConnection = useAddInboxFlow();
@@ -195,7 +209,17 @@ export function createInputActions(
       message ? people.destinations : person,
       !message
     );
-  const model = () => fields().model || (catalog.currentModel() ?? '');
+  /** The default's model, unless a complete catalog no longer offers it. */
+  const defaultModel = () => {
+    const model = fields().botId ? undefined : chatDefault()?.model;
+    if (!model) return;
+    const retired =
+      catalog.available() &&
+      !catalog.models().some((option) => option.id === model);
+    return retired ? undefined : model;
+  };
+  const model = () =>
+    fields().model || defaultModel() || (catalog.currentModel() ?? '');
   const attachmentCount = () => chat.attachments.attached().length;
   const validateEmailDraft: InputCapabilities['validateEmailDraft'] = (
     input
@@ -551,6 +575,8 @@ export function createInputActions(
       calendarsQuery.isPending,
     roster: roster.roster,
     rosterLoading: roster.loading,
+    aiAgent: selectedAgent,
+    aiModel: () => fields().model || defaultModel() || undefined,
     connectAgent: (agent: RosterAgent) => {
       if (agent.harness === 'cursor') openSettings('Harness');
     },

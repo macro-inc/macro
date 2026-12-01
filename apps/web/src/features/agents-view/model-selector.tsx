@@ -124,6 +124,23 @@ export function UnifiedModelSelector(props: {
         { 'model.id': props.state.model ?? '', 'speed.value': value },
         () => props.state.onSpeed(value)
       ),
+    get defaults() {
+      const defaults = props.state.defaults;
+      if (!defaults) return undefined;
+      return {
+        ...defaults,
+        onSetDefault: () =>
+          track(
+            'agents.model_selector.set_default',
+            {
+              'agent.id': props.state.agent?.id ?? '',
+              'model.id': props.state.model ?? '',
+              'default.mode': defaults.mode,
+            },
+            () => defaults.onSetDefault()
+          ),
+      };
+    },
     onOpenChange: (open: boolean) => {
       if (!open) {
         props.state.onOpenChange?.(false);

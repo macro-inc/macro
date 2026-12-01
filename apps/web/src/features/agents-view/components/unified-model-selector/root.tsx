@@ -5,9 +5,31 @@ import type {
   EffortChoice,
   SelectSessionConfigOption,
 } from '../../../block-agent/state/session-config';
+import type { AgentsMode } from '../../core/mode';
 import type { RosterAgent } from '../../core/roster';
 
 export type SelectorActionResult = void | boolean | Promise<void | boolean>;
+
+/**
+ * The saved default for the composer's mode, shown at the foot of the card in
+ * new-conversation hosts only: `unset` invites saving one, `current` names it,
+ * `swapped` offers to go back or save the new choice, and `unavailable` says
+ * why the default isn't the one starting.
+ */
+export type SelectorDefaultsState = {
+  mode: AgentsMode;
+  status: 'unset' | 'current' | 'swapped' | 'unavailable';
+  /** The default's name, as the trigger would show it. */
+  label?: string;
+  /** Why the default can't start as saved. */
+  notice?: string;
+  /** The default's model needs a paid plan. */
+  needsPlan?: boolean;
+  onSetDefault: () => SelectorActionResult;
+  onUseDefault: () => void;
+  onOpenSettings: () => void;
+  onUpgrade: () => void;
+};
 export type UnifiedModelSelectorState = {
   model?: string;
   models: CatalogModelOption[];
@@ -42,6 +64,8 @@ export type UnifiedModelSelectorState = {
   onCreate?: () => void;
   onEffort: (choice: EffortChoice) => void;
   onSpeed: (value: ModelSpeed) => void;
+  /** New-conversation hosts show and change the saved default from the card. */
+  defaults?: SelectorDefaultsState;
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange?: (open: boolean) => void;
   /** Includes the exit transition and final focus restoration. */

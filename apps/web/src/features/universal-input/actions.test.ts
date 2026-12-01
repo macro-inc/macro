@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   definitionsWait: vi.fn<() => Promise<void>>(),
   accountCurrent: true,
   referencesUnavailable: false,
+  chatDefault: undefined as { agentId: string; model?: string } | undefined,
   saveEmail: vi.fn(),
   deleteEmail: vi.fn(),
   sendEmail: vi.fn(),
@@ -87,13 +88,25 @@ vi.mock('@app/features/block-agent/context/pending-session', () => ({
 }));
 vi.mock('@app/features/agents-view/queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({
-    roster: () => [{ id: 'macro', kind: 'agent', name: 'Macro' }],
+    roster: () => [
+      { id: 'macro', kind: 'agent', name: 'Macro' },
+      { id: 'writer', botId: 'writer', kind: 'agent', name: 'Writer' },
+    ],
+  }),
+}));
+vi.mock('@app/features/agents-view/queries/conversation-defaults', () => ({
+  createConversationDefaults: () => ({
+    enabled: () => true,
+    loaded: () => true,
+    defaults: () => ({ chat: mocks.chatDefault }),
+    save: async () => true,
   }),
 }));
 vi.mock('@app/features/agents-view/queries/composer-models', () => ({
   createComposerModels: () => ({
     models: () => [],
     currentModel: () => undefined,
+    available: () => false,
     pending: () => false,
   }),
 }));
@@ -291,6 +304,7 @@ beforeEach(() => {
   mocks.definitionsWait.mockResolvedValue(undefined);
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
+  mocks.chatDefault = undefined;
   mocks.session.mockReturnValue('session');
   mocks.saveEmail.mockResolvedValue({
     draftId: 'draft',
@@ -320,6 +334,23 @@ describe('destination adapters', () => {
         dispose();
       }
     });
+  });
+  it('starts an AI draft with no agent picked on the saved chat default', async () => {
+    mocks.chatDefault = { agentId: 'writer', model: 'writer-model' };
+    await execute(input('ai'));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botId: 'writer',
+        modelOverride: 'writer-model',
+      })
+    );
+  });
+  it('starts the agent an AI draft picked over the saved chat default', async () => {
+    mocks.chatDefault = { agentId: 'writer', model: 'writer-model' };
+    await execute(input('ai', { botId: 'macro' }));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({ botId: undefined, modelOverride: undefined })
+    );
   });
   it('starts an agent session for AI', async () => {
     const result = await execute(input('ai'));

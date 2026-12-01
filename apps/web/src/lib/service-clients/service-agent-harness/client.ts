@@ -12,6 +12,7 @@ import type {
   AgentRepositoriesResponse,
   AgentRepositoryBranchesResponse,
   AgentSessionChangesPatchResponse,
+  AgentDefaultsBody,
   AgentSessionChangesResponse,
   AgentSessionQueueResponse,
   AgentSessionResponse,
@@ -51,6 +52,7 @@ import {
 } from './no-runtime-access';
 
 export type {
+  AgentDefaultsBody,
   ArchiveCause,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
@@ -466,6 +468,24 @@ export const agentHarnessServiceClient = {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(preferences),
+      }
+    );
+  },
+
+  getAgentDefaults() {
+    return fetchWithToken<AgentDefaultsBody>(
+      `${agentHarnessHost}/agent-defaults`,
+      { method: 'GET' }
+    );
+  },
+
+  setAgentDefaults(defaults: AgentDefaultsBody) {
+    return fetchWithToken<AgentDefaultsBody>(
+      `${agentHarnessHost}/agent-defaults`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(defaults),
       }
     );
   },
