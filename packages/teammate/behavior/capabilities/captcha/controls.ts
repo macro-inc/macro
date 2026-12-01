@@ -1,24 +1,23 @@
 /**
  * The page's controls, for the fallback's model: the check's widget,
  * frames, tiles and sliders, and its Verify-type button, each with a ref
- * that stays on its element for the run, and the few things done to one by
- * ref (look, click, drag). Nothing else on the page is ever handed out or
- * pressed: only what is inside the check's own frames, widget or puzzle,
- * or a Verify-type button in the widget's form or right beside it (never
+ * that names it for the run, and the few things done to one by ref (look,
+ * click, drag). Nothing else on the page is ever handed out or pressed:
+ * only what is inside the check's own frames, widget or puzzle, or a
+ * Verify-type button in the widget's form or right beside it (never
  * Continue, Confirm, Submit or Next, the page's own action), and never a
  * control any of whose labels, or any control around it, reads like
- * buying, paying or deleting. That is decided in the page when a ref is
- * handed out, and again on the node at the very point a click or drag
+ * buying, paying or deleting. That is decided in a DevTools isolated world
+ * (the page's DOM, judged with built-ins the page can't touch) when a ref
+ * is handed out, and again on the node at the very point a click or drag
  * lands (hit-tested through shadow roots), with the pointer already there,
- * just before the button goes down. Reads no page text beyond a short
- * label per control.
+ * just before the button goes down. Refs live with DevTools, as node ids,
+ * never in the page. Reads no page text beyond a short label per control.
  */
 import { checkFrames, isCheckFrame } from './detect.ts';
 import type { Page } from './page.ts';
 import { puzzleHolders, tileElements } from './page.ts';
 
-/** The attribute a control's ref is kept in, on the element itself. */
-const refAttribute = 'data-solver-ref';
 /** A ref: the run's own prefix, then a number no other control of the run has. */
 export const refPattern = /^[a-z]{6}-\d+$/;
 /** Longest label kept. */
@@ -167,7 +166,7 @@ const neverPressWords: Readonly<Record<string, readonly string[]>> = {
 const folded = (text: string): string =>
   text
     .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
+    .replace(/[\p{M}\p{Cf}]/gu, '')
     .replace(/[‘’]/g, "'")
     .toLowerCase();
 
@@ -386,7 +385,7 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
   const normalized = (text: string): string =>
     text
       .normalize('NFKD')
-      .replace(/\p{M}/gu, '')
+      .replace(/[\p{M}\p{Cf}]/gu, '')
       .replace(/[\u2018\u2019]/g, "'")
       .toLowerCase();
   /** Every label a control shows or announces, the accessible name first. */
@@ -580,6 +579,18 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
 
   const ours = ((): boolean => {
     if (role !== 'puzzle' && role !== 'frame' && deniedAround()) return false;
+    // A click on a puzzle reaches whatever is pressable around it: none may be denied or the page's own.
+    if (
+      role === 'puzzle' &&
+      pressedAround()
+        .slice(1)
+        .some(
+          (around) =>
+            labelsOf(around).some((text) => denied.test(normalized(text))) ||
+            !verifyLabels(around)
+        )
+    )
+      return false;
     if (labelElsewhere) return false;
     if (inCheckFrame) return true;
     if (role === 'frame') return checkFrameElement(node);
@@ -642,7 +653,8 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
   };
 };
 
-const candidates = [
+/** The check's own kinds of element, read first so a page full of buttons can't crowd them out. */
+const checkCandidates = [
   puzzleHolders,
   '[data-sitekey]',
   'iframe',
@@ -650,6 +662,9 @@ const candidates = [
   '[role="slider"]',
   'input[type="checkbox"]',
   '[role="checkbox"]',
+].join(', ');
+/** Buttons, read after, each kind under its own cap. */
+const buttonCandidates = [
   'button',
   '[role="button"]',
   'input[type="submit"]',
@@ -719,21 +734,36 @@ type FrameAccess = {
   readonly session: Session;
   readonly frameId: string;
   readonly url: string;
-  readonly offset: Point;
+  /** Where its viewport sits in the page's now: read again after any scroll. */
+  readonly offset: () => Promise<Point>;
 };
 
 /** The page functions below, as CDP runs them in the isolated world. */
 const classifySource = classify.toString();
 
+/** The document's elements matching a selector, and those in its open shadow roots, in order. */
+const deepQuerySource = `const deepQuery = (selector) => {
+    const found = [];
+    const visit = (root) => {
+      found.push(...root.querySelectorAll(selector));
+      for (const host of root.querySelectorAll('*'))
+        if (host.shadowRoot) visit(host.shadowRoot);
+    };
+    visit(document);
+    return found;
+  };`;
+
 /**
  * Lists one frame's controls of ours: what each is, and the elements
  * themselves, which stay with DevTools, never marked in the page.
  */
-const snapshotSource = `function (given, candidates, most) {
+const snapshotSource = `function (given, checks, buttons, most) {
   const classify = ${classifySource};
+  ${deepQuerySource}
   const listed = [];
   const elements = [];
-  for (const element of Array.from(document.querySelectorAll(candidates)).slice(0, most)) {
+  const candidates = [...new Set([...deepQuery(checks).slice(0, most), ...deepQuery(buttons).slice(0, most)])];
+  for (const element of candidates) {
     const seen = classify(element, given);
     if (!seen.visible || !seen.ours) continue;
     listed.push({ role: seen.role, label: seen.label });
@@ -766,9 +796,10 @@ const judgeSource = `function (given, meant) {
 }`;
 
 /** Whether any of the frame's buttons is the page's own, waiting to submit. */
-const pageActionSource = `function (given, candidates, most) {
+const pageActionSource = `function (given, buttons, most) {
   const classify = ${classifySource};
-  return Array.from(document.querySelectorAll(candidates)).slice(0, most).some((element) => classify(element, given).pageAction);
+  ${deepQuerySource}
+  return deepQuery(buttons).slice(0, most).some((element) => classify(element, given).pageAction);
 }`;
 
 const tokenSource = `function (names) {
@@ -782,8 +813,9 @@ const boundsSource = `function (holders) {
   return this.closest(holders) ?? this.parentElement ?? this;
 }`;
 
+/** One painted frame, or 200 ms when the tab doesn't paint (hidden, or busy). */
 const paintedSource =
-  '() => new Promise((resolve) => requestAnimationFrame(() => resolve(true)))';
+  '() => new Promise((resolve) => { requestAnimationFrame(() => resolve(true)); setTimeout(() => resolve(false), 200); })';
 
 /** A handed-out control: where it is, as DevTools names it. */
 type Issued = {
@@ -896,7 +928,7 @@ export const controlsOf = (page: Page): Controls => {
       session: pageSession,
       frameId: id,
       url,
-      offset: { x: 0, y: 0 },
+      offset: async () => ({ x: 0, y: 0 }),
     }));
     for (const frame of page.frames()) {
       if (frame === page.mainFrame()) continue;
@@ -917,15 +949,17 @@ export const controlsOf = (page: Page): Controls => {
         const { backendNodeId } = await pageSession.send('DOM.getFrameOwner', {
           frameId: remote.frame.id,
         });
-        const { model } = await pageSession.send('DOM.getBoxModel', {
-          backendNodeId,
-        });
-        const [x = 0, y = 0] = model.content;
         accesses.push({
           session,
           frameId: remote.frame.id,
           url: remote.frame.url,
-          offset: { x, y },
+          offset: async () => {
+            const { model } = await pageSession.send('DOM.getBoxModel', {
+              backendNodeId,
+            });
+            const [x = 0, y = 0] = model.content;
+            return { x, y };
+          },
         });
       } catch {
         // A frame nested deeper, or gone: nothing of it is listed or pressed.
@@ -1010,6 +1044,8 @@ export const controlsOf = (page: Page): Controls => {
   > => {
     try {
       await access.session.send('DOM.scrollIntoViewIfNeeded', { objectId });
+      // Read after the scroll, which may have moved the frame in the page too.
+      const offset = await access.offset();
       const { quads } = await access.session.send('DOM.getContentQuads', {
         objectId,
       });
@@ -1022,8 +1058,8 @@ export const controlsOf = (page: Page): Controls => {
         (value) => value ?? 0
       );
       return {
-        x: Math.min(...xs) + access.offset.x,
-        y: Math.min(...ys) + access.offset.y,
+        x: Math.min(...xs) + offset.x,
+        y: Math.min(...ys) + offset.y,
         width: Math.max(...xs) - Math.min(...xs),
         height: Math.max(...ys) - Math.min(...ys),
       };
@@ -1182,7 +1218,8 @@ export const controlsOf = (page: Page): Controls => {
         functionDeclaration: snapshotSource,
         arguments: [
           { value: given(isCheckFrame(access.url)) },
-          { value: candidates },
+          { value: checkCandidates },
+          { value: buttonCandidates },
           { value: mostPerFrame },
         ],
         returnByValue: false,
@@ -1402,7 +1439,7 @@ export const controlsOf = (page: Page): Controls => {
         if (main === undefined) return false;
         return inWorld<boolean>(main, pageActionSource, [
           given(false),
-          candidates,
+          buttonCandidates,
           mostPerFrame,
         ]);
       }),

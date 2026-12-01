@@ -265,8 +265,11 @@ export const withFallback =
     // The fallback runs in a run of its own, under the same lease: the
     // harness ends the plain run with its last solve, and each run keeps
     // what its own attempts came to.
+    // Ends go out without the deadline: an end the deadline cut off would
+    // leave the run holding the agent's one live run until it expires.
+    const ending = { relay: harness.relay, fetch: captcha.fetch };
     await needs.trace('captcha.end_run', async () =>
-      endRun(harness, runId, observedOf(first))
+      endRun(ending, runId, observedOf(first))
     );
     ended.add(runId);
     const second = await needs.trace('captcha.start_run', async () =>
@@ -300,7 +303,7 @@ export const withFallback =
       return first;
     } finally {
       await needs.trace('captcha.end_run', async () =>
-        endRun(harness, second.runId, observedOf(result))
+        endRun(ending, second.runId, observedOf(result))
       );
     }
   };

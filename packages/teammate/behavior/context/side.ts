@@ -317,8 +317,11 @@ export const sideRuns = ({
       });
       // Every request asks for no more than the answer cap, and none bigger than the ceiling is sent.
       pi.on('before_provider_request', ({ payload }) => {
-        if (estimatedTokens(payload) > call.inputCeilingTokens)
+        if (estimatedTokens(payload) > call.inputCeilingTokens) {
           stop('inputCeiling');
+          // Never sent: the request fails here rather than go out over the ceiling.
+          throw new Error('side run: request over its input ceiling');
+        }
         return capOutput(api, payload, call.maxOutputTokens);
       });
       pi.on('before_provider_headers', ({ headers }) => {

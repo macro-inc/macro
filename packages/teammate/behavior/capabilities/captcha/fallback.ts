@@ -332,6 +332,9 @@ const drive = async (
             call.set('captcha.fallback.tool', name);
             used.set(name, (used.get(name) ?? 0) + 1);
             const answer = await (async (): Promise<ToolAnswer> => {
+              // Past the deadline the tab is no longer the run's to touch.
+              if (deadline.aborted)
+                return said('refused', 'The run is over: stop.');
               // The owner's take-over beats every action: stop at once.
               if (await needs.ownerDriving()) {
                 ownerTookOver = true;
@@ -620,6 +623,8 @@ const drive = async (
   for (const [name, count] of used)
     span.set(`captcha.fallback.tools.${name}`, count);
 
+  // Past the deadline the caller has answered and let the tab go: don't touch it.
+  if (deadline.aborted) return { outcome: 'timeout', why: 'fallbackOutOfTime' };
   // The day couldn't pay for the run: it never started.
   if (ran.end === 'overBudget')
     return { outcome: 'budgetExceeded', limit: 'daily' };
