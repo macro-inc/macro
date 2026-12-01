@@ -2507,3 +2507,140 @@ it('notification-only Team cannot open a generic split or construct a generic UR
     missingManager.mockRestore();
   }
 });
+
+const discussionNotification = (
+  record: { type: 'crm_contact' | 'crm_company'; id: string },
+  messageId: string,
+  overrides: Partial<UnifiedNotification> = {}
+) =>
+  ({
+    id: `notification-${messageId}`,
+    entity_id: record.id,
+    entity_type: record.type,
+    state: 'unseen',
+    created_at: '2026-11-30T12:00:00Z',
+    notification_metadata: {
+      tag: 'crm_discussion',
+      content: {
+        recordName: 'Synthetic record',
+        reason: 'mention',
+        messageId,
+        threadId: messageId,
+      },
+    },
+    ...overrides,
+  }) as unknown as UnifiedNotification;
+
+const crmRow = (
+  type: 'crm_contact' | 'crm_company',
+  notifications: UnifiedNotification[]
+) =>
+  ({
+    type,
+    id: `${type}-1`,
+    name: 'Synthetic record',
+    notifications: () => notifications,
+  }) as unknown as EntityData;
+
+describe('company and contact Discussion rows', () => {
+  const blockType = { crm_contact: 'contact', crm_company: 'company' } as const;
+
+  it.each(['crm_contact', 'crm_company'] as const)(
+    'opens a %s row at its Discussion message on touch, also when the page is already open',
+    async (type) => {
+      vi.mocked(isTouchDevice).mockReturnValue(true);
+      const goToLocationFromParams = vi.fn(async () => {});
+      const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
+      const openWithSplit = vi.fn(() => ({ status: 'reused' }));
+      setGlobalSplitManager({
+        activeSplit: vi.fn(),
+        getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const record = { type, id: `${type}-1` };
+
+      await openEntityInSplitFromUnifiedList(
+        crmRow(type, [discussionNotification(record, 'message-1')]),
+        {}
+      );
+
+      expect(openWithSplit).toHaveBeenCalledWith(
+        {
+          type: blockType[type],
+          id: record.id,
+          params: { comment_id: 'message-1' },
+        },
+        expect.objectContaining({ activate: true })
+      );
+      expect(getBlockHandle).toHaveBeenCalledWith(record.id, blockType[type]);
+      expect(goToLocationFromParams).toHaveBeenCalledWith({
+        comment_id: 'message-1',
+      });
+    }
+  );
+
+  it('opens a desktop row in Customers at its message, handing it to a split already showing the record', async () => {
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      { openInNewSplit: true }
+    );
+
+    const [content, options] = openWithSplit.mock.calls.at(-1) as unknown as [
+      {
+        entryMetadata: {
+          route: unknown;
+          search: Record<string, Record<string, string[]>>;
+        };
+      },
+      OpenWithSplitOptions,
+    ];
+    expect(content.entryMetadata.route).toEqual(
+      paneRoute(
+        { id: 'view-companies', params: {} },
+        {
+          id: 'companies-record',
+          params: { recordType: 'contact', recordId: record.id },
+        }
+      )
+    );
+    expect(content.entryMetadata.search['crm-record'].commentId).toEqual([
+      'message-1',
+    ]);
+    expect(content.entryMetadata.search['crm-record'].seek).toHaveLength(1);
+    // Not a duplicate: the router brings up a split that shows it already.
+    expect(options).toEqual(
+      expect.objectContaining({ preferNewSplit: true, allowDuplicate: false })
+    );
+  });
+
+  it('opens the record without a message when its newest notification is done', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [
+        discussionNotification(record, 'message-done', { state: 'done' }),
+      ]),
+      {}
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'contact', id: record.id, params: undefined },
+      expect.any(Object)
+    );
+  });
+});
