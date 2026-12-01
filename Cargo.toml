@@ -30,6 +30,9 @@ members = [
   "crates/agents/agent_changes/inbound",
   "crates/agents/agent_changes/outbound",
   "crates/agents/agent_code_mode",
+  "crates/agents/agent_code_mode/core",
+  "crates/agents/agent_code_mode/inbound",
+  "crates/agents/agent_code_mode/outbound",
   "crates/agents/agent_credentials",
   "crates/agents/agent_egress",
   "crates/agents/agent_fold",
@@ -511,9 +514,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/agent_code_mode/core",
-  "crates/agents/agent_code_mode/inbound",
-  "crates/agents/agent_code_mode/outbound",
 ]
 
 [workspace.dependencies]

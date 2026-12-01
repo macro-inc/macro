@@ -475,30 +475,41 @@ dependencies = [
 name = "agent_code_mode"
 version = "0.1.0"
 dependencies = [
+ "agent_code_mode_core",
+ "agent_code_mode_inbound",
+ "agent_code_mode_outbound",
+ "rootcause",
+ "specta",
+ "specta-serde",
+ "specta-typescript",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_code_mode_core"
+version = "0.1.0"
+dependencies = [
  "agent_runtime_protocol",
  "agent_session",
+ "agent_session_core",
  "ai_toolset",
  "anyhow",
  "async-trait",
- "axum",
  "bot_id",
  "calendar_events",
  "chrono",
  "code_execution_core",
- "code_execution_outbound",
  "code_mode_assets",
  "cognition",
- "connectors",
+ "connectors_core",
  "dynamic_ui",
  "email",
- "entity_access",
+ "entity_access_core",
  "futures",
  "genai_telemetry",
  "import",
  "jev_classifier",
  "lazy-regex",
- "macro_authorization",
- "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "nom 8.0.0",
@@ -509,11 +520,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "specta",
- "specta-serde",
- "specta-typescript",
- "sqlx",
  "system_skills",
- "tempfile",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -521,6 +528,55 @@ dependencies = [
  "urlencoding",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_code_mode_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_code_mode_core",
+ "agent_session",
+ "ai_toolset",
+ "anyhow",
+ "async-trait",
+ "axum",
+ "code_execution_core",
+ "code_execution_outbound",
+ "cognition",
+ "connectors",
+ "dynamic_ui",
+ "entity_access",
+ "macro_authorization",
+ "macro_user_id",
+ "macro_uuid",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "system_skills",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_code_mode_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_code_mode_core",
+ "agent_runtime_protocol",
+ "agent_session",
+ "async-trait",
+ "macro_db_migrator",
+ "macro_uuid",
+ "rootcause",
+ "serde_json",
+ "sqlx",
+ "tokio",
  "workspace-hack",
 ]
 
