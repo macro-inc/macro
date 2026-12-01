@@ -6,7 +6,7 @@ import { deliverNotes } from '../../steer/deliver.ts';
 import { notes } from '../../steer/notes.ts';
 import { runningWakes } from '../../steer/running.ts';
 import { type ComputerEvent, renderEvent } from '../events.ts';
-import { harnessEvents, type Pulled } from '../harness.ts';
+import { harnessEvents, type PulledEvent } from '../harness.ts';
 import { tellRunning } from '../notify.ts';
 
 const join = (...parts: readonly string[]) => parts.join('/');
@@ -87,20 +87,23 @@ test('the harness is asked through the relay: a long poll, then an acknowledgeme
               },
               {
                 id: '01a1fa00-0000-7000-8000-00000000c0df',
+                traceparent: 'not one',
                 event: { name: 'computer.screen.somethingNew' },
               },
+              { event: { name: 'computer.screen.takeOver' } },
             ],
           })
         : new Response(null, { status: 204 });
     },
   });
-  const events = await harness.pull(8000);
-  // A reason this runtime doesn't know reads as none; an event it doesn't know is still returned, to be acknowledged.
+  const { events, unreadable } = await harness.pull(8000);
+  // An event this runtime doesn't know is still returned, to be acknowledged; one with no id can't be, and is counted.
   expect(events.map(({ event }) => event.name)).toEqual([
     'computer.screen.handBack',
     'computer.screen.somethingNew',
   ]);
-  expect(events[0]?.event).not.toHaveProperty('reason', 'someNewReason');
+  expect(unreadable).toBe(1);
+  expect(events[1]?.traceparent).toBeUndefined();
   await harness.ack(['01a1fa00-0000-7000-8000-00000000c0de']);
   await harness.ack([]);
   expect(seen).toEqual([
@@ -120,7 +123,7 @@ test('events are handed on one at a time, each acknowledged once handled, and a 
   const slept: number[] = [];
   const spans: string[] = [];
   let pulls = 0;
-  const batch: Pulled['events'] = [
+  const batch: PulledEvent[] = [
     { id: '01a1fa00-0000-7000-8000-000000000001', event: handBack },
     { id: '01a1fa00-0000-7000-8000-000000000002', event: handBack },
   ];
@@ -134,7 +137,7 @@ test('events are handed on one at a time, each acknowledged once handled, and a 
         pull: async () => {
           pulls += 1;
           if (pulls <= 2) throw new Error('harness away');
-          return pulls === 3 ? batch : [];
+          return { events: pulls === 3 ? batch : [], unreadable: 0 };
         },
         ack: async (ids) => {
           acked.push(...ids);
@@ -175,6 +178,7 @@ test('every run working now is told, but the one that caused it', async () => {
     disk,
     join,
     directory: '/run/notes',
+    orphaned: '/run/orphaned',
     clock,
     id: () => `note-${++next}`,
   });
@@ -191,7 +195,7 @@ test('every run working now is told, but the one that caused it', async () => {
       { name: 'computer.solver.started', solveId: 's', at: 'now' },
       { except: 'wake-a' }
     )
-  ).toEqual({ told: 1, failed: 0 });
+  ).toEqual({ told: 1, tasks: 0, failed: 0 });
   const deliver = deliverNotes({ notes: left, clock });
   expect(await deliver('wake-a', 'hook')).toBeUndefined();
   expect(
@@ -209,6 +213,7 @@ test('a hand-back reaches the runs working now; with a note and nobody running, 
     disk,
     join,
     directory: '/run/notes',
+    orphaned: '/run/orphaned',
     clock,
     id: () => `note-${++next}`,
   });
@@ -231,6 +236,7 @@ test('a hand-back reaches the runs working now; with a note and nobody running, 
     },
     wake: async (request: string) => {
       woken.push(request);
+      return { kind: 'done' as const, reply: '' };
     },
   };
   const handle = handleComputerEvent();
@@ -256,7 +262,7 @@ test('a hand-back reaches the runs working now; with a note and nobody running, 
     context
   );
   await Bun.sleep(0);
-  expect(woken).toHaveLength(1);
+  expect(woken).toHaveLength(2);
   expect((await context.steer.deliver('wake-a', 'hook'))?.text).toContain(
     'carry on with the sign-up'
   );

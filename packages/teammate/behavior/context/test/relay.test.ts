@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   constantTimeEqual,
+  longPoll,
   relayHandler,
   type SocketTarget,
   socketTarget,
@@ -650,4 +651,25 @@ describe('startRelay sockets', () => {
       harness.stop(true);
     }
   });
+});
+
+test('only the computer events poll is a long poll the relay keeps open', () => {
+  expect(
+    longPoll(
+      new Request('http://127.0.0.1:1/brain/computer/events?wait_ms=25000')
+    )
+  ).toBe(true);
+  expect(
+    longPoll(
+      new Request('http://127.0.0.1:1/brain/computer/events', {
+        method: 'POST',
+      })
+    )
+  ).toBe(false);
+  expect(
+    longPoll(new Request('http://127.0.0.1:1/brain/computer/events/ack'))
+  ).toBe(false);
+  expect(longPoll(new Request('http://127.0.0.1:1/dss/computer/events'))).toBe(
+    false
+  );
 });

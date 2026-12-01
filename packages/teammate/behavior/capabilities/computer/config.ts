@@ -4,12 +4,8 @@
 export const eventsRoute = 'brain/computer/events';
 export const ackRoute = 'brain/computer/events/ack';
 
-/**
- * How long one pull may wait for an event at the harness (it allows up to
- * 30 s). Under the relay's idle timeout (Bun's default, 10 s), which would
- * otherwise cut a quiet poll.
- */
-export const waitMs = 8_000;
+/** How long one pull may wait for an event at the harness (it allows up to 30 s). */
+export const waitMs = 25_000;
 
 /** After a failed pull, wait this long, doubling up to `retryMostMs`. */
 export const retryFirstMs = 1_000;
@@ -22,6 +18,10 @@ export const logStream = 'computer';
 export const spans = {
   poll: 'agent.computer.poll',
   event: 'agent.computer.event',
+  /** A wake for a hand-back's note, when no task's run was there to tell. */
+  wake: 'agent.computer.wake',
+  /** The solver telling the other runs it took or gave back the browser. */
+  solver: 'agent.computer.solver_note',
 } as const;
 
 /** The event a wake started for a computer event carries. */

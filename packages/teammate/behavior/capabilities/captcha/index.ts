@@ -9,6 +9,7 @@ import {
   agentTelemetryId,
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
+import { spans as computerSpans } from '../computer/config.ts';
 import { tellRunning } from '../computer/notify.ts';
 import type { SteerPorts } from '../steer/context.ts';
 import { endRun, startRun } from './brain.ts';
@@ -23,12 +24,12 @@ type Needs = Pick<
 > & {
   readonly config: Pick<CaptchaContext['config'], 'me'>;
   /** The other runs working now, told while the solver has the browser. */
-  readonly steer?: Pick<SteerPorts, 'running' | 'notes' | 'wakeId'>;
-  readonly clock?: { readonly now: () => Temporal.Instant };
+  readonly steer: Pick<SteerPorts, 'running' | 'notes' | 'wakeId'>;
+  readonly clock: { readonly now: () => Temporal.Instant };
 };
 
 /** Tells every other run working now that the solver took or gave back the browser; never fails a solve. */
-const tellOthers = async (
+const tellOthers = (
   needs: Needs,
   event:
     | { readonly name: 'computer.solver.started'; readonly solveId: string }
@@ -37,16 +38,24 @@ const tellOthers = async (
         readonly solveId: string;
         readonly outcome: string;
       }
-): Promise<void> => {
-  const { steer, clock } = needs;
-  if (steer === undefined || clock === undefined) return;
-  const except = steer.wakeId();
-  await tellRunning(
-    steer,
-    { ...event, at: clock.now().toString() },
-    except === undefined ? {} : { except }
-  ).catch(() => undefined);
-};
+): Promise<void> =>
+  needs
+    .trace(computerSpans.solver, async (span) => {
+      span.set('agent.computer.event', event.name);
+      const except = needs.steer.wakeId();
+      const traceparent = span.traceparent();
+      const { told, failed } = await tellRunning(
+        needs.steer,
+        { ...event, at: needs.clock.now().toString() },
+        {
+          ...(except === undefined ? {} : { except }),
+          ...(traceparent === undefined ? {} : { traceparent }),
+        }
+      );
+      span.set('agent.computer.told', told);
+      if (failed > 0) span.set('agent.computer.not_told', failed);
+    })
+    .catch(() => undefined);
 
 export type SolveCaptchaResult =
   | Outcome
@@ -282,5 +291,6 @@ Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupporte
   functions: { solveCaptcha },
 });
 
-export const captchaCapabilities =
-  behavior<CaptchaContext>().capability(captchaModule);
+export const captchaCapabilities = behavior<
+  CaptchaContext & { readonly steer: SteerPorts }
+>().capability(captchaModule);

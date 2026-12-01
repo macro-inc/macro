@@ -10,7 +10,7 @@ import {
   waitMs,
 } from '../../capabilities/computer/config.ts';
 import type { ComputerPorts } from '../../capabilities/computer/context.ts';
-import type { Pulled } from '../../capabilities/computer/harness.ts';
+import type { PulledEvent } from '../../capabilities/computer/harness.ts';
 import type { Log } from '../../context/log.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 
@@ -21,8 +21,7 @@ type Needs = {
   readonly log: Pick<Log, 'event'>;
 };
 
-/** One event pulled from the harness. */
-export type PulledEvent = Pulled['events'][number];
+export type { PulledEvent };
 
 /**
  * The harness's computer events, one at a time: pulled in a long poll (one
@@ -43,8 +42,9 @@ export async function* pulledEvents({
       events = await trace(spans.poll, async (span) => {
         span.set('agent.computer.wait_ms', waitMs);
         try {
-          const got = await harness.pull(waitMs);
+          const { events: got, unreadable } = await harness.pull(waitMs);
           span.set('agent.computer.events', got.length);
+          if (unreadable > 0) span.set('agent.computer.unreadable', unreadable);
           return got;
         } catch (error) {
           span.fail?.('pull_failed');

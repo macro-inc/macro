@@ -321,6 +321,33 @@ test('computer events', () => {
         at: '2026-11-30T12:00:00Z',
       }),
       renderEvent({
+        ...handBack,
+        driverName: null,
+        note: null,
+        reason: 'idle',
+      }),
+      renderEvent({
+        ...handBack,
+        note: null,
+        reason: 'disconnected',
+      }),
+      renderEvent({
+        name: 'computer.browser.dialog',
+        type: 'confirm',
+        message: 'Leave this page?',
+      }),
+      renderEvent({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: 'https://example.com/signup',
+      }),
+      renderEvent({
+        name: 'computer.browser.download',
+        change: 'saved',
+        file: 'invoice.pdf',
+        path: '/home/agent/Downloads/invoice.pdf',
+      }),
+      renderEvent({
         name: 'computer.solver.ended',
         solveId: 's1',
         at: '2026-11-30T12:01:00Z',

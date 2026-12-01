@@ -66,6 +66,8 @@ Per-function docs reach the model only on demand, through
 | Handed-over task (`doLater`, call `hand_off`) | `schedules` | "You handed yourself this task earlier…" + task + where to report | `capabilities/later/index.ts:36` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
+| Hand-back with a note, no task running | `computerEvents` | `handedBackRequest` (`capabilities/computer/handed-back-wake.md`) + the hand-back note | `events/handlers/computer.ts` | 60 + note |
+| Messages a task's run never read | task schedule | `orphanedWork` (`capabilities/steer/orphaned-task.md`), wrapped as a task | `events/handlers/steer.ts` | 50 + messages |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
 
 Mid-run notes: a running wake is shown the notes left for it (a message

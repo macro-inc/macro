@@ -15,7 +15,11 @@ import handBack from './hand-back.md' with { type: 'text' };
 import handBackNote from './hand-back-note.md' with { type: 'text' };
 import solverEnded from './solver-ended.md' with { type: 'text' };
 import solverStarted from './solver-started.md' with { type: 'text' };
+import someoneText from './someone.md' with { type: 'text' };
 import takeOver from './take-over.md' with { type: 'text' };
+import whyDisconnected from './why-disconnected.md' with { type: 'text' };
+import whyIdle from './why-idle.md' with { type: 'text' };
+import whyLapsed from './why-lapsed.md' with { type: 'text' };
 
 /** How a hand-back came about: the person pressed it, they went idle, their view closed, or their lease ran out. */
 export const HandBackReason = z.enum([
@@ -73,14 +77,23 @@ export type ComputerEvent = z.infer<typeof ComputerEvent>;
 
 const someone = (name: string | null | undefined): string =>
   name === undefined || name === null || name.trim() === ''
-    ? 'Your owner'
+    ? fill(someoneText)
     : name;
 
-const whyText: Readonly<Record<z.infer<typeof HandBackReason>, string>> = {
-  handBack: '',
-  idle: ' (they had gone idle)',
-  disconnected: ' (their view of it closed)',
-  lapsed: ' (their turn ran out)',
+/** Why a hand-back came, as a few words after its time; a plain hand-back says nothing. */
+const whyText: Readonly<
+  Record<z.infer<typeof HandBackReason>, string | undefined>
+> = {
+  handBack: undefined,
+  idle: whyIdle,
+  disconnected: whyDisconnected,
+  lapsed: whyLapsed,
+};
+
+const why = (reason: z.infer<typeof HandBackReason> | null | undefined) => {
+  const text =
+    reason === undefined || reason === null ? undefined : whyText[reason];
+  return text === undefined ? '' : ` (${fill(text)})`;
 };
 
 const noteText = (note: string | null | undefined): string =>
@@ -99,10 +112,7 @@ export const renderEvent = (event: ComputerEvent): string => {
     return fill(handBack, {
       driver: someone(event.driverName),
       at: event.endedAt ?? event.startedAt,
-      why:
-        event.reason === undefined || event.reason === null
-          ? ''
-          : whyText[event.reason],
+      why: why(event.reason),
       note: noteText(event.note),
     });
   if (event.name === 'computer.solver.started')
@@ -119,9 +129,13 @@ export const renderEvent = (event: ComputerEvent): string => {
       change: event.change,
       url: untrusted(event.url),
     });
-  return fill(browserDownload, {
-    change: event.change,
-    name: event.file,
-    path: event.path === undefined ? '' : ` (${event.path})`,
-  });
+  if (event.name === 'computer.browser.download')
+    return fill(browserDownload, {
+      change: event.change,
+      name: event.file,
+      path: event.path === undefined ? '' : ` (${event.path})`,
+    });
+  // A new kind of event doesn't type-check until it reads as something.
+  const unread: never = event;
+  return unread;
 };

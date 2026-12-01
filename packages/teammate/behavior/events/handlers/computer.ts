@@ -1,3 +1,4 @@
+import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { logStream, spans } from '../../capabilities/computer/config.ts';
 import {
@@ -13,6 +14,7 @@ import type { Base } from '../../context/index.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import { fill } from '../../prompt/fill.ts';
 import type { computerSources, PulledEvent } from '../sources/computer.ts';
+import { recordOutcome } from './outcome.ts';
 
 /** How many event ids are remembered, to skip one delivered again. */
 const remembered = 200;
@@ -27,7 +29,7 @@ type Needs = Pick<Base, 'trace'> & {
 };
 
 type Waking = Needs & {
-  readonly wake: (request: string) => Promise<unknown>;
+  readonly wake: (request: string) => Promise<Woke>;
 };
 
 /**
@@ -38,42 +40,75 @@ type Waking = Needs & {
  */
 export const handleComputerEvent = () => {
   const seen: string[] = [];
-  return async ({ id, event: raw }: PulledEvent, context: Waking) => {
+  return async (
+    { id, traceparent, event: raw }: PulledEvent,
+    context: Waking
+  ) => {
     if (seen.includes(id)) return;
-    seen.push(id);
-    if (seen.length > remembered) seen.shift();
     const parsed = ComputerEvent.safeParse(raw);
     if (!parsed.success) {
       await context.log.event(logStream, { id, unknown: raw.name });
+      remember(seen, id);
       return;
     }
     const event = parsed.data;
-    await context.trace(spans.event, async (span) => {
-      span.set('agent.computer.event_id', id);
-      span.set('agent.computer.event', event.name);
-      const traceparent = span.traceparent();
-      const { told, failed } = await tellRunning(context.steer, event, {
-        ...(traceparent === undefined ? {} : { traceparent }),
-      });
-      span.set('agent.computer.told', told);
-      if (failed > 0) span.set('agent.computer.not_told', failed);
-      await context.log.event(logStream, { id, name: event.name, told });
-      const note =
-        event.name === 'computer.screen.handBack' ? event.note : undefined;
-      const woke =
-        told === 0 && note !== undefined && note !== null && note.trim() !== '';
-      span.set('agent.computer.woke', woke);
-      // Detached, so the next event isn't held behind a whole run.
-      if (woke)
-        void trackMaintenanceTask(() =>
-          context
-            .wake(handedBackRequest(event))
-            .catch((error: unknown) =>
-              context.log.event(logStream, { id, wake_error: String(error) })
-            )
+    await context.trace(
+      spans.event,
+      async (span) => {
+        span.set('agent.computer.event_id', id);
+        span.set('agent.computer.event', event.name);
+        const parent = span.traceparent();
+        const { told, tasks, failed } = await tellRunning(
+          context.steer,
+          event,
+          {
+            ...(parent === undefined ? {} : { traceparent: parent }),
+          }
         );
-    });
+        span.set('agent.computer.told', told);
+        span.set('agent.computer.told_tasks', tasks);
+        if (failed > 0) span.set('agent.computer.not_told', failed);
+        await context.log.event(logStream, { id, name: event.name, told });
+        // Only a task's run can act on the computer: a reply run that was told ends soon.
+        const note =
+          event.name === 'computer.screen.handBack' ? event.note : undefined;
+        const woke =
+          tasks === 0 &&
+          note !== undefined &&
+          note !== null &&
+          note.trim() !== '';
+        span.set('agent.computer.woke', woke);
+        // Detached, so the next event isn't held behind a whole run; the run is a span of its own.
+        if (woke)
+          void trackMaintenanceTask(() =>
+            context.trace(
+              spans.wake,
+              async (wakeSpan) => {
+                wakeSpan.set('agent.computer.event_id', id);
+                const result = await context
+                  .wake(handedBackRequest(event))
+                  .catch(
+                    (error: unknown): Woke => ({
+                      kind: 'failed',
+                      error: String(error),
+                    })
+                  );
+                recordOutcome(wakeSpan, 'agent.computer.wake', result);
+              },
+              parent
+            )
+          );
+      },
+      traceparent
+    );
+    // Remembered only once handled: one whose handling failed comes back.
+    remember(seen, id);
   };
+};
+
+const remember = (seen: string[], id: string): void => {
+  seen.push(id);
+  if (seen.length > remembered) seen.shift();
 };
 
 export const computerHandlers = (sources: ReturnType<typeof computerSources>) =>

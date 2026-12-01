@@ -7,22 +7,31 @@
  */
 import { z } from 'zod';
 import { ackRoute, eventsRoute } from './config.ts';
-import { ComputerEvent } from './events.ts';
 
-export const Pulled = z.object({
-  events: z.array(
-    z.object({
-      id: z.string().uuid(),
-      // An event this runtime can't read yet is still acknowledged, so it isn't pulled forever.
-      event: ComputerEvent.or(z.object({ name: z.string() }).passthrough()),
-    })
-  ),
+/** One pulled event as the harness sends it; the event itself is read by the handler, so one this runtime doesn't know is still acknowledged. */
+export const PulledEvent = z.object({
+  id: z.string().min(1),
+  /** The span that recorded it at the harness (W3C `traceparent`), so the agent's handling joins that trace. */
+  traceparent: z
+    .string()
+    .regex(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/)
+    .optional()
+    .catch(undefined),
+  event: z.object({ name: z.string() }).passthrough(),
 });
-export type Pulled = z.infer<typeof Pulled>;
+export type PulledEvent = z.infer<typeof PulledEvent>;
+
+const Pulled = z.object({ events: z.array(z.unknown()) });
+
+/** What a pull returned: the events it could read, and how many it couldn't (no id: they come back once their claim lapses). */
+export type Pull = {
+  readonly events: readonly PulledEvent[];
+  readonly unreadable: number;
+};
 
 export type HarnessEvents = {
   /** What is pending, waiting up to `waitMs` for something; throws when the harness can't be asked. */
-  readonly pull: (waitMs: number) => Promise<Pulled['events']>;
+  readonly pull: (waitMs: number) => Promise<Pull>;
   readonly ack: (ids: readonly string[]) => Promise<void>;
 };
 
@@ -49,7 +58,12 @@ export const harnessEvents = ({
       );
       if (!response.ok)
         throw new Error(`computer events: harness answered ${response.status}`);
-      return Pulled.parse(await response.json()).events;
+      const all = Pulled.parse(await response.json()).events;
+      const events = all.flatMap((one) => {
+        const read = PulledEvent.safeParse(one);
+        return read.success ? [read.data] : [];
+      });
+      return { events, unreadable: all.length - events.length };
     },
     ack: async (ids) => {
       if (ids.length === 0) return;

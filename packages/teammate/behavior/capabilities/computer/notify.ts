@@ -7,7 +7,12 @@
 import type { SteerPorts } from '../steer/context.ts';
 import { type ComputerEvent, renderEvent } from './events.ts';
 
-export type Told = { readonly told: number; readonly failed: number };
+export type Told = {
+  readonly told: number;
+  /** How many of them are tasks' runs: the runs that can act on the computer. */
+  readonly tasks: number;
+  readonly failed: number;
+};
 
 export const tellRunning = async (
   steer: Pick<SteerPorts, 'running' | 'notes'>,
@@ -19,10 +24,11 @@ export const tellRunning = async (
 ): Promise<Told> => {
   const text = renderEvent(event);
   let told = 0;
+  let tasks = 0;
   let failed = 0;
   const running = await steer.running.all().catch(() => undefined);
-  if (running === undefined) return { told, failed: 1 };
-  for (const { wakeId } of running) {
+  if (running === undefined) return { told, tasks, failed: 1 };
+  for (const { wakeId, job } of running) {
     if (wakeId === except) continue;
     try {
       await steer.notes.add(wakeId, {
@@ -31,9 +37,10 @@ export const tellRunning = async (
         ...(traceparent === undefined ? {} : { traceparent }),
       });
       told += 1;
+      if (job !== undefined) tasks += 1;
     } catch {
       failed += 1;
     }
   }
-  return { told, failed };
+  return { told, tasks, failed };
 };

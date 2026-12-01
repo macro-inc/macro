@@ -124,6 +124,8 @@ const forwardAnthropic = async ({
   }
 };
 
+const brainPrefix = 'brain';
+
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
  * solver's runs, its model (Kimi on Fireworks) and its solves. The harness
@@ -144,7 +146,15 @@ export const brainRoutes = [
  */
 export const brainReadRoutes = [/^computer\/events$/] as const;
 
-const brainPrefix = 'brain';
+/** A long poll the relay must not cut for being quiet: a brain read route. */
+export const longPoll = (request: Request): boolean => {
+  const [, first = '', ...rest] = new URL(request.url).pathname.split('/');
+  return (
+    request.method === 'GET' &&
+    first === brainPrefix &&
+    brainReadRoutes.some((known) => known.test(rest.join('/')))
+  );
+};
 
 /** A request to one of `brainRoutes`, on with the agent's key as the bearer token. */
 const forwardBrain = async ({
@@ -417,6 +427,8 @@ export const startRelay = ({
     hostname: loopback,
     port: 0,
     fetch: (request, server) => {
+      // A long poll waits quietly for up to its own bound: Bun's idle timeout (10 s) would cut it.
+      if (longPoll(request)) server.timeout(request, 0);
       if (!isUpgrade(request)) return http(request);
       const target = socket(request);
       if (target instanceof Response) return target;
