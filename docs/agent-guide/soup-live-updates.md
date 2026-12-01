@@ -185,3 +185,6 @@ Realtime Soup batches coalesce repeated entity IDs (including entity type), keep
 that entity's last operation in the batch. Emitted `SoupUpdated` items are non-null.
 If viewer-scoped hydration finds no item, the backend logs and omits that update;
 it does not imply deletion. Only explicit `GraphqlCacheDeletion` events remove records.
+A deletion also removes the item from cached server search results, which are
+kept per query outside the normalized cache (`dropDeletedSearchResults`), without
+cancelling a search in flight as the app's own delete does.
