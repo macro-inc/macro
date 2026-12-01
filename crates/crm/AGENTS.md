@@ -37,11 +37,15 @@ tools/HTTP/GraphQL surfaces over them.
   import create names a request `{team, id}`, whose team is the one the
   import captured when its write started. In order: the caller's current
   team must be that team (else `CrmError::ImportTeamChanged`, nothing read
-  or written) and have CRM access. A company or contact write checks the
+  or written) and have CRM access. A company, contact or pipeline write checks the
   member again inside its transaction, after its lock waits and just before
   the stamp, with a share lock on the member's `team_user` row held through
   the commit, so a removal or CRM-access change waits for the write (a
-  shared member lock may follow a domain lock; never an exclusive one); a made receipt is resolved as a
+  shared member lock may follow a domain lock; never an exclusive one). Only
+  that lock and the stamp are bounded by a five-second `lock_timeout`
+  (`Contended`); a pipeline's create reports a refusal as
+  `PipelineCreated::Refused`. A viewer in no team any more is a team change.
+  A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
   stamps it made, only if still unmade for that id. A company or contact
