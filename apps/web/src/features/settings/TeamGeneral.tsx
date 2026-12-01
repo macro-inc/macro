@@ -1,3 +1,4 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
 import {
   getLinkShareScope,
@@ -5,6 +6,7 @@ import {
   type LinkShareScope,
   NO_LINK_SHARE,
 } from '@core/component/TopBar/linkShare';
+import { enableArtifacts } from '@core/constant/featureFlags';
 import { getWebOrigin } from '@core/util/webOrigin';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -25,6 +27,10 @@ import {
   SettingsSection,
 } from './primitives';
 import { teamNameSchema, useTeamViewer } from './Team';
+import {
+  PublicArtifactLinksRow,
+  ReportedArtifactPages,
+} from './team-artifact-settings';
 import {
   buildTeamTaskAutolinkTargetUrl,
   getTeamSlugError,
@@ -81,11 +87,14 @@ function SaveCancelButtons(props: {
   );
 }
 
-/** Team › General: name, slug, link sharing, and deletion. */
+/** Team › General: name, slug, link sharing, public artifact links and their reports, and deletion. */
 export function TeamGeneral(props: { team: TeamSummary }) {
   const { teamQuery, isOwner, isAdminOrOwner } = useTeamViewer(
     () => props.team
   );
+
+  const artifacts = useFeatureFlag(enableArtifacts);
+  const artifactAdmin = () => isAdminOrOwner() && artifacts().enabled;
 
   const patchTeamMutation = usePatchTeamMutation();
   const deleteTeamMutation = useDeleteTeamMutation();
@@ -410,8 +419,14 @@ export function TeamGeneral(props: { team: TeamSummary }) {
                 />
               </SettingsRow>
             </Show>
+            <Show when={artifactAdmin()}>
+              <PublicArtifactLinksRow />
+            </Show>
           </SettingsCard>
         </SettingsSection>
+        <Show when={artifactAdmin()}>
+          <ReportedArtifactPages />
+        </Show>
       </SettingsPage>
 
       <Dialog

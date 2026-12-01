@@ -14,6 +14,7 @@ import { PillTabs } from '@components/app/mobile/PillTabs';
 import { SplitPanel } from '@components/app/split-panel';
 import {
   enableAgentNotifications,
+  enableArtifacts,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import {
@@ -118,6 +119,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const navTabs = createMemo(() => navGroups().flatMap((group) => group.items));
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const artifacts = useFeatureFlag(enableArtifacts);
   const outlook = useOutlookAvailable();
   const macroComputers = useMacroComputersRollout();
 
@@ -130,6 +132,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
     searchSettings(searchGroups(), searchQuery(), {
       outlook: outlook(),
       macroComputers: macroComputers().enabled,
+      artifacts: artifacts().enabled,
       desktopDownload: !isPlatform('desktop'),
       agentNotifications: agentNotifications().enabled,
       whatsappLinked: whatsappLinked().enabled,
