@@ -846,8 +846,15 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
     ] {
         assert!(text.contains(reached), "{reached} was not traced");
     }
-    let tag_lines: Vec<&str> = text.lines().filter(|line| line.contains("Ada Lovelace")).collect();
-    assert!(tag_lines.is_empty(), "the tag was traced:\n{}", tag_lines.join("\n"));
+    let tag_lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("Ada Lovelace"))
+        .collect();
+    assert!(
+        tag_lines.is_empty(),
+        "the tag was traced:\n{}",
+        tag_lines.join("\n")
+    );
     for email in [users.owner.email_str(), users.teammate.email_str()] {
         let lines: Vec<&str> = text.lines().filter(|line| line.contains(email)).collect();
         assert!(lines.is_empty(), "{email} traced:\n{}", lines.join("\n"));
