@@ -2,6 +2,7 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
 import { MACRO_AGENT_PRINCIPAL_ID } from '@core/constant/macroAgent';
 import { MACRO_CODER_PRINCIPAL_ID } from '@core/constant/macroCoder';
@@ -15,11 +16,15 @@ import type {
   UserItem,
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { EntityProvider } from '@entity';
+import { authKeys } from '@queries/auth/keys';
 import { botProfileKeys } from '@queries/bots/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient as client } from '@queries/client';
+import { teamKeys } from '@queries/team/keys';
+import type { AiUsageSnapshot } from '@service-auth/ai-billing-types';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, For, Show, Suspense } from 'solid-js';
@@ -73,6 +78,26 @@ const QUICK_ACCESS: QuickAccessContextValue = {
 // Loaded only once a test opens it, as Layout does, so other tests stay light.
 const Paywall = lazyNamed(() => import('../../paywall/Paywall'), 'Paywall');
 
+const FREE_SUMMARY: AiUsageSnapshot = {
+  tier: 'free',
+  unlimited: false,
+  payer: 'user',
+  can_manage_billing: true,
+  seats: 1,
+  period_start: '2026-12-01T00:00:00Z',
+  period_end: '2027-01-01T00:00:00Z',
+  included_cents: 500,
+  used_cents: 0,
+  credits_consumed_cents: 0,
+  credit_balance_cents: 0,
+  overage_enabled: false,
+  overage_limit_cents: 0,
+  overage_charged_cents: 0,
+  overage_suspended: false,
+  uncovered_cents: 0,
+  remaining_cents: 500,
+};
+
 const ROSTER = buildAgentRoster({
   agents: [],
   runtimes: [],
@@ -90,13 +115,17 @@ function Fixture() {
   const agentName = (botId: string | undefined) =>
     ROSTER.find((agent) => agent.botId === botId)?.name ?? 'Macro';
   return (
-    <main class="min-h-screen bg-page p-4 text-ink">
+    <main class="relative min-h-screen bg-page p-4 text-ink">
       <NewChatPage
         roster={ROSTER}
         rosterLoading={false}
         onStart={(start) => setStarted((all) => [...all, start])}
         onOpenRoster={() => {}}
       />
+      {/* Phones float the composer into the app's bottom chrome, as Layout does. */}
+      <Show when={isTouchDevice()}>
+        <FloatRegionHost navigationEdge="bottom" />
+      </Show>
       <Show when={paywallOpen()}>
         <Suspense>
           <Paywall />
@@ -115,6 +144,10 @@ function Fixture() {
   );
 }
 
+// The app's `touch:` styles read this attribute, which boot writes.
+document.documentElement.dataset.touchDevice = String(
+  window.matchMedia('(pointer: coarse)').matches
+);
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 // EntityProvider installs the app's own client, so the profiles are seeded
@@ -132,6 +165,10 @@ for (const person of PEOPLE) {
 // the free model. It is seeded, not routed: without a session token the
 // harness's service client never sends the request.
 if (new URLSearchParams(location.search).get('plan') === 'free') {
+  // The paywall reads the plan and team; without them it only says it is
+  // loading. A free account outside any team.
+  client.setQueryData(teamKeys.currentTeam.queryKey, null);
+  client.setQueryData(authKeys.aiBillingSummary.queryKey, FREE_SUMMARY);
   client.setQueryData(['agent-models', 'load', null, 'in-memory', null], {
     status: 'available',
     currentModel: 'google/gemini-4-hydrogen',

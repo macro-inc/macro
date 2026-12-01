@@ -2659,10 +2659,12 @@ agent settings leave a usable reservation available for the default agent.
 The in-memory Macro runtime uses the session owner's current permissions.
 Model discovery lists only Gemini 4 Hydrogen for free users. The card-first
 selector (Home, new conversations, sessions, routine targets) adds the paid
-models back to Macro's catalog dimmed with a lock (`withPlanLockedModels` in
-`features/agents-view/core/plan-locked-models.ts`); choosing one closes the
-selector and opens the `Smart models require Pro or Max` paywall without changing
-the model. New and resumed sessions replace an inaccessible saved model with Gemini.
+models back to Macro's catalog (`withPlanLockedModels` in
+`features/agents-view/core/plan-locked-models.ts`). The main page lists what the
+plan runs under **Suggested** and the rest under **Pro models**, whose heading
+has an **Upgrade →** link; each paid row keeps full ink with a `Pro` badge, here
+and under **More models**. Choosing one, or Upgrade, closes the selector and
+opens the upgrade paywall without changing the model. New and resumed sessions replace an inaccessible saved model with Gemini.
 A direct request to select a paid model is rejected, and each prompt rechecks
 permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.

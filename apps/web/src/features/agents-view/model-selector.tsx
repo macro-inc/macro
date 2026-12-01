@@ -88,9 +88,9 @@ export function UnifiedModelSelector(props: {
         () => recentModels().remember(id)
       ),
     // Plan-locked models open the upgrade paywall wherever the selector is used.
-    onLockedModel: (id: string) =>
-      track('agents.model_selector.locked', { 'model.id': id }, () => {
-        if (props.state.onLockedModel) props.state.onLockedModel(id);
+    onUpgrade: (id?: string) =>
+      track('agents.model_selector.upgrade', { 'model.id': id ?? '' }, () => {
+        if (props.state.onUpgrade) props.state.onUpgrade(id);
         else showPaywall(PaywallKey.O1_LIMIT);
       }),
     onAgent: (

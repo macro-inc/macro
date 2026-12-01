@@ -1642,7 +1642,7 @@ describe('agent-led new conversation', () => {
       screen.getByRole('button', { name: 'Gemini 4 Hydrogen' })
     ).toBeTruthy();
     const opus = screen.getByRole('button', {
-      name: 'Opus 5.5, upgrade required',
+      name: 'Opus 5.5, requires Pro',
     });
     await user.click(opus);
     expect(paywall.paywallOpen()).toBe(true);
@@ -1665,9 +1665,9 @@ describe('agent-led new conversation', () => {
     await user.click(
       await screen.findByRole('button', { name: 'More models' })
     );
-    expect(
-      screen.queryAllByRole('button', { name: /upgrade required/ })
-    ).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /requires Pro/ })).toEqual(
+      []
+    );
   });
 
   it('uses Gemini for a free user starting a saved in-memory agent', async () => {

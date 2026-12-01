@@ -253,7 +253,7 @@ it('shows a free Macro session the paid models locked, opening the paywall inste
     within(await screen.findByRole('dialog')).getAllByRole('button')[0]
   );
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Opus 5.5, upgrade required' })
+    await screen.findByRole('button', { name: 'Opus 5.5, requires Pro' })
   );
   expect(paywall.paywallKey()).toBe(PaywallKey.O1_LIMIT);
   expect(paywall.paywallOpen()).toBe(true);
