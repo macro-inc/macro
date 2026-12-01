@@ -220,7 +220,7 @@ fn system_bot_mention_without_name_fields_uses_registry() {
         r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5"}</m-user-mention>"#;
     let parsed = ParsedXmlText::parse(input).unwrap();
     let rendered = PlainTextFormatter::format_xml_text(parsed).0;
-    assert_eq!(rendered, "Cursor");
+    assert_eq!(rendered, "Grok Build");
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn bot_mention_ignores_blank_name_fields() {
     let input = r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5","email":"","displayName":" "}</m-user-mention>"#;
     let parsed = ParsedXmlText::parse(input).unwrap();
     let rendered = PlainTextFormatter::format_xml_text(parsed).0;
-    assert_eq!(rendered, "Cursor");
+    assert_eq!(rendered, "Grok Build");
 }
 
 #[test]
