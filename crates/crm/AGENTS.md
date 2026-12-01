@@ -451,7 +451,8 @@ tools/HTTP/GraphQL surfaces over them.
   Before the repository, the service narrows a website address to its host
   (`domain/company_search.rs`): it drops a scheme and a leading `www.`, and a
   path or query from text that reads as an address, so web, SDK and agent
-  searches all match a pasted URL.
+  searches all match a pasted URL. The `ListCompanies` tool filters its own
+  fetched page with the same function (`retain_search`).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public
