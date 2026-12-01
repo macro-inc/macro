@@ -752,3 +752,45 @@ async fn records_created_at_one_moment_beyond_a_page_are_all_read() {
     assert_eq!(ids.len(), 1200);
     assert_eq!(inventory.companies.len(), 1200);
 }
+
+/// A full attributes page of `count` copies of the first documented company
+/// attribute, each with its own id and slug.
+fn attribute_page(count: u32) -> ApiResponse {
+    let template: serde_json::Value =
+        serde_json::from_str(fixture("attributes_companies")).unwrap();
+    let attribute = template["data"][0].clone();
+    let data: Vec<serde_json::Value> = (0..u128::from(count))
+        .map(|n| {
+            let mut attribute = attribute.clone();
+            attribute["id"]["attribute_id"] = Uuid::from_u128(0xa77 + n).to_string().into();
+            attribute["api_slug"] = format!("custom_{n}").into();
+            attribute["is_system_attribute"] = false.into();
+            attribute
+        })
+        .collect();
+    answer(
+        StatusCode::OK,
+        &serde_json::json!({ "data": data }).to_string(),
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_attributes_page_repeated_by_an_ignored_offset_fails_the_read() {
+    let (_, service) = connected(vec![
+        ok("self"),
+        ok("objects_without_deals"),
+        ok("workspace_members"),
+        attribute_page(100),
+        attribute_page(100),
+        attribute_page(0),
+        ok("attributes_people"),
+        ok("records_companies"),
+        ok("records_people"),
+    ]);
+    let error = connections(service)
+        .inventory(&user(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AttioError::Decode(_)), "{error:?}");
+}

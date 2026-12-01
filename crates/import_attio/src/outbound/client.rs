@@ -403,25 +403,31 @@ impl<S: ApiConnectionsService> Read<S> {
         object: Object,
     ) -> Result<Option<CustomAttributes>, AttioError> {
         let mut slugs = Vec::new();
+        let mut seen = HashSet::new();
         let mut offset = 0;
         loop {
             let page: List<WireAttribute> = self
                 .request(AttioRead::Attributes { object, offset })
                 .await?;
             let received = page.data.len();
-            slugs.extend(
-                page.data
-                    .into_iter()
-                    .filter(|attribute| !attribute.is_system_attribute)
-                    .map(|attribute| attribute.api_slug),
-            );
+            for attribute in page.data {
+                // System attributes count too, so a repeated page of them
+                // cannot keep the read paging.
+                if !seen.insert(attribute.id.attribute_id) {
+                    return Err(AttioError::Decode(
+                        "Attio's attributes answer repeated an attribute already read".into(),
+                    ));
+                }
+                if !attribute.is_system_attribute {
+                    slugs.push(attribute.api_slug);
+                }
+            }
             match next_offset(offset, received, ATTRIBUTE_PAGE, "attributes")? {
                 Some(next) => offset = next,
                 None => break,
             }
         }
         slugs.sort();
-        slugs.dedup();
         Ok((!slugs.is_empty()).then_some(CustomAttributes { object, slugs }))
     }
 

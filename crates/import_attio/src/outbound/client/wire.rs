@@ -104,8 +104,14 @@ impl From<WireMember> for Member {
 /// One `GET /v2/objects/{object}/attributes` entry.
 #[derive(Debug, Deserialize)]
 pub(super) struct WireAttribute {
+    pub id: WireAttributeId,
     pub api_slug: String,
     pub is_system_attribute: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct WireAttributeId {
+    pub attribute_id: Uuid,
 }
 
 /// One `GET .../attributes/stage/statuses` entry. Every flag is required: a
