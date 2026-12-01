@@ -515,9 +515,10 @@ where
     }
 
     /// Create the agent's repository ahead of its enrollment, beside the
-    /// rest of the invite. Best effort: enrollment creates it if this
-    /// didn't ([`AgentRepos::create`] keeps an existing one), so a failure
-    /// here only moves that work onto the agent's start.
+    /// rest of the invite, without a token ([`AgentRepos::seed`]): the
+    /// computer may enroll before this answers, and enrollment's token must
+    /// stay the live one. Best effort: enrollment creates a missing repo,
+    /// so a failure here only moves that work onto the agent's start.
     async fn seed_repo(&self, agent: &MacroUserIdStr<'_>, team_id: Uuid, seed: &PersonaSeed) {
         let seed_span = tracing::info_span!(
             "team_agents.invite.repo_seed",
@@ -526,11 +527,11 @@ where
         );
         let seeded = self
             .repos
-            .create(agent, team_id, seed)
+            .seed(agent, team_id, seed)
             .instrument(seed_span.clone())
             .await;
         match seeded {
-            Ok(_) => {
+            Ok(()) => {
                 seed_span.record("outcome", "ok");
             }
             Err(error) => {
@@ -649,7 +650,7 @@ where
         request: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         // `created`, `repeated`, or the refusal's kind (`no_room`,
-        // `payment_declined`, `repo_unavailable`, ...), so a slow or failed
+        // `computer_unavailable`, ...), so a slow or failed
         // invite can be filtered without logs.
         let created = self.invite(receipt, request).await;
         let outcome = match &created {
