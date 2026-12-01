@@ -999,7 +999,7 @@ have the owner use Reconnect under Custom MCP; there is no `Connect` chip for
 custom servers. Agents configured with a fixed app selection do not receive the
 owner's custom servers.
 An agent reply's `Connect <app>` chip still starts that app's connection flow.
-Cursor stays in Agents → Machines with its API key, default model and default effort controls; it is not
+Grok Build (formerly Cursor) stays in Agents → Machines with its API key, default model and default effort controls; it is not
 featured or offered in the Connections catalog.
 Open Settings with the rail's gear button or `Ctrl+;`; leave it by picking any other rail item.
 

@@ -36,7 +36,7 @@ and highlights.
 
 - **Agents:** the Chat / Code switch, then the
   agent and model picker (both use a Create → Agent entry when the composer is hidden), then the
-  Your agents list and the Cursor / Bring your own agent strips (beacon on
+  Your agents list and the Grok Build / Bring your own agent strips (beacon on
   Agents), then Create for automations.
 - **Channels:** the channel and DM sidebar, then New, threads, @mentions, and
   calls. The same tour works with the tabbed sidebar or the sectioned redesign
