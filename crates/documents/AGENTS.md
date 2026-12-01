@@ -146,7 +146,9 @@ word docs, Illustrator/Photoshop files).
   `hold_ready`, `delete_unfinished` and `exists` take the caller's open
   transaction, so they are the last lock it takes, and change only the
   owner's untrashed, not-ready document. They are the only `"Document"`
-  statements another crate runs.
+  statements another crate runs. Other crates' tests seed and read such
+  copies through `import_copies::test_support` (feature
+  `import_copies_test_support`, dev-dependencies only).
 - Create a document with its source's dates (an import): set
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)
