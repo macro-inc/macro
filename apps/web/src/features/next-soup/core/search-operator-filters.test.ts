@@ -6,7 +6,6 @@ import {
   NIL_UUID,
   queryStateFrom,
 } from '../filters/filter-store';
-import { searchIndexesFilters } from './search-query';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -23,6 +22,7 @@ import {
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
+import { searchIndexesFilters } from './search-query';
 
 /** Whether an item holding the tag options `held` meets a tag filter AST. */
 function holdsTags(ast: unknown, held: string[]): boolean {
