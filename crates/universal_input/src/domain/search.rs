@@ -41,7 +41,8 @@ impl SearchType {
                 | "channel messages" | "dm" | "dms" | "direct message" | "direct messages",
             ) => Ok(Self::Channels),
             Some(
-                "document" | "documents" | "file" | "files" | "note" | "notes" | "document-or-file",
+                "doc" | "docs" | "document" | "documents" | "file" | "files" | "note" | "notes"
+                | "document-or-file",
             ) => Ok(Self::DocumentOrFile),
             Some("task" | "tasks") => Ok(Self::Task),
             Some("email" | "emails") => Ok(Self::Email),

@@ -95,7 +95,8 @@ fn task_and_channel_schemas_reject_each_others_filters() {
 
 #[test]
 fn document_search_reads_authors_and_has_no_date_field() {
-    let value = serde_json::json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]});
+    let value =
+        serde_json::json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]});
     let SearchSuggestions::DocumentOrFile(fields) =
         serde_json::from_value::<SearchSuggestions>(value).unwrap()
     else {
@@ -287,4 +288,15 @@ async fn unrelated_task_options_are_not_sent_to_document_search_extraction() {
         InputSuggestions::Search(SearchSuggestions::DocumentOrFile(_))
     ));
     assert_eq!(*calls.lock().unwrap(), ["documents.type"]);
+}
+
+#[test]
+fn doc_and_docs_name_documents() {
+    for scope in ["doc", "docs", "Docs", "documents"] {
+        assert_eq!(
+            SearchType::from_scope(Some(scope)).unwrap(),
+            SearchType::DocumentOrFile,
+            "{scope}"
+        );
+    }
 }
