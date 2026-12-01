@@ -7,6 +7,7 @@ import {
 } from '../authority-fixture';
 import {
   type CacheRequest,
+  type EntityFilterCacheArgs,
   INITIAL_CACHE_REVISION,
   parseCacheRevision,
 } from '../protocol';
@@ -1545,6 +1546,98 @@ describe('CacheWorkerCore', () => {
       'generation',
       'read:later',
       'rows:GraphqlSoupDocument:typed-after-local-change',
+    ]);
+  });
+
+  it("ranks a filter read over a typed search's rows with that search, but not behind a local change", async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const written = { changed: [], affectedOps: [], reset: false };
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          if (opId === 'blocker') {
+            started.resolve();
+            await blocker.promise;
+          }
+          return { kind: 'miss' };
+        },
+        entityFilter: async (request: EntityFilterCacheArgs) => {
+          order.push(`filter:${request.limit}`);
+          return { kind: 'unsupported' };
+        },
+        enqueueOptimisticMutation: async () => {
+          order.push('local-change');
+          return {
+            ...written,
+            revision: INITIAL_CACHE_REVISION,
+            revalidations: [],
+            transactionId: '1',
+            upsertKind: { kind: 'inserted' },
+            initialClaim: { kind: 'not-runnable' },
+          };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const filter = (id: number, limit: number, typed: boolean) =>
+      core.handleRequest(port, {
+        id,
+        kind: 'entity-filter',
+        request: {
+          filters: {},
+          sortMethod: 'UPDATED_AT',
+          sortDirection: 'DESC',
+          limit,
+        },
+        ...(typed ? { priority: 'typed-search' as const } : {}),
+      });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const queued = [
+      core.handleRequest(port, {
+        id: 3,
+        kind: 'read',
+        opId: 'visible',
+        query: 'query Visible { visible }',
+        priority: 'user-visible',
+      }),
+      filter(4, 1, false),
+      filter(5, 2, true),
+      core.handleRequest(port, {
+        generation: TEST_AUTHORITY_GENERATION,
+        id: 6,
+        kind: 'enqueue-optimistic-mutation',
+        uuid: '00000000-0000-4000-8000-000000000009',
+        query: 'mutation Update { update }',
+        data: { update: true },
+        createdAtMs: 10,
+        owner: 'runner',
+        nowMs: 10,
+        leaseExpiresAtMs: 1_010,
+      }),
+      filter(7, 3, true),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+    expect(order).toEqual([
+      'read:blocker',
+      // A local change outranks every read, the search's rows included.
+      'local-change',
+      'filter:2',
+      'read:visible',
+      'filter:1',
+      // Behind that change it orders like any other read.
+      'filter:3',
     ]);
   });
 
@@ -4804,6 +4897,306 @@ describe('CacheWorkerCore', () => {
     );
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(quiet.afterQuiet).not.toHaveBeenCalled();
+  });
+
+  it('writes the Mail attachment facts in batches once quiet, then copies the WAL', async () => {
+    const order: string[] = [];
+    // The last batch of a cache without optimistic Mail documents reads
+    // none and still writes the marker.
+    const steps = [
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
+    ];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
+    });
+    const checkpointIfDue = vi.fn(async () => {
+      order.push('checkpoint');
+      return { ran: true, walFrames: 600, backfilledFrames: 600 };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).not.toHaveBeenCalled();
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'facts', 'facts']));
+    // One event per batch, the last included, so a drain between two loses
+    // none.
+    expect(
+      record.mock.calls
+        .map(([observation]) => observation)
+        .filter(({ name }) => name === 'graphql_cache.attachment_facts')
+        .map(({ operationCategory, outcome, count }) => ({
+          operationCategory,
+          outcome,
+          count,
+        }))
+    ).toEqual(
+      [64, 64, 0].map((count) => ({
+        operationCategory: 'storage',
+        outcome: 'success',
+        count,
+      }))
+    );
+    // The batches committed: the WAL copy follows the next quiet period.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'checkpoint'])
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(0);
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(3);
+  });
+
+  it('flushes the WAL after Mail attachment fact batches, between them once overdue', async () => {
+    const order: string[] = [];
+    let now = 0;
+    const steps = [
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
+    ];
+    // Each batch takes a second, so the third ends when the first's COMMIT
+    // has waited the 2 s bound for its flush.
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      now += 1_000;
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush'])
+    );
+    await settle();
+    // The flush re-armed the idle wait; the last batch follows it.
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush', 'facts'])
+    );
+    await settle();
+    // Its COMMIT is flushed once the worker has been quiet.
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        'facts',
+        'facts',
+        'facts',
+        'flush',
+        'facts',
+        'flush',
+      ])
+    );
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(4);
+  });
+
+  it('flushes the WAL after an attachment step that ran no batch', async () => {
+    // The step that finds the last doubted shadow gone records the facts as
+    // complete, a COMMIT, while it reports `ran: false`.
+    const order: string[] = [];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts']));
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'flush']));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('records no batch for a cache that already has its attachment facts', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockResolvedValue({ documents: 0, done: true, ran: false });
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(
+      record.mock.calls.filter(
+        ([observation]) => observation.name === 'graphql_cache.attachment_facts'
+      )
+    ).toEqual([]);
+  });
+
+  it('runs a request that arrives during a batch before the next batch', async () => {
+    const order: string[] = [];
+    let finishBatch!: () => void;
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishBatch = () => {
+              order.push('facts');
+              resolve({ documents: 64, done: false, ran: true });
+            };
+          })
+      )
+      .mockImplementation(async () => {
+        order.push('facts');
+        return { documents: 3, done: true, ran: true };
+      });
+    const readQuery = vi.fn(async (_opId: string | undefined) => {
+      order.push('read');
+      return { kind: 'miss' };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({ writeAttachmentFacts, readQuery }),
+    });
+    const quiet = quietTimer();
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    const read = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'during-batch',
+      query: 'query Read { read }',
+    });
+    finishBatch();
+    await read;
+    expect(order).toEqual(['facts', 'read']);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'read', 'facts']));
+  });
+
+  it('stops the attachment fact batches for this engine when one fails', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockRejectedValue(new Error('cache turso database error'));
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.attachment_facts',
+          outcome: 'error',
+        })
+      )
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
   });
 
   it('cancels a pending WAL checkpoint on drain and waits for a running one', async () => {
