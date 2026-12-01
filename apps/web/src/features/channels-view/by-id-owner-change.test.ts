@@ -1,6 +1,7 @@
-// The Chat sidebar's by-ID channel sections across a cache owner change: the
-// rows a section renders never drop to none while the new owner, or the
-// direct read its deadline starts, has not answered.
+// The Chat sidebar's channel window across a cache owner change: the rows a
+// section renders never drop to none while the new owner, or the direct read
+// its deadline starts, has not answered, and the answer that lands replaces
+// them. Every sidebar list resolves its channels through `useChannelWindow`.
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import {
   createComponent,
@@ -19,18 +20,6 @@ vi.mock('@service-storage/graphql-soup', async (importOriginal) => ({
   getGraphqlSoupCacheHost: vi.fn(),
   hasGraphqlCacheHost: () => true,
   graphqlSoupProjectionSupported: () => true,
-  mapGraphqlSoupItem: (item: { id: string; channelName: string }) => ({
-    type: 'channel',
-    id: item.id,
-    name: item.channelName,
-  }),
-}));
-// Rows stay as the mapper above made them: the section keeps channel
-// entities, and only their count matters here.
-vi.mock('@queries/soup/transform-utils', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@queries/soup/transform-utils')>()),
-  mapApiSoupItemToEntity: (item: unknown) => item,
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'user-1',
@@ -42,7 +31,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { CACHE_READ_DEADLINE_MS } from '@queries/cache-read';
-import { useCachedChannelsByIds } from '@queries/channel/by-ids';
+import { channelIdWindow, useChannelWindow } from '@queries/channel/window';
 import {
   deferred,
   graphqlSoupPage,
@@ -78,7 +67,7 @@ const holdingAll = (source?: string) => ({
   optimistic: false,
 });
 
-/** The sidebar's by-ID section with a cache host whose owner a test replaces. */
+/** One sidebar section's window, with a cache host whose owner a test replaces. */
 function mountSection(answer: (owner: number) => Promise<unknown>) {
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
@@ -104,11 +93,14 @@ function mountSection(answer: (owner: number) => Promise<unknown>) {
   const queryClient = new QueryClient();
   const mounted = createRoot((dispose) => {
     const [ids] = createSignal(IDS);
-    let section!: ReturnType<typeof useCachedChannelsByIds>;
+    let section!: ReturnType<typeof useChannelWindow>;
     createComponent(QueryClientProvider, {
       client: queryClient,
       get children() {
-        section = useCachedChannelsByIds(ids, () => true);
+        section = useChannelWindow(
+          () => channelIdWindow([{ key: 'section:s', ids: ids() }]),
+          () => true
+        );
         createComputed(() => counts.push(section.channels().length));
         return null;
       },
@@ -145,7 +137,7 @@ const names = (mounted: ReturnType<typeof mountSection>) =>
 const afterFirstAnswer = (counts: number[]) =>
   counts.slice(counts.indexOf(IDS.length));
 
-describe('a by-ID channel section across a cache owner change', () => {
+describe('a sidebar channel window across a cache owner change', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
