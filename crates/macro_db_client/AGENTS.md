@@ -28,9 +28,11 @@ queries used across Rust services.
 notification frames have their own log direction. Session deletion cascades
 outbox rows, and migrations retain compatibility with prior table writers.
 
-`agent_session_gemini_4_replay` stores bounded, private native state scoped to
-one session and prompt. It follows full session deletion by foreign-key
-cascade and stays outside the session frame log.
+`agent_session_gemini_4_replay` stores bounded, private Gemini replay state for
+every Gemini model, scoped to one session and prompt. Saves prune it: rows
+older than 7 days by `created_at`, and a session's oldest rows past its byte
+budget. It follows full session deletion by foreign-key cascade and stays
+outside the session frame log.
 
 The agent-session notification migration backfills legacy review outcomes and
 bridges old-producer writes during rollout; keep that bridge until legacy
