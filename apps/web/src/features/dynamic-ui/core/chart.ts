@@ -7,8 +7,10 @@ import type {
   QueryChartData,
   QueryChartPoint,
 } from '@app/features/database-query/core/query-chart';
+import { t } from '@app/lib/i18n';
 import { format, isValid, parseISO } from 'date-fns';
 import type { WidgetOf } from '../view';
+import { axisFormatter, formatNumber } from './format';
 
 /** A calendar day as the agent writes one: "2026-11-20". */
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,14 +60,22 @@ function datedLabels(labels: readonly string[]): DatedLabels | undefined {
  * A chart widget as the saved-query chart draws it. The server has checked
  * that every series has one value per distinct label; labels that are all
  * calendar days read as dates in calendar order, on a time axis when the
- * chart is a line.
+ * chart is a line or an area. A donut is a pie's data: one series, one
+ * slice per label.
  */
 export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
   const dated = datedLabels(chart.labels);
   // Indexes into the labels and values, in the order the axis reads them.
   const order = dated?.order ?? chart.labels.map((_, index) => index);
   const labels = dated?.labels ?? chart.labels;
-  const timeAxis = chart.kind === 'line' && !!dated;
+  const timeAxis = (chart.kind === 'line' || chart.kind === 'area') && !!dated;
+  const numberFormat = chart.format ?? undefined;
+  const tipValue = (value: number | null) =>
+    value === null
+      ? formatQueryValue(value)
+      : numberFormat
+        ? formatNumber(value, numberFormat)
+        : formatQueryValue(value);
   const points = chart.series.flatMap((series) =>
     order.map((index, position): QueryChartPoint => {
       const value = series.values[index];
@@ -74,23 +84,51 @@ export function chartData(chart: WidgetOf<'chart'>): QueryChartData {
         label: labels[position],
         series: series.name,
         value,
-        tip: `${labels[position]}\n${series.name}: ${formatQueryValue(value)}`,
+        tip: `${labels[position]}\n${series.name}: ${tipValue(value)}`,
       };
     })
   );
+  const mark = chart.kind === 'donut' ? 'pie' : chart.kind;
+  const values = chart.series.flatMap((series) => series.values);
+  const goal = chart.goal ?? undefined;
   return {
-    mark: chart.kind,
+    mark,
     config: {
       x: '',
       y: chart.series.map((series) => series.name),
       title: chart.title,
     },
-    stack: false,
+    stack:
+      (chart.kind === 'bar' || chart.kind === 'area') &&
+      !!chart.stacked &&
+      chart.series.length > 1,
     title: chart.title,
     scale: dated ? 'date' : 'category',
     categories: labels,
     series: chart.series.map((series) => series.name),
     points,
     omitted: 0,
+    ...(chart.kind === 'bar' &&
+    chart.horizontal !== undefined &&
+    chart.horizontal !== null
+      ? { orientation: chart.horizontal ? 'rows' : 'columns' }
+      : {}),
+    ...(numberFormat
+      ? {
+          formatValue: axisFormatter([...values, goal ?? null], numberFormat),
+        }
+      : {}),
+    ...(goal !== undefined && chart.kind !== 'donut'
+      ? {
+          goal: {
+            value: goal,
+            label: t('generativeUi.goal', {
+              value: numberFormat
+                ? formatNumber(goal, numberFormat)
+                : formatQueryValue(goal),
+            }),
+          },
+        }
+      : {}),
   };
 }

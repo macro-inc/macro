@@ -13,13 +13,21 @@ import type {
   View_Serialize,
   Widget_Serialize,
 } from './generated/types';
+import type { ChartWidget, GenerativeWidget } from './spec';
 
 export type { CardItemType, EntityRef };
 export type AgendaEvent = AgendaEvent_Serialize;
 export type TagNode = TagNode_Serialize;
 export type Query = Query_Serialize;
-export type View = View_Serialize;
-export type Widget = Widget_Serialize;
+/**
+ * A widget the renderer draws: the generated union, with the chart and the
+ * generative-UI widgets as `spec.ts` has them until the server exports them.
+ */
+export type Widget =
+  | Exclude<Widget_Serialize, { type: 'chart' }>
+  | ChartWidget
+  | GenerativeWidget;
+export type View = Omit<View_Serialize, 'widgets'> & { widgets: Widget[] };
 
 export type WidgetType = Widget['type'];
 

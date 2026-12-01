@@ -47,6 +47,15 @@ export type QueryChartData = {
   points: QueryChartPoint[];
   /** Rows left off a number or time axis because their x is empty. */
   omitted: number;
+  /**
+   * Which way bars run. Unset, categories run as rows with their labels
+   * beside them, and dates and numbers as columns.
+   */
+  orientation?: 'rows' | 'columns';
+  /** How the value axis prints a number; unset, as the grid prints it. */
+  formatValue?: (value: number) => string;
+  /** A target drawn across the value axis as a labelled line. */
+  goal?: { value: number; label: string };
 };
 
 export function chartModeLabel(mode: DatabaseQueryChartMode): string {

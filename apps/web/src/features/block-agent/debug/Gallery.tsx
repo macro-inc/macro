@@ -10,7 +10,7 @@ import {
   initialValues,
   validate,
 } from '@app/features/agent-interactions/state/elicitation-form';
-import type { View } from '@app/features/dynamic-ui/view';
+import type { View_Serialize as View } from '@app/features/dynamic-ui/generated/types';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { MagicChipView } from '@core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipView';
 import type { MagicChipPresentation } from '@core/component/LexicalMarkdown/component/decorator/MagicChip/presentation';

@@ -9,6 +9,7 @@ import type {
   RuleXOptions,
   RuleYOptions,
   ScaleOptions,
+  TextOptions,
   TipOptions,
 } from '@observablehq/plot';
 import { differenceInCalendarDays, eachDayOfInterval } from 'date-fns';
@@ -34,6 +35,7 @@ export type PlotMark =
   | { mark: 'dot'; data: Points; options: DotOptions }
   | { mark: 'ruleX'; data: readonly number[]; options: RuleXOptions }
   | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions }
+  | { mark: 'text'; data: readonly number[]; options: TextOptions }
   /** A tip for the point nearest the pointer along x (`Plot.pointerX`). */
   | { mark: 'tip'; data: Points; options: TipOptions };
 export type PlotChart = Omit<PlotOptions, 'marks'> & { marks: PlotMark[] };
@@ -253,7 +255,12 @@ export function plotChart(
   };
   const grouped = data.series.length > 1 && !data.stack;
   const base = { className: 'macro-chart', width: layout.width, style: STYLE };
-  if (data.mark === 'bar' && data.scale === 'category') {
+  const rows =
+    data.mark === 'bar' &&
+    (data.orientation === 'rows' ||
+      (data.orientation === undefined && data.scale === 'category'));
+  const formatValue = data.formatValue ?? valueFormat(data.points);
+  if (rows) {
     // Categories read best as rows of bars with their labels beside them.
     const marginLeft = Math.round(
       Math.min(
@@ -273,7 +280,8 @@ export function plotChart(
     return {
       ...base,
       height: Math.max(96, data.categories.length * band + 32),
-      marginTop: 8,
+      // A goal's label sits above the plot, where its line meets the top.
+      marginTop: data.goal ? 22 : 8,
       marginRight: MARGIN_RIGHT,
       marginBottom: 24,
       marginLeft,
@@ -286,7 +294,7 @@ export function plotChart(
           2,
           Math.floor((layout.width - marginLeft - MARGIN_RIGHT) / 80)
         ),
-        tickFormat: valueFormat(data.points),
+        tickFormat: formatValue,
       },
       ...(grouped
         ? {
@@ -309,11 +317,11 @@ export function plotChart(
           },
         },
         { mark: 'ruleX', data: [0], options: BASELINE },
+        ...goalMarks(data, 'x'),
       ],
     };
   }
 
-  const formatValue = valueFormat(data.points);
   const valueLabels = data.points.flatMap((point) =>
     point.value === null ? [] : [formatValue(point.value)]
   );
@@ -416,7 +424,11 @@ export function plotChart(
             x: { axis: null, domain: data.series, padding: 0.1, ...exact },
           }
         : { x: { ...columnAxis, padding: 0.2, ...exact } }),
-      marks: [...columns, { mark: 'ruleY', data: [0], options: BASELINE }],
+      marks: [
+        ...columns,
+        { mark: 'ruleY', data: [0], options: BASELINE },
+        ...goalMarks(data, 'y'),
+      ],
     };
   }
 
@@ -545,7 +557,73 @@ export function plotChart(
       throw new Error('A pie is drawn by the pie renderer, not Plot');
     })
     .exhaustive();
-  return { ...vertical, marginBottom: 28, x, marks };
+  return {
+    ...vertical,
+    marginBottom: 28,
+    x,
+    marks: [...marks, ...goalMarks(data, 'y')],
+  };
+}
+
+/** The colour of a goal's line and label: ink, quieter than the data. */
+const GOAL_INK = 'var(--color-ink-muted)';
+
+/**
+ * A goal across the value axis: a dashed hairline, since it marks a
+ * threshold rather than a grid step, labelled at its end.
+ */
+function goalMarks(data: QueryChartData, axis: 'x' | 'y'): PlotMark[] {
+  const goal = data.goal;
+  if (!goal) return [];
+  const line = {
+    stroke: GOAL_INK,
+    strokeWidth: 1.25,
+    strokeDasharray: '4 3',
+  };
+  const label = {
+    text: () => goal.label,
+    fill: GOAL_INK,
+    fontSize: 11,
+    fontWeight: 500,
+    stroke: 'var(--color-panel)',
+    strokeWidth: 3,
+  };
+  return axis === 'y'
+    ? [
+        {
+          mark: 'ruleY',
+          data: [goal.value],
+          options: { y: (v) => v, ...line },
+        },
+        {
+          mark: 'text',
+          data: [goal.value],
+          options: {
+            y: (v: number) => v,
+            frameAnchor: 'right',
+            textAnchor: 'end',
+            dy: -7,
+            ...label,
+          },
+        },
+      ]
+    : [
+        {
+          mark: 'ruleX',
+          data: [goal.value],
+          options: { x: (v) => v, ...line },
+        },
+        {
+          mark: 'text',
+          data: [goal.value],
+          options: {
+            x: (v: number) => v,
+            frameAnchor: 'top',
+            dy: -10,
+            ...label,
+          },
+        },
+      ];
 }
 
 /** Stacked segments part with a hairline of the panel; lone bars round off. */
