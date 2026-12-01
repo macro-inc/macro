@@ -42,6 +42,7 @@ use model_notifications::{
     NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
     RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    TeammateRuntimeUpdateFailedMetadata, TeammateRuntimeUpdateFailure,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -942,6 +943,57 @@ impl GraphqlComputerSetupMetadata {
     }
 }
 
+/// How a teammate's runtime update failed.
+#[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
+pub enum GraphqlTeammateRuntimeUpdateFailure {
+    /// The update was undone: the teammate runs the version it ran before.
+    RolledBack,
+    /// The update failed and could not be undone.
+    RollbackFailed,
+    /// The update is stuck and waits for an operator.
+    Held,
+}
+
+/// GraphQL wrapper for a failed teammate runtime update.
+pub struct GraphqlTeammateRuntimeUpdateFailedMetadata(TeammateRuntimeUpdateFailedMetadata);
+
+/// Metadata for a release rollout that could not update an agent teammate.
+#[Object]
+impl GraphqlTeammateRuntimeUpdateFailedMetadata {
+    /// The agent's computer.
+    async fn computer_id(&self) -> ID {
+        ID(self.0.computer_id.to_string())
+    }
+
+    /// The Macro user id of the agent teammate the update was for.
+    async fn agent_user_id(&self) -> &str {
+        &self.0.agent.user_id
+    }
+
+    /// The name of the agent teammate the update was for.
+    async fn agent_name(&self) -> &str {
+        &self.0.agent.name
+    }
+
+    /// The teammate runtime release it was updating to, such as `1.4.2`.
+    async fn version(&self) -> &str {
+        &self.0.version
+    }
+
+    /// How the update failed.
+    async fn outcome(&self) -> GraphqlTeammateRuntimeUpdateFailure {
+        match self.0.outcome {
+            TeammateRuntimeUpdateFailure::RolledBack => {
+                GraphqlTeammateRuntimeUpdateFailure::RolledBack
+            }
+            TeammateRuntimeUpdateFailure::RollbackFailed => {
+                GraphqlTeammateRuntimeUpdateFailure::RollbackFailed
+            }
+            TeammateRuntimeUpdateFailure::Held => GraphqlTeammateRuntimeUpdateFailure::Held,
+        }
+    }
+}
+
 /// GraphQL wrapper for ping metadata.
 pub struct GraphqlPingMetadata(PingMetadata);
 
@@ -1611,6 +1663,8 @@ pub enum GraphqlNotifEvent {
     WhatsappGroupMessage(GraphqlWhatsappGroupMessageMetadata),
     /// Removed runtime access that stopped the recipient's agents.
     RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata),
+    /// A release rollout could not update an agent teammate.
+    TeammateRuntimeUpdateFailed(GraphqlTeammateRuntimeUpdateFailedMetadata),
 }
 
 impl From<NotifEvent> for GraphqlNotifEvent {
@@ -1684,6 +1738,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::RuntimeAccessRemoved(metadata) => {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
             }
+            NotifEvent::TeammateRuntimeUpdateFailed(metadata) => Self::TeammateRuntimeUpdateFailed(
+                GraphqlTeammateRuntimeUpdateFailedMetadata(metadata),
+            ),
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
             }

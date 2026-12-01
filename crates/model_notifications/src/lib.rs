@@ -29,7 +29,7 @@ pub use metadata::{
     NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
     ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
     RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata,
+    TaskAssignedMetadata, TeammateRuntimeUpdateFailedMetadata, TeammateRuntimeUpdateFailure,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -315,6 +315,9 @@ define_notif_event!(
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
+        /// A release rollout could not update an agent teammate the user
+        /// invited: the update rolled back, failed to roll back, or is held.
+        TeammateRuntimeUpdateFailed(TeammateRuntimeUpdateFailedMetadata),
     }
 );
 
@@ -392,6 +395,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
             NotifEvent::Ping(m) => m.format_title(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_title(sender_id),
+            NotifEvent::TeammateRuntimeUpdateFailed(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_title(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_title(sender_id),
         }
@@ -468,6 +472,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
             NotifEvent::Ping(m) => m.format_body(sender_id),
             NotifEvent::RuntimeAccessRemoved(m) => m.format_body(sender_id),
+            NotifEvent::TeammateRuntimeUpdateFailed(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionWaitingForInput(m) => m.format_body(sender_id),
             NotifEvent::AgentSessionMentioned(m) => m.format_body(sender_id),
         }

@@ -37,3 +37,13 @@ fn colleague_joined_macro_never_lands_in_a_digest() {
             .is_left()
     );
 }
+
+#[test]
+fn a_teammate_update_failure_is_real_time_only_and_never_lands_in_a_digest() {
+    let block_list = digest_email_block_list();
+    assert!(
+        block_list
+            .notification_is_allowed(row_of::<crate::TeammateRuntimeUpdateFailedMetadata>())
+            .is_right()
+    );
+}

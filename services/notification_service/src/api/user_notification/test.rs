@@ -201,6 +201,22 @@ fn to_typed_row_computer_setup() {
 }
 
 #[test]
+fn to_typed_row_teammate_runtime_update_failed() {
+    let metadata = serde_json::json!({
+        "computerId": "00000000-0000-0000-0000-000000000001",
+        "agent": { "userId": "macro|ada@agents.macro.invalid", "name": "Ada" },
+        "version": "1.4.2",
+        "outcome": "rolled_back"
+    });
+    let row = make_row("teammate_runtime_update_failed", metadata);
+    let typed = to_typed_row(row).expect("should deserialize teammate_runtime_update_failed");
+    assert!(matches!(
+        typed.notification_metadata,
+        NotifEvent::TeammateRuntimeUpdateFailed(_)
+    ));
+}
+
+#[test]
 fn to_typed_row_new_email() {
     let metadata = serde_json::json!({
         "sender": "ext@example.com",

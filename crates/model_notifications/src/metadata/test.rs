@@ -1991,3 +1991,67 @@ fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
         "whatsapp-mobile-notification"
     );
 }
+
+fn ada_update_failed(outcome: TeammateRuntimeUpdateFailure) -> TeammateRuntimeUpdateFailedMetadata {
+    TeammateRuntimeUpdateFailedMetadata {
+        computer_id: Uuid::from_u128(1),
+        agent: ComputerSetupAgent {
+            user_id: "macro|ada@agents.macro.invalid".to_string(),
+            name: "Ada".to_string(),
+        },
+        version: "1.4.2".to_string(),
+        outcome,
+    }
+}
+
+#[test]
+fn a_rolled_back_teammate_update_says_it_stayed_on_its_version() {
+    let rolled_back = ada_update_failed(TeammateRuntimeUpdateFailure::RolledBack);
+
+    assert_eq!(
+        rolled_back.format_title(None).unwrap(),
+        "Ada couldn't update to 1.4.2 and stayed on its current version"
+    );
+    assert_eq!(
+        rolled_back.format_body(None).unwrap(),
+        "Nothing changed: Ada keeps working as before."
+    );
+    assert_eq!(
+        serde_json::to_value(NotifEvent::TeammateRuntimeUpdateFailed(rolled_back)).unwrap(),
+        serde_json::json!({
+            "tag": "teammate_runtime_update_failed",
+            "content": {
+                "computerId": "00000000-0000-0000-0000-000000000001",
+                "agent": { "userId": "macro|ada@agents.macro.invalid", "name": "Ada" },
+                "version": "1.4.2",
+                "outcome": "rolled_back",
+            },
+        })
+    );
+}
+
+#[test]
+fn a_teammate_update_that_failed_to_roll_back_or_is_held_needs_attention() {
+    for outcome in [
+        TeammateRuntimeUpdateFailure::RollbackFailed,
+        TeammateRuntimeUpdateFailure::Held,
+    ] {
+        let failed = ada_update_failed(outcome);
+        assert_eq!(
+            failed.format_title(None).unwrap(),
+            "Ada couldn't update to 1.4.2 and needs attention"
+        );
+        assert_eq!(
+            failed.format_body(None).unwrap(),
+            "Ada may not respond until this is fixed."
+        );
+    }
+    assert_eq!(
+        serde_json::to_value(TeammateRuntimeUpdateFailure::RollbackFailed).unwrap(),
+        serde_json::json!("rollback_failed")
+    );
+    assert_eq!(
+        serde_json::to_value(TeammateRuntimeUpdateFailure::Held).unwrap(),
+        serde_json::json!("held")
+    );
+}

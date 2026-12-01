@@ -534,7 +534,8 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         | NotifEvent::ChannelAccessRequested(_)
         | NotifEvent::RoutineRunFinished(_)
         | NotifEvent::AgentSignInExpiry(_)
-        | NotifEvent::ComputerSetup(_) => return None,
+        | NotifEvent::ComputerSetup(_)
+        | NotifEvent::TeammateRuntimeUpdateFailed(_) => return None,
         // Channel activity and discussions are placed by their own rules; on
         // any other entity they have no row.
         NotifEvent::ChannelMention(_)
