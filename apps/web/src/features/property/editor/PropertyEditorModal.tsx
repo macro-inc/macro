@@ -524,6 +524,7 @@ export function PropertyEditorDialog(props: {
             onClose={closeCreateProperty}
             onPropertyCreated={handlePropertyCreated}
             onUseBuiltIn={selectBuiltInProperty}
+            hiddenBuiltInIds={props.state.hiddenDefinitionIds}
           />
         )}
       </Show>

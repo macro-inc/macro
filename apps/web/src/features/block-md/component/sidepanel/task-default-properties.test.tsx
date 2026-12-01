@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAuthority: {
     allowed: () => mocks.access() === 'allowed',
+    provenAllowed: () => mocks.access() === 'allowed',
     state: () => mocks.access(),
   },
   crmAccessAllowed: () => mocks.access() !== 'denied',
@@ -273,7 +274,11 @@ it.each([
     viewer: 'a signed-out viewer',
     setup: () => {
       mocks.signedIn = () => false;
-      mocks.access = () => 'pending';
+    },
+  },
+  {
+    viewer: 'a member whose team is still loading',
+    setup: () => {
       mocks.team = () => ({ isPending: true, data: undefined });
     },
   },
@@ -296,6 +301,20 @@ it('shows the Companies and Contacts rows once CRM access is proven', () => {
 
   setAccess('denied');
   expectNoCrmRows();
+});
+
+it('shows the Companies and Contacts rows once the team loads', () => {
+  const [team, setTeam] = createSignal<TeamQuery>({
+    isPending: true,
+    data: undefined,
+  });
+  mocks.team = team;
+  renderTaskPanel();
+  expectNoCrmRows();
+
+  setTeam(teamQuery(true));
+  expect(screen.getByRole('group', { name: 'Companies' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Contacts' })).toBeTruthy();
 });
 
 it('leaves Companies and Contacts out of Add property on a task that shows their rows', async () => {

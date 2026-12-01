@@ -354,7 +354,9 @@ doesn't move when it is set, and are never pinned by default.
 `addPropertyHiddenDefinitionIds` keeps definitions the panel always shows out of
 its Add property (through `openPropertyEditor`'s `hiddenDefinitionIds`). The
 task panel passes its placeholder list, so a task showing Companies and Contacts
-doesn't offer them there, as no selector offers Project or Start Date.
+doesn't offer them there, as no selector offers Project or Start Date. The
+create dialog still names such a property for a look-alike name, without its
+**Use …** button (`hiddenBuiltInIds`).
 
 ## Side-panel row actions
 

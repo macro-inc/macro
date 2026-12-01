@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAuthority: {
     allowed: () => state.access() === 'allowed',
+    provenAllowed: () => state.access() === 'allowed',
     state: () => state.access(),
   },
   crmAccessAllowed: () => state.access() !== 'denied',
@@ -110,7 +111,11 @@ it.each([
     viewer: 'a signed-out viewer',
     setup: () => {
       state.signedIn = () => false;
-      state.access = () => 'pending';
+    },
+  },
+  {
+    viewer: 'a member whose team is still loading',
+    setup: () => {
       state.team = () => ({ isPending: true, data: undefined });
     },
   },

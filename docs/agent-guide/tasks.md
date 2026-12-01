@@ -242,8 +242,9 @@ Depends On and Relevant Docs, and offer no remove action until they hold a
 value; removing a set row brings the empty row back. Neither is pinned below
 the title by default, and the panel's **Add property** doesn't offer them.
 Signed-out viewers, people in no team, and members whose access is denied,
-still being checked, or failed to check get neither empty row (the rows appear
-once the check proves access); a value already set still shows, like any other
+or whose first check is still running or failed, get neither empty row (the
+rows appear once the check proves access, and a later re-check keeps them
+until it proves a denial); a value already set still shows, like any other
 property.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
@@ -1270,7 +1271,7 @@ The app shell's creation-context provider snapshots the focused pane's preset
 before the composer opens. It reads the layout's existing focus accessor, not a
 global context registry; no detail fetch or navigation-state capture is needed.
 Without a preset, the standard property row and draft are used. The shared
-composer's only flag gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
+composer's only CRM gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
 capture the provider during setup and read the preset when invoked.
 
 For people who can use CRM (signed in, in a team with CRM, with access proven;

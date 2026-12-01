@@ -7,8 +7,9 @@ export, and company actions belong here. The dependency rules are enforced by
 Read `crmAccessAllowed` for navigation and create entry points: pending or failed
 proofs keep them visible, while proven denial hides them. Fields that link a
 task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a signed-in
-member of a team with CRM whose access is proven, so they appear once the proof
-arrives and never for a pending or failed one. Pass
+member of a team with CRM whose access is proven, so they appear once the first
+proof arrives, never for a pending or failed one, and stay through a later
+re-check until it proves a denial (`crmAccessAuthority.provenAllowed`). Pass
 `crmAccessAuthority.allowed` through `CrmContext.canAccess` for record data and
 CRM-owned views; the workspace retains its loading, retry, and denied states, and
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
