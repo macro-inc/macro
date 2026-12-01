@@ -1438,6 +1438,12 @@ export type ApprovePairingRequest = {
  */
 export type ApproveSharedReadRequest = {
     /**
+     * Keep a read that is not frozen up to date even while the artifact's
+     * public page serves. Off by default: a public link holds the rows a
+     * read had, so a visitor never sees rows that match later.
+     */
+    currentOnPublicLink?: boolean;
+    /**
      * Store today's answer once and never re-run it.
      */
     frozen?: boolean;
@@ -21003,6 +21009,11 @@ export type SharedReadResponse = {
      * When it was approved.
      */
     approvedAt?: string | null;
+    /**
+     * Whether a read kept up to date stays current while the artifact's
+     * public page serves; otherwise that page holds the rows it had.
+     */
+    currentOnPublicLink?: boolean | null;
     /**
      * The database the served query reads.
      */

@@ -37100,6 +37100,10 @@
         "description": "`POST /artifacts/{document_id}/shared/{name}/approve`.",
         "required": ["savedQueryId"],
         "properties": {
+          "currentOnPublicLink": {
+            "type": "boolean",
+            "description": "Keep a read that is not frozen up to date even while the artifact's\npublic page serves. Off by default: a public link holds the rows a\nread had, so a visitor never sees rows that match later."
+          },
           "frozen": {
             "type": "boolean",
             "description": "Store today's answer once and never re-run it."
@@ -67675,6 +67679,10 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When it was approved."
+          },
+          "currentOnPublicLink": {
+            "type": ["boolean", "null"],
+            "description": "Whether a read kept up to date stays current while the artifact's\npublic page serves; otherwise that page holds the rows it had."
           },
           "databaseName": {
             "type": ["string", "null"],

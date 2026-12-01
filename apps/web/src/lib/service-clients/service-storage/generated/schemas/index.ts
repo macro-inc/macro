@@ -2997,6 +2997,7 @@ export * from './sharedReadPreviewResponse';
 export * from './sharedReadPreviewResponseResult';
 export * from './sharedReadResponse';
 export * from './sharedReadResponseApprovedAt';
+export * from './sharedReadResponseCurrentOnPublicLink';
 export * from './sharedReadResponseDatabaseName';
 export * from './sharedReadResponseDeclaredQueryId';
 export * from './sharedReadResponseFrozen';

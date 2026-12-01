@@ -5404,6 +5404,12 @@ export const listArtifactSharedReadsResponse = zod
               .datetime({})
               .nullish()
               .describe('When it was approved.'),
+            currentOnPublicLink: zod
+              .boolean()
+              .nullish()
+              .describe(
+                "Whether a read kept up to date stays current while the artifact's\npublic page serves; otherwise that page holds the rows it had."
+              ),
             databaseName: zod
               .string()
               .nullish()
@@ -5479,6 +5485,12 @@ export const approveArtifactSharedReadParams = zod.object({
 
 export const approveArtifactSharedReadBody = zod
   .object({
+    currentOnPublicLink: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Keep a read that is not frozen up to date even while the artifact's\npublic page serves. Off by default: a public link holds the rows a\nread had, so a visitor never sees rows that match later."
+      ),
     frozen: zod
       .boolean()
       .optional()
@@ -5499,6 +5511,12 @@ export const approveArtifactSharedReadResponse = zod
       .datetime({})
       .nullish()
       .describe('When it was approved.'),
+    currentOnPublicLink: zod
+      .boolean()
+      .nullish()
+      .describe(
+        "Whether a read kept up to date stays current while the artifact's\npublic page serves; otherwise that page holds the rows it had."
+      ),
     databaseName: zod
       .string()
       .nullish()
@@ -5590,6 +5608,12 @@ export const refreshArtifactSharedReadResponse = zod
       .datetime({})
       .nullish()
       .describe('When it was approved.'),
+    currentOnPublicLink: zod
+      .boolean()
+      .nullish()
+      .describe(
+        "Whether a read kept up to date stays current while the artifact's\npublic page serves; otherwise that page holds the rows it had."
+      ),
     databaseName: zod
       .string()
       .nullish()
