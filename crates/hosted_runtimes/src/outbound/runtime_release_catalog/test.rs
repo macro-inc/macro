@@ -166,3 +166,36 @@ async fn an_oversized_record_is_refused_while_it_is_read() {
     };
     assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
 }
+
+#[tokio::test]
+async fn presigns_a_bundle_download_the_guest_accepts() {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+    let catalog =
+        S3RuntimeReleaseCatalog::from_client(Client::from_conf(config), "teammate-runtime");
+    let release = read_release(
+        &parse_version("1.1.0").unwrap(),
+        record("1.1.0", 1).as_bytes(),
+    )
+    .unwrap();
+
+    let url = catalog
+        .bundle_url(&release, std::time::Duration::from_secs(2 * 60 * 60))
+        .await
+        .unwrap();
+
+    assert!(url.starts_with(&format!(
+        "https://teammate-runtime.s3.us-east-1.amazonaws.com/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(url.contains("X-Amz-Expires=7200"));
+    let bundle = crate::domain::runtime_update::RuntimeBundle {
+        version: SHA.to_owned(),
+        digest: DIGEST.to_owned(),
+        url,
+        kind: Default::default(),
+    };
+    assert!(bundle.valid());
+}

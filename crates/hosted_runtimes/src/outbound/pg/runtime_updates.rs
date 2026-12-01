@@ -2,6 +2,8 @@
 
 use super::{PgComputerError, PgComputerRepo, Tx};
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::release_channel::ChannelName;
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
@@ -26,21 +28,15 @@ impl PgComputerRepo {
         .fetch_one(&mut **tx)
         .await?)
     }
-}
 
-impl RuntimeUpdates for PgComputerRepo {
-    type Err = PgComputerError;
-
-    #[tracing::instrument(name = "computer.runtime_update.request", skip_all, fields(%computer), err)]
-    async fn request_runtime_update(
-        &self,
+    /// Record `bundle` for `computer` when it is an eligible, unheld
+    /// teammate, tagged with `rollout` when a rollout starts it.
+    async fn insert_runtime_update(
+        tx: &mut Tx<'_>,
         computer: ComputerId,
         bundle: &RuntimeBundle,
+        rollout: Option<&RolloutBatch>,
     ) -> Result<Option<Uuid>, PgComputerError> {
-        if !bundle.valid() {
-            return Ok(None);
-        }
-        let mut tx = self.pool.begin().await?;
         // The row lock is shared with move creation and the image pass's
         // transition into its held phase. Read competing operations in the
         // next statement to see commits from other holders of that lock.
@@ -55,15 +51,17 @@ impl RuntimeUpdates for PgComputerRepo {
             "#,
             computer.as_uuid(),
         )
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?;
         if eligible.is_none() {
             return Ok(None);
         }
-        let id = sqlx::query_scalar!(
+        let batch = rollout.map(|rollout| i16::from(rollout.batch));
+        Ok(sqlx::query_scalar!(
             r#"
-            INSERT INTO agent_runtime_update (computer_id, version, digest, source_url, id, kind)
-            SELECT $1, $2, $3, $4, $5, $6
+            INSERT INTO agent_runtime_update
+                (computer_id, version, digest, source_url, id, kind, channel, release_version, batch)
+            SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
             WHERE NOT EXISTS (
                 SELECT 1 FROM computer_move WHERE computer_id = $1
                   AND stage IN ('seeding', 'cutting_over', 'verifying', 'rolling_back')
@@ -84,11 +82,138 @@ impl RuntimeUpdates for PgComputerRepo {
             bundle.url,
             Uuid::now_v7(),
             bundle.kind.as_ref(),
+            rollout.map(|rollout| rollout.channel.as_str()),
+            rollout.map(|rollout| rollout.version.to_string()),
+            batch,
+        )
+        .fetch_optional(&mut **tx)
+        .await?)
+    }
+}
+
+impl RuntimeUpdates for PgComputerRepo {
+    type Err = PgComputerError;
+
+    #[tracing::instrument(name = "computer.runtime_update.request", skip_all, fields(%computer), err)]
+    async fn request_runtime_update(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+    ) -> Result<Option<Uuid>, PgComputerError> {
+        if !bundle.valid() {
+            return Ok(None);
+        }
+        let mut tx = self.pool.begin().await?;
+        let id = Self::insert_runtime_update(&mut tx, computer, bundle, None).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    #[tracing::instrument(
+        name = "computer.runtime_update.request_rollout",
+        skip_all,
+        fields(%computer, channel = %rollout.channel, version = %rollout.version, batch = rollout.batch, through, started = tracing::field::Empty),
+        err
+    )]
+    async fn request_rollout_update(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+        rollout: &RolloutBatch,
+        through: u32,
+    ) -> Result<Option<Uuid>, PgComputerError> {
+        if !bundle.valid() {
+            return Ok(None);
+        }
+        let version = rollout.version.to_string();
+        let mut tx = self.pool.begin().await?;
+        // The channel's row lock serializes starts on the channel, so the
+        // count below sees every start committed before this one.
+        let rolling = sqlx::query_scalar!(
+            r#"
+            SELECT channel FROM release_channel
+            WHERE channel = $1 AND paused_at IS NULL
+              AND COALESCE(candidate_runtime_version, runtime_version) = $2
+            FOR UPDATE
+            "#,
+            rollout.channel.as_str(),
+            version,
         )
         .fetch_optional(&mut *tx)
         .await?;
+        if rolling.is_none() {
+            return Ok(None);
+        }
+        let started = sqlx::query!(
+            r#"
+            SELECT count(DISTINCT computer_id) AS "computers!",
+                   bool_or(computer_id = $3) IS TRUE AS "includes_computer!"
+            FROM agent_runtime_update
+            WHERE channel = $1 AND release_version = $2
+            "#,
+            rollout.channel.as_str(),
+            version,
+            computer.as_uuid(),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !started.includes_computer && started.computers >= i64::from(through) {
+            return Ok(None);
+        }
+        let id = Self::insert_runtime_update(&mut tx, computer, bundle, Some(rollout)).await?;
         tx.commit().await?;
+        tracing::Span::current().record("started", id.is_some());
         Ok(id)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.rollout_attempts", skip_all, fields(%channel, %version, attempts = tracing::field::Empty), err)]
+    async fn rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+    ) -> Result<Vec<RolloutAttempt>, PgComputerError> {
+        // One rollout's attempts: a few per computer on the channel.
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, computer_id, batch AS "batch!", kind, outcome, finished_at,
+                   fenced_at, back_online_at
+            FROM agent_runtime_update
+            WHERE channel = $1 AND release_version = $2
+            ORDER BY id
+            "#,
+            channel.as_str(),
+            version.to_string(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        tracing::Span::current().record("attempts", rows.len());
+        rows.into_iter()
+            .map(|row| {
+                Ok(RolloutAttempt {
+                    id: row.id,
+                    computer: ComputerId::new_from_uuid(row.computer_id),
+                    batch: u8::try_from(row.batch).map_err(|_| {
+                        PgComputerError::Corrupt("invalid runtime update batch".to_owned())
+                    })?,
+                    kind: row.kind.parse().map_err(|_| {
+                        PgComputerError::Corrupt("invalid runtime update kind".to_owned())
+                    })?,
+                    outcome: row
+                        .outcome
+                        .map(|outcome| {
+                            outcome.parse().map_err(|_| {
+                                PgComputerError::Corrupt(
+                                    "invalid runtime update outcome".to_owned(),
+                                )
+                            })
+                        })
+                        .transpose()?,
+                    finished_at: row.finished_at,
+                    fenced_at: row.fenced_at,
+                    back_online_at: row.back_online_at,
+                })
+            })
+            .collect()
     }
 
     async fn runtime_update_outcome(
@@ -169,6 +294,7 @@ impl RuntimeUpdates for PgComputerRepo {
             SET settle_failures = settle_failures + 1,
                 lease_until = now() + interval '1 minute',
                 outcome = CASE WHEN settle_failures >= 2 THEN 'needs_operator' END,
+                finished_at = CASE WHEN settle_failures >= 2 THEN now() END,
                 source_url = CASE WHEN settle_failures < 2 THEN source_url END
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
               AND deadline_at <= now()
@@ -294,7 +420,8 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<bool, PgComputerError> {
         let updated = sqlx::query!(
             r#"
-            UPDATE agent_runtime_update SET outcome = $3, source_url = NULL, lease_holder = NULL
+            UPDATE agent_runtime_update
+            SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
             "#,
             id,

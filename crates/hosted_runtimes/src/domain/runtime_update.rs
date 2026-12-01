@@ -8,6 +8,8 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::release_channel::ChannelName;
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
 
 /// How long after an update's restart an online report still ends its
 /// downtime. The guest transaction ends within its `RuntimeMaxSec` (800 s),
@@ -200,6 +202,27 @@ pub trait RuntimeUpdates: Send + Sync {
         computer: ComputerId,
         bundle: &RuntimeBundle,
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
+
+    /// Record `bundle` for `computer` as an update of `rollout`, as
+    /// [`Self::request_runtime_update`] does, but only while the channel is
+    /// unpaused and rolls `rollout.version` (its candidate, or with none its
+    /// target), and, for a computer new to the rollout, only while fewer
+    /// than `through` computers have updates of it. Starts on one channel
+    /// are serialized, so concurrent passes cannot overfill a batch.
+    fn request_rollout_update(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+        rollout: &RolloutBatch,
+        through: u32,
+    ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
+
+    /// Every update of the rollout of `version` on `channel`, oldest first.
+    fn rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+    ) -> impl Future<Output = Result<Vec<RolloutAttempt>, Self::Err>> + Send;
 
     /// Read the terminal state by id. `None` means it is still pending.
     fn runtime_update_outcome(

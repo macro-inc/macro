@@ -13,6 +13,7 @@ use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelPause, ChannelSettings, MaxUnavailableMs, NewReleaseChannel,
     PauseReason, ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_release_version,
 };
+use crate::domain::release_rollout::ChannelComputer;
 use crate::domain::runtime_release::parse_version;
 
 /// The unique index that allows one default channel.
@@ -52,6 +53,7 @@ struct ChannelRow {
     paused_at: Option<DateTime<Utc>>,
     pause_reason: Option<String>,
     paused_notified_at: Option<DateTime<Utc>>,
+    resumed_at: Option<DateTime<Utc>>,
     set_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -116,6 +118,7 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
                 is_default: row.is_default,
             },
             pause,
+            resumed_at: row.resumed_at,
             set_at: row.set_at,
             updated_at: row.updated_at,
         })
@@ -176,7 +179,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             ORDER BY channel
             "#,
@@ -195,7 +198,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             WHERE channel = $1
             "#,
@@ -215,7 +218,7 @@ impl ReleaseChannels for PgReleaseChannels {
             r#"
             SELECT channel, major, runtime_version, candidate_runtime_version, follow_newest,
                    batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                   paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                   paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             FROM release_channel
             WHERE is_default
             "#,
@@ -244,7 +247,7 @@ impl ReleaseChannels for PgReleaseChannels {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             channel.name.as_str(),
             major,
@@ -284,7 +287,7 @@ impl ReleaseChannels for PgReleaseChannels {
             WHERE channel = $1
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             name.as_str(),
             settings.follow_newest,
@@ -335,7 +338,7 @@ impl ReleaseChannels for PgReleaseChannels {
             WHERE channel = $1
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
-                      paused_at, pause_reason, paused_notified_at, set_at, updated_at
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
             "#,
             name.as_str(),
             version.to_string(),
@@ -438,7 +441,8 @@ impl ReleaseChannels for PgReleaseChannels {
         let unpaused = sqlx::query!(
             r#"
             UPDATE release_channel
-            SET paused_at = NULL, pause_reason = NULL, paused_notified_at = NULL, updated_at = $2
+            SET paused_at = NULL, pause_reason = NULL, paused_notified_at = NULL,
+                resumed_at = $2, updated_at = $2
             WHERE channel = $1 AND paused_at IS NOT NULL
             "#,
             name.as_str(),
@@ -489,6 +493,45 @@ impl ReleaseChannels for PgReleaseChannels {
                 _ => Err(storage(error)),
             },
         }
+    }
+
+    #[tracing::instrument(name = "release_channel.computers", skip_all, fields(channel = %name, is_default, computers = tracing::field::Empty), err)]
+    async fn channel_computers(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+    ) -> PgResult<Vec<ChannelComputer>> {
+        // A named channel's computers come from the runtime_channel index;
+        // the default channel's from the agent computers index.
+        let rows = sqlx::query!(
+            r#"
+            SELECT computer.id, computer.runtime_version,
+                   (computer.state->'phase'->>'phase' = 'running'
+                    AND computer.hibernated_at IS NULL
+                    AND host.endpoint IS NOT NULL) AS "ready!"
+            FROM hosted_runtime computer
+            LEFT JOIN hosted_runtime_host host ON host.id = computer.host_id
+            WHERE computer.agent_user_id IS NOT NULL
+              AND (computer.runtime_channel = $1 OR ($2 AND computer.runtime_channel IS NULL))
+              AND computer.state->'phase'->>'phase' <> 'destroying'
+            ORDER BY computer.id
+            "#,
+            name.as_str(),
+            is_default,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage)?;
+        tracing::Span::current().record("computers", rows.len());
+        rows.into_iter()
+            .map(|row| {
+                Ok(ChannelComputer {
+                    id: ComputerId::new_from_uuid(row.id),
+                    runtime_version: stored_version(row.runtime_version)?,
+                    ready: row.ready,
+                })
+            })
+            .collect()
     }
 
     #[tracing::instrument(name = "release_channel.record_runtime_version", skip_all, fields(computer_id = %computer, version = %version), err)]

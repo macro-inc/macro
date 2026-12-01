@@ -10,6 +10,7 @@ use crate::domain::release_channel::{
     ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
     ReleaseChannelError,
 };
+use crate::domain::release_rollout::ChannelComputer;
 
 /// The result of a [`ReleaseChannels`] call.
 pub type ChannelResult<T, Err> = Result<T, ReleaseChannelError<Err>>;
@@ -112,6 +113,15 @@ pub trait ReleaseChannels: Send + Sync {
         computer: ComputerId,
         channel: Option<&ChannelName>,
     ) -> impl Future<Output = ChannelResult<Option<ChannelName>, Self::Err>> + Send;
+
+    /// The agent computers on channel `name`, not being released, by id:
+    /// those pinned to it, and with `is_default` those with no channel of
+    /// their own.
+    fn channel_computers(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+    ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
 
     /// Record the runtime release last applied to `computer`;
     /// [`ReleaseChannelError::BuildMetadata`] for a version no release has.

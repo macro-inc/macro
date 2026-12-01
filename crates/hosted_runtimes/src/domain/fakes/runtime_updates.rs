@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 use super::{FakeError, FakeRepo, now};
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::release_channel::ChannelName;
+use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch};
 use crate::domain::runtime_update::{
     BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
     RuntimeUpdateProgress, RuntimeUpdates,
@@ -34,6 +36,10 @@ pub struct StoredRuntimeUpdate {
     pub restarted_at: Option<DateTime<Utc>>,
     /// When the agent reported online again.
     pub back_online_at: Option<DateTime<Utc>>,
+    /// The rollout that started it, if one did.
+    pub rollout: Option<RolloutBatch>,
+    /// When it reached its outcome.
+    pub finished_at: Option<DateTime<Utc>>,
 }
 
 impl StoredRuntimeUpdate {
@@ -50,6 +56,8 @@ impl StoredRuntimeUpdate {
             fenced_at: None,
             restarted_at: None,
             back_online_at: None,
+            rollout: None,
+            finished_at: None,
         }
     }
 }
@@ -89,6 +97,69 @@ impl RuntimeUpdates for FakeRepo {
         let id = Uuid::now_v7();
         updates.push(StoredRuntimeUpdate::pending(id, computer, bundle.clone()));
         Ok(Some(id))
+    }
+
+    /// As Postgres, except that it does not know the channel: it never
+    /// refuses a paused channel or one that rolls another release.
+    async fn request_rollout_update(
+        &self,
+        computer: ComputerId,
+        bundle: &RuntimeBundle,
+        rollout: &RolloutBatch,
+        through: u32,
+    ) -> Result<Option<Uuid>, FakeError> {
+        let mut updates = self.runtime_updates.lock().unwrap();
+        let of_rollout = || {
+            updates.iter().filter(|update| {
+                update.rollout.as_ref().is_some_and(|tagged| {
+                    tagged.channel == rollout.channel && tagged.version == rollout.version
+                })
+            })
+        };
+        let includes_computer = of_rollout().any(|update| update.computer == computer);
+        let mut computers: Vec<ComputerId> = of_rollout().map(|update| update.computer).collect();
+        computers.sort_by_key(|id| id.as_uuid());
+        computers.dedup();
+        let full = computers.len() >= usize::try_from(through).unwrap_or(usize::MAX);
+        let unsettled = updates
+            .iter()
+            .any(|update| update.computer == computer && update.outcome.is_none());
+        if (!includes_computer && full) || unsettled || !bundle.valid() {
+            return Ok(None);
+        }
+        let id = Uuid::now_v7();
+        let mut update = StoredRuntimeUpdate::pending(id, computer, bundle.clone());
+        update.rollout = Some(rollout.clone());
+        updates.push(update);
+        Ok(Some(id))
+    }
+
+    async fn rollout_attempts(
+        &self,
+        channel: &ChannelName,
+        version: &semver::Version,
+    ) -> Result<Vec<RolloutAttempt>, FakeError> {
+        let updates = self.runtime_updates.lock().unwrap();
+        let mut attempts: Vec<RolloutAttempt> = updates
+            .iter()
+            .filter_map(|update| {
+                let rollout = update.rollout.as_ref()?;
+                (rollout.channel == *channel && rollout.version == *version).then_some(
+                    RolloutAttempt {
+                        id: update.id,
+                        computer: update.computer,
+                        batch: rollout.batch,
+                        kind: update.bundle.kind,
+                        outcome: update.outcome,
+                        finished_at: update.finished_at,
+                        fenced_at: update.fenced_at,
+                        back_online_at: update.back_online_at,
+                    },
+                )
+            })
+            .collect();
+        attempts.sort_by_key(|attempt| attempt.id);
+        Ok(attempts)
     }
 
     async fn runtime_update_outcome(
@@ -217,6 +288,7 @@ impl RuntimeUpdates for FakeRepo {
             .leased_runtime_update(holder, id, |update| {
                 update.outcome = Some(outcome);
                 update.lease_holder = None;
+                update.finished_at = Some(now());
             })
             .is_some())
     }

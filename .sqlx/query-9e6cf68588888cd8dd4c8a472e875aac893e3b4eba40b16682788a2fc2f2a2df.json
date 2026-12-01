@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(DISTINCT computer_id) AS \"computers!\",\n                   bool_or(computer_id = $3) IS TRUE AS \"includes_computer!\"\n            FROM agent_runtime_update\n            WHERE channel = $1 AND release_version = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "computers!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "includes_computer!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "9e6cf68588888cd8dd4c8a472e875aac893e3b4eba40b16682788a2fc2f2a2df"
+}
