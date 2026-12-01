@@ -57,6 +57,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
 - Keep native momentum on the virtual track; sample without writing scrollLeft during movement, and correct desktop fractional rests only after motion is quiet.
+- Claim wheel paging only after accumulated horizontal intent crosses the direction-lock threshold; preserve the live vertical scroller for pending/vertical bursts and their momentum.
 - Finish the previous target and advance immediately on rapid period presses; use native smooth scrolling for a single press.
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.

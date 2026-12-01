@@ -49,6 +49,7 @@ describe('SnapPager at a fractional viewport width', () => {
     try {
       viewport.scrollLeft = 1002 * WIDTH;
       viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(16);
       expect(pager.position()).toBe(2);
       expect(pager.fractionalPosition()).toBeCloseTo(2, 6);
     } finally {
@@ -57,6 +58,136 @@ describe('SnapPager at a fractional viewport width', () => {
   });
 });
 
+describe('SnapPager wheel direction ownership', () => {
+  it('waits for accumulated horizontal intent before paging, then still settles', () => {
+    const viewport = fractionalViewport();
+    const settled = vi.fn();
+    const canceled = vi.fn();
+    const pager = createSnapPager({
+      onSettle: settled,
+      onNavigationCancel: canceled,
+    });
+    const detach = pager.attachViewport(viewport);
+    try {
+      for (let index = 0; index < 3; index++) {
+        viewport.dispatchEvent(
+          new WheelEvent('wheel', { deltaX: 2, deltaY: 0.25, deltaMode: 0 })
+        );
+        vi.advanceTimersByTime(16);
+        expect(pager.phase()).toBe('idle');
+        expect(canceled).not.toHaveBeenCalled();
+      }
+      viewport.dispatchEvent(
+        new WheelEvent('wheel', { deltaX: 2, deltaY: 0.25, deltaMode: 0 })
+      );
+      expect(pager.nativeScrolling()).toBe(true);
+      viewport.scrollLeft = 1000.6 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(400);
+      expect(viewport.scrollLeft).toBeCloseTo(1001 * WIDTH, 3);
+      expect(pager.phase()).toBe('idle');
+      expect(settled).toHaveBeenCalledExactlyOnceWith(1);
+    } finally {
+      detach();
+    }
+  });
+
+  it('ignores vertical drift before wheel dispatch and through a horizontal-looking momentum tail', () => {
+    const viewport = fractionalViewport();
+    const settled = vi.fn();
+    const canceled = vi.fn();
+    const pager = createSnapPager({
+      onSettle: settled,
+      onNavigationCancel: canceled,
+    });
+    const detach = pager.attachViewport(viewport);
+    try {
+      const origin = viewport.scrollLeft;
+      viewport.scrollLeft = origin + 0.5;
+      viewport.dispatchEvent(new Event('scroll'));
+      for (const [deltaX, deltaY] of [
+        [0.6, 0.2],
+        [0.3, 3],
+        [-0.2, 5],
+        [3, 0.1],
+      ]) {
+        viewport.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaX,
+            deltaY,
+            deltaMode: 0,
+            cancelable: true,
+          })
+        );
+        viewport.scrollLeft += 0.5;
+        viewport.dispatchEvent(new Event('scroll'));
+        vi.advanceTimersByTime(16);
+        expect(pager.phase()).toBe('idle');
+        expect(pager.fractionalPosition()).toBe(0);
+      }
+      // The frame sampler must not acquire ownership from an event-free tail.
+      viewport.scrollLeft += 20;
+      vi.advanceTimersByTime(16);
+      expect(pager.phase()).toBe('idle');
+      expect(pager.fractionalPosition()).toBe(0);
+      vi.advanceTimersByTime(400);
+      expect(viewport.scrollLeft).toBeCloseTo(origin, 3);
+      expect(settled).not.toHaveBeenCalled();
+      expect(canceled).not.toHaveBeenCalled();
+    } finally {
+      detach();
+    }
+  });
+
+  it.each([0, 1, 2])(
+    'leaves vertical deltaMode %s scrolling native and keyboard navigation available',
+    (deltaMode) => {
+      const viewport = fractionalViewport();
+      const pager = createSnapPager();
+      const detach = pager.attachViewport(viewport);
+      try {
+        const event = new WheelEvent('wheel', {
+          deltaX: 0.1,
+          deltaY: 12,
+          deltaMode,
+          cancelable: true,
+        });
+        viewport.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(pager.phase()).toBe('idle');
+        pager.next();
+        vi.advanceTimersByTime(400);
+        expect(pager.position()).toBe(1);
+        expect(pager.phase()).toBe('idle');
+      } finally {
+        detach();
+      }
+    }
+  );
+
+  it('starts a new horizontal burst after vertical scrolling becomes quiet and supports shift-wheel', () => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager();
+    const detach = pager.attachViewport(viewport);
+    try {
+      viewport.dispatchEvent(
+        new WheelEvent('wheel', { deltaX: 1, deltaY: 12 })
+      );
+      vi.advanceTimersByTime(400);
+      viewport.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 1, deltaMode: 1, shiftKey: true })
+      );
+      expect(pager.nativeScrolling()).toBe(true);
+      viewport.scrollLeft = 1000.6 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(1);
+      expect(pager.phase()).toBe('idle');
+    } finally {
+      detach();
+    }
+  });
+});
 describe('SnapPager gesture settlement', () => {
   it('aligns a slow wheel release that proximity snapping leaves between pages', () => {
     const viewport = fractionalViewport();
@@ -64,7 +195,7 @@ describe('SnapPager gesture settlement', () => {
     const pager = createSnapPager({ onSettle: settled });
     const detach = pager.attachViewport(viewport);
     try {
-      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 5 }));
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 10 }));
       viewport.scrollLeft = 1000.46 * WIDTH;
       viewport.dispatchEvent(new Event('scroll'));
       vi.advanceTimersByTime(300);
@@ -112,7 +243,7 @@ describe('SnapPager gesture settlement', () => {
     const pager = createSnapPager();
     const detach = pager.attachViewport(viewport);
     try {
-      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 5 }));
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 10 }));
       viewport.scrollLeft = 1000.46 * WIDTH;
       viewport.dispatchEvent(new Event('scroll'));
       vi.advanceTimersByTime(400);
@@ -156,7 +287,7 @@ describe('SnapPager gesture settlement', () => {
     const pager = createSnapPager();
     const detach = pager.attachViewport(viewport);
     try {
-      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 5 }));
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 10 }));
       viewport.scrollLeft = 1000.46 * WIDTH;
       viewport.dispatchEvent(new Event('scroll'));
       vi.advanceTimersByTime(400);

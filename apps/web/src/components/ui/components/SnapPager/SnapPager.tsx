@@ -21,6 +21,9 @@ const INITIAL_POSITIONS = [0, -1, 1, -2, 2, -3, 3];
 const QUIET_MS = 350;
 const RAPID_MS = 300;
 const NO_SCROLL_MS = 150;
+const DIRECTION_LOCK_DISTANCE = 8;
+const HORIZONTAL_DIRECTION_RATIO = 1.5;
+const WHEEL_LINE_HEIGHT = 16;
 // These stationary snap areas never change identity when a calendar slot moves.
 const snapMarkers = Array.from({ length: TRACK_PAGES }, (_, index) => index);
 
@@ -123,6 +126,31 @@ export function createSnapPager(
   let navigationVersion = 0;
   // Keep the last native input source through late, event-only momentum tails.
   let desktopGesture = false;
+  let wheelAxis: 'x' | 'y' | undefined;
+  let wheelX = 0;
+  let wheelY = 0;
+  let lastWheelAt: number | undefined;
+
+  const clearWheel = () => {
+    wheelAxis = undefined;
+    wheelX = 0;
+    wheelY = 0;
+    lastWheelAt = undefined;
+    lastWheelMagnitude = 0;
+  };
+  const unclaimed = () =>
+    phase() === 'idle' &&
+    commandTarget === undefined &&
+    queuedTarget === undefined &&
+    !held() &&
+    !needsAlignment &&
+    !resizePending &&
+    !locked();
+  const logicalLeft = () =>
+    viewport
+      ? (TRACK_MIDDLE + fractionalPosition() - trackOrigin()) *
+        pageWidth(viewport)
+      : 0;
 
   const held = () => touchHeld || pointerHeld;
   const targetPosition = () => queuedTarget ?? commandTarget ?? position();
@@ -157,6 +185,15 @@ export function createSnapPager(
     if (!element?.clientWidth || locked()) return;
     const left = element.scrollLeft;
     if (pageWidth(element) !== width || needsAlignment) {
+      if (left !== lastLeft) {
+        lastLeft = left;
+        lastMoveAt = Date.now();
+      }
+      return;
+    }
+    // Pending and vertical wheel bursts must retain the live vertical scroller.
+    // Observe physical drift without promoting it to a logical page change.
+    if (unclaimed()) {
       if (left !== lastLeft) {
         lastLeft = left;
         lastMoveAt = Date.now();
@@ -272,7 +309,17 @@ export function createSnapPager(
     const tick = () => {
       frame = undefined;
       if (!viewport) return;
-      if (
+      if (unclaimed()) {
+        const distance = Math.abs(viewport.scrollLeft - logicalLeft());
+        // A scroll event can precede its wheel event. Classify on the next frame;
+        // scroll-only input must cross the same deadzone before claiming pages.
+        if (
+          distance > 0 &&
+          (wheelAxis === 'x' ||
+            (lastWheelAt === undefined && distance >= DIRECTION_LOCK_DISTANCE))
+        )
+          beginNative();
+      } else if (
         viewport.scrollLeft !== lastLeft &&
         commandTarget === undefined &&
         !needsAlignment &&
@@ -283,7 +330,14 @@ export function createSnapPager(
       if (held()) {
         startFrame();
       } else if (Date.now() - lastMoveAt >= QUIET_MS) {
-        finish();
+        if (unclaimed()) {
+          // Discard cross-axis drift only after it stops, without a settlement
+          // callback or interrupting the browser's native vertical momentum.
+          viewport.scrollLeft = logicalLeft();
+          lastLeft = viewport.scrollLeft;
+        } else {
+          finish();
+        }
       } else {
         startFrame();
       }
@@ -306,6 +360,11 @@ export function createSnapPager(
       initialScroll = false;
       if (viewport.scrollLeft === lastLeft) return;
     }
+    if (unclaimed()) {
+      sample();
+      startFrame();
+      return;
+    }
     // A scroll event can arrive before the wheel event (or without one).
     if (
       viewport.scrollLeft !== lastLeft &&
@@ -318,11 +377,39 @@ export function createSnapPager(
     if (phase() !== 'idle') startFrame();
   };
   const onWheel = (event: WheelEvent) => {
-    if (locked() || event.ctrlKey) return;
-    const magnitude = Math.abs(
-      event.deltaX || (event.shiftKey ? event.deltaY : 0)
-    );
-    if (magnitude === 0) return;
+    if (locked() || event.ctrlKey || !viewport) return;
+    const now = Date.now();
+    if (lastWheelAt === undefined || now - lastWheelAt >= QUIET_MS) {
+      wheelAxis = undefined;
+      wheelX = 0;
+      wheelY = 0;
+    }
+    lastWheelAt = now;
+    let unitX = 1;
+    let unitY = 1;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      unitX = WHEEL_LINE_HEIGHT;
+      unitY = WHEEL_LINE_HEIGHT;
+    } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+      unitX = pageWidth(viewport);
+      unitY = viewport.getBoundingClientRect().height;
+    }
+    const deltaX =
+      (event.deltaX || (event.shiftKey ? event.deltaY : 0)) * unitX;
+    const deltaY = event.shiftKey ? 0 : event.deltaY * unitY;
+    wheelX += Math.abs(deltaX);
+    wheelY += Math.abs(deltaY);
+    if (
+      wheelAxis === undefined &&
+      Math.hypot(wheelX, wheelY) >= DIRECTION_LOCK_DISTANCE
+    ) {
+      wheelAxis = wheelX > HORIZONTAL_DIRECTION_RATIO * wheelY ? 'x' : 'y';
+      if (wheelAxis === 'x') lastWheelMagnitude = 0;
+    }
+    lastMoveAt = now;
+    startFrame();
+    if (wheelAxis !== 'x') return;
+    const magnitude = Math.abs(deltaX);
     // A fresh rising impulse supersedes a queued command, not its decaying tail.
     if (magnitude > lastWheelMagnitude * 1.5) cancelRequests();
     lastWheelMagnitude = magnitude;
@@ -337,6 +424,7 @@ export function createSnapPager(
   };
   const touchStart = () => {
     desktopGesture = false;
+    clearWheel();
     if (!touchHeld) cancelRequests();
     touchHeld = true;
     clearNoScroll();
@@ -349,6 +437,7 @@ export function createSnapPager(
   };
   const pointerStart = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
+    clearWheel();
     desktopGesture = true;
     if (!pointerHeld) cancelRequests();
     pointerHeld = true;
@@ -423,6 +512,7 @@ export function createSnapPager(
     queuedTarget = undefined;
     setNativeScrolling(false);
     desktopGesture = false;
+    clearWheel();
     setPhase('idle');
   };
 
@@ -470,6 +560,7 @@ export function createSnapPager(
       queuedTarget = undefined;
       lastCommandAt = undefined;
       desktopGesture = false;
+      clearWheel();
       reportedPosition = 0;
       needsAlignment = false;
       batch(() => {

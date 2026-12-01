@@ -8,6 +8,7 @@ import { Calendar } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
 import { createEffect, createSignal, type JSX, onCleanup } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -777,6 +778,81 @@ describe('lightweight calendar page lifecycle', () => {
     );
   });
 
+  it.each(['timeGridDay', 'timeGridWeek', 'dayGridMonth'] as const)(
+    'keeps the %s grid mounted and vertically scrollable through noisy trackpad momentum',
+    async (view) => {
+      const pager = createSnapPager();
+      let viewport!: HTMLDivElement;
+      const { container } = render(() => (
+        <div ref={viewport}>
+          <CalendarPageRenderer
+            date={new Date(2026, 10, 1)}
+            now={new Date(2026, 10, 1)}
+            dateInfo={calendarPageDateInfo(new Date(2026, 10, 1), view, {
+              weekStartsOn: 0,
+              showWeekends: true,
+              phone: false,
+            })}
+            interactive={pager.phase() === 'idle'}
+            initialScrollTop={240}
+            events={[]}
+            eventsById={new Map()}
+            settings={{
+              initialView: view,
+              showWeekends: true,
+              weekStartsOn: 0,
+              timeFormat: '24-hour',
+              useNarrowDayHeaders: false,
+              useNarrowEventContent: false,
+            }}
+            selection={{ color: 'blue' }}
+          />
+        </div>
+      ));
+      Object.defineProperty(viewport, 'clientWidth', { value: 1000 });
+      viewport.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 800);
+      const detach = pager.attachViewport(viewport);
+      try {
+        await vi.advanceTimersByTimeAsync(100);
+        const scroller = container.querySelector<HTMLElement>(
+          '.fc-scroller-liquid-absolute'
+        );
+        if (!scroller) throw new Error('Interactive grid scroller missing');
+        scroller.scrollTop = 240;
+        for (const [deltaX, deltaY] of [
+          [0.6, 0.2],
+          [0.3, 3],
+          [-0.2, 5],
+          [0.5, 4],
+          [0.1, 2],
+          [0.25, 0.1],
+        ]) {
+          const event = new WheelEvent('wheel', {
+            deltaX,
+            deltaY,
+            deltaMode: 0,
+            bubbles: true,
+            cancelable: true,
+          });
+          scroller.dispatchEvent(event);
+          // jsdom has no native wheel scrolling. Apply the default action only
+          // while the actual FullCalendar scroll owner survives dispatch.
+          if (!event.defaultPrevented && scroller.isConnected)
+            scroller.scrollTop += deltaY;
+          expect(event.defaultPrevented).toBe(false);
+          expect(scroller.isConnected).toBe(true);
+          await vi.advanceTimersByTimeAsync(16);
+        }
+        await vi.advanceTimersByTimeAsync(500);
+        expect(scroller.scrollTop).toBeCloseTo(254.3);
+        expect(pager.position()).toBe(0);
+        expect(pager.fractionalPosition()).toBe(0);
+        expect(pager.phase()).toBe('idle');
+      } finally {
+        detach();
+      }
+    }
+  );
   it('keeps moving pages query-free and cancels a transient promotion', async () => {
     const rendered = vi.spyOn(Calendar.prototype, 'render');
     const [interactive, setInteractive] = createSignal(false);

@@ -32,6 +32,11 @@ Keep static page content inert throughout movement; enable only settled controls
 - Native touch and desktop trackpad gestures use the same snap track. Stationary
   snap markers retain their DOM identity while the seven mounted slots are
   reassigned on every scroll or frame sample, including during momentum.
+- Wheel input waits for 8px of accumulated movement and locks horizontal only
+  when horizontal distance is greater than 1.5 times vertical distance. Pending and
+  vertical bursts keep the live vertical scroll owner mounted, including momentum.
+  The listener stays passive. Scroll-only input waits one frame for wheel evidence;
+  rejected cross-axis drift resets only after quiet, without navigation callbacks.
 - `fractionalPosition` follows the viewport continuously; `position` rounds to
   the nearest page. Assign content from `page.position()` without waiting for
   settlement. `nativeScrolling()` stays true until a native gesture is idle.

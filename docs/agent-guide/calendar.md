@@ -37,6 +37,9 @@ calendar account metadata and other conferencing providers keep their original U
   the page under the viewport centre each frame. Phone snap stops are one page.
   Desktop wheel and mouse gestures that stop between pages align to the nearest
   page only after motion is quiet; phone swipes retain native mandatory snapping.
+  Day, Week, and Month leave vertical wheel/trackpad input on the live grid,
+  including small horizontal noise and momentum. Horizontal wheel paging waits
+  for a direction-lock threshold rather than claiming the first noisy event.
 - The first button or keyboard period command scrolls smoothly; rapid presses finish
   the preceding target and advance immediately. After 300ms without presses, a
   single press animates again. Event drag/resize locks horizontal paging.

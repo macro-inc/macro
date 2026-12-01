@@ -198,7 +198,7 @@ describe('continuous virtual calendar track', () => {
         const left = base + direction * step * 100;
         viewport.scrollLeft = left;
         viewport.dispatchEvent(new Event('scroll'));
-        await vi.advanceTimersByTimeAsync(16);
+        await vi.advanceTimersByTimeAsync(32);
         expect(pager().pager.position()).toBe(direction * step);
         expect(pager().navigationDate().getTime()).toBe(
           new Date(2026, 10 + direction * step, 1, 13, 45).getTime()
@@ -301,11 +301,12 @@ describe('continuous virtual calendar track', () => {
     expect(pager().activeData()?.isLoading()).toBe(true);
   });
 
-  it('does not retain a recycled range in page data', () => {
+  it('does not retain a recycled range in page data', async () => {
     const { pager, viewport } = mountCalendar('timeGridDay');
     const base = viewport.scrollLeft;
     viewport.scrollLeft = base + 900;
     viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(32);
     const current = pager().pager.position();
     for (const slot of pager().pager.pages()) {
       expect(pager().pageRange(slot.key).start.getDate()).toBe(
@@ -425,6 +426,7 @@ describe('deferred layout and native date requests', () => {
     const left = viewport.scrollLeft + 70;
     viewport.scrollLeft = left;
     viewport.dispatchEvent(new Event('scroll'));
+    await vi.advanceTimersByTimeAsync(32);
     pager().gotoDate(new Date(2027, 4, 1));
     pager().gotoDate(new Date(2028, 2, 1));
     expect(viewport.scrollLeft).toBe(left);
@@ -469,6 +471,7 @@ describe('virtual track lifecycle', () => {
       expect(viewport.scrollLeft).toBe(origin);
       viewport.scrollLeft = origin + 100;
       viewport.dispatchEvent(new Event('scroll'));
+      await vi.advanceTimersByTimeAsync(32);
       expect(pager.position()).toBe(1);
     } finally {
       detach();
