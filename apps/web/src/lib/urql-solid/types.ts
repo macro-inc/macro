@@ -196,7 +196,10 @@ export type UrqlInfiniteQueryResult<
   ): Promise<
     UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
   >;
-  /** Reads the loaded first page again, leaving continuation pages as they are. */
+  /**
+   * Reads the first page again. Loaded pages after it are read again only when
+   * the new first page moved where they continue from, as `refetch` would.
+   */
   refetchFirstPage(
     options?: UrqlQueryRefetchOptions
   ): Promise<

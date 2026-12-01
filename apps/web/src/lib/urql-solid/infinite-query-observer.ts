@@ -35,6 +35,8 @@ type InfiniteResult<
   SelectedData,
 > = UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>;
 
+type RefetchScope = 'chain' | 'first-page';
+
 type Page<PageData, Variables extends AnyVariables, PageParam> = {
   pageIndex: number;
   pageParam: PageParam;
@@ -162,6 +164,9 @@ export class InfiniteQueryObserver<
   private refetchPromise:
     | Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>>
     | undefined;
+  /** What the refetch in flight reads: the whole loaded chain, or its first
+   * page and only as much after it as moved. */
+  private refetchScope: RefetchScope = 'chain';
 
   constructor(
     client: Client,
@@ -373,14 +378,31 @@ export class InfiniteQueryObserver<
 
   readonly refetch = (
     refetchOptions: UrqlQueryRefetchOptions = {}
-  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
-    if (this.refetchPromise) return this.refetchPromise;
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> =>
+    this.requestRefetch(refetchOptions, 'chain');
+
+  readonly refetchFirstPage = (
+    refetchOptions: UrqlQueryRefetchOptions = {}
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> =>
+    this.requestRefetch(refetchOptions, 'first-page');
+
+  /**
+   * A refetch in flight answers a request that reads no more than it does; a
+   * whole-chain request made during a first-page one runs after it.
+   */
+  private requestRefetch(
+    refetchOptions: UrqlQueryRefetchOptions,
+    scope: RefetchScope
+  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    const inFlight = this.refetchPromise;
+    if (inFlight && (this.refetchScope === 'chain' || scope === 'first-page'))
+      return inFlight;
 
     const signal = this.actionController.signal;
-    const pendingFetchNext = this.fetchNextPromise;
-    const action = pendingFetchNext
-      ? pendingFetchNext.then(() => this.runRefetch(refetchOptions, signal))
-      : this.runRefetch(refetchOptions, signal);
+    const pending = inFlight ?? this.fetchNextPromise;
+    const action = pending
+      ? pending.then(() => this.runRefetch(refetchOptions, signal, scope))
+      : this.runRefetch(refetchOptions, signal, scope);
     const trackedAction = action.finally(() => {
       if (this.refetchPromise === trackedAction) {
         this.refetchPromise = undefined;
@@ -388,22 +410,10 @@ export class InfiniteQueryObserver<
     });
 
     this.refetchPromise = trackedAction;
+    this.refetchScope = scope;
 
     return trackedAction;
-  };
-
-  readonly refetchFirstPage = async (
-    refetchOptions: UrqlQueryRefetchOptions = {}
-  ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
-    const firstPage = this.pages[0];
-    if (!firstPage || this.destroyed || !this.state.enabled) {
-      return this.actionResult();
-    }
-
-    await firstPage.observer.refetch(refetchOptions);
-
-    return this.actionResult();
-  };
+  }
 
   private applyOptions(
     options: InfiniteOptions<PageData, Variables, PageParam, SelectedData>,
@@ -689,7 +699,8 @@ export class InfiniteQueryObserver<
 
   private async runRefetch(
     refetchOptions: UrqlQueryRefetchOptions,
-    signal: AbortSignal
+    signal: AbortSignal,
+    scope: RefetchScope
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
@@ -751,6 +762,8 @@ export class InfiniteQueryObserver<
         const page = this.pages[pageIndex];
 
         if (page && Object.is(page.pageParam, expectedPageParam)) {
+          // The rest of the chain still continues where it did.
+          if (scope === 'first-page') break;
           await page.observer.refetch(refetchOptions);
         } else if (
           !(await this.replacePage(

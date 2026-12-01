@@ -57,7 +57,10 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
-import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { pendingEmailTrashKeys } from '../../email/mailbox-state';
 import { createHiddenDeferral } from '../../visible-refresh';
@@ -1589,13 +1592,15 @@ export function createSoupLiveQuery(
         throwOnError: true,
       });
     },
-    /** Reads the loaded first page again from the network, in `trace`,
-     * leaving later pages as they are; false when the list reads nothing. */
+    /** Reads the first page again from the network, in `trace`, and later
+     * pages only where it moved their start; false when the list reads
+     * nothing. */
     refreshFirstPage: async (trace: TraceContext): Promise<boolean> => {
       if (!fetches()) return false;
       await query.refetchFirstPage({
         requestPolicy: 'network-only',
-        context: { [TRACE_PARENT_CONTEXT_KEY]: trace },
+        // The page's operation outlives the pass: only this read joins it.
+        context: { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(trace) },
         throwOnError: true,
       });
       return true;

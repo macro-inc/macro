@@ -392,6 +392,85 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions[1]?.unsubscribed).toBe(false);
   });
 
+  it('reads the later pages again when a first-page refetch moves where they start', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['a', 'b'], nextCursor: 'after-b' });
+    const nextPage = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['c', 'd'], nextCursor: null });
+    await nextPage;
+
+    // A new row pushes `b` off the first page: the second page must now
+    // start after `a`, or `b` would vanish from the list.
+    const refetch = query.refetchFirstPage();
+    fake.executions[2]?.next({ values: ['new', 'a'], nextCursor: 'after-a' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-a' });
+    fake.executions[3]?.next({ values: ['b', 'c'], nextCursor: 'after-c' });
+    await refetch;
+
+    expect(query.data).toEqual(['new', 'a', 'b', 'c']);
+    expect(fake.executions[1]?.unsubscribed).toBe(true);
+  });
+
+  it('runs a whole-chain refetch asked for during a first-page one after it', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['a'], nextCursor: 'after-a' });
+    const nextPage = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['b'], nextCursor: null });
+    await nextPage;
+
+    const firstPage = query.refetchFirstPage();
+    const chain = query.refetch();
+    expect(fake.executions).toHaveLength(3);
+
+    fake.executions[2]?.next({ values: ['a'], nextCursor: 'after-a' });
+    await firstPage;
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    fake.executions[3]?.next({ values: ['a2'], nextCursor: 'after-a' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: 'after-a' });
+    fake.executions[4]?.next({ values: ['b2'], nextCursor: null });
+    await chain;
+
+    expect(query.data).toEqual(['a2', 'b2']);
+  });
+
   it('keeps loaded pages mounted while a refetch rebuilds the cursor chain', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<
