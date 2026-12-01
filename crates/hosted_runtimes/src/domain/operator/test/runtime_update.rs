@@ -198,3 +198,24 @@ async fn a_third_guest_refusal_of_a_release_logs_its_computer_skipped_once() {
     );
     assert_eq!(skips.0.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = computer_with_a_pending_update(&operator).await;
+    operator
+        .repo
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&id)
+        .unwrap()
+        .hibernated_at = Some(now());
+
+    operator.advance_runtime_update().await.unwrap();
+
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(stored.deferred);
+    assert!(operator.fleet.calls.lock().unwrap().is_empty());
+}

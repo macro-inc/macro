@@ -258,7 +258,7 @@ impl RuntimeUpdates for PgComputerRepo {
         let rows = sqlx::query!(
             r#"
             SELECT id, computer_id, batch AS "batch!", kind, outcome, finished_at,
-                   fenced_at, back_online_at, from_version IS NOT NULL AS "reached_guest!"
+                   fenced_at, back_online_at, deferred_at IS NOT NULL AS "deferred!"
             FROM agent_runtime_update
             WHERE channel = $1 AND release_version = $2
             "#,
@@ -292,7 +292,7 @@ impl RuntimeUpdates for PgComputerRepo {
                     finished_at: row.finished_at,
                     fenced_at: row.fenced_at,
                     back_online_at: row.back_online_at,
-                    reached_guest: row.reached_guest,
+                    deferred: row.deferred,
                 })
             })
             .collect()
@@ -494,6 +494,22 @@ impl RuntimeUpdates for PgComputerRepo {
             })
         })
         .transpose()
+    }
+
+    async fn defer_runtime_update(&self, holder: Uuid, id: Uuid) -> Result<bool, PgComputerError> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE agent_runtime_update
+            SET outcome = 'refused', source_url = NULL, lease_holder = NULL,
+                finished_at = now(), deferred_at = now()
+            WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
+            "#,
+            id,
+            holder,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected() == 1)
     }
 
     async fn finish_runtime_update(

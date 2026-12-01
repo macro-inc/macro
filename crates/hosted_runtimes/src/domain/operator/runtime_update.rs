@@ -57,6 +57,7 @@ where
         let running = record.healthy().filter(|computer| {
             matches!(computer.state.phase, Phase::Running) && computer.hibernated_at.is_none()
         });
+        let asleep = running.is_none();
         let eligible = remaining >= ATTEMPT
             && request.bundle.valid()
             && self
@@ -65,7 +66,8 @@ where
                 .await
                 .map_err(internal)?
                 .is_some();
-        let (outcome, from_version) = if let Some(computer) = running.filter(|_| eligible) {
+        let (outcome, from_version, deferred) = if let Some(computer) = running.filter(|_| eligible)
+        {
             let fleet = self.fleet_for(computer.host).await?;
             if attempt_deadline.saturating_duration_since(tokio::time::Instant::now())
                 < ATTEMPT - std::time::Duration::from_secs(60)
@@ -90,7 +92,7 @@ where
             });
             let (report, _) = tokio::join!(update, stamps);
             let report = report.map_err(internal)?.map_err(internal)?;
-            (report.outcome, report.from_version)
+            (report.outcome, report.from_version, false)
         } else {
             if request.attempted {
                 // The deadline stops new attempts. Let guest recovery finish
@@ -138,21 +140,28 @@ where
             } else {
                 RuntimeUpdateOutcome::Refused
             };
-            (outcome, None)
+            // Refused only because the computer was not running: no try of
+            // the guest, which a release rollout defers rather than counts.
+            let deferred = outcome == RuntimeUpdateOutcome::Refused && asleep;
+            (outcome, None, deferred)
         };
 
-        if self
-            .repo
-            .finish_runtime_update(holder, request.id, outcome)
-            .await
-            .map_err(internal)?
-        {
+        let finished = if deferred {
+            self.repo.defer_runtime_update(holder, request.id).await
+        } else {
+            self.repo
+                .finish_runtime_update(holder, request.id, outcome)
+                .await
+        }
+        .map_err(internal)?;
+        if finished {
             tracing::info!(
                 update_id = %request.id,
                 computer_id = %request.computer,
                 from_version = from_version.as_deref(),
                 to_version = %request.bundle.version,
                 outcome = outcome.as_ref(),
+                deferred,
                 "runtime update completed"
             );
             if let Some(rollout) = &request.rollout {

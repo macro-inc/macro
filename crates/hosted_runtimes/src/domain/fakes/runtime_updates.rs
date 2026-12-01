@@ -40,6 +40,8 @@ pub struct StoredRuntimeUpdate {
     pub rollout: Option<RolloutBatch>,
     /// When it reached its outcome.
     pub finished_at: Option<DateTime<Utc>>,
+    /// Refused because its computer was not running at the claim.
+    pub deferred: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -58,6 +60,7 @@ impl StoredRuntimeUpdate {
             back_online_at: None,
             rollout: None,
             finished_at: None,
+            deferred: false,
         }
     }
 }
@@ -172,7 +175,7 @@ impl RuntimeUpdates for FakeRepo {
                         finished_at: update.finished_at,
                         fenced_at: update.fenced_at,
                         back_online_at: update.back_online_at,
-                        reached_guest: update.from_version.is_some(),
+                        deferred: update.deferred,
                     },
                 )
             })
@@ -296,6 +299,17 @@ impl RuntimeUpdates for FakeRepo {
             restarted_at,
             back_online_at: at,
         }))
+    }
+
+    async fn defer_runtime_update(&self, holder: Uuid, id: Uuid) -> Result<bool, FakeError> {
+        Ok(self
+            .leased_runtime_update(holder, id, |update| {
+                update.outcome = Some(RuntimeUpdateOutcome::Refused);
+                update.deferred = true;
+                update.lease_holder = None;
+                update.finished_at = Some(now());
+            })
+            .is_some())
     }
 
     async fn finish_runtime_update(

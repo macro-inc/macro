@@ -469,7 +469,7 @@ async fn rollout_starts_follow_the_channel_and_its_limits(pool: PgPool) {
             finished_at: busy.finished_at,
             fenced_at: None,
             back_online_at: None,
-            reached_guest: false,
+            deferred: false,
         }
     );
     assert!(busy.finished_at.is_some());
@@ -641,15 +641,15 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     let channels = channels_rolling(&pool).await;
     let stable = ChannelName::try_new("stable").unwrap();
     let release = semver::Version::parse("1.1.0").unwrap();
-    // Finished updates of the release, oldest first: whether the guest
-    // ran it (it reported what it replaces) and how it ended.
-    let finished = |n: u128, outcome: &'static str, reached_guest: bool| {
+    // Finished updates of the release, oldest first: how each ended, and
+    // whether the control plane deferred it.
+    let finished = |n: u128, outcome: &'static str, deferred: bool| {
         let pool = pool.clone();
         async move {
             sqlx::query!(
                 r#"
                 INSERT INTO agent_runtime_update (id, computer_id, version, digest, outcome,
-                    channel, release_version, batch, finished_at, from_version)
+                    channel, release_version, batch, finished_at, deferred_at)
                 VALUES ($1, $2, $3, $4, $5, 'stable', '1.1.0', 1, now(), $6)
                 "#,
                 Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0000 + n),
@@ -657,7 +657,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
                 "c".repeat(40),
                 "d".repeat(64),
                 outcome,
-                reached_guest.then_some("image"),
+                deferred.then(chrono::Utc::now),
             )
             .execute(&pool)
             .await
@@ -665,10 +665,10 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
         }
     };
 
-    finished(1, "refused", true).await;
-    finished(2, "refused", true).await;
+    finished(1, "refused", false).await;
+    finished(2, "refused", false).await;
     // A refusal the guest never saw (the computer slept) is no try.
-    finished(3, "refused", false).await;
+    finished(3, "refused", true).await;
     assert!(
         channels
             .rollout_pending(&stable, true, &release)
@@ -676,7 +676,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
             .unwrap()
     );
 
-    finished(4, "refused", true).await;
+    finished(4, "refused", false).await;
     assert!(
         !channels
             .rollout_pending(&stable, true, &release)
@@ -686,18 +686,75 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
 
     // A later busy ends the run of refusals; an incompatible after it skips
     // the computer again.
-    finished(5, "busy", true).await;
+    finished(5, "busy", false).await;
     assert!(
         channels
             .rollout_pending(&stable, true, &release)
             .await
             .unwrap()
     );
-    finished(6, "incompatible", true).await;
+    finished(6, "incompatible", false).await;
     assert!(
         !channels
             .rollout_pending(&stable, true, &release)
             .await
             .unwrap()
     );
+
+    // Refusals after the fence (an old image's drain timeout) never skip it.
+    finished(7, "busy", false).await;
+    for n in 8..=10 {
+        finished(n, "refused", false).await;
+    }
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET fenced_at = now() WHERE id >= $1",
+        Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0008),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release)
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deferred_refusal_is_marked_on_its_update(pool: PgPool) {
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    channels_rolling(&pool).await;
+    repo.request_rollout_updates(&scope("stable", true), 1, 4, &[start(computer, 1)])
+        .await
+        .unwrap();
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        !repo
+            .defer_runtime_update(Uuid::now_v7(), claimed.id)
+            .await
+            .unwrap()
+    );
+    assert!(repo.defer_runtime_update(holder, claimed.id).await.unwrap());
+
+    let attempts = repo
+        .rollout_attempts(
+            &ChannelName::try_new("stable").unwrap(),
+            &semver::Version::parse("1.1.0").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0].outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(attempts[0].deferred);
+    assert!(attempts[0].finished_at.is_some());
 }

@@ -621,17 +621,20 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were all guest refusals.
+                          -- tries (deferrals aside) were refusals before the
+                          -- fence.
                           SELECT 1 FROM (
-                              SELECT tried.id, tried.outcome
+                              SELECT tried.id, tried.outcome, tried.fenced_at
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND NOT (tried.outcome = 'refused' AND tried.from_version IS NULL)
+                                AND tried.deferred_at IS NULL
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
-                              OR count(*) FILTER (WHERE latest.outcome = 'refused') >= $3
+                              OR count(*) FILTER (
+                                  WHERE latest.outcome = 'refused' AND latest.fenced_at IS NULL
+                              ) >= $3
                       )
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update
@@ -658,17 +661,20 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were all guest refusals.
+                          -- tries (deferrals aside) were refusals before the
+                          -- fence.
                           SELECT 1 FROM (
-                              SELECT tried.id, tried.outcome
+                              SELECT tried.id, tried.outcome, tried.fenced_at
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND NOT (tried.outcome = 'refused' AND tried.from_version IS NULL)
+                                AND tried.deferred_at IS NULL
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
-                              OR count(*) FILTER (WHERE latest.outcome = 'refused') >= $3
+                              OR count(*) FILTER (
+                                  WHERE latest.outcome = 'refused' AND latest.fenced_at IS NULL
+                              ) >= $3
                       )
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update

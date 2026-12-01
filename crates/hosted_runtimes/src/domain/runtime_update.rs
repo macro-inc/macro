@@ -272,6 +272,15 @@ pub trait RuntimeUpdates: Send + Sync {
         at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<RuntimeUpdateDowntime>, Self::Err>> + Send;
 
+    /// Publish `refused` for a request whose computer was not running at its
+    /// claim, marked as deferred (no try of the guest), only under the lease
+    /// that holds it.
+    fn defer_runtime_update(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Publish a terminal outcome only under the lease that ran the request.
     fn finish_runtime_update(
         &self,

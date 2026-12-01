@@ -627,12 +627,15 @@ async fn a_sleeping_computer_blocks_neither_batches_nor_promotion() {
 }
 
 #[tokio::test]
-async fn a_computer_that_slept_before_its_claim_is_deferred_not_retried_later() {
-    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+async fn a_computer_that_slept_before_its_claim_is_deferred_then_backed_off() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 2).await;
     promote(&rollout, "1.1.0").await;
     rollout.pass().await.unwrap();
-    // The control plane refused the first: it had hibernated, so the guest
-    // never ran the update.
+    // The control plane refused the first because it had hibernated, so
+    // the guest never ran the update.
+    for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
+        update.deferred = update.computer == computer(1);
+    }
     finish(
         &rollout,
         &[computer(1)],
@@ -647,11 +650,35 @@ async fn a_computer_that_slept_before_its_claim_is_deferred_not_retried_later() 
     );
     set_ready(&rollout, computer(1), false);
 
+    // Asleep, it holds no promotion.
     rollout.pass().await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
 
-    // Awake again, it starts at once: a deferral is no try to back off.
+    // Awake again, it waits out the busy backoff, then starts.
     set_ready(&rollout, computer(1), true);
+    rollout.pass().await.unwrap();
+    assert!(running(&rollout).is_empty());
+    clock.advance(Duration::minutes(5));
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+}
+
+#[tokio::test]
+async fn a_control_plane_refusal_of_a_running_computer_backs_off() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    // Not marked deferred: the computer ran, so it was a try.
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Refused,
+        now(),
+    );
+
+    rollout.pass().await.unwrap();
+    assert!(running(&rollout).is_empty());
+    clock.advance(Duration::minutes(5));
     rollout.pass().await.unwrap();
     assert_eq!(running(&rollout), vec![computer(1)]);
 }
@@ -687,19 +714,14 @@ async fn a_held_computer_pauses_the_channel_and_pages_once() {
 }
 
 #[tokio::test]
-async fn a_computer_the_guest_refuses_three_times_is_skipped() {
+async fn a_computer_an_old_image_refuses_three_times_is_skipped() {
     let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
     promote(&rollout, "1.1.0").await;
     for refusal in 1..=3 {
         rollout.pass().await.unwrap();
         assert_eq!(updates(&rollout).len(), refusal);
-        // An older guest refuses an incompatible bundle as a plain refusal,
-        // after reporting the runtime it would replace.
-        for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
-            update
-                .from_version
-                .get_or_insert_with(|| "image".to_owned());
-        }
+        // An image from before the phase lines refuses an incompatible
+        // bundle as a plain refusal, without reporting what it replaces.
         finish(
             &rollout,
             &[computer(1)],

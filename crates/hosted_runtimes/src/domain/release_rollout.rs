@@ -112,10 +112,10 @@ pub struct RolloutAttempt {
     pub fenced_at: Option<DateTime<Utc>>,
     /// When its restarted agent reported online.
     pub back_online_at: Option<DateTime<Utc>>,
-    /// Whether the guest's updater ran it (it reported the runtime it
-    /// replaces). A refusal it never reached is the control plane's: the
-    /// computer slept between the plan and the claim.
-    pub reached_guest: bool,
+    /// Refused by the control plane because the computer was not running
+    /// at the claim (it slept between the plan and the claim): no try of
+    /// the guest. Every other refusal is the guest's.
+    pub deferred: bool,
 }
 
 /// What an attempt's outcome means for the rollout.
@@ -125,11 +125,14 @@ pub enum Disposition {
     Applied,
     /// Nothing changed; try again after a backoff.
     Retry,
-    /// The guest refused it: try again after a backoff, and skip the
-    /// computer after [`MAX_GUEST_REFUSALS`] in a row.
+    /// The guest (or the control plane, for a running computer) refused it
+    /// before the fence: try again after a backoff, and skip the computer
+    /// after [`MAX_GUEST_REFUSALS`] in a row. An image older than the
+    /// `incompatible` result refuses an incompatible bundle this way.
     GuestRefused,
     /// The control plane refused it because the computer was not running:
-    /// not a try at all; the computer is deferred until it runs.
+    /// not a try toward skipping it; it is deferred until it runs, then
+    /// retried after a backoff.
     Deferred,
     /// Something went wrong after the swap: try again after a backoff, and
     /// halt the channel when it pauses on rollback.
@@ -150,8 +153,11 @@ impl Disposition {
         Some(match attempt.outcome? {
             RuntimeUpdateOutcome::Applied => Self::Applied,
             RuntimeUpdateOutcome::Busy | RuntimeUpdateOutcome::Expired => Self::Retry,
-            RuntimeUpdateOutcome::Refused if attempt.reached_guest => Self::GuestRefused,
-            RuntimeUpdateOutcome::Refused => Self::Deferred,
+            RuntimeUpdateOutcome::Refused if attempt.deferred => Self::Deferred,
+            // Refused after the fence: an image older than the busy result
+            // timing out its drain. Never a reason to skip the computer.
+            RuntimeUpdateOutcome::Refused if attempt.fenced_at.is_some() => Self::Retry,
+            RuntimeUpdateOutcome::Refused => Self::GuestRefused,
             RuntimeUpdateOutcome::RolledBack | RuntimeUpdateOutcome::RollbackFailed => Self::Failed,
             RuntimeUpdateOutcome::NeedsOperator => Self::Held,
             RuntimeUpdateOutcome::NeedsMigration => Self::NeedsMigration,
@@ -285,8 +291,6 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         Disposition::Applied => Standing::Done,
         // Unreachable: `exclusion` takes these.
         Disposition::Excluded => Standing::Excluded,
-        // Not a try: start it again once it runs.
-        Disposition::Deferred => Standing::Due(latest.kind),
         // A plain update found the old template; the migrate does both.
         Disposition::NeedsMigration if latest.kind == RuntimeUpdateKind::Update => {
             Standing::Due(RuntimeUpdateKind::Migrate)
@@ -294,20 +298,23 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         Disposition::NeedsMigration
         | Disposition::Retry
         | Disposition::GuestRefused
+        | Disposition::Deferred
         | Disposition::Failed
         | Disposition::Held => {
             // Back off by the failed tries since the last success or
-            // migration request, counting this one; deferrals are no tries.
+            // migration request, counting this one. A deferral backs off
+            // too, so a computer that keeps sleeping through its claims
+            // can't be restarted every pass.
             let failures = attempts
                 .iter()
                 .rev()
                 .filter_map(|attempt| Disposition::of(attempt))
-                .filter(|disposition| *disposition != Disposition::Deferred)
                 .take_while(|disposition| {
                     matches!(
                         disposition,
                         Disposition::Retry
                             | Disposition::GuestRefused
+                            | Disposition::Deferred
                             | Disposition::Failed
                             | Disposition::Held
                     )

@@ -18,7 +18,7 @@ fn p95_is_the_nearest_rank() {
     assert_eq!(p95((1..=100).rev().collect()), Some(95));
 }
 
-fn attempt(n: u128, outcome: RuntimeUpdateOutcome, reached_guest: bool) -> RolloutAttempt {
+fn attempt(n: u128, outcome: RuntimeUpdateOutcome, deferred: bool) -> RolloutAttempt {
     RolloutAttempt {
         id: Uuid::from_u128(n),
         computer: ComputerId::new_from_uuid(Uuid::from_u128(1)),
@@ -28,16 +28,22 @@ fn attempt(n: u128, outcome: RuntimeUpdateOutcome, reached_guest: bool) -> Rollo
         finished_at: None,
         fenced_at: None,
         back_online_at: None,
-        reached_guest,
+        deferred,
     }
 }
 
 #[test]
-fn three_guest_refusals_in_a_row_exclude_a_computer() {
-    let refused = attempt(1, RuntimeUpdateOutcome::Refused, true);
-    let deferred = attempt(2, RuntimeUpdateOutcome::Refused, false);
-    let busy = attempt(3, RuntimeUpdateOutcome::Busy, true);
-    let incompatible = attempt(4, RuntimeUpdateOutcome::Incompatible, true);
+fn three_refusals_before_the_fence_in_a_row_exclude_a_computer() {
+    let refused = attempt(1, RuntimeUpdateOutcome::Refused, false);
+    let deferred = attempt(2, RuntimeUpdateOutcome::Refused, true);
+    let busy = attempt(3, RuntimeUpdateOutcome::Busy, false);
+    let incompatible = attempt(4, RuntimeUpdateOutcome::Incompatible, false);
+    // An image older than the busy result times out its drain after the
+    // fence as a plain refusal.
+    let drain_timeout = RolloutAttempt {
+        fenced_at: Some(chrono::DateTime::UNIX_EPOCH),
+        ..attempt(5, RuntimeUpdateOutcome::Refused, false)
+    };
 
     assert_eq!(exclusion(&[&refused, &refused]), None);
     // A refusal the control plane made while the computer slept is no try.
@@ -46,6 +52,14 @@ fn three_guest_refusals_in_a_row_exclude_a_computer() {
         Some(Exclusion::Refused)
     );
     assert_eq!(exclusion(&[&refused, &busy, &refused, &refused]), None);
+    assert_eq!(
+        exclusion(&[&drain_timeout, &drain_timeout, &drain_timeout]),
+        None
+    );
+    assert_eq!(
+        exclusion(&[&refused, &drain_timeout, &refused, &refused]),
+        None
+    );
     assert_eq!(
         exclusion(&[&busy, &incompatible]),
         Some(Exclusion::Incompatible)
