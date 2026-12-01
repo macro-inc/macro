@@ -398,7 +398,17 @@ export type ImportKind =
   /**  A HubSpot contact. */
   | 'hubspot_contact'
   /**  A HubSpot deal. */
-  | 'hubspot_deal';
+  | 'hubspot_deal'
+  /**  A ClickUp Workspace. */
+  | 'clickup_workspace'
+  /**  A ClickUp Space. */
+  | 'clickup_space'
+  /**  A ClickUp Folder or subfolder. */
+  | 'clickup_folder'
+  /**  A ClickUp List. */
+  | 'clickup_list'
+  /**  A ClickUp task or subtask. */
+  | 'clickup_task';
 
 /**  Which source's staged plan an import review presents. */
 export type ImportReviewSource =
@@ -409,7 +419,9 @@ export type ImportReviewSource =
   /**  A Jira plan, staged by ImportFromJira. */
   | 'jira'
   /**  A HubSpot plan, staged by ImportFromHubspot. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  A ClickUp plan, staged by ImportFromClickup. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =

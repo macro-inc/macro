@@ -1,5 +1,5 @@
 import { isMobile } from '@core/mobile/isMobile';
-import IconClickUp from '@icon/import/clickup.svg';
+import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -411,7 +411,7 @@ function PlanContents(
             .with('linear', () => <IconLinear class="size-4" />)
             .with('jira', () => <IconJira class="size-4" />)
             .with('hubspot', () => <IconHubSpot class="size-4" />)
-            .with('clickup', () => <IconClickUp class="size-4" />)
+            .with('clickup', () => <ClickUpIcon class="size-4" />)
             .exhaustive()}
         </span>
         <Show
