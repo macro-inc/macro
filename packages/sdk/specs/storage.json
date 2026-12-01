@@ -53441,6 +53441,38 @@
           }
         }
       },
+      "GroupedPerson": {
+        "type": "object",
+        "description": "A person in a group of people who share an address across the merged\ncompanies.",
+        "required": ["contactId", "companyId", "addresses", "archived"],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every address it holds, lowercased."
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Whether the contact is archived."
+          },
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The merged company it is filed under."
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Contact name, when it has one."
+          }
+        }
+      },
       "GroupedSoupGroupPage": {
         "type": "object",
         "description": "Response for fetching a page within one group.",
@@ -55783,6 +55815,14 @@
           "requestKey"
         ],
         "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeRequest"
+            },
+            "description": "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, merging its people in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`.",
+            "maxItems": 50
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -55942,6 +55982,13 @@
             },
             "description": "The records merged into it; their ids now open the record that stays."
           },
+          "peopleMerges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeOutcome"
+            },
+            "description": "The people merges a company merge ran in the same commit."
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -56001,6 +56048,17 @@
             "$ref": "#/components/schemas/MergeMoves",
             "description": "What moves."
           },
+          "peopleMerges": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleMerges",
+                "description": "For a company merge whose people share addresses across the\ncompanies: the people merges it runs in the same commit when the\ncommit names one per group. `blocked` still says\n`same_address_people`, which those people merges resolve."
+              }
+            ]
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -56045,6 +56103,14 @@
         "description": "The records a merge names.",
         "required": ["recordType", "survivorId", "sourceIds"],
         "properties": {
+          "keepPeople": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group. A group left out keeps the\nperson under the company that stays."
+          },
           "recordType": {
             "$ref": "#/components/schemas/MergeRecordType",
             "description": "The kind of record merged."
@@ -60678,6 +60744,240 @@
           "status": {
             "type": "string",
             "description": "Always `pending`."
+          }
+        }
+      },
+      "PeopleGroupBlock": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A people merge refuses archived people: restore them first.",
+            "required": ["contactIds", "kind"],
+            "properties": {
+              "contactIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "The archived people in the group."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["archived_people"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "More people than one people merge takes.",
+            "required": ["people", "max", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["too_many_people"]
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The most one merge takes: the one kept and ten more.",
+                "minimum": 0
+              },
+              "people": {
+                "type": "integer",
+                "format": "int32",
+                "description": "People in the group.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Why a group of people can't be merged with their companies."
+      },
+      "PeopleMergeGroup": {
+        "type": "object",
+        "description": "People filed under different companies of the merge, linked by addresses\nthey share. Merging the companies files them under one company, so the\ngroup is merged into one person in the same commit.",
+        "required": ["addresses", "people", "keep"],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses held by people under more than one of the companies."
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleGroupBlock",
+                "description": "Set when the group can't be merged."
+              }
+            ]
+          },
+          "keep": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept: as chosen with `keepPeople`, else the one under the\ncompany that stays."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupedPerson"
+            },
+            "description": "Everyone in the group, in id order."
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeopleMergeReview",
+                "description": "The people merge for `keep`; absent while the group is blocked."
+              }
+            ]
+          }
+        }
+      },
+      "PeopleMergeOutcome": {
+        "type": "object",
+        "description": "A people merge committed with a company merge; it has its own entry in\nthe merge log.",
+        "required": ["mergeId", "survivorId", "mergedIds"],
+        "properties": {
+          "mergeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The people merge's id in the merge log."
+          },
+          "mergedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The people merged into them; their ids now open the person kept."
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept."
+          }
+        }
+      },
+      "PeopleMergeRequest": {
+        "type": "object",
+        "description": "One group of people sharing an address, merged with the companies.",
+        "required": ["survivorId", "sourceIds"],
+        "properties": {
+          "sharingRules": {
+            "$ref": "#/components/schemas/SharingRulesChoice",
+            "description": "What happens to teammates' email sharing that names a person merged\naway; keeps sharing it when left out."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Everyone else in the group.",
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person kept: the group's `keep` in the review."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PeopleMergeReview": {
+        "type": "object",
+        "description": "What the people merge of one group would do, as a people merge's own\nreview shows it.",
+        "required": [
+          "survivor",
+          "sources",
+          "identifiers",
+          "moves",
+          "sharedPipelines",
+          "conflicts"
+        ],
+        "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldConflict"
+            },
+            "description": "Team-visible values that differ."
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses the person kept has afterwards, its own first."
+          },
+          "moves": {
+            "$ref": "#/components/schemas/MergeMoves",
+            "description": "What moves to the person kept."
+          },
+          "sharedPipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedPipeline"
+            },
+            "description": "Pipelines where the person kept will have several entries."
+          },
+          "sharingRules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharingRulesPreview",
+                "description": "Teammates' sharing rules naming a person merged away."
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedRecord"
+            },
+            "description": "The people merged into them."
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergedRecord",
+            "description": "The person kept."
+          }
+        }
+      },
+      "PeopleMerges": {
+        "type": "object",
+        "description": "The people merges a company merge can run in the same commit.",
+        "required": ["groups", "maxGroups"],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMergeGroup"
+            },
+            "description": "One per group, ordered by the first person's id; empty when there are\nmore groups than one merge takes."
+          },
+          "maxGroups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most groups one merge takes.",
+            "minimum": 0
+          },
+          "tooManyGroups": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Set when there are more groups than one merge takes: how many there\nare.",
+            "minimum": 0
           }
         }
       },
