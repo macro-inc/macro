@@ -81,6 +81,8 @@ const OPENAI_STANDARD_TIERS: &[&str] = &["auto", "default"];
 /// Search, code execution, URL context and the rest bill outside the token
 /// meter.
 const GEMINI_FUNCTION_TOOLS: &str = "functionDeclarations";
+/// The only inline media a Gemini call may carry.
+const GEMINI_IMAGE_MIME: &str = "image/";
 /// The one query a Gemini call takes: a stream as server-sent events.
 const GEMINI_SSE_QUERY: &str = "alt=sse";
 
@@ -200,9 +202,10 @@ fn gemini(
         RejectionKind::UnsupportedEndpoint,
         "Macro's Gemini gateway serves only models/{model}:generateContent and :streamGenerateContent",
     ))?;
-    let operation = match method {
-        "streamGenerateContent" => Operation::StreamGenerateContent,
-        _ => Operation::GenerateContent,
+    let operation = if method == "streamGenerateContent" {
+        Operation::StreamGenerateContent
+    } else {
+        Operation::GenerateContent
     };
     // Macro's paid keys are the only credential: a key in the URL (a free
     // tier one, say) is refused, never forwarded.
@@ -222,7 +225,9 @@ fn gemini(
     }
     let model = model(Provider::Google, requested, allowed)?;
 
-    if body.get("cachedContent").is_some_and(set) {
+    // Google's JSON takes each field in camelCase or as its proto name.
+    let body = Value::Object(body);
+    if gemini_field(&body, "cachedContent", "cached_content").is_some_and(set) {
         return Err(Rejection::invalid(
             "explicit cached content is not available; Gemini caches the prompt's prefix itself",
         ));
@@ -241,20 +246,70 @@ fn gemini(
             ));
         }
     }
-    match body
-        .get("generationConfig")
-        .and_then(|config| config.get("candidateCount"))
-    {
+    let config = gemini_field(&body, "generationConfig", "generation_config");
+    match config.and_then(|config| gemini_field(config, "candidateCount", "candidate_count")) {
         None | Some(Value::Null) => {}
         Some(count) if count.as_u64() == Some(1) => {}
         Some(_) => return Err(Rejection::invalid("`candidateCount` must be 1")),
     }
+    // The product never shows Neon's thoughts; neither does a brain.
+    let thoughts = config
+        .and_then(|config| gemini_field(config, "thinkingConfig", "thinking_config"))
+        .and_then(|thinking| gemini_field(thinking, "includeThoughts", "include_thoughts"));
+    if model.keeps_thoughts_private()
+        && thoughts.is_some_and(|include| include == &Value::Bool(true))
+    {
+        return Err(Rejection::invalid(
+            "this model's thoughts are not available; leave `includeThoughts` off",
+        ));
+    }
+    if let Some(Value::Array(contents)) = body.get("contents") {
+        gemini_parts(contents)?;
+    }
+    let Value::Object(body) = body else {
+        return Err(Rejection::invalid("request body must be a JSON object"));
+    };
     Ok(Checked {
         model,
         streaming: operation == Operation::StreamGenerateContent,
         operation,
         body,
     })
+}
+
+/// `object`'s field, by its camelCase name or its proto name.
+fn gemini_field<'body>(object: &'body Value, camel: &str, proto: &str) -> Option<&'body Value> {
+    let object = object.as_object()?;
+    object.get(camel).or_else(|| object.get(proto))
+}
+
+/// Refuse parts Gemini would read from files uploaded to Macro's Google
+/// project, and inline media other than images, whose tokens bill at other
+/// rates than text.
+fn gemini_parts(contents: &[Value]) -> Result<(), Rejection> {
+    let parts = contents
+        .iter()
+        .filter_map(|content| content.get("parts").and_then(Value::as_array))
+        .flatten();
+    for part in parts {
+        if gemini_field(part, "fileData", "file_data").is_some_and(set) {
+            return Err(Rejection::invalid(
+                "uploaded files (`fileData`) are not available; send the content inline",
+            ));
+        }
+        let inline = gemini_field(part, "inlineData", "inline_data").filter(|inline| set(inline));
+        if let Some(inline) = inline {
+            let image = gemini_field(inline, "mimeType", "mime_type")
+                .and_then(Value::as_str)
+                .is_some_and(|mime| mime.starts_with(GEMINI_IMAGE_MIME));
+            if !image {
+                return Err(Rejection::invalid(
+                    "only images may go inline; other media bill at rates the gateway does not meter",
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Refuse input items OpenAI would resolve from state stored on Macro's

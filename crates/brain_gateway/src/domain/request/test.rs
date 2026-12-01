@@ -212,6 +212,41 @@ fn gemini_requests_that_spend_off_the_meter_or_carry_a_key_are_refused() {
             None,
             json!({ "generationConfig": { "candidateCount": 2 } }),
         ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "cached_content": "cachedContents/1" }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generation_config": { "candidate_count": 4 } }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generationConfig": { "thinkingConfig": { "includeThoughts": true } } }),
+        ),
+        (
+            "gemini-4-neon:generateContent",
+            None,
+            json!({ "generation_config": { "thinking_config": { "include_thoughts": true } } }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "fileData": { "fileUri": "files/1" } }] }] }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "inline_data": { "mime_type": "audio/wav", "data": "AA" } }] }] }),
+        ),
+        (
+            "gemini-4-hydrogen:generateContent",
+            None,
+            json!({ "contents": [{ "role": "user", "parts": [{ "inlineData": { "data": "AA" } }] }] }),
+        ),
     ] {
         let refused = gemini(call, query, body.clone()).unwrap_err();
         assert_eq!(
@@ -232,4 +267,18 @@ fn gemini_paths_and_models_off_the_list_are_refused() {
         carbon.message,
         "model `gemini-4-carbon` is not available on Macro credits; use one of: gemini-4-hydrogen, gemini-4-neon"
     );
+}
+
+#[test]
+fn hydrogen_may_show_its_thoughts_and_any_model_may_see_an_image() {
+    let body = json!({
+        "contents": [{ "role": "user", "parts": [
+            { "text": "what is this?" },
+            { "inlineData": { "mimeType": "image/png", "data": "AA" } },
+        ] }],
+        "generationConfig": { "thinkingConfig": { "includeThoughts": true } },
+    });
+    gemini("gemini-4-hydrogen:generateContent", None, body.clone()).unwrap();
+    let neon = json!({ "contents": body["contents"].clone() });
+    gemini("gemini-4-neon:generateContent", None, neon).unwrap();
 }

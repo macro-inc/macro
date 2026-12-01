@@ -1622,13 +1622,17 @@ pub async fn run() -> anyhow::Result<()> {
             brain_tasks.clone(),
         ),
     );
-    // Gemini 4 Neon only where its catalog is on, like the in-process agent.
+    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
+    // and only to Google's own host.
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
     let google_brain = brain_gateway::inbound::axum_router::google_router(
         brain_gateway::domain::service::BrainGateway::new(
             brain_gateway::outbound::google::GoogleWire::new(
                 macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                 config.google_generative_ai_api_key.as_ref(),
-                config.gemini_4_api_key(),
+                config
+                    .gemini_4_api_key()
+                    .map(|key| (gemini_4_host.as_str(), key)),
             )?,
             brain_gateways::AccessCallers(brain_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),

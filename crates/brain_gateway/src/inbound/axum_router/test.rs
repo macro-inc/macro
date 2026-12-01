@@ -700,6 +700,7 @@ async fn fake_gemini() -> (String, Arc<Mutex<Vec<SeenGemini>>>) {
                     .get(name)
                     .map(|value| value.to_str().unwrap().to_owned())
             };
+            let refuse = body["refuse"] == true;
             recorded.lock().unwrap().push(SeenGemini {
                 path: parts.uri.path().to_owned(),
                 query: parts.uri.query().map(str::to_owned),
@@ -707,6 +708,16 @@ async fn fake_gemini() -> (String, Arc<Mutex<Vec<SeenGemini>>>) {
                 authorization: header("authorization"),
                 body,
             });
+            if refuse {
+                let mut response = Response::new(Body::from(
+                    r#"{"error":{"code":429,"message":"Quota exceeded for project macro-secret","status":"RESOURCE_EXHAUSTED"}}"#,
+                ));
+                *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                response
+                    .headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+                return response;
+            }
             let pieces: Vec<Result<Bytes, std::io::Error>> = GEMINI_SSE
                 .as_bytes()
                 .chunks(31)
@@ -739,7 +750,12 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
     let (settled_sender, settled) = tokio::sync::mpsc::unbounded_channel();
     let gateway = BrainGateway::new(
-        crate::outbound::google::GoogleWire::new(&url, "gemini-shared", gemini_4_key).unwrap(),
+        crate::outbound::google::GoogleWire::new(
+            &url,
+            "gemini-shared",
+            gemini_4_key.map(|key| (url.as_str(), key)),
+        )
+        .unwrap(),
         Callers { refusal: None },
         Arc::new(Notices {
             pending: Mutex::new(pending),
@@ -967,4 +983,39 @@ async fn usage_at_a_tier_with_no_price_is_journaled_but_never_billed_at_a_guess(
     let observed = rig.finals.recv().await.unwrap();
     assert!(matches!(observed.usage, UsageEvidence::Reported(_)));
     assert!(rig.usage.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn neons_refusals_keep_googles_words_inside_macro() {
+    let rig = gemini_rig(Some("gemini-4-key"), Vec::new()).await;
+    let mut body = gemini_body();
+    body["refuse"] = json!(true);
+
+    let neon = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(neon.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(neon.headers()["retry-after"], "30");
+    let (_, error) = error_of(neon).await;
+    assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
+    assert!(!error.to_string().contains("macro-secret"));
+
+    let hydrogen = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
+            &body,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(hydrogen.status(), StatusCode::TOO_MANY_REQUESTS);
+    let (_, error) = error_of(hydrogen).await;
+    assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
 }

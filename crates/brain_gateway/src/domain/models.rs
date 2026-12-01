@@ -65,6 +65,15 @@ impl BrainModel {
         }
     }
 
+    /// Whether its thoughts and its provider's error text stay inside
+    /// Macro, as the product's own Gemini 4 Neon path keeps them.
+    pub fn keeps_thoughts_private(self) -> bool {
+        match self {
+            Self::Gemini4Neon => true,
+            Self::Gpt6Astra | Self::Gpt62Sol | Self::Gpt6Luna | Self::Gemini4Hydrogen => false,
+        }
+    }
+
     /// The provider-qualified id (`openai/gpt-6.2-sol`), as `crates/agent`
     /// prices it.
     pub fn routed_id(self) -> String {

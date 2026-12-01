@@ -20,7 +20,13 @@ pub struct GoogleWire {
     client: reqwest::Client,
     base_url: String,
     shared_key: HeaderValue,
-    gemini_4_key: Option<HeaderValue>,
+    gemini_4: Option<Gemini4>,
+}
+
+/// Where Neon goes and the key it goes with.
+struct Gemini4 {
+    base_url: String,
+    key: HeaderValue,
 }
 
 /// The adapter could not be built.
@@ -45,12 +51,14 @@ fn key(value: &str) -> Result<HeaderValue, GoogleWireError> {
 }
 
 impl GoogleWire {
-    /// An adapter for `base_url` (`GoogleGenerativeAiApiUrl`) with Macro's
-    /// `shared_key` and, when the Gemini 4 catalog is on, its `gemini_4_key`.
+    /// An adapter for `base_url` (`GoogleGenerativeAiApiUrl`, which a local
+    /// stack points at `model_emulator`) with Macro's `shared_key` and, when
+    /// the Gemini 4 catalog is on, its key and the host it may go to (Google's
+    /// own, as the product's Gemini 4 client pins it).
     pub fn new(
         base_url: &str,
         shared_key: &str,
-        gemini_4_key: Option<&str>,
+        gemini_4: Option<(&str, &str)>,
     ) -> Result<Self, GoogleWireError> {
         Ok(Self {
             // No total timeout: a stream lasts as long as the model writes.
@@ -60,14 +68,25 @@ impl GoogleWire {
                 .build()?,
             base_url: base_url.trim_end_matches('/').to_owned(),
             shared_key: key(shared_key)?,
-            gemini_4_key: gemini_4_key.map(key).transpose()?,
+            gemini_4: gemini_4
+                .map(|(base_url, gemini_4_key)| {
+                    Ok::<_, GoogleWireError>(Gemini4 {
+                        base_url: base_url.trim_end_matches('/').to_owned(),
+                        key: key(gemini_4_key)?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
-    fn key_for(&self, model: BrainModel) -> Option<&HeaderValue> {
+    /// The host and key that serve `model`, if any.
+    fn route_for(&self, model: BrainModel) -> Option<(&str, &HeaderValue)> {
         match model {
-            BrainModel::Gemini4Hydrogen => Some(&self.shared_key),
-            BrainModel::Gemini4Neon => self.gemini_4_key.as_ref(),
+            BrainModel::Gemini4Hydrogen => Some((&self.base_url, &self.shared_key)),
+            BrainModel::Gemini4Neon => self
+                .gemini_4
+                .as_ref()
+                .map(|gemini_4| (gemini_4.base_url.as_str(), &gemini_4.key)),
             BrainModel::Gpt6Astra | BrainModel::Gpt62Sol | BrainModel::Gpt6Luna => None,
         }
     }
@@ -79,12 +98,12 @@ impl ProviderWire for GoogleWire {
     }
 
     fn serves(&self, model: BrainModel) -> bool {
-        self.key_for(model).is_some()
+        self.route_for(model).is_some()
     }
 
     async fn forward(&self, call: ProviderCall) -> Result<WireResponse, WireError> {
-        let key = self
-            .key_for(call.model)
+        let (base_url, key) = self
+            .route_for(call.model)
             .ok_or_else(|| WireError(rootcause::report!("no key serves this model")))?;
         let (method, query) = match call.operation {
             Operation::GenerateContent => ("generateContent", ""),
@@ -105,8 +124,7 @@ impl ProviderWire for GoogleWire {
         let response = self
             .client
             .post(format!(
-                "{}/v1beta/models/{}:{method}{query}",
-                self.base_url,
+                "{base_url}/v1beta/models/{}:{method}{query}",
                 call.model.wire_id()
             ))
             .headers(headers)

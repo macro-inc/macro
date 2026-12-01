@@ -281,6 +281,7 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "service_unavailable",
+        RejectionKind::ProviderRefused(_) => "api_error",
     }
 }
 
@@ -294,5 +295,15 @@ fn google_status(kind: RejectionKind) -> &'static str {
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "UNAVAILABLE",
+        RejectionKind::ProviderRefused(status) => match status {
+            400 => "INVALID_ARGUMENT",
+            401 => "UNAUTHENTICATED",
+            403 => "PERMISSION_DENIED",
+            404 => "NOT_FOUND",
+            429 => "RESOURCE_EXHAUSTED",
+            503 => "UNAVAILABLE",
+            _ if status >= 500 => "INTERNAL",
+            _ => "FAILED_PRECONDITION",
+        },
     }
 }

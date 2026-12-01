@@ -17,8 +17,9 @@
 //!   `/brain/openai` unmounted. The bench has no screens, so no notices.
 //! - `GOOGLE_GENERATIVE_AI_API_KEY` (optional): Gemini 4 Hydrogen; unset
 //!   leaves `/brain/google` unmounted. `GOOGLE_GEMINI_FRONTIER_API_KEY`
-//!   (optional) adds Gemini 4 Neon. `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL`
-//!   points both at `model_emulator`.
+//!   (optional) adds Gemini 4 Neon, always on Google's own host.
+//!   `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points Hydrogen at
+//!   `model_emulator`.
 //!
 //! Every usage row is printed to stdout as one JSON line and served as a JSON
 //! array at `GET /_bench/usage`. Never deployed: the binary needs the
@@ -240,6 +241,7 @@ async fn serve() -> anyhow::Result<()> {
         gemini_4 = gemini_4_key.is_some(),
         "brain bench Gemini"
     );
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
     let google = gemini_key
         .map(|key| {
             anyhow::Ok(brain_gateway::inbound::axum_router::google_router(
@@ -247,7 +249,7 @@ async fn serve() -> anyhow::Result<()> {
                     brain_gateway::outbound::google::GoogleWire::new(
                         macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                         key,
-                        gemini_4_key,
+                        gemini_4_key.map(|key| (gemini_4_host.as_str(), key)),
                     )?,
                     crate::brain_gateways::AccessCallers(access.clone()),
                     Arc::new(brain_gateway::domain::ports::NoScreenNotices),
