@@ -50,3 +50,59 @@ export type People = {
     readonly messages: readonly Entry[];
   }) => void;
 };
+
+/** How a vault value is sent when the agent's code uses it as a credential: a bearer token, or the whole value of one header. */
+export type CredentialScheme = 'bearer' | { readonly header: string };
+
+/**
+ * A vault item's pinned use: the https hosts (exact, or one `*.` label) its
+ * value may go to, and how. Set when the agent stores the item or first uses
+ * it; only a person can clear it.
+ */
+export type CredentialUse = {
+  readonly hosts: readonly string[];
+  readonly scheme: CredentialScheme;
+};
+
+/** A field of a login or an API credential. */
+export type SecretFieldName = 'username' | 'password' | 'key' | 'secret';
+
+/** An item the agent stored, as the vault returned it: never its value. */
+export type StoredSecret = {
+  readonly teamId: string;
+  readonly itemId: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly version: number;
+  /** Its pinned use; null while unpinned. */
+  readonly credentialUse: CredentialUse | null;
+};
+
+/** Where a value goes in the vault: a new login or API credential, or a field of one the agent may edit (a search hit). */
+export type SecretTarget =
+  | {
+      readonly name: string;
+      readonly kind: 'login' | 'api';
+      readonly url?: string;
+      /** Pins the new item's credential use at once. */
+      readonly use?: CredentialUse;
+    }
+  | {
+      readonly teamId: string;
+      readonly itemId: string;
+      readonly name: string;
+      readonly kind: string;
+      /** The version it was found at: the vault refuses to change an item that changed since. */
+      readonly version?: number;
+    };
+
+/**
+ * Provided by the secrets area as `storeSecret`, to the agent's own process:
+ * stores a value it read (a token on a page) as `field` of `item`. The value
+ * never reaches the agent; the stored item comes back.
+ */
+export type StoreSecret = (input: {
+  readonly value: string;
+  readonly field: SecretFieldName;
+  readonly item: SecretTarget;
+}) => Promise<{ readonly item: StoredSecret; readonly version: number }>;

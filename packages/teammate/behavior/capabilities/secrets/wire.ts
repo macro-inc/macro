@@ -6,6 +6,7 @@
  * or written.
  */
 import { z } from 'zod';
+import type { CredentialUse as CredentialUseType } from '../../contracts.ts';
 
 /** Every item kind the vault has. */
 export const ItemKind = z.enum([
@@ -110,6 +111,15 @@ export const AgentItemAccess = z.object({
 });
 export type AgentItemAccess = z.infer<typeof AgentItemAccess>;
 
+/** Where and how an item's value may be sent as a credential (`contracts.ts`). */
+export const CredentialUse: z.ZodType<CredentialUseType> = z.object({
+  hosts: z.array(z.string()),
+  scheme: z.union([
+    z.literal('bearer'),
+    z.strictObject({ header: z.string() }),
+  ]),
+});
+
 export const AgentSearchHit = z.object({
   id: z.string(),
   name: z.string(),
@@ -117,6 +127,7 @@ export const AgentSearchHit = z.object({
   url: z.string().nullable(),
   version: z.number().int(),
   access: AgentItemAccess,
+  credentialUse: CredentialUse.nullable().optional(),
 });
 export type AgentSearchHit = z.infer<typeof AgentSearchHit>;
 
