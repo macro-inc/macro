@@ -492,18 +492,20 @@ impl Adapter {
         };
         let adapter = self.clone();
         let name = agent_name(&session.id);
-        let native_id = lock(&session.native_id).clone();
         tokio::spawn(async move {
+            // Read the status under the lock: a prompt that took the session
+            // first leaves an earlier status stale by the time this runs.
+            let mut guard = session.live.lock().await;
+            let Some(live) = guard.as_mut() else {
+                return;
+            };
+            let native_id = lock(&session.native_id).clone();
             let Ok(info) = herdr.agent_info(&name).await else {
                 return;
             };
             if native_id.is_none() || info.session_id != native_id {
                 return;
             }
-            let mut guard = session.live.lock().await;
-            let Some(live) = guard.as_mut() else {
-                return;
-            };
             // Esc at an idle prompt opens Claude Code's rewind menu, so a
             // turn the transcript already ended gets no press.
             if info.status != "blocked" && !turn_running(&info.status, live) {
@@ -1186,6 +1188,7 @@ impl Adapter {
                         Interrupted::Ended(stop) => return Ok(stop),
                         Interrupted::Stopped => {
                             self.forward(session, live, &mut open_tool)?;
+                            live.turn = TranscriptTurn::Ended;
                             return Ok("cancelled");
                         }
                         Interrupted::Running => {}

@@ -1117,7 +1117,8 @@ async fn a_local_turn_without_a_transcript_ending_settles_once_herdr_is_idle() {
 /// A herdr whose agent status is the `status` file and never changes on its
 /// own, like Claude Code reporting `working` while a background shell runs.
 /// Esc records the turn as interrupted in the transcript; typing a prompt
-/// records a turn that is already answered.
+/// records a turn that is already answered. Typing also moves `next-status`
+/// to `status`, and `then-status` to `status` after the next status read.
 fn background_herdr(root: &Path, transcript: &Path, session: &str, status: &str) -> HerdrCli {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::write(root.join("status"), status).unwrap();
@@ -1146,10 +1147,10 @@ fn background_herdr(root: &Path, transcript: &Path, session: &str, status: &str)
 cd {root}
 printf '%s\n' "$*" >> calls
 case "$1:$2" in
-  agent:get) printf '{{"result":{{"agent":{{"agent_status":"%s","state_change_seq":1,"agent_session":{{"value":"{session}"}}}}}}}}\n' "$(cat status)" ;;
+  agent:get) printf '{{"result":{{"agent":{{"agent_status":"%s","state_change_seq":1,"agent_session":{{"value":"{session}"}}}}}}}}\n' "$(cat status)"; if [ -f armed ]; then mv armed status; fi ;;
   agent:read) if [ "$(cat status)" = blocked ]; then cat dialog; fi ;;
   agent:send-keys) cat interrupted >> {transcript} ;;
-  agent:prompt) cat macro-turn >> {transcript}; if [ -f next-status ]; then cp next-status status; fi ;;
+  agent:prompt) cat macro-turn >> {transcript}; if [ -f next-status ]; then cp next-status status; fi; if [ -f then-status ]; then mv then-status armed; fi ;;
   *) exit 1 ;;
 esac
 "#,
@@ -1410,7 +1411,9 @@ async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
     })
     .await;
     std::fs::write(root.path().join("macro-turn"), "").unwrap();
+    // `/compact` shows only as one `working` read, then idle.
     std::fs::write(root.path().join("next-status"), "working").unwrap();
+    std::fs::write(root.path().join("then-status"), "idle").unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
 
     let prompt = tokio::spawn({
@@ -1418,8 +1421,6 @@ async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
         let session = session.clone();
         async move { adapter.prompt(&session, "/compact").await }
     });
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    std::fs::write(root.path().join("status"), "idle").unwrap();
     let outcome = tokio::time::timeout(QUIET_START, prompt)
         .await
         .expect("the command's turn did not end once herdr was idle")
