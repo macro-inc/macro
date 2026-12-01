@@ -64,7 +64,10 @@ describe('channel call link', () => {
       )
     );
     expect(mocks.getCallLink).toHaveBeenCalledWith('call-id');
-    expect(screen.getByRole('status').textContent).toBe('Meeting URL copied');
+    // The shared copy announcer tells screen readers.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent?.trim()).toBe('Copied')
+    );
   });
 
   it('offers a retry when loading the link fails', async () => {

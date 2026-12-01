@@ -12,6 +12,35 @@ afterEach(() => {
 });
 
 describe('CopyButton', () => {
+  it('announces a successful copy outside the button, keeping its name', async () => {
+    const copy = vi.fn().mockResolvedValue(true);
+    render(() => (
+      <CopyButton aria-label="Copy link" onClick={copy} icon={<svg />} />
+    ));
+    const button = screen.getByRole('button', { name: 'Copy link' });
+    fireEvent.click(button);
+    await Promise.resolve();
+    const status = document.querySelector('[data-copy-announcer]');
+    expect(status?.getAttribute('aria-live')).toBe('polite');
+    expect(status?.textContent?.trim()).toBe('Copied');
+    expect(button.contains(status)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBe(button);
+  });
+
+  it('announces nothing when the copy fails', async () => {
+    document.querySelector('[data-copy-announcer]')?.remove();
+    render(() => (
+      <CopyButton
+        aria-label="Copy link"
+        onClick={() => Promise.resolve(false)}
+        icon={<svg />}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await Promise.resolve();
+    expect(document.querySelector('[data-copy-announcer]')).toBeNull();
+  });
+
   it('copies inside editor containers that stop native click propagation', async () => {
     const copy = vi.fn().mockResolvedValue(undefined);
     render(() => (

@@ -28,6 +28,7 @@ function ActiveCallLinkContent(props: {
 
   /** The menu row stays open and turns its icon into a check. */
   async function copyFromMenu() {
+    if (!call.activeCallId()) return false;
     try {
       await copy();
       return true;
