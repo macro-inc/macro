@@ -7,11 +7,11 @@
  * tokens. What a page says comes back wrapped as untrusted data.
  */
 import type { Page } from 'playwright-core';
-import type { Trace } from '../../agent/claude.ts';
 import {
   type ComputerOutcome,
   computerAttributes,
 } from '../../agent/computer.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { type Driver, refusal } from './driver.ts';
 
 /**

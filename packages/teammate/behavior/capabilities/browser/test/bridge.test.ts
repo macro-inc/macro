@@ -4,7 +4,7 @@
  * spanned in the agent's process, so a script can't get around either.
  */
 import { expect, test } from 'bun:test';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { bridgeClient, bridgeHandler } from '../bridge.ts';
 import { onPage, type Seen, type Step, step } from '../browse.ts';
 import type { BrowserPorts } from '../context.ts';

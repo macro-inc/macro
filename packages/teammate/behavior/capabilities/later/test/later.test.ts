@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
-import type { TraceSpan } from '../../../agent/claude.ts';
+import type { TraceSpan } from '../../../agent/trace.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
   changesSince,

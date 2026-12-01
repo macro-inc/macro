@@ -67,6 +67,7 @@ const run = async () => {
       })();
     },
     claude: () => '/bin/claude',
+    screenDriver: async () => 'agent',
     mcpServers: {},
     model: 'claude-test',
     profile: () => ({

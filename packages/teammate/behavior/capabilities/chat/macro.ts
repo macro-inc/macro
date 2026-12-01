@@ -4,7 +4,7 @@
  * Macro's SDK.
  */
 import type { Macro } from '@macro-inc/sdk';
-import { passthrough, type Trace } from '../../agent/claude.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
 import type { Attachment, Incoming } from './entry.ts';
 import type { Probabilities } from './listen.ts';

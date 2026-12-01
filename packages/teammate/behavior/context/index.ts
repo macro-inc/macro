@@ -29,7 +29,7 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
-import type { Trace } from '../agent/claude.ts';
+import type { Trace } from '../agent/trace.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
