@@ -35,7 +35,7 @@ done
 
 # Mimir takes samples up to 30 days older than its newest; keep a margin.
 case "$hours" in
-  ""|*[!0-9]*) hours=0 ;;
+  ""|*[!0-9]*|????*) hours=0 ;;
   *) hours=$((10#$hours)) ;;
 esac
 if [ "$hours" -lt 1 ] || [ "$hours" -gt 696 ]; then
@@ -46,8 +46,21 @@ fi
 spec="$ALB_SERIES"
 bucket=$(jq -r .bucket "$spec")
 job=$(jq -r .job "$spec")
+if [ -n "$only" ] && ! jq -e --arg s "$only" 'any(.services[]; .service == $s)' "$spec" >/dev/null; then
+  echo "unknown service: $only (one of: $(jq -r '[.services[].service] | join(", ")' "$spec"))" >&2
+  exit 2
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"; [ -n "${forward:-}" ] && kill "$forward" 2>/dev/null' EXIT
+
+# Prometheus remote write 1.0's request, the fields Mimir reads.
+cat >"$work/remote.proto" <<'PROTO'
+syntax = "proto3";
+message WriteRequest { repeated TimeSeries timeseries = 1; }
+message TimeSeries { repeated Label labels = 1; repeated Sample samples = 2; }
+message Label { string name = 1; string value = 2; }
+message Sample { double value = 1; int64 timestamp = 2; }
+PROTO
 
 if [ -z "$url" ]; then
   # A free local port on 127.0.0.1 only, so nothing else listening there can
@@ -116,21 +129,44 @@ jq -c '.services[]' "$spec" | while read -r service; do
     --data-urlencode "time=$((end - 1))" |
     jq '[.data.result[] | .metric as $m | .values[] | "\($m.__name__)/\($m.le // "")/\(.[0] * 1000 | round)"] | map({(.): true}) | add // {}' >"$work/existing.json"
 
-  # Prometheus text format, each sample with its bucket's start in
-  # milliseconds, without the buckets Mimir has.
-  jq -r --slurpfile spec "$spec" --slurpfile existing "$work/existing.json" --argjson s "$service" '
+  # The missing samples, each series' labels (sorted, as remote write wants)
+  # with its samples in time order, at its bucket's start in milliseconds, as
+  # a protobuf text WriteRequest.
+  jq -r --slurpfile spec "$spec" --slurpfile existing "$work/existing.json" --argjson s "$service" --arg job "$job" '
     ($spec[0].series) as $series
-    | ("service=\"\($s.service)\",target_group=\"\($s.targetGroup)\",load_balancer=\"\($s.loadBalancer)\"") as $labels
-    | .MetricDataResults
-    | map(. as $r | [$r.Timestamps, $r.Values] | transpose[]
-        | {name: $series[$r.Id].name, within: ($r.Id == "within"), le: (if $r.Id == "within" then $s.le else "" end), t: (.[0] | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000), v: .[1]})
-    | .[]
-    | select($existing[0]["\(.name)/\(.le)/\(.t)"] | not)
-    | "\(.name){\($labels)\(if .within then ",le=\"\(.le)\"" else "" end)} \(.v) \(.t)"
-  ' "$work/data.json" >"$work/samples.prom"
+    | [.MetricDataResults[] | . as $r | [$r.Timestamps, $r.Values] | transpose[]
+        | {
+            labels: ({
+              __name__: $series[$r.Id].name,
+              job: $job,
+              service: $s.service,
+              target_group: $s.targetGroup,
+              load_balancer: $s.loadBalancer
+            } + (if $r.Id == "within" then {le: $s.le} else {} end)),
+            t: (.[0] | sub("\\+00:00$"; "Z") | fromdateiso8601 * 1000),
+            v: .[1]
+          }
+        | select($existing[0]["\(.labels.__name__)/\(.labels.le // "")/\(.t)"] | not)]
+    | "# samples: \(length)",
+      (group_by(.labels)[]
+        | "timeseries {",
+          (.[0].labels | to_entries | sort_by(.key)[] | "  labels { name: \"\(.key)\" value: \"\(.value)\" }"),
+          (sort_by(.t)[] | "  samples { value: \(.v) timestamp: \(.t) }"),
+          "}")
+  ' "$work/data.json" >"$work/request.txtpb"
 
-  echo "$name: $(wc -l <"$work/samples.prom") samples, $(jq length "$work/existing.json") already there"
-  if [ -s "$work/samples.prom" ]; then
-    promtool push metrics --label "job=$job" "$url" "$work/samples.prom" >/dev/null
+  samples=$(head -1 "$work/request.txtpb" | grep -oE '[0-9]+$')
+  echo "$name: $samples samples, $(jq length "$work/existing.json") already there"
+  if [ "$samples" -gt 0 ]; then
+    # Remote write as the Alloy sends it: a snappy-compressed protobuf.
+    # (promtool push appends its own path to the URL, which Mimir lacks.)
+    protoc --proto_path="$work" --encode=WriteRequest remote.proto \
+      <"$work/request.txtpb" >"$work/request.pb"
+    snzip -c -t raw "$work/request.pb" >"$work/request.sz"
+    curl -sS --fail-with-body -o /dev/null -X POST "$url" \
+      -H "Content-Type: application/x-protobuf" \
+      -H "Content-Encoding: snappy" \
+      -H "X-Prometheus-Remote-Write-Version: 0.1.0" \
+      --data-binary "@$work/request.sz"
   fi
 done

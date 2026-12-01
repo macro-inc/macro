@@ -66,8 +66,9 @@ in
       pkgs.jq
       pkgs.kubectl
       pkgs.gnugrep
-      # promtool
-      pkgs.prometheus.cli
+      # protoc and snzip build the remote-write request.
+      pkgs.protobuf
+      pkgs.snzip
     ]
   ) { ALB_SERIES = albSeries; };
   bootstrap = script "bootstrap" (
