@@ -1,10 +1,14 @@
 import { render, screen, waitFor } from '@solidjs/testing-library';
 import {
+  $createRangeSelection,
+  $createTextNode,
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $isTextNode,
   getNearestEditorFromDOMNode,
   type LexicalEditor,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import { createSignal } from 'solid-js';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -141,4 +145,29 @@ it('keeps bold out of the field', async () => {
   );
   typeText(editor, 'budget');
   await waitFor(() => expect(value()).toBe('budget'));
+});
+
+// A drop is placed by the editor, which hands the field the nodes to insert
+// where it was dropped (a move within the field included); they go in as
+// their words.
+it('inserts dropped formatted nodes as plain words where they land', async () => {
+  const { editor, value } = await mountField();
+  typeText(editor, 'red green');
+  await waitFor(() => expect(value()).toBe('red green'));
+
+  editor.update(
+    () => {
+      const text = $getRoot().getFirstDescendant();
+      if (!$isTextNode(text)) throw new Error('no text in the field');
+      const dropPoint = $createRangeSelection();
+      dropPoint.anchor.set(text.getKey(), 0, 'text');
+      dropPoint.focus.set(text.getKey(), 0, 'text');
+      editor.dispatchCommand(SELECTION_INSERT_CLIPBOARD_NODES_COMMAND, {
+        nodes: [$createTextNode('blue ').toggleFormat('bold')],
+        selection: dropPoint,
+      });
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(value()).toBe('blue red green'));
 });

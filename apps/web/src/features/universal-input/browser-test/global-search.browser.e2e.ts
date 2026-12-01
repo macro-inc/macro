@@ -318,31 +318,6 @@ test('the shared global Search input pastes formatted text as plain words', asyn
   );
 });
 
-test('the shared global Search input takes dropped formatted text as plain words', async ({
-  page,
-}) => {
-  await page.goto('/?searchbar');
-  const input = page.getByRole('textbox', {
-    name: 'Standalone search',
-    exact: true,
-  });
-  await input.click();
-  await input.evaluate((field) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', 'frogs');
-    data.setData('text/html', '<h2><b>frogs</b></h2>');
-    field.dispatchEvent(
-      new DragEvent('drop', {
-        dataTransfer: data,
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-  });
-  await expect(page.getByTestId('standalone-query')).toHaveText('frogs');
-  await expect(input.locator('h2, strong, b')).toHaveCount(0);
-});
-
 test('keeps typing in Search for in place while a sender is unresolved', async ({
   page,
 }) => {

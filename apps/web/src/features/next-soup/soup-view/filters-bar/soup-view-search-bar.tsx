@@ -29,13 +29,12 @@ import {
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
-  CONTROLLED_TEXT_INSERTION_COMMAND,
-  DROP_COMMAND,
   FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
   PASTE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -330,6 +329,7 @@ export function SearchbarInput(
     .onTab(() => false)
     // The field holds a plain query: formatting pasted or dropped from a
     // document, or set with Cmd/Ctrl+B, would reach the search as Markdown.
+    // A paste goes in as its plain text, on one line, where the cursor is.
     .use((lex) =>
       lex.registerCommand(
         PASTE_COMMAND,
@@ -345,24 +345,19 @@ export function SearchbarInput(
         COMMAND_PRIORITY_CRITICAL
       )
     )
+    // Anything else the editor would insert as formatted nodes (a drop, from
+    // another document or moved within the field) goes in as its words, where
+    // the editor puts it.
     .use((lex) =>
       lex.registerCommand(
-        DROP_COMMAND,
-        (event) => {
-          event.preventDefault();
-          $insertPlainText(event.dataTransfer);
-          return true;
-        },
-        COMMAND_PRIORITY_CRITICAL
-      )
-    )
-    .use((lex) =>
-      lex.registerCommand(
-        CONTROLLED_TEXT_INSERTION_COMMAND,
-        (input) => {
-          if (typeof input === 'string' || !input.dataTransfer) return false;
-          input.preventDefault();
-          $insertPlainText(input.dataTransfer);
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        ({ nodes, selection }) => {
+          if (!$isRangeSelection(selection)) return false;
+          const text = nodes
+            .map((node) => node.getTextContent())
+            .join(' ')
+            .replace(/\s+/g, ' ');
+          if (text) selection.insertText(text);
           return true;
         },
         COMMAND_PRIORITY_CRITICAL
