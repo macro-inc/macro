@@ -63,6 +63,10 @@ fn guest_lines_parse_phases_and_the_replaced_runtime_only_in_their_exact_form() 
         GuestLine::PhaseEnd(GuestPhase::RestartReady)
     );
     assert_eq!(
+        guest_line("macro-agent-runtime-phase=migrate:start"),
+        GuestLine::PhaseStart(GuestPhase::Migrate)
+    );
+    assert_eq!(
         guest_line("macro-agent-runtime-from=image"),
         GuestLine::From("image")
     );
@@ -304,4 +308,19 @@ fn manager_failure_does_not_turn_an_interrupted_runtime_update_into_refusal() {
         terminal_outcome(Some("macro-agent-runtime-result=1"), 1),
         Ok(RuntimeUpdateOutcome::Refused)
     ));
+}
+
+#[test]
+fn a_fat_repository_ends_a_plain_update_as_needing_migration() {
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=7"), 7),
+        Ok(RuntimeUpdateOutcome::NeedsMigration)
+    ));
+    // Reserved for the rollout, not results yet.
+    for code in ["5", "6"] {
+        assert!(matches!(
+            terminal_outcome(Some(&format!("macro-agent-runtime-result={code}")), 1),
+            Err(RuntimeUpdateTransportError::Interrupted(1))
+        ));
+    }
 }

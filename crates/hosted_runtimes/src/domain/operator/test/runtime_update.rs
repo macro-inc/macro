@@ -5,8 +5,8 @@ use super::*;
 use crate::domain::fakes::StoredRuntimeUpdate;
 use crate::domain::lifecycle::Phase;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress,
-    RuntimeUpdates,
+    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateKind, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdates,
 };
 
 const UPDATE: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001);
@@ -20,6 +20,7 @@ fn bundle() -> RuntimeBundle {
         url: format!(
             "https://fixture.s3.amazonaws.com/agent-runtime-bundles/{TO}/runtime.tar.zst?X-Amz-Signature=fixture"
         ),
+        kind: RuntimeUpdateKind::Update,
     }
 }
 

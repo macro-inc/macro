@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress,
-    RuntimeUpdates,
+    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateKind, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress, RuntimeUpdates,
 };
 
 /// A running agent computer on a host with a connection.
@@ -36,6 +36,7 @@ fn bundle(version: &str) -> RuntimeBundle {
             "https://fixture.s3.amazonaws.com/agent-runtime-bundles/{version}/runtime.tar.zst?X-Amz-Signature=fixture"
         ),
         version: version.to_owned(),
+        kind: RuntimeUpdateKind::Update,
     }
 }
 
@@ -211,4 +212,47 @@ async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
             .unwrap(),
         None
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_migrate_request_is_claimed_as_one_and_can_end_needing_migration(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let update = repo
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)))
+        .await
+        .unwrap()
+        .unwrap();
+    let holder = Uuid::now_v7();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.bundle.kind, RuntimeUpdateKind::Update);
+    assert!(
+        repo.finish_runtime_update(holder, update, RuntimeUpdateOutcome::NeedsMigration)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.runtime_update_outcome(update).await.unwrap(),
+        Some(RuntimeUpdateOutcome::NeedsMigration)
+    );
+
+    let migrate = repo
+        .request_runtime_update(
+            computer,
+            &bundle(&"c".repeat(40)).with_kind(RuntimeUpdateKind::Migrate),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let claimed = repo
+        .claim_runtime_update(holder, Duration::minutes(15), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.id, migrate);
+    assert_eq!(claimed.bundle.kind, RuntimeUpdateKind::Migrate);
 }
