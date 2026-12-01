@@ -9,8 +9,8 @@ use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use uuid::Uuid;
 
 use super::{
-    BudgetLimit, Claimed, LedgerError, ObservedOutcome, RunLimits, RunRefusal, RunStart,
-    SolveClaim, SolveLedger, SolverRunId, SolverRuns,
+    BudgetLimit, Claimed, LedgerError, Observed, RunLimits, RunRefusal, RunStart, SolveClaim,
+    SolveLedger, SolverRunId, SolverRuns,
 };
 use crate::captcha_gateway::{KeptOutcome, SolveOutcome, VendorErrorKind};
 
@@ -162,12 +162,10 @@ impl SolverRuns for PgSolverRuns {
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
-        observed: Option<ObservedOutcome>,
+        observed: Option<&Observed>,
     ) -> Result<(), LedgerError> {
-        let outcome = observed.map(<&'static str>::from);
-        let evidence = observed
-            .and_then(ObservedOutcome::evidence)
-            .map(<&'static str>::from);
+        let outcome = observed.map(Observed::outcome);
+        let evidence = observed.and_then(Observed::evidence);
         // The run's last solve may have ended it already: the outcome is
         // still kept, once. A repeated end changes nothing.
         sqlx::query!(

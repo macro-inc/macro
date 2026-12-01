@@ -1,6 +1,7 @@
-// The Chat sidebar's by-ID channel sections across a cache owner change: the
-// rows a section renders never drop to none while the new owner, or the
-// direct read its deadline starts, has not answered.
+// The Chat sidebar's channel window across a cache owner change: the rows a
+// section renders never drop to none while the new owner, or the direct read
+// its deadline starts, has not answered, and the answer that lands replaces
+// them. Every sidebar list resolves its channels through `useChannelWindow`.
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import {
   createComponent,
@@ -19,18 +20,6 @@ vi.mock('@service-storage/graphql-soup', async (importOriginal) => ({
   getGraphqlSoupCacheHost: vi.fn(),
   hasGraphqlCacheHost: () => true,
   graphqlSoupProjectionSupported: () => true,
-  mapGraphqlSoupItem: (item: { id: string; channelName: string }) => ({
-    type: 'channel',
-    id: item.id,
-    name: item.channelName,
-  }),
-}));
-// Rows stay as the mapper above made them: the section keeps channel
-// entities, and only their count matters here.
-vi.mock('@queries/soup/transform-utils', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@queries/soup/transform-utils')>()),
-  mapApiSoupItemToEntity: (item: unknown) => item,
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'user-1',
@@ -42,7 +31,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { CACHE_READ_DEADLINE_MS } from '@queries/cache-read';
-import { useCachedChannelsByIds } from '@queries/channel/by-ids';
+import { channelIdWindow, useChannelWindow } from '@queries/channel/window';
 import {
   deferred,
   graphqlSoupPage,
@@ -78,7 +67,7 @@ const holdingAll = (source?: string) => ({
   optimistic: false,
 });
 
-/** The sidebar's by-ID section with a cache host whose owner a test replaces. */
+/** One sidebar section's window, with a cache host whose owner a test replaces. */
 function mountSection(answer: (owner: number) => Promise<unknown>) {
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
@@ -104,11 +93,14 @@ function mountSection(answer: (owner: number) => Promise<unknown>) {
   const queryClient = new QueryClient();
   const mounted = createRoot((dispose) => {
     const [ids] = createSignal(IDS);
-    let section!: ReturnType<typeof useCachedChannelsByIds>;
+    let section!: ReturnType<typeof useChannelWindow>;
     createComponent(QueryClientProvider, {
       client: queryClient,
       get children() {
-        section = useCachedChannelsByIds(ids, () => true);
+        section = useChannelWindow(
+          () => channelIdWindow([{ key: 'section:s', ids: ids() }]),
+          () => true
+        );
         createComputed(() => counts.push(section.channels().length));
         return null;
       },
@@ -125,6 +117,8 @@ function mountSection(answer: (owner: number) => Promise<unknown>) {
     ...mounted,
     counts,
     network,
+    /** The cache-wrapped client a lookup for what the cache lacks reads through. */
+    wrapped,
     /** A new cache owner: a new generation. */
     changeOwner: async () => {
       owner += 1;
@@ -145,7 +139,7 @@ const names = (mounted: ReturnType<typeof mountSection>) =>
 const afterFirstAnswer = (counts: number[]) =>
   counts.slice(counts.indexOf(IDS.length));
 
-describe('a by-ID channel section across a cache owner change', () => {
+describe('a sidebar channel window across a cache owner change', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -197,6 +191,110 @@ describe('a by-ID channel section across a cache owner change', () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(names(section)).toEqual(['server ch-1', 'server ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
+
+  it('drops a channel the deadline’s direct read no longer returns, though the new owner never answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const section = mountSection(async (owner) =>
+      owner > 0 ? new Promise(() => {}) : holdingAll()
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      // The server no longer lists ch-2, say because the user left it.
+      section.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [row('ch-1', 'server')], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['server ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
+
+  it('keeps a channel the new owner lacks until its lookup through that owner settles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const replacement = deferred<void>();
+    const section = mountSection(async (owner) => {
+      if (owner === 0) return holdingAll();
+      await replacement.promise;
+      // The new owner holds ch-1 only.
+      const answer = holdingAll('new owner');
+      return {
+        ...answer,
+        keys: [answer.keys[0]],
+        upserts: [answer.upserts[0]],
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Both sources' rows are channel entities; ch-2 keeps its old record
+      // while the lookup for it runs, so the row neither blinks out nor
+      // shows as loading.
+      expect(names(section)).toEqual(['new owner ch-1', 'old owner ch-2']);
+      const lookup = section.wrapped.executions.at(-1);
+      expect(JSON.stringify(lookup?.variables)).toContain('ch-2');
+      lookup?.nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['new owner ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
+      expect(afterFirstAnswer(section.counts)).not.toContain(0);
+    } finally {
+      section.dispose();
+    }
+  });
+
+  it('keeps a channel only the direct read returned until the late new owner’s lookup settles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const replacement = deferred<void>();
+    const section = mountSection(async (owner) => {
+      if (owner === 0) return holdingAll();
+      await replacement.promise;
+      // The new owner answers after the deadline, holding ch-1 only.
+      const answer = holdingAll('new owner');
+      return {
+        ...answer,
+        keys: [answer.keys[0]],
+        upserts: [answer.upserts[0]],
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      await section.changeOwner();
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      section.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({
+          items: IDS.map((id) => row(id, 'server')),
+          next_cursor: null,
+        })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['server ch-1', 'server ch-2']);
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // The cache's row and the direct read's row are both channel
+      // entities, so the section mixes them while the lookup runs.
+      expect(names(section)).toEqual(['new owner ch-1', 'server ch-2']);
+      const lookup = section.wrapped.executions.at(-1);
+      expect(JSON.stringify(lookup?.variables)).toContain('ch-2');
+      lookup?.nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(names(section)).toEqual(['new owner ch-1']);
+      expect([...section.section.unavailableIds()]).toEqual(['ch-2']);
       expect(afterFirstAnswer(section.counts)).not.toContain(0);
     } finally {
       section.dispose();

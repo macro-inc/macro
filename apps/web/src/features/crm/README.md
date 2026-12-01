@@ -289,9 +289,13 @@ The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes a
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
 Input's task mode show the Customer / Contact pill to people who can use CRM
 (`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
-task's Properties panel, desktop and phone
+task's and project's Properties panel, desktop and phone
 (`block-md/component/sidepanel/task-default-properties.ts`), so linking an
 existing task to a record needs no Add property, which then doesn't offer them.
+Everyone else sees neither row nor a pinned title pill for them, set or not,
+and no Add property offer: `useCrmRecordRows` (`crm-record-properties.ts`)
+gives the panels both the empty rows and the definitions to leave out. The
+values stay stored.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its

@@ -563,38 +563,59 @@ review predicates aligned with `import_entity_notion_review_sources_idx`.
 Reconcile only the exact owned review; never scan an owner's import history for
 review defaults on each edit.
 
-## HubSpot CRM imports
+## CRM imports
 
-`ImportFromHubspot` uses the same reviewed lifecycle with no decision model
-(`domain/service/hubspot_workspace.rs` + `plan`). The host registers an
-`import_hubspot::domain::HubspotConnections` reader and a `CrmImportWriter`
-(`ai_tools::HubspotCrmWriter`, over `crm::domain::record_import`) with
-`with_hubspot`; hosts without them answer "not available". A plan needs a team
-whose CRM the user may use (`ImportError::CrmAccessRequired`) and a HubSpot
-connection (`HubspotError::NotConnected`, which the tool turns into a connect
-prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
+`ImportFromHubspot` uses the same reviewed lifecycle with no decision model.
+A CRM source reads its own inventory and converts it into the neutral
+`CrmInventory` (`hubspot_workspace/plan.rs`: ledger keys, record URLs,
+source-only losses); planning, writing and the report are shared in
+`domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
+`CrmKinds`. The host registers an `import_hubspot::domain::HubspotConnections`
+reader with `with_hubspot` and the one `CrmImportWriter`
+(`ai_tools::CrmRecordWriter`, over `crm::domain::record_import`) with
+`with_crm_writer`; hosts without them answer "not available". A plan needs a
+team whose CRM the user may use (`ImportError::CrmAccessRequired`) and a
+source connection (`HubspotError::NotConnected`, which the tool turns into a
+connect prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
 offers no sharing choice. Rows are keyed `{portal}:{type}:{id}` (pipeline ids
 are words, record ids numbers), so re-runs and teammates dedupe through the
 ledger and the `import_entity_hubspot_team_object_key` index.
 
+A CRM import still being rolled out waits on the same per-source flag gate
+as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
+and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
+the source, so a run adopted after its flag went off reads nothing. The CRM
+tools answer it with `not_rolled_out_message`, calm and without a retry. The
+same key gates the web catalog row (`ImportProvider.flag`); the connectors
+listing's `importAvailable` does not read rollout flags.
+
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed
-`HubspotLoss` on the row, counted into the report's `hubspot` section with the
+`CrmLoss` on the row (its serialized names are stored: never rename one),
+counted into the report's source section (`hubspot`, a `CrmReport`) with the
 owner match summary kept on the first row (`hubspotSummary`, not `summary`,
 which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
 `WrittenKind::CrmRecord` marker from a stopped write, then a natural key
-(company domain, the contact's primary address, the deal's HubSpot URL in
-the `Source link` of its company's entries in that pipeline, matched by its
-path since the host follows the portal's region, read once per company and
-pipeline per write), and only then
-creates. Stage labels are shortened to fit a select option, suffix included,
-and told apart without case. A company a teammate links during the write is
-read again before its contacts and deals are refused. A shutdown leaves the
+(company domain, the contact's primary address, the deal's source URL in
+the `Source link` of its company's entries in that pipeline, read once per
+company and pipeline per write), and only then creates. A deal's source URL
+is compared whole, query included, and an opaque key verbatim; only a HubSpot
+import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
+default port, no query) on any HubSpot app host (`app.hubspot.com`,
+`app-<region>.hubspot.com`) as the same deal by its path, since that host
+follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
+and told apart without case. A company or pipeline a teammate links during
+the write is read again before its contacts and deals are refused. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
 only a company the owner left out leaves its contacts without one
-(`ContactWithoutCompany`, counted for this review only). Left open: a crash between creating a name-only company, an
+(`ContactWithoutCompany`, counted for this review only). The plan counts
+every selected contact of a left-out company; once written, a contact whose
+create failed is a failure instead, and one imported without its own
+`CrmRecord` marker (matched to an existing contact or linked to a teammate's,
+which keeps its company) is withdrawn. A contact still parked on a teammate's
+claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).

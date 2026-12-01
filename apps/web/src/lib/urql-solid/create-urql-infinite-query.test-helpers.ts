@@ -25,6 +25,8 @@ type FakeExecution = {
   variables: Variables;
   context: Partial<OperationContext>;
   next(data: Page): void;
+  /** Answers with data and an error together, as a partial response does. */
+  partial(data: Page, error: CombinedError): void;
   fail(error: CombinedError): void;
   /**
    * A reply with no data and no error, one part of a streamed reply, or a
@@ -66,6 +68,11 @@ export function makeFakeClient(): {
       context,
       next: (data) =>
         subject.next({ operation, data } as OperationResult<Page, Variables>),
+      partial: (data, error) =>
+        subject.next({ operation, data, error } as OperationResult<
+          Page,
+          Variables
+        >),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
       reply: (data, part) => {
