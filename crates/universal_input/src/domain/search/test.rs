@@ -87,9 +87,24 @@ fn task_and_channel_schemas_reject_each_others_filters() {
     for value in [
         serde_json::json!({"type":"task", "query":null, "status":[], "priority":[], "assignees":[], "created_by":[], "from":["Person A"]}),
         serde_json::json!({"type":"channels", "query":null, "from":[], "in":[], "priority":["High"]}),
+        serde_json::json!({"type":"document-or-file", "query":null, "author":[], "from":["Person A"]}),
     ] {
         assert!(serde_json::from_value::<SearchSuggestions>(value).is_err());
     }
+}
+
+#[test]
+fn document_search_reads_authors_and_has_no_date_field() {
+    let value = serde_json::json!({"type":"document-or-file", "query":"frogs", "author":["Person A"]});
+    let SearchSuggestions::DocumentOrFile(fields) =
+        serde_json::from_value::<SearchSuggestions>(value).unwrap()
+    else {
+        panic!("expected a document search");
+    };
+    assert_eq!(fields.author, ["Person A"]);
+    let mut names = SearchType::DocumentOrFile.fields();
+    names.sort();
+    assert_eq!(names, ["author", "query"]);
 }
 
 #[test]
@@ -152,7 +167,7 @@ impl SearchExtractor for SearchProvider {
         if search_type == SearchType::DocumentOrFile {
             assert!(input.property_definitions.is_empty());
             return Ok(SearchSuggestions::DocumentOrFile(
-                QuerySearchSuggestions::default(),
+                DocumentSearchSuggestions::default(),
             ));
         }
         assert_eq!(

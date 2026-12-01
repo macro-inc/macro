@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 
 def normalize(field, value, suite):
-    if field in ("recipients", "cc", "bcc", "guests", "search_from", "assignees", "created_by"):
+    if field in ("recipients", "cc", "bcc", "guests", "search_from", "assignees", "created_by", "author"):
         people = {
             alias.casefold(): person["email"]
             for person in suite["people"]
