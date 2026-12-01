@@ -18,6 +18,8 @@ type Limits = Pick<Profile, 'budgetUsd' | 'timeoutMs' | 'maxTurns'>;
  */
 export const limits: Readonly<Record<string, Limits>> = {
   conversations: { budgetUsd: 3, timeoutMs: 5 * minute },
+  // A listener's message: handle it (usually a reply) and stop.
+  listeners: { budgetUsd: 3, timeoutMs: 10 * minute },
   schedules: { budgetUsd: 10, timeoutMs: 120 * minute },
   // A diagnosis of a failure: a few turns, cheap (`telemetry/diagnosis.ts`).
   [diagnosisEvent]: {

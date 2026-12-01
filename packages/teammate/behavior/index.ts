@@ -23,6 +23,8 @@ import {
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
+import { credentialsContext } from './capabilities/credentials/context.ts';
+import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -78,6 +80,7 @@ import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
+import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -89,6 +92,7 @@ import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { credentialsSources } from './events/sources/credentials.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -194,6 +198,8 @@ export const assistant = (
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
   const captcha = captchaContext(base, browser.decorations.browser);
+  const credentials = credentialsContext(base);
+  const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
@@ -261,6 +267,10 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
+    .use(credentials)
+    .use(credentialsEvents)
+    .use(credentialsCapabilities)
+    .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
     .use(mailboxCapabilities)
     .use(skills)
