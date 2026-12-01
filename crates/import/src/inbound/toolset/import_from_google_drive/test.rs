@@ -56,6 +56,7 @@ fn the_tool_names_its_review_source_and_asks_only_when_ready() {
 fn an_import_not_rolled_out_is_an_answer_that_hands_back_to_the_connector_import() {
     let answer = respond(
         NotionImportAction::Plan,
+        false,
         Err(ImportError::NotRolledOut(ImportSource::GoogleDrive)),
     )
     .unwrap();
@@ -75,10 +76,32 @@ fn an_import_not_rolled_out_is_an_answer_that_hands_back_to_the_connector_import
 fn a_failure_stays_an_error() {
     let failed = respond(
         NotionImportAction::Plan,
+        true,
         Err(ImportError::Drive(
             import_drive::domain::DriveError::NotConnected,
         )),
     );
 
     assert!(failed.is_err());
+}
+
+#[test]
+fn with_the_flag_off_status_and_cancel_answer_for_the_run_but_say_unavailable() {
+    let run = NotionImportReport {
+        status: Some(RunStatus::Completed),
+        imported: 7,
+        ..NotionImportReport::default()
+    };
+    for action in [NotionImportAction::Status, NotionImportAction::Cancel] {
+        let answer = respond(action, false, Ok(run.clone())).unwrap();
+        assert!(!answer.available, "{action:?}");
+        assert_eq!(answer.report.imported, 7, "{action:?}");
+        assert!(
+            answer.message.contains("do not plan or approve it again"),
+            "{action:?}"
+        );
+    }
+    let on = respond(NotionImportAction::Status, true, Ok(run)).unwrap();
+    assert!(on.available);
+    assert!(!on.message.contains("not available"));
 }

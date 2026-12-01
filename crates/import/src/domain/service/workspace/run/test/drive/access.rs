@@ -289,3 +289,61 @@ async fn a_plan_stopped_by_the_daily_project_quota_says_so(pool: PgPool) {
     .unwrap();
     assert_eq!(stored.as_deref(), Some("project_quota"));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn with_the_flag_off_a_plan_still_reports_and_cancels_but_reads_as_unavailable(pool: PgPool) {
+    let owner = teammate(&pool, "drive-flag-off-status", Uuid::now_v7()).await;
+    let reader = Arc::new(reader());
+    let rollout = Rollout::on();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .with_drive(reader.clone(), Arc::new(Macro::default()))
+    .with_import_rollout(rollout.clone());
+    let planned = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+    assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
+    assert!(
+        service
+            .workspace_import_rolled_out(&owner, ImportSource::GoogleDrive)
+            .await
+    );
+    let listed = *reader.listings.lock().unwrap();
+
+    rollout.turn_off();
+
+    assert!(
+        !service
+            .workspace_import_rolled_out(&owner, ImportSource::GoogleDrive)
+            .await
+    );
+    let status = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(status.status, Some(RunStatus::Ready), "{status:?}");
+    service
+        .cancel_workspace_import(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    // Cancel only ever reduces work: a plan waiting for approval stays
+    // readable, as it would with the flag on.
+    let after = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(after.status, Some(RunStatus::Ready), "{after:?}");
+    // Neither read Drive.
+    assert_eq!(*reader.listings.lock().unwrap(), listed);
+    assert!(reader.fetched.lock().unwrap().is_empty());
+}

@@ -42,6 +42,10 @@ pub struct GoogleDriveImportResponse {
 /// What the agent is told when the Drive import is not rolled out to the user.
 const NOT_AVAILABLE: &str = "This Google Drive import is not available for this account yet, and nothing was read from Google Drive. Do not retry it. Import from Google Drive the way you would without it: use the user's connected Google Drive tools to find their recent documents and files, ask which ones to bring over, and create them in Macro.";
 
+/// Added to a status or cancel answer while the Drive import is not rolled
+/// out to the user.
+const TURNED_OFF: &str = "The Google Drive import is not available for this account now: do not plan or approve it again; import from Google Drive with the user's connected Google Drive tools instead.";
+
 impl ToolAnnotated for ImportFromGoogleDrive {
     const ANNOTATIONS: ToolAnnotations =
         ToolAnnotations::additive("Import from Google Drive").with_open_world();
@@ -60,6 +64,7 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromGoogleD
         let service = context.require_service()?;
         let user = &request.user_id;
         let source = ImportSource::GoogleDrive;
+        let available = service.workspace_import_rolled_out(user, source).await;
         let report = match self.action {
             NotionImportAction::Plan => {
                 service
@@ -73,15 +78,17 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromGoogleD
                 Err(error) => Err(error),
             },
         };
-        respond(self.action, report)
+        respond(self.action, available, report)
     }
 }
 
 /// The tool's answer to `action`'s outcome. The import not being rolled out
 /// to the user is an answer, not a failure: the agent goes on with the
-/// connector-based import.
+/// connector-based import. While it is not, status and cancel still answer
+/// for a run already there (cancel only stops work), marked unavailable.
 fn respond(
     action: NotionImportAction,
+    available: bool,
     report: Result<NotionImportReport, ImportError>,
 ) -> ToolResult<GoogleDriveImportResponse> {
     let report = match report {
@@ -110,9 +117,13 @@ fn respond(
             ),
             other => import_error("Google Drive import failed", other),
         })?;
-    let message = message(action, &report);
+    let mut message = message(action, &report);
+    if !available {
+        message.push(' ');
+        message.push_str(TURNED_OFF);
+    }
     Ok(GoogleDriveImportResponse {
-        available: true,
+        available,
         report,
         message,
     })

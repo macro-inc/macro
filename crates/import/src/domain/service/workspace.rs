@@ -30,6 +30,13 @@ pub trait WorkspaceImporter: NotionWorkspaceImporter {
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> impl Future<Output = Result<NotionImportReport>> + Send;
+    /// Whether `source`'s import is rolled out to `user`: planning and
+    /// approving refuse while it is not; status and cancel keep working.
+    fn workspace_import_rolled_out(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> impl Future<Output = bool> + Send;
     /// Read the current plan and resume an abandoned lease when needed.
     fn workspace_import_report(
         &self,
@@ -158,6 +165,13 @@ where
         scoped
             .prepare_notion_import(user, ImportScope::Everything, sharing, wait)
             .await
+    }
+    async fn workspace_import_rolled_out(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> bool {
+        self.rollout.enabled_for(user, source).await
     }
     async fn workspace_import_report(
         &self,
