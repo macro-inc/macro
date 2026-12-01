@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AdminTeamRole, EntityAccessReceipt, MemberTeamRole, RequiredPermission,
 };
 use feature_flags::FeatureFlags;
-use hosted_runtimes::domain::{
+use hosted_runtimes_core::{
     agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
     enrollment::EnrollmentGeneration,
 };
@@ -889,7 +889,7 @@ where
 /// hosted_runtimes takes back the agent of a computer released after a failed
 /// first start through here.
 impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
-    hosted_runtimes::domain::ports::AgentInvites
+    hosted_runtimes_core::ports::AgentInvites
     for TeamAgentServiceImpl<
         Repository,
         Membership,

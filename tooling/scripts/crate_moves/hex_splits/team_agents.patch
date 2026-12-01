@@ -1,0 +1,161 @@
+diff --git a/crates/agents/team_agents/core/Cargo.toml b/crates/agents/team_agents/core/Cargo.toml
+index c11f1d0890e..1698c945677 100644
+--- a/crates/agents/team_agents/core/Cargo.toml
++++ b/crates/agents/team_agents/core/Cargo.toml
+@@ -7,9 +7,8 @@ version = "0.1.0"
+ [features]
+ inbound = [
+   "dep:utoipa",
+-  "hosted_runtimes/schema",
+-  "entity_access/axum",
+-  "entity_access/inbound",
++  "hosted_runtimes_core/schema",
++  "entity_access_core/inbound",
+ ]
+ outbound = ["agent_git/client"]
+ 
+@@ -18,10 +17,10 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_credentials = { workspace = true }
+ agent_git = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ feature_flags = { workspace = true }
+ harness_id = { workspace = true }
+-hosted_runtimes = { workspace = true, features = ["ports"] }
++hosted_runtimes_core = { workspace = true, features = ["ports"] }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/agents/team_agents/core/src/admission.rs b/crates/agents/team_agents/core/src/admission.rs
+index 9f68b05c00c..715d771d0a1 100644
+--- a/crates/agents/team_agents/core/src/admission.rs
++++ b/crates/agents/team_agents/core/src/admission.rs
+@@ -11,7 +11,7 @@
+ //! It needs only two reads, both on the database pool, so the storage
+ //! service composes it without the computer service.
+ 
+-use hosted_runtimes::domain::agent::ComputerAgents;
++use hosted_runtimes_core::agent::ComputerAgents;
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+diff --git a/crates/agents/team_agents/core/src/admission/test.rs b/crates/agents/team_agents/core/src/admission/test.rs
+index afa1cd2b169..7ea6ac21f9c 100644
+--- a/crates/agents/team_agents/core/src/admission/test.rs
++++ b/crates/agents/team_agents/core/src/admission/test.rs
+@@ -1,7 +1,7 @@
+ use std::sync::{Arc, Mutex};
+ 
+ use super::*;
+-use hosted_runtimes::domain::ids::ComputerId;
++use hosted_runtimes_core::ids::ComputerId;
+ 
+ const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
+ const OTHER_TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00bb);
+diff --git a/crates/agents/team_agents/core/src/models.rs b/crates/agents/team_agents/core/src/models.rs
+index e86fd6ad999..5951ab464a9 100644
+--- a/crates/agents/team_agents/core/src/models.rs
++++ b/crates/agents/team_agents/core/src/models.rs
+@@ -8,9 +8,9 @@ use uuid::Uuid;
+ pub use agent_credentials::{AgentApiKey, RepoToken};
+ pub use agent_git::domain::voice::VoiceModel;
+ pub use harness_id::HarnessId;
+-pub use hosted_runtimes::domain::ids::ComputerId;
+-pub use hosted_runtimes::domain::models::PurchaseKey;
+-pub use hosted_runtimes::domain::size::ComputerSize;
++pub use hosted_runtimes_core::ids::ComputerId;
++pub use hosted_runtimes_core::models::PurchaseKey;
++pub use hosted_runtimes_core::size::ComputerSize;
+ 
+ /// Longest agent name, in characters.
+ pub const MAX_NAME_CHARS: usize = 64;
+@@ -327,7 +327,7 @@ impl TeamAgentStatus {
+ /// How long an invited agent may have no computer before its invite counts
+ /// as dead. The invite reserves the computer in the request that made the
+ /// account, and the slowest step it waits on, the charge, hands over to a
+-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
++/// worker after `hosted_runtimes_core::lifecycle::CHARGE_TAKEOVER` (two
+ /// minutes); this leaves ample room past that.
+ pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
+ 
+diff --git a/crates/agents/team_agents/core/src/ports.rs b/crates/agents/team_agents/core/src/ports.rs
+index c44fd698efa..fe6913278c3 100644
+--- a/crates/agents/team_agents/core/src/ports.rs
++++ b/crates/agents/team_agents/core/src/ports.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+-use hosted_runtimes::domain::{
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
++use hosted_runtimes_core::{
+     agent::{AgentEnrollment, AgentEnrollmentError},
+     enrollment::EnrollmentGeneration,
+ };
+diff --git a/crates/agents/team_agents/core/src/service.rs b/crates/agents/team_agents/core/src/service.rs
+index 081fd0b5343..de12b734502 100644
+--- a/crates/agents/team_agents/core/src/service.rs
++++ b/crates/agents/team_agents/core/src/service.rs
+@@ -2,11 +2,11 @@
+ 
+ use std::collections::BTreeMap;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AdminTeamRole, EntityAccessReceipt, MemberTeamRole, RequiredPermission,
+ };
+ use feature_flags::FeatureFlags;
+-use hosted_runtimes::domain::{
++use hosted_runtimes_core::{
+     agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
+     enrollment::EnrollmentGeneration,
+ };
+@@ -889,7 +889,7 @@ where
+ /// hosted_runtimes takes back the agent of a computer released after a failed
+ /// first start through here.
+ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+-    hosted_runtimes::domain::ports::AgentInvites
++    hosted_runtimes_core::ports::AgentInvites
+     for TeamAgentServiceImpl<
+         Repository,
+         Membership,
+diff --git a/crates/agents/team_agents/core/src/service/test.rs b/crates/agents/team_agents/core/src/service/test.rs
+index 37351f08f4c..27edff0a6ab 100644
+--- a/crates/agents/team_agents/core/src/service/test.rs
++++ b/crates/agents/team_agents/core/src/service/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{
+     atomic::{AtomicBool, Ordering},
+ };
+ 
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use feature_flags::{FlagSnapshot, FlagValue};
+ use rootcause::Report;
+ 
+diff --git a/crates/agents/team_agents/core/src/voice.rs b/crates/agents/team_agents/core/src/voice.rs
+index f3ced1c43f1..33d1d974ce2 100644
+--- a/crates/agents/team_agents/core/src/voice.rs
++++ b/crates/agents/team_agents/core/src/voice.rs
+@@ -3,7 +3,7 @@
+ 
+ use std::future::Future;
+ 
+-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
++use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
+ use feature_flags::FeatureFlags;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/team_agents/core/src/voice/test.rs b/crates/agents/team_agents/core/src/voice/test.rs
+index e5b51db94f7..558b71c8010 100644
+--- a/crates/agents/team_agents/core/src/voice/test.rs
++++ b/crates/agents/team_agents/core/src/voice/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Mutex;
+ 
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use feature_flags::{FlagSnapshot, FlagValue};
+ use macro_user_id::cowlike::CowLike;
+ use rootcause::Report;

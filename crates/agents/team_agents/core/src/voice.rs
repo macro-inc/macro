@@ -3,7 +3,7 @@
 
 use std::future::Future;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
+use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};

@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use entity_access::domain::models::EntityType;
+use entity_access_core::models::EntityType;
 use feature_flags::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 

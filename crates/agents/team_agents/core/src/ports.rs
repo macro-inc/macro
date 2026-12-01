@@ -2,8 +2,8 @@
 
 use std::future::Future;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
-use hosted_runtimes::domain::{
+use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+use hosted_runtimes_core::{
     agent::{AgentEnrollment, AgentEnrollmentError},
     enrollment::EnrollmentGeneration,
 };

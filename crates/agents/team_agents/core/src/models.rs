@@ -8,9 +8,9 @@ use uuid::Uuid;
 pub use agent_credentials::{AgentApiKey, RepoToken};
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
-pub use hosted_runtimes::domain::ids::ComputerId;
-pub use hosted_runtimes::domain::models::PurchaseKey;
-pub use hosted_runtimes::domain::size::ComputerSize;
+pub use hosted_runtimes_core::ids::ComputerId;
+pub use hosted_runtimes_core::models::PurchaseKey;
+pub use hosted_runtimes_core::size::ComputerSize;
 
 /// Longest agent name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
@@ -327,7 +327,7 @@ impl TeamAgentStatus {
 /// How long an invited agent may have no computer before its invite counts
 /// as dead. The invite reserves the computer in the request that made the
 /// account, and the slowest step it waits on, the charge, hands over to a
-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
+/// worker after `hosted_runtimes_core::lifecycle::CHARGE_TAKEOVER` (two
 /// minutes); this leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 

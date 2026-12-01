@@ -11,7 +11,7 @@
 //! It needs only two reads, both on the database pool, so the storage
 //! service composes it without the computer service.
 
-use hosted_runtimes::domain::agent::ComputerAgents;
+use hosted_runtimes_core::agent::ComputerAgents;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
