@@ -263,6 +263,14 @@ foreign keys; the broker deletes expired rows.
 - Spam/Trash candidate indexes cover `email_messages(link_id, id)` only for the corresponding positive `mailbox_state` JSON containment predicate; keep query literals aligned with the partial-index predicates.
 - If a concurrent index migration is interrupted, inspect `pg_index.indisvalid` and drop only its invalid index before retrying; `CREATE INDEX IF NOT EXISTS` would silently preserve an unusable index.
 - `idx_ep_crm_record_references_gin` (migration `20261119222316`) holds only the `entity_properties` values that reference a company or contact outside the Companies and Contacts properties and database rows. Soup's CRM property edges use it by repeating its predicate; keep the two in step. If its concurrent build is interrupted, inspect `pg_index.indisvalid` and drop only the invalid index before retrying.
+- `idx_entity_properties_updated_at_brin` (migration `20261130160254`) is a
+  block-range index for the search properties backfill's time window, made
+  for windows under about a day old. It narrows only because rows land in
+  `updated_at` order; updated rows also land in old ranges, so each day of a
+  window's age adds a tenth or so of the table to what it reads. A b-tree was
+  declined: it adds an index write to every row version for a rarely run
+  backfill. Built concurrently with no `IF NOT EXISTS`: if interrupted, drop
+  the invalid index before retrying.
 - `document::get_all_documents::get_documents_to_delete` pages expired trash in `("deletedAt", id)` order through the partial `idx_document_deleted_at_id`, under a 10 s statement timeout; keep its `ORDER BY` and keyset comparison matching that index, or each page reads the whole Document table.
 
 - `agent_correlation` owns invocation mappings; activity and scheduled-email correlation columns remain nullable for older writers. Build the activity correlation index concurrently, outside a transaction.

@@ -23,6 +23,7 @@ use super::*;
 mod channels;
 mod confinement;
 mod crm;
+mod mail_attachments;
 mod mail_sort;
 
 fn request() -> SoupFlatRequest {

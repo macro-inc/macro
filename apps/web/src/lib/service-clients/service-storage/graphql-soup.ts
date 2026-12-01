@@ -114,6 +114,7 @@ import {
   canReopenCache,
   createCacheRecovery,
 } from './cache-recovery';
+import { channelListWitnessExchange } from './channel-list-witnesses';
 import { channelMembershipReceiptExchange } from './channel-membership';
 import {
   initializeCrmCacheOwner,
@@ -538,6 +539,17 @@ export function graphqlSoupCacheUpdatesLiveSince(): number | undefined {
 }
 
 const reconnectListeners = new Set<() => void>();
+type SoupUpdateConnection = () => boolean;
+let captureCachedSoupConnection:
+  | (() => SoupUpdateConnection | undefined)
+  | undefined;
+
+/** Test whether the same cache-backed Soup subscription stayed connected through a write. */
+export function captureGraphqlSoupUpdateConnection():
+  | SoupUpdateConnection
+  | undefined {
+  return captureCachedSoupConnection?.();
+}
 
 /**
  * Hear every reconnect of the Soup GraphQL websocket after its first
@@ -851,6 +863,7 @@ export function graphqlCacheEnabled(): boolean {
 }
 
 let cachedClient: Client | undefined;
+const channelPushReceivers = new WeakMap<Client, () => boolean>();
 let cachedCacheHost: CacheHost | undefined;
 let cachedCacheCleanup: (() => void) | undefined;
 let browserCacheClientActivated = false;
@@ -993,6 +1006,11 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
 /** Cache writes reach readers of the normalized cache only while it runs. */
 export const hasGraphqlCacheHost = (): boolean =>
   graphqlCacheEnabled() && getGraphqlCacheHost() !== undefined;
+
+/** Whether this client's channel list can consume changes through the browser cache. */
+export function channelListPushesAvailable(client: Client): boolean {
+  return channelPushReceivers.get(client)?.() ?? false;
+}
 
 /**
  * Resolves the urql client, lazily assembling the cached client on first
@@ -1198,12 +1216,36 @@ export function getGraphqlSoupClient(): Client {
         );
       host = createHost(true);
       let websocketState: MutationQueueEnvironment['websocket'] = 'none';
+      let socketConnection: object | undefined;
       const graphqlWsClient = createGraphqlSoupWebSocketClient(
         subscriptionsLifecycle,
         (state) => {
           websocketState = state;
+          socketConnection = state === 'connected' ? {} : undefined;
         }
       );
+      captureCachedSoupConnection = () => {
+        const connection = socketConnection;
+        const subscription = subscriptionsLifecycle.soupSubscription();
+        // Updates must already reach the cache when the write starts and
+        // keep reaching it: a subscription the server may not have
+        // registered yet, or one whose update the cache failed to take,
+        // can miss the write's push.
+        const liveSince = subscriptionsLifecycle.updatesLiveSince();
+        if (
+          !connection ||
+          !subscription ||
+          liveSince === undefined ||
+          liveSince > Date.now() ||
+          lifetime.signal.aborted
+        )
+          return undefined;
+        return () =>
+          !lifetime.signal.aborted &&
+          socketConnection === connection &&
+          subscriptionsLifecycle.soupSubscription() === subscription &&
+          subscriptionsLifecycle.updatesLiveSince() === liveSince;
+      };
       websocketClient = graphqlWsClient;
       const mutationQueueTelemetry = createMutationQueueTelemetry({
         environment: () => ({
@@ -1264,6 +1306,7 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
+          ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),
           sessionSubscriptionExchange(
@@ -1278,6 +1321,13 @@ export function getGraphqlSoupClient(): Client {
         fetch: (input, init) => dssGraphqlFetch(input, init, host),
       });
       // Publish both resources before observing the owner's baseline.
+      if (!native)
+        channelPushReceivers.set(
+          client,
+          () =>
+            websocketState === 'connected' &&
+            subscriptionsLifecycle.receivesSoupUpdates()
+        );
       cachedClient = client;
       cachedCacheHost = host;
       // A replacement stays blocked until its persisted queue is readable.

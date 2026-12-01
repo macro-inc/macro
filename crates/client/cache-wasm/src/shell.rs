@@ -947,6 +947,14 @@ struct JsWalCheckpoint {
     backfilled_frames: u64,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsAttachmentFactsStep {
+    documents: u64,
+    done: bool,
+    ran: bool,
+}
+
 #[wasm_bindgen]
 pub struct CacheEngine {
     state: Rc<Mutex<CacheState>>,
@@ -2029,6 +2037,31 @@ impl CacheEngine {
                 ran: checkpoint.ran,
                 wal_frames: checkpoint.wal_frames,
                 backfilled_frames: checkpoint.backfilled_frames,
+            })
+        })
+    }
+
+    /// Writes the next batch of the Mail attachment facts a cache stored before
+    /// it had them, in a transaction of its own. The worker calls it between
+    /// requests, when its queue is empty, until it resolves `done`; until then,
+    /// and while a shadow composed before them is left, the lists that read
+    /// the facts are answered from the server. Resolves to
+    /// `{documents, done, ran}`, where `ran` is false for a cache that already
+    /// had its facts, for which no batch ran; a failed batch rejects, writes
+    /// nothing, and the next call tries it again.
+    #[wasm_bindgen(js_name = writeAttachmentFacts)]
+    pub fn write_attachment_facts(&self) -> js_sys::Promise {
+        let state = self.state.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            let storage = turso_storage(state.engine_mut()?.storage());
+            let ran = storage.attachment_facts_pending();
+            let result = storage.write_attachment_facts();
+            let step = state.engine_result(result.map_err(EngineError::Storage))?;
+            to_js(&JsAttachmentFactsStep {
+                documents: step.documents,
+                done: step.done,
+                ran,
             })
         })
     }
