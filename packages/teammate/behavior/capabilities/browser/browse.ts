@@ -165,7 +165,7 @@ export type Seen = {
   readonly path?: string;
   /** For `page`: where a script's own connection attaches, and to which tab. */
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
-  /** For `observe` and `act`: the fast loop's view of the page. Page text in it goes only to the decision models. */
+  /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
   readonly observed?: Observed;
 };
 
@@ -283,6 +283,15 @@ export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
         tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
   ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+  ...(seen.observed === undefined
+    ? {}
+    : {
+        observed: {
+          ...seen.observed,
+          title: pageSays(seen.observed.title),
+          text: pageSays(seen.observed.text),
+        },
+      }),
 });
 
 /**

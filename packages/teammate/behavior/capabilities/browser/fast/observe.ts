@@ -4,6 +4,7 @@
  * human check shows, and a fingerprint to tell whether a step changed
  * anything. Pure: the session reads the page, this reads the snapshot.
  */
+import { createHash } from 'node:crypto';
 import {
   type Control,
   controlsOf,
@@ -102,7 +103,27 @@ const alsoNamed = (
   ]),
 ];
 
-const hash = (text: string): string => Bun.hash(text).toString(36);
+/** A field named for a password, a passcode or a PIN: never typed by the loop, and its value never read. */
+const passwordName = /\bpass(word|code|phrase)\b|\bpin\b/i;
+
+/** The most of a title an observation keeps. */
+const mostTitle = 300;
+
+/**
+ * What a field holds, as the models may see it: a password's or a code's
+ * value never leaves the session's process, only whether it is filled.
+ */
+const masked = (control: Control, hidden: ReadonlySet<string>): Control =>
+  hidden.has(control.ref)
+    ? {
+        ...control,
+        value: '',
+        states: [...control.states, control.value === '' ? 'empty' : 'filled'],
+      }
+    : control;
+
+const digest = (value: unknown): string =>
+  createHash('sha256').update(JSON.stringify(value)).digest('base64url');
 
 /** Reads an observation off a snapshot taken with boxes. */
 export const observe = ({
@@ -123,20 +144,24 @@ export const observe = ({
   readonly emails?: readonly string[];
 }): Observed => {
   const nodes = parseSnapshot(snapshot);
-  const controls = controlsOf(nodes, viewport);
+  const seen = controlsOf(nodes, viewport);
+  const passwords = alsoNamed(secrets, seen, passwordName);
+  const codeFields = alsoNamed(codes, seen, codeName).filter(
+    (ref) => !passwords.includes(ref)
+  );
+  const hidden = new Set([...passwords, ...codeFields]);
+  const controls = seen.map((control) => masked(control, hidden));
   const text = visibleText(nodes, viewport);
   return {
     url,
-    title,
+    title: title.slice(0, mostTitle),
     viewport,
     controls,
     text,
-    secrets,
-    codes: alsoNamed(codes, controls, codeName).filter(
-      (ref) => !secrets.includes(ref)
-    ),
+    secrets: passwords,
+    codes: codeFields,
     emails: alsoNamed(emails, controls, emailName).filter(
-      (ref) => !secrets.includes(ref)
+      (ref) => !hidden.has(ref)
     ),
     challenge: nodes.some(
       (node) =>
@@ -146,18 +171,17 @@ export const observe = ({
           node.role === 'heading') &&
         challenge.test(`${node.name} ${node.value}`)
     ),
-    fingerprint: hash(
-      JSON.stringify([
-        url,
-        controls.map((control) => [
-          control.ref,
-          control.name,
-          control.value,
-          control.states,
-        ]),
-        text,
-      ])
-    ),
+    // Only compared: a digest, so no page text travels in it.
+    fingerprint: digest([
+      url,
+      controls.map((control) => [
+        control.ref,
+        control.name,
+        control.value,
+        control.states,
+      ]),
+      text,
+    ]),
   };
 };
 

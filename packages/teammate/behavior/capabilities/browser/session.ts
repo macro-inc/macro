@@ -136,8 +136,6 @@ const ViewportSchema = z.object({ width: z.number(), height: z.number() });
 /** A role the snapshot named, as Playwright's getByRole takes it. */
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
 
-class Stale extends Error {}
-
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
   endpoint,
@@ -565,7 +563,7 @@ export const browserSession = ({
     await refuseWhileDialog(live);
     const page = live.page;
     if (act.expect !== undefined && page.url() !== act.expect.url)
-      throw new Stale(`${staleMark} the page moved on since the decision`);
+      throw new Error(`${staleMark} the page moved on since the decision`);
     const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
     if (node !== undefined && act.expect !== undefined) {
       // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
@@ -581,7 +579,7 @@ export const browserSession = ({
         .count()
         .catch(() => 0);
       if (same === 0)
-        throw new Stale(`${staleMark} the element changed since the decision`);
+        throw new Error(`${staleMark} the element changed since the decision`);
     }
     const opens = dialogOpens(live);
     const run = async (): Promise<void> => {

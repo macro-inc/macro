@@ -8,12 +8,14 @@
  * typed field value; never a selector, a coordinate or code.
  */
 import type { Trace } from '../../../agent/claude.ts';
-import { type Step, type Stepped, staleMark } from '../browse.ts';
+import { type Step, type Stepped, staleMark, untrusted } from '../browse.ts';
 import {
   type Control,
   describe,
   headsOf,
   type Operation,
+  type Target,
+  type Targeted,
 } from './candidates.ts';
 import {
   type Confidence,
@@ -113,6 +115,33 @@ const failuresAllowed = 2;
 /** Recent actions the models see. */
 const recentShown = 8;
 
+/** The most control lines one decision sees: the heads' candidates first, so every request fits its 64 KiB. */
+const mostControlLines = 120;
+/** The most of a URL the models see. */
+const mostUrl = 300;
+/** The most of a page-given name a hand-back's detail quotes. */
+const mostNamed = 80;
+
+/** The controls the decision model sees: every head's candidates first, then the rest, capped. */
+const shownControls = (
+  controls: readonly Control[],
+  heads: Readonly<Record<Targeted, readonly Target[]>>
+): readonly string[] => {
+  const candidates = new Set(
+    Object.values(heads).flatMap((head) => head.map((target) => target.ref))
+  );
+  return [
+    ...controls.filter((control) => candidates.has(control.ref)),
+    ...controls.filter((control) => !candidates.has(control.ref)),
+  ]
+    .slice(0, mostControlLines)
+    .map(line);
+};
+
+/** A page-given name quoted in a hand-back, as untrusted page data. */
+const quoted = (name: string): string =>
+  untrusted(JSON.stringify(name.slice(0, mostNamed)));
+
 const line = (control: Control): string =>
   `[${control.ref}] ${describe(control)}`;
 
@@ -211,16 +240,26 @@ export const runSubgoal = (
             goal,
             rules,
             page: {
-              url: observed.url,
+              url: observed.url.slice(0, mostUrl),
               title: observed.title,
               text: observed.text,
             },
-            controls: controls.map(line),
+            controls: shownControls(controls, heads),
             recent: recent.slice(-recentShown),
           };
           const asked = ports.now();
           // The SDK call carries the active span's trace: this step's.
-          const answers = await ports.decide({ input, questions });
+          let answers: Answers;
+          try {
+            answers = await ports.decide({ input, questions });
+          } catch (error) {
+            span.set('browser.fast.outcome', 'decision_failed');
+            span.fail?.('browser_fast_decision_failed');
+            return {
+              end: 'unanswered',
+              detail: `the decision model didn't answer: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : String(error)}`,
+            };
+          }
           const decideMs = ports.now() - asked;
           decisions++;
           questionsAsked += count;
@@ -244,6 +283,17 @@ export const runSubgoal = (
             span.set('browser.fast.target_p', targetPick.probability);
             span.set('browser.fast.target_margin', targetPick.margin);
           }
+          if (!sure(decision, confidence)) {
+            span.set('browser.fast.outcome', 'unsure');
+            const targetSays =
+              target === undefined || targetPick === undefined
+                ? ''
+                : `, ${target.ref} at ${targetPick.probability.toFixed(2)}`;
+            return {
+              end: 'unsure',
+              detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays})`,
+            };
+          }
           if (operation === 'DONE') {
             span.set('browser.fast.outcome', 'done');
             return {
@@ -258,24 +308,13 @@ export const runSubgoal = (
               detail: 'nothing on the page can make progress',
             };
           }
-          if (!sure(decision, confidence)) {
-            span.set('browser.fast.outcome', 'unsure');
-            const targetSays =
-              target === undefined || targetPick === undefined
-                ? ''
-                : `, ${target.ref} at ${targetPick.probability.toFixed(2)}`;
-            return {
-              end: 'unsure',
-              detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays})`,
-            };
-          }
           const control = controls.find((each) => each.ref === target?.ref);
           const typing =
             operation === 'TYPE_TEXT' && target !== undefined
               ? target.ref
               : undefined;
           const named =
-            control === undefined ? '' : `, ${JSON.stringify(control.name)}`;
+            control === undefined ? '' : `, ${quoted(control.name)}`;
           if (typing !== undefined && observed.secrets.includes(typing)) {
             span.set('browser.fast.outcome', 'secret_field');
             return {
@@ -297,7 +336,7 @@ export const runSubgoal = (
           let keys = false;
           if (codeField && mail !== undefined) {
             const waiting = ports.now();
-            const code = await mail.code(goal);
+            const code = await mail.code();
             textMs = ports.now() - waiting;
             span.set('browser.fast.code_ms', textMs);
             span.set('browser.fast.typed_from', 'mailbox_code');
@@ -305,7 +344,7 @@ export const runSubgoal = (
               span.set('browser.fast.outcome', 'no_code');
               return {
                 end: 'no_code',
-                detail: `no code reached your mailbox for ${JSON.stringify(control?.name ?? 'the code field')} (ref ${typing}); check listMyEmail, or ask for a new code`,
+                detail: `no code reached your mailbox for the code field (ref ${typing}); check listMyEmail, or ask for a new code`,
               };
             }
             text = code;
@@ -320,8 +359,9 @@ export const runSubgoal = (
             span.set('browser.fast.typed_from', 'own_address');
           } else if (operation === 'TYPE_TEXT' && control !== undefined) {
             const writing = ports.now();
-            const written = parseText(
-              await ports.write({
+            // A model answer that isn't a value is no value: hand back rather than throw.
+            const written = await ports
+              .write({
                 goal,
                 field: {
                   role: control.role,
@@ -334,7 +374,8 @@ export const runSubgoal = (
                 },
                 recent: recent.slice(-recentShown),
               })
-            );
+              .then(parseText)
+              .catch(() => undefined);
             textMs = ports.now() - writing;
             textCalls++;
             span.set('browser.fast.text_ms', textMs);
@@ -342,7 +383,7 @@ export const runSubgoal = (
               span.set('browser.fast.outcome', 'no_text');
               return {
                 end: 'no_text',
-                detail: `the goal doesn't say what to type into ${JSON.stringify(control.name)} (ref ${control.ref})`,
+                detail: `the goal doesn't say what to type into ${quoted(control.name)} (ref ${control.ref})`,
               };
             }
             text = written;

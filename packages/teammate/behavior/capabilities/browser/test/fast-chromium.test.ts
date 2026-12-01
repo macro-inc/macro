@@ -91,6 +91,18 @@ const refOf = (input: DecisionInput, prefix: string): string | undefined =>
     .exec(input.controls.find((line) => line.includes(`] ${prefix}`)) ?? '')
     ?.at(1);
 
+/** Like Jev: every question gets an answer, 0 unless the policy gives one. */
+const everyAnswered = (
+  questions: Readonly<Record<string, string>>,
+  answers: Answers
+): Answers => ({
+  probabilities: {
+    ...Object.fromEntries(Object.keys(questions).map((key) => [key, 0])),
+    ...answers.probabilities,
+  },
+  unanswered: [],
+});
+
 /** Fill the name, pick Norway, save, then DONE: what a good decision model would do here. */
 const formPolicy = (input: DecisionInput): Answers => {
   const name = refOf(input, 'textbox "Name"');
@@ -144,9 +156,9 @@ test.skipIf(executable === null)(
     const outcome = await runSubgoal(
       {
         step: run,
-        decide: async ({ input }) => {
+        decide: async ({ input, questions }) => {
           seen.push(input);
-          return formPolicy(input);
+          return everyAnswered(questions, formPolicy(input));
         },
         write: async () => ({ text: 'Ada Lovelace' }),
         trace: passthrough,
@@ -181,20 +193,20 @@ test.skipIf(executable === null)(
     const outcome = await runSubgoal(
       {
         step: run,
-        decide: async ({ input }) => {
+        decide: async ({ input, questions }) => {
           const email = refOf(input, 'textbox "Email"');
           const password = refOf(input, 'textbox "Password"');
           const emailLine =
             input.controls.find((line) => line.includes('textbox "Email"')) ??
             '';
           const target = emailLine.includes('=') ? password : email;
-          return {
+          return everyAnswered(questions, {
             probabilities: {
               'op:TYPE_TEXT': 0.9,
               [`TYPE_TEXT:${target}`]: 0.9,
             },
             unanswered: [],
-          };
+          });
         },
         write: async () => {
           written++;

@@ -145,10 +145,17 @@ test('reads only the chosen operation’s head, and an unanswered head decides n
     TYPE_TEXT: [{ key: 'e3', ref: 'e3' }],
     SELECT: [],
   };
-  const decision = decide(heads, {
+  const operationsAnswered = {
     'op:CLICK': 0.8,
     'op:TYPE_TEXT': 0.3,
+    'op:SCROLL_UP': 0,
+    'op:SCROLL_DOWN': 0,
+    'op:WAIT': 0,
     'op:DONE': 0.05,
+    'op:BLOCKED': 0,
+  };
+  const decision = decide(heads, {
+    ...operationsAnswered,
     'CLICK:e10': 0.9,
     'CLICK:e9': 0.2,
     'TYPE_TEXT:e3': 0.99,
@@ -161,16 +168,26 @@ test('reads only the chosen operation’s head, and an unanswered head decides n
   if (decision.kind !== 'act') throw new Error('expected an action');
   expect(decision.operationPick.margin).toBeCloseTo(0.5);
   expect(sure(decision, defaultConfidence)).toBe(true);
+  expect(decide(heads, { ...operationsAnswered, 'CLICK:e10': 0.9 })).toEqual({
+    kind: 'unanswered',
+    why: '1 of 2 CLICK target questions went unanswered',
+  });
   expect(decide(heads, { 'op:CLICK': 0.8 })).toEqual({
     kind: 'unanswered',
-    why: 'no CLICK target question was answered',
+    why: '6 of 7 operation questions went unanswered',
   });
   expect(decide(heads, {})).toMatchObject({ kind: 'unanswered' });
 });
 
 test('a close call between operations is not sure', () => {
   const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [] };
-  const decision = decide(heads, { 'op:WAIT': 0.5, 'op:DONE': 0.45 });
+  const decision = decide(heads, {
+    'op:SCROLL_UP': 0,
+    'op:SCROLL_DOWN': 0,
+    'op:WAIT': 0.5,
+    'op:DONE': 0.45,
+    'op:BLOCKED': 0,
+  });
   if (decision.kind !== 'act') throw new Error('expected an action');
   expect(sure(decision, defaultConfidence)).toBe(false);
 });
@@ -235,8 +252,16 @@ const scripted = ({
           return { url: 'https://x.test/', title: 'X', snapshot: 'final' };
         return current();
       },
-      decide: async (): Promise<Answers> => ({
-        probabilities: answers[asked++] ?? {},
+      // Like Jev: every question gets an answer, 0 unless the script says otherwise.
+      decide: async ({
+        questions,
+      }: {
+        readonly questions: Readonly<Record<string, string>>;
+      }): Promise<Answers> => ({
+        probabilities: {
+          ...Object.fromEntries(Object.keys(questions).map((key) => [key, 0])),
+          ...answers[asked++],
+        },
         unanswered: [],
       }),
       write: async () => texts[written++],

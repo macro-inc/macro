@@ -50,7 +50,8 @@ type FastNeeds = Needs &
  * relying on it. `handed_back` says why in `reason` and `detail` (a password
  * field, a human check, a value the goal doesn't give, unsure, stuck); do
  * that part yourself, then carry on by hand or with another subgoal. It never
- * types a password or a code: paste those (pasteInto).
+ * types a password (paste it with pasteInto); an email field gets your own
+ * address and a code field the code your own mailbox receives.
  */
 export const runSubgoal = (
   needs: FastNeeds,
@@ -69,7 +70,6 @@ export const runSubgoal = (
             mail: () =>
               beginMail({
                 mailbox,
-                write: writeThroughMacro(needs.macro),
                 sleep: needs.clock.sleep,
                 now: () => needs.clock.now().epochMilliseconds,
               }),

@@ -129,29 +129,41 @@ export type Decision =
 
 /**
  * Reads the answers: the operation head first, then only the chosen
- * operation's target head. A head whose questions all went unanswered
- * decides nothing.
+ * operation's target head. A head with any question unanswered (its request
+ * failed or ran late) decides nothing: its best answer could be the one
+ * missing.
  */
 export const decide = (
   heads: Readonly<Record<Targeted, readonly Target[]>>,
   probabilities: Readonly<Record<string, number>>
 ): Decision => {
+  const allowed = allowedOperations(heads);
+  const missing = allowed.filter(
+    (operation) => probabilities[operationKey(operation)] === undefined
+  ).length;
   const operationPick = best(
-    allowedOperations(heads),
+    allowed,
     (operation) => probabilities[operationKey(operation)]
   );
-  if (operationPick === undefined)
-    return { kind: 'unanswered', why: 'no operation question was answered' };
-  const operation = operationPick.choice;
-  if (!isTargeted(operation)) return { kind: 'act', operation, operationPick };
-  const targetPick = best(
-    heads[operation],
-    (target) => probabilities[targetKey(operation, target)]
-  );
-  if (targetPick === undefined)
+  if (operationPick === undefined || missing > 0)
     return {
       kind: 'unanswered',
-      why: `no ${operation} target question was answered`,
+      why: `${missing} of ${allowed.length} operation questions went unanswered`,
+    };
+  const operation = operationPick.choice;
+  if (!isTargeted(operation)) return { kind: 'act', operation, operationPick };
+  const head = heads[operation];
+  const unanswered = head.filter(
+    (target) => probabilities[targetKey(operation, target)] === undefined
+  ).length;
+  const targetPick = best(
+    head,
+    (target) => probabilities[targetKey(operation, target)]
+  );
+  if (targetPick === undefined || unanswered > 0)
+    return {
+      kind: 'unanswered',
+      why: `${unanswered} of ${head.length} ${operation} target questions went unanswered`,
     };
   return {
     kind: 'act',
