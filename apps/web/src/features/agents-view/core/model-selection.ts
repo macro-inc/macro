@@ -44,8 +44,11 @@ export function modelSelection(
       }))
       .filter((provider) => provider.options.length > 0),
     allModels,
-    agents: agents.filter((agent) =>
-      agent.name.toLocaleLowerCase().includes(search)
+    // The handle too: Grok Build, renamed from Cursor, is still `cursor`.
+    agents: agents.filter(
+      (agent) =>
+        agent.name.toLocaleLowerCase().includes(search) ||
+        agent.handle.toLocaleLowerCase().includes(search)
     ),
   };
 }

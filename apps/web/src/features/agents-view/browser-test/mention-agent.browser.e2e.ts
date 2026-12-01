@@ -39,6 +39,10 @@ test('an @mentioned agent becomes the active agent and gets the prompt', async (
   await expect(chat).toHaveAttribute('data-checked');
 
   await page.getByRole('textbox').first().click();
+  // Grok Build was Cursor: its former name still finds it.
+  await page.keyboard.type('@Cur', { delay: 60 });
+  await expect(page.getByText(/^Grok Build/).first()).toBeVisible();
+  for (const _ of '@Cur') await page.keyboard.press('Backspace');
   await mention(page, 'Gro', 'Grok Build');
   await expect(code).toHaveAttribute('data-checked');
   await expect(

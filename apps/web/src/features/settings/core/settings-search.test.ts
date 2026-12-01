@@ -63,6 +63,10 @@ describe('individual settings search', () => {
     }));
     expect(searchSettings(groups, 'signature')).toEqual([]);
   });
+  it('finds the Grok Build connection by its new and former names', () => {
+    expect(search('grok build')[0].tab).toBe('Harness');
+    expect(search('grok')[0].tab).toBe('Harness');
+  });
   it('keeps runtime credentials separate from Macro API keys', () => {
     expect(search('cursor')[0].tab).toBe('Harness');
     expect(search('cursor').some((item) => item.tab === 'API Keys')).toBe(

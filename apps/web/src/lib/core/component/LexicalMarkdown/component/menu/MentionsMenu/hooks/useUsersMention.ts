@@ -95,10 +95,6 @@ const GROUPS = [
 ] as const;
 
 /**
- * Hook for managing user mentions in the mentions menu.
- * Handles user list retrieval, search, filtering, and special groups.
- */
-/**
  * Cursor is now Grok Build: its bot keeps answering to `@cursor` in the
  * search, so people who still type the old name find it.
  */
@@ -106,6 +102,10 @@ function formerHandle(id: string): string {
   return isCursorBotId(id) ? ` | ${CURSOR_BOT_HANDLE}` : '';
 }
 
+/**
+ * Hook for managing user mentions in the mentions menu.
+ * Handles user list retrieval, search, filtering, and special groups.
+ */
 export function useUsersMention(
   options: UseUsersMentionOptions
 ): UseUsersMentionResult {
@@ -157,7 +157,7 @@ export function useUsersMention(
           lastInteraction:
             quickAccess.interactionForUser(user.id) ?? user.lastInteraction,
         },
-        searchText: `${user.name || user.email} | ${user.email}${formerHandle(user.id)}`,
+        searchText: `${user.name || user.email} | ${user.email}`,
       };
     });
   });
@@ -170,7 +170,7 @@ export function useUsersMention(
 
     return createFreshSearch<UserItem>({
       config: { ...baseConfig, ...NAME_MATCH_RANKING },
-      getName: (item) => item.searchText,
+      getName: (item) => `${item.searchText}${formerHandle(item.id)}`,
       getDisplayName: (item) => item.data.name || item.data.email,
       isPersonItem: (item) => !isBotMentionUser(item),
       getTimestamp: (item) => ({

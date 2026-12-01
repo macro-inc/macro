@@ -37,7 +37,7 @@ const PEOPLE: UserItem[] = [
   kind: 'user',
   bucket: 'person',
   id,
-  searchText: name,
+  searchText: `${name} | ${email}`,
   sortTimestamp: 1_000 - index,
   timestamps: {},
   data: { id, name, email },
