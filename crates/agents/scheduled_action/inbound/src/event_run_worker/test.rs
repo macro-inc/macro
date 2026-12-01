@@ -227,7 +227,19 @@ struct Requeueing {
     finish: tokio::sync::Notify,
     done: std::sync::atomic::AtomicBool,
 }
-impl EventRunDispatch for Arc<Requeueing> {
+/// The queue the worker polls, shared with the test that steers it.
+#[derive(Clone)]
+struct SharedQueue(Arc<Requeueing>);
+
+impl std::ops::Deref for SharedQueue {
+    type Target = Requeueing;
+
+    fn deref(&self) -> &Requeueing {
+        &self.0
+    }
+}
+
+impl EventRunDispatch for SharedQueue {
     async fn pending(&self, _: PageSize) -> Result<Vec<PendingEventRun>, Report> {
         Ok(if self.done.load(Ordering::SeqCst) {
             Vec::new()
@@ -261,7 +273,7 @@ async fn a_run_still_pending_during_dispatch_is_not_dispatched_again() {
     let shutdown = CancellationToken::new();
     let executions = TaskTracker::new();
     let worker = tokio::spawn(run(
-        Arc::clone(&queue),
+        SharedQueue(Arc::clone(&queue)),
         shutdown.clone(),
         executions.clone(),
         page_size(),

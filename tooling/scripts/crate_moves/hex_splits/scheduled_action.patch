@@ -1683,6 +1683,40 @@ index 2194fd47670..81fc812915f 100644
  bot_id = { workspace = true, features = ["test-utils"] }
  chrono = { workspace = true }
  serde_json = { workspace = true }
+diff --git a/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs b/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
+index 2e886472106..2ff92c422a5 100644
+--- a/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
++++ b/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
+@@ -227,7 +227,19 @@ struct Requeueing {
+     finish: tokio::sync::Notify,
+     done: std::sync::atomic::AtomicBool,
+ }
+-impl EventRunDispatch for Arc<Requeueing> {
++/// The queue the worker polls, shared with the test that steers it.
++#[derive(Clone)]
++struct SharedQueue(Arc<Requeueing>);
++
++impl std::ops::Deref for SharedQueue {
++    type Target = Requeueing;
++
++    fn deref(&self) -> &Requeueing {
++        &self.0
++    }
++}
++
++impl EventRunDispatch for SharedQueue {
+     async fn pending(&self, _: PageSize) -> Result<Vec<PendingEventRun>, Report> {
+         Ok(if self.done.load(Ordering::SeqCst) {
+             Vec::new()
+@@ -261,7 +273,7 @@ async fn a_run_still_pending_during_dispatch_is_not_dispatched_again() {
+     let shutdown = CancellationToken::new();
+     let executions = TaskTracker::new();
+     let worker = tokio::spawn(run(
+-        Arc::clone(&queue),
++        SharedQueue(Arc::clone(&queue)),
+         shutdown.clone(),
+         executions.clone(),
+         page_size(),
 diff --git a/crates/agents/scheduled_action/outbound/Cargo.toml b/crates/agents/scheduled_action/outbound/Cargo.toml
 index c2a4e7fbe17..0993d09d75b 100644
 --- a/crates/agents/scheduled_action/outbound/Cargo.toml
@@ -1719,10 +1753,10 @@ index f4f995ebcb9..3c827458d17 100644
  
 diff --git a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
 new file mode 100644
-index 00000000000..f1ff4856943
+index 00000000000..a184482fcd1
 --- /dev/null
 +++ b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,321 @@
 +//! The service's routine check against the Postgres draft store: a draft's
 +//! session hands its check back through the rows, across replicas.
 +
@@ -1738,6 +1772,7 @@ index 00000000000..f1ff4856943
 +use anyhow::Result;
 +use bots::domain::models::AgentMcpServer;
 +use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use macro_user_id::user_id::MacroUserIdStr;
 +use macro_uuid::{Uuid, generate_uuid_v7};
 +use model_owner::CreationPrincipal;
 +use serde_json::json;

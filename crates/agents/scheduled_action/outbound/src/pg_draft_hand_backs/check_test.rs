@@ -13,6 +13,7 @@ use agent_session::domain::routines::{
 use anyhow::Result;
 use bots::domain::models::AgentMcpServer;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
 use model_owner::CreationPrincipal;
 use serde_json::json;
