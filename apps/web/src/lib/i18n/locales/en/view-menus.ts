@@ -146,7 +146,7 @@ export default {
   teamMembersUnavailable: 'Team members could not be loaded.',
   inviteAddress: 'Invite {{email}}',
   addressWithoutAccount:
-    '{{email}} isn’t on Macro yet. Share it with them to invite them.',
+    '{{email}} isn’t on Macro yet. Share with them to invite them.',
   addressLookupFailed: 'Couldn’t look up {{email}}.',
   createdBy: 'Created by',
   searchCreators: 'Search creators...',

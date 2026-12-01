@@ -684,13 +684,14 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
     return tabs;
   });
 
+  // Someone to send to was filled in, so Share comes first even with
+  // requests waiting for review.
+  const reviewFirst = () =>
+    !props.initialRecipients?.length &&
+    props.requests.state()?.canReview &&
+    (props.requests.state()?.pendingCount ?? 0) > 0;
   const effectiveActiveTab = createMemo(() => {
-    const tab =
-      activeTab() ??
-      (props.requests.state()?.canReview &&
-      (props.requests.state()?.pendingCount ?? 0) > 0
-        ? 'people'
-        : 'share');
+    const tab = activeTab() ?? (reviewFirst() ? 'people' : 'share');
     return mobileTabs().find((t) => t.value === tab) ? tab : 'share';
   });
 

@@ -34,6 +34,8 @@ const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
 const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 // Names of the people with a Macro account, by user ID.
 const accounts = vi.hoisted(() => new Map<string, string>());
+// User IDs whose account lookup fails.
+const failedLookups = vi.hoisted(() => new Set<string>());
 // The Share invites a picker opened, by task.
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
 
@@ -72,10 +74,14 @@ vi.mock('@queries/auth/macro-account', () => ({
     get isPending() {
       return userId() === undefined;
     },
-    isError: false,
+    get isError() {
+      const id = userId();
+      return id !== undefined && failedLookups.has(id);
+    },
+    isRefetchError: false,
     get data() {
       const id = userId();
-      if (id === undefined) return undefined;
+      if (id === undefined || failedLookups.has(id)) return undefined;
       const name = accounts.get(id);
       return name === undefined ? null : { id, name };
     },
@@ -314,6 +320,7 @@ beforeAll(() => {
 beforeEach(() => {
   team.members = TEAM;
   accounts.clear();
+  failedLookups.clear();
   invites.length = 0;
 });
 
@@ -846,6 +853,46 @@ describe('assigning by a whole address', () => {
       expect(onSave).not.toHaveBeenCalled();
     }
   );
+
+  it('invites from a sheet without applying the picks made before', async () => {
+    const onSave = setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      property,
+      EntitySheetEditor
+    );
+    fireEvent.click(screen.getByText('Teammate'));
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'new@example.com' },
+    });
+    fireEvent.click(await screen.findByText('Invite new@example.com'));
+    await waitFor(() =>
+      expect(invites).toEqual([{ taskId: 'task-id', email: 'new@example.com' }])
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('drops a found person once the address names someone else', async () => {
+    accounts.set(freelancerId, 'Free Lancer');
+    setup();
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
+    await screen.findByText('Free Lancer');
+    fireEvent.input(input, { target: { value: 'new@example.com' } });
+    await screen.findByText(/new@example\.com isn’t on Macro yet/);
+    expect(screen.queryByText('Free Lancer')).toBeNull();
+  });
+
+  it('says when an address could not be looked up, offering nothing to pick', async () => {
+    failedLookups.add(freelancerId);
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    const input = screen.getByRole('textbox');
+    fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
+    await screen.findByText('Couldn’t look up freelancer@example.com.');
+    expect(screen.queryByText(/Invite/)).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(screen.getByText('Dismiss'));
+    expect(onSave).not.toHaveBeenCalled();
+  });
 
   it.each([
     { name: 'a new task', selfFilter: undefined },

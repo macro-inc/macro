@@ -64,10 +64,14 @@ export function createAddressLookup(options: {
     if (settled() !== address || account.isPending) {
       return { t: 'pending', address };
     }
-    if (account.isError) return { t: 'failed', address };
+    // A failed refetch keeps the answer already read.
+    if (account.isError && !account.isRefetchError) {
+      return { t: 'failed', address };
+    }
 
     const found = account.data;
     if (!found) return { t: 'no-account', address };
+    if (found.id !== emailToId(address)) return { t: 'pending', address };
     return {
       t: 'account',
       user: { id: found.id, email: address, name: found.name || address },

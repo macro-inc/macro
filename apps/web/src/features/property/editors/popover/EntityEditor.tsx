@@ -1,6 +1,7 @@
 import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -62,19 +63,23 @@ type EntityEditorBodyProps = EntityEditorProps & {
 
 /**
  * Share's invite for an address with no Macro account, offered while the
- * editor is on a task that exists. Its Share opens beside the picker, which
- * closes first.
+ * editor is on a task that exists. Its Share opens beside the picker once
+ * the picker has closed (a popover saves first), and a hover card showing
+ * the task stays open until Share closes, since Share belongs to it.
  */
 function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
+  const ctx = useProperty();
   const [invitee, setInvitee] = createSignal<string>();
+  useHoldParentHoverCardOpen(() => invitee() !== undefined);
   const taskId = () => {
     const filter = selfFilter();
     return filter?.entityType === 'TASK' ? filter.blockId : undefined;
   };
+  const openInvitee = () => (ctx.editorOpen() ? undefined : invitee());
   const Launcher = () => (
     <Show when={taskId()}>
       {(id) => (
-        <Show when={invitee()} keyed>
+        <Show when={openInvitee()} keyed>
           {(email) => (
             <Suspense>
               <TaskShareInvite

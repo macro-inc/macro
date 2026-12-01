@@ -48,6 +48,7 @@ vi.mock('@queries/auth/macro-account', () => ({
       return userId() === undefined;
     },
     isError: false,
+    isRefetchError: false,
     get data() {
       const id = userId();
       if (id === undefined) return undefined;

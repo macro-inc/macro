@@ -681,8 +681,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       email: typed.address,
       label: t('viewMenus.inviteAddress', { email: typed.address }),
       checkbox: false,
+      // Leaves the picker as Escape does: a popover saves its picks, a
+      // sheet drops them, since only Done applies a sheet's picks.
       choose: () => {
-        props.onClose?.();
+        (props.onCancel ?? props.onClose)?.();
         invite(typed.address);
       },
     };
