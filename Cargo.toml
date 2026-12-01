@@ -549,6 +549,9 @@ members = [
   "crates/platform/agent_correlation/outbound",
   "crates/platform/feature_flags/core",
   "crates/platform/feature_flags/outbound",
+  "crates/whatsapp/whatsapp_linked/core",
+  "crates/whatsapp/whatsapp_linked/inbound",
+  "crates/whatsapp/whatsapp_linked/outbound",
 ]
 
 [workspace.dependencies]
@@ -1487,6 +1490,9 @@ webhook_outbound = { path = "crates/integrations/webhook/outbound", default-feat
 webhook_signature = { path = "crates/integrations/webhook_signature" }
 whatsapp_fake_server = { path = "crates/whatsapp/whatsapp_fake_server" }
 whatsapp_linked = { path = "crates/whatsapp/whatsapp_linked" }
+whatsapp_linked_core = { path = "crates/whatsapp/whatsapp_linked/core", default-features = false }
+whatsapp_linked_inbound = { path = "crates/whatsapp/whatsapp_linked/inbound", default-features = false }
+whatsapp_linked_outbound = { path = "crates/whatsapp/whatsapp_linked/outbound", default-features = false }
 whatsapp_session_service = { path = "services/whatsapp_session_service" }
 whatsapp_store_pg = { path = "crates/whatsapp/whatsapp_store_pg" }
 whatsmeow = { path = "crates/whatsapp/whatsmeow" }

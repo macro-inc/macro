@@ -18,12 +18,12 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 
 ## Start here
 
-- `src/domain/service.rs`: DSS use cases for the account, pairing and chat
-  list. `src/domain/provider.rs`: `ChatProvider` for WhatsApp (adoption
+- `core/src/service.rs`: DSS use cases for the account, pairing and chat
+  list. `core/src/provider.rs`: `ChatProvider` for WhatsApp (adoption
   validation, who can send, members, names, the send outbox).
-- `src/domain/session.rs` + `src/domain/events.rs`: the session-service API and
+- `core/src/session.rs` + `core/src/events.rs`: the session-service API and
   its event types (no whatsmeow types).
-- `src/outbound/pg/ingest.rs`: canonical identity `(binding, person, source id)`,
+- `outbound/src/pg/ingest.rs`: canonical identity `(binding, person, source id)`,
   quarantine, deferral and the standalone message write. Senders are resolved
   first (`resolve_sender_in`): WhatsApp's from-me flag means the account's own
   identity; a LID-only sender takes its phone number from the account's roster
@@ -41,7 +41,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   as unread. `GroupRepository::people` names the WhatsApp ids in mentions and
   system lines and the stored senders, reactors and voters for
   `external_chat`'s timeline view, and `chat_roster` the members, both through
-  `src/domain/people.rs` (`ChatNames`): the owner's chat-list name for any
+  `core/src/people.rs` (`ChatNames`): the owner's chat-list name for any
   alias, else the stored WhatsApp name, else the phone number, with the
   profile picture the owner's account stored under any alias
   (`whatsapp_profile_picture` with a `static_file_id`). A group's or direct
@@ -50,12 +50,12 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   person (who writes as the `remote_id`) goes by it, so a direct chat's other
   person shows the chat's picture, and nobody else ever does.
   Never read the session's LID store for this. DSS stores staged pictures
-  as static files (`src/domain/pictures.rs`, woken by
+  as static files (`core/src/pictures.rs`, woken by
   `whatsapp_picture_staged`), after its other work. Poll votes are
   stored per voter in `external_chat_poll_vote` through the reaction path of
   `reserve_in`. A re-ingested message fills in `rich`/`mentions`/`forwarded`
   an earlier copy lacked (re-importing history upgrades old placeholders).
-- `src/outbound/pg/chats.rs`: the account's chat list (`whatsapp_chat`,
+- `outbound/src/pg/chats.rs`: the account's chat list (`whatsapp_chat`,
   `GET /whatsapp/chats` via `WhatsAppService::chats`) and importing earlier messages of
   added chats (`backfill_*` columns on `external_chat`; limits
   `BACKFILL_MESSAGE_LIMIT` / `BACKFILL_MAX_AGE_DAYS` in `models.rs`). The
@@ -69,7 +69,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   was imported. The phone is never asked without that Import. Saved contacts are chat-list rows with no activity. History
   messages skip the adoption-time boundary but only reach the account owner's
   own groups (`observed_bindings_in`).
-- `src/outbound/pg/lookups.rs`: phone-number lookups (`whatsapp_lookup`,
+- `outbound/src/pg/lookups.rs`: phone-number lookups (`whatsapp_lookup`,
   `POST`/`GET /whatsapp/lookups`): DSS records one (E.164 `PhoneNumber` in
   `domain/jid.rs`, human sessions only, `LOOKUP_LIMIT` per
   `LOOKUP_WINDOW_MINUTES`, a pending one of the same number is reused) and
@@ -77,7 +77,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   found number joins the chat list so `adopt` accepts it unchanged. Pending
   past `LOOKUP_EXPIRY_SECONDS` reads `failed`; rows go with the account's
   consent and after the window.
-- `src/outbound/pg/pictures.rs`: profile pictures
+- `outbound/src/pg/pictures.rs`: profile pictures
   (`whatsapp_profile_picture`, per observing account and JID, because
   WhatsApp's privacy settings differ per viewer; a chat shows what its
   owner's account sees). Adoption tracks the added group or direct chat by
@@ -99,9 +99,9 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   when the row moved on) or a failed import. `static_file_id` is the only
   column the read path joins on; a released file is queued in
   `external_chat_file_deletion` by a trigger.
-- `src/outbound/pg/sends.rs`: enqueue, claim, dispatch fence, outcome. A
+- `outbound/src/pg/sends.rs`: enqueue, claim, dispatch fence, outcome. A
   repeated intent key returns the stored send before any other check.
-- `src/signals.rs`: the DSS ↔ session-service `NOTIFY` channels; payloads,
+- `core/src/signals.rs`: the DSS ↔ session-service `NOTIFY` channels; payloads,
   trace context and the channels DSS listens on are `external_chat::signals`.
   Writes send them inside the writing transaction. Every write a page shows
   calls `notify_change` (`external_chat_changed`); DSS pushes it to viewers.
@@ -153,7 +153,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 - Attachment bytes cross Postgres (`external_chat_media_blob`, ≤ 32 MiB) because the
   session service has no file storage; `external_chat`'s `MediaService` in DSS
   turns them into static files. `events::Media::locator` is sealed by the
-  session service; never read it. `src/outbound/pg/media.rs`: download
+  session service; never read it. `outbound/src/pg/media.rs`: download
   claims. Not implemented: participant-receipt UI.
 
 ## Related
