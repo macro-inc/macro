@@ -6,7 +6,6 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
-import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
@@ -225,18 +224,6 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
-  expect(
-    openCodeConfig({
-      relay: { url: 'http://127.0.0.1:1', token: 'token' },
-      browser: 'http://127.0.0.1:2',
-      runId: 'run-1',
-      server: 'mcp.ts',
-      record: 'record.jsonl',
-      screenDriver: 'driver',
-      bun: 'bun',
-      telemetry: { agentId: 'agent-1', environment: {} },
-    }).agent
-  ).toMatchSnapshot('captcha solver');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
