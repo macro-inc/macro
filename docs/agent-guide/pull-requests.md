@@ -117,11 +117,10 @@ render in the body, in the browser and the desktop app; they must not show
 PR metadata changes update loaded Reviews list rows, board cards, and linked
 agent-session PR status through the Soup GraphQL subscription, without refetching
 all lists. This includes check runs, submitted reviews, head pushes
-(`pull_request.synchronize`), merge, close, and reopen. When Reviews uses REST,
-the existing `github_pull_request_updated` gateway message patches only cached
-matching rows and removes rows that leave the list's status filter, such as a
-closed PR in the Open list. Pending grouped reads cannot overwrite a newer push.
-The same message refreshes only matching open PR details and mergeability
+(`pull_request.synchronize`), merge, close, and reopen. GraphQL Soup owns list
+membership and pending-page reconciliation. The existing
+`github_pull_request_updated` gateway message keeps matching cached REST PR
+records current and refreshes only matching open PR details and mergeability
 batches; unrelated lists and details stay untouched.
 
 Reviews items include the latest review per reviewer, the aggregate review

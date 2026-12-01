@@ -98,8 +98,8 @@ The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
 
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
-the unset-priority group, in desktop and mobile lists. Verify this order with
-REST and GraphQL Soup before and after refresh; item sorting is independent.
+the unset-priority group, in desktop and mobile lists. Verify this order
+before and after refresh; item sorting is independent.
 
 Task lists, including project and CRM task lists, load a group's next page when
 the end of that group scrolls into view, with a spinner row instead of a
@@ -229,10 +229,25 @@ icons, including empty values. The tags selector in that row has a 36px minimum
 touch height.
 Task-list tags and property icons retain their separate compact sizing.
 Empty values in the Properties panel show No status, No priority, Unassigned,
-No due date, or No project with the shared empty-value icons; custom fields show
-Not set. Click the empty value to open its existing picker or inline editor.
+No due date, No start date (with start dates), or No project with the shared
+empty-value icons; custom fields show Not set. Click the empty value to open its existing picker or inline editor.
 The Properties panel also uses 16px Project icons on touch, for both assigned
 and empty values, without changing desktop sizes.
+People who can use CRM (signed in, in a team with CRM, with access proven: the
+people who get the composer's **Customer / Contact** pill) also see
+**Companies** and **Contacts** on every task, on desktop and in the phone sheet,
+empty until set: each row's **Add** opens its company or contact picker, and the
+first pick saves the property. They are the first list rows, above Subtasks,
+Depends On and Relevant Docs, and offer no remove action until they hold a
+value; removing a set row, or its last value, brings the plain empty row back,
+on a phone too. Neither is pinned below the title by default, and the panel's
+**Add property** doesn't offer them.
+Signed-out viewers, people in no team, and members whose access is denied,
+or whose first check is still running or failed, see neither row, even on a
+task that holds a value or once held one, nor a Companies or Contacts pill
+pinned below the title, and **Add property** doesn't offer them either; the
+values stay stored. The rows appear once the check proves access, and a later
+re-check keeps them until it proves a denial.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable
@@ -388,40 +403,58 @@ a start filter not at all; the URL and saved view keep what they hold.
 Behind `enable-task-start-date` (on in dev), tasks and projects have a Start Date
 (system property `00000001-0000-0000-0000-000000000015`) beside Due Date. It is
 optional: nothing is backfilled, and a task without one looks as it always has.
-With a start, the Due date pill under the title, the list's Due date cell, the
-board card, a project's header pill and its list row read as one range,
-`Nov 23 → Nov 27` (`Nov 23 →` with no due date, and one date when both fall on
-the same day); overdue colours follow the due date only. The Properties panel (desktop and the phone sheet) keeps Start Date
-and Due Date as separate rows, Start Date directly above Due Date.
-Every one of them opens the same picker: Start and Due fields over the date
-suggestions, which set the active field and close the picker as a due date's
-did; **Custom date…** opens a calendar that picks the range. There a start moves
-on to the due date, a due date closes the picker, and a day on the far side of
-the other end moves that end instead, so the range never runs backwards. The
-footer shows the length (`5 days`) with **Clear start** and **Clear both**. The
-task composer's Due date pill opens the same picker (a stacked sheet on phones).
-Start Date is never offered in Add property menus. With the flag off nothing
-shows it, apart from a row already set (by an agent or the SDK), which the
-Properties panel lists like any other property.
 
-**Add time**, under the calendar, gives both ends a time of day (`has_time` on
-the stored value): the start takes the next full hour and the due date an hour
-after it, as a new calendar event does. The picker then lists clock times for
-the active field (**Set start time…** / **Set end time…**; typed times such as
-`3p` work); due times on the start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves the due date with it, keeping the length;
-**Change day** moves the active end to another day, keeping its time. Times
-follow the calendar's 12/24-hour setting. The footer then reads `2h` with
-**Remove time**, which makes both ends whole days again, and **Clear both**.
-With times, the pills read `Nov 26, 2:00 – 4:00 PM` (`Nov 26, 2:00 PM →
-Nov 28, 4:00 PM` across days); list cells, board cards and project rows write
-times compactly, as calendar events do (`Nov 26, 2–4pm`), and across days show
-the days alone (`Nov 26 → Nov 28`); the Properties rows show `Nov 26, 2pm`.
-When only one end has a time (an agent set a due time on a task with a
-whole-day start), the other end reads as a day: `Nov 20 → Nov 30, 3:00 PM`. A due date with a time is overdue from that moment.
-When a pick moves the start past the saved due date, the picker saves the due
-date first, so the server's start rule never clamps the new start. A date without a time is read and
-written exactly as before. Agents set a time with `date_has_time` on
+The task header and the project header show two pills, Start Date right before
+Due Date. Both keep the calendar icon and a short muted word instead of a name:
+`Start Nov 24, 2026` and `Due Nov 28, 2026`, or `Start` and `Due` alone when
+empty. In the task header Start Date is a default title pill and pins with Due
+Date: unpinning either removes both, and a title pinned before start dates (its
+pins hold only the due date) shows the Start pill beside it. **Unlink** on a
+date pill clears only its own date. The task composer and the new project
+composer show the same two pills. The Properties panel (desktop and the phone
+details) keeps Start Date directly above Due Date; an empty start reads **No
+start date**. The list's Due date cell, the board card and a project's list row
+still read as one range, `Nov 23 → Nov 27` (`Nov 23 →` with no due date, and one
+date when both fall on the same day); overdue colours follow the due date only.
+
+Every pill and row opens its own date's picker; the list cell, board card and
+project row open the Due date picker. On touch each opens a sheet titled with the
+property's name. The picker is a date menu: **Set start date…** / **Set due
+date…**, the suggestions, **Pick a date…**, **Add time** and **Clear date**. A
+suggestion shows the day it lands on only when its label doesn't already say it
+(`In 2 days` — `Thu, Nov 26`; `Today` alone), and a typed date lists one row per
+day (`fri` and `Friday` are one row). ↑/↓ and Ctrl+J/K move, Enter picks, Escape
+closes, and Backspace in an empty search clears the date. **Pick a date…** shows
+the shared calendar: this date filled, the span to the other date tinted. A pick
+saves and closes. Start Date is never offered in Add property menus. With the
+flag off nothing shows it, apart from a row already set (by an agent or the SDK),
+which the Properties panel lists like any other property.
+
+The rules between the dates: a start is kept at the start of its day. A start
+on a day after the due date moves the due date with it, keeping the days between
+(Nov 24 → Nov 28, then start Nov 30: due Dec 4). A due date on a day before the
+start pulls the start back to that day. The other pill and row change at once,
+with no notice. When a pick moves the start past the saved due date, the picker
+saves the due date first, and when it pulls the start back, it saves the start
+first, so the server's start rule never clamps either.
+
+Times belong to each date (`has_time` on the stored value). **Add time** gives
+this date the next full hour on its day; a due date on the day of a start with a
+time gets the hour after the start, as an event's end does. The other date keeps
+its own time, or stays a whole day. A date with a time opens to its clock times
+instead (**Set start time…** / **Set due time…**; typed times such as `3p`
+work); due times on a timed start's day show the length each gives (`1h`,
+`1h 30min`). A new start time moves a timed due date with it, keeping the
+length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
+moves the date to another day at the same time, **Remove time** makes it a whole
+day again, and **Clear date** clears it. A due date without a time on a timed
+start's day is held at the end of that day. Times follow the calendar's
+12/24-hour setting. Pills and Properties rows read a timed date as `Nov 26, 2pm`;
+list cells, board cards and project rows write times compactly, as calendar
+events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
+28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
+3pm`). A due date with a time is overdue from that moment. A date without a time
+is read and written exactly as before. Agents set a time with `date_has_time` on
 SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
 true })` or `setProperty` with `has_time: true`.
 
@@ -429,6 +462,13 @@ Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
+
+A date arriving starts routines with **Task is due** or **Task starts**
+(`task.due`, `task.starting`; see the Routines section of
+[navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
+task owner's zone without one. The server keeps the dates still ahead in
+`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+checks the task again when the moment comes.
 
 Verify dates around midnight and a daylight-saving transition. Check both sort
 directions with tied and undated tasks. Filter during local and service search,
@@ -1258,10 +1298,11 @@ The app shell's creation-context provider snapshots the focused pane's preset
 before the composer opens. It reads the layout's existing focus accessor, not a
 global context registry; no detail fetch or navigation-state capture is needed.
 Without a preset, the standard property row and draft are used. The shared
-composer's only flag gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
+composer's only CRM gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
 capture the provider during setup and read the preset when invoked.
 
-Every opening of the
+For people who can use CRM (signed in, in a team with CRM, with access proven;
+not while the check is pending or after it fails), every opening of the
 composer, and Universal Input's task mode, shows one **Customer / Contact** pill, a single-choice picker of companies
 and contacts that writes the Companies and Contacts properties. Picking a company
 leaves the contact unset; picking a contact also sets its company, and the pill
@@ -1308,6 +1349,7 @@ also show up in Files/`All` and in AI-chat document listings.
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import
 tasks** card at the bottom of the Tasks sidebar; see
 [Import from connected apps](setup-cards.md#import-from-connected-apps).
+Asana goes through the reviewed importer only with `enable-asana-import` on.
 
 ### Source experiment
 
@@ -1472,7 +1514,12 @@ which opens the project in Tasks; pasting it, or an older
 `/app/component/initiative-view~<project-id>~overview` link, into a markdown
 editor inserts a project mention. A link to a project discussion stays a link.
 Project properties live in the shared floating information panel and honor
-project access. Editors can rename the project; its owner can delete it.
+project access. People who can use CRM (the task panel's audience) also see
+empty **Companies** and **Contacts** rows there, desktop and phone, as on a
+task: **Add** opens the company or contact picker, the first pick saves, and
+the panel's **Add property** doesn't offer them; the record's **Projects** tab
+then lists the project (see the CRM guide). Everyone else sees neither row,
+set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -1485,6 +1532,24 @@ with Try again, also when it is deleted while its request view is open.
 Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
+
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row (through the database route's
+`rowId`, so in place and on phones too). The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`

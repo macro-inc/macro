@@ -297,6 +297,11 @@ tags, opens it in an adjacent split, and inserts its mention in the source edito
 An empty title uses **New Note** when expanding.
 **Create → Document** continues to open a document directly.
 
+To verify initial tags, keep a list filtered to one of the selected tags open
+while creating the document. The list reads again after the tag save commits
+and shows the document. If connectivity drops after creation, the tag save can
+queue and finish when connectivity returns.
+
 ## Create a task from a Markdown selection
 
 Select text in a Markdown document and choose **Task** in the selection toolbar
@@ -387,6 +392,33 @@ clicks, node and location links, and a caret moving into a folded section unfold
 it; folding the section holding the caret moves the caret to the heading. Code:
 `LexicalMarkdown/plugins/heading-folds`, controls in
 `component/misc/HeadingFoldControls.tsx`.
+
+## Prompt blocks
+
+A prompt block is a full-width card holding a prompt anyone who reads it can
+send to an agent. It is a code block in the `prompt` language, saved as a
+```` ```prompt ```` fence. Create one by typing `/prompt` (choose **Prompt**),
+or open a code block's type menu (its language label, top left) and choose
+**Executable prompt**; the same menu turns it back into code. The card's header
+reads **Prompt** with an agent picker and **Run** at the top right; its text
+is plain prose with no line numbers.
+
+The picker starts on **Auto** (Macro where the composer's Auto mode is off) and
+lists the agents and coding agents that can start. Auto picks Chat or Code per
+prompt, as the new chat composer does. **Run** opens a **Run this prompt?**
+confirmation showing the whole prompt and warning that the agent acts on the
+viewer's workspace; **Cancel** does nothing, **Proceed** starts a session with
+the prompt as its first message and opens it in a new split (full screen on a
+phone). Read-only viewers can run a prompt too.
+
+Prompt blocks are offered in documents, collaborative surfaces (task and
+project descriptions), channel and thread composers, comment composers, and
+the task and document composers. Email composers, agent composers, and
+plain-text hosts (a WhatsApp group) do not offer them, and a received email
+renders a prompt fence as ordinary code. Code: `features/prompt-block`, wired
+through `LexicalMarkdown/plugins/code/prompt-blocks.ts` (`withCode({
+promptBlocks: true })` opts an editor in), `CodeBoxAccessory.tsx`, and the
+static renderer's `StaticPromptBlock`.
 
 ## Databases in documents
 
@@ -2583,7 +2615,7 @@ kill switch removes contact results and disables their search while leaving
 companies and Macro users available; existing contact mentions still work.
 Override locally with `VITE_DISABLE_CRM_CONTACT_SEARCH=true`. Results include cached companies even if they are
 absent from the first 500 companies of the company suggestion feed, a GraphQL
-Soup page (`QUICK_ACCESS_CRM_COMPANIES_ARGS`); that page remains a fallback. Cache
+Soup page (`QUICK_ACCESS_CRM_COMPANIES_INPUT`); that page remains a fallback. Cache
 search covers synchronized companies, not the entire CRM.
 
 To verify, search for a cached company absent from that GraphQL page, select it, and
@@ -2652,6 +2684,11 @@ under **Contacts & Companies** in `@` mentions and under **People** in the
 command menu. Values show the record's name and open the company or contact.
 An entity can carry the property without listing it (set at creation or through
 the API); adding that property pins the existing value rather than clearing it.
+On a document (Markdown or a file, in its panel, the phone Details sheet and
+below the title), only people who can use CRM (signed in, in a team with CRM,
+access proven) see the two properties: anyone else sees neither, set or not,
+and Add property doesn't offer them. The values stay stored and show again once
+access is proven.
 A custom entity property can point at a company or contact too. A task set that
 way is listed on the record's Tasks tab and in its References; no other record
 list and no Sales view reads a custom property.
@@ -2915,9 +2952,10 @@ another Home item with its caches cold. The first click should reach the comment
 even when its messages arrive before the editor or loading content interrupts
 the initial scroll. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. If the
-editor never becomes ready, its pending comment jump expires after ten seconds;
-subsequent recovery must not revive it without a new navigation.
+immediately; later background refreshes must not pull the reader back. A
+comment jump waits for the editor and its messages however long they take: if
+the reader has not scrolled, typed or pressed meanwhile, the page still lands on
+the comment when it renders.
 
 A document row keeps pointing at its newest comment notification until that
 notification is done, so on desktop the row opens the document at that comment.

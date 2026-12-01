@@ -134,6 +134,12 @@ fn document_event(
         EventName::TaskPropertyChanged => RoutineEvent::TaskPropertyChanged {
             task: task_snapshot(document, properties, markdown),
         },
+        EventName::TaskDue => RoutineEvent::TaskDue {
+            task: task_snapshot(document, properties, markdown),
+        },
+        EventName::TaskStarting => RoutineEvent::TaskStarting {
+            task: task_snapshot(document, properties, markdown),
+        },
         name => return Err(mismatch(name)),
     })
 }

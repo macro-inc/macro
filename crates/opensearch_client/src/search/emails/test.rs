@@ -130,6 +130,7 @@ fn test_email_search_args_quoted_phrase_uses_phrase_query_in_sqs() -> anyhow::Re
         tag_groups: vec![],
         text_conditions: vec![],
         label_conditions: vec![],
+        sender_condition: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -176,6 +177,7 @@ fn test_email_search_args_build_injects_simple_query_string() -> anyhow::Result<
         tag_groups: vec![],
         text_conditions: vec![],
         label_conditions: vec![],
+        sender_condition: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -1399,5 +1401,48 @@ fn a_label_matches_only_in_inboxes_whose_labels_the_caller_reads() -> anyhow::Re
     assert!(filter.contains(&carrying(&["travel"], &links)));
     let must_not = json["bool"]["must_not"].as_array().unwrap();
     assert!(must_not.contains(&carrying(&["newsletters", "spam-ish"], &links)));
+    Ok(())
+}
+
+#[test]
+fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result<()> {
+    let addresses = vec!["Ana@example.com".to_string(), "ana@example.org".to_string()];
+    let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
+        .sender_condition(Some(EmailSenderCondition {
+            addresses: addresses.clone(),
+            exclude: false,
+        }))
+        .build_bool_query()?
+        .build()
+        .to_json();
+
+    let filter = json["bool"]["filter"].as_array().unwrap();
+    let from_any = filter
+        .iter()
+        .find(|clause| clause.to_string().contains("ana@example.org"))
+        .expect("one clause any of the addresses meets");
+    assert_eq!(
+        from_any,
+        &serde_json::json!({ "terms": { "sender": ["ana@example.com", "ana@example.org"] } }),
+        "the whole sender address, never a run of its parts or a display name"
+    );
+
+    let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
+        .inbox_link_ids(vec!["own-link".to_string()])
+        .sender_condition(Some(EmailSenderCondition {
+            addresses,
+            exclude: true,
+        }))
+        .build_bool_query()?
+        .build()
+        .to_json();
+    let must_not = json["bool"]["must_not"].as_array().unwrap();
+    assert!(
+        must_not
+            .iter()
+            .any(|clause| clause.to_string().contains("ana@example.org")),
+        "{json}"
+    );
     Ok(())
 }

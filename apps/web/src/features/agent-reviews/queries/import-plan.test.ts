@@ -1,5 +1,6 @@
 import type { ImportEntity } from '@queries/import';
 import { describe, expect, it } from 'vitest';
+import { importVolume } from '../core/import-plan';
 import { decodePlanEntries } from './import-plan';
 
 const row: ImportEntity = {
@@ -207,5 +208,56 @@ it('decodes HubSpot pipelines, companies, contacts and deals', () => {
     ['c', 'company'],
     ['n', 'contact'],
     ['d', 'deal'],
+  ]);
+});
+
+it('decodes an Asana plan into tasks and projects in its totals', () => {
+  const entries = decodePlanEntries(
+    [
+      {
+        ...row,
+        id: 't',
+        source: 'asana',
+        kind: 'asana_task',
+        metadata: { title: 'Ship', plan: { decision: 'copy' } },
+      },
+      {
+        ...row,
+        id: 'p',
+        source: 'asana',
+        kind: 'asana_project',
+        metadata: { title: 'Launch', plan: { decision: 'copy' } },
+      },
+    ],
+    'review'
+  );
+  expect(entries.map(({ id, kind }) => [id, kind])).toEqual([
+    ['t', 'task'],
+    ['p', 'project'],
+  ]);
+  expect(importVolume(entries, [])).toMatchObject({
+    tasks: 1,
+    projects: 1,
+    documents: 0,
+  });
+});
+
+it('decodes ClickUp tasks and its four group kinds as projects', () => {
+  const decoded = decodePlanEntries(
+    [
+      { ...row, id: 't', source: 'clickup', kind: 'clickup_task' },
+      { ...row, id: 'w', source: 'clickup', kind: 'clickup_workspace' },
+      { ...row, id: 's', source: 'clickup', kind: 'clickup_space' },
+      { ...row, id: 'f', source: 'clickup', kind: 'clickup_folder' },
+      { ...row, id: 'l', source: 'clickup', kind: 'clickup_list' },
+    ],
+    'review'
+  );
+  expect(decoded.map(({ id, kind }) => ({ id, kind }))).toEqual([
+    { id: 't', kind: 'task' },
+    { id: 'w', kind: 'project' },
+    { id: 's', kind: 'project' },
+    { id: 'f', kind: 'project' },
+    { id: 'l', kind: 'project' },
   ]);
 });

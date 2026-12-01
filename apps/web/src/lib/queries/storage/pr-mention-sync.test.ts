@@ -1,14 +1,15 @@
-import type {
-  ForeignEntity,
-  SoupApiItem,
-} from '@service-storage/generated/schemas';
-import { type InfiniteData, QueryObserver } from '@tanstack/query-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ForeignEntity } from '@service-storage/generated/schemas';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
+import { QueryObserver } from '@tanstack/query-core';
+import { createMemo, createRoot } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@components/app/GlobalAppState', () => ({
-  useGlobalNotificationSource: vi.fn(),
+vi.mock('@core/constant/allBlocks', () => ({
+  blockNameToDefaultFile: (block: unknown) => String(block),
+  itemToSafeName: (item: unknown) => String(item),
 }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: vi.fn() }));
+vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
+vi.mock('@core/user', () => ({ emailToId: vi.fn() }));
 const refreshLists = vi.hoisted(() => vi.fn(async () => {}));
 const account = vi.hoisted(() => ({ userId: 'viewer', session: 1 }));
 vi.mock('@queries/auth/account-scope', () => ({
@@ -19,7 +20,6 @@ vi.mock('@queries/auth/account-scope', () => ({
 vi.mock('@queries/agent-session/list-sync', () => ({
   refreshAgentSessionLists: refreshLists,
 }));
-
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/query-core');
   return {
@@ -29,23 +29,15 @@ vi.mock('@queries/client', async () => {
   };
 });
 
-import { reviewsStatusFilter } from '@app/features/reviews-view/queries/use-reviews-query';
 import { queryClient } from '@queries/client';
-import type { GroupQueryPage } from '@queries/soup/grouped/create-grouped-soup-queries';
-import type { SoupAstItemsFlatPage } from '@queries/soup/items';
-import { soupKeys } from '@queries/soup/keys';
-import {
-  getSoupNormalizer,
-  initSoupNormalizer,
-  soupNormKey,
-} from '@queries/soup/normalized-cache/normalizer';
+import { applyCachedPullRequestUpdate } from '@queries/soup/graphql/pr-update';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import {
   prForeignEntityKeys,
   pullRequestMentionKeys,
   reviewsMergeabilityKeys,
 } from './keys';
 import {
-  applyCachedPullRequestUpdate,
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
 } from './pr-mention-sync';
@@ -64,240 +56,106 @@ const byKey = pullRequestMentionKeys.byGithubKey(
   entity.foreignEntityId
 ).queryKey;
 const byId = pullRequestMentionKeys.foreignEntity(entity.id).queryKey;
+const record = {
+  __typename: 'GraphqlSoupForeignEntity',
+  id: entity.id,
+  foreignEntityId: entity.foreignEntityId,
+  foreignEntitySource: entity.foreignEntitySource,
+  storedForId: entity.storedForId,
+  storedForAuthEntity: entity.storedForAuthEntity,
+  sourceMetadata: {
+    displayName: 'PR',
+    githubKey: entity.foreignEntityId,
+    number: 12,
+    owner: 'owner',
+    repo: 'repo',
+    url: 'https://example.com/pull/12',
+    status: 'open',
+  },
+  createdAt: entity.createdAt,
+  updatedAt: entity.updatedAt,
+  cacheProjection: null,
+  frecencyScore: 3,
+  entityType: 'FOREIGN_ENTITY',
+  displayName: 'PR',
+  isFavorited: false,
+} satisfies GraphqlSoupItem;
 
-let stopNormalizer: () => void;
-afterEach(() => stopNormalizer());
 beforeEach(() => {
   queryClient.clear();
   vi.clearAllMocks();
   account.session = 1;
-  stopNormalizer = initSoupNormalizer(queryClient);
 });
 
 it.each(['check_run', 'closed'] as const)(
-  'applies a %s push to the cached Reviews list without refetching',
+  'projects a %s push over loaded GraphQL Soup rows without refetching',
   async (event) => {
-    const key = soupKeys.astItems({
-      params: { expand: true, limit: 100 },
-      body: {},
-    }).queryKey;
-    const item: SoupApiItem = {
-      tag: 'foreignEntity',
-      data: entity,
-      frecency_score: 3,
-      is_favorited: false,
-    };
-    const page: InfiniteData<SoupAstItemsFlatPage, unknown> = {
-      pages: [{ kind: 'flat', items: [item], nextCursor: null }],
-      pageParams: [null],
-    };
-    const fetch = vi.fn().mockResolvedValue(page);
-    const observer = new QueryObserver(queryClient, {
-      queryKey: key,
-      queryFn: fetch,
-      staleTime: Infinity,
-      meta: { normalize: true },
-      initialData: page,
+    let dispose!: () => void;
+    const projected = createRoot((stop) => {
+      dispose = stop;
+      return createMemo(() => graphqlSoupEntity(record));
     });
-    const unsubscribe = observer.subscribe(() => {});
-    queryClient.setQueryData(key, page);
-    const checks = [
-      { id: 1, name: 'ci', status: 'completed', conclusion: 'failure' },
-    ];
+    expect(projected()).toMatchObject({ metadata: { status: 'open' } });
     await handlePullRequestUpdated({
       ...entity,
       updatedAt: '2026-09-14T00:01:00Z',
-      metadata: { status: event === 'closed' ? 'closed' : 'open', checks },
-    });
-    const cached = queryClient.getQueryData<typeof page>(key)!;
-    expect(cached.pages[0].items[0]).toMatchObject({
-      data: {
-        metadata: { status: event === 'closed' ? 'closed' : 'open', checks },
-      },
-    });
-    expect(cached.pages[0].items[0].frecency_score).toBe(3);
-    expect(fetch).not.toHaveBeenCalled();
-    unsubscribe();
-  }
-);
-it.each(['checks', 'closed'])(
-  'reconciles a late group page after an unseen PR %s update',
-  async (event) => {
-    const staleItem: SoupApiItem = {
-      tag: 'foreignEntity',
-      data: entity,
-      frecency_score: 3,
-      is_favorited: false,
-    };
-    const updated = {
-      ...entity,
-      updatedAt: '2026-09-14T00:01:00Z',
       metadata: {
+        ...record.sourceMetadata,
         status: event === 'closed' ? 'closed' : 'open',
         checks: [
           { id: 1, name: 'ci', status: 'completed', conclusion: 'failure' },
         ],
       },
-    };
-    await handlePullRequestUpdated(updated);
-    expect(
-      getSoupNormalizer().getObjectById(soupNormKey(entity.id))
-    ).toBeFalsy();
-
-    const reconciled = applyCachedPullRequestUpdate(staleItem);
-    expect(reconciled).toMatchObject({ data: updated, frecency_score: 3 });
-    expect(reviewsStatusFilter(['open'])(reconciled)).toBe(event !== 'closed');
-
-    const newer: SoupApiItem = {
-      ...staleItem,
-      data: {
-        ...entity,
-        updatedAt: '2026-09-14T00:02:00Z',
+    });
+    expect(projected()).toMatchObject({
+      metadata: {
+        status: event === 'closed' ? 'closed' : 'open',
+        checks: [{ name: 'ci' }],
       },
-    };
-    expect(applyCachedPullRequestUpdate(newer)).toBe(newer);
+    });
+    expect(projected()?.updatedAt).toBe('2026-09-14T00:01:00Z');
+    expect(record.sourceMetadata.status).toBe('open');
+    dispose();
   }
 );
 
-it('removes closed PRs only from status-filtered flat pages and keeps their cursors', async () => {
-  const key = soupKeys.astItems({ params: { limit: 100 }, body: {} }).queryKey;
-  const item: SoupApiItem = {
-    tag: 'foreignEntity',
-    data: entity,
-    frecency_score: 3,
-    is_favorited: false,
-  };
-  const page: InfiniteData<SoupAstItemsFlatPage, unknown> = {
-    pages: [{ kind: 'flat', items: [item], nextCursor: 'next-page' }],
-    pageParams: [null],
-  };
-  const fetch = vi.fn().mockResolvedValue(page);
-  const observer = new QueryObserver(queryClient, {
-    queryKey: key,
-    queryFn: fetch,
-    initialData: page,
-    staleTime: Infinity,
-    meta: { normalize: true, itemFilter: reviewsStatusFilter(['open']) },
-  });
-  const unsubscribe = observer.subscribe(() => {});
-  queryClient.setQueryData(key, page);
-
+it('fences a late GraphQL page when the updated PR was not previously loaded', async () => {
   await handlePullRequestUpdated({
     ...entity,
     updatedAt: '2026-09-14T00:01:00Z',
-    metadata: { status: 'closed' },
+    metadata: { ...record.sourceMetadata, status: 'merged' },
   });
-
-  expect(queryClient.getQueryData<typeof page>(key)).toEqual({
-    pages: [{ kind: 'flat', items: [], nextCursor: 'next-page' }],
-    pageParams: [null],
+  expect(applyCachedPullRequestUpdate(record)).toMatchObject({
+    sourceMetadata: { status: 'merged' },
+    frecencyScore: 3,
   });
-  expect(fetch).not.toHaveBeenCalled();
-  unsubscribe();
+  expect(graphqlSoupEntity(record)).toMatchObject({
+    metadata: { status: 'merged' },
+  });
+  const newer = { ...record, updatedAt: '2026-09-14T00:02:00Z' };
+  expect(applyCachedPullRequestUpdate(newer)).toBe(newer);
 });
 
-it.each([true, false])(
-  'fences a grouped continuation when the updated PR is loaded: %s',
-  async (loaded) => {
-    const parentKey = soupKeys.astItems({
-      params: { limit: 100 },
-      body: {},
-    }).queryKey;
-    const item: SoupApiItem = {
-      tag: 'foreignEntity',
-      data: entity,
-      frecency_score: 3,
-      is_favorited: false,
-    };
-    const parent: InfiniteData<SoupAstItemsFlatPage, unknown> = {
-      pages: [{ kind: 'flat', items: [item], nextCursor: null }],
-      pageParams: [null],
-    };
-    const observer = new QueryObserver(queryClient, {
-      queryKey: parentKey,
-      queryFn: async () => parent,
-      initialData: parent,
-      staleTime: Infinity,
-      meta: { normalize: true },
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    queryClient.setQueryData(parentKey, parent);
-    const groupKey = soupKeys.groupedGroup({
-      params: { limit: 100 },
-      body: {},
-      groupBy: { type: 'entity_type' },
-      groupKey: 'foreignEntity',
-    }).queryKey;
-    const group: InfiniteData<GroupQueryPage, unknown> = {
-      pages: [
-        {
-          items: loaded ? { [entity.id]: item } : {},
-          group: {
-            key: 'foreignEntity',
-            label: 'Pull requests',
-            displayOrder: null,
-            totalCount: 1,
-            itemIds: loaded ? [entity.id] : [],
-            nextCursor: 'next-page',
-          },
-        },
-      ],
-      pageParams: [null],
-    };
-    let finish!: (value: typeof group) => void;
-    const pending = queryClient.fetchQuery({
-      queryKey: groupKey,
-      queryFn: () =>
-        new Promise<typeof group>((resolve) => {
-          finish = resolve;
-        }),
-      initialData: group,
-      meta: {
-        normalize: false,
-        groupBy: { type: 'entity_type' },
-        groupKey: 'foreignEntity',
-        itemFilter: loaded ? undefined : reviewsStatusFilter(['open']),
-      },
-    });
-    expect(
-      getSoupNormalizer().getDependentQueriesByIds([soupNormKey(entity.id)])
-    ).not.toContainEqual(groupKey);
-
-    await handlePullRequestUpdated({
-      ...entity,
-      updatedAt: '2026-09-14T00:01:00Z',
-      metadata: { status: 'merged' },
-    });
-    expect(queryClient.getQueryState(groupKey)?.fetchStatus).toBe('idle');
-    finish({
-      ...group,
-      pages: [
-        ...group.pages,
-        {
-          items: { [entity.id]: item },
-          group: {
-            ...group.pages[0].group,
-            itemIds: [entity.id],
-            nextCursor: null,
-          },
-        },
-      ],
-      pageParams: [null, 'next-page'],
-    });
-    await pending;
-
-    const result = queryClient.getQueryData<typeof group>(groupKey);
-    expect(result?.pages).toHaveLength(1);
-    if (loaded) {
-      expect(result?.pages[0].items[entity.id]).toMatchObject({
-        data: { metadata: { status: 'merged' } },
-      });
-    } else {
-      expect(result?.pages[0].group.itemIds).toEqual([]);
-    }
-    unsubscribe();
-  }
-);
+it('does not restore cleared closing details from an older GraphQL page', async () => {
+  const closed = {
+    ...record,
+    sourceMetadata: {
+      ...record.sourceMetadata,
+      status: 'closed',
+      closedAt: '2026-09-14T00:00:00Z',
+      closedBy: { githubUserId: '42', login: 'reviewer' },
+    },
+  };
+  await handlePullRequestUpdated({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: record.sourceMetadata,
+  });
+  const projected = graphqlSoupEntity(closed);
+  expect(projected).toMatchObject({ metadata: { status: 'open' } });
+  expect(projected).not.toHaveProperty('metadata.closedAt');
+  expect(projected).not.toHaveProperty('metadata.closedBy');
+});
 
 describe('PR gateway updates', () => {
   it('resolves a pending mapping and updates the by-id cache', async () => {

@@ -27,6 +27,12 @@ initializes markdown content.
 - Not here: text/citation extraction from the finalized document →
   `document_text_extractor`; the docx-specific unzip/BOM pipeline →
   `docx_unzip_handler`.
+- Not only here: document storage's internal `upload-ready` route marks a
+  just-uploaded document ready first when its uploader asks (an email
+  attachment being opened). Both decide by `upload_alone_makes_ready` in
+  `documents::domain::upload_finalize`: a type that needs work beyond its
+  bytes (Markdown, Word) must be left out of it. The Lambda then finds such a
+  document ready and goes on to request a legacy Office upgrade as before.
 
 ## Boundaries
 

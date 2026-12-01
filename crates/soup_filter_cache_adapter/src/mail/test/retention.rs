@@ -382,7 +382,7 @@ fn maximum_baseline_does_not_count_indexed_rows_again() {
     });
 }
 
-async fn write_current_mail<S: PredicateIndexStorage>(
+pub(super) async fn write_current_mail<S: PredicateIndexStorage>(
     engine: &mut Engine<S>,
     query: &str,
     operation: &str,

@@ -165,6 +165,7 @@ fn state(
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
+        people_names: std::sync::Arc::new(NoPeople),
     }
 }
 

@@ -3,7 +3,6 @@
 import { openExternalUrl } from '@core/util/url';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
-import { initSoupNormalizer } from '@queries/soup/normalized-cache/normalizer';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
@@ -41,17 +40,14 @@ vi.mock('@core/util/url', async (importOriginal) => ({
   openExternalUrl: vi.fn(),
 }));
 
-let stopNormalizer: () => void;
 beforeEach(() => {
   queryClient.setQueryData(authKeys.userInfo.queryKey, {
     id: 'viewer',
     authenticated: true,
   });
-  stopNormalizer = initSoupNormalizer(queryClient);
 });
 afterEach(() => {
   cleanup();
-  stopNormalizer();
   queryClient.clear();
   vi.useRealTimers();
   vi.clearAllMocks();

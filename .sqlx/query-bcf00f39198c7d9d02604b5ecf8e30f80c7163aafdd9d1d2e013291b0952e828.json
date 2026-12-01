@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    c.id AS \"id!\",\n                    COALESCE(c.custom_name, dd.name) AS \"name?\",\n                    primary_domain.domain AS \"domain?\"\n                FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested\n                CROSS JOIN LATERAL (\n                    SELECT id, team_id, custom_name, hidden\n                    FROM crm_companies\n                    WHERE id = requested.id\n                    OFFSET 0\n                ) c\n                JOIN team_user tu\n                    ON tu.team_id = c.team_id\n                   AND tu.user_id = $1\n                LEFT JOIN LATERAL (\n                    SELECT d.domain\n                    FROM crm_domains d\n                    WHERE d.company_id = c.id\n                    ORDER BY d.created_at, d.id\n                    LIMIT 1\n                ) primary_domain ON TRUE\n                LEFT JOIN crm_domain_directory dd\n                    ON LOWER(dd.domain) = LOWER(primary_domain.domain)\n                WHERE NOT c.hidden OR tu.team_role <> 'member'\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "domain?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "bcf00f39198c7d9d02604b5ecf8e30f80c7163aafdd9d1d2e013291b0952e828"
+}

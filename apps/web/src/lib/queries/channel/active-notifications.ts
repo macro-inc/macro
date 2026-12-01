@@ -1,14 +1,12 @@
 import { createUrqlQuery } from '@app/lib/urql-solid';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { useFlowTrace } from '@app/observability/flow';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import {
   ChannelActiveNotificationsDocument,
   type ChannelActiveNotificationsQuery,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlSoupClient,
-  mapGraphqlNotification,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { type Accessor, createEffect, on, onCleanup } from 'solid-js';
 import {
   registerActiveGraphqlSoupQuery,

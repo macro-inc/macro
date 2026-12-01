@@ -1,6 +1,6 @@
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { expect, it, vi } from 'vitest';
-import { mapApiSoupItemToEntity } from './transform-utils';
+import { graphqlSoupEntity } from './graphql/soup-entity';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: {},
@@ -33,22 +33,23 @@ it('retains review requests, latest reviews, and closing details on Reviews rows
     mergedAt: '2026-11-01T12:00:00Z',
     closedAt: '2026-11-01T12:00:00Z',
   };
-  const item: SoupApiItem = {
-    tag: 'foreignEntity',
-    frecency_score: 0,
-    is_favorited: false,
-    data: {
-      id: 'pr',
-      foreignEntityId: metadata.githubKey,
-      foreignEntitySource: 'github_pull_request',
-      storedForId: 'viewer',
-      storedForAuthEntity: 'user',
-      createdAt: '2026-11-01T10:00:00Z',
-      updatedAt: '2026-11-01T12:00:00Z',
-      metadata,
-    },
+  const item: GraphqlSoupItem = {
+    __typename: 'GraphqlSoupForeignEntity',
+    id: 'pr',
+    foreignEntityId: metadata.githubKey,
+    foreignEntitySource: 'github_pull_request',
+    storedForId: 'viewer',
+    storedForAuthEntity: 'user',
+    createdAt: '2026-11-01T10:00:00Z',
+    updatedAt: '2026-11-01T12:00:00Z',
+    sourceMetadata: metadata,
+    cacheProjection: null,
+    frecencyScore: 0,
+    entityType: 'FOREIGN_ENTITY',
+    displayName: metadata.displayName,
+    isFavorited: false,
   };
-  expect(mapApiSoupItemToEntity(item)).toMatchObject({
+  expect(graphqlSoupEntity(item)).toMatchObject({
     metadata: {
       requestedReviewerGithubUserIds: ['42'],
       reviews: metadata.reviews,

@@ -5,7 +5,6 @@ import {
   patchVisibilitySnapshot,
   updateVisibilityDetails,
   visibilityDetailsFilter,
-  visibilityQueryFilter,
 } from './visibility-refresh';
 
 it('updates cached suggestion pages and parent contacts without touching documents, dates, cursors or other companies', () => {
@@ -50,43 +49,6 @@ it('updates cached suggestion pages and parent contacts without touching documen
   expect(result.pages[0].items[1].data.date).toBe(date);
   expect(result.pages[0].nextCursor).toBe('next');
   expect(result.pageParams).toEqual([null]);
-});
-
-it('scopes paginated grouped refreshes using the body rather than the params', () => {
-  const client = new QueryClient();
-  const affected = [
-    'soup',
-    'groupedGroup',
-    'group',
-    'one',
-    'none',
-    { limit: 25 },
-    { crmf: { l: { hidden: false } } },
-  ];
-  const other = [
-    'soup',
-    'groupedGroup',
-    'group',
-    'two',
-    'none',
-    { limit: 25 },
-    { df: {} },
-  ];
-  for (const key of [affected, other, ['settings']])
-    client.setQueryData(key, {});
-  expect(
-    client
-      .getQueryCache()
-      .findAll({
-        predicate: visibilityQueryFilter({
-          kind: 'contact',
-          id: 'contact-1',
-          hidden: true,
-        }),
-      })
-      .map((q) => q.queryKey)
-  ).toEqual([affected]);
-  client.clear();
 });
 
 it('cancels pre-save REST reads before applying confirmed state', async () => {

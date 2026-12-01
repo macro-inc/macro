@@ -19,6 +19,7 @@ use crate::domain::models::{
 use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps,
 };
+use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::size::{CatalogEntry, ComputerSize};
 
 mod agent_invites;
@@ -509,13 +510,17 @@ impl<
     /// ends its first start and its setup: the teammate flow set it up, so
     /// it never offers the person's guided setup. Not gated on an attached
     /// fleet: it changes only the computer's record. Telling it again
-    /// changes nothing.
+    /// changes nothing. The first report after a runtime update's restart
+    /// also ends that update's downtime.
     #[tracing::instrument(skip(self), err)]
     pub async fn agent_online(
         &self,
         team_id: Uuid,
         computer_id: ComputerId,
-    ) -> Result<(), ComputerError> {
+    ) -> Result<(), ComputerError>
+    where
+        Repo: RuntimeUpdates,
+    {
         self.team_computer(team_id, computer_id).await?;
         self.apply(computer_id, Event::AgentOnline).await?;
         self.repo
@@ -523,7 +528,42 @@ impl<
             .await
             .map_err(internal)?
             .ok_or(ComputerError::NotFound)?;
+        self.end_runtime_update_downtime(computer_id).await;
         Ok(())
+    }
+
+    /// Best effort: a stamp that cannot be written loses only timing.
+    async fn end_runtime_update_downtime(&self, computer_id: ComputerId)
+    where
+        Repo: RuntimeUpdates,
+    {
+        let downtime = match self
+            .repo
+            .runtime_update_back_online(computer_id, self.clock.now())
+            .await
+        {
+            Ok(Some(downtime)) => downtime,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(
+                    computer_id = %computer_id,
+                    error = ?error,
+                    "could not stamp a runtime update's online report"
+                );
+                return;
+            }
+        };
+        let span = tracing::info_span!(
+            "computer.runtime_update.back_online",
+            computer_id = %computer_id,
+            update_id = %downtime.id,
+            from_version = downtime.from_version.as_deref(),
+            to_version = %downtime.to_version,
+            outcome = downtime.outcome.as_ref().map(|outcome| outcome.as_ref()),
+            unavailable_ms = downtime.unavailable().map(|unavailable| unavailable.num_milliseconds()),
+            offline_ms = downtime.offline().num_milliseconds(),
+        );
+        span.in_scope(|| tracing::info!("agent back online after a runtime update"));
     }
 
     /// Retry a computer that gave up restarting, without changing its billing.

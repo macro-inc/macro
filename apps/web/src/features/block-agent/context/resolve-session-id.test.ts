@@ -19,7 +19,7 @@ vi.mock('@queries/agent-session/warm', () => ({
   replenishWarmAgentSession: replenishWarm,
 }));
 
-const refetchSoupEntity = vi.hoisted(() => vi.fn(async () => {}));
+const refetchSoupEntity = vi.hoisted(() => vi.fn(() => {}));
 // Session creation refreshes Soup in the background. Keep this unit test at
 // the query boundary so real auth/network work cannot outlive its environment.
 vi.mock('@queries/soup/normalized-cache', () => ({ refetchSoupEntity }));
@@ -229,7 +229,7 @@ describe('an id whose create is in flight', () => {
       expect(refetchSoupEntity).toHaveBeenCalledExactlyOnceWith(
         placeholder,
         'agentSession',
-        { created: true, refreshGraphql: true }
+        { refreshGraphql: true }
       );
       dispose();
     });
@@ -248,7 +248,7 @@ describe('an id whose create is in flight', () => {
       expect(refetchSoupEntity).toHaveBeenCalledExactlyOnceWith(
         'server-minted',
         'agentSession',
-        { created: true, refreshGraphql: true }
+        { refreshGraphql: true }
       );
       dispose();
     });

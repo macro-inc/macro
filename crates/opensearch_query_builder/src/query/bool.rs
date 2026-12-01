@@ -28,7 +28,9 @@ pub struct BoolQuery<'a> {
     pub boost: Option<f64>,
     /// Clause name. OpenSearch echoes the names of every named clause a hit
     /// matched back in that hit's `matched_queries`, which lets a caller tell
-    /// which branch of a disjunction produced a result.
+    /// which branch of a disjunction produced a result. To report them it
+    /// rewrites every named clause again in the fetch phase, so name a cheap
+    /// filter, not a clause that holds the search.
     #[serde(rename = "_name", skip_serializing_if = "Option::is_none")]
     pub name: Option<Cow<'a, str>>,
 }
