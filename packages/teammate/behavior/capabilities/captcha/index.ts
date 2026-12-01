@@ -9,7 +9,7 @@ import type { TraceSpan } from '../../agent/claude.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
-import { withTargetPage } from './page.ts';
+import type { Page } from './page.ts';
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
 
 type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
@@ -162,22 +162,38 @@ export const bestOutcome = (
  */
 export type Solver = (runId: string) => Promise<RunOutcome>;
 
+/** Runs `use` on the one tab a solve is pinned to. */
+type OnTab = <Value>(use: (page: Page) => Promise<Value>) => Promise<Value>;
+
+/** Pins a solve to `targetId`: a tab closed since is an error, never another tab. */
+const pinnedTo =
+  (needs: Needs, targetId: string): OnTab =>
+  async (use) => {
+    const answer = await needs.captcha.withTab(targetId, use);
+    if (answer === undefined) throw new Error('the tab closed');
+    return answer;
+  };
+
 /**
  * Solves on the current tab, up to {@link mostAttempts} times: find the
  * widget, have the harness solve it, put the token in and run the widget's
  * callback, look again. Every harness call carries `deadline`.
  */
 export const plainSolver =
-  (needs: Needs, span: TraceSpan, deadline: AbortSignal): Solver =>
+  (
+    needs: Needs,
+    span: TraceSpan,
+    deadline: AbortSignal,
+    withPage: OnTab
+  ): Solver =>
   async (runId) => {
     const relay = await needs.relay();
     const { captcha } = needs;
     const attempt = () =>
       solveOnPage(
         {
-          withPage: captcha.withPage,
-          withTarget: (targetId, use) =>
-            withTargetPage(captcha.browserEndpoint, targetId, use),
+          withPage,
+          withTarget: captcha.withTab,
           relay,
           fetch: (request) =>
             captcha.fetch(new Request(request, { signal: deadline })),
@@ -251,11 +267,12 @@ export const solveCaptcha = (
     if (driver.kind === 'solver') return answer({ outcome: 'busy' });
 
     // Nothing to solve, or nothing the solver takes: say so without starting it.
+    // The tab the agent is working in, pinned for the whole solve.
     let found: Awaited<ReturnType<typeof findChallenge>>;
+    let onTab: OnTab;
     try {
-      found = await needs.trace('captcha.find', () =>
-        needs.captcha.withPage(findChallenge)
-      );
+      onTab = pinnedTo(needs, await needs.captcha.currentTab());
+      found = await needs.trace('captcha.find', () => onTab(findChallenge));
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
@@ -285,7 +302,7 @@ export const solveCaptcha = (
         let result: RunOutcome;
         try {
           result = await withDeadline(
-            plainSolver(needs, span, deadline),
+            plainSolver(needs, span, deadline, onTab),
             deadline
           )(run.runId);
         } catch {
