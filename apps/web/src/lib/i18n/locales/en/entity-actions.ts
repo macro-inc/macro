@@ -316,6 +316,9 @@ export default {
   copyGithubLink: 'Copy GitHub Link',
   prMerge: 'Merge',
   prMerging: 'Merging…',
+  prMergeAria: 'Merge pull request #{{identifier}}',
+  prMergingAria: 'Merging… pull request #{{identifier}}',
+  prMergeRetryStatusAria: 'Retry status pull request #{{identifier}}',
   prMergeConfirmTitle: 'Merge pull request?',
   prMergeConfirmLabel: 'Merge pull request',
   prMergeDescription:

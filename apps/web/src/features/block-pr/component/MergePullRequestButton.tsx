@@ -117,7 +117,14 @@ export function MergePullRequestButton(props: {
         variant={retry() ? 'secondary' : 'success'}
         size={props.size ?? 'sm'}
         class={cn('shrink-0', props.class)}
-        aria-label={`${label()} pull request #${props.target.number}`}
+        aria-label={t(
+          retry()
+            ? 'entityActions.prMergeRetryStatusAria'
+            : action.pending()
+              ? 'entityActions.prMergingAria'
+              : 'entityActions.prMergeAria',
+          { identifier: props.target.number.toString() }
+        )}
         disabled={
           retry()
             ? action.statusFetching()
