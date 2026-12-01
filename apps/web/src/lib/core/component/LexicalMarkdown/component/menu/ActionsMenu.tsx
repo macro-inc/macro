@@ -1,5 +1,9 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
+import { resolveBlockAlias, verifyBlockName } from '@core/constant/allBlocks';
+import { enableArtifacts } from '@core/constant/featureFlags';
 import clickOutside from '@core/directive/clickOutside';
+import { canNestBlock } from '@core/orchestrator';
 import { fuzzyFilter } from '@core/util/fuzzy';
 import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
 import { debounce } from '@solid-primitives/scheduled';
@@ -175,10 +179,18 @@ export function ActionMenu(props: {
     if (idx >= 0) merged[idx] = override;
     else merged.push(override);
   }
+  const artifactsFlag = useFeatureFlag(enableArtifacts);
+  // `/artifact` embeds a card, so it is offered where the host nests one.
+  const artifactsEnabled = () => {
+    if (!artifactsFlag().enabled) return false;
+    const host = verifyBlockName(props.actionContext?.sourceBlockName);
+    return canNestBlock('artifact', resolveBlockAlias(host));
+  };
   const validActions = () =>
     availableActions(merged, {
       databasesEnabled: true,
       promptBlocksEnabled: hasPromptBlocks(props.editor),
+      artifactsEnabled: artifactsEnabled(),
       ignoreActionIds: props.ignoreActionIds,
       hasNodes: (dependencies) => props.editor.hasNodes(dependencies),
     });

@@ -1,5 +1,16 @@
+import {
+  fitEmbedHeight,
+  isResizedByHand,
+} from '@app/features/block-artifact/core/embed-height';
+import {
+  decodeEmbedSettings,
+  type EmbedSettings,
+} from '@app/features/block-artifact/core/embed-settings';
+import { $updateArtifactEmbed } from '@app/features/block-artifact/embed-in-markdown';
+import { ArtifactEmbedMenuItems } from '@app/features/block-artifact/views/artifact-embed-menu';
 import { pollBodyHeight } from '@app/features/block-form/core/poll-card-layout';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { isInBlock, type PreviewState, useMaybeBlockName } from '@core/block';
@@ -7,7 +18,10 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import { useItemPreviewData } from '@core/component/ItemPreview';
 import { toast } from '@core/component/Toast/Toast';
 import { resolveBlockAlias, verifyBlockName } from '@core/constant/allBlocks';
-import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
+import {
+  ENABLE_BLOCK_IN_BLOCK,
+  enableArtifacts,
+} from '@core/constant/featureFlags';
 import { canNestBlock, createBlockInstance } from '@core/orchestrator';
 import { blockElementSignal } from '@core/signal/blockElement';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -257,8 +271,12 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     });
   };
 
+  // An embedded artifact reports its page's height, which its card fits.
+  const [contentHeight, setContentHeight] = createSignal<number>();
+
   const previewContext: PreviewState = {
     onChangePreviewHeight: resizePreview,
+    onContentHeight: setContentHeight,
     showDraftSelectorButton: true,
   };
 
@@ -271,6 +289,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     return {};
   };
 
+  const artifactsFlag = useFeatureFlag(enableArtifacts);
+  const isArtifact = () => props.blockName === 'artifact';
+
   const isPreviewable = () => {
     if (!ENABLE_BLOCK_IN_BLOCK) return false;
     const i = item();
@@ -278,6 +299,7 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     if (i.loading) return false;
     if (!isAccessiblePreviewItem(i)) return false;
     const blockName = resolveBlockAlias(verifyBlockName(props.blockName));
+    if (blockName === 'artifact' && !artifactsFlag().enabled) return false;
     return canNestBlock(blockName, currentBlockName);
   };
 
@@ -328,11 +350,13 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
       const i = item();
       if (!i || i.loading) return;
 
+      // The embedded block gets the card's blockParams, such as an
+      // artifact's scene and props.
       const preview = createBlockInstance(
         resolveBlockAlias(verifyBlockName(props.blockName)),
         i.id,
         {
-          params: initialPreviewParams(),
+          params: { ...initialPreviewParams(), blockParams: props.blockParams },
           nested: { parentContext: previewContext },
         }
       );
@@ -353,9 +377,11 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     }
 
     const currentEditor = editor();
-    if (!currentEditor) {
-      // A static render (a sent message) has no editor to cache previews
-      // on: the card owns its preview and disposes it with itself.
+    // A static render (a sent message) has no editor to cache previews on:
+    // the card owns its preview and disposes it with itself. So does an
+    // artifact's: a moved frame reloads anyway, and a new card (after its
+    // blockParams change) must build its page from the new ones.
+    if (!currentEditor || isArtifact()) {
       const element = createRoot((dispose) => {
         disposeStaticPreview = dispose;
         return createMemo(getElement);
@@ -465,8 +491,18 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
   });
 
   // A form fits its content (a poll is a few rows); other previews keep a
-  // resizable box.
+  // resizable box. An artifact fits its page until it is resized by hand.
   const resizable = () => isPreviewable() && props.blockName !== 'form';
+  const [resizedByHand, setResizedByHand] = createSignal(
+    isResizedByHand((props.previewBox ?? DEFAULT_PREVIEW_BOX)[1])
+  );
+  const fitsPage = () => isArtifact() && resizable() && !resizedByHand();
+  // A box that fills the card's resized height, rather than its content's.
+  const fillsCard = () => resizable() && !fitsPage();
+  const embed = () => decodeEmbedSettings(props.blockParams);
+  // Hiding the header lets several embedded pages read as one document.
+  const showsHeader = () =>
+    !(isArtifact() && isPreviewable()) || embed().showTitle;
   // A poll's body keeps the height reserved for it until its form loads.
   const pollBody = () =>
     props.blockName === 'form' ? pollBodyHeight(props.previewData) : undefined;
@@ -478,6 +514,8 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
   const [previewBoxHeight, setPreviewBoxHeight] = createSignal(
     stringifyPreviewBox(props.previewBox || DEFAULT_PREVIEW_BOX)[1]
   );
+
+  const cardHeight = () => (fillsCard() ? previewBoxHeight() : 'auto');
 
   const [previewBoxRef, setPreviewBoxRef] = createSignal<HTMLDivElement | null>(
     null
@@ -498,9 +536,10 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     const el = previewBoxRef();
     if (!el) return;
     const observer = new MutationObserver(() => {
-      if (!resizable() || el.style.height === previewBoxHeight()) return;
+      if (!resizable() || el.style.height === cardHeight()) return;
       const { width, height } = el.getBoundingClientRect();
       setPreviewBoxHeight(el.style.height);
+      setResizedByHand(true);
       if (editor()) {
         dispatchInternalLayoutShift(editor()!);
       }
@@ -511,6 +550,89 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
       observer.disconnect();
     });
   });
+
+  const updateEmbed = (patch: Partial<EmbedSettings>) => {
+    editor()?.update(() => {
+      const node = $getNodeByKey(props.key);
+      if ($isDocumentCardNode(node)) $updateArtifactEmbed(node, patch);
+    });
+  };
+
+  const fitHeightToPage = () => {
+    setResizedByHand(false);
+    setPreviewBoxHeight(stringifyPreviewBox(DEFAULT_PREVIEW_BOX)[1]);
+    editor()?.update(() => {
+      const node = $getNodeByKey(props.key);
+      if ($isDocumentCardNode(node)) node.setPreviewBox(DEFAULT_PREVIEW_BOX);
+    });
+  };
+
+  const CardActions = (actionProps: { item: AccessiblePreviewItem }) => (
+    <Dropdown open={dropdownOpen()} onOpenChange={setDropdownOpen}>
+      <Dropdown.Trigger
+        size="icon-sm"
+        variant="ghost"
+        aria-label="Document card actions"
+      >
+        <CardActionsIcon />
+      </Dropdown.Trigger>
+      <Dropdown.Content mount={portalMount()}>
+        <Dropdown.Group>
+          <Show when={editable()}>
+            <Dropdown.Item onSelect={convertToMention}>
+              <Minimize class="size-4 shrink-0" />
+              <span class="flex-1 truncate">Convert to Inline Mention</span>
+            </Dropdown.Item>
+          </Show>
+          <Show when={canOpenInChat()}>
+            <Dropdown.Item onSelect={handleOpenInChat}>
+              <Sparkle class="size-4 shrink-0" />
+              <span class="flex-1 truncate">Ask Macro</span>
+            </Dropdown.Item>
+          </Show>
+          <Dropdown.CopyItem
+            icon={<LinkIcon class="size-4" />}
+            onCopy={handleCopy}
+          >
+            <span class="flex-1 truncate">Copy Link</span>
+          </Dropdown.CopyItem>
+          <Show when={props.blockName === 'task'}>
+            <Dropdown.CopyItem
+              icon={<GitBranchIcon class="size-4" />}
+              onCopy={() =>
+                copyBranchNameToClipboard(actionProps.item.id, { silent: true })
+              }
+            >
+              <span class="flex-1 truncate">Copy Branch Name</span>
+            </Dropdown.CopyItem>
+          </Show>
+          <Show when={!isSplitAlreadyOpen()}>
+            <Dropdown.Item onSelect={openInNewSplit}>
+              <SplitIcon class="size-4 shrink-0" />
+              <span class="flex-1 truncate">Open in New Split</span>
+            </Dropdown.Item>
+          </Show>
+        </Dropdown.Group>
+        <Show when={editable() && isArtifact() && isPreviewable()}>
+          <ArtifactEmbedMenuItems
+            documentId={props.documentId}
+            blockParams={props.blockParams}
+            resizedByHand={resizedByHand()}
+            onChange={updateEmbed}
+            onFitHeight={fitHeightToPage}
+          />
+        </Show>
+        <Show when={editable()}>
+          <Dropdown.Group>
+            <Dropdown.Item onSelect={deleteCard}>
+              <TrashSimple class="size-4 shrink-0" />
+              <span class="flex-1 truncate">Delete</span>
+            </Dropdown.Item>
+          </Dropdown.Group>
+        </Show>
+      </Dropdown.Content>
+    </Dropdown>
+  );
 
   const DocumentInfo = (props: {
     item: AccessiblePreviewItem;
@@ -577,72 +699,14 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
             </>
           ) : undefined
         }
-        actions={
-          <Dropdown open={dropdownOpen()} onOpenChange={setDropdownOpen}>
-            <Dropdown.Trigger
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Document card actions"
-            >
-              <CardActionsIcon />
-            </Dropdown.Trigger>
-            <Dropdown.Content mount={portalMount()}>
-              <Dropdown.Group>
-                <Show when={editable()}>
-                  <Dropdown.Item onSelect={convertToMention}>
-                    <Minimize class="size-4 shrink-0" />
-                    <span class="flex-1 truncate">
-                      Convert to Inline Mention
-                    </span>
-                  </Dropdown.Item>
-                </Show>
-                <Show when={canOpenInChat()}>
-                  <Dropdown.Item onSelect={handleOpenInChat}>
-                    <Sparkle class="size-4 shrink-0" />
-                    <span class="flex-1 truncate">Ask Macro</span>
-                  </Dropdown.Item>
-                </Show>
-                <Dropdown.CopyItem
-                  icon={<LinkIcon class="size-4" />}
-                  onCopy={handleCopy}
-                >
-                  <span class="flex-1 truncate">Copy Link</span>
-                </Dropdown.CopyItem>
-                <Show when={props.blockName === 'task'}>
-                  <Dropdown.CopyItem
-                    icon={<GitBranchIcon class="size-4" />}
-                    onCopy={() =>
-                      copyBranchNameToClipboard(props.item.id, { silent: true })
-                    }
-                  >
-                    <span class="flex-1 truncate">Copy Branch Name</span>
-                  </Dropdown.CopyItem>
-                </Show>
-                <Show when={!isSplitAlreadyOpen()}>
-                  <Dropdown.Item onSelect={openInNewSplit}>
-                    <SplitIcon class="size-4 shrink-0" />
-                    <span class="flex-1 truncate">Open in New Split</span>
-                  </Dropdown.Item>
-                </Show>
-              </Dropdown.Group>
-              <Show when={editable()}>
-                <Dropdown.Group>
-                  <Dropdown.Item onSelect={deleteCard}>
-                    <TrashSimple class="size-4 shrink-0" />
-                    <span class="flex-1 truncate">Delete</span>
-                  </Dropdown.Item>
-                </Dropdown.Group>
-              </Show>
-            </Dropdown.Content>
-          </Dropdown>
-        }
+        actions={<CardActions item={props.item} />}
       />
     );
   };
 
   return (
     <Card
-      variant="raised"
+      variant={showsHeader() ? 'raised' : 'ghost'}
       depth={2}
       ref={(el) => {
         setContainerRef(el);
@@ -652,10 +716,12 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
       class={cn(
         'my-2 no-select-children select-none overflow-hidden',
         isSelectedAsNode() && !channelMessageId() && 'outline-4 outline-edge',
-        resizable() && 'resize-y shrink-0 min-h-80'
+        resizable() && 'resize-y shrink-0',
+        resizable() && (isArtifact() ? 'min-h-24' : 'min-h-80'),
+        !showsHeader() && 'group/card'
       )}
       style={{
-        height: resizable() ? previewBoxHeight() : 'auto',
+        height: cardHeight(),
       }}
       onClick={(e) => {
         if (channelMessageId()) return;
@@ -695,11 +761,25 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
               taskId={props.blockName === 'task' ? item().id : undefined}
               previewProperties={documentProperties()}
             >
-              <DocumentInfo
-                item={item()}
-                blockName={props.blockName}
-                blockParams={props.blockParams}
-              />
+              <Show
+                when={showsHeader()}
+                fallback={
+                  <div
+                    class={cn(
+                      'absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100 touch:opacity-100',
+                      dropdownOpen() && 'opacity-100'
+                    )}
+                  >
+                    <CardActions item={item()} />
+                  </div>
+                }
+              >
+                <DocumentInfo
+                  item={item()}
+                  blockName={props.blockName}
+                  blockParams={props.blockParams}
+                />
+              </Show>
               <Show when={props.blockName === 'task'}>
                 <Card.Body
                   class="shrink-0 pt-2 pl-9 [&>div]:px-0 [&>div]:pb-0"
@@ -718,25 +798,30 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
                 <Card.Body
                   data-lexical-interactive
                   class={cn(
-                    'mx-3 mt-2 mb-3 p-0',
-                    resizable() && 'flex min-h-0 flex-1'
+                    showsHeader() ? 'mx-3 mt-2 mb-3 p-0' : 'm-0 p-0',
+                    fillsCard() && 'flex min-h-0 flex-1'
                   )}
                   data-document-card-controls
                 >
                   <Card
-                    variant="filled"
+                    variant={showsHeader() ? 'filled' : 'ghost'}
                     offset={1}
                     class={cn(
                       'w-full overflow-hidden rounded-lg',
-                      resizable() && 'min-h-0 flex-1'
+                      fillsCard() && 'min-h-0 flex-1'
                     )}
                     style={{ 'min-height': pollBody() }}
                   >
                     <div
                       class={cn(
                         'relative min-w-0',
-                        resizable() && 'min-h-0 flex-1 overflow-y-auto'
+                        fillsCard() && 'min-h-0 flex-1 overflow-y-auto'
                       )}
+                      style={{
+                        height: fitsPage()
+                          ? `${fitEmbedHeight(contentHeight())}px`
+                          : undefined,
+                      }}
                     >
                       <Dynamic component={previewComponent()} {...props} />
                     </div>

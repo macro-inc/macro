@@ -27,6 +27,15 @@ const actions: Action[] = [
     action: run,
   },
   {
+    id: 'artifact',
+    name: 'Artifact',
+    keywords: ['artifact'],
+    category: 'Media',
+    icon,
+    dependencies: [DocumentCardNode],
+    action: run,
+  },
+  {
     id: 'paragraph',
     name: 'Normal Text',
     keywords: ['paragraph'],
@@ -42,6 +51,7 @@ describe('slash menu actions', () => {
       availableActions(actions, {
         databasesEnabled: true,
         promptBlocksEnabled: false,
+        artifactsEnabled: false,
         hasNodes: () => true,
       }).map((action) => action.id)
     ).toEqual(['database-query', 'database', 'paragraph']);
@@ -52,9 +62,21 @@ describe('slash menu actions', () => {
       availableActions(actions, {
         databasesEnabled: false,
         promptBlocksEnabled: false,
+        artifactsEnabled: false,
         hasNodes: () => true,
       }).map((action) => action.id)
     ).toEqual(['paragraph']);
+  });
+
+  it('offers artifacts only where the host embeds them while they are on', () => {
+    expect(
+      availableActions(actions, {
+        databasesEnabled: false,
+        promptBlocksEnabled: false,
+        artifactsEnabled: true,
+        hasNodes: () => true,
+      }).map((action) => action.id)
+    ).toEqual(['artifact', 'paragraph']);
   });
 
   it('leaves out ignored actions and actions whose nodes the editor lacks', () => {
@@ -62,6 +84,7 @@ describe('slash menu actions', () => {
       availableActions(actions, {
         databasesEnabled: true,
         promptBlocksEnabled: false,
+        artifactsEnabled: false,
         hasNodes: () => false,
       }).map((action) => action.id)
     ).toEqual(['paragraph']);
@@ -69,6 +92,7 @@ describe('slash menu actions', () => {
       availableActions(actions, {
         databasesEnabled: true,
         promptBlocksEnabled: false,
+        artifactsEnabled: false,
         ignoreActionIds: ['paragraph'],
         hasNodes: () => true,
       }).map((action) => action.id)
@@ -91,6 +115,7 @@ describe('slash menu actions', () => {
       availableActions(withPrompt, {
         databasesEnabled: false,
         promptBlocksEnabled,
+        artifactsEnabled: false,
         hasNodes: () => true,
       }).map((action) => action.id);
     expect(ids(true)).toEqual(['paragraph', 'prompt']);
