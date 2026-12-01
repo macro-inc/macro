@@ -42,8 +42,7 @@ use models_properties::EntityType as PropertyEntityType;
 use models_properties::service::property_value::PropertyValue;
 use projects::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use system_properties::SystemPropertyKey;
 use time_tracking::domain::events::{TimeEntryMacroEvent, TimeEntryTopicEvent};
@@ -866,21 +865,6 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     outcome
 }
 
-fn commit_logged(consumer: &SoupRealtimeKafkaConsumer, message: &BorrowedMessage<'_>) {
-    let _ = consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::error!(
-                error = ?error,
-                topic = message.topic(),
-                partition = message.partition(),
-                offset = message.offset(),
-                "failed to commit realtime Soup source offset"
-            );
-        });
-}
-
 impl SoupRealtimeServiceImpl {
     /// Runs the Soup-affecting entity event consumer until `shutdown` resolves.
     ///
@@ -944,7 +928,7 @@ impl SoupRealtimeServiceImpl {
                     let event = match decoded {
                         Ok(event) => event,
                         Err(_) => {
-                            commit_logged(&consumer, kafka_message);
+                            consumer.inner().mark_handled(kafka_message);
                             continue;
                         }
                     };
@@ -955,7 +939,7 @@ impl SoupRealtimeServiceImpl {
                         biased;
                         _ = &mut shutdown => break,
                         _ = process_event(self, sessions, &event, || {
-                            commit_logged(&consumer, kafka_message);
+                            consumer.inner().mark_handled(kafka_message);
                         }).instrument(span) => {}
                     }
                 }

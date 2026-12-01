@@ -13,7 +13,6 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection, MacroEventConsumerService,
 };
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
 use tracing::Instrument as _;
@@ -133,7 +132,7 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
                     };
                     let Ok(BotSourceEvent::BotMacroEvent(event)) = decoded else {
                         // Poison record: commit so it cannot wedge the partition.
-                        commit_logged(&consumer, kafka_message);
+                        consumer.inner().mark_handled(kafka_message);
                         continue;
                     };
                     let bot_id = match &event.event().event {
@@ -148,25 +147,11 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
                         _ = &mut shutdown => break,
                         () = self.publish_with_retries(bot_id).instrument(span) => {}
                     }
-                    commit_logged(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                 }
             }
         }
 
         Ok(())
-    }
-}
-
-fn commit_logged<C: MacroEventCollection + 'static>(
-    consumer: &MacroEventConsumerService<C, KafkaConsumerAdapter<BotProfilePushGroup, C>>,
-    message: &BorrowedMessage<'_>,
-) {
-    if let Err(error) = consumer.inner().commit_message(message, CommitMode::Async) {
-        tracing::error!(
-            error = ?error,
-            partition = message.partition(),
-            offset = message.offset(),
-            "failed to commit offset"
-        );
     }
 }
