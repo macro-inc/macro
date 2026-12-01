@@ -1658,6 +1658,34 @@ describe('agent-led new conversation', () => {
     paywall.hidePaywall();
   });
 
+  it("lists a free user's paid models under Pro models, whose Upgrade opens the paywall", async () => {
+    mocks.freePlan = true;
+    const user = userEvent.setup();
+    const send = page();
+    const paywall = usePaywallState();
+    paywall.hidePaywall();
+    openAgents();
+    const suggested = await screen.findByRole('group', { name: 'Suggested' });
+    expect(
+      within(suggested).getByRole('button', { name: 'Gemini 4 Hydrogen' })
+    ).toBeTruthy();
+    expect(
+      within(suggested).queryByRole('button', { name: /requires Pro/ })
+    ).toBeNull();
+    const pro = screen.getByRole('group', { name: 'Pro models' });
+    expect(
+      within(pro).getByRole('button', { name: 'Opus 5.5, requires Pro' })
+    ).toBeTruthy();
+    await user.click(within(pro).getByRole('button', { name: 'Upgrade' }));
+    expect(paywall.paywallOpen()).toBe(true);
+    expect(paywall.paywallKey()).toBe(PaywallKey.O1_LIMIT);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(send).not.toHaveBeenCalledWith(
+      expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+    );
+    paywall.hidePaywall();
+  });
+
   it('lists no locked models for a paid plan', async () => {
     const user = userEvent.setup();
     page();

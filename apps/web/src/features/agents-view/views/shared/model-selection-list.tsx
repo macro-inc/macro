@@ -447,6 +447,7 @@ export function ModelSelectionList(props: {
                             'h-4 min-h-0 gap-0.5 p-0 leading-4 touch:min-h-0 not-data-disabled:hover:no-underline',
                             props.mobile && 'h-5 text-sm leading-5'
                           )}
+                          disabled={state.disabled}
                           onClick={() => upgrade()}
                         >
                           {t('agentControls.upgrade')}
