@@ -449,7 +449,9 @@ each run.
   (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
   `task.starting` follow `enable-task-date-triggers` the same way
   (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
-  `with_task_dates_without_flag`).
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 

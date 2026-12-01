@@ -211,6 +211,7 @@ const taskSnapshot = z.object({
   markdown: z.string(),
   status: z.string().optional(),
   priority: z.string().optional(),
+  start: z.string().optional(),
   due: z.string().optional(),
   assignees: z.array(triggerPerson).optional(),
   project: projectRef.optional(),
