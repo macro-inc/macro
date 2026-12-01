@@ -1138,6 +1138,24 @@ The reply composer reopens with the saved text.
 On desktop, a saved reply that reappears with its thread (opening it, stepping
 to it with j/k, the reading pane following the list) stays unfocused, so the
 next j moves on instead of typing into it; `r` or a click continues it.
+
+**Draft reply** (`enable-email-draft-reply`, on in dev) asks Macro to write a
+reply draft to the latest message of a thread in one of the viewer's own
+inboxes (where Forward shows). Desktop: the ghost button at the right of the
+collapsed **Reply…** bar, and the title menu after Ask Macro. Touch: the
+**Draft** pill after Forward in the floating reply row. While it writes, the
+button reads **Writing a reply…** (pill: **Writing…**) with a spinner; the
+draft then opens through the ordinary draft handling (inline on desktop, the
+full-screen composer on touch) with the **Drafted by Macro** footer and
+Rewrite, on touch too. It is hidden while the latest message has any reply
+draft or a reply is open, and disabled offline. A draft saved meanwhile wins:
+the toast **This thread already has a draft** and that draft opens. Failures
+show **Failed to draft a reply** with Try again; an AI usage limit (a chosen
+paid model) shows the usage-limit dialog instead. With **Draft replies to
+Focus emails ahead of time** on (see [Settings](settings.md#email-draft-reply)),
+Focus threads that need a reply get a draft written in the background; on
+touch an unopened one waits behind a **Draft ready** pill instead of opening
+the composer, and opening it once settles that on every device.
 Desktop draft bodies and app-controlled message text use 15px, matching channels.
 HTML messages with preserved sender typography retain their explicit sizes.
 Desktop reply actions sit together at the bottom right: discard, attach, schedule,
