@@ -1305,7 +1305,19 @@
                   cargoArtifacts.src
                   deployCargoArtifacts.src
                   lambdaDeployCargoArtifacts.src
+                ]
+              }
+              # The guest workspace keeps only the patches its lock uses.
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') guestWorkspace.patchDirs
+                )
+                [
                   guestCargoArtifacts.src
+                  guestWorkspace.src
                 ]
               }
               touch $out

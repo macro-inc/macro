@@ -343,6 +343,8 @@ let
 in
 {
   inherit prunedLock;
+  # The [patch.crates-io] dirs under vendor/ the members use.
+  patchDirs = usedPatchDirs;
 
   cargoVendorDir = craneLib.vendorCargoDeps {
     cargoLockParsed = prunedLock;
