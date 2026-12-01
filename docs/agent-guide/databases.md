@@ -919,8 +919,9 @@ synced**. The new sync's id is saved per user, database and source before
 the request, so reopening the dialog mid-add retries it; it is forgotten once
 the list shows that sync or it is stopped, and an id cognition refuses as
 taken (a stopped sync's) is replaced once with a new one. A database keeps one
-live sync per source: adding or creating a source it already mirrors, under any
-id, answers that sync. Choosing one adds the table and switches to it; the list
+live sync per source (Granola per editor, since it is their meetings): adding
+or creating a source it already mirrors, under any id, answers that sync, and
+another editor still sees their own Granola offered. Choosing one adds the table and switches to it; the list
 polls until its first run finishes. **Create → Synced database** (in the
 launcher and command menu) opens the same source choice, creates a database
 named after the source, adds the sync to it, and opens it; the database keeps

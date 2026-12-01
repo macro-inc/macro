@@ -364,4 +364,26 @@ describe('sync pickers while a choice is pending', () => {
     ]);
     expect(new Set(world.databaseCreates)).toEqual(new Set([lost?.databaseId]));
   });
+
+  it("offers Granola to an editor whose own meetings aren't synced yet", async () => {
+    world.made = [
+      {
+        id: 'bobs-sync',
+        databaseId: 'database-existing',
+        tableId: 'bobs-table',
+        source: { kind: 'granola_meetings' },
+        status: { state: 'synced' },
+        columns: [],
+        detachedColumns: [],
+        lastSyncedAt: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        createdBy: 'user-2',
+      },
+    ];
+
+    syncDialog();
+
+    expect(await screen.findByRole('button', { name: 'Sync' })).toBeTruthy();
+    expect(screen.queryByText('Already synced')).toBeNull();
+  });
 });

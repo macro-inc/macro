@@ -77,8 +77,15 @@ export function SyncDialog(props: {
 
   const loadedSyncs = () => (syncs.isPending ? [] : (syncs.data ?? []));
   const loadedSources = () => (sources.isPending ? undefined : sources.data);
+  // A Granola sync mirrors its creator's own meetings, so another editor's
+  // leaves Granola open to this one.
   const syncedKeys = () =>
-    loadedSyncs().map((sync) => syncSourceKey(sync.source));
+    loadedSyncs()
+      .filter(
+        (sync) =>
+          sync.source.kind !== 'granola_meetings' || sync.createdBy === userId()
+      )
+      .map((sync) => syncSourceKey(sync.source));
 
   function openConnections() {
     // Leaving mid-add would orphan the request's outcome.
