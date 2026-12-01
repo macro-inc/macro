@@ -26,6 +26,7 @@ export function rootsOfRepeatedNames(
   entities: readonly EntityData[],
   viewerId: string | undefined
 ): Map<string, RootPlace> {
+  if (!viewerId) return new Map();
   const byName = new Map<string, Map<string, EntityData>>();
   for (const entity of entities) {
     if (!isFiled(entity)) continue;

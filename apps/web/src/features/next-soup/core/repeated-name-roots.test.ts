@@ -29,6 +29,14 @@ describe('rootsOfRepeatedNames', () => {
     ]);
   });
 
+  it('names no root until the viewer is known', () => {
+    const rows = [
+      doc('a', 'Birds'),
+      doc('b', 'Birds', { projectId: 'folder-1' }),
+    ];
+    expect([...rootsOfRepeatedNames(rows, undefined)]).toEqual([]);
+  });
+
   it('leaves same-named rows in one place alone', () => {
     expect(
       rootsOfRepeatedNames(
