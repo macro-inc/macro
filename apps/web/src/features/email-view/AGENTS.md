@@ -169,10 +169,15 @@ the Soup-backed thread list, and saved email views.
 - Mail pushed while Soup updates were off never reaches the cache. When they
   resume (the socket reconnects, or its subscriptions reattach on a socket
   that stayed open), every mounted list that shows mail (`emailView` in its
-  body: Mail's tabs and saved views, Home, a record's email) reads its first
-  page again, once per break (`revalidateMailListsAfterMissedUpdates`, span
-  `email.lists.catch_up`). Later pages stay as loaded; a list mounted later
-  reads the server as it mounts.
+  body: Mail's tabs and saved views, Home's Noise and touch Signal, a
+  record's email)
+  reads its first page again once the server listens
+  (`SUBSCRIBE_REGISTRATION_MS` later; a hidden tab waits until it shows),
+  one pass for breaks that end together (`revalidateMailListsAfterMissedUpdates`,
+  span `email.lists.catch_up`). Later pages are read again only when the new
+  first page moved where they start; a list mounted later reads the server as
+  it mounts. Desktop Home's Signal is the work feed, which follows the
+  reconnect on its own.
 - Build participant and subject ORs as balanced trees; a flat OR exceeds the
   ingress depth limit.
 - The data source keeps the previous rows while a search loads only when

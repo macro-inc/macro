@@ -8,6 +8,7 @@ import { refreshPropertyQueries } from '../property-queries';
 
 import {
   getActiveGraphqlSoupRevalidations,
+  refreshActiveGraphqlSoupFirstPages,
   refreshActiveGraphqlSoupQueries,
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
@@ -460,4 +461,74 @@ it('matches selected sort/group definitions and date predicates, not ordinary op
   expect(unrelated[3]).toHaveBeenCalledOnce();
   expect(unrelated[0]).not.toHaveBeenCalled();
   expect(unrelated[1]).not.toHaveBeenCalled();
+});
+
+describe('refreshActiveGraphqlSoupFirstPages', () => {
+  it('reads the first page of the matching mounted lists and counts the reads that failed', async () => {
+    const trace = { run: <T>(work: () => T) => work() };
+    const mail = (body: object) => ({ emailView: 'inbox', ...body });
+    const read = vi.fn(async () => true);
+    const failing = vi.fn(async (): Promise<boolean> => {
+      throw new Error('offline');
+    });
+    const grouped = vi.fn(async () => false);
+    const unmatched = vi.fn(async () => true);
+    const detail = vi.fn(async () => true);
+    const disabled = vi.fn(async () => true);
+    const refresh = vi.fn(async () => {});
+    register({
+      isEnabled: () => true,
+      refresh,
+      body: () => mail({}),
+      refreshFirstPage: read,
+    });
+    register({
+      isEnabled: () => true,
+      refresh,
+      body: () => mail({}),
+      refreshFirstPage: failing,
+    });
+    register({
+      isEnabled: () => true,
+      refresh,
+      body: () => mail({}),
+      refreshFirstPage: grouped,
+    });
+    register({
+      isEnabled: () => true,
+      refresh,
+      body: () => ({}),
+      refreshFirstPage: unmatched,
+    });
+    register({
+      isEnabled: () => true,
+      refresh,
+      body: () => mail({}),
+      refreshFirstPage: detail,
+      target: () => ({ kind: 'email-archive', threadId: 'thread' }),
+    });
+    register({
+      isEnabled: () => false,
+      refresh,
+      body: () => mail({}),
+      refreshFirstPage: disabled,
+    });
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+
+    const outcome = await refreshActiveGraphqlSoupFirstPages(
+      (body) =>
+        typeof body === 'object' && body !== null && 'emailView' in body,
+      trace
+    );
+
+    expect(outcome).toEqual({ read: 2, failed: 1 });
+    for (const list of [read, failing, grouped])
+      expect(list).toHaveBeenCalledWith(trace);
+    for (const list of [unmatched, detail, disabled])
+      expect(list).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

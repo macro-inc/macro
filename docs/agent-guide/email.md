@@ -537,12 +537,15 @@ mail arrive (locally: insert a thread and publish `email.message_received` on
 
 New mail reaches open lists through the Soup socket whichever view is on
 screen. Mail that arrives while the socket is down never reaches the cache, so
-when it reconnects (a laptop or phone waking, a network change, a server
-restart) every open list that shows mail, Home included, reads its first page
-again; a list opened later reads the server as it opens. Verify with Mail open:
-go offline, close the Soup socket the way the liveness check does
-(`close(4499)`), deliver mail, go back online; the mail appears within seconds
-of the reconnect, with no reload and without leaving Mail.
+about five seconds after it reconnects (a laptop or phone waking, a network
+change, a server restart) every open list that shows mail (Mail's lists,
+Home's Noise and its Signal on touch, a customer's email) reads its first page
+again; a hidden tab waits until it shows, and a list opened later reads the
+server as it opens.
+Verify with Mail open: go offline, close the Soup socket the way the liveness
+check does (`close(4499)`), deliver mail, go back online; the mail appears
+about five seconds after the reconnect, with no reload and without leaving
+Mail.
 
 When switching email tabs or inboxes, the list shows current-query cached results
 or a scoped `Loading email` spinner until they arrive—not the previous tab's rows
