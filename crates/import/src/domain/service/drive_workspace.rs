@@ -70,8 +70,9 @@ pub(in crate::domain::service) enum DriveObject {
     Skipped,
 }
 
-/// Facts about the whole inventory, kept on every row a plan stages, so the
-/// current review always has them however many earlier rows are finished.
+/// Facts about the whole inventory, kept on the plan's root row (the My
+/// Drive it read) whatever that row's state, so the current review always
+/// has them however many rows are finished.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::domain::service) struct PlanSummary {
@@ -80,6 +81,10 @@ pub(in crate::domain::service) struct PlanSummary {
     /// Items of this inventory already in Macro from an earlier import.
     #[serde(default)]
     pub already_imported: u32,
+    /// When the plan was made: of several Drives' roots, the latest plan's
+    /// is the current one, whatever else changed their rows since.
+    #[serde(default)]
+    pub planned_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A Drive ledger row's metadata. `title`, `url`, `plan` and `warnings` are
@@ -217,6 +222,7 @@ where
         let summary = PlanSummary {
             outside_my_drive: u32::try_from(found.outside_my_drive).unwrap_or(u32::MAX),
             already_imported: u32::try_from(already).unwrap_or(u32::MAX),
+            planned_at: Some(chrono::Utc::now()),
         };
         self.repo
             .set_inventory_summary(
@@ -1184,7 +1190,9 @@ pub(in crate::domain::service) fn report<'a>(
             DriveObject::Skipped => {}
         }
     }
-    // The latest plan's totals, on its root row whatever that row's state.
+    // The latest plan's totals, on its root row whatever that row's state:
+    // by when each root was planned, not when its row last changed, so a
+    // replan of an older Drive reports that Drive.
     let summary = ledger
         .iter()
         .filter(|row| {
@@ -1192,12 +1200,12 @@ pub(in crate::domain::service) fn report<'a>(
                 && row.kind == ImportKind::DriveFolder
                 && row.parent_id.is_none()
         })
-        .max_by_key(|row| row.updated_at)
-        .and_then(|row| {
+        .filter_map(|row| {
             serde_json::from_value::<DriveMeta>(row.metadata.clone())
                 .ok()?
                 .summary
-        });
+        })
+        .max_by_key(|summary| summary.planned_at);
     if let Some(summary) = summary {
         any = true;
         report.outside_my_drive = summary.outside_my_drive;

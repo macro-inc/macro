@@ -271,3 +271,50 @@ async fn an_item_trashed_in_drive_after_planning_fails_with_that_reason(pool: Pg
             .any(|made| made.name == "Brief.pdf")
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_replan_of_an_earlier_drive_reports_that_drives_totals(pool: PgPool) {
+    let owner = teammate(&pool, "drive-two-drives", Uuid::now_v7()).await;
+    // Two Google accounts' Drives, one folder each.
+    let account = |root: &str, folder: &str, outside: usize| {
+        let mut reader = reader();
+        reader.inventory.root = id(root);
+        reader.inventory.items = vec![item(
+            folder,
+            folder,
+            ItemKind::Folder,
+            "application/vnd.google-apps.folder",
+            None,
+        )];
+        reader.inventory.outside_my_drive = outside;
+        reader
+    };
+    let writer = Arc::new(Macro::default());
+    import(
+        &pool,
+        Arc::new(account("0ARootA00000000", "1FolderA000000001", 3)),
+        writer.clone(),
+        &owner,
+    )
+    .await;
+    import(
+        &pool,
+        Arc::new(account("0ARootB00000000", "1FolderB000000001", 9)),
+        writer.clone(),
+        &owner,
+    )
+    .await;
+
+    // Account A again: nothing new to stage.
+    let (report, _) = import_leaving_out(
+        &pool,
+        Arc::new(account("0ARootA00000000", "1FolderA000000001", 3)),
+        writer.clone(),
+        &owner,
+        &[],
+    )
+    .await;
+
+    let drive = report.drive.expect("the plan's totals");
+    assert_eq!(drive.outside_my_drive, 3, "{drive:?}");
+}
