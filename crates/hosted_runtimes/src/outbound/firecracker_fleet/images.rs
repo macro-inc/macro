@@ -5,6 +5,7 @@ use firecracker_host_api::{
     ErrorCode, ImageFileDigest, ImageFileSource, ImageState, ReplaceSystemDisk, Sha256Digest,
     SourceUrl, StageImage,
 };
+use firecracker_host_rpc::{CallError as _, HostControl as _};
 
 use super::{FirecrackerFleet, FirecrackerFleetError};
 use crate::domain::ids::ComputerId;
@@ -107,8 +108,9 @@ impl HostImages for FirecrackerFleet {
             })
             .collect::<Result<Vec<_>, FirecrackerFleetError>>()?;
         let answer = self
-            .client
-            .stage_image(&StageImage {
+            .transport
+            .api()
+            .stage_image(StageImage {
                 image: image.image().clone(),
                 files,
             })
@@ -121,7 +123,8 @@ impl HostImages for FirecrackerFleet {
         image: &ImageVersion,
     ) -> Result<StagedImage, FirecrackerFleetError> {
         match self
-            .client
+            .transport
+            .api()
             .images()
             .await?
             .into_iter()
@@ -139,10 +142,11 @@ impl HostImages for FirecrackerFleet {
         image: &GuestImage,
     ) -> Result<SystemDiskState, FirecrackerFleetError> {
         let computer = self
-            .client
+            .transport
+            .api()
             .replace_system_disk(
                 computer_id,
-                &ReplaceSystemDisk {
+                ReplaceSystemDisk {
                     image: image.clone(),
                 },
             )
@@ -154,7 +158,9 @@ impl HostImages for FirecrackerFleet {
         &self,
         computer_id: ComputerId,
     ) -> Result<SystemDiskState, FirecrackerFleetError> {
-        Ok(disk_state(self.client.computer(computer_id).await?))
+        Ok(disk_state(
+            self.transport.api().computer(computer_id).await?,
+        ))
     }
 }
 

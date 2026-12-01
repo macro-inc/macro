@@ -10,8 +10,10 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
 use crate::domain::ids::PairingId;
+use firecracker_host_api::exec::Frame;
 
 mod memory;
+mod transport;
 use tokio_tungstenite::tungstenite::Message;
 
 const COMPUTER_ID: ComputerId =

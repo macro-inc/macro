@@ -24,7 +24,9 @@ inbound = [
 ]
 outbound = [
   "dep:firecracker_host_api",
+  "dep:firecracker_host_rpc",
   "dep:harnesses",
+  "dep:macro_rpc",
   "dep:macro_env",
   "dep:sqlx",
   "ports",
@@ -51,11 +53,13 @@ computer_types = { path = "../computer_types" }
 entity_access = { path = "../entity_access", optional = true, default-features = false }
 feature_flags = { path = "../feature_flags" }
 firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
+firecracker_host_rpc = { path = "../firecracker_host_rpc", optional = true, features = ["rest"] }
 futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_env = { path = "../macro_env", optional = true }
+macro_rpc = { path = "../macro_rpc", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
 rootcause = { workspace = true }
@@ -79,6 +83,8 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+macro_rpc = { path = "../macro_rpc" }
+tonic = { workspace = true }
 tokio-tungstenite = { workspace = true }
 firecracker_host_api = { path = "../firecracker_host_api", features = ["client", "test-support"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }

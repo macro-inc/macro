@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, Replicate, Replication, ReplicationState,
 };
+use firecracker_host_rpc::HostMoves as _;
 
 use super::{FirecrackerFleet, FirecrackerFleetError};
 use crate::domain::enrollment::EnrollmentGeneration;
@@ -30,8 +31,9 @@ fn round(replication: Replication) -> Round {
 impl HostMoves for FirecrackerFleet {
     type Err = FirecrackerFleetError;
 
+    #[tracing::instrument(name = "firecracker_fleet.move_address", skip_all, fields(host = %self.config.host_name, transport = tracing::field::Empty), err)]
     async fn move_address(&self) -> Result<Option<String>, FirecrackerFleetError> {
-        Ok(self.client.host().await?.move_address)
+        Ok(self.discover().await?.move_address)
     }
 
     #[tracing::instrument(name = "firecracker_fleet.expect_move", skip(self, ticket), fields(host = %self.config.host_name), err)]
@@ -41,10 +43,11 @@ impl HostMoves for FirecrackerFleet {
         ticket: &MoveTicket,
         expires_at: DateTime<Utc>,
     ) -> Result<(), FirecrackerFleetError> {
-        self.client
+        self.transport
+            .api()
             .expect_move(
                 computer_id,
-                &ExpectMove {
+                ExpectMove {
                     ticket: firecracker_host_api::moves::MoveTicket::new(
                         ticket.expose().to_owned(),
                     ),
@@ -63,10 +66,11 @@ impl HostMoves for FirecrackerFleet {
         ticket: &MoveTicket,
     ) -> Result<Round, FirecrackerFleetError> {
         let replication = self
-            .client
+            .transport
+            .api()
             .replicate(
                 computer_id,
-                &Replicate {
+                Replicate {
                     target: target.to_owned(),
                     ticket: firecracker_host_api::moves::MoveTicket::new(
                         ticket.expose().to_owned(),
@@ -78,12 +82,12 @@ impl HostMoves for FirecrackerFleet {
     }
 
     async fn replication(&self, computer_id: ComputerId) -> Result<Round, FirecrackerFleetError> {
-        Ok(round(self.client.replication(computer_id).await?))
+        Ok(round(self.transport.api().replication(computer_id).await?))
     }
 
     #[tracing::instrument(name = "firecracker_fleet.release", skip(self), fields(host = %self.config.host_name), err)]
     async fn release(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        self.client.release(computer_id).await?;
+        self.transport.api().release(computer_id).await?;
         Ok(())
     }
 
@@ -94,10 +98,11 @@ impl HostMoves for FirecrackerFleet {
         control_plane_id: &ControlPlaneId,
         generation: EnrollmentGeneration,
     ) -> Result<(), FirecrackerFleetError> {
-        self.client
+        self.transport
+            .api()
             .adopt(
                 computer_id,
-                &AdoptComputer {
+                AdoptComputer {
                     control_plane_id: control_plane_id.clone(),
                     generation,
                 },
@@ -108,7 +113,7 @@ impl HostMoves for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.drop_staged", skip(self), fields(host = %self.config.host_name), err)]
     async fn drop_staged(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        self.client.drop_staged(computer_id).await?;
+        self.transport.api().drop_staged(computer_id).await?;
         Ok(())
     }
 }

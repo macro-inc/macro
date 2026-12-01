@@ -17,6 +17,7 @@
 //! times. `--exec-user root` runs the exec step as root (images without the
 //! `macro` user).
 
+use firecracker_host_rpc::CallError as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
