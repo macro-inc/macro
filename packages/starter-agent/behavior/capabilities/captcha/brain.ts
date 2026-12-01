@@ -43,7 +43,6 @@ const solveResult = z.discriminatedUnion('outcome', [
     outcome: z.literal('vendorError'),
     kind: z.enum(vendorErrorKinds),
   }),
-  z.object({ outcome: z.literal('notConfigured') }),
 ]);
 
 /** What the harness decided about one solve. */
@@ -68,7 +67,6 @@ const runResult = z.discriminatedUnion('outcome', [
     outcome: z.literal('budgetExceeded'),
     limit: z.enum(['concurrent', 'hourly', 'daily']),
   }),
-  z.object({ outcome: z.literal('notConfigured') }),
 ]);
 
 /** What the harness decided about starting a run: its id and allowance, or why not. */

@@ -34,9 +34,15 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/sta
   run, the better outcome is the one reported. The result comes from the MCP server's record of what it
   did, never from the model's words.
 - **The owner as fallback.** A Cloudflare interstitial, hCaptcha, DataDome, AWS WAF, GeeTest,
-  Arkose, PerimeterX and image puzzles come back `unsupported`. Those, and every failure, tell the
-  agent to ask its owner, with a link to take over its screen (`/app/screen/<harness id>?mode=drive`,
-  once the harness writes `$HOME/state/harness-id`).
+  Arkose, PerimeterX and image puzzles come back `unsupported`. Those and every failure tell the
+  agent to stop, not retry, and tell its owner that a person has to complete the check in its browser: **Take over** its screen
+  (`/app/screen/<harness id>?mode=drive`, once the harness writes `$HOME/state/harness-id`), then
+  **Hand back**. Only the team's owner and admins get a drive ticket; anyone else can at most
+  watch. The message never puts it as a problem with anyone's Macro sign-in or access.
+- **Solving is never off.** `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are required, non-blank
+  harness config: without either the harness fails to start and the `doppler_config` CI check
+  fails, so no answer for "not configured" exists. A local stack without a real CapSolver key runs
+  `crates/capsolver_emulator` in its place.
 
 ## Limits
 
