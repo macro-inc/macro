@@ -159,6 +159,8 @@ impl NotionApi for Pages {
         _: Option<String>,
     ) -> std::result::Result<RowsPage, NotionError> {
         Ok(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows: vec![self.page(&page_id('f')).await?],
             next: import_notion::domain::model::RowsNext::End,
         })

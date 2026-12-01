@@ -58,6 +58,7 @@ vi.mock('./project-share', () => ({}));
 vi.mock('./views/project-assignment', () => ({}));
 vi.mock('./views/projects-collection', () => ({}));
 vi.mock('./views/projects-list', () => ({}));
+vi.mock('@app/features/crm/pipeline-record-mention', () => ({}));
 vi.mock('@app/features/crm/crm-record-properties', () => ({
   useCrmRecordRows: () => ({
     defaults: () => [],

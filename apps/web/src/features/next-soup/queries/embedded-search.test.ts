@@ -1,9 +1,17 @@
 import type { EntityData } from '@entity';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { NO_SEARCH_OPERATOR_NAMES } from '../core/search-operator-filters';
+import {
+  NO_SEARCH_OPERATOR_NAMES,
+  type SearchOperatorLookup,
+} from '../core/search-operator-filters';
 
-const capture = vi.hoisted(() => ({ serviceRows: [] as unknown[] }));
+const capture = vi.hoisted(() => ({
+  serviceRows: [] as unknown[],
+  browse: undefined as
+    | { options: () => { enabled: boolean }; request: () => { body: unknown } }
+    | undefined,
+}));
 vi.mock('../../soup/search', () => ({
   createSearchState: () => ({
     data: () => capture.serviceRows,
@@ -16,7 +24,13 @@ vi.mock('../../soup/search', () => ({
   useOptionalSearchContext: () => undefined,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({ isPending: false, isFetching: false }),
+  useSoupAstItemsQuery: (
+    request: () => { body: unknown },
+    options: () => { enabled: boolean }
+  ) => {
+    capture.browse = { request, options };
+    return { isPending: false, isFetching: false };
+  },
 }));
 
 const { createEmbeddedSearchSource } = await import('./embedded-search');
@@ -60,6 +74,38 @@ it('keeps the channel messages the service found while the channel list is still
       });
       expect(source.items(), typed).toEqual([message]);
     }
+    dispose();
+  });
+});
+
+it('waits while the names an operator alone gives are still loading, then lists them', () => {
+  createRoot((dispose) => {
+    const [loaded, setLoaded] = createSignal(false);
+    const lookup = (): SearchOperatorLookup => ({
+      ...NO_SEARCH_OPERATOR_NAMES,
+      tags: (name) =>
+        loaded() && name === 'finance'
+          ? [{ propertyId: 'prop-1', optionId: 'opt-finance' }]
+          : [],
+      pending: (kind) => kind === 'tag' && !loaded(),
+    });
+    const source = createEmbeddedSearchSource({
+      text: () => 'tag:finance',
+      bindings: () => [],
+      enabled: () => true,
+      operatorLookup: lookup,
+    });
+    expect(capture.browse?.options().enabled, 'the list is not asked').toBe(
+      false
+    );
+    expect(source.loading(), 'shown loading, not as nothing found').toBe(true);
+    expect(source.items()).toEqual([]);
+
+    setLoaded(true);
+    expect(capture.browse?.options().enabled).toBe(true);
+    expect(JSON.stringify(capture.browse?.request().body)).toContain(
+      'opt-finance'
+    );
     dispose();
   });
 });

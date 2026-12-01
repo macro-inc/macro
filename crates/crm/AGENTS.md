@@ -160,8 +160,14 @@ tools/HTTP/GraphQL surfaces over them.
   writer order, recomputes the review and refuses a changed one
   (`merge_preview_stale`). Every owner moves its own rows through a function
   that runs on the merge's connection (properties, the databases ops path for
-  pipeline cells, messages, favorites, saved_views, activity), and every
-  changed row goes to `crm_merge_changes` with its value before. Rules naming
+  pipeline cells, messages, favorites, notifications, saved_views, activity),
+  and every changed row goes to `crm_merge_changes` with its value before.
+  Notifications filed under a merged record go to the one that stays: the
+  notifications inbox admits only records that exist, so left on the old id
+  they would never be listed. One delivered later, or while the merge commits,
+  is filed there on insert by a trigger that locks the record `FOR KEY SHARE`,
+  so keep the merge's `FOR UPDATE` on its records ahead of the notifications'
+  move. Rules naming
   a merged company never point at the survivor: keep turns them into its
   domains, stop removes them, each as a new revision with a `records_merged`
   entry in the owner's sharing history. Delete the merged rows last, after
@@ -218,6 +224,12 @@ tools/HTTP/GraphQL surfaces over them.
   covers every pipeline while `storage_tables_rows` reads their columns and
   cells. Never start it from the viewer's pipelines or lock them one at a time:
   that cost grew with every pipeline the viewer can see.
+- A project's Referenced by (`PipelineService::rows_referencing`) reads the
+  rows of live pipelines, tracked or generic, whose cell in any column names
+  the project, through the same partial GIN index and guarded uuid cast as
+  `referencing_rows`, then keeps the pipelines the viewer has grants on
+  (`pipelines_access`, which follows CRM access). A tracked row carries its
+  primary record, a generic one its primary text.
 - Pipeline board-position reads require a pipeline View receipt, hold its live
   lifecycle guard, and scope the view to its backing table/database through
   `DatabaseStorage::storage_view_positions`.

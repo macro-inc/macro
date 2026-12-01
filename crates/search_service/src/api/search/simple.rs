@@ -54,6 +54,12 @@ pub enum SearchError {
     /// Two `from:` in a search of calls, which can't require two speakers
     #[error("a call search names one speaker with from:; join several with OR")]
     SpeakersDontCombine,
+    /// `type:` names a file type and a kind of document by its sub type (a
+    /// task, a snippet or a skill), which one document filter can't join
+    #[error(
+        "type: can't join a file type (type:pdf) with tasks, snippets or skills; search for them separately"
+    )]
+    TypesDontCombine,
     /// No query or terms provided
     #[error("query or terms must be provided")]
     NoQueryOrTermsProvided,
@@ -120,6 +126,7 @@ impl IntoResponse for SearchError {
             | SearchError::OperatorsNeedAWord
             | SearchError::TooManyChannelNames(_)
             | SearchError::SpeakersDontCombine
+            | SearchError::TypesDontCombine
             | SearchError::InvalidCursor
             | SearchError::InvalidCrmCompanyId(_)
             | SearchError::InvalidAgentSessionId(_)
