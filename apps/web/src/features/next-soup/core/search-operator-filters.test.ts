@@ -506,6 +506,53 @@ describe('names still loading', () => {
   });
 });
 
+describe('people by name', () => {
+  const lookup: SearchOperatorLookup = {
+    ...LOOKUP,
+    people: (name) =>
+      ({
+        pine: ['macro|pine@example.com', 'macro|pinero@example.com'],
+        zed: [],
+      })[name] ?? undefined,
+  };
+  const compileWith = (query: string) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true),
+      lookup
+    );
+
+  it('reaches any of the people a name names, beside me', () => {
+    expect(
+      compileWith('assignee:me OR assignee:pine').state.task.assignees
+    ).toEqual([
+      'macro|me@example.com',
+      'macro|pine@example.com',
+      'macro|pinero@example.com',
+    ]);
+  });
+
+  it('matches nothing past five names, as the service refuses them', () => {
+    const six = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c OR assignee:d'
+    );
+    expect(six.matchesNothing).toBe(true);
+    expect(six.namesPending).toBe(false);
+    const five = compileWith(
+      'assignee:pine OR assignee:zed OR assignee:a OR assignee:b OR assignee:c'
+    );
+    expect(five.matchesNothing).toBe(false);
+  });
+
+  it('waits for a name still being answered, and matches nothing for one naming nobody', () => {
+    const waiting = compileWith('assignee:slow');
+    expect(waiting.namesPending).toBe(true);
+    expect(waiting.matchesNothing).toBe(false);
+    const nobody = compileWith('author:zed');
+    expect(nobody.namesPending).toBe(false);
+    expect(nobody.matchesNothing).toBe(true);
+  });
+});
+
 describe('searchResultIndexes', () => {
   const read = (query: string) =>
     readSearchOperators(splitSearchTerms(query), true);
