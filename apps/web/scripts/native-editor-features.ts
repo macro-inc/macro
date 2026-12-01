@@ -95,7 +95,7 @@ export function assertNativeEditorGraph(
   }
 }
 
-const EDITOR_LORO = 'loro-internal v1.17.1';
+const EDITOR_LORO = 'loro-internal v1.19.2';
 
 // The editor's Loro runtime changes (vendor/loro-editor) belong to native
 // session builds only; server-facing graphs must resolve upstream behaviour.

@@ -3,7 +3,7 @@
 ## What it is
 
 A seeded differential property test: the editor's patched `../loro-internal`
-against crates.io loro-internal 1.17.1, built side by side in one binary
+against crates.io loro-internal 1.19.2, built side by side in one binary
 (renamed `loro_patched` / `loro_upstream`). Outside the root workspace.
 
 ## Start here

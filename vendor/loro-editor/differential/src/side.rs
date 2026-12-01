@@ -56,7 +56,7 @@ pub mod patched {
     }
 }
 
-/// Unmodified crates.io loro-internal 1.17.1.
+/// Unmodified crates.io loro-internal 1.19.2.
 pub mod upstream {
     use loro_upstream as li;
     include!("side_body.rs");

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and tests the server-side Loro consumers as they deploy: with
-# loro-internal's native-editor feature off, so they run upstream 1.17.1.
+# loro-internal's native-editor feature off, so they run upstream 1.19.2.
 # Workspace-wide test builds unify the feature on for them (through
 # document_session), so this is the job that keeps the shipped configuration
 # under test. It first proves this exact selection resolves the feature off.
@@ -13,7 +13,7 @@ servers=(-p sync_server_core -p sync_protocol -p sync_server_sim -p macro_docume
 
 assert_off() {
   local tree
-  if ! tree=$(cargo tree --locked -e features,normal,build,dev -i loro-internal@1.17.1 \
+  if ! tree=$(cargo tree --locked -e features,normal,build,dev -i loro-internal@1.19.2 \
     --prefix none "$@" 2>&1); then
     if grep -qF 'did not match any packages' <<<"$tree"; then
       return 0

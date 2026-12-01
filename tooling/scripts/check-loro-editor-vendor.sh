@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails unless vendor/loro-editor/loro-internal with its `native-editor` feature
-# off compiles from exactly the crates.io loro-internal 1.17.1 source. With the
+# off compiles from exactly the crates.io loro-internal 1.19.2 source. With the
 # feature off the editor copy is upstream; servers resolve it that way
 # (check-loro-native-editor-features.sh).
 #
@@ -16,8 +16,8 @@ vendor=$root/vendor/loro-editor/loro-internal
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-version=1.17.1
-sha=7e533c1688430aa4fcdd933f00861e331c169a4158ee6d27d054e0558892d447
+version=1.19.2
+sha=e9ebc2a8d21db73a1b13b618cd4409f0962116c724c360e5213ec2bb5cc45b08
 curl --fail --silent --show-error --location --retry 3 --max-time 120 \
   "https://static.crates.io/crates/loro-internal/$version/download" -o "$work/crate"
 echo "$sha  $work/crate" | sha256sum --check --quiet

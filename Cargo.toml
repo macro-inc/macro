@@ -777,7 +777,7 @@ overflow-checks = true
 
 # The encoder executes measured native rich-text tracking in tests.
 # Keep debug assertions and overflow checks enabled.
-[profile.test.package."loro-internal@1.17.1"]
+[profile.test.package."loro-internal@1.19.2"]
 opt-level = 2
 debug-assertions = true
 overflow-checks = true

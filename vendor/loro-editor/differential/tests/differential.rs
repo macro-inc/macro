@@ -1,4 +1,4 @@
-//! Patched vs upstream loro-internal 1.17.1, seeded.
+//! Patched vs upstream loro-internal 1.19.2, seeded.
 //!
 //! LORO_DIFF_SEED=<n> replays one seed; LORO_DIFF_CASES, LORO_DIFF_LEN,
 //! LORO_DIFF_BULK_CASES and LORO_DIFF_FIRST_SEED size the run.

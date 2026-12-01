@@ -1,5 +1,5 @@
 # Differential property test: the editor's patched loro-internal against the
-# unmodified crates.io loro-internal 1.17.1, side by side in one process.
+# unmodified crates.io loro-internal 1.19.2, side by side in one process.
 # Outside the root workspace (vendor/ is excluded); run from this directory.
 [package]
 name = "loro-editor-differential"
@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 loro_patched = { package = "loro-internal", path = "../loro-internal", features = ["native-editor"] }
-loro_upstream = { package = "loro-internal", version = "=1.17.1" }
+loro_upstream = { package = "loro-internal", version = "=1.19.2" }
 serde_json = "1"
 
 [profile.test]

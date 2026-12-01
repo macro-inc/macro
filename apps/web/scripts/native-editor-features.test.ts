@@ -154,7 +154,7 @@ test('compatibility output rejects a native artifact and corrupt artifacts fail'
 });
 
 test('native session graphs need the editor Loro runtime and others must not enable it', () => {
-  const editor = 'loro-internal v1.17.1 (/vendor/loro-editor/loro-internal)';
+  const editor = 'loro-internal v1.19.2 (/vendor/loro-editor/loro-internal)';
   const native = `document_session v0.1.0|application\n${editor}|native-editor,wasm`;
   const upstream = `macro_document_model v0.1.0|html\n${editor}|wasm`;
   expect(() => assertEditorLoroFeature(native, true)).not.toThrow();

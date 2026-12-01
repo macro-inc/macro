@@ -1,7 +1,7 @@
 //! Differential runner for the editor's patched loro-internal.
 //!
 //! One seeded operation script drives two sets of peers: one built on the
-//! patched `../loro-internal`, one on crates.io loro-internal 1.17.1. After
+//! patched `../loro-internal`, one on crates.io loro-internal 1.19.2. After
 //! every step both sides report a crate-neutral [`Observation`]; any
 //! difference is a divergence. Failing scripts are shrunk and printed with
 //! their seed.

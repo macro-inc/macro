@@ -2,7 +2,7 @@
 # Fails if any workspace package other than the native editor session enables
 # loro-internal's `native-editor` feature in its normal or build dependency graph.
 # The feature switches on the editor's local runtime changes in
-# vendor/loro-editor (see its README); servers must run upstream 1.17.1.
+# vendor/loro-editor (see its README); servers must run upstream 1.19.2.
 #
 # Cargo unifies features across every package one command selects, so a
 # workspace-wide resolution mixes the editor into every server. Two passes:
@@ -22,7 +22,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-internal=loro-internal@1.17.1
+internal=loro-internal@1.19.2
 feature='loro-internal feature "native-editor"'
 allowed=(document_session document_session_ffi document_session_wasm sync_sim)
 status=0

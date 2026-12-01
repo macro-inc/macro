@@ -191,7 +191,7 @@ build-lexical-conformance-wasm:
 lexical-coverage-seed *ARGS:
   bun packages/lexical-conformance/coverage/gen-matrix.ts {{ARGS}}
 
-# Fail unless vendor/loro-editor with native-editor off compiles as crates.io loro-internal 1.17.1.
+# Fail unless vendor/loro-editor with native-editor off compiles as crates.io loro-internal 1.19.2.
 check-loro-editor-vendor:
   bash tooling/scripts/check-loro-editor-vendor.sh
 
@@ -203,7 +203,7 @@ check-loro-native-editor-features:
 test-loro-servers-upstream:
   bash tooling/scripts/test-loro-servers-upstream.sh
 
-# Compare the editor Loro copy with native-editor against crates.io 1.17.1: default seeds and regressions.
+# Compare the editor Loro copy with native-editor against crates.io 1.19.2: default seeds and regressions.
 test-loro-editor-differential:
   cargo test --locked --manifest-path vendor/loro-editor/differential/Cargo.toml
 

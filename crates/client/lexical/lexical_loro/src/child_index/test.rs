@@ -118,7 +118,7 @@ fn pending_native_write_and_checkout_invalidate_anchors_without_losing_fields() 
         doc.get_map("unrelated").insert("committed", 2)?;
         doc.commit();
         doc.checkout(&frontiers)?;
-        doc.attach();
+        doc.try_attach()?;
     }
     let (_, commit) = editor.update(|tx| {
         let p = tx.create(Paragraph::default())?;
