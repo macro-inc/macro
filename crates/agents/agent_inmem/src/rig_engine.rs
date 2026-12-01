@@ -2,7 +2,7 @@
 //! over the Macro product toolset.
 //!
 //! Consumption mirrors the scheduled-action executor
-//! (`crates/agents/scheduled_action/src/outbound/inprocess_executor/agent_task.rs`):
+//! (`crates/agents/scheduled_action/outbound/src/inprocess_executor.rs`):
 //! the full static toolset, the agent-session preamble, the static Macro
 //! prompt, the agent's name and handle, any session instructions, and the
 //! owner's memory, with usage recorded per turn against the session owner.
