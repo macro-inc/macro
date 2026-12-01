@@ -2,7 +2,7 @@ use agent_client_protocol::schema::v1::{
     ContentChunk, ResourceLink, SessionConfigValueId, SessionId, SetSessionConfigOptionRequest,
     TextContent, ToolCall as AcpToolCall, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
 };
-use agent_runtime_protocol::domain::schema::v0::AcpMessage;
+use agent_runtime_protocol_core::schema::v0::AcpMessage;
 
 use super::*;
 

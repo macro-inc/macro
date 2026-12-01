@@ -19,6 +19,3 @@ pub use agent_inmem_inbound as inbound;
 pub use agent_inmem_outbound as outbound;
 
 pub use agent_inmem_inbound::rig_engine;
-
-#[cfg(test)]
-pub(crate) use agent_inmem_core::testing;

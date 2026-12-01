@@ -175,8 +175,8 @@ fn a_plain_http_image_is_named_rather_than_handed_over_as_an_image_url() {
 #[test]
 fn image_names_and_source_uris_reach_the_model_after_history_replay() {
     use agent_client_protocol::RawJsonRpcMessage;
-    use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage};
-    use agent_session::domain::model::Message;
+    use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage};
+    use agent_session_core::model::Message;
 
     for uri in [
         "https://local.example.test/static-file/file/00000000-0000-4000-8000-000000000001",

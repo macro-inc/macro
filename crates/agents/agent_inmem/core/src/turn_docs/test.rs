@@ -1,5 +1,5 @@
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 
 use super::{DOCS_PER_SESSION_BYTES, SessionDocs, inject};
 

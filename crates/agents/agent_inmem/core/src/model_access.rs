@@ -1,10 +1,10 @@
 //! Plan-based model access for the in-memory runtime only.
 
-use agent_api_keys::domain::ModelProvider;
+use agent_api_keys_core::ModelProvider;
 use ai_chat::domain::models::{FREE_MODEL, current_model};
 use async_trait::async_trait;
 use model_owner::Owner;
-use roles_and_permissions::domain::{model::PermissionId, port::UserRolesAndPermissionsService};
+use roles_and_permissions_core::{model::PermissionId, port::UserRolesAndPermissionsService};
 
 /// The model entitlement resolved from the trusted session owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

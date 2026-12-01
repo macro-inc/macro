@@ -41,7 +41,7 @@ fn a_retired_default_model_opens_on_its_replacement() {
 }
 
 use macro_user_id::user_id::MacroUserIdStr;
-use roles_and_permissions::domain::model::{
+use roles_and_permissions_core::model::{
     ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError,
 };
 use std::collections::HashSet;
@@ -123,7 +123,7 @@ fn an_agents_key_replaces_the_plan_with_its_providers_models() {
     ];
     let keyed = SessionModels::new(
         ModelAccess::Free,
-        Some(agent_api_keys::domain::ModelProvider::Anthropic),
+        Some(agent_api_keys_core::ModelProvider::Anthropic),
     );
     assert_eq!(keyed.models(&supported), ["anthropic/claude-sonnet-5-5"]);
     assert!(!keyed.allows(FREE_MODEL));

@@ -12,7 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Mutex, PoisonError};
 
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use tokio::time::Instant;
 
 use crate::skill_routing::SESSION_IDLE;

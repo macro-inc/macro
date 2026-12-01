@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::{future::Future, pin::Pin};
 
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use skills::domain::selection::{LoadedSkill, render_loaded};

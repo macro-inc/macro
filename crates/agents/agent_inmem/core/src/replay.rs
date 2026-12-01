@@ -24,15 +24,15 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
 use agent_loop::ReasoningEffort;
 use agent_loop::types::AssistantMessagePart;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::Message;
+use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_session_core::model::Message;
 use futures::future::BoxFuture;
 use std::collections::{HashMap, HashSet};
 
 use crate::agent::{META_NAMESPACE, TURN_FAILED_REPLY, close_dangling_tool_calls};
 use crate::model_options::REASONING_EFFORT_CONFIG_ID;
 use crate::session::{HistoryEntry, UserPrompt, end_of_turn, splice_summary};
-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
+use agent_runtime_protocol_core::context::ContextSummaryNotification;
 
 #[cfg(test)]
 mod test;
@@ -46,8 +46,8 @@ pub trait FrameSource: Send + Sync + 'static {
     /// The session's logged frames, oldest first.
     fn frames(
         &self,
-        session: agent_session::domain::model::AgentSessionId,
-    ) -> BoxFuture<'_, agent_session::domain::error::Result<Vec<Message>>>;
+        session: agent_session_core::model::AgentSessionId,
+    ) -> BoxFuture<'_, agent_session_core::error::Result<Vec<Message>>>;
 }
 
 /// A turn replay has opened and not yet closed.
@@ -79,7 +79,8 @@ pub fn replay_history(frames: impl IntoIterator<Item = Message>) -> Vec<HistoryE
     replay_history_with_gemini(frames, HashMap::new())
 }
 
-pub(crate) fn replay_history_with_gemini(
+/// [`replay_history`], restoring each Gemini turn's private replay state.
+pub fn replay_history_with_gemini(
     frames: impl IntoIterator<Item = Message>,
     mut replays: HashMap<RequestId, agent_loop::GeminiReplay>,
 ) -> Vec<HistoryEntry> {
@@ -184,7 +185,7 @@ pub(crate) fn replay_history_with_gemini(
 }
 
 /// Only pair private state with unambiguous prompt identities from this log.
-pub(crate) fn replay_request_ids(frames: &[Message]) -> Vec<RequestId> {
+pub fn replay_request_ids(frames: &[Message]) -> Vec<RequestId> {
     let mut found = HashMap::new();
     for frame in frames {
         let (Message::ToRuntime(ToRuntimeMessage::Acp(acp))
@@ -397,7 +398,7 @@ fn apply_update(
         }
         // A card the session presented on the turn's behalf (a code-mode
         // view) went to the reader, never to the agent.
-        SessionUpdate::ToolCall(call) if agent_session::domain::model::is_presented(&call) => {}
+        SessionUpdate::ToolCall(call) if agent_session_core::model::is_presented(&call) => {}
         SessionUpdate::ToolCall(call) => {
             parts.push(tool_call_part(
                 logged_tool_name(call.meta.as_ref(), &call.title),

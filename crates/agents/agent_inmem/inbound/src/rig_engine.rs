@@ -44,24 +44,24 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
+use crate::ask_user::{AskUser, AskUserContext};
 use agent_inmem_core::auto_model::{AutoModelSelector, DefaultAutoModel, JevAutoModel};
 use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest};
 use agent_inmem_core::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
 use agent_inmem_core::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
 use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use agent_inmem_core::turn_docs::SessionDocs;
-use crate::ask_user::{AskUser, AskUserContext};
 
-#[path = "outbound/rig_engine/opener.rs"]
+#[path = "rig_engine/opener.rs"]
 mod opener;
 #[cfg(test)]
-#[path = "outbound/rig_engine/test.rs"]
+#[path = "rig_engine/test.rs"]
 mod test;
-#[path = "outbound/rig_engine/unseen.rs"]
+#[path = "rig_engine/unseen.rs"]
 mod unseen;
 
 #[cfg(test)]
-#[path = "outbound/rig_engine/measure_prompt_cache.rs"]
+#[path = "rig_engine/measure_prompt_cache.rs"]
 mod measure_prompt_cache;
 
 /// How many stream parts may sit unread before the engine pauses; keeps a

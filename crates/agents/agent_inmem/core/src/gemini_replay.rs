@@ -4,7 +4,7 @@
 
 use agent_client_protocol::schema::v1::RequestId;
 use agent_loop::GeminiReplay;
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use model_owner::Owner;
 use std::collections::HashMap;
 

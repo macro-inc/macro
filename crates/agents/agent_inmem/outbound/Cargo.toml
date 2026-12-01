@@ -8,7 +8,6 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent-client-protocol = { workspace = true }
 agent_api_keys = { workspace = true }
-agent_code_mode = { workspace = true }
 agent_egress = { workspace = true }
 agent_inmem_core = { workspace = true, default-features = false }
 agent_loop = { workspace = true }
@@ -42,15 +41,13 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+agent_inmem_core = { workspace = true, features = ["test-utils"] }
 agent_fold = { workspace = true, default-features = true }
-agent_prompts = { workspace = true }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
-schemars = { workspace = true }
-serde = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tokio-util = { workspace = true }
 trigger_context = { workspace = true }

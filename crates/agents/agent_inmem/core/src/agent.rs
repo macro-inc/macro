@@ -6,7 +6,7 @@
 //! `session/cancel`. Prompts run through the [`TurnEngine`] and stream back
 //! as `session/update` notifications the existing fold and UI already render.
 //!
-//! [`RuntimeAttachment::solo`]: agent_session::domain::connection::RuntimeAttachment::solo
+//! [`RuntimeAttachment::solo`]: agent_session_core::connection::RuntimeAttachment::solo
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::model_access::{InMemModelAccess, ModelAccessError, SessionModels};
-use agent_api_keys::domain::{AgentKeys, ModelProvider, UsableAgentKey};
+use agent_api_keys_core::{AgentKeys, ModelProvider, UsableAgentKey};
 use agent_client_protocol::schema::v1::{
     AgentCapabilities, AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate,
     BooleanPropertySchema, CancelNotification, ContentBlock, ContentChunk,
@@ -31,17 +31,17 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::{
     Agent, Channel as AcpChannel, Client, ConnectionTo, Error as AcpError,
 };
-use agent_code_mode::domain::ExecutionStatus;
+use agent_code_mode_core::ExecutionStatus;
 use agent_loop::types::{AssistantMessagePart, ChatMessage};
 use agent_loop::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
 use agent_loop::{ModelSpeed, ReasoningEffort};
-use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
+use agent_runtime_protocol_core::turn::{FailureNotice, FailureNoticeKind};
+use agent_session_core::model::AgentSessionId;
 use agent_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
-use ai_billing::domain::AiAdmissionService;
+use ai_billing_core::AiAdmissionService;
 use ai_chat::domain::models::current_model;
 use async_trait::async_trait;
 use model_owner::Owner;
@@ -80,7 +80,7 @@ const TURN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// What a failed turn says to the person it answers, wherever its reply is
 /// read. The failure itself goes to the prompt's error, not to them.
-pub(crate) const TURN_FAILED_REPLY: &str = "I ran into an error and stopped before finishing.";
+pub const TURN_FAILED_REPLY: &str = "I ran into an error and stopped before finishing.";
 
 /// Why a dropped call's row closes failed (see [`StreamPart::ToolCallDropped`]).
 pub(crate) const DROPPED_TOOL_CALL: &str =
@@ -103,7 +103,7 @@ pub const AGENT_NAME: &str = "macro-inmem";
 
 /// The `_meta` namespace this agent writes its own keys under, mirroring
 /// Claude Code's `claudeCode` layout so the fold reads both the same way.
-pub const META_NAMESPACE: &str = agent_session::domain::model::META_NAMESPACE;
+pub const META_NAMESPACE: &str = agent_session_core::model::META_NAMESPACE;
 
 /// Slash command that asks the user a question through `elicitation/create`
 /// instead of running the model: `/ask <question>` for free text, or
@@ -142,7 +142,7 @@ pub struct AgentState {
     /// The session's owner; turns run on their behalf.
     pub owner: Owner,
     /// What the session's turns are admitted and metered as.
-    pub feature: ai_usage::AiFeature,
+    pub feature: ai_usage_core::AiFeature,
     /// How the session's replies reach their reader.
     pub delivery: ReplyDelivery,
     /// Runs the actual turns.

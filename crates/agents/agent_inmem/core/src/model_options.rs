@@ -5,7 +5,7 @@ use agent_client_protocol::schema::v1::{
     SessionConfigValueId,
 };
 use agent_loop::{ModelSpeed, ReasoningEffort};
-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
+use agent_runtime_protocol_core::action::MODEL_CONFIG_ID;
 
 /// Build session configuration from the actual turn engine catalog and state.
 #[must_use]

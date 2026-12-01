@@ -1,8 +1,8 @@
 //! Test doubles shared by this crate's tests.
 
 use agent_loop::{AgentError, StreamPart};
-use ai_billing::domain::{AdmissionFuture, AiAdmissionError, AiAdmissionService};
-use ai_usage::AiFeature;
+use ai_billing_core::{AdmissionFuture, AiAdmissionError, AiAdmissionService};
+use ai_usage_core::AiFeature;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Mutex;
 use tokio::sync::mpsc;
@@ -10,13 +10,13 @@ use tokio::sync::mpsc;
 use crate::engine::{AgentIdentity, TurnEngine, TurnRequest};
 
 /// Mutable admission result, recording the trusted identity and feature.
-pub(crate) struct TestAdmission {
-    pub(crate) result: Mutex<Result<(), AiAdmissionError>>,
-    pub(crate) calls: Mutex<Vec<(String, AiFeature)>>,
+pub struct TestAdmission {
+    pub result: Mutex<Result<(), AiAdmissionError>>,
+    pub calls: Mutex<Vec<(String, AiFeature)>>,
 }
 
 impl TestAdmission {
-    pub(crate) fn new(result: Result<(), AiAdmissionError>) -> Self {
+    pub fn new(result: Result<(), AiAdmissionError>) -> Self {
         Self {
             result: Mutex::new(result),
             calls: Mutex::new(Vec::new()),
@@ -37,39 +37,39 @@ impl AiAdmissionService for TestAdmission {
 }
 
 /// Real disabled policy around unavailable billing: no admission path may touch it.
-pub(crate) fn disabled_admission() -> std::sync::Arc<dyn AiAdmissionService> {
-    std::sync::Arc::new(ai_billing::domain::BillingAdmissionService::new(
+pub fn disabled_admission() -> std::sync::Arc<dyn AiAdmissionService> {
+    std::sync::Arc::new(ai_billing_core::BillingAdmissionService::new(
         std::sync::Arc::new(UnavailableBilling),
-        ai_usage::AiUsageEnforcement::Disabled,
+        ai_usage_core::AiUsageEnforcement::Disabled,
     ))
 }
 
 struct UnavailableBilling;
 
-impl ai_billing::domain::BillingService for UnavailableBilling {
+impl ai_billing_core::BillingService for UnavailableBilling {
     async fn change_plan(
         &self,
         _: &MacroUserIdStr<'_>,
-        _: ai_billing::domain::plan_change::PlanChange,
-    ) -> ai_billing::domain::Result<()> {
+        _: ai_billing_core::plan_change::PlanChange,
+    ) -> ai_billing_core::Result<()> {
         panic!("this use case must not change plans")
     }
 
     async fn check_allowance(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<ai_billing::domain::AllowanceDecision> {
+    ) -> ai_billing_core::Result<ai_billing_core::AllowanceDecision> {
         panic!("disabled policy must not contact unavailable billing")
     }
 
     async fn snapshot(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
+    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
         panic!("admission must not fetch snapshots")
     }
 
-    async fn settle(&self, _: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<()> {
+    async fn settle(&self, _: &MacroUserIdStr<'_>) -> ai_billing_core::Result<()> {
         panic!("admission must not settle")
     }
 
@@ -78,7 +78,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         _: &MacroUserIdStr<'_>,
         _: bool,
         _: i64,
-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
+    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
         panic!("admission must not change settings")
     }
 
@@ -86,8 +86,8 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         &self,
         _: &MacroUserIdStr<'_>,
         _: bool,
-        _: ai_billing::domain::AutoReloadThresholds,
-    ) -> ai_billing::domain::Result<ai_billing::domain::UsageSnapshot> {
+        _: ai_billing_core::AutoReloadThresholds,
+    ) -> ai_billing_core::Result<ai_billing_core::UsageSnapshot> {
         panic!("admission must not change settings")
     }
 
@@ -95,7 +95,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         &self,
         _: &MacroUserIdStr<'_>,
         _: i64,
-    ) -> ai_billing::domain::Result<ai_billing::domain::CreditPurchase> {
+    ) -> ai_billing_core::Result<ai_billing_core::CreditPurchase> {
         panic!("admission must not purchase credits")
     }
 
@@ -105,7 +105,7 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         _: i64,
         _: String,
         _: String,
-    ) -> ai_billing::domain::Result<String> {
+    ) -> ai_billing_core::Result<String> {
         panic!("admission must not purchase credits")
     }
 
@@ -114,21 +114,21 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         _: &MacroUserIdStr<'_>,
         _: i64,
         _: &str,
-    ) -> ai_billing::domain::Result<()> {
+    ) -> ai_billing_core::Result<()> {
         panic!("admission must not apply credits")
     }
 
     async fn sync_period(
         &self,
         _: &MacroUserIdStr<'_>,
-        _: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>,
-        _: sqlx::types::chrono::DateTime<sqlx::types::chrono::Utc>,
-        _: Option<ai_billing::domain::period::SubscriptionPeriod>,
-    ) -> ai_billing::domain::Result<()> {
+        _: chrono::DateTime<chrono::Utc>,
+        _: chrono::DateTime<chrono::Utc>,
+        _: Option<ai_billing_core::period::SubscriptionPeriod>,
+    ) -> ai_billing_core::Result<()> {
         panic!("admission must not sync periods")
     }
 
-    async fn mark_overage_invoice(&self, _: &str, _: bool) -> ai_billing::domain::Result<()> {
+    async fn mark_overage_invoice(&self, _: &str, _: bool) -> ai_billing_core::Result<()> {
         panic!("admission must not handle invoices")
     }
 
@@ -137,20 +137,20 @@ impl ai_billing::domain::BillingService for UnavailableBilling {
         _: &str,
         _: Option<macro_uuid::Uuid>,
         _: bool,
-    ) -> ai_billing::domain::Result<()> {
+    ) -> ai_billing_core::Result<()> {
         panic!("admission must not handle invoices")
     }
 }
 
 /// Models advertised by shared test engines.
-pub(crate) const TEST_MODELS: &[&str] = &[
+pub const TEST_MODELS: &[&str] = &[
     "anthropic/claude-sonnet-5-5",
     "other-model",
     ai_chat::domain::models::FREE_MODEL,
 ];
 
 /// An engine that plays back a script of parts for every turn.
-pub(crate) struct ScriptedEngine {
+pub struct ScriptedEngine {
     script: Vec<StreamPart>,
     /// One entry per turn the engine has been asked to run.
     requests: std::sync::Mutex<Vec<RecordedTurn>>,
@@ -158,39 +158,39 @@ pub(crate) struct ScriptedEngine {
 
 /// What one turn asked of the engine, as far as tests care.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RecordedTurn {
-    pub(crate) purpose: crate::engine::TurnPurpose,
+pub struct RecordedTurn {
+    pub purpose: crate::engine::TurnPurpose,
     /// Model the turn was to run on.
-    pub(crate) model: String,
+    pub model: String,
     /// Reasoning effort the turn was to use.
-    pub(crate) reasoning_effort: agent_loop::ReasoningEffort,
+    pub reasoning_effort: agent_loop::ReasoningEffort,
     /// Provider speed selected for this turn.
-    pub(crate) speed: agent_loop::ModelSpeed,
+    pub speed: agent_loop::ModelSpeed,
     /// The conversation, flattened to text per message.
-    pub(crate) messages: Vec<String>,
+    pub messages: Vec<String>,
     /// Every image URL attached across the conversation, in order.
-    pub(crate) images: Vec<String>,
+    pub images: Vec<String>,
     /// The session's instructions, as handed to the engine.
-    pub(crate) instructions: Option<String>,
+    pub instructions: Option<String>,
     /// Who the agent is, as handed to the engine.
-    pub(crate) identity: Option<AgentIdentity>,
+    pub identity: Option<AgentIdentity>,
     /// The agent whose own key the turn ran on, if any.
-    pub(crate) agent_key: Option<macro_uuid::Uuid>,
+    pub agent_key: Option<macro_uuid::Uuid>,
     /// What the turn's usage is metered as.
-    pub(crate) feature: AiFeature,
+    pub feature: AiFeature,
     /// Whether the turn came with Gemini replay history.
-    pub(crate) gemini: bool,
+    pub gemini: bool,
 }
 
 impl ScriptedEngine {
-    pub(crate) fn new(script: Vec<StreamPart>) -> Self {
+    pub fn new(script: Vec<StreamPart>) -> Self {
         Self {
             script,
             requests: std::sync::Mutex::new(Vec::new()),
         }
     }
 
-    pub(crate) fn requests(&self) -> Vec<RecordedTurn> {
+    pub fn requests(&self) -> Vec<RecordedTurn> {
         self.requests.lock().expect("requests lock").clone()
     }
 }
@@ -248,7 +248,7 @@ impl TurnEngine for ScriptedEngine {
 }
 
 /// An engine that never produces anything until cancelled.
-pub(crate) struct HangingEngine;
+pub struct HangingEngine;
 
 impl TurnEngine for HangingEngine {
     fn supported_models(&self) -> &[&str] {
@@ -266,21 +266,21 @@ impl TurnEngine for HangingEngine {
 }
 
 /// Mutable plan lookup used to exercise upgrades, downgrades, and lookup errors.
-pub(crate) struct TestModelAccess {
-    pub(crate) result:
+pub struct TestModelAccess {
+    pub result:
         Mutex<Result<crate::model_access::ModelAccess, crate::model_access::ModelAccessError>>,
-    pub(crate) owners: Mutex<Vec<model_owner::Owner>>,
+    pub owners: Mutex<Vec<model_owner::Owner>>,
 }
 
 impl TestModelAccess {
-    pub(crate) fn new(access: crate::model_access::ModelAccess) -> Self {
+    pub fn new(access: crate::model_access::ModelAccess) -> Self {
         Self {
             result: Mutex::new(Ok(access)),
             owners: Mutex::new(Vec::new()),
         }
     }
 
-    pub(crate) fn paid() -> Self {
+    pub fn paid() -> Self {
         Self::new(crate::model_access::ModelAccess::Paid)
     }
 }

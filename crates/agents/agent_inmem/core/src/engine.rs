@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use agent_api_keys::domain::UsableAgentKey;
+use agent_api_keys_core::UsableAgentKey;
 use agent_loop::ReasoningEffort;
 use agent_loop::types::ChatMessage;
 use agent_loop::{AgentError, StreamPart};
@@ -44,7 +44,7 @@ pub struct TurnRequest {
     /// How the session's reader receives the reply.
     pub delivery: ReplyDelivery,
     /// The session the turn belongs to.
-    pub session_id: agent_session::domain::model::AgentSessionId,
+    pub session_id: agent_session_core::model::AgentSessionId,
     /// Counts what the turn is waiting on a person for - a question, or a
     /// tool call held for the owner - so the idle timeout leaves it be.
     pub awaiting: Arc<AwaitingUser>,
@@ -54,7 +54,7 @@ pub struct TurnRequest {
     pub owner: Owner,
     /// What the turn's model calls, and its tools', are metered as: the
     /// session's feature.
-    pub feature: ai_usage::AiFeature,
+    pub feature: ai_usage_core::AiFeature,
     /// Model id the turn runs on. Unknown ids fall back to the loop's
     /// default model rather than failing the turn.
     pub model: String,
@@ -156,7 +156,7 @@ impl Drop for AwaitingGuard<'_> {
 ///
 /// The trait is the testing seam: the ACP surface is exercised against a
 /// scripted engine, and production plugs in
-/// [`agent_inmem_inbound::rig_engine::RigTurnEngine`].
+/// `agent_inmem::rig_engine::RigTurnEngine`.
 pub trait TurnEngine: Send + Sync + 'static {
     /// Model ids this engine deployment can run and therefore advertises over
     /// ACP. The order is the picker order.

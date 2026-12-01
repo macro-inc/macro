@@ -9,7 +9,7 @@
 
 use std::pin::Pin;
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 
 /// What became of the question.
 #[derive(Clone, Debug, PartialEq, Eq)]

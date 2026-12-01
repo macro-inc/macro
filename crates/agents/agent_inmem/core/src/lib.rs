@@ -51,5 +51,7 @@ pub mod tool_stream;
 pub mod turn_docs;
 pub mod user_input;
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod testing;

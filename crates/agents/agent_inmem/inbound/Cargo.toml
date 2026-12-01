@@ -37,6 +37,8 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }

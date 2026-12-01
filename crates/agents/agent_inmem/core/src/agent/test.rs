@@ -8,7 +8,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::{Client, ConnectionTo};
 use agent_loop::StreamPart;
-use ai_billing::domain::{
+use ai_billing_core::{
     AiAdmissionError, AiAdmissionService, DenyReason, DisabledAiAdmissionService,
 };
 use rig_agent::agent::StreamingError;
@@ -22,12 +22,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 struct Harness {
     notifications: std::sync::Mutex<Vec<SessionNotification>>,
     summaries:
-        std::sync::Mutex<Vec<agent_runtime_protocol::domain::context::ContextSummaryNotification>>,
+        std::sync::Mutex<Vec<agent_runtime_protocol_core::context::ContextSummaryNotification>>,
 }
 
 /// What a scripted client saw while it ran a scenario.
 struct Recorded<Out> {
-    summaries: Vec<agent_runtime_protocol::domain::context::ContextSummaryNotification>,
+    summaries: Vec<agent_runtime_protocol_core::context::ContextSummaryNotification>,
     out: Out,
 }
 
@@ -133,7 +133,7 @@ async fn with_model_access<Engine: TurnEngine, Out>(
         engine,
         admission,
         model_access,
-        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        Arc::new(agent_api_keys_core::NoAgentKeys),
         scenario,
     )
     .await;
@@ -151,7 +151,7 @@ async fn with_summaries<Engine: TurnEngine, Out>(
         engine,
         Arc::new(DisabledAiAdmissionService),
         Arc::new(crate::testing::TestModelAccess::paid()),
-        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        Arc::new(agent_api_keys_core::NoAgentKeys),
         scenario,
     )
     .await;
@@ -165,7 +165,7 @@ async fn record<Engine: TurnEngine, Out>(
     engine: Arc<Engine>,
     admission: Arc<dyn AiAdmissionService>,
     model_access: Arc<dyn InMemModelAccess>,
-    agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
+    agent_keys: Arc<dyn agent_api_keys_core::AgentKeys>,
     scenario: impl AsyncFnOnce(ConnectionTo<Agent>, SessionId, Arc<AgentState>) -> Out,
 ) -> (
     Vec<SessionNotification>,
@@ -179,7 +179,7 @@ async fn record<Engine: TurnEngine, Out>(
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -223,7 +223,7 @@ async fn record<Engine: TurnEngine, Out>(
             agent_client_protocol::on_receive_notification!(),
         )
         .on_receive_notification(
-            async move |summary: agent_runtime_protocol::domain::context::ContextSummaryNotification, _connection| {
+            async move |summary: agent_runtime_protocol_core::context::ContextSummaryNotification, _connection| {
                 summarized
                     .summaries
                     .lock()
@@ -364,7 +364,7 @@ async fn direct_acp_denials_preserve_history_and_allow_retry() {
                 .unwrap()
                 .iter()
                 .all(|(user, feature)| user == "macro|owner@macro.com"
-                    && *feature == ai_usage::AiFeature::AgentSession)
+                    && *feature == ai_usage_core::AiFeature::AgentSession)
         );
     }
 }
@@ -480,8 +480,8 @@ impl AiAdmissionService for WaitingAdmission {
     fn admit<'a>(
         &'a self,
         _: &'a MacroUserIdStr<'_>,
-        _: ai_usage::AiFeature,
-    ) -> ai_billing::domain::AdmissionFuture<'a> {
+        _: ai_usage_core::AiFeature,
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         Box::pin(async move {
             self.0.notify_one();
             std::future::pending().await
@@ -532,15 +532,15 @@ async fn cancel_during_billing_does_not_start_engine_or_write_history() {
 }
 
 /// An agent with its own key for `provider`, or none.
-struct OneAgentKey(Option<agent_api_keys::domain::ModelProvider>);
+struct OneAgentKey(Option<agent_api_keys_core::ModelProvider>);
 
 #[async_trait::async_trait]
-impl agent_api_keys::domain::AgentKeys for OneAgentKey {
+impl agent_api_keys_core::AgentKeys for OneAgentKey {
     async fn usable_provider(
         &self,
         _bot_id: macro_uuid::Uuid,
         _user: &MacroUserIdStr<'_>,
-    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
+    ) -> agent_api_keys_core::Result<Option<agent_api_keys_core::ModelProvider>> {
         Ok(self.0)
     }
 
@@ -548,14 +548,12 @@ impl agent_api_keys::domain::AgentKeys for OneAgentKey {
         &self,
         bot_id: macro_uuid::Uuid,
         _user: &MacroUserIdStr<'_>,
-    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
-        Ok(self
-            .0
-            .map(|provider| agent_api_keys::domain::UsableAgentKey {
-                bot_id,
-                key: agent_api_keys::domain::ProviderApiKey::parse(provider, "sk-ant-api03-abc")
-                    .expect("valid key"),
-            }))
+    ) -> agent_api_keys_core::Result<Option<agent_api_keys_core::UsableAgentKey>> {
+        Ok(self.0.map(|provider| agent_api_keys_core::UsableAgentKey {
+            bot_id,
+            key: agent_api_keys_core::ProviderApiKey::parse(provider, "sk-ant-api03-abc")
+                .expect("valid key"),
+        }))
     }
 }
 
@@ -585,7 +583,7 @@ async fn an_agent_with_its_own_key_runs_turns_on_it_without_spending_the_allowan
         admission.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
         Arc::new(OneAgentKey(Some(
-            agent_api_keys::domain::ModelProvider::Anthropic,
+            agent_api_keys_core::ModelProvider::Anthropic,
         ))),
         async |connection, session, state| {
             be_agent(&state, bot);
@@ -617,7 +615,7 @@ async fn an_agent_with_a_key_offers_only_its_providers_models() {
             crate::model_access::ModelAccess::Free,
         )),
         Arc::new(OneAgentKey(Some(
-            agent_api_keys::domain::ModelProvider::Anthropic,
+            agent_api_keys_core::ModelProvider::Anthropic,
         ))),
         async |connection, session, state| {
             // Attach seeds the agent and its model before `session/new`; this
@@ -1941,7 +1939,7 @@ async fn serve_with_mcp(
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -1949,7 +1947,7 @@ async fn serve_with_mcp(
         ),
         engine,
         admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2002,7 +2000,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -2010,7 +2008,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
         admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2096,7 +2094,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -2104,7 +2102,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         ),
         engine: Arc::clone(&engine) as Arc<dyn TurnEngine>,
         admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2205,7 +2203,7 @@ where
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -2213,7 +2211,7 @@ where
         ),
         engine,
         admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2722,7 +2720,7 @@ async fn a_withheld_turn_that_fails_returns_none_of_the_model_text() {
                 if withheld {
                     let mut meta = serde_json::Map::new();
                     meta.insert(
-                        agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META.to_owned(),
+                        agent_runtime_protocol_core::action::WITHHOLD_CONTENT_META.to_owned(),
                         serde_json::Value::Bool(true),
                     );
                     prompt = prompt.meta(meta);
@@ -3384,7 +3382,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
     );
     let state = Arc::new(AgentState {
         gemini_replays: None,
-        feature: ai_usage::AiFeature::AgentSession,
+        feature: ai_usage_core::AiFeature::AgentSession,
         delivery: crate::engine::ReplyDelivery::Streamed,
         session_id,
         owner: model_owner::Owner::User(
@@ -3392,7 +3390,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
         admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),

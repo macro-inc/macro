@@ -1,6 +1,6 @@
 use super::*;
 use crate::testing::TestAdmission;
-use ai_billing::domain::{DenyReason, DisabledAiAdmissionService};
+use ai_billing_core::{DenyReason, DisabledAiAdmissionService};
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[tokio::test]

@@ -21,8 +21,8 @@
 
 use std::collections::HashMap;
 
-use agent_runtime_protocol::domain::action::PromptAttachment;
-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
+use agent_runtime_protocol_core::action::PromptAttachment;
+use agent_runtime_protocol_core::context::ContextSummaryNotification;
 use futures::StreamExt as _;
 
 use super::*;

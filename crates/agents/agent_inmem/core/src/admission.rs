@@ -1,8 +1,8 @@
 //! Admission for provider-backed turns, independent of the ACP transport.
 
-use agent_session::domain::model::SessionBilling;
-use ai_billing::domain::{AiAdmissionError, AiAdmissionService};
-use ai_usage::AiFeature;
+use agent_session_core::model::SessionBilling;
+use ai_billing_core::{AiAdmissionError, AiAdmissionService};
+use ai_usage_core::AiFeature;
 use model_owner::Owner;
 
 #[cfg(test)]
