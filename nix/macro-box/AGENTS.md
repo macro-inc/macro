@@ -472,6 +472,11 @@ existing credentials: no new pairing and no Claude login.
   Never delete or edit a release record or `contracts/<major>.json` in the
   bucket: the release's patch search assumes contiguous patches, and S3
   can't tell a missing key from a denied one without list permission.
+- `version.json` owns the guest image release's major.minor; `main`
+  releases each new `.#macro-box-firecracker` derivation (with new files) at
+  the next patch as `macro-box/<x.y.z>` (`Firecracker image release`), on
+  pushes touching this directory or the flake and nightly. Never delete or
+  edit `firecracker-images/releases/*` in the bucket, for the same reason.
 - After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in
