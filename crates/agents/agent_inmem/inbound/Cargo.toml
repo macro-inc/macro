@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "agent_inmem_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_api_keys = { workspace = true }
+agent_code_mode = { workspace = true }
+agent_egress = { workspace = true }
+agent_inmem_core = { workspace = true, default-features = false }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+agent_session = { workspace = true, default-features = true }
+agent_tools = { workspace = true }
+ai_toolset = { workspace = true }
+ai_usage = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+cognition = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+memory = { workspace = true }
+model_owner = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+skills = { workspace = true, default-features = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }

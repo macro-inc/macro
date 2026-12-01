@@ -1,0 +1,61 @@
+[package]
+edition = "2024"
+name = "agent_inmem_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent-client-protocol = { workspace = true }
+agent_api_keys = { workspace = true }
+agent_code_mode = { workspace = true }
+agent_loop = { workspace = true }
+agent_runtime_protocol = { workspace = true, default-features = true }
+agent_session = { workspace = true, default-features = true }
+agent_tools = { workspace = true }
+ai_billing = { workspace = true }
+ai_chat = { workspace = true }
+ai_usage = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+attachment = { workspace = true }
+bot_id = { workspace = true }
+bytes = { workspace = true }
+cognition = { workspace = true }
+dashmap = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+mcp_toolset = { workspace = true }
+model_owner = { workspace = true }
+nom = { workspace = true }
+non_empty = { workspace = true }
+roles_and_permissions = { workspace = true, features = ["ports"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+skills = { workspace = true, default-features = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+agent_fold = { workspace = true, default-features = true }
+agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+futures = { workspace = true }
+jev_classifier = { workspace = true, features = ["outbound"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+rig-agent = { workspace = true }
+rootcause = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

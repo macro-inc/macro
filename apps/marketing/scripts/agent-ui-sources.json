@@ -58,7 +58,7 @@
       "consumer": "WorkspaceAgents.tsx"
     },
     {
-      "path": "crates/agents/agent_inmem/src/domain/models.rs",
+      "path": "crates/agents/agent_inmem/core/src/models.rs",
       "blob": "decc815c424f62bdf0936b49b67100192fa0ad1e",
       "consumer": "agentDemoData.ts"
     },

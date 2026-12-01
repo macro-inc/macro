@@ -9,10 +9,10 @@ milliseconds instead of waiting on container provisioning.
 
 ## Start here
 
-- `src/rig_engine.rs`: `RigTurnEngine` — the production composition root,
+- `inbound/src/rig_engine.rs`: `RigTurnEngine` — the production composition root,
   runs one turn over `agent::AgentLoop` and the Macro toolset.
-- `src/domain/engine.rs`: `TurnEngine` port — the seam `rig_engine` fills.
-- `src/outbound/manager.rs`: `InMemAgentManager` — provisions per-session
+- `core/src/engine.rs`: `TurnEngine` port — the seam `rig_engine` fills.
+- `outbound/src/manager.rs`: `InMemAgentManager` — provisions per-session
   agent tasks, implements the container-manager port the harness expects.
   `teardown` drops a session's conversation, agent task and token; the
   harness calls it on delete and when it releases an idle session, and the
@@ -28,13 +28,13 @@ milliseconds instead of waiting on container provisioning.
   (`agent_session::domain::model::is_presented`). A replay change that drifts
   from the live history stops sessions from releasing; the manager tests with
   MCP calls and a failed turn guard it.
-- `src/domain/tool_stream.rs`: throttled, bounded argument previews for pending
+- `core/src/tool_stream.rs`: throttled, bounded argument previews for pending
   calls; replay ignores previews and retains only calls that began execution.
   A dropped call (`StreamPart::ToolCallDropped`) closes `failed` at once with
   `DROPPED_TOOL_CALL`; calls still open when the turn ends close `failed` then.
-- `src/domain/session.rs` / `src/domain/replay.rs`: in-process session state
+- `core/src/session.rs` / `core/src/replay.rs`: in-process session state
   and log replay on reconnect.
-- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: usage/plan
+- `core/src/admission.rs` + `outbound/src/approval_gate.rs`: usage/plan
   admission and tool-approval gating for in-memory sessions. Turns admit and
   meter as the session's feature (`AgentState::feature`, from
   `SessionFacts::billing` via `session_feature`): `AgentSession`, or
@@ -42,7 +42,7 @@ milliseconds instead of waiting on container provisioning.
   Every usage row a turn records carries the session id
   (`ai_usage.agent_session_id`); its tools record through
   `ai_usage::for_agent_session`.
-- `src/rig_engine.rs` `GatedToolSet`: every MCP tool of a server other than
+- `inbound/src/rig_engine.rs` `GatedToolSet`: every MCP tool of a server other than
   `macro_internal` (connected apps, custom servers, previews) is first put to
   `NativeToolGate::refuse_remote_mcp`; the harness's gate refuses it in every
   scoped session (suggestion generations and runs that send nothing), since
@@ -52,7 +52,7 @@ milliseconds instead of waiting on container provisioning.
   a custom server's name can mangle to (`macro_internal_`), and
   `dialable_servers` dials each name once, as its first (the harness's own)
   entry.
-- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_agent_key`:
+- `core/src/model_access.rs` (`SessionModels`) and `AgentState::turn_agent_key`:
   an agent with its own usable API key (`agent_api_keys`) runs every turn on
   it without admission, and its session offers only that provider's models.
 
@@ -72,10 +72,10 @@ milliseconds instead of waiting on container provisioning.
 
 ## Recipes
 
-- Add compaction/summarization behavior: `src/domain/engine.rs` →
-  `src/rig_engine.rs`.
-- Add a new tool gate or admission check: `src/domain/tool_gate.rs` /
-  `src/domain/admission.rs` → `src/outbound/approval_gate.rs`.
+- Add compaction/summarization behavior: `core/src/engine.rs` →
+  `inbound/src/rig_engine.rs`.
+- Add a new tool gate or admission check: `core/src/tool_gate.rs` /
+  `core/src/admission.rs` → `outbound/src/approval_gate.rs`.
 
 Native user tools bypass the ordinary gate only when the final-draft review
 finisher is installed; otherwise dispatch must resolve their actor normally.
@@ -109,7 +109,7 @@ and views.
 Every conversation turn of a user's session runs code mode
 (`tools_for_agent_code_mode`); there is no direct-tools fallback. A turn whose
 MCP catalog lacks any `mcp__macro_internal__` code tool fails
-(`code_tools_listed` in `src/rig_engine.rs`). Summaries advertise no tools.
+(`code_tools_listed` in `inbound/src/rig_engine.rs`). Summaries advertise no tools.
 
 - Owner memory is composed by the memory domain on each read; daily generation is hosted by cognition, not agent turns.
 

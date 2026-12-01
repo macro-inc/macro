@@ -535,6 +535,9 @@ members = [
   "crates/agents/agent_preview/core",
   "crates/agents/agent_preview/inbound",
   "crates/agents/agent_preview/outbound",
+  "crates/agents/agent_inmem/core",
+  "crates/agents/agent_inmem/inbound",
+  "crates/agents/agent_inmem/outbound",
 ]
 
 [workspace.dependencies]
@@ -944,6 +947,9 @@ agent_harness = { path = "crates/agents/agent_harness" }
 agent_harness_egress_url = { path = "crates/platform/service_urls/agent_harness_egress_url" }
 agent_harness_service_url = { path = "crates/platform/service_urls/agent_harness_service_url" }
 agent_inmem = { path = "crates/agents/agent_inmem" }
+agent_inmem_core = { path = "crates/agents/agent_inmem/core", default-features = false }
+agent_inmem_inbound = { path = "crates/agents/agent_inmem/inbound", default-features = false }
+agent_inmem_outbound = { path = "crates/agents/agent_inmem/outbound", default-features = false }
 agent_loop = { path = "crates/ai/agent_loop" }
 agent_mailbox = { path = "crates/agents/agent_mailbox" }
 agent_mailbox_fake_vendor = { path = "crates/testing/agent_mailbox_fake_vendor" }
