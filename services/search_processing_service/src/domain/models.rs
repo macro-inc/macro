@@ -285,13 +285,39 @@ pub struct EmailBackfillRequest {
 /// and with a time window under about a day old after an outage lost
 /// property events (README "Properties" says what older windows cost).
 #[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "PropertiesBackfillBody")]
 pub struct PropertiesBackfillRequest {
     /// The property entity type to backfill (e.g. "thread").
     pub entity_type: String,
     /// Only entities with a property row written at or after this instant.
-    #[serde(default)]
     pub updated_after: Option<DateTime<Utc>>,
     /// Only entities with a property row written before this instant.
-    #[serde(default)]
+    /// Requires `updated_after`.
     pub updated_before: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct PropertiesBackfillBody {
+    entity_type: String,
+    #[serde(default)]
+    updated_after: Option<DateTime<Utc>>,
+    #[serde(default)]
+    updated_before: Option<DateTime<Utc>>,
+}
+
+impl TryFrom<PropertiesBackfillBody> for PropertiesBackfillRequest {
+    type Error = &'static str;
+
+    fn try_from(body: PropertiesBackfillBody) -> Result<Self, Self::Error> {
+        // The block-range index narrows a window by its start, so a window
+        // with only an end reads the whole table on every page.
+        if body.updated_before.is_some() && body.updated_after.is_none() {
+            return Err("updated_before requires updated_after");
+        }
+        Ok(Self {
+            entity_type: body.entity_type,
+            updated_after: body.updated_after,
+            updated_before: body.updated_before,
+        })
+    }
 }

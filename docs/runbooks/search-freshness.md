@@ -292,7 +292,7 @@ and take `x-internal-auth-key`.
 | `macro.agent_session_lifecycle` | `POST /internal/backfill/agent-sessions` | `agent_session_ids` |
 | `macro.projects` | `POST /internal/backfill/projects` | `updated_after`, `updated_before` |
 | `macro.calendar` | `POST /internal/backfill/calendar-events` | `updated_after`, `updated_before` |
-| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` (required), `updated_after`, `updated_before` |
+| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` (required), `updated_after`, `updated_before` (only with `updated_after`) |
 
 - The time filters read the source's last-update time, so a window catches
   rows changed in it. A route without one rereads everything in scope;

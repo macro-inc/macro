@@ -263,7 +263,7 @@ Every search-indexed entity has a POST endpoint on sps's internal surface. They 
 | Channels | `POST /internal/backfill/channels` | `{"channel_ids": ["<uuid>"]}` — `{}` = all channels |
 | Projects | `POST /internal/backfill/projects` | `{"updated_after": "...", "updated_before": "..."}` |
 | Calendar events | `POST /internal/backfill/calendar-events` | `{"updated_after": "...", "updated_before": "..."}` |
-| Properties | `POST /internal/backfill/properties` | `{"entity_type": "...", "updated_after": "...", "updated_before": "..."}` — `entity_type` required; without a window, every entity of the type with property rows, indexed directly; see below |
+| Properties | `POST /internal/backfill/properties` | `{"entity_type": "...", "updated_after": "...", "updated_before": "..."}` — `entity_type` required, `updated_before` only with `updated_after`; without a window, every entity of the type with property rows, indexed directly; see below |
 | Documents | `POST /internal/backfill/documents` | `{"file_types": ["pdf"], "sub_type": "task", "updated_after": "...", "updated_before": "..."}` |
 | Emails | `POST /internal/backfill/emails` | `{"thread_ids": ["<uuid>"], "since": "2026-03-16T00:00:00Z", "index_override": "emails_v2", "batch_size": 100}` |
 | Email attachment status | `POST /internal/backfill/email-attachment-status` | `{"after_document_id": "<cursor>", "page_size": 500, "docs_per_second": 100}` — `{}` = every document linked to an email attachment, updated directly; see below |
@@ -284,10 +284,12 @@ with its age. Measured on production's table, a window a few hours old shared
 about 2% of its block ranges with newer rows, a day old about 9%, two days
 about 15%, and a one-hour window a week back about 30%. A scan reads those
 ranges in full, and on a production-size copy a week-back window ran past two
-minutes. Each page runs under a 60-second statement timeout, and a page
-shorter than the page size ends the job, so a window costs one scan per type.
-Run the window soon after the outage, one type at a time, and watch the read
-replica. A cleared property deletes its row, so no window finds it: those
+minutes. Each page runs under a 60-second statement timeout and scans the
+whole window again, and a page shorter than the page size (5,000 entities)
+ends the job, so a window with fewer entities of the type costs one scan.
+`updated_before` requires `updated_after`: the index narrows a window only by
+its start. Run the window soon after the outage, one type at a time, and watch
+the read replica. A cleared property deletes its row, so no window finds it: those
 entities keep the old value in search until their next full index.
 
 ### Search event queue workers
