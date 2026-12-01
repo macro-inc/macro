@@ -1,4 +1,5 @@
-//! Publish `.#local-stack-binaries` to the private S3 Nix cache.
+//! Publish `.#local-stack-binaries` and the macro-box Docker images to the
+//! private S3 Nix cache.
 //!
 //! Sibling of the deploy pipeline on purpose: a cache miss or a failed `nix
 //! copy` must not hold or fail `deploy_on_push` / `release-production`. The
@@ -7,6 +8,12 @@
 //! closures and the `buildEnv` wrapper. Cursor Cloud's `.cursor` scripts
 //! substitute them from the cache instead of compiling. Generated into
 //! `push_local_stack_binaries.yml`.
+//!
+//! The `images` job pushes `.#macro-box-docker` and `.#macro-box-agent-docker`
+//! (the computer images `run_local --computers docker` streams into Docker)
+//! with their whole closure, so a machine that substitutes from the cache
+//! builds neither the guest's Rust nor its NixOS system. It is its own job so
+//! the images never push the binaries build toward its timeout.
 //!
 //! Runs hourly from main, not on every push. A build that changes Rust takes
 //! about 30 minutes and main takes several pushes in that time, so a run per
@@ -46,6 +53,7 @@ pub fn push_local_stack_binaries() -> Workflow {
                 .cancel_in_progress(false),
         )
         .add_job("push", push_job())
+        .add_job("images", images_job())
 }
 
 fn push_job() -> Job {
@@ -62,5 +70,26 @@ fn push_job() -> Job {
             "Local stack binaries realised into /nix/store.",
         ))
         .add_step(steps::push_nix_cache(".#local-stack-binaries"))
+        .add_step(steps::teardown_nix())
+}
+
+/// The computer images, built in one `nix build` as `run_local` builds them.
+/// Unquoted: `.#` needs no quoting, and the push step word-splits the list.
+const IMAGES: &str = ".#macro-box-docker .#macro-box-agent-docker";
+
+fn images_job() -> Job {
+    Job::default()
+        .name("Build and push macro-box images")
+        .runs_on(runners::Runner::Mid.to_string())
+        .timeout_minutes(TIMEOUT_MINUTES)
+        .add_step(steps::checkout_v4())
+        .add_step(steps::mount_nix_cache_volume())
+        .add_step(steps::setup_nix_with_cache())
+        .add_step(steps::nix_build(
+            "Build the macro-box images",
+            IMAGES,
+            "macro-box images realised into /nix/store.",
+        ))
+        .add_step(steps::push_nix_cache(IMAGES))
         .add_step(steps::teardown_nix())
 }

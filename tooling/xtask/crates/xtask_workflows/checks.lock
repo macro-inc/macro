@@ -206,6 +206,7 @@ check	pulumi_preview_pr.yml	detect-changes	Detect Changed Services
 check	pulumi_preview_pr.yml	preview-services/preview	Preview ${{ matrix.service }} / preview
 check	pulumi_preview_pr.yml	preview-status	Preview Status
 check	push_local_stack_binaries.yml	push	Build and push local-stack-binaries
+check	push_local_stack_binaries.yml	images	Build and push macro-box images
 check	release-label-check.yml	check	Announce the release the label started
 check	release-production.yml	deploy-cloud-storage/setup	Deploy Cloud Storage Services / Setup Deployment Matrix
 check	release-production.yml	deploy-cloud-storage/warm-binaries	Deploy Cloud Storage Services / Warm shared binary deps onto sticky disk

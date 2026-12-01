@@ -772,6 +772,14 @@ and harnessd build from their own crate closures (`.#macro-box-macrod`,
 `.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
 them; the first build is slow.
 
+The hourly [`push_local_stack_binaries.yml`](../../.github/workflows/push_local_stack_binaries.yml)
+workflow also builds both images from main and pushes them, closure and all,
+to the private S3 Nix cache. A machine whose Nix daemon substitutes from that
+cache (`extra-substituters` and `extra-trusted-public-keys` as in
+`.cursor/cloud-lib.sh`, with read-only AWS credentials in the daemon's
+environment) downloads the images instead of building them while its guest
+sources match main's from the last hour.
+
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
 harness, document storage, and auth in-network. The harness drives the daemon
