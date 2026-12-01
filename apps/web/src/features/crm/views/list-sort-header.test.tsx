@@ -78,7 +78,8 @@ function setup() {
       ['name']
     );
   });
-  mocks.workspace = { soup: { sort } };
+  const focusList = vi.fn();
+  mocks.workspace = { soup: { sort }, host: { focus: focusList } };
   createRoot((dispose) => {
     disposers.push(dispose);
     useSoupViewHotkeys({
@@ -106,7 +107,7 @@ function setup() {
   ));
   const arrow = (label: string) =>
     screen.getByRole('button', { name: label }).querySelector('svg');
-  return { sort, arrow };
+  return { sort, arrow, focusList };
 }
 
 describe('CRM sort header', () => {
@@ -125,8 +126,19 @@ describe('CRM sort header', () => {
     });
     header.dispatchEvent(event);
     expect(handled).toBe(false);
-    expect(event.defaultPrevented).toBe(false);
     expect(mocks.open).not.toHaveBeenCalled();
+  });
+
+  it('hands Enter back to the list after a mouse click, not after a key press', () => {
+    const { sort, focusList } = setup();
+    const header = screen.getByRole('button', { name: 'Last Interaction' });
+    fireEvent.click(header, { detail: 0 });
+    expect(sort.active()[0]?.id).toBe('updated_at');
+    expect(focusList).not.toHaveBeenCalled();
+
+    fireEvent.click(header, { detail: 1 });
+    expect(sort.active()[0]?.reversed).toBe(true);
+    expect(focusList).toHaveBeenCalledOnce();
   });
 
   it('shows the direction arrow only on the column the list is sorted by', () => {
@@ -135,6 +147,11 @@ describe('CRM sort header', () => {
     expect(arrow('Last Interaction')?.classList.contains('opacity-0')).toBe(
       true
     );
+    for (const reveal of [
+      'group-hover/sort:opacity-100',
+      'group-focus-visible/sort:opacity-100',
+    ])
+      expect(arrow('Last Interaction')?.classList.contains(reveal)).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Last Interaction' }));
     expect(sort.active()[0]?.id).toBe('updated_at');

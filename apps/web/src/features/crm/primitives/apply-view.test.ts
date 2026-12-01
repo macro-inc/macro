@@ -1,11 +1,15 @@
 import { createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSortState } from '../../next-soup/create-sort-state';
 import type { CrmViewCommands } from '../context/view-commands';
 import { createApplyCrmView } from './apply-view';
 
+let dispose: (() => void) | undefined;
+afterEach(() => dispose?.());
+
 function setup() {
-  return createRoot(() => {
+  return createRoot((cleanup) => {
+    dispose = cleanup;
     const sort = createSortState(
       {
         name: { id: 'name', fn: () => 0 },
