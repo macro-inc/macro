@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 
 use super::ports::{RoutineCode, StepProblems};
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test;
 

@@ -24,7 +24,7 @@ inbound = [
 outbound = ["ports", "dep:harnesses_outbound"]
 ports = []
 schema = ["harnesses_core/schema", "harnesses_outbound?/schema"]
-test-utils = ["ports", "harnesses_core/test-support"]
+test-utils = ["ports", "harnesses_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }

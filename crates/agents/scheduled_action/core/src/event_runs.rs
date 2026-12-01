@@ -22,7 +22,7 @@ pub mod admission;
 pub mod condition;
 pub mod dispatch;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test_support;
 

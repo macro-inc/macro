@@ -75,9 +75,9 @@ pub mod journal;
 pub mod memory_journal;
 
 /// Replaying recorded raw SSE back through decode → translate.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 pub mod replay;
 
 /// In-memory port implementations and recorded fixtures, for tests.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 pub mod testing;

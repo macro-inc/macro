@@ -8,7 +8,7 @@ version = "0.1.0"
 ai_tools = []
 default = ["ai_tools"]
 # The service test fakes, for the adapters' tests.
-test-support = []
+test-utils = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

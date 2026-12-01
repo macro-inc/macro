@@ -46,7 +46,7 @@ tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
-scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
+scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 chrono = { workspace = true }
 serde_json = { workspace = true }

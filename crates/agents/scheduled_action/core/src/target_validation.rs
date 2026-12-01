@@ -208,6 +208,6 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) -> 
     Ok(())
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test;

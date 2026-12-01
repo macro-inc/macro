@@ -82,18 +82,17 @@ index 35889f55c88..98a5771b6d4 100644
    read before touching `domain/journal.rs` or `outbound/postgres_journal.rs`.
  
 diff --git a/crates/agents/cursor_cloud_agents/core/Cargo.toml b/crates/agents/cursor_cloud_agents/core/Cargo.toml
-index 2a23a03fba7..0376308d6cb 100644
+index 2a23a03fba7..fb73da686ed 100644
 --- a/crates/agents/cursor_cloud_agents/core/Cargo.toml
 +++ b/crates/agents/cursor_cloud_agents/core/Cargo.toml
-@@ -8,6 +8,8 @@ version = "0.1.0"
+@@ -7,6 +7,7 @@ version = "0.1.0"
+ [features]
  default = ["postgres"]
  postgres = ["dep:agent_session"]
++# Fakes, recorded fixtures and service hooks other crates test with.
  test-utils = []
-+# Hooks the inbound adapter's tests drive the service through.
-+test-support = []
  
  [dependencies]
- workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 diff --git a/crates/agents/cursor_cloud_agents/core/src/event.rs b/crates/agents/cursor_cloud_agents/core/src/event.rs
 index cbf8e509798..973ecb82d11 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/event.rs
@@ -141,9 +140,12 @@ index a413176ed1c..db6f5c019a4 100644
  /// Replaying recorded raw SSE back through decode → translate.
  #[cfg(any(test, feature = "test-utils"))]
  pub mod replay;
-diff --git a/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs b/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+diff --git a/crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs b/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+similarity index 92%
+rename from crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs
+rename to crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
 index 4cae044633e..7e4a5ebd3cf 100644
---- a/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
+--- a/crates/agents/cursor_cloud_agents/outbound/src/memory_journal.rs
 +++ b/crates/agents/cursor_cloud_agents/core/src/memory_journal.rs
 @@ -1,7 +1,7 @@
  //! Explicit process-local journal for standalone agents and tests.
@@ -180,7 +182,7 @@ index 5cd7821d442..fb469fd620e 100644
  #[must_use]
  pub fn chunked(sse: &str, chunk_size: usize) -> Vec<Record> {
 diff --git a/crates/agents/cursor_cloud_agents/core/src/service.rs b/crates/agents/cursor_cloud_agents/core/src/service.rs
-index 6f940073476..ff78b2faf0d 100644
+index 6f940073476..a4a11d921f4 100644
 --- a/crates/agents/cursor_cloud_agents/core/src/service.rs
 +++ b/crates/agents/cursor_cloud_agents/core/src/service.rs
 @@ -644,6 +644,42 @@ pub struct CursorSessionService<Cursor, Notifier, Chooser, Store> {
@@ -189,7 +191,7 @@ index 6f940073476..ff78b2faf0d 100644
  
 +/// Hooks for the inbound adapter's tests, which drive the service through the
 +/// served ACP transport and can't reach its session state.
-+#[cfg(feature = "test-support")]
++#[cfg(any(test, feature = "test-utils"))]
 +impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
 +where
 +    Cursor: CursorAgents + CursorArtifacts + RunStream,
@@ -752,7 +754,7 @@ index e0333310c3e..0ce64bac305 100644
  fn native_result(run: &str, branch: &str) -> NativeRecord {
      native_result_in_repository(run, branch, "github.com/macro-inc/macro")
 diff --git a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml b/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
-index 681eb77da80..4df7e15c313 100644
+index 681eb77da80..f810a74ca14 100644
 --- a/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
 +++ b/crates/agents/cursor_cloud_agents/inbound/Cargo.toml
 @@ -21,7 +21,8 @@ tracing = { workspace = true }
@@ -761,7 +763,7 @@ index 681eb77da80..4df7e15c313 100644
  agent_session = { workspace = true, default-features = true }
 -cursor_cloud_agents_outbound = { workspace = true, default-features = false }
 +agent_fold = { workspace = true, features = ["test-utils"] }
-+cursor_cloud_agents_core = { workspace = true, default-features = false, features = ["test-support", "test-utils"] }
++cursor_cloud_agents_core = { workspace = true, default-features = false, features = ["test-utils"] }
  futures = { workspace = true }
  insta = { version = "1.48.0", features = ["glob", "json"] }
  tokio = { workspace = true, features = ["io-std", "io-util", "sync", "time", "test-util"] }

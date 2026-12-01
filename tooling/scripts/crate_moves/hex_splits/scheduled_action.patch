@@ -1,5 +1,5 @@
 diff --git a/crates/agents/scheduled_action/core/Cargo.toml b/crates/agents/scheduled_action/core/Cargo.toml
-index 48efa7d0734..5ebd809d677 100644
+index 48efa7d0734..fc63c8202cc 100644
 --- a/crates/agents/scheduled_action/core/Cargo.toml
 +++ b/crates/agents/scheduled_action/core/Cargo.toml
 @@ -6,6 +6,8 @@ publish = false
@@ -7,7 +7,7 @@ index 48efa7d0734..5ebd809d677 100644
  [features]
  local_auth = ["macro_authorization/local_auth"]
 +# Test fakes and helpers other crates in the family test with.
-+test-support = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
++test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -44,7 +44,7 @@ index 48efa7d0734..5ebd809d677 100644
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
  
 diff --git a/crates/agents/scheduled_action/core/src/code_check.rs b/crates/agents/scheduled_action/core/src/code_check.rs
-index 1ab19cdb4c0..1099485096f 100644
+index 1ab19cdb4c0..3758931340c 100644
 --- a/crates/agents/scheduled_action/core/src/code_check.rs
 +++ b/crates/agents/scheduled_action/core/src/code_check.rs
 @@ -10,8 +10,9 @@ use utoipa::ToSchema;
@@ -53,7 +53,7 @@ index 1ab19cdb4c0..1099485096f 100644
  
 -#[cfg(test)]
 -pub(crate) mod test;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod test;
  
@@ -78,7 +78,7 @@ index 141d6011060..5a1cd3cce38 100644
      pub unavailable: bool,
  }
 diff --git a/crates/agents/scheduled_action/core/src/event_runs.rs b/crates/agents/scheduled_action/core/src/event_runs.rs
-index 1decfb2b6d5..494349674b0 100644
+index 1decfb2b6d5..e3b1af98de7 100644
 --- a/crates/agents/scheduled_action/core/src/event_runs.rs
 +++ b/crates/agents/scheduled_action/core/src/event_runs.rs
 @@ -22,8 +22,9 @@ pub mod admission;
@@ -87,7 +87,7 @@ index 1decfb2b6d5..494349674b0 100644
  
 -#[cfg(test)]
 -pub(crate) mod test_support;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod test_support;
  
@@ -117,7 +117,7 @@ index 9ca4fc9f635..bd4b2f76e36 100644
 -mod trace_context;
 +pub mod trace_context;
 diff --git a/crates/agents/scheduled_action/core/src/service.rs b/crates/agents/scheduled_action/core/src/service.rs
-index 8ff7fcd0c91..a1adf6a5b35 100644
+index 8ff7fcd0c91..c0915c42cba 100644
 --- a/crates/agents/scheduled_action/core/src/service.rs
 +++ b/crates/agents/scheduled_action/core/src/service.rs
 @@ -44,8 +44,9 @@ mod sub_routines;
@@ -126,7 +126,7 @@ index 8ff7fcd0c91..a1adf6a5b35 100644
  
 -#[cfg(test)]
 -pub(crate) mod test;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod test;
  
@@ -592,7 +592,7 @@ index c62fc1d8225..f91ce12db33 100644
  async fn a_check_keeps_at_most_ten_missing_apps() {
      let svc = checking_service(
 diff --git a/crates/agents/scheduled_action/core/src/target_validation.rs b/crates/agents/scheduled_action/core/src/target_validation.rs
-index 1946a41bf8d..f18451edc38 100644
+index 1946a41bf8d..0272ad27956 100644
 --- a/crates/agents/scheduled_action/core/src/target_validation.rs
 +++ b/crates/agents/scheduled_action/core/src/target_validation.rs
 @@ -208,5 +208,6 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) ->
@@ -601,7 +601,7 @@ index 1946a41bf8d..f18451edc38 100644
  
 -#[cfg(test)]
 -pub(crate) mod test;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod test;
 diff --git a/crates/agents/scheduled_action/core/src/target_validation/test.rs b/crates/agents/scheduled_action/core/src/target_validation/test.rs
@@ -644,7 +644,7 @@ index 592c848d893..6ae43150ae8 100644
  }
  
 diff --git a/crates/agents/scheduled_action/core/src/trace_context.rs b/crates/agents/scheduled_action/core/src/trace_context.rs
-index de6dbd1b8da..2f67c8f95b2 100644
+index de6dbd1b8da..a29cda2594e 100644
 --- a/crates/agents/scheduled_action/core/src/trace_context.rs
 +++ b/crates/agents/scheduled_action/core/src/trace_context.rs
 @@ -7,8 +7,9 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
@@ -653,7 +653,7 @@ index de6dbd1b8da..2f67c8f95b2 100644
  mod test;
 -#[cfg(test)]
 -pub(crate) mod testing;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod testing;
  
@@ -726,26 +726,26 @@ index 64f7c68ccce..5058b78ca6f 100644
      span.context().span().span_context().clone()
  }
 diff --git a/crates/agents/scheduled_action/inbound/Cargo.toml b/crates/agents/scheduled_action/inbound/Cargo.toml
-index 2194fd47670..664716620c1 100644
+index 2194fd47670..844be4bc4c8 100644
 --- a/crates/agents/scheduled_action/inbound/Cargo.toml
 +++ b/crates/agents/scheduled_action/inbound/Cargo.toml
 @@ -46,6 +46,7 @@ tracing = { workspace = true }
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
  
  [dev-dependencies]
-+scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
  bot_id = { workspace = true, features = ["test-utils"] }
  chrono = { workspace = true }
  serde_json = { workspace = true }
 diff --git a/crates/agents/scheduled_action/outbound/Cargo.toml b/crates/agents/scheduled_action/outbound/Cargo.toml
-index c2a4e7fbe17..c70cd71a42e 100644
+index c2a4e7fbe17..8921ef807a8 100644
 --- a/crates/agents/scheduled_action/outbound/Cargo.toml
 +++ b/crates/agents/scheduled_action/outbound/Cargo.toml
 @@ -60,6 +60,7 @@ tracing = { workspace = true }
  trigger_context = { workspace = true }
  
  [dev-dependencies]
-+scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
  agent_runtime_protocol = { workspace = true }
  bot_id = { workspace = true, features = ["test-utils"] }
  bots = { workspace = true, default-features = true, features = ["outbound"] }

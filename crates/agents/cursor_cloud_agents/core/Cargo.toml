@@ -8,7 +8,7 @@ version = "0.1.0"
 default = ["postgres"]
 postgres = ["dep:agent_session"]
 # Fakes, recorded fixtures and service hooks other crates test with.
-test-support = []
+test-utils = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

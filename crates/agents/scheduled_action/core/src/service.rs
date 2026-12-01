@@ -44,7 +44,7 @@ mod sub_routines;
 use super::run_stops::RunStops;
 use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test;
 

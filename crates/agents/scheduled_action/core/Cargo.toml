@@ -7,7 +7,7 @@ publish = false
 [features]
 local_auth = ["macro_authorization/local_auth"]
 # Test fakes and helpers other crates in the family test with.
-test-support = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
+test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

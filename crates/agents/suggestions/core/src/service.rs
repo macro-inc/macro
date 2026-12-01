@@ -39,7 +39,7 @@ mod recent;
 mod runs;
 mod topics;
 
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub use topics::TOPICS_PER_GENERATION;
 

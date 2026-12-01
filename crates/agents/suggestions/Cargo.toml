@@ -12,7 +12,7 @@ suggestions_outbound = { workspace = true, default-features = false }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
-suggestions_core = { workspace = true, default-features = false, features = ["test-support"] }
+suggestions_core = { workspace = true, default-features = false, features = ["test-utils"] }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 entity_kind = { workspace = true }

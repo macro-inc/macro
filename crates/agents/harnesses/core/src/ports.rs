@@ -99,7 +99,7 @@ pub struct OpenPairingCounts {
 }
 
 /// Harness repository.
-#[cfg_attr(feature = "test-support", mockall::automock(type Err = anyhow::Error;))]
+#[cfg_attr(feature = "test-utils", mockall::automock(type Err = anyhow::Error;))]
 pub trait HarnessRepo: Send + Sync + 'static {
     /// Repository error.
     type Err: Into<anyhow::Error> + Send;
@@ -301,7 +301,7 @@ pub trait HarnessRepo: Send + Sync + 'static {
 }
 
 /// Harness service.
-#[cfg_attr(feature = "test-support", mockall::automock)]
+#[cfg_attr(feature = "test-utils", mockall::automock)]
 pub trait HarnessService: Send + Sync + 'static {
     /// Open a pairing for an unauthenticated daemon.
     fn create_pairing(
@@ -473,7 +473,7 @@ pub trait HarnessService: Send + Sync + 'static {
 
 /// Which agent teammate a Macro computer was bought for. The computer
 /// service owns that link; the listings mark the computer's harness with it.
-#[cfg_attr(feature = "test-support", mockall::automock(type Err = anyhow::Error;))]
+#[cfg_attr(feature = "test-utils", mockall::automock(type Err = anyhow::Error;))]
 pub trait ComputerTeamAgents: Send + Sync + 'static {
     /// Lookup failure.
     type Err: Into<anyhow::Error> + Send;
@@ -493,7 +493,7 @@ pub trait ComputerTeamAgents: Send + Sync + 'static {
 /// that bind agents or open sessions on a harness refuse one.
 ///
 /// Trusted: it checks no caller and answers only about the harness.
-#[cfg_attr(feature = "test-support", mockall::automock)]
+#[cfg_attr(feature = "test-utils", mockall::automock)]
 pub trait HarnessTeamAgents: Send + Sync + 'static {
     /// The agent teammate whose computer the live harness is; `None` for
     /// any other harness, or an unknown one.

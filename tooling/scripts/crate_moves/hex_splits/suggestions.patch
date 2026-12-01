@@ -1,5 +1,5 @@
 diff --git a/crates/agents/suggestions/Cargo.toml b/crates/agents/suggestions/Cargo.toml
-index 800ae0d2f14..fc9d5f8a0f3 100644
+index 800ae0d2f14..6cc118126bc 100644
 --- a/crates/agents/suggestions/Cargo.toml
 +++ b/crates/agents/suggestions/Cargo.toml
 @@ -10,3 +10,23 @@ suggestions_core = { workspace = true, default-features = false }
@@ -8,7 +8,7 @@ index 800ae0d2f14..fc9d5f8a0f3 100644
  utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 +
 +[dev-dependencies]
-+suggestions_core = { workspace = true, default-features = false, features = ["test-support"] }
++suggestions_core = { workspace = true, default-features = false, features = ["test-utils"] }
 +async-trait = { workspace = true }
 +chrono = { workspace = true }
 +entity_kind = { workspace = true }
@@ -27,7 +27,7 @@ index 800ae0d2f14..fc9d5f8a0f3 100644
 +model_user = { workspace = true }
 +tower = { workspace = true, features = ["util"] }
 diff --git a/crates/agents/suggestions/core/Cargo.toml b/crates/agents/suggestions/core/Cargo.toml
-index 9919bcd7535..bd71f4a1049 100644
+index 9919bcd7535..fe447ac3d4d 100644
 --- a/crates/agents/suggestions/core/Cargo.toml
 +++ b/crates/agents/suggestions/core/Cargo.toml
 @@ -4,6 +4,10 @@ version = "0.1.0"
@@ -36,7 +36,7 @@ index 9919bcd7535..bd71f4a1049 100644
  
 +[features]
 +# Internals the facade's integration tests check against.
-+test-support = []
++test-utils = []
 +
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -63,7 +63,7 @@ index e5aa76a0971..d71f8d1ff09 100644
  #[derive(Debug, Clone, PartialEq, Eq)]
  pub struct Item {
 diff --git a/crates/agents/suggestions/core/src/service.rs b/crates/agents/suggestions/core/src/service.rs
-index 909a8bc840e..776fab69868 100644
+index 909a8bc840e..fe472d536c3 100644
 --- a/crates/agents/suggestions/core/src/service.rs
 +++ b/crates/agents/suggestions/core/src/service.rs
 @@ -37,10 +37,12 @@ use recent::Recent;
@@ -74,7 +74,7 @@ index 909a8bc840e..776fab69868 100644
 -pub(crate) mod test;
  mod topics;
  
-+#[cfg(feature = "test-support")]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub use topics::TOPICS_PER_GENERATION;
 +

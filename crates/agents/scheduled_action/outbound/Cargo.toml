@@ -60,7 +60,7 @@ tracing = { workspace = true }
 trigger_context = { workspace = true }
 
 [dev-dependencies]
-scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
+scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 agent_runtime_protocol = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 bots = { workspace = true, default-features = true, features = ["outbound"] }

@@ -1,6 +1,6 @@
 //! Domain service implementation for skills.
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(any(test, feature = "test-utils"))]
 #[doc(hidden)]
 pub mod test;
 

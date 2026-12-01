@@ -8,7 +8,7 @@ version = "0.1.0"
 default = ["inbound"]
 inbound = ["schema"]
 schema = ["dep:utoipa", "harnessd_protocol/schema", "macro_user_id/schema"]
-test-support = ["dep:mockall"]
+test-utils = ["dep:mockall"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

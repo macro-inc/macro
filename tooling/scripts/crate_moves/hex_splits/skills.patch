@@ -1,5 +1,5 @@
 diff --git a/crates/agents/skills/core/Cargo.toml b/crates/agents/skills/core/Cargo.toml
-index 8d31206168e..b173ec4e646 100644
+index 8d31206168e..7112c761857 100644
 --- a/crates/agents/skills/core/Cargo.toml
 +++ b/crates/agents/skills/core/Cargo.toml
 @@ -7,6 +7,8 @@ version = "0.1.0"
@@ -7,12 +7,12 @@ index 8d31206168e..b173ec4e646 100644
  ai_tools = []
  default = ["ai_tools"]
 +# The service test fakes, for the adapters' tests.
-+test-support = []
++test-utils = []
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 diff --git a/crates/agents/skills/core/src/service.rs b/crates/agents/skills/core/src/service.rs
-index de98593a654..51095a4c76c 100644
+index de98593a654..ef5d69c2175 100644
 --- a/crates/agents/skills/core/src/service.rs
 +++ b/crates/agents/skills/core/src/service.rs
 @@ -1,7 +1,8 @@
@@ -20,7 +20,7 @@ index de98593a654..51095a4c76c 100644
  
 -#[cfg(test)]
 -mod test;
-+#[cfg(any(test, feature = "test-support"))]
++#[cfg(any(test, feature = "test-utils"))]
 +#[doc(hidden)]
 +pub mod test;
  
@@ -197,14 +197,14 @@ index fa3000327cc..3965d9fe20a 100644
  async fn listings_carry_the_descriptions_skills_have() {
      let service = || {
 diff --git a/crates/agents/skills/inbound/Cargo.toml b/crates/agents/skills/inbound/Cargo.toml
-index c038a8f3121..bf6787e6c39 100644
+index c038a8f3121..e5315a45481 100644
 --- a/crates/agents/skills/inbound/Cargo.toml
 +++ b/crates/agents/skills/inbound/Cargo.toml
 @@ -32,6 +32,7 @@ utoipa = { workspace = true, features = ["chrono"], optional = true }
  uuid = { workspace = true }
  
  [dev-dependencies]
-+skills_core = { workspace = true, default-features = false, features = ["test-support"] }
++skills_core = { workspace = true, default-features = false, features = ["test-utils"] }
  async-trait = { workspace = true }
  axum = { workspace = true }
  macro_user_id = { workspace = true }
