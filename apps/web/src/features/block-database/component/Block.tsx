@@ -385,10 +385,10 @@ const Block: Component = () => {
         >
           <MobileDatabaseHeader {...headerProps} />
         </Show>
-        {/* On touch the header floats: start the table controls, and every
-            loading and error state, below it. */}
+        {/* On touch the header and bottom chrome float: keep the table, and
+            every loading and error state, between them. */}
         <div
-          class="@container/database flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-canvas-base text-ink touch:pt-(--mobile-content-inset-top) touch:[&>*]:[--mobile-content-inset-top:0px]"
+          class="@container/database flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-canvas-base text-ink touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom) touch:[&>*]:[--mobile-content-inset-top:0px] touch:[&>*]:[--mobile-content-inset-bottom:0px]"
           style={{ '--database-title-column-width': '18rem' }}
         >
           <ErrorBoundary
