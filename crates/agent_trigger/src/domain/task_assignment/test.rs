@@ -39,7 +39,7 @@ fn task_references_preserve_identity_without_allowing_markup_injection() {
 
 #[test]
 fn assignments_without_a_project_keep_only_the_original_task_reference() {
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let prompt = assignment_prompt(&assignment, &brief());
     assert_eq!(prompt.matches("<m-document-mention>").count(), 1);
     assert!(!prompt.contains("Project: "));
@@ -75,7 +75,7 @@ fn update() -> EntityPropertyUpdatedMetadata {
 fn creation_and_new_assignments_include_only_added_agents() {
     let mut updated = update();
     let event_id = Uuid::now_v7();
-    let assignment = TaskAssignment::from_update(event_id, &updated).unwrap();
+    let assignment = TaskAssignment::from_update(event_id, &updated, None).unwrap();
     assert_eq!(assignment.event_id, event_id);
     assert_eq!(
         assignment.parent,
@@ -91,7 +91,7 @@ fn creation_and_new_assignments_include_only_added_agents() {
         "bot|00000000-0000-0000-0000-00000000b07b",
     ]);
     assert_eq!(
-        TaskAssignment::from_update(event_id, &updated)
+        TaskAssignment::from_update(event_id, &updated, None)
             .unwrap()
             .bots,
         vec![BotId::TEST_B]
@@ -102,29 +102,29 @@ fn creation_and_new_assignments_include_only_added_agents() {
 fn unchanged_saves_removals_and_human_only_assignments_do_not_start_work() {
     let mut updated = update();
     updated.previous_value = updated.value.clone();
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.value = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.value = value(&["macro|human@example.com", "bot|invalid"]);
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.previous_value = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
 }
 
 #[test]
 fn only_task_assignees_with_an_invoking_user_trigger() {
     let mut updated = update();
     updated.entity_type = EntityType::Document;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated = update();
     updated.property_definition_id = SystemPropertyKey::Status.uuid();
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated = update();
     updated.actor_user_id = None;
-    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated).is_none());
+    assert!(TaskAssignment::from_update(Uuid::now_v7(), &updated, None).is_none());
     updated.on_behalf_of = Some(MacroUserIdStr::try_from_email("delegator@example.com").unwrap());
     assert_eq!(
-        TaskAssignment::from_update(Uuid::now_v7(), &updated)
+        TaskAssignment::from_update(Uuid::now_v7(), &updated, None)
             .unwrap()
             .actor,
         updated.on_behalf_of.unwrap()
@@ -176,7 +176,7 @@ fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message 
 #[tokio::test]
 async fn opens_one_bot_response_without_the_private_prompt() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let event_id = discussion_id(assignment.event_id, BotId::TEST_A);
     let mut commands = MockMessageCommands::new();
     let message = discussion(&assignment);
@@ -213,7 +213,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
 #[tokio::test]
 async fn a_replayed_assignment_reuses_its_persisted_discussion() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let message = discussion(&assignment);
     let mut commands = MockMessageCommands::new();
     commands
@@ -236,7 +236,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
 #[tokio::test]
 async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     for variant in 0..4 {
         let mut message = discussion(&assignment);
         match variant {
@@ -272,7 +272,7 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
 #[tokio::test]
 async fn a_discussion_failure_does_not_yield_an_opening_message() {
     use messages::domain::api::MockMessageCommands;
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     let mut commands = MockMessageCommands::new();
     commands
         .expect_post_from_event()
@@ -295,8 +295,8 @@ async fn a_discussion_failure_does_not_yield_an_opening_message() {
 
 #[test]
 fn removing_then_reassigning_starts_a_new_assignment() {
-    let first = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
-    let second = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let first = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
+    let second = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     assert_ne!(first.event_id, second.event_id);
     assert_eq!(first.bots, second.bots);
 }
@@ -344,7 +344,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
     use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
     use messages::domain::api::MockMessageCommands;
 
-    let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
     assignment.bots = vec![bot_id::CODEX_BOT_ID];
     let mut bots = MockAgentBotLookup::new();
     bots.expect_get_agent()
@@ -424,9 +424,17 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() 
         })
     });
     let broker = RecordedEvents::default();
-    process_task_assignment(&trigger, &broker, &commands, &context, &people, &assignment)
-        .await
-        .unwrap();
+    process_task_assignment(
+        &trigger,
+        &broker,
+        &commands,
+        &context,
+        &people,
+        &agent_session::domain::lineage::MockSessionLineageRepo::new(),
+        &assignment,
+    )
+    .await
+    .unwrap();
     let events = broker.0.lock().unwrap();
     assert_eq!(events.len(), 1);
     let metadata = &events[0]["metadata"];
@@ -480,7 +488,7 @@ fn assignment_response_ids_are_stable_distinct_uuid_v7s() {
 
 #[test]
 fn an_assignment_made_by_a_person_is_theirs() {
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
 
     assert_eq!(
         assignment.origin,
@@ -503,7 +511,7 @@ fn an_assignment_an_agent_made_for_a_person_names_the_agent() {
         ..update()
     };
 
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated, None).unwrap();
 
     assert_eq!(assignment.actor, user);
     assert_eq!(
@@ -527,7 +535,7 @@ fn agents_a_task_inherits_from_its_project_say_so() {
         ..update()
     };
 
-    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated).unwrap();
+    let assignment = TaskAssignment::from_update(Uuid::now_v7(), &updated, None).unwrap();
 
     assert_eq!(
         assignment.origin,

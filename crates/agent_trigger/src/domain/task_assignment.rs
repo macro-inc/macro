@@ -8,6 +8,7 @@ use trigger_context::origin::{AgentActor, Caller, Lineage};
 use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
 
 use crate::domain::context::PeopleDirectory;
+use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::{BotId, BotIdStr};
 use macro_event_broker::MacroEventBroker;
@@ -27,6 +28,7 @@ pub use project_context::ProjectTaskAssignmentContext;
 
 use super::{
     broker_events::{AgentAssignedToTaskEvent, AgentSessionMacroEvent, NewAgentSessionEvent},
+    fanout,
     processing::ProcessMessageEventError,
     service::{
         AgentBotLookup, AgentTriggerService, ChannelParticipationLookup, ExplicitReplyExtractor,
@@ -81,11 +83,19 @@ pub struct TaskAssignment {
     pub bots: Vec<BotId>,
     /// Who made the assignment, and how.
     pub origin: TriggerOrigin,
+    /// The agent invocation the source event names, which says which session
+    /// an agent assigned from.
+    pub correlation: Option<Uuid>,
 }
 
 impl TaskAssignment {
     /// Ignore other properties, human assignees, removals, and unchanged saves.
-    pub fn from_update(event_id: Uuid, updated: &EntityPropertyUpdatedMetadata) -> Option<Self> {
+    /// `correlation` is the agent invocation the event's envelope names.
+    pub fn from_update(
+        event_id: Uuid,
+        updated: &EntityPropertyUpdatedMetadata,
+        correlation: Option<Uuid>,
+    ) -> Option<Self> {
         if updated.entity_type != EntityType::Task
             || updated.property_definition_id != SystemPropertyKey::Assignees.uuid()
         {
@@ -110,6 +120,7 @@ impl TaskAssignment {
             origin: assignment_origin(updated, actor.clone()),
             actor,
             bots,
+            correlation,
         })
     }
 }
@@ -161,12 +172,14 @@ pub async fn process_task_assignment<
     Broker,
     Context,
     People,
+    Lineage,
 >(
     trigger: &AgentTriggerService<Repo, Bots, Teams, Channels, Replies, Judge, History>,
     publisher: &Broker,
     messages: &dyn MessageCommands,
     context: &Context,
     people: &People,
+    lineage: &Lineage,
     assignment: &TaskAssignment,
 ) -> Result<(), ProcessMessageEventError>
 where
@@ -180,7 +193,10 @@ where
     Broker: MacroEventBroker,
     Context: TaskAssignmentContext,
     People: PeopleDirectory,
+    Lineage: SessionLineageRepo,
 {
+    let attributed =
+        fanout::attribute(assignment.origin.clone(), assignment.correlation, lineage).await?;
     for &bot_id in &assignment.bots {
         let Some(invocation) = trigger
             .authorize_task_assignment(
@@ -222,7 +238,7 @@ where
                 discussion_id: message.id,
                 actor: assignment.actor.clone(),
                 prompt: assignment_prompt(assignment, &brief),
-                origin: assignment.origin.clone(),
+                origin: attributed.origin.clone(),
                 context: Some(context),
             },
         ));

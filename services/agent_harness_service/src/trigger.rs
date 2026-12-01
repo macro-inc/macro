@@ -1,5 +1,6 @@
 //! Committed-post consumer that emits agent-session trigger events.
 
+use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
 use agent_trigger::domain::context::{DiscussionReader, PeopleDirectory};
 use agent_trigger::domain::processing::process_message_event;
@@ -256,7 +257,7 @@ async fn run(
         )
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
-        EntityAccessServiceImpl::new(PgAccessRepository::new(pool)),
+        EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
     );
     let consumer = KafkaEventConsumer::<AgentTriggerConsumerGroup>::from_env(&kafka_brokers)?;
     let consumer = KafkaConsumerAdapter::<AgentTriggerConsumerGroup, ()>::new(consumer);
@@ -268,6 +269,10 @@ async fn run(
             channel_types,
             discussions,
             people,
+            lineage: PgAgentSessionRepo::new(
+                pool.clone(),
+                OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool))),
+            ),
         },
         messages.as_ref(),
         &task_context,
@@ -277,10 +282,12 @@ async fn run(
 }
 
 /// What the trigger reads beside the post to describe the agents it calls.
-struct ContextReaders<Discussions, People> {
+struct ContextReaders<Discussions, People, Lineage> {
     channel_types: ChannelTypes,
     discussions: Discussions,
     people: People,
+    /// Which session an acting agent ran in.
+    lineage: Lineage,
 }
 
 /// Read the trigger topic until it fails, evaluating every committed post.
@@ -288,7 +295,7 @@ async fn consume<Events: TriggerEvents>(
     consumer: KafkaConsumerAdapter<AgentTriggerConsumerGroup, ()>,
     trigger: &Trigger,
     publisher: &Publisher,
-    readers: &ContextReaders<impl DiscussionReader, impl PeopleDirectory>,
+    readers: &ContextReaders<impl DiscussionReader, impl PeopleDirectory, impl SessionLineageRepo>,
     messages: &dyn MessageServiceApi,
     task_context: &impl TaskAssignmentContext,
     project_assignments: &ProjectAssignmentService<
@@ -355,6 +362,7 @@ async fn consume<Events: TriggerEvents>(
                     messages,
                     task_context,
                     &readers.people,
+                    &readers.lineage,
                     assignment,
                 )
                 .await?;

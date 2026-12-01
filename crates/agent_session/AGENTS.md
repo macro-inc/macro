@@ -221,6 +221,10 @@ skips the turn before any model call; unset or unreadable, summaries run.
   session's depth plus one when an agent did from a recorded session, and 1
   for an agent whose session was not recorded or a dispatch. The insert reads
   it from the acting session's own row, so it cannot disagree with the chain.
+  `SessionLineageRepo::acting_session` (`domain/lineage.rs`) reads the other
+  way: from an agent invocation (`agent_correlations`) to the session it ran
+  in, that session's depth, and its chain's root, so `agent_trigger` can name
+  it in `Lineage::Session`.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).

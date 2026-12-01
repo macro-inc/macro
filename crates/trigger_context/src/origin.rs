@@ -81,6 +81,23 @@ impl TriggerOrigin {
     pub fn is_unknown(&self) -> bool {
         matches!(self, Self::Unknown)
     }
+
+    /// The agent whose action opened the session, when an agent's did.
+    pub fn acting_agent_mut(&mut self) -> Option<&mut AgentActor> {
+        match self {
+            Self::Mentioned { by, .. }
+            | Self::TaskAssigned { by, .. }
+            | Self::ProjectInherited { by, .. } => match by {
+                Caller::Agent(agent) => Some(agent),
+                Caller::Person { .. } => None,
+            },
+            Self::Conversation { .. }
+            | Self::Requested { .. }
+            | Self::Dispatched { .. }
+            | Self::Routine { .. }
+            | Self::Unknown => None,
+        }
+    }
 }
 
 /// Who did something that opened a session.

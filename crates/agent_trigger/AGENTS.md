@@ -75,6 +75,11 @@ session that results.
   invocation that moved it (the envelope's `agent_correlation_id`, scoped with
   `agent_correlation::context::scope`), so the assignment event it publishes,
   and the session that starts, still name the agent's session.
+- An assignment an agent made names the session it acted from
+  (`domain/fanout.rs`, `attribute`): the event's invocation is looked up with
+  `SessionLineageRepo`, and the origin's `Lineage::Unattributed` becomes
+  `Lineage::Session`. An invocation that names no recorded session stays
+  unattributed. The `agent.fanout.lineage` span says which.
 
 ## Related
 

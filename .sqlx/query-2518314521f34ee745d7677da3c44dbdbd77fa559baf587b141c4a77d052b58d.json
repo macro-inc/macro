@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                session.id AS session_id,\n                session.owner_id,\n                source.kind AS \"kind?\",\n                source.depth AS \"depth?\",\n                source.root_user_id AS \"root_user_id?\",\n                source.root_routine_id AS \"root_routine_id?\",\n                source.actor_user_id AS \"actor_user_id?\",\n                source.actor_bot_id AS \"actor_bot_id?\",\n                source.on_behalf_of_user_id AS \"on_behalf_of_user_id?\",\n                source.routine_id AS \"routine_id?\"\n            FROM agent_correlations correlation\n            JOIN agent_session session ON session.id = correlation.agent_session_id\n            LEFT JOIN agent_session_source source ON source.id = session.source_id\n            WHERE correlation.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "depth?",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "root_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "root_routine_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "actor_bot_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "on_behalf_of_user_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "routine_id?",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2518314521f34ee745d7677da3c44dbdbd77fa559baf587b141c4a77d052b58d"
+}
