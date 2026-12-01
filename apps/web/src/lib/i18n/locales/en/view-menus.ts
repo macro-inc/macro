@@ -82,6 +82,8 @@ export default {
   assignee: 'Assignee',
   tag: 'Tag',
   noTag: 'No tag',
+  tagCount: { one: '{{count}} tag', other: '{{count}} tags' },
+  moreTagCount: { one: '+{{count}} tag', other: '+{{count}} tags' },
 
   // People display options
   peopleDisplayOptions: 'People display options',

@@ -22,6 +22,7 @@ import type { ProjectRow as ProjectRowData } from '../../context/projects-contex
 import { useProjectsContext } from '../../context/projects-context';
 import { canEditProject } from '../../core/project';
 import type { ProjectRowProps } from '../../project-row';
+import { ProjectRowReadOnlyTags } from './project-tags';
 
 export const PROJECT_GRID_COLUMNS = [
   'indicator',
@@ -59,13 +60,24 @@ export function ProjectRowName(props: {
         <span class="min-w-0 truncate">{props.row.project.name}</span>
         <ProjectProgress project={props.row.project} />
       </span>
-      <EntityRowTags
-        entityId={props.row.project.id}
-        entityType={EntityType.INITIATIVE}
-        properties={props.row.tagProperties}
-        maxVisible={props.maxTags}
-        class="ml-auto shrink-0"
-      />
+      <Show
+        when={canEditProject(props.row.project)}
+        fallback={
+          <ProjectRowReadOnlyTags
+            properties={props.row.tagProperties}
+            maxVisible={props.maxTags ?? 3}
+            class="ml-auto shrink-0"
+          />
+        }
+      >
+        <EntityRowTags
+          entityId={props.row.project.id}
+          entityType={EntityType.INITIATIVE}
+          properties={props.row.tagProperties}
+          maxVisible={props.maxTags}
+          class="ml-auto shrink-0"
+        />
+      </Show>
     </span>
   );
 }
