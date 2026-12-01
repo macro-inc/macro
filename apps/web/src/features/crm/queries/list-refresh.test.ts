@@ -193,9 +193,9 @@ describe('CRM record exclusion as the server reads it', () => {
   });
 
   it('skips contacts behind a nil ID on an and path', () => {
-    expect(inputCanIncludeCrmContacts(contacts(and(id(NIL), hidden(false))))).toBe(
-      false
-    );
+    expect(
+      inputCanIncludeCrmContacts(contacts(and(id(NIL), hidden(false))))
+    ).toBe(false);
     expect(inputCanIncludeCrmContacts(contacts(hidden(false)))).toBe(true);
   });
 });

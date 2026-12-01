@@ -306,9 +306,7 @@ export function createSoupLiveQuery(
     entities: () => options().cacheFirstEntities,
     canFetch: () => {
       const queryOptions = options();
-      return (
-        queryOptions.enabled !== false && !queryOptions.networkPaused
-      );
+      return queryOptions.enabled !== false && !queryOptions.networkPaused;
     },
     generation: () => cacheGeneration,
   });

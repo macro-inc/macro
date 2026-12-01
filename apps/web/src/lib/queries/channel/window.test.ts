@@ -373,8 +373,7 @@ describe('useChannelWindow', () => {
       const [key, setKey] = createSignal('first');
       const [fetching, setFetching] = createSignal(false);
       useSoupItemsQuery.mockImplementation((args) => {
-        const asked: string[] =
-          JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
+        const asked: string[] = JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
         const entities = asked
           .filter((id) => !missing.has(id))
           .map(channelEntity);
@@ -425,8 +424,7 @@ describe('useChannelWindow', () => {
       const [key, setKey] = createSignal('first');
       const [failure, setFailure] = createSignal<Error>();
       useSoupItemsQuery.mockImplementation((args) => {
-        const asked: string[] =
-          JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
+        const asked: string[] = JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
         const entities = asked
           .filter((id) => !missing.has(id))
           .map(channelEntity);

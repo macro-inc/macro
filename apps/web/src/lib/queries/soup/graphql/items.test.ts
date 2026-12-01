@@ -1,5 +1,4 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
-import { fireAndForget } from '@core/util/fireAndForget';
 import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { Telemetry } from '@macro-inc/observability';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
@@ -12,13 +11,7 @@ import type {
 } from '@urql/core';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
-import {
-  batch,
-  createComputed,
-  createRoot,
-  createSignal,
-  onCleanup,
-} from 'solid-js';
+import { createComputed, createRoot, createSignal, onCleanup } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject } from 'wonka';
 import {

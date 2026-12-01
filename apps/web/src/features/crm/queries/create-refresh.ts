@@ -46,7 +46,8 @@ export async function refreshCrmCompanyEditLists(
   await Promise.all([
     refreshActiveGraphqlSoupQueries({
       where: (input) =>
-        inputCanIncludeCrmCompanies(input) && !inputCanIncludeCrmContacts(input),
+        inputCanIncludeCrmCompanies(input) &&
+        !inputCanIncludeCrmContacts(input),
       unmaintainedOnly: hasLiveCache,
     }),
     refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrmContacts }),

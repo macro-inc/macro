@@ -93,7 +93,9 @@ export function inputCanIncludeCrmCompanies(input: unknown): boolean {
 
 /** A list that can show companies or contacts. */
 export function inputCanIncludeCrm(input: unknown): boolean {
-  return inputCanIncludeCrmCompanies(input) || inputCanIncludeCrmContacts(input);
+  return (
+    inputCanIncludeCrmCompanies(input) || inputCanIncludeCrmContacts(input)
+  );
 }
 
 /**

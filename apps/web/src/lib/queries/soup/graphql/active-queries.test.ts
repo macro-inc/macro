@@ -14,8 +14,8 @@ import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from './active-queries';
-import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 import { soupInputFilters } from './input-readers';
+import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');

@@ -107,7 +107,8 @@ async function refreshAfter(
   return refreshReader(query, true, previous.followUpTrace);
 }
 
-const queryScope = (query: ActiveGraphqlSoupQuery) => hashKey([query.input?.()]);
+const queryScope = (query: ActiveGraphqlSoupQuery) =>
+  hashKey([query.input?.()]);
 const revalidationSources = new Set<{
   queries: () => readonly QueryRevalidation[];
   client?: () => Pick<Client, 'query'>;

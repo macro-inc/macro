@@ -4,7 +4,6 @@ import type { CombinedError } from '@urql/core';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
-import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type {
   SoupInitialInput,
   SoupItemStampFieldsFragment,
