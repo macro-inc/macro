@@ -9,6 +9,11 @@
 //! Its candidate, set by promotion or by following the newest release of its
 //! major, becomes its target only through
 //! [`ReleaseChannels::promote_candidate`](crate::domain::ports::ReleaseChannels::promote_candidate).
+//!
+//! A channel also names a guest image release. Hosts stage only the images
+//! channels target or have as candidates, and an image candidate becomes the
+//! image target once every admitting host holds it
+//! ([`ReleaseChannels::promote_image_candidate`](crate::domain::ports::ReleaseChannels::promote_image_candidate)).
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -277,7 +282,9 @@ impl FromStr for PauseReason {
 /// How the operator rolls a channel's target out; an operator edits these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelSettings {
-    /// Make the newest release of the channel's major its candidate.
+    /// Make the newest release of the channel's major its candidate, and the
+    /// newest image release whose baked runtime is of that major its image
+    /// candidate.
     pub follow_newest: bool,
     /// How the channel's computers are split into batches.
     pub batches: BatchPlan,
@@ -339,6 +346,12 @@ pub struct ReleaseChannel {
     pub target: Option<Version>,
     /// The release waiting to become the target; `None` when none is.
     pub candidate: Option<Version>,
+    /// The guest image release (`crate::domain::image_release`) its
+    /// computers should run; `None` while it names none.
+    pub image_target: Option<Version>,
+    /// The image release waiting to become the image target, once every
+    /// admitting host holds it.
+    pub image_candidate: Option<Version>,
     /// How it rolls out.
     pub settings: ChannelSettings,
     /// Set while it is paused.
@@ -429,6 +442,9 @@ pub enum ReleaseChannelError<Err> {
     /// versions differing only in it would have the same precedence.
     #[error("{0} carries build metadata, which no runtime release has")]
     BuildMetadata(Version),
+    /// Not a plain major.minor.patch, which every image release is.
+    #[error("{0} is not an image release: images are released as major.minor.patch")]
+    ImageVersion(Version),
     /// Storage failed.
     #[error(transparent)]
     Storage(Err),
@@ -441,6 +457,16 @@ pub fn check_release_version<Err>(version: &Version) -> Result<(), ReleaseChanne
         Ok(())
     } else {
         Err(ReleaseChannelError::BuildMetadata(version.clone()))
+    }
+}
+
+/// Refuse a version no image release can have:
+/// [`ReleaseChannelError::ImageVersion`].
+pub fn check_image_version<Err>(version: &Version) -> Result<(), ReleaseChannelError<Err>> {
+    if version.pre.is_empty() && version.build.is_empty() {
+        Ok(())
+    } else {
+        Err(ReleaseChannelError::ImageVersion(version.clone()))
     }
 }
 

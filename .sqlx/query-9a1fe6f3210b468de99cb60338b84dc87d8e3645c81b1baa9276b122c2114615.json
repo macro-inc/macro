@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET candidate_runtime_version = $2, updated_at = $3\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
+  "query": "\n            UPDATE release_channel\n            SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,\n                max_unavailable_ms = $5, is_default = $6, updated_at = $7\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, image_version,\n                   candidate_image_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -25,56 +25,66 @@
       },
       {
         "ordinal": 4,
+        "name": "image_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "candidate_image_version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
         "name": "follow_newest",
         "type_info": "Bool"
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "batch_percents",
         "type_info": "Int2Array"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "pause_on_rollback",
         "type_info": "Bool"
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "max_unavailable_ms",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "is_default",
         "type_info": "Bool"
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "paused_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "pause_reason",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "paused_notified_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "resumed_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "set_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -82,13 +92,19 @@
     "parameters": {
       "Left": [
         "Text",
-        "Text",
+        "Bool",
+        "Int2Array",
+        "Bool",
+        "Int4",
+        "Bool",
         "Timestamptz"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
+      true,
       true,
       true,
       false,
@@ -104,5 +120,5 @@
       false
     ]
   },
-  "hash": "cc6a1eddd393bb6c8d428946e73ad3507d8132bcc52731b3dd394d8780e16a53"
+  "hash": "9a1fe6f3210b468de99cb60338b84dc87d8e3645c81b1baa9276b122c2114615"
 }

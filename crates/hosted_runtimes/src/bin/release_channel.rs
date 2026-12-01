@@ -1,5 +1,6 @@
-//! Read and change teammate runtime release channels in one environment's
-//! MacroDB: the channels exist only as the rows written here.
+//! Read and change teammate runtime release channels, with the guest image
+//! each names, in one environment's MacroDB: the channels exist only as the
+//! rows written here.
 
 use std::path::PathBuf;
 
@@ -76,6 +77,15 @@ enum Command {
         #[arg(value_parser = parse_release)]
         version: Version,
     },
+    /// Make an image release the channel's image candidate; it becomes the
+    /// image target once every admitting host has staged it.
+    PromoteImage {
+        /// The channel.
+        channel: ChannelName,
+        /// An image release, major.minor.patch.
+        #[arg(value_parser = parse_release)]
+        version: Version,
+    },
     /// Pin a computer to a channel, or return it to the default channel.
     Pin {
         /// The computer.
@@ -94,7 +104,8 @@ enum Command {
 /// `--flag=false` turns it off.
 #[derive(ClapArgs)]
 struct SettingsArgs {
-    /// Make the newest release of the major its candidate.
+    /// Make the newest release of the major, and the newest image baking
+    /// that major, its candidates.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     follow_newest: Option<bool>,
     /// Cumulative percents of its computers per batch, such as 1,10,50,100.
@@ -181,12 +192,14 @@ fn describe(channel: &ReleaseChannel) -> String {
         }
     };
     format!(
-        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n{settings}\n  paused {pause}",
+        "{name}\n  major {major}\n  target {target} (set {set_at})\n  candidate {candidate}\n  image {image}\n  image candidate {image_candidate}\n{settings}\n  paused {pause}",
         name = channel.name,
         major = channel.major,
         target = version_text(channel.target.as_ref()),
         set_at = channel.set_at,
         candidate = version_text(channel.candidate.as_ref()),
+        image = version_text(channel.image_target.as_ref()),
+        image_candidate = version_text(channel.image_candidate.as_ref()),
         settings = describe_settings(&channel.settings),
     )
 }
@@ -317,6 +330,32 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
             );
             confirm(&target, yes, &plan)?;
             let promoted = channels.set_candidate(&channel, &version, now).await?;
+            println!("{}", describe(&promoted));
+        }
+        Command::PromoteImage { channel, version } => {
+            let stored =
+                channels.get(&channel).await?.ok_or(
+                    ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
+                )?;
+            if stored.settings.follow_newest {
+                return Err(format!(
+                    "{channel} follows the newest image, which would replace a promoted candidate: \
+                     set --follow-newest=false with edit first, or let the operator choose the candidate"
+                )
+                .into());
+            }
+            let plan = format!(
+                "Make image {version} {channel}'s image candidate (was {}); hosts stage it and the \
+                 operator makes it the image target once every admitting host holds it.\n\
+                 {version} is not checked against the image catalog: check it is released, with a \
+                 teammate runtime of major {}, first.",
+                version_text(stored.image_candidate.as_ref()),
+                stored.major,
+            );
+            confirm(&target, yes, &plan)?;
+            let promoted = channels
+                .set_image_candidate(&channel, &version, now)
+                .await?;
             println!("{}", describe(&promoted));
         }
         Command::Pin {
