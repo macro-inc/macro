@@ -1,4 +1,5 @@
 use super::*;
+use tokio::sync::Notify;
 
 #[tokio::test]
 async fn a_cursor_cycle_across_three_claims_ends_the_traversal() {
@@ -60,22 +61,30 @@ async fn a_stalled_note_leaves_the_next_note_eligible() {
 
 #[tokio::test(start_paused = true)]
 async fn a_late_pacing_wake_leaves_the_note_unattempted() {
-    let (fake, calls, service) = scripted(vec![
-        page(&["not_aaaaaaaaaaaaaa"], None),
-        note("not_aaaaaaaaaaaaaa"),
-        no_transcript(),
-    ]);
-    let backfill = service.backfill();
-    tokio::pin!(backfill);
-    tokio::select! {
-        biased;
-        _ = &mut backfill => panic!("the note should still be waiting for pacing"),
-        _ = tokio::task::yield_now() => {}
-    }
-    assert_eq!(fake.api_calls().len(), 1);
-    tokio::time::advance(BACKFILL_PAGE_BUDGET + std::time::Duration::from_secs(1)).await;
+    let listed = Arc::new(Notify::new());
+    let (fake, calls, service) = scripted_with(
+        vec![
+            response(200, page(&["not_aaaaaaaaaaaaaa"], None).1),
+            response(200, note("not_aaaaaaaaaaaaaa").1),
+            response(404, json!({"code":"NOT_FOUND"})),
+        ],
+        true,
+        |api| SignaledGranola {
+            api,
+            listed: Some(listed.clone()),
+            held_fetch: None,
+        },
+    );
+    let (backfill, ()) = tokio::join!(service.backfill(), async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), listed.notified())
+            .await
+            .expect("backfill did not list notes");
+        // The joined backfill has reached its pacing timer after returning the list.
+        assert_eq!(fake.api_calls().len(), 1);
+        tokio::time::advance(BACKFILL_PAGE_BUDGET + std::time::Duration::from_secs(1)).await;
+    });
 
-    assert!(backfill.await.unwrap());
+    assert!(backfill.unwrap());
     assert_eq!(fake.api_calls().len(), 1);
     assert!(imported_ids(&calls).is_empty());
     assert!(
@@ -95,8 +104,8 @@ async fn a_late_pacing_wake_leaves_the_note_unattempted() {
 
 #[tokio::test(start_paused = true)]
 async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
-    let fetched = Arc::new(tokio::sync::Notify::new());
-    let resume = Arc::new(tokio::sync::Notify::new());
+    let fetched = Arc::new(Notify::new());
+    let resume = Arc::new(Notify::new());
     let (_, calls, service) = scripted_with(
         vec![
             response(200, page(&["not_aaaaaaaaaaaaaa"], None).1),
@@ -104,10 +113,13 @@ async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
             response(404, json!({"code":"NOT_FOUND"})),
         ],
         true,
-        |api| HeldFetch {
+        |api| SignaledGranola {
             api,
-            fetched: fetched.clone(),
-            resume: resume.clone(),
+            listed: None,
+            held_fetch: Some(HeldFetch {
+                fetched: fetched.clone(),
+                resume: resume.clone(),
+            }),
         },
     );
     let connection_id = service.repo.connections.lock().unwrap()[0].id;
@@ -128,14 +140,19 @@ async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
     assert!(imported_ids(&calls).is_empty());
 }
 
-struct HeldFetch<G> {
+struct SignaledGranola<G> {
     api: G,
-    fetched: Arc<tokio::sync::Notify>,
-    resume: Arc<tokio::sync::Notify>,
+    listed: Option<Arc<Notify>>,
+    held_fetch: Option<HeldFetch>,
+}
+
+struct HeldFetch {
+    fetched: Arc<Notify>,
+    resume: Arc<Notify>,
 }
 
 #[async_trait]
-impl<G: Granola> Granola for HeldFetch<G> {
+impl<G: Granola> Granola for SignaledGranola<G> {
     async fn register(
         &self,
         connection: &Connection,
@@ -153,12 +170,18 @@ impl<G: Granola> Granola for HeldFetch<G> {
         note: &NoteId,
     ) -> Result<Option<ImportedCall>> {
         let result = self.api.meeting(connection, note).await;
-        self.fetched.notify_one();
-        self.resume.notified().await;
+        if let Some(held) = &self.held_fetch {
+            held.fetched.notify_one();
+            held.resume.notified().await;
+        }
         result
     }
     async fn notes(&self, connection: &Connection, cursor: Option<&str>) -> Result<NotesPage> {
-        self.api.notes(connection, cursor).await
+        let result = self.api.notes(connection, cursor).await;
+        if let Some(listed) = &self.listed {
+            listed.notify_one();
+        }
+        result
     }
 }
 

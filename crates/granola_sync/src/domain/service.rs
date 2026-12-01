@@ -25,6 +25,13 @@ const BACKFILL_LIST_BUDGET: Duration = Duration::from_secs(10);
 /// The worker provides additional time to record progress and finish the lease.
 pub(crate) const BACKFILL_PAGE_BUDGET: Duration = Duration::from_secs(120);
 
+fn record_page_error(span: &tracing::Span, error_recorded: &mut bool) {
+    if !*error_recorded {
+        span.record("otel.status_code", "ERROR");
+        *error_recorded = true;
+    }
+}
+
 fn listing_failure_step(job: &BackfillJob, invalid_cursor: bool) -> BackfillStep {
     if invalid_cursor {
         if job.restarted {
@@ -205,7 +212,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
     async fn backfill_page(
         &self,
         job: &BackfillJob,
-        page_failed: &mut bool,
+        error_recorded: &mut bool,
     ) -> Result<BackfillStep> {
         match self
             .backfill_rollout
@@ -233,7 +240,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         .await;
         let page = match listed {
             Err(_) => {
-                *page_failed = true;
+                record_page_error(&span, error_recorded);
                 return Ok(listing_failure_step(job, false));
             }
             Ok(Ok(page)) => page,
@@ -245,7 +252,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                     error.downcast_current_context::<ProviderError>(),
                     Some(ProviderError::InvalidCursor)
                 );
-                *page_failed = true;
+                record_page_error(&span, error_recorded);
                 tracing::warn!(error = ?error, "Granola backfill could not list notes");
                 return Ok(listing_failure_step(job, invalid_cursor));
             }
@@ -261,7 +268,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 None
             };
             if let Some(reason) = reason {
-                *page_failed = true;
+                record_page_error(&span, error_recorded);
                 tracing::warn!(?reason, "Granola backfill traversal stopped");
                 return Ok(BackfillStep::GaveUp(reason));
             }
@@ -353,7 +360,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 }
             };
             failed += 1;
-            *page_failed = true;
+            record_page_error(&span, error_recorded);
             let failure = NoteFailure {
                 attempts: attempts + 1,
                 reason,
@@ -559,7 +566,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             step = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
-        let mut page_failed = false;
+        let mut error_recorded = false;
         let result = async {
             let Some(job) = self
                 .repo
@@ -572,7 +579,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             span.record("connection_id", tracing::field::display(job.connection.id));
             span.record("first_page", job.cursor.is_none());
             span.record("attempts", job.attempts);
-            let step = match self.backfill_page(&job, &mut page_failed).await {
+            let step = match self.backfill_page(&job, &mut error_recorded).await {
                 Ok(step) => step,
                 Err(error)
                     if error
@@ -582,7 +589,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
                     return Err(error);
                 }
                 Err(_) => {
-                    page_failed = true;
+                    record_page_error(&span, &mut error_recorded);
                     tracing::warn!("Granola backfill page will retry");
                     BackfillStep::Retry
                 }
@@ -606,8 +613,8 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
         }
         .instrument(span.clone())
         .await;
-        if page_failed || result.is_err() {
-            span.record("otel.status_code", "ERROR");
+        if result.is_err() {
+            record_page_error(&span, &mut error_recorded);
         }
         result
     }

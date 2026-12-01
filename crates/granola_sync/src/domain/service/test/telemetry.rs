@@ -100,4 +100,37 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
     service.repo.fail_backfill_finish = true;
     assert!(service.backfill().await.is_err());
     assert_eq!(*trace.page_errors.lock().unwrap(), ["\"ERROR\""]);
+
+    for (failure, responses) in [
+        ("listing", vec![(500, json!({"code": "INTERNAL_ERROR"}))]),
+        (
+            "note",
+            vec![
+                page(&["not_aaaaaaaaaaaaaa"], None),
+                (500, json!({"code": "INTERNAL_ERROR"})),
+            ],
+        ),
+    ] {
+        trace.page_errors.lock().unwrap().clear();
+        let (_, _, mut service) = scripted(responses);
+        let started = Arc::new(tokio::sync::Notify::new());
+        service.repo.stalled_backfill_finish = Some(started.clone());
+        let (result, ()) = tokio::join!(
+            tokio::time::timeout(std::time::Duration::from_secs(300), service.backfill()),
+            async {
+                tokio::time::timeout(std::time::Duration::from_secs(10), started.notified())
+                    .await
+                    .expect("backfill did not reach the stalled finish");
+            },
+        );
+        assert!(
+            result.is_err(),
+            "finish should time out after a {failure} failure"
+        );
+        assert_eq!(
+            *trace.page_errors.lock().unwrap(),
+            ["\"ERROR\""],
+            "timing out during finish lost the {failure} error"
+        );
+    }
 }

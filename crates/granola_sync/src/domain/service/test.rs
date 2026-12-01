@@ -109,6 +109,7 @@ struct FakeRepo {
     /// Every way a backfill page ended, in order.
     steps: Mutex<Vec<BackfillStep>>,
     fail_backfill_finish: bool,
+    stalled_backfill_finish: Option<Arc<tokio::sync::Notify>>,
 }
 
 #[derive(Default)]
@@ -279,6 +280,10 @@ impl SyncRepository for FakeRepo {
     async fn finish_backfill(&self, _job: &BackfillJob, step: BackfillStep) -> Result<()> {
         if self.fail_backfill_finish {
             return Err(rootcause::report!("test backfill finish failed"));
+        }
+        if let Some(started) = &self.stalled_backfill_finish {
+            started.notify_one();
+            std::future::pending::<()>().await;
         }
         let mut backfill = self.backfill.lock().unwrap();
         match &step {
