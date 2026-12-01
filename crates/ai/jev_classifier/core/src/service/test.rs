@@ -5,7 +5,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 
 use super::*;
-use crate::domain::models::Evaluation;
+use crate::models::Evaluation;
 
 struct FakeProvider {
     answers: Result<Vec<f32>, JevError>,

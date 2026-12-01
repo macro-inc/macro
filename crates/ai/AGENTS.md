@@ -29,6 +29,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`image_generation/inbound`](image_generation/inbound/AGENTS.md) (package `image_generation_inbound`) | Part of `image_generation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`image_generation/outbound`](image_generation/outbound/AGENTS.md) (package `image_generation_outbound`) | Part of `image_generation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`jev_classifier`](jev_classifier/AGENTS.md) | Belongs to automations: yes/no classification of arbitrary JSON against a list of questions, backed by a System One decision model (TypeSafe's Jev or Cloudflare Workers … |
+| [`jev_classifier/core`](jev_classifier/core/AGENTS.md) (package `jev_classifier_core`) | Part of `jev_classifier`: the domain: models, ports and services. No I/O. |
+| [`jev_classifier/outbound`](jev_classifier/outbound/AGENTS.md) (package `jev_classifier_outbound`) | Part of `jev_classifier`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`mcp_toolset`](mcp_toolset/AGENTS.md) | Part of agent sessions / AI tooling. |
 | [`memory`](memory/AGENTS.md) | Owns composed AI memory: private explicit preferences, privacy-reviewed professional profiles, and daily activity rolled into calendar weeks, months, and a long-term … |
 | [`shown_text`](shown_text/AGENTS.md) | Checks for text an AI session writes for a person to read after reading untrusted data such as their mail: one plain line, and no email address, phone number or street … |

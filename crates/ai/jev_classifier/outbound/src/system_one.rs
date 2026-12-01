@@ -13,7 +13,7 @@ use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::domain::{Evaluation, JevError, JevProvider, Probability, YesNoQuestion};
+use jev_classifier_core::{Evaluation, JevError, JevProvider, Probability, YesNoQuestion};
 
 #[cfg(test)]
 mod test;

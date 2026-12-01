@@ -520,6 +520,8 @@ members = [
   "crates/ai/image_generation/core",
   "crates/ai/image_generation/inbound",
   "crates/ai/image_generation/outbound",
+  "crates/ai/jev_classifier/core",
+  "crates/ai/jev_classifier/outbound",
 ]
 
 [workspace.dependencies]
@@ -1215,6 +1217,8 @@ ip_extractor = { path = "crates/platform/ip_extractor" }
 item-filter-index = { path = "crates/item_filter_index" }
 item_filters = { path = "crates/search/item_filters", default-features = false }
 jev_classifier = { path = "crates/ai/jev_classifier" }
+jev_classifier_core = { path = "crates/ai/jev_classifier/core", default-features = false }
+jev_classifier_outbound = { path = "crates/ai/jev_classifier/outbound", default-features = false }
 kafka_util = { path = "crates/platform/kafka_util" }
 lambda_client = { path = "crates/aws/lambda_client" }
 last_online_tracker = { path = "crates/accounts/last_online_tracker" }

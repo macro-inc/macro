@@ -11,17 +11,17 @@ composer's Auto mode.
 
 ## Start here
 
-- `src/domain/service.rs`: `JevClassifier` — the metered classification use
+- `core/src/service.rs`: `JevClassifier` — the metered classification use
   case; wraps a `JevProvider` and records token usage on every call.
-- `src/domain/decisions.rs`: named decision admission, capacity, deadline and
+- `core/src/decisions.rs`: named decision admission, capacity, deadline and
   cancellation-safe metering (`decisions` feature).
-- `src/domain/ports.rs`: `JevProvider` / `YesNoClassifier` port traits.
-- `src/domain/batches.rs` (`batches` feature): `decide_in_batches`, the one
+- `core/src/ports.rs`: `JevProvider` / `YesNoClassifier` port traits.
+- `core/src/batches.rs` (`batches` feature): `decide_in_batches`, the one
   way to ask more than 32 questions: parallel requests of at most 32 under one
   deadline, answers typed and in question order, a late or failed request
   losing only its own questions. Skill and SDK entity routing use it through
   `cognition`; never chunk questions in a caller.
-- `src/outbound/system_one.rs`: `SystemOneJev`, the HTTP adapter for TypeSafe
+- `outbound/src/system_one.rs`: `SystemOneJev`, the HTTP adapter for TypeSafe
   and Cloudflare Workers AI (feature `outbound`).
 
 ## Scope
