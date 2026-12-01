@@ -691,8 +691,9 @@ Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
 The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session) has a backend-free browser regression over a
-scripted runtime:
+agent, retry, open a session, and a computer whose daemon is paired to another
+Macro account, which setup refuses at once instead of retrying) has a
+backend-free browser regression over a scripted runtime:
 `bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
