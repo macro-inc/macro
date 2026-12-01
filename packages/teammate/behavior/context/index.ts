@@ -45,6 +45,13 @@ import {
 import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
+import {
+  type Effects,
+  effectLedger,
+  effectsRoute,
+  relayedEffects,
+  unrecorded,
+} from './effects.ts';
 import { agentEnvironment } from './identity.ts';
 import { type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
@@ -90,6 +97,8 @@ export type Base = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** Spans around an area's operations. */
   readonly trace: Trace;
+  /** Runs a capability's side effect, recorded in the session of the run whose script made it. */
+  readonly effects: Effects;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -121,6 +130,8 @@ export type Wiring = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** What Claude Code needs to reach Anthropic, if enrollment gave it (Macro-credits mode); nothing otherwise. */
   readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
+  /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
+  readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
 
 // A path is missing when it isn't there, or when it runs through a file
@@ -398,7 +409,11 @@ export const base = (
   const { credentials, addresses, relay: given } = found.value;
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
-  const served = new Map<string, (request: Request) => Promise<Response>>();
+  // The sessions of this process's runs in flight, which scripts record their side effects in.
+  const ledger = effectLedger();
+  const served = new Map<string, (request: Request) => Promise<Response>>([
+    [effectsRoute, ledger.serve],
+  ]);
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
@@ -497,6 +512,14 @@ export const base = (
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
+      effects:
+        given === undefined || startup.invocation === undefined
+          ? unrecorded
+          : relayedEffects({
+              relay: given,
+              ...startup.invocation,
+              fetch: (request) => fetch(request),
+            }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined
@@ -514,6 +537,7 @@ export const base = (
       addresses,
       relayed,
       claudeAccess: claude,
+      effects: ledger,
     },
   });
 };

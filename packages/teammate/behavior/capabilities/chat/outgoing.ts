@@ -1,5 +1,6 @@
+import type { Effects } from '../../context/effects.ts';
 import type { Log } from '../../context/log.ts';
-import type { Chat } from './macro.ts';
+import type { Chat, Posted } from './macro.ts';
 
 type Outgoing = Pick<Chat, 'send' | 'reply' | 'dm'>;
 
@@ -76,5 +77,48 @@ export const observeOutgoing = (
       await warn(text);
       return chat.dm(userId, text);
     },
+  };
+};
+
+/** A message's reference in a session's effects: its channel and id. */
+const refOf = ({ channelId, messageId }: Posted): string =>
+  `${channelId}/${messageId}`;
+
+const postedOf = (ref: string): Posted => {
+  const [channelId = '', messageId = ''] = ref.split('/');
+  return { channelId, messageId };
+};
+
+/**
+ * Every send recorded in the session of the run that made it, so a run
+ * resumed after a crash that sends the same text to the same place again
+ * gets the message it already sent instead of a second one.
+ */
+export const recordOutgoing = (chat: Outgoing, effects: Effects): Outgoing => {
+  const recorded = (
+    effect: string,
+    target: string,
+    text: string,
+    send: () => Promise<Posted>
+  ) =>
+    effects.run({
+      effect,
+      target,
+      content: text,
+      act: async () => {
+        const made = await send();
+        return { made, ref: refOf(made) };
+      },
+      again: postedOf,
+    });
+  return {
+    send: (channelId, text) =>
+      recorded('chat.send', channelId, text, () => chat.send(channelId, text)),
+    reply: (channelId, root, text) =>
+      recorded('chat.reply', `${channelId}/${root}`, text, () =>
+        chat.reply(channelId, root, text)
+      ),
+    dm: (userId, text) =>
+      recorded('chat.dm', userId, text, () => chat.dm(userId, text)),
   };
 };
