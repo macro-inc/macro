@@ -81,6 +81,10 @@ export const Blocker = z.object({
 });
 export type Blocker = z.infer<typeof Blocker>;
 
+/** The model roles a job may ask for: never `decide`, which runs no wake. */
+export const Role = z.enum(['brain', 'quick', 'vision', 'deep']);
+export type Role = z.infer<typeof Role>;
+
 export const Status = z.enum([
   'queued',
   'running',
@@ -100,10 +104,10 @@ export const Digest = z.object({
   asker: Asker.optional(),
   macroTaskId: z.string().optional(),
   /**
-   * The model to run it on: a role (brain, quick, deep) or a model id.
-   * Recorded now; runs use it once model roles land.
+   * The model role to run it on (`roles.json` maps roles to models; a job
+   * never names a model). Its wake carries it once model roles land.
    */
-  model: z.string().optional(),
+  role: Role.optional(),
   status: Status,
   /** Its place in the queue: the oldest goes first. Kept when a blocked job resumes. */
   queuedAt: z.string(),

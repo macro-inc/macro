@@ -9,7 +9,7 @@
     "userId": "macro|owner@example.com"
   },
   "macroTaskId": "t1",
-  "model": "deep",
+  "role": "deep",
   "status": "blocked",
   "queuedAt": "2026-12-01T09:59:00Z",
   "updatedAt": "2026-12-01T10:09:00Z",

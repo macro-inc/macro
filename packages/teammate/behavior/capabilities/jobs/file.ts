@@ -30,6 +30,7 @@ import {
   Digest as DigestSchema,
   digestVersion,
   Report,
+  Role,
   Run,
   Status,
 } from './digest.ts';
@@ -58,8 +59,8 @@ export const JobHeader = z
     thread: z.string().optional(),
     /** The Macro task that tracks it, if one does. */
     macro_task_id: z.string().optional(),
-    /** A model role (brain, quick, deep) or a model id to run it on. */
-    model: z.string().optional(),
+    /** The model role to run it on: brain, quick, vision or deep. */
+    role: Role.optional(),
     queued_at: z.string(),
     not_before: z.string().optional(),
     updated_at: z.string(),
@@ -154,7 +155,7 @@ export const toFile = (digest: Digest): string => {
     channel: digest.asker?.channelId,
     thread: digest.asker?.root,
     macro_task_id: digest.macroTaskId,
-    model: digest.model,
+    role: digest.role,
     queued_at: digest.queuedAt,
     not_before: digest.notBefore,
     updated_at: digest.updatedAt,
@@ -298,7 +299,7 @@ export const fromFile = (text: string, id: string): FromFile => {
     request: body.brief,
     asker,
     macroTaskId: header.macro_task_id,
-    model: header.model,
+    role: header.role,
     status: header.status,
     queuedAt: header.queued_at,
     notBefore: header.not_before,
