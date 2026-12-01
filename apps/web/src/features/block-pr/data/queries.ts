@@ -167,6 +167,14 @@ function prForeignEntityDataFromStored(
       repo: pullRequest.repo,
       status: pullRequest.status,
       url: pullRequest.url,
+      reviews: pullRequest.reviews,
+      requestedReviewerGithubUserIds:
+        pullRequest.requestedReviewerGithubUserIds,
+      reviewDecision: pullRequest.reviewDecision,
+      mergedBy: pullRequest.mergedBy,
+      closedBy: pullRequest.closedBy,
+      mergedAt: pullRequest.mergedAt,
+      closedAt: pullRequest.closedAt,
     },
   };
 }

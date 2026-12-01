@@ -8972,6 +8972,22 @@
             },
             "description": "Check runs collected from the pull request head commit, when enrichment includes them."
           },
+          "closedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub closed the pull request, including merges."
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The sender of the closing webhook. Unknown for older pull requests."
+              }
+            ]
+          },
           "comments": {
             "type": ["array", "null"],
             "items": {
@@ -8997,6 +9013,10 @@
             "type": "string",
             "description": "A compact label suitable for display in the UI."
           },
+          "draft": {
+            "type": ["boolean", "null"],
+            "description": "Whether the pull request is a draft, when known."
+          },
           "githubCreatedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -9012,6 +9032,22 @@
               "$ref": "#/components/schemas/GithubPullRequestLabel"
             },
             "description": "The pull request's labels, when known."
+          },
+          "mergedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub merged the pull request."
+          },
+          "mergedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The GitHub user who merged the pull request, when known."
+              }
+            ]
           },
           "name": {
             "type": ["string", "null"],
@@ -9037,6 +9073,13 @@
           "repo": {
             "type": "string",
             "description": "The GitHub repository name."
+          },
+          "requestedReviewerGithubUserIds": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "Stable numeric GitHub user ids (as strings) of the users asked to review, when known."
           },
           "requestedReviewers": {
             "type": ["array", "null"],

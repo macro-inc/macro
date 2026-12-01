@@ -4997,6 +4997,11 @@ export type ConversationProgress = {
      */
     channelId?: string | null;
     /**
+     * Whether this worker records committed channel changes for Soup delivery.
+     * Older progress responses omit it.
+     */
+    channelUpdatesQueued?: boolean | null;
+    /**
      * Durably committed record counts.
      */
     counters: ImportCounters;
@@ -16293,6 +16298,13 @@ export type NewThreadAnchor = {
      * Vertical offset, measured like `x`.
      */
     y: number;
+} | {
+    region?: null | VideoRegion;
+    /**
+     * Playback position, in milliseconds from the start.
+     */
+    timeMs: number;
+    type: 'video';
 };
 
 /**
@@ -18241,6 +18253,44 @@ export type PipelineImportResponse = {
      * Records that could not be found or created.
      */
     unresolved: Array<SkippedImportRecord>;
+};
+
+/**
+ * The company or contact an entry tracks.
+ */
+export type PipelineRecord = {
+    /**
+     * A company's primary domain, or a contact's email address.
+     */
+    detail?: string | null;
+    /**
+     * The CRM company or contact id.
+     */
+    id: string;
+    /**
+     * Its display name; `None` when the viewer cannot see the record.
+     */
+    name?: string | null;
+};
+
+/**
+ * The requested records this pipeline's rows reference that its viewer may see.
+ */
+export type PipelineRecordPreviews = {
+    /**
+     * Named records, in no particular order; any other requested id is left out.
+     */
+    records: Array<PipelineRecord>;
+};
+
+/**
+ * The companies or contacts whose names a pipeline's rows need.
+ */
+export type PipelineRecordPreviewsRequest = {
+    /**
+     * Record ids, at most 100.
+     */
+    recordIds: Array<string>;
 };
 
 /**
@@ -23054,6 +23104,11 @@ export type StoredGithubPullRequest = {
      */
     checks: Array<GithubPullRequestCheckRun>;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments from the pull request's conversation, reviews, and review threads.
      * Comment `authorId` intentionally retains the shared numeric GitHub comment contract;
      * convert it to a decimal string before comparing it with `authorGithubUserId`.
@@ -23102,6 +23157,11 @@ export type StoredGithubPullRequest = {
     linkedMacroUsers?: {
         [key: string]: string;
     };
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
     /**
      * The pull request number within its repository.
      */
@@ -23956,6 +24016,13 @@ export type ThreadAnchor = {
      * Vertical offset, measured like `x`.
      */
     y: number;
+} | {
+    region?: null | VideoRegion;
+    /**
+     * Playback position, in milliseconds from the start.
+     */
+    timeMs: number;
+    type: 'video';
 };
 
 /**
@@ -25246,6 +25313,29 @@ export type VersionedTable = {
      * Its version.
      */
     version: TableVersion;
+};
+
+/**
+ * A rectangle on a video frame, in fractions of the frame's width and height
+ * measured from its top-left corner, so it holds at any playback size.
+ */
+export type VideoRegion = {
+    /**
+     * Height, as a fraction of the frame height.
+     */
+    height: number;
+    /**
+     * Width, as a fraction of the frame width.
+     */
+    width: number;
+    /**
+     * Left edge, as a fraction of the frame width.
+     */
+    x: number;
+    /**
+     * Top edge, as a fraction of the frame height.
+     */
+    y: number;
 };
 
 export type View = {
@@ -30830,6 +30920,28 @@ export type UpdateCrmPipelinePermissionsResponses = {
 };
 
 export type UpdateCrmPipelinePermissionsResponse = UpdateCrmPipelinePermissionsResponses[keyof UpdateCrmPipelinePermissionsResponses];
+
+export type PreviewCrmPipelineRecordsData = {
+    body: PipelineRecordPreviewsRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/crm/pipelines/{id}/previews';
+};
+
+export type PreviewCrmPipelineRecordsErrors = {
+    /**
+     * More than 100 ids
+     */
+    400: unknown;
+};
+
+export type PreviewCrmPipelineRecordsResponses = {
+    200: PipelineRecordPreviews;
+};
+
+export type PreviewCrmPipelineRecordsResponse = PreviewCrmPipelineRecordsResponses[keyof PreviewCrmPipelineRecordsResponses];
 
 export type GetCrmPipelineRowsData = {
     body?: never;

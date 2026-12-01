@@ -33,6 +33,7 @@ const fixture = vi.hoisted(() => ({
   saved: undefined as Promise<void> | undefined,
   recordMounted: vi.fn(),
   recordDisposed: vi.fn(),
+  applied: vi.fn(),
 }));
 
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -314,12 +315,14 @@ vi.mock('./use-crm', () => ({
   }),
 }));
 vi.mock('./apply-view', () => ({
-  useApplyCrmView: () => (config: { activeTab: string }) => {
-    const workspace = fixture.workspace as {
-      setActiveTab(value: string): void;
-    };
-    workspace.setActiveTab(config.activeTab);
-  },
+  useApplyCrmView:
+    () => (config: { activeTab: string }, options?: { keepSort?: boolean }) => {
+      fixture.applied(config.activeTab, options);
+      const workspace = fixture.workspace as {
+        setActiveTab(value: string): void;
+      };
+      workspace.setActiveTab(config.activeTab);
+    },
 }));
 
 afterEach(() => {
@@ -335,6 +338,7 @@ afterEach(() => {
   fixture.saved = undefined;
   fixture.recordMounted.mockReset();
   fixture.recordDisposed.mockReset();
+  fixture.applied.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -623,6 +627,19 @@ it('leaves CRM settings for the list picked in the sidebar, including the curren
   expect(screen.queryByText('Stage settings')).toBeNull();
 });
 
+it('keeps the list sort when Companies or People is picked in the sidebar, even when open', () => {
+  fixture.touch = false;
+  setup('people');
+  fireEvent.click(screen.getByRole('button', { name: 'Companies' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Companies' }));
+  fireEvent.click(screen.getByRole('button', { name: 'People' }));
+  expect(fixture.applied.mock.calls).toEqual([
+    ['active', { keepSort: true }],
+    ['active', { keepSort: true }],
+    ['people', { keepSort: true }],
+  ]);
+});
+
 it('leaves CRM settings when the route moves elsewhere, as on Back', () => {
   fixture.touch = false;
   const { record } = setup('pipeline:sales');
@@ -787,18 +804,31 @@ it('does not open an import requested before CRM access was proven', () => {
   expect(screen.getByText('Import dialog')).toBeTruthy();
 });
 
-it.each([false, true])(
-  'does not open a shared pipeline record after denial (touch: %s)',
-  (touch) => {
-    fixture.touch = touch;
-    fixture.canAccess = () => false;
-    const { record } = setup('pipeline:sales');
-    fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
-    expect(record.open).not.toHaveBeenCalled();
-    expect(fixture.openWithSplit).not.toHaveBeenCalled();
-    expect(screen.getByText('Sales table')).toBeTruthy();
-  }
-);
+it('shows the denied record state for a shared pipeline row on desktop', () => {
+  fixture.touch = false;
+  fixture.canAccess = () => false;
+  const { record } = setup('pipeline:sales');
+  fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
+  expect(record.open).toHaveBeenCalledExactlyOnceWith([
+    { type: 'company', id: 'acme', name: '' },
+  ]);
+  expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
+  expect(screen.queryByText('Sales record company:acme')).toBeNull();
+  expect(
+    screen.getByRole('group', { name: 'Navigation controls' })
+  ).toBeTruthy();
+});
+
+it('opens a shared pipeline row in its own split on touch after denial', () => {
+  fixture.canAccess = () => false;
+  setup('pipeline:sales');
+  fireEvent.click(screen.getByRole('button', { name: 'Open Acme' }));
+  expect(fixture.openWithSplit).toHaveBeenCalledExactlyOnceWith(
+    { type: 'company', id: 'acme' },
+    { activate: true }
+  );
+  expect(screen.getByText('Sales table')).toBeTruthy();
+});
 
 it('offers pipeline navigation instead of a denied Companies destination', () => {
   fixture.touch = false;

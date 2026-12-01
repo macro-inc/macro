@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   setProperties: undefined as Setter<Property[]> | undefined,
   fetchDefinition: vi.fn(async (_id: string): Promise<unknown> => null),
   startDates: false,
+  canUseCrm: (() => true) as () => boolean,
 }));
 const entityWrite = vi.fn();
 
@@ -143,6 +144,9 @@ vi.mock('@property/hooks', async () => ({
   }),
 }));
 vi.mock('@property/tags', () => ({ InlineFetchedEntityTagsPill: () => null }));
+vi.mock('@app/features/crm/can-use-crm', () => ({
+  useCanUseCrm: () => () => mocks.canUseCrm(),
+}));
 vi.mock('@queries/properties/definitions', () => ({
   useListPropertiesQuery: () => ({ isSuccess: false }),
   fetchPropertyDefinitionWithOptions: mocks.fetchDefinition,
@@ -193,6 +197,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   mocks.kind = 'document';
   mocks.startDates = false;
+  mocks.canUseCrm = () => true;
 });
 
 const disposers: (() => void)[] = [];
@@ -531,6 +536,75 @@ it('unpins an implicit task default without dropping the other defaults', async 
     'pending:project',
   ]);
   expect(mocks.properties()).toEqual(taskProperties);
+});
+
+const companies: Property = {
+  ...property,
+  propertyId: 'companies',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+  displayName: 'Companies',
+  valueType: 'ENTITY',
+  value: [{ entity_id: 'company-1', entity_type: 'COMPANY' }],
+  isMultiSelect: true,
+};
+const contacts: Property = {
+  ...companies,
+  propertyId: 'contacts',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.CONTACTS,
+  displayName: 'Contacts',
+  value: null,
+};
+
+it.each(['task', 'document'] as const)(
+  "shows a %s's pinned Companies and Contacts only to people who can use CRM",
+  async (kind) => {
+    mocks.kind = kind;
+    const [canUseCrm, setCanUseCrm] = createSignal(true);
+    mocks.canUseCrm = canUseCrm;
+    const editor = setup([property, companies, contacts]);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, property.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, companies.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, contacts.propertyId);
+    await waitFor(() =>
+      expect(pillNames()).toEqual(
+        expect.arrayContaining(['Unpin Companies', 'Unpin Contacts'])
+      )
+    );
+
+    setCanUseCrm(false);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Companies' })
+      ).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Contacts' })
+      ).toBeNull();
+    });
+    expect(
+      screen.getByRole('button', { name: 'Unpin Review notes' })
+    ).toBeTruthy();
+    // The pins stay in the document for the people who can see them.
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual(
+      expect.arrayContaining([companies.propertyId, contacts.propertyId])
+    );
+  }
+);
+
+it("leaves Companies and Contacts out of a document's title Add property for people who can't use CRM", async () => {
+  const [canUseCrm, setCanUseCrm] = createSignal(false);
+  mocks.canUseCrm = canUseCrm;
+  setup();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([
+    SYSTEM_PROPERTY_IDS.COMPANIES,
+    SYSTEM_PROPERTY_IDS.CONTACTS,
+  ]);
+
+  setCanUseCrm(true);
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([]);
 });
 
 it('updates task title chips in place when the properties emit new objects', async () => {

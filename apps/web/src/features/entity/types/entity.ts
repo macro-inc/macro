@@ -4,6 +4,9 @@ import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
+  GithubPullRequestReview,
+  GithubPullRequestReviewDecision,
+  GithubPullRequestUser,
   SoupCountedReaction,
   SoupLabel,
   SoupMessageAttachment,
@@ -91,6 +94,17 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     headBranch?: string;
     /** Whether the pull request is a draft, when known. */
     draft?: boolean;
+    /** Outstanding review requests use stable GitHub user IDs. */
+    requestedReviewerGithubUserIds?: string[];
+    /** Each reviewer's latest submitted review. */
+    reviews?: GithubPullRequestReview[];
+    reviewDecision?: GithubPullRequestReviewDecision | null;
+    /** Live conflict result; omitted until GitHub can determine mergeability. */
+    hasConflicts?: boolean;
+    mergedBy?: GithubPullRequestUser | null;
+    closedBy?: GithubPullRequestUser | null;
+    mergedAt?: string | null;
+    closedAt?: string | null;
   };
 };
 
@@ -336,7 +350,7 @@ export type EmailEntity = EntityBase & {
   isSignal?: boolean;
   done: boolean;
   /** Whether any message was received rather than drafted or sent. Only such
-   * threads can return to the inbox. Unknown on REST Soup rows. */
+   * threads can return to the inbox. Unknown when a read does not select it. */
   hasReceivedMail?: boolean;
   projectId?: string;
   participants?: EmailThreadParticipants;

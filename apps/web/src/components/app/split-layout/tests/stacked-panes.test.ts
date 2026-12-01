@@ -238,7 +238,7 @@ describe('stacked panes', () => {
     SearchState.open();
     const view = mountSearch();
     SearchState.setQuery('original search');
-    SearchState.searchFullText();
+    SearchState.searchFullText('all');
     manager.openWithSplit(settings);
     manager.openWithSplit(documents);
     view.unmount();
@@ -259,7 +259,7 @@ describe('stacked panes', () => {
     SearchState.open();
     const view = mountSearch();
     SearchState.setQuery('old query');
-    SearchState.searchFullText();
+    SearchState.searchFullText('all');
     const pane = router.panes()[0]!;
     const previous = router.entry(pane)!;
     manager.openWithSplit(settings);
@@ -324,7 +324,7 @@ describe('stacked panes', () => {
       SearchState.open();
       const view = mountSearch();
       SearchState.setQuery('teo update');
-      SearchState.searchFullText();
+      SearchState.searchFullText('all');
       manager.openWithSplit(settings);
       if (stacked) {
         expect(SearchState.isOpen()).toBe(false);

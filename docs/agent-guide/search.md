@@ -8,14 +8,53 @@ desktop Search lists nothing and shows its empty state, which points to `⌘K`
 filter live as you type; no Enter needed. `Ctrl+K` is usually faster for
 jump-to-entity; `/` opens workspace search when no editor is focused.
 
+Typed search is behind the `enable-search-operators` flag: on in dev and local
+builds, the Experimental Features cohort in production. With it off, the Search
+view shows its facet filter row under the header instead (`Type`, then the
+picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+an **Open search filters** button whose drawer has the same facets. The app
+doesn't read operators in the field then: it draws, suggests and tips none and
+sends the text as typed, which the search service still parses. A tag or a
+Command K category opens Search on that filter. The rest of this section
+describes the flag on.
+
+Whether or not typed search is on, the field's x clears it and leaves the
+cursor in it, and going Back to a search restores the field as it was, @mention
+pills included. In this field, find in a channel and Command K's **Search
+for**, `;` types a semicolon: the field offers people but no snippets menu.
+
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
-`from:` beside `type:channel` or `type:call`) and Mail's (`subject:`,
-`is:unread`, `in:inbox`); `OR` between two of the same operator joins them. A
+`in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
+`in:inbox`); `OR`, in any case, between two of the same operator joins them,
+and a repeated `type:`, `status:` or `priority:` joins as alternatives
+(`type:task type:doc`). `type:` also takes plurals and the Search view's
+names (`tasks`, `documents`, `mail`) and Drive's file types (`type:pdf`,
+`type:md`, `type:video`, `type:snippet`), which narrow to documents of that
+file type; one beside `type:task`, `snippet` or `skill` sends nothing
+(`typesConflict`). `status:` takes the shown names (`status:in progress`,
+`status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
+spaces that the field's lookup knows reads whole unquoted (`tag:team
+offsite`, `SearchOperatorKnownNames`), drawn whole and sent quoted. A name
+after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
+names the people in the person's contacts and team it names by word starts,
+any of them, by the server's rule: the service resolves it, and the web asks
+the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
+which wait while a name's answer is coming; the universal input no longer
+holds a search for a name. `from:` names who sent it on every kind with a
+sender (channel messages, call segments, and mail from that address, or from
+a sender of that name; `from:me` is mail from any of the person's own
+inboxes), and `in:<name>` without a `#` the channel called that and the Mail
+label, each kind by its own filter; `-from:`, Mail's views and the Mail
+field's own search keep Mail's meaning. Find in a channel reads people by
+address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
-tag or channel name is typed with its own double quotes left out. The
-field draws every whole operator in the accent colour and offers operator
+tag or channel name is typed with its own double quotes left out. Pasted
+or dropped text goes in as plain words on one line, its formatting dropped and
+its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
+nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+**Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
@@ -25,21 +64,73 @@ Tab write the first row while an operator is still being typed (`assignee:pi`,
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
 Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
 last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
-closes them, and they come back when focus returns to the field. In the
+closes them, and they come back when focus returns to the field. In the Search
+view that ArrowDown lands on the first result, as Mail's field does (the list's
+go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
+none (with suggestions open, they stay open). When Best Matches change as
+results arrive, focus goes back to the top row only while it is still on the row
+the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
+`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
+included) or pointed to keeps it. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
 they are closed. As in Mail, a plain word
 offers the filter it stands for first (`tasks` gives `type:task`, also `email`,
-`docs`, `unread`), and a word of three letters or more that starts a person's
-name offers `from:` and `assignee:` them; Enter alone still searches the words.
+`docs`, `unread`), and a name typed at the end (up to three words, the last of
+three letters or more, digits allowed) offers `from:` and `assignee:` for
+everyone it names, whole names first and then in the people source's order; a
+picked row writes over the whole name, and Enter alone still searches the
+words. Mail's field reads names the same way
+(`components/view-shell/trailing-name.ts`); no name is read inside an open
+phrase quote, or from a last word without a letter.
+After `assignee:`, `author:` or `from:`, the words that follow go on with the
+value while they still start words of someone's name (`assignee:Pine Martin`)
+and are search words once they don't (`assignee:pine budget`); a whole `me`
+never goes on. Enter and Tab take the top person row for such a value, as for
+any operator still being typed. A finished
+operator offers nothing, whatever its case (`TYPE:DOC`). Channels or DMs of
+one name are told apart by their other members, or their team; in the Search
+view a pick binds `in:#` to that one channel (a later pick for the same token
+replaces it), and the rows stay listed when the name is typed whole. Command
+K's **Search for** and phone Search write the name, which searches all of
+them, and close the rows once it is typed whole.
 Hovering the info button beside the `Search` title lists eight operators with
 what each finds, and pressing it (or `All search operators`) opens the docs'
 `#search-operators` section; on touch, the empty bottom field has an info
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
 service reads the operators; operators alone (`assignee:me`) list through the
 view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
-joined to the feed's query as its own any-of tag filter. A minus before a word or quoted phrase
+joined to the feed's query as its own any-of tag filter. The feed leaves
+calendar events out of a query that names no event (`compileToAst`), so the
+calendar type's seed excludes the NIL id (`search-query.ts`): `type:calendar`
+alone, beside another `type:`, or as the filter row's Calendar type lists
+events in the Search view, phone Search and the universal input's search
+draft, which all join the operators to the Search preset before compiling. A
+tag, alone or beside them, leaves them out, because the calendar leg checks a
+tag by reading every item's properties, and the Search preset shuts them
+while calendar search is off. The names the client
+resolves itself (channels from Quick Access, tags, inboxes) narrow only the
+feed; the service's results keep every kind the operators reach
+(`searchResultIndexes`), so a channel search lists them while the channel list
+is still loading. While a kind of name is still loading (the lookup's
+`pending`), an operator alone whose name reaches none of them waits
+(`namesPending`): the feed isn't asked and the view shows loading rather than
+No results, on desktop, phone and embedded search, and an `in:` name alone
+waits to know whether it names a channel. Channels load slowest on a new
+device, where the cache sync can take a minute or more: a channel name the
+list doesn't have yet reads every joined channel's name from the server
+(`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
+`search.channel_names.read`), once per account and login
+(`channelKeys.joinedNames`, which login resets) and per stretch of loading,
+and once that answers a name it lacks is missing. A sender or an
+`in:` name alone goes to the service, which searches the mail it reaches
+(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+channels lists through the feed as `in:#` alone does, without its Mail label
+(`searchServiceText`). A name that is one of Mail's views is that view first:
+`in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
+names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
+waits for one. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes
@@ -67,8 +158,12 @@ empty recency list and out of Home, Drive and Tasks searches.
 
 On touch devices, the dock's **Search** button opens a persistent **Search…**
 input in `/app/search`. It starts with Command Menu-style Quick Access name
-search across every kind. The field is the whole search, as on desktop: it
-draws typed operators and reads them by the same rules. Starters **From, Type,
+search across every kind. With `enable-search-operators` off, the pill row
+holds the categories **All, Email, Agents, Files, Tasks, Projects, Channels,
+People** instead, names and full text are searched in the picked one, and the
+field is plain text searched as typed. With it on, the field is the whole
+search, as on desktop: it draws typed operators and reads them by the same
+rules. Starters **From, Type,
 Tag, Date, Unread** sit in a horizontal pill row at the top, below the
 status-bar safe area; the query input stays in the bottom dock. A starter writes
 its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
@@ -135,6 +230,8 @@ person target. Resolving 500 selected people keeps all 500 and looks up self
 separately when that would otherwise overflow the batch.
 On phones, name-result icons and avatars are scaled to 150% (16px artwork
 becomes 24px), preserving row height and text alignment.
+A name written as a channel, `#launch`, searches Channels for `launch` from All
+or Channels, in mobile name search as in Cmd+K; `#` alone lists recent channels.
 
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays
@@ -165,14 +262,44 @@ search refused during that restart is repeated as soon as the engine is back.
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else
 replies. It returns one row per thread and never matches only a snippet or body.
-Coverage is existing cached mail: automatic backfill includes 90 days of signal
-mail and 30 days of noise mail, plus other cached threads. Use full-text search
+Coverage is cached mail in the viewer's own inboxes (owned or delegated, the
+inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
+days of noise mail, plus other cached threads from those inboxes. A cached
+thread from another member's inbox (the Shared backfill caches threads
+shared with the viewer; opening a teammate's thread from a CRM record caches
+it) shows, in results and recents, only while the cache holds it as shared with the
+viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
+share drops out once the cache learns of it: when the thread's record is
+rewritten without the share, or when the Shared backfill's next full scan no
+longer returns it and invalidates it; until then the thread keeps showing.
+A typed query takes the cache's 500 best hits across every kind of result
+before this filter, so a broad query can list fewer than 500 rows while more of
+the viewer's threads match; those past the 500 were never listed.
+When more than 499 hits come from other members' inboxes, the first 499 in
+engine search order (the order the cache search returned them, before Quick
+Access ranks names) are checked and the rest stay out. That check never holds
+back the other rows: the viewer's own threads and other kinds of result list
+first, and shared threads join in rank order when it answers; a shared thread
+already on screen stays put while a cache change or a longer query checks it
+again. Before the inbox list loads (a cold start or offline), the viewer's own
+cached threads still show, from the inboxes the cache last held for them, once
+that read answers; other kinds of result do not wait for it, and a teammate's
+thread never shows. A device that
+has never loaded the viewer's inboxes shows no cached thread until they load.
+Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
 
-Category/mode changes keep the same input mounted and focused. Return inserts
-a newline and keeps the keyboard open; the Search bar expands with the text.
+Category changes and **Search full text for** keep the same input mounted and
+focused. The keyboard's key reads Search (`enterkeyhint="search"`): Return runs
+the full-text search, as **Search full text for** does, and drops the keyboard to
+show the results, as Mail's field does. With typed search
+(`enable-search-operators`), an operator still being typed at the end (`after:`,
+`from:`) gets a space first, so its suggestion rows give way to the results. Return is read from the line break it would insert, which an input
+method's committing Return never inserts. While Universal Input's form shows,
+the field is its editor: the key reads Return and inserts a newline, and the
+Search bar expands with the text.
 When **enable-universal-input** is on, 34 characters (regardless of word count) reveal
 Universal Input's suggested form above the bar. The editor stays mounted while
 classification and extraction update the form. Shorter edits keep the form until

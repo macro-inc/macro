@@ -42,6 +42,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/project-content';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
@@ -254,12 +255,9 @@ function openPingLink(
     }
 
     if (notification.entity_type === 'initiative') {
-      openSplitIfNotOpen(
-        lm,
-        'component',
-        projectRouteId({ id, section: 'overview' }),
-        options
-      );
+      // The project's Tasks-hosted identity, so the router hands it to a
+      // split already showing the project; the legacy route id matches none.
+      openContent(lm, projectHostedContent(id, 'overview'), options);
       return;
     }
 
@@ -733,14 +731,13 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
+          openContent(
             lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
+            projectHostedContent(
+              notification.entity_id,
+              'overview',
+              meta.content.messageId
+            ),
             { newSplit, sourceHandle, onApplied }
           );
         };

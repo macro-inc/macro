@@ -3470,6 +3470,8 @@ export const guestCallChatReadThreadParams = zod.object({
   call_id: zod.uuid(),
 });
 
+export const guestCallChatReadThreadResponseThreadStateAnchorTimeMsMin = 0;
+
 export const guestCallChatReadThreadResponse = zod
   .object({
     thread: zod
@@ -3993,6 +3995,52 @@ export const guestCallChatReadThreadResponse = zod
                           })
                           .describe(
                             'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                          ),
+                        zod
+                          .object({
+                            region: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    height: zod
+                                      .number()
+                                      .describe(
+                                        'Height, as a fraction of the frame height.'
+                                      ),
+                                    width: zod
+                                      .number()
+                                      .describe(
+                                        'Width, as a fraction of the frame width.'
+                                      ),
+                                    x: zod
+                                      .number()
+                                      .describe(
+                                        'Left edge, as a fraction of the frame width.'
+                                      ),
+                                    y: zod
+                                      .number()
+                                      .describe(
+                                        'Top edge, as a fraction of the frame height.'
+                                      ),
+                                  })
+                                  .describe(
+                                    "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                  ),
+                              ])
+                              .optional(),
+                            timeMs: zod
+                              .number()
+                              .min(
+                                guestCallChatReadThreadResponseThreadStateAnchorTimeMsMin
+                              )
+                              .describe(
+                                'Playback position, in milliseconds from the start.'
+                              ),
+                            type: zod.enum(['video']),
+                          })
+                          .describe(
+                            'A moment in a video, and optionally a region of the frame shown then.'
                           ),
                       ])
                       .describe(
@@ -17328,6 +17376,53 @@ export const updateCrmPipelinePermissionsResponse = zod.object({
     ])
     .optional(),
 });
+
+/**
+ * For anyone who can view the pipeline: a team member without CRM access
+sees which record each row is, though the records still don't open for
+them. A record the pipeline doesn't reference, or that the viewer's team
+membership wouldn't show, is left out.
+ * @summary Name the companies or contacts a pipeline's rows reference.
+ */
+export const previewCrmPipelineRecordsParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const previewCrmPipelineRecordsBody = zod
+  .object({
+    recordIds: zod.array(zod.uuid()).describe('Record ids, at most 100.'),
+  })
+  .describe("The companies or contacts whose names a pipeline's rows need.");
+
+export const previewCrmPipelineRecordsResponse = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .object({
+            detail: zod
+              .string()
+              .nullish()
+              .describe(
+                "A company's primary domain, or a contact's email address."
+              ),
+            id: zod.uuid().describe('The CRM company or contact id.'),
+            name: zod
+              .string()
+              .nullish()
+              .describe(
+                'Its display name; `None` when the viewer cannot see the record.'
+              ),
+          })
+          .describe('The company or contact an entry tracks.')
+      )
+      .describe(
+        'Named records, in no particular order; any other requested id is left out.'
+      ),
+  })
+  .describe(
+    "The requested records this pipeline's rows reference that its viewer may see."
+  );
 
 /**
  * @summary Read pipeline records through pipeline access.
@@ -49691,6 +49786,28 @@ export const getGithubPullRequestResponse = zod
           .describe('A check run associated with a GitHub pull request.')
       )
       .describe("The latest check runs on the pull request's head commit."),
+    closedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub closed the pull request, including merges.'),
+    closedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     comments: zod
       .array(
         zod
@@ -49866,6 +49983,28 @@ export const getGithubPullRequestResponse = zod
       .describe(
         "GitHub user ids linked to Macro users within the record's source, resolved at read time."
       ),
+    mergedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub merged the pull request.'),
+    mergedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     number: zod
       .number()
       .describe('The pull request number within its repository.'),
@@ -76799,6 +76938,8 @@ export const messageTimelineQueryParams = zod.object({
     ),
 });
 
+export const messageTimelineResponseItemsItemStateAnchorTimeMsMin = 0;
+
 export const messageTimelineResponse = zod
   .object({
     items: zod
@@ -77096,6 +77237,52 @@ export const messageTimelineResponse = zod
                             })
                             .describe(
                               'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                            ),
+                          zod
+                            .object({
+                              region: zod
+                                .union([
+                                  zod.null(),
+                                  zod
+                                    .object({
+                                      height: zod
+                                        .number()
+                                        .describe(
+                                          'Height, as a fraction of the frame height.'
+                                        ),
+                                      width: zod
+                                        .number()
+                                        .describe(
+                                          'Width, as a fraction of the frame width.'
+                                        ),
+                                      x: zod
+                                        .number()
+                                        .describe(
+                                          'Left edge, as a fraction of the frame width.'
+                                        ),
+                                      y: zod
+                                        .number()
+                                        .describe(
+                                          'Top edge, as a fraction of the frame height.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                    ),
+                                ])
+                                .optional(),
+                              timeMs: zod
+                                .number()
+                                .min(
+                                  messageTimelineResponseItemsItemStateAnchorTimeMsMin
+                                )
+                                .describe(
+                                  'Playback position, in milliseconds from the start.'
+                                ),
+                              type: zod.enum(['video']),
+                            })
+                            .describe(
+                              'A moment in a video, and optionally a region of the frame shown then.'
                             ),
                         ])
                         .describe(
@@ -77430,6 +77617,8 @@ export const entityMessageCreateParams = zod.object({
   parent_id: zod.string(),
 });
 
+export const entityMessageCreateBodyAnchorTimeMsMin = 0;
+
 export const entityMessageCreateBody = zod
   .object({
     anchor: zod
@@ -77521,6 +77710,48 @@ export const entityMessageCreateBody = zod
               })
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+              ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessageCreateBodyAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
               ),
           ])
           .describe('Location supplied when creating a document discussion.'),
@@ -78775,6 +79006,8 @@ export const entityMessageGetThreadParams = zod.object({
   id: zod.uuid(),
 });
 
+export const entityMessageGetThreadResponseStateAnchorTimeMsMin = 0;
+
 export const entityMessageGetThreadResponse = zod
   .object({
     replies: zod
@@ -79242,6 +79475,50 @@ export const entityMessageGetThreadResponse = zod
                   .describe(
                     'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
                   ),
+                zod
+                  .object({
+                    region: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            height: zod
+                              .number()
+                              .describe(
+                                'Height, as a fraction of the frame height.'
+                              ),
+                            width: zod
+                              .number()
+                              .describe(
+                                'Width, as a fraction of the frame width.'
+                              ),
+                            x: zod
+                              .number()
+                              .describe(
+                                'Left edge, as a fraction of the frame width.'
+                              ),
+                            y: zod
+                              .number()
+                              .describe(
+                                'Top edge, as a fraction of the frame height.'
+                              ),
+                          })
+                          .describe(
+                            "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                          ),
+                      ])
+                      .optional(),
+                    timeMs: zod
+                      .number()
+                      .min(entityMessageGetThreadResponseStateAnchorTimeMsMin)
+                      .describe(
+                        'Playback position, in milliseconds from the start.'
+                      ),
+                    type: zod.enum(['video']),
+                  })
+                  .describe(
+                    'A moment in a video, and optionally a region of the frame shown then.'
+                  ),
               ])
               .describe(
                 "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -79290,6 +79567,8 @@ export const entityMessageDeleteThreadParams = zod.object({
 export const entityMessageDeleteThreadQueryParams = zod.object({
   nonce: zod.string().nullish().describe('Client nonce.'),
 });
+
+export const entityMessageDeleteThreadResponseAnchorTimeMsMin = 0;
 
 export const entityMessageDeleteThreadResponse = zod
   .object({
@@ -79368,6 +79647,48 @@ export const entityMessageDeleteThreadResponse = zod
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
               ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessageDeleteThreadResponseAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
+              ),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -79429,6 +79750,8 @@ export const entityMessagePatchThreadBody = zod
   .describe(
     'Partial changes to discussion lifecycle or document anchor placement.'
   );
+
+export const entityMessagePatchThreadResponseAnchorTimeMsMin = 0;
 
 export const entityMessagePatchThreadResponse = zod
   .object({
@@ -79507,6 +79830,48 @@ export const entityMessagePatchThreadResponse = zod
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
               ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessagePatchThreadResponseAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
+              ),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -79553,6 +79918,10 @@ export const messageTimelineEntriesQueryParams = zod.object({
       'Serialized MessageTimelineQuery; absent selects the latest roots.'
     ),
 });
+
+export const messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMin = 0;
+
+export const messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMinOne = 0;
 
 export const messageTimelineEntriesResponse = zod
   .object({
@@ -79877,6 +80246,52 @@ export const messageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                                    ),
+                                  zod
+                                    .object({
+                                      region: zod
+                                        .union([
+                                          zod.null(),
+                                          zod
+                                            .object({
+                                              height: zod
+                                                .number()
+                                                .describe(
+                                                  'Height, as a fraction of the frame height.'
+                                                ),
+                                              width: zod
+                                                .number()
+                                                .describe(
+                                                  'Width, as a fraction of the frame width.'
+                                                ),
+                                              x: zod
+                                                .number()
+                                                .describe(
+                                                  'Left edge, as a fraction of the frame width.'
+                                                ),
+                                              y: zod
+                                                .number()
+                                                .describe(
+                                                  'Top edge, as a fraction of the frame height.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                            ),
+                                        ])
+                                        .optional(),
+                                      timeMs: zod
+                                        .number()
+                                        .min(
+                                          messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMin
+                                        )
+                                        .describe(
+                                          'Playback position, in milliseconds from the start.'
+                                        ),
+                                      type: zod.enum(['video']),
+                                    })
+                                    .describe(
+                                      'A moment in a video, and optionally a region of the frame shown then.'
                                     ),
                                 ])
                                 .describe(
@@ -80537,6 +80952,52 @@ export const messageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                                    ),
+                                  zod
+                                    .object({
+                                      region: zod
+                                        .union([
+                                          zod.null(),
+                                          zod
+                                            .object({
+                                              height: zod
+                                                .number()
+                                                .describe(
+                                                  'Height, as a fraction of the frame height.'
+                                                ),
+                                              width: zod
+                                                .number()
+                                                .describe(
+                                                  'Width, as a fraction of the frame width.'
+                                                ),
+                                              x: zod
+                                                .number()
+                                                .describe(
+                                                  'Left edge, as a fraction of the frame width.'
+                                                ),
+                                              y: zod
+                                                .number()
+                                                .describe(
+                                                  'Top edge, as a fraction of the frame height.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                            ),
+                                        ])
+                                        .optional(),
+                                      timeMs: zod
+                                        .number()
+                                        .min(
+                                          messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMinOne
+                                        )
+                                        .describe(
+                                          'Playback position, in milliseconds from the start.'
+                                        ),
+                                      type: zod.enum(['video']),
+                                    })
+                                    .describe(
+                                      'A moment in a video, and optionally a region of the frame shown then.'
                                     ),
                                 ])
                                 .describe(
@@ -86749,6 +87210,12 @@ export const listSlackImportsResponse = zod
                       .describe(
                         'Authorized target only; absent for inaccessible reused targets.'
                       ),
+                    channelUpdatesQueued: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+                      ),
                     counters: zod
                       .object({
                         duplicates: zod
@@ -87332,6 +87799,12 @@ export const createSlackImportResponse = zod
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
               ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+              ),
             counters: zod
               .object({
                 duplicates: zod
@@ -87677,6 +88150,12 @@ export const getSlackImportResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({
@@ -88024,6 +88503,12 @@ export const cancelSlackImportResponse = zod
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
               ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+              ),
             counters: zod
               .object({
                 duplicates: zod
@@ -88369,6 +88854,12 @@ export const finalizeSlackImportResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({
@@ -88957,6 +89448,12 @@ export const completeSlackImportUploadsResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({

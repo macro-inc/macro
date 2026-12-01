@@ -12,7 +12,10 @@ import {
 } from '@queries/agents/agents';
 import { agentModelsQueryOptions } from '@queries/agents/models';
 import { queryClient } from '@queries/client';
-import { patchHarness } from '@queries/harnesses/harnesses';
+import {
+  fetchCurrentHarnesses,
+  patchHarness,
+} from '@queries/harnesses/harnesses';
 import type { Accessor } from 'solid-js';
 import type { SetupCapabilities } from '../core/setup';
 
@@ -71,6 +74,12 @@ export function useSetupCapabilities(
     allowPermissionBypass: async (harnessId) => {
       await patchHarness({ harnessId, allowPermissionBypass: true });
     },
+    // The same rule the service applies to every call on a runtime: it must
+    // be among the runtimes the user may run agents on.
+    canUseRuntime: async (harnessId) =>
+      (await fetchCurrentHarnesses()).some(
+        (harness) => harness.id === harnessId
+      ),
     listAgents: async () =>
       (await fetchAgentsList()).map((agent) => ({
         botId: agent.bot.id,

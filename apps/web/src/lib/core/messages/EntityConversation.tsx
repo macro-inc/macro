@@ -23,6 +23,7 @@ import type {
   MessageListItem,
   MessageParent,
   MessageTimelinePage,
+  PostMessage,
 } from '@service-storage/messages';
 import {
   type Accessor,
@@ -40,11 +41,20 @@ import type { MessageData } from './types';
 export function EntityConversationComposer(props: {
   parent: MessageParent;
   collapsible?: boolean;
+  /** Defaults to the discussion's "Add to the discussion…". */
+  placeholder?: string;
+  /**
+   * Where in the parent the new root sits, read as it is sent. Omitted or
+   * returning nothing, the root is on the parent as a whole.
+   */
+  anchor?: () => PostMessage['anchor'];
   /** Dismiss the keyboard after submitting from a floating mobile composer. */
   blurOnSend?: boolean;
   onReady?: (handle: InputHandle) => void;
-  onSent?: () => void;
+  /** The root was stored; `messageId` is its id. */
+  onSent?: (messageId: string) => void;
   onChange?: (snapshot: InputSnapshot) => void;
+  onStartTyping?: () => void;
 }) {
   const parentKey = () => `${props.parent.type}:${props.parent.id}`;
   const send = useSendMessageMutation();
@@ -60,25 +70,32 @@ export function EntityConversationComposer(props: {
       <ChannelInput
         parent={props.parent}
         bots={bots}
-        input={{ mode: 'channel', placeholder: t('common.addToDiscussion') }}
+        input={{
+          mode: 'channel',
+          placeholder: props.placeholder ?? t('common.addToDiscussion'),
+        }}
         autofocus={false}
         collapsible={props.collapsible}
         onChange={props.onChange}
         onReady={props.onReady}
+        onStartTyping={props.onStartTyping}
         onSend={async (snapshot) => {
           const senderId = userId();
           if (!senderId) return;
           const sendingParent = parentKey();
-          await send.mutateAsync({
+          const payload = buildPostMessageSendPayload({ snapshot });
+          const anchor = props.anchor?.();
+          const message = await send.mutateAsync({
             parent: props.parent,
             senderId,
             optimisticId: newMessageId(),
-            ...buildPostMessageSendPayload({ snapshot }),
+            ...payload,
+            message: anchor ? { ...payload.message, anchor } : payload.message,
           });
           if (parentKey() !== sendingParent) return;
           // ChannelInput clears optimistically and restores failures itself.
           // Clearing again here would discard text typed during delivery.
-          props.onSent?.();
+          props.onSent?.(message.id);
           if (props.blurOnSend && document.activeElement instanceof HTMLElement)
             document.activeElement.blur();
         }}
