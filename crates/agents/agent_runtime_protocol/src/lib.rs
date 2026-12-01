@@ -1,16 +1,17 @@
 #![deny(missing_docs)]
-//! Agent Runtime Protocol wire types.
-//!
-//! The Agent Runtime Protocol is the outer protocol used to communicate with
-//! an agent runtime. It carries Agent Client Protocol (ACP) messages alongside
-//! runtime control messages without interpreting the wrapped ACP payloads.
+//! Facade over the split `agent_runtime_protocol` crates, kept so imports such as
+//! `agent_runtime_protocol::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `agent_runtime_protocol_core`: the domain: models, ports and services. No I/O.
+//! - `agent_runtime_protocol_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// Protocol schema, role-oriented connections, and the runtime wire port.
-pub mod domain;
+pub use agent_runtime_protocol_core as domain;
+
 /// Adapters implementing the domain wire port over physical transports.
 #[cfg(feature = "transport")]
-pub mod outbound;
+pub use agent_runtime_protocol_outbound as outbound;
 
 /// Utilities for asserting direction-labelled JSON messages at the wire boundary.
-#[cfg(any(test, feature = "test-utils"))]
-pub mod testing;
+#[cfg(all(any(test, feature = "test-utils"), any(feature = "transport")))]
+pub use agent_runtime_protocol_outbound::testing;

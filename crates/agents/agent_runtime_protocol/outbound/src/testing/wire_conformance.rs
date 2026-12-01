@@ -3,7 +3,7 @@
 //! Each implementation is exercised through the same assertion body, run as
 //! an outer `#[test]` per implementation. This is the pattern the transport
 //! port exists to enable: swapping [`FakeTransport`] for
-//! [`crate::outbound::websocket::WebSocketWire`] costs nothing beyond
+//! [`crate::websocket::WebSocketWire`] costs nothing beyond
 //! supplying a different way to observe the transport's counterpart.
 
 use std::future::Future;
@@ -12,10 +12,10 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio::time::{Duration, timeout};
 
-use crate::domain::channel::pump;
-use crate::domain::ports::Transport;
-use crate::outbound::websocket::{ServerTransport, client_wire};
 use crate::testing::fake_wire::FakeTransport;
+use crate::websocket::{ServerTransport, client_wire};
+use agent_runtime_protocol_core::channel::pump;
+use agent_runtime_protocol_core::ports::Transport;
 
 /// Interface-conformance assertion shared by every [`Transport`] implementation:
 /// a message sent through the connected channel reaches the transport's

@@ -385,9 +385,9 @@ pub struct NotificationInput {
 
 /// Read harness-authored input metadata from an ACP prompt frame.
 pub fn input_from_runtime(
-    message: &crate::domain::schema::v0::ToRuntimeMessage,
+    message: &crate::schema::v0::ToRuntimeMessage,
 ) -> Option<NotificationInput> {
-    use crate::domain::schema::v0::{AcpMessage, ToRuntimeMessage};
+    use crate::schema::v0::{AcpMessage, ToRuntimeMessage};
     use agent_client_protocol::RawJsonRpcMessage;
     let ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))) = message else {
         return None;

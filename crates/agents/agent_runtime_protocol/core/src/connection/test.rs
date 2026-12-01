@@ -221,7 +221,7 @@ async fn runtime_answers_a_model_probe_with_the_agent_options() {
     assert!(matches!(
         response,
         ToServerMessage::ModelProbeResponse {
-            result: crate::domain::schema::v0::ModelProbeResult::Available { config_options },
+            result: crate::schema::v0::ModelProbeResult::Available { config_options },
         } if config_options.is_empty()
     ));
 }

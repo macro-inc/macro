@@ -10,15 +10,15 @@ payloads.
 
 ## Start here
 
-- `src/domain/connection.rs`: role-oriented connections (host vs. runtime
+- `core/src/connection.rs`: role-oriented connections (host vs. runtime
   side of the wire).
-- `src/domain/turn.rs` / `src/domain/action.rs`: turn and action framing.
-- `src/domain/tool_approval.rs`: the approval message shapes used by owner
+- `core/src/turn.rs` / `core/src/action.rs`: turn and action framing.
+- `core/src/tool_approval.rs`: the approval message shapes used by owner
   approval flows.
-- `src/domain/ports.rs`: the transport-agnostic wire port.
-- `src/outbound/websocket.rs`: the WebSocket transport adapter (behind the
+- `core/src/ports.rs`: the transport-agnostic wire port.
+- `outbound/src/websocket.rs`: the WebSocket transport adapter (behind the
   `transport` feature).
-- `src/testing/wire_conformance.rs`: shared conformance tests for any new
+- `outbound/src/testing/wire_conformance.rs`: shared conformance tests for any new
   transport.
 
 ## Scope
@@ -37,7 +37,7 @@ payloads.
 
 ## Recipes
 
-- Add a new message type: `src/domain/` (schema) → `src/testing/wire_conformance.rs`
+- Add a new message type: `core/src/` (schema) → `outbound/src/testing/wire_conformance.rs`
   (conformance test) → `src/bin/export_types.rs` if the frontend needs the
   generated type.
 

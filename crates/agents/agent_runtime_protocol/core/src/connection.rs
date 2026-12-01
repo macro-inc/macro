@@ -14,8 +14,8 @@ use futures::StreamExt;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinSet;
 
-use crate::domain::channel::Channel;
-use crate::domain::schema::v0::{
+use crate::channel::Channel;
+use crate::schema::v0::{
     AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
 

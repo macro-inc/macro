@@ -15,7 +15,7 @@ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::schema::v0::{AcpMessage, ToRuntimeMessage};
+use crate::schema::v0::{AcpMessage, ToRuntimeMessage};
 
 #[cfg(test)]
 mod test;
@@ -195,7 +195,7 @@ pub struct AgentPromptAction {
     /// Trusted system events, authored only by the harness.
     #[cfg_attr(feature = "utoipa", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notifications: Option<crate::domain::notification::NotificationInput>,
+    pub notifications: Option<crate::notification::NotificationInput>,
     /// Files the prompt refers to, in the order the user attached them.
     /// Delivered after the text as one `resource_link` block each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -496,10 +496,10 @@ impl AgentAction {
     }
 
     /// Start a system turn from a leased batch of events.
-    pub fn notification(notifications: Vec<crate::domain::notification::Notification>) -> Self {
+    pub fn notification(notifications: Vec<crate::notification::Notification>) -> Self {
         let mut action = Self::prompt("");
         if let Self::Prompt(prompt) = &mut action {
-            prompt.notifications = Some(crate::domain::notification::NotificationInput {
+            prompt.notifications = Some(crate::notification::NotificationInput {
                 notifications,
                 system_turn: true,
             });
@@ -618,15 +618,14 @@ impl AgentAction {
                 let mut params = serde_json::to_value(&payload)
                     .map_err(|error| ActionError::Acp(error.to_string()))?;
                 if let Some(input) = &action.notifications {
-                    let context =
-                        crate::domain::notification::notification_context(&input.notifications)
-                            .map_err(|error| ActionError::Acp(error.to_string()))?;
+                    let context = crate::notification::notification_context(&input.notifications)
+                        .map_err(|error| ActionError::Acp(error.to_string()))?;
                     params["prompt"]
                         .as_array_mut()
                         .ok_or_else(|| ActionError::Acp("missing prompt blocks".into()))?
                         .insert(0, serde_json::json!({"type":"text", "text":context}));
                     params["_meta"] =
-                        serde_json::json!({crate::domain::notification::NOTIFICATIONS_META: input});
+                        serde_json::json!({crate::notification::NOTIFICATIONS_META: input});
                 }
                 if action.withhold_content {
                     params["_meta"][WITHHOLD_CONTENT_META] = serde_json::Value::Bool(true);

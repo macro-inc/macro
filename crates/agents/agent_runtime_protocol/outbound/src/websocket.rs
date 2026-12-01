@@ -7,9 +7,9 @@
 //! frame is not itself JSON-RPC, unlike the ACP payload it can carry.
 //!
 //! One WebSocket text frame carries exactly one complete logical message -
-//! [`crate::domain::schema::v0::ToRuntimeMessage`] or
-//! [`crate::domain::schema::v0::ToServerMessage`], `"type"`-tagged as
-//! described in [`crate::domain::schema`]:
+//! [`agent_runtime_protocol_core::schema::v0::ToRuntimeMessage`] or
+//! [`agent_runtime_protocol_core::schema::v0::ToServerMessage`], `"type"`-tagged as
+//! described in [`agent_runtime_protocol_core::schema`]:
 //!
 //! ```json
 //! { "type": "event", "event": "agent/stopped" }
@@ -36,8 +36,8 @@ use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 
-use crate::domain::channel::{Channel, pump};
-use crate::domain::ports::{Transport, TransportError, TransportSender};
+use agent_runtime_protocol_core::channel::{Channel, pump};
+use agent_runtime_protocol_core::ports::{Transport, TransportError, TransportSender};
 
 #[cfg(test)]
 mod test;

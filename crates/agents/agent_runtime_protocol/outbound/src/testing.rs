@@ -28,7 +28,7 @@ use std::future::Future;
 
 use serde_json::Value;
 
-/// A deterministic [`crate::domain::ports::Transport`] test double.
+/// A deterministic [`agent_runtime_protocol_core::ports::Transport`] test double.
 pub mod fake_wire;
 
 #[cfg(test)]

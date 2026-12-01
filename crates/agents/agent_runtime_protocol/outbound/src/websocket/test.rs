@@ -4,8 +4,12 @@ use serde_json::{Value, json};
 use tokio::time::{Duration, timeout};
 
 use super::*;
-use crate::domain::connection::{RuntimeConnection, ServerConnection, SystemEventHandler};
-use crate::domain::schema::v0::{AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::connection::{
+    RuntimeConnection, ServerConnection, SystemEventHandler,
+};
+use agent_runtime_protocol_core::schema::v0::{
+    AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+};
 
 /// A generous cap on waits that should resolve "promptly": long enough that CI
 /// scheduling jitter under parallel tests never trips it, short enough that a

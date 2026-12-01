@@ -1,3 +1,10 @@
+#![deny(missing_docs)]
+//! Agent Runtime Protocol wire types.
+//!
+//! The Agent Runtime Protocol is the outer protocol used to communicate with
+//! an agent runtime. It carries Agent Client Protocol (ACP) messages alongside
+//! runtime control messages without interpreting the wrapped ACP payloads.
+//!
 //! Domain layer: protocol schema, role-oriented connections, and the physical transport port.
 
 /// Caller-facing agent actions and their ACP translation.

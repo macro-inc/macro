@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use futures::StreamExt;
 use futures::channel::mpsc;
 
-use crate::domain::ports::{Transport, TransportError, TransportReceiver, TransportSender};
+use agent_runtime_protocol_core::ports::{
+    Transport, TransportError, TransportReceiver, TransportSender,
+};
 
 #[cfg(test)]
 mod test;

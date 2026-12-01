@@ -550,7 +550,7 @@ fn a_compact_command_with_attachments_is_still_a_plain_prompt() {
 
 #[test]
 fn notification_prompt_survives_queue_persistence_and_is_identified_on_the_wire() {
-    use crate::domain::notification::*;
+    use crate::notification::*;
     let notification = Notification {
         id: macro_uuid::generate_uuid_v7(),
         subject_id: "connection<&".into(),
