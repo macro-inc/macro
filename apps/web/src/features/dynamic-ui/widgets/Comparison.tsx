@@ -3,8 +3,8 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import MinusIcon from '@icon/system/regular/minus.svg';
 import { Badge, cn, Card as UiCard } from '@ui';
 import { For, Show } from 'solid-js';
-import { readableDate } from '../core/dates';
 import type { ComparisonOption, WidgetOf } from '../view';
+import { InlineText } from './InlineText';
 import { WidgetFrame } from './WidgetFrame';
 
 export type ComparisonProps = Omit<WidgetOf<'comparison'>, 'type'>;
@@ -100,7 +100,7 @@ function OptionCard(props: {
       <div class="flex min-w-0 flex-col gap-1">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span class="min-w-0 text-sm font-semibold leading-5 text-ink wrap-break-word">
-            {props.option.name}
+            <InlineText text={props.option.name} />
           </span>
           <Show when={props.option.recommended}>
             <Badge variant="accent" size="xs">
@@ -115,7 +115,7 @@ function OptionCard(props: {
         </div>
         <Show when={props.option.summary}>
           <p class="text-xs leading-[18px] text-ink-muted wrap-break-word">
-            {props.option.summary}
+            <InlineText text={props.option.summary} />
           </p>
         </Show>
       </div>
@@ -131,7 +131,7 @@ function OptionCard(props: {
                 fact(label) === undefined ? 'text-ink-extra-muted' : 'text-ink'
               )}
             >
-              {readableDate(fact(label) ?? '—')}
+              <InlineText text={fact(label) ?? '—'} />
             </span>
           </div>
         )}
@@ -178,7 +178,9 @@ function Points(props: {
                     <CheckIcon class="size-3.5 text-success" />
                   </Show>
                 </span>
-                <span class="min-w-0 wrap-break-word">{item}</span>
+                <span class="min-w-0 wrap-break-word">
+                  <InlineText text={item} />
+                </span>
               </li>
             )}
           </For>

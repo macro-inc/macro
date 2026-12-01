@@ -8,6 +8,7 @@ import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { readableDate } from '../core/dates';
 import type { StepItem, StepStatus, WidgetOf } from '../view';
+import { InlineText } from './InlineText';
 import { WidgetFrame } from './WidgetFrame';
 
 export type StepsProps = Omit<WidgetOf<'steps'>, 'type'>;
@@ -89,7 +90,7 @@ function Step(props: { item: StepItem; last: boolean }) {
                   : 'font-medium text-ink'
             )}
           >
-            {props.item.title}
+            <InlineText text={props.item.title} />
           </span>
           <span
             class={cn(
@@ -104,7 +105,7 @@ function Step(props: { item: StepItem; last: boolean }) {
         </div>
         <Show when={props.item.description}>
           <p class="text-xs leading-[18px] text-ink-muted wrap-break-word">
-            {props.item.description}
+            <InlineText text={props.item.description} />
           </p>
         </Show>
         <Show when={props.item.owner || props.item.due}>
@@ -112,7 +113,9 @@ function Step(props: { item: StepItem; last: boolean }) {
             <Show when={props.item.owner}>
               <span class="inline-flex min-w-0 items-center gap-1">
                 <UserIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                <span class="truncate">{props.item.owner}</span>
+                <span class="truncate">
+                  <InlineText text={props.item.owner} />
+                </span>
               </span>
             </Show>
             <Show when={props.item.due}>

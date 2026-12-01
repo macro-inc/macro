@@ -1,6 +1,7 @@
 import { Card } from '@app/features/agent-cards/components/kit/card';
 import { cn } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
+import { InlineText } from './InlineText';
 
 /**
  * The card a generative widget sits in: the agent chat's card, wide, with
@@ -40,7 +41,7 @@ export function WidgetFrame(
               </Show>
               <Show when={props.subtitle}>
                 <p class="text-xs leading-4 text-ink-muted wrap-break-word">
-                  {props.subtitle}
+                  <InlineText text={props.subtitle} />
                 </p>
               </Show>
             </div>

@@ -85,3 +85,11 @@ export function monthLabels(
   });
   return { order, labels: printed };
 }
+
+/** An ISO day inside text: "from 2026-11-10 to 2026-11-30". */
+const DAY_IN_TEXT = /\b\d{4}-\d{2}-\d{2}\b/g;
+
+/** Text with each ISO day in it read as a date: "from Nov 10 to Nov 30". */
+export function readableText(text: string, today = new Date()): string {
+  return text.replace(DAY_IN_TEXT, (day) => readableDate(day, today));
+}

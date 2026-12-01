@@ -8,6 +8,7 @@ import { Button, cn, InlineCheckbox, InputGroup } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { useViewReply } from '../context/generative-ui';
 import type { ChoiceOption, WidgetOf } from '../view';
+import { InlineText } from './InlineText';
 import { WidgetFrame } from './WidgetFrame';
 
 export type ChoicesProps = Omit<WidgetOf<'choices'>, 'type'>;
@@ -95,7 +96,7 @@ export function Choices(props: ChoicesProps) {
         class="flex min-w-0 flex-col gap-3"
       >
         <p class="text-sm font-semibold leading-5 text-ink wrap-break-word">
-          {props.prompt}
+          <InlineText text={props.prompt} />
         </p>
         <div class="flex min-w-0 flex-col gap-1.5">
           <For each={props.options}>
@@ -135,11 +136,11 @@ export function Choices(props: ChoicesProps) {
                   </Show>
                   <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span class="text-sm font-medium leading-5 text-ink wrap-break-word">
-                      {option.label}
+                      <InlineText text={option.label} />
                     </span>
                     <Show when={option.description}>
                       <span class="text-xs leading-4 text-ink-muted wrap-break-word">
-                        {option.description}
+                        <InlineText text={option.description} />
                       </span>
                     </Show>
                   </span>

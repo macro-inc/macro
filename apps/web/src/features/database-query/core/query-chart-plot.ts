@@ -285,11 +285,7 @@ export function plotChart(
   };
   if (data.mark === 'bar') {
     // Dates and numbers keep reading left to right, as columns.
-    const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
-    const crowded = data.categories.length * labelWidth > plotWidth;
-    // Dates in order read fine with some skipped; other names turn to fit.
-    const thinned = crowded && !!data.thinDates && data.scale === 'date';
-    const rotate = crowded && !thinned;
+    const { axis: columnAxis, rotate } = columnLabelAxis(data, plotWidth);
     const spacing = plotWidth / data.categories.length;
     // Plot rounds bands to whole pixels, so columns this crowded would all
     // round to nothing: their bands stay exact and each bar widens to a pixel
@@ -301,29 +297,6 @@ export function plotChart(
       : columnBand;
     const widen = Math.min(0, (barBand - 1) / 2);
     const exact = thin ? { round: false } : {};
-    const limit =
-      rotate || thinned
-        ? 16
-        : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
-    const columnAxis = {
-      label: null,
-      domain: data.categories,
-      tickSize: 0,
-      tickFormat: (label: string) => truncate(label, limit),
-      ...(rotate
-        ? {
-            tickRotate: -35,
-            ticks: spacedTicks(
-              data.categories,
-              spacing,
-              () => ROTATED_LABEL_ROOM
-            ),
-          }
-        : {}),
-      ...(thinned
-        ? { ticks: spacedTicks(data.categories, spacing, labelRoom) }
-        : {}),
-    };
     const position = grouped ? { x: 'series', fx: 'label' } : { x: 'label' };
     const columnLabels = thin ? undefined : barLabels(data, grouped);
     const columns: PlotMark[] = thin
@@ -537,6 +510,38 @@ function runsAsRows(data: QueryChartData): boolean {
   return data.orientation
     ? data.orientation === 'rows'
     : data.scale === 'category';
+}
+
+/**
+ * The category axis under columns: labels side by side when they fit;
+ * otherwise dates skip some and other names turn, every so many printed.
+ */
+function columnLabelAxis(
+  data: QueryChartData,
+  plotWidth: number
+): { axis: ScaleOptions; rotate: boolean } {
+  const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
+  const crowded = data.categories.length * labelWidth > plotWidth;
+  const thinned = crowded && !!data.thinDates && data.scale === 'date';
+  const rotate = crowded && !thinned;
+  const spacing = plotWidth / data.categories.length;
+  const limit = crowded
+    ? 16
+    : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
+  const room = rotate ? () => ROTATED_LABEL_ROOM : labelRoom;
+  return {
+    rotate,
+    axis: {
+      label: null,
+      domain: data.categories,
+      tickSize: 0,
+      tickFormat: (label: string) => truncate(label, limit),
+      ...(rotate ? { tickRotate: -35 } : {}),
+      ...(crowded
+        ? { ticks: spacedTicks(data.categories, spacing, room) }
+        : {}),
+    },
+  };
 }
 
 /** Most bars that each print their value; past this the axis reads better. */
