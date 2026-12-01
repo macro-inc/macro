@@ -35,7 +35,10 @@ pub use model::gemini_replay::{
     GeminiReplay, GeminiReplayApplied, GeminiReplaySession, GeminiReplayStart,
     MAX_GEMINI_SESSION_REPLAY_BYTES, MAX_GEMINI_TURN_REPLAY_BYTES, is_gemini_model,
 };
-pub use model::metering::{MeteringContext, MeteringError, ProviderSupport, WireProtocol};
+pub use model::metering::{
+    MeteringContext, MeteringError, PricedCall, ProviderSupport, WireProtocol, price_call,
+};
+pub use model::metering_http::passthrough::PassthroughUsage;
 pub use model::{ModelSpeed, PredefinedModel, ReasoningEffort};
 pub use stream::{
     ChatCompletionStream, McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage,

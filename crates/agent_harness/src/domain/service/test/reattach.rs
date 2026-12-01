@@ -319,7 +319,8 @@ fn listing_harness() -> (
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
         NotifierMock::new(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     turn_observer.bind(NoOpTurnObserver);
     (service, repo, runtimes, reports)
 }

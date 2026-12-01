@@ -185,11 +185,13 @@ per-entity-type search plus a unified search across them — mounted into
   caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
   matched as whole addresses through `EmailSenderCondition`, never the word
   "me"), `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
-  wins; `in:focus` is the web app's and stays a word here), `in:<name>` and
+  wins; `in:focus` is the web app's and stays a word here; `in:trash` and
+  `in:spam` name folders the indexer keeps out of the index, so they match
+  nothing and leaving them out changes nothing), `in:<name>` and
   `label:` (a tag or inbox label of that name, matched with its phrase quotes
   left out through `as_typed`, so `label:"Q3 Plan"` finds a tag named
   Q3 "Plan"), `is:unread|read|starred|shared`,
-  `has:attachment`, `after:`/`before:` (a day, from its midnight in the
+  `has:attachment` (or `has:attachments`), `after:`/`before:` (a day, from its midnight in the
   request's `time_zone`) and `newer_than:`/`older_than:` (`3d`, `2w`, `1m`,
   `1y` back on that zone's calendar), each with a minus to leave matches out.
   Each becomes an `EmailFilters` field ANDed with the request's own, applied
@@ -212,7 +214,8 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
   search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
-  call|folder|agent|calendar` (plurals and the Search view's names too,
+  call|folder|agent|calendar` (plurals, the Search view's names and
+  `event(s)`/`meeting(s)` for calendar too,
   `Kinds::named`) names the kinds (`doc` leaves tasks out through
   `excluded_sub_types`), and Drive's file types (`FileKind`: `pdf`, `md`,
   `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`,

@@ -650,19 +650,22 @@ export async function navigateCalendarPreviewToTarget(
 }
 
 /**
- * Location a plain row click falls back to when no explicit location is given.
- * Email rows open like plain soup rows — at the latest message, expanded —
- * so only non-email snippet entities (calls) fall back to their row hit.
+ * Location a plain row click falls back to when no explicit location is given:
+ * the hit the row shows, so the item opens at its match. Email rows open like
+ * plain soup rows — at the latest message, expanded — and a call opens at its
+ * snippet hit; channel messages and threads keep their own message target.
  * Clicking a specific content hit still passes an explicit location.
  */
 export const getRowClickFallbackLocation = (
   entity: EntityData
-): SearchLocation | undefined =>
-  entity.type === 'agent_session' && isSearchEntity(entity)
-    ? entity.search.contentHitData?.[0]?.location
-    : isHitSnippetEntity(entity) && !isEmailEntity(entity)
-      ? getSnippetHit(entity)?.location
-      : undefined;
+): SearchLocation | undefined => {
+  if (!isSearchEntity(entity) || isEmailEntity(entity)) return undefined;
+  if (isHitSnippetEntity(entity)) return getSnippetHit(entity)?.location;
+  if (entity.type === 'channel_message' || entity.type === 'channel_thread') {
+    return undefined;
+  }
+  return entity.search.contentHitData?.[0]?.location;
+};
 
 /**
  * Opens an entity in a split, handling navigation to specific locations within the entity.
@@ -695,10 +698,6 @@ const openEntity = async (
   if (entity.type === 'team') return;
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
-
-  if (!location) {
-    location = getRowClickFallbackLocation(entity);
-  }
 
   // Get dependencies internally
   const splitManager = globalSplitManager();
@@ -786,6 +785,23 @@ const openEntity = async (
   }
 
   const content = getEntitySplitContent(entity);
+
+  // A row opens at its first hit. A hosted detail opened at a location may
+  // open a second copy (it goes to the router with `allowDuplicate`), so when
+  // a split already shows the result the row opens it without the hit and
+  // that split is reused. Other opens hand the hit to the split holding the
+  // result themselves. Shift asks for a new split either way.
+  if (!location) {
+    const fallback = getRowClickFallbackLocation(entity);
+    const hostedOpenElsewhere = () =>
+      (reviewsHostedContent(content) ??
+        callsHostedContent(content) ??
+        driveHostedContent(content, { allowDocuments: !isTouchDevice() })) !==
+        undefined && splitManager.findOpenView(content) !== undefined;
+    if (fallback && (openInNewSplit || !hostedOpenElsewhere())) {
+      location = fallback;
+    }
+  }
 
   const channelTarget = getChannelEntityTarget(entity, {
     channelNavigation: options.channelNavigation,
