@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id\n        FROM comms_channel_participants mine\n        JOIN comms_channels c ON c.id = mine.channel_id\n        WHERE mine.user_id = $1\n          AND mine.left_at IS NULL\n          AND c.channel_type = 'direct_message'\n          AND (\n              SELECT count(*)\n              FROM comms_channel_participants member\n              WHERE member.channel_id = c.id AND member.left_at IS NULL\n          ) = 2\n        ORDER BY c.updated_at DESC, c.id\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d4d57a270c8edec0235a41d8fafab8d1d6dd58f636deb0f58d6cc6dc0805a236"
+}
