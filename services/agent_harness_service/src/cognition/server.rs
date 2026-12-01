@@ -944,13 +944,7 @@ pub async fn build(
         composed.catalog.clone(),
         authorization_state.clone(),
     )
-    .with_importable(importable_apps()?);
-    // Imports still being rolled out show as importable only where their
-    // flag is on (`Importable::with_flagged`).
-    let connectors_state = match side_effect_clients.feature_flags.clone() {
-        Some(flags) => connectors_state.with_import_flags(Arc::new(flags)),
-        None => connectors_state,
-    }
+    .with_importable(importable_apps()?)
     .with_connected_hook(connectors::inbound::each_of(
         std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
             .chain(
