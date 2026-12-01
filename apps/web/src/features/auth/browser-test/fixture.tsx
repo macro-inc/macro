@@ -162,7 +162,10 @@ function SignedIn(props: { user: AuthUser }) {
           next={undefined}
           checkoutReturn={undefined}
           onNavigate={land}
-          onRedirect={(url) => location.assign(url)}
+          onRedirect={(url) => {
+            location.assign(url);
+            return 'page-leaving';
+          }}
           onSignedOut={() => land('/login')}
           renderInviteOffer={renderInviteOfferStub}
         />

@@ -12,7 +12,7 @@ import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { TeamAgentDmBanner } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { t } from '@app/lib/i18n';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
 import { createActivityTracker } from '@channel/activity-tracker';
 import { CallChatEmptyState } from '@channel/Call/chat/components/CallChatEmptyState';
@@ -149,6 +149,7 @@ import { createMessageSelection } from './create-message-selection';
 import {
   clearStaleRestoredChannelData,
   createTargetMessageController,
+  prepareUntargetedChannelWindow,
   type TargetMessageController,
 } from './create-target-message-controller';
 import { DirectMessageEmptyState } from './DirectMessageEmptyState';
@@ -265,16 +266,32 @@ export function Channel(props: ChannelProps) {
   const [threadListContainerEl, setThreadListContainerEl] =
     createSignal<HTMLElement>();
 
-  // When opening without a target, clear stale data that was previously
-  // restored from a load-around session so the query fetches from the bottom.
-  if (!props.targetMessageId) {
-    clearStaleRestoredChannelData(props.channelId);
-  }
+  // Without a target, a restored position (Back to where the reader left)
+  // opens on the row it was taken at: the cached window if it still holds
+  // that row, else a window loaded around it. Anything else opens at latest,
+  // after clearing data left from an earlier load-around session.
+  const restoredScroll = props.initialMessagesStateSnapshot?.scroll;
+  const restoreAnchorId =
+    restoredScroll?.isNearBottom === false
+      ? restoredScroll.anchor?.key
+      : undefined;
+  const restoreAroundMessageId = props.targetMessageId
+    ? undefined
+    : prepareUntargetedChannelWindow(props.channelId, restoreAnchorId);
+  const openPosition = () => {
+    if (props.targetMessageId) return 'target';
+    if (restoreAroundMessageId) return 'restore_around';
+    if (restoreAnchorId) return 'restore';
+    return 'latest';
+  };
+  useFlow().span.setAttr('channel.open_position', openPosition());
+  const [restoreLost, setRestoreLost] = createSignal(false);
 
   const targetMessageController = createTargetMessageController({
     channelId: () => props.channelId,
     initialTargetMessageId: props.targetMessageId,
     initialTargetMessageReplyId: props.targetMessageReplyId,
+    restoreAroundMessageId,
     // changing the array reference is required to trigger the scroll effect
     messageKeys: () => [...messageIndex.keys],
     isReady: () => !!threadListNavigation(),
@@ -314,9 +331,15 @@ export function Channel(props: ChannelProps) {
       ([loadAroundMessageId, error]) => {
         if (!loadAroundMessageId || !isMissingMessageError(error)) return;
 
-        toast.alert('Message no longer available', {
-          subtext: 'Showing the latest messages instead.',
-        });
+        // A restored row that was deleted quietly opens at latest instead:
+        // its saved offset means nothing in the latest window.
+        if (loadAroundMessageId === restoreAroundMessageId) {
+          setRestoreLost(true);
+        } else {
+          toast.alert('Message no longer available', {
+            subtext: 'Showing the latest messages instead.',
+          });
+        }
         clearStaleRestoredChannelData(props.channelId);
         targetMessageController.reset();
       }
@@ -905,6 +928,7 @@ export function Channel(props: ChannelProps) {
   const onThreadListReady = (navigation: ThreadListNavigation) => {
     setThreadListNavigation(navigation);
     finishLatestNavigation();
+    if (restoreAroundMessageId) targetMessageController.completeRestore();
     return () =>
       setThreadListNavigation((current) =>
         current === navigation ? undefined : current
@@ -1018,6 +1042,7 @@ export function Channel(props: ChannelProps) {
                               }
                               onReady={onThreadListReady}
                               onScroll={onThreadListScroll}
+                              anchorable={(key) => messageById().has(key)}
                               onUserNavigation={cancelLatestNavigation}
                               initialPosition={
                                 targetMessageController.activeTargetMessageId()
@@ -1025,7 +1050,8 @@ export function Channel(props: ChannelProps) {
                                       type: 'element',
                                       id: targetMessageController.activeTargetMessageId()!,
                                     }
-                                  : props.initialMessagesStateSnapshot?.scroll
+                                  : props.initialMessagesStateSnapshot
+                                        ?.scroll && !restoreLost()
                                     ? {
                                         type: 'restore',
                                         snapshot:

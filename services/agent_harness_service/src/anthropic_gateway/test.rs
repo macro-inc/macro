@@ -442,6 +442,47 @@ async fn count_tokens_is_forwarded_without_recording_usage() {
     assert!(usage.0.lock().unwrap().is_empty());
 }
 
+/// A wake sends its trace context with each model request, so the
+/// gateway's span joins the wake's trace; the header goes no further.
+#[tokio::test]
+async fn a_request_with_trace_context_is_spanned_in_that_trace_and_not_forwarded() {
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let crate::test_spans::ExportedSpans { exporter, provider } =
+        crate::test_spans::exported_spans();
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, _usage) = gateway(&upstream_url).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages/count_tokens")
+                .header("authorization", "Bearer session-secret")
+                .header(
+                    "traceparent",
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                )
+                .body(Body::from(r#"{"model":"claude-opus-5-5","messages":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(seen.lock().unwrap()[0].headers.get("traceparent").is_none());
+    provider.force_flush().unwrap();
+    // Other tests' spans land in this exporter too: this one is found by its trace.
+    let spans = exporter.get_finished_spans().unwrap();
+    let span = spans
+        .iter()
+        .find(|span| {
+            span.name == "anthropic_gateway.count_tokens"
+                && span.span_context.trace_id().to_string() == "4bf92f3577b34da6a3ce929d0e0e4736"
+        })
+        .expect("the gateway's span is in the caller's trace");
+    assert_eq!(span.parent_span_id.to_string(), "00f067aa0ba902b7");
+}
+
 #[tokio::test]
 async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
     let (upstream_url, seen) = fake_anthropic().await;

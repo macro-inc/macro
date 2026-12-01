@@ -1,15 +1,15 @@
+import type { Calendar } from '@fullcalendar/core';
 import { Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
-  createEffect,
+  createRenderEffect,
   createSignal,
   type JSX,
-  on,
   onCleanup,
   Show,
   splitProps,
+  untrack,
 } from 'solid-js';
-import { createStore } from 'solid-js/store';
 import type { CalendarPageDateInfo } from '../core/page-range';
 import { timeGridScroller } from '../utils/time-grid-scroller';
 import {
@@ -17,7 +17,6 @@ import {
   type CalendarGridHandle,
   type CalendarGridProps,
 } from './CalendarGrid';
-import { LightCalendarGrid } from './LightCalendarGrid';
 
 export interface CalendarPageRenderHandle
   extends Omit<CalendarGridHandle, 'dateInfo'> {
@@ -27,62 +26,28 @@ export interface CalendarPageRenderHandle
 interface CalendarPageRendererProps
   extends Omit<CalendarGridProps, 'initialDate' | 'children'> {
   date: Date;
-  now: Date;
   dateInfo: CalendarPageDateInfo;
   interactive: boolean;
   children?: (handle: CalendarPageRenderHandle) => JSX.Element;
 }
 
-/** Own the expensive grid only after horizontal motion and date assignment settle. */
+/** Each recycled slot owns one real grid; only changing view type replaces it. */
 export function CalendarPageRenderer(props: CalendarPageRendererProps) {
   const [local, gridProps] = splitProps(props, [
     'date',
-    'now',
     'dateInfo',
     'interactive',
     'children',
   ]);
-  const [lightElement, setLightElement] = createSignal<HTMLDivElement>();
   const [full, setFull] = createSignal<CalendarGridHandle>();
-  const [promotion, setPromotion] = createStore<{
-    mounted?: string;
-    ready?: string;
-  }>({});
+  let initialized: Calendar | undefined;
   const emptyElements = new Map<string, HTMLElement>();
-  const key = () =>
-    `${local.date.getTime()}:${local.dateInfo.view.type}:${local.dateInfo.start.getTime()}:${local.dateInfo.end.getTime()}`;
-  const request = () => (local.interactive ? key() : undefined);
-  const mounted = () => local.interactive && promotion.mounted === key();
-  const ready = () => mounted() && promotion.ready === key();
-
-  // Settlement can immediately dispatch another queued command. Delay mounting
-  // one frame and recheck the request so transient idle states never build a grid.
-  createEffect(
-    on(request, (requested) => {
-      setPromotion({ mounted: undefined, ready: undefined });
-      if (!requested) return;
-      const frame = requestAnimationFrame(() => {
-        if (request() !== requested) return;
-        const span = Telemetry.span('calendar.page.promote', {
-          sampling: 'perf',
-        });
-        span.setAttr('calendar.view', local.dateInfo.view.type);
-        try {
-          span.run(() => setPromotion('mounted', requested));
-        } finally {
-          span.end();
-        }
-      });
-      onCleanup(() => cancelAnimationFrame(frame));
-    })
-  );
-
   const handle: CalendarPageRenderHandle = {
-    element: () => (ready() ? full()?.element() : lightElement()),
-    api: () => (ready() ? full()?.api() : undefined),
+    element: () => full()?.element(),
+    api: () => full()?.api(),
     dateInfo: () => local.dateInfo,
     get eventElements() {
-      return ready() ? (full()?.eventElements ?? emptyElements) : emptyElements;
+      return full()?.eventElements ?? emptyElements;
     },
     chipMounts: () => {
       full()?.chipMounts();
@@ -90,60 +55,58 @@ export function CalendarPageRenderer(props: CalendarPageRendererProps) {
     },
   };
 
-  function InteractiveReady(child: { grid: CalendarGridHandle }) {
+  function Capture(child: { grid: CalendarGridHandle }) {
     setFull(child.grid);
     onCleanup(() => setFull(undefined));
-    createEffect(
-      on(
-        () => [child.grid.api(), child.grid.dateInfo()] as const,
-        ([api, info]) => {
-          if (!api || !info) return;
-          const expected = key();
-          const frame = requestAnimationFrame(() => {
-            if (!mounted() || key() !== expected) return;
-            const scroller = timeGridScroller(child.grid.element());
-            if (scroller && props.initialScrollTop !== undefined)
-              scroller.scrollTop = props.initialScrollTop;
-            setPromotion('ready', expected);
-          });
-          onCleanup(() => cancelAnimationFrame(frame));
-        }
-      )
-    );
     return null;
   }
+
+  createRenderEffect(() => {
+    const expected = local.date.getTime();
+    const view = gridProps.settings.initialView;
+    const api = full()?.api();
+    const element = full()?.element();
+    if (!api || api.view.type !== view) return;
+    const changed = api.getDate().getTime() !== expected;
+    const scrollTop = untrack(
+      () => gridProps.initialScrollTop ?? timeGridScroller(element)?.scrollTop
+    );
+    // FullCalendar callbacks can write Solid state; do not subscribe to those writes.
+    untrack(() => {
+      if (changed) {
+        const span = Telemetry.span('calendar.page.retarget', {
+          sampling: 'perf',
+        });
+        try {
+          span.run(() => api.gotoDate(new Date(expected)));
+        } finally {
+          span.end();
+        }
+      }
+      const scroller = timeGridScroller(element);
+      if (scroller && (changed || initialized !== api)) {
+        if (scrollTop !== undefined) scroller.scrollTop = scrollTop;
+        initialized = api;
+      }
+    });
+  });
 
   return (
     <div
       class="relative size-full min-h-0 min-w-0"
-      data-calendar-renderer={ready() ? 'interactive' : 'light'}
+      data-calendar-renderer="grid"
+      inert={!local.interactive}
     >
-      <Show when={!ready()}>
-        <LightCalendarGrid
-          date={local.date}
-          now={local.now}
-          onElement={setLightElement}
-          dateInfo={local.dateInfo}
-          events={gridProps.events}
-          settings={gridProps.settings}
-          initialScrollTop={gridProps.initialScrollTop}
-          selectedEventId={gridProps.selection.eventId}
-          draftRange={gridProps.dayDraft?.range()}
-          selectionColor={gridProps.selection.color}
-        />
-      </Show>
-      <Show when={mounted()}>
-        <div
-          class="absolute inset-0"
-          style={{
-            visibility: ready() ? 'visible' : 'hidden',
-            'pointer-events': ready() ? undefined : 'none',
-          }}
-        >
-          <CalendarGrid {...gridProps} initialDate={local.date}>
-            {(grid) => <InteractiveReady grid={grid} />}
+      <Show keyed when={gridProps.settings.initialView}>
+        {(view) => (
+          <CalendarGrid
+            {...gridProps}
+            settings={{ ...gridProps.settings, initialView: view }}
+            initialDate={untrack(() => local.date)}
+          >
+            {(grid) => <Capture grid={grid} />}
           </CalendarGrid>
-        </div>
+        )}
       </Show>
       {local.children?.(handle)}
     </div>

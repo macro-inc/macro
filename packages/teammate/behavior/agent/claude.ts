@@ -56,17 +56,23 @@ const server = capabilityServer;
 /**
  * Marks this query's model requests as the agent's main loop (Claude Code
  * sends `ANTHROPIC_CUSTOM_HEADERS` with each), so the harness gives it, and
- * no side query, the notices of a person taking over its screen.
+ * no side query, the notices of a person taking over its screen. With the
+ * wake's `traceparent`, each model request's gateway span is a child of the
+ * wake, so a wake's model calls are in its trace.
  */
 export const mainLoop = (
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  traceparent?: string
 ): Record<string, string> => {
-  const header = 'x-macro-agent-loop: main';
+  const headers = [
+    'x-macro-agent-loop: main',
+    ...(traceparent === undefined ? [] : [`traceparent: ${traceparent}`]),
+  ].join('\n');
   const given = env.ANTHROPIC_CUSTOM_HEADERS;
   return {
     ...env,
     ANTHROPIC_CUSTOM_HEADERS:
-      given === undefined || given === '' ? header : `${given}\n${header}`,
+      given === undefined || given === '' ? headers : `${given}\n${headers}`,
   };
 };
 
@@ -185,7 +191,8 @@ export const agentClaude = ({
         Object.entries(await environment()).flatMap(([name, value]) =>
           value === undefined ? [] : [[name, value]]
         )
-      )
+      ),
+      span.traceparent()
     );
     const desktop = desktopActions({
       trace,

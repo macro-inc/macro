@@ -220,6 +220,12 @@ export interface SoupViewContextValues {
   provideOperatorLookup: (
     lookup: Accessor<SearchOperatorLookup> | undefined
   ) => void;
+  /** What typed operator names reach, while the Search field gives it. */
+  searchOperatorLookup: Accessor<SearchOperatorLookup | undefined>;
+  /** Puts the cursor at the end of the Search field, when it is mounted. */
+  focusSearchField: () => void;
+  /** Gives the view the Search field's focus, while the field is mounted. */
+  provideSearchFieldFocus: (focus: (() => void) | undefined) => void;
   showMoreChats: () => void;
   items: Accessor<SoupEntity[]>;
   rows: Accessor<SoupRow[]>;
@@ -914,6 +920,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const provideOperatorLookup = (
     lookup: Accessor<SearchOperatorLookup> | undefined
   ) => setOperatorLookup(() => lookup);
+  let searchFieldFocus: (() => void) | undefined;
+  const provideSearchFieldFocus = (focus: (() => void) | undefined) => {
+    searchFieldFocus = focus;
+  };
   const operatorFilters = createMemo(() => {
     const parts = searchParts();
     const lookup = operatorLookup();
@@ -1890,6 +1900,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     featuredIds,
     moreChatCount,
     provideOperatorLookup,
+    searchOperatorLookup: () => operatorLookup()?.(),
+    focusSearchField: () => searchFieldFocus?.(),
+    provideSearchFieldFocus,
     showMoreChats,
     isSearchServiceLoading: search.isSearchServiceLoading,
     isLocalSearchSettling: search.isLocalSearchSettling,

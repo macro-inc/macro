@@ -181,7 +181,7 @@ describe('model-owned search fields', () => {
       callChannelId: [sales.id],
     });
   });
-  it('does not silently discard unknown or ambiguous identities', () => {
+  it('keeps unknown or ambiguous identities as names, which the search resolves', () => {
     const filters = JSON.stringify(
       searchFiltersSchema.parse({
         type: 'channels',
@@ -193,7 +193,7 @@ describe('model-owned search fields', () => {
       [julia, { ...julia, id: 'other', label: 'Julia Smith' }],
     ]) {
       const result = resolveSearchFilters(filters, people, []);
-      expect(result.unresolved).toEqual(['Julia']);
+      expect(result.unresolved).toEqual([]);
       expect(result.state.channels.from).toEqual(['Julia']);
     }
   });

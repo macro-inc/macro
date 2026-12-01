@@ -163,16 +163,23 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     setSearchPaused,
     queryFilters,
     provideOperatorLookup,
+    provideSearchFieldFocus,
     tagFilter,
     typedSearch,
   } = useSoupView();
-  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  const operatorLookup = createSearchOperatorLookup(tagFilter, searchText);
   provideOperatorLookup(operatorLookup);
   // Changes as names load, so the field redraws them whole from then.
   const knownNames = createMemo(() =>
     searchOperatorKnownNames(operatorLookup())
   );
   onCleanup(() => provideOperatorLookup(undefined));
+  provideSearchFieldFocus(() => {
+    if (!controls) return;
+    controls.focus();
+    controls.getLexical().update(() => $getRoot().selectEnd());
+  });
+  onCleanup(() => provideSearchFieldFocus(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
   const persisted = panel.handle.currentEntryState()?.['search.text'];

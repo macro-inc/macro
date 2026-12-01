@@ -1,7 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
@@ -18,7 +17,6 @@ import {
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import {
   AVAILABILITY_RANGE_OPTIONS,
-  AVAILABILITY_TIME_BOUNDS,
   type AvailabilityRangeKey,
   formatAvailabilityText,
 } from './availability';
@@ -26,17 +24,8 @@ import {
   getPersistedCalendarTimeFormat,
   useAvailabilitySettings,
 } from './settings';
-import { availabilityTimeOptions } from './time-options';
+import { AvailabilityTimeSettings } from './time-settings';
 import { useAvailabilityRanges } from './use-availability-ranges';
-
-const START_TIME_OPTIONS = availabilityTimeOptions(
-  AVAILABILITY_TIME_BOUNDS.start.min / 60,
-  AVAILABILITY_TIME_BOUNDS.start.max / 60
-);
-const END_TIME_OPTIONS = availabilityTimeOptions(
-  AVAILABILITY_TIME_BOUNDS.end.min / 60,
-  AVAILABILITY_TIME_BOUNDS.end.max / 60
-);
 
 /** Managed availability settings and click-to-copy ranges. */
 export function CopyAvailabilityDialog(props: ManagedDialogProps) {
@@ -121,50 +110,13 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
           </ActionDialogShell.Header>
           <section class="space-y-3">
             <h3 class="text-sm font-medium text-ink">Availability settings</h3>
-            <div class="flex flex-wrap items-end gap-3">
-              <label class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-                Start time
-                <span class="relative block">
-                  <select
-                    class="settings-input w-full appearance-none pr-9 text-sm text-ink hover:border-edge-button hover:bg-hover"
-                    value={settings().startTime}
-                    onChange={(event) =>
-                      setStartTime(event.currentTarget.value)
-                    }
-                  >
-                    <For each={START_TIME_OPTIONS}>
-                      {(option) => (
-                        <option value={option.value}>{option.label}</option>
-                      )}
-                    </For>
-                  </select>
-                  <CaretDownIcon
-                    aria-hidden="true"
-                    class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </span>
-              </label>
-              <label class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-                End time
-                <span class="relative block">
-                  <select
-                    class="settings-input w-full appearance-none pr-9 text-sm text-ink hover:border-edge-button hover:bg-hover"
-                    value={settings().endTime}
-                    onChange={(event) => setEndTime(event.currentTarget.value)}
-                  >
-                    <For each={END_TIME_OPTIONS}>
-                      {(option) => (
-                        <option value={option.value}>{option.label}</option>
-                      )}
-                    </For>
-                  </select>
-                  <CaretDownIcon
-                    aria-hidden="true"
-                    class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </span>
-              </label>
-            </div>
+            <AvailabilityTimeSettings
+              startTime={settings().startTime}
+              endTime={settings().endTime}
+              format={getPersistedCalendarTimeFormat()}
+              onStartChange={setStartTime}
+              onEndChange={setEndTime}
+            />
             <ToggleSwitch
               size="md"
               label="Exclude weekends"
