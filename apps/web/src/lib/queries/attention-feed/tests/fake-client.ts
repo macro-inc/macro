@@ -85,7 +85,8 @@ export function createFakeAttentionFeedClient(
         cached.set(variablesKey(variables), data);
         subject.next({ operation, data } as OperationResult<D, V>);
       },
-      emit: (data) => subject.next({ operation, data } as OperationResult<D, V>),
+      emit: (data) =>
+        subject.next({ operation, data } as OperationResult<D, V>),
     });
     return subject.source;
   };
