@@ -117,6 +117,20 @@ test("a release starts while the other store's release is in flight", () => {
 	}
 });
 
+test("a release starts whatever the optional web preview did", () => {
+	for (const bucket of ["fail", "pending", "cancel"]) {
+		const run = release("ios-update", [
+			gateJob,
+			...nativeChecks,
+			typecheck,
+			{ name: "Web Preview", bucket },
+			gateFailedOnNativeChecks,
+		]);
+
+		assert.equal(run.status, 0, `Web Preview ${bucket}: ${run.output}`);
+	}
+});
+
 test("a release is refused while any other check fails", () => {
 	for (const failing of [
 		"Web App / Typecheck",
@@ -124,6 +138,7 @@ test("a release is refused while any other check fails", () => {
 		"Re-run the iOS Native Check once Apple approves the App Store release",
 		"Re-run the Android Native Check once the Play release is live",
 		"CI gate for forks",
+		"Web Preview of the docs",
 	]) {
 		const run = release("android-update", [
 			gateJob,
@@ -146,14 +161,14 @@ test("a release is refused once another check stays pending past the wait", () =
 	const run = release("ios-update", [
 		gateJob,
 		...nativeChecks,
-		{ name: "Web App / Build", bucket: "pending" },
+		{ name: "Web App / Typecheck", bucket: "pending" },
 		gateFailedOnNativeChecks,
 	]);
 
 	assert.equal(run.status, 1, run.output);
 	assert.match(
 		run.output,
-		/Checks still pending after 0 minutes: Web App \/ Build\. Re-add ios-update once they pass\./,
+		/Checks still pending after 0 minutes: Web App \/ Typecheck\. Re-add ios-update once they pass\./,
 	);
 });
 

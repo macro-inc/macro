@@ -361,43 +361,14 @@ fn should_run_includes_fold_wasm_inputs() {
 }
 
 #[test]
-fn build_job_uses_remote_sccache_and_wasm_cache() {
+fn every_step_that_reuses_wasm_packages_shares_them_across_nodes() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let build = yaml
-        .split("\n  build:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  ios-native-check:").next())
-        .expect("build job");
-    assert!(
-        build.contains("namespace-profile-linux-mid"),
-        "wasm compile needs the mid runner: {build}"
-    );
-    assert!(
-        build.contains("nsc cache sccache setup --cache_name web-ci"),
-        "build must use the shared web-ci remote sccache: {build}"
-    );
-    let configure = build
-        .find("nsc cache sccache setup")
-        .expect("remote cache configuration");
-    let start = build
-        .find("run: sccache --start-server")
-        .expect("start the server in a separate step with the exported credentials");
-    let build_command = build.find("just build-").expect("web build command");
-    assert!(configure < start && start < build_command);
-    assert!(
-        build.contains(".wasm-pack"),
-        "build must persist wasm-pack's wasm-opt cache: {build}"
-    );
-    assert!(
-        build.contains("just build-dev"),
-        "build still produces the vite bundle: {build}"
-    );
     let package_cache = format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR);
-    assert!(build.contains(&package_cache), "{build}");
+    assert!(yaml.contains(&package_cache), "{yaml}");
     assert_eq!(
         yaml.matches("WASM_PKG_HTTP_CACHE: '1'").count(),
         yaml.matches(&package_cache).count(),
-        "every PR step that reuses wasm packages shares them across nodes: {yaml}"
+        "{yaml}"
     );
 }
 
@@ -417,7 +388,7 @@ fn browser_job(yaml: &str) -> &str {
         .find("name: Browser Tests\n")
         .expect("Browser Tests job");
     let end = yaml[start..]
-        .find("name: Cycles Import Check")
+        .find("\n  ios-native-check:\n")
         .map_or(yaml.len(), |offset| start + offset);
     &yaml[start..end]
 }
@@ -798,48 +769,6 @@ fn ios_gate_status_and_comment_scenarios() {
     );
 }
 
-fn build_job(yaml: &str) -> &str {
-    yaml.split("\n  build:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  ios-native-check:").next())
-        .expect("build job")
-}
-
-/// A failed preview must not read as a failed build or block a merge, and a
-/// `[no preview]` title or a fork skips it.
-#[test]
-fn preview_steps_follow_the_build_and_cannot_fail_it() {
-    let yaml = web_app_check_main().to_string().expect("workflow yaml");
-    let build = build_job(&yaml);
-    let build_at = build.find("just build-dev").expect("bundle");
-    let deploy_at = build.find("scripts/preview/deploy.ts").expect("deploy");
-    assert!(
-        build_at < deploy_at,
-        "the deploy reuses the bundle: {build}"
-    );
-    assert!(
-        build.contains("--skip-build"),
-        "the deploy must not rebuild: {build}"
-    );
-    for name in [
-        "Configure AWS Credentials",
-        "Get or create preview ID",
-        "Validate bucket name",
-        "Deploy to S3",
-        "Comment on PR",
-    ] {
-        let step = build
-            .split(&format!("name: {name}"))
-            .nth(1)
-            .and_then(|rest| rest.split("\n    - ").next())
-            .unwrap_or_else(|| panic!("{name} step: {build}"));
-        assert!(step.contains("continue-on-error: true"), "{name}: {step}");
-        assert!(step.contains("[no preview]"), "{name}: {step}");
-        assert!(step.contains("web_artifact_changed"), "{name}: {step}");
-        assert!(step.contains("head.repo.full_name"), "{name}: {step}");
-    }
-}
-
 /// The checks run at once, and the step still fails, naming the check, when any
 /// one of them fails; every check's output is printed either way.
 #[test]
@@ -965,10 +894,10 @@ fn path_check_fetches_no_blobs_up_front() {
     );
 }
 
-/// PR jobs write the seed, so the job holding the preview's AWS credentials
-/// doesn't read it.
+/// Every web check restores the Nix seed; only the preview build, which holds
+/// AWS credentials, doesn't (`web_preview`).
 #[test]
-fn web_jobs_restore_the_nix_seed_except_the_build() {
+fn web_jobs_restore_the_nix_seed() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
     for (id, next) in [
         ("typescript", "generated-code"),
@@ -976,8 +905,7 @@ fn web_jobs_restore_the_nix_seed_except_the_build() {
         ("biome-check", "test"),
         ("test", "functional"),
         ("functional", "browser"),
-        ("browser", "cycles"),
-        ("cycles", "build"),
+        ("browser", "ios-native-check"),
     ] {
         let job = job(&yaml, id, next);
         assert!(
@@ -985,12 +913,71 @@ fn web_jobs_restore_the_nix_seed_except_the_build() {
             "{id} restores the Nix seed: {job}"
         );
     }
-    let build = build_job(&yaml);
-    assert!(!build.contains("seed-cache"), "{build}");
-    assert!(
-        build.contains("aws-access-key-id"),
-        "Build holds the preview credentials"
+    assert!(!yaml.contains("aws-access-key-id"), "{yaml}");
+}
+
+/// Typecheck and Biome build no wasm, so a manifest or toolchain change alone
+/// starts neither; the suites that build wasm still start on it.
+#[test]
+fn static_checks_skip_rust_manifest_changes() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let filters = yaml
+        .split("filters: |")
+        .nth(1)
+        .and_then(|rest| rest.split("id: filter").next())
+        .expect("path-check filters");
+    let (should_run, rest) = filters
+        .split_once("static_should_run:")
+        .expect("should_run, then static_should_run");
+    let (static_should_run, _) = rest.split_once("codegen_inputs:").expect("static block");
+    for manifest in ["'Cargo.toml'", "'Cargo.lock'", "'rust-toolchain.toml'"] {
+        assert!(should_run.contains(manifest), "{manifest}: {should_run}");
+        assert!(
+            !static_should_run.contains(manifest),
+            "{manifest}: {static_should_run}"
+        );
+    }
+    for path in [
+        "'apps/web/**'",
+        "'crates/folds/agent_fold/**'",
+        "'crates/agent_harness/sandbox_sizes.json'",
+        "'packages/sdk/**'",
+        "'.github/actions/setup-reqs-web/**'",
+    ] {
+        assert!(
+            static_should_run.contains(path),
+            "{path}: {static_should_run}"
+        );
+    }
+    for (id, next) in [("typescript", "generated-code"), ("biome-check", "test")] {
+        assert!(
+            job(&yaml, id, next).contains("needs.path-check.outputs.static_should_run == 'true'"),
+            "{id}"
+        );
+    }
+    for (id, next) in [("test", "functional"), ("functional", "browser")] {
+        assert!(
+            job(&yaml, id, next).contains("needs.path-check.outputs.should_run == 'true'"),
+            "{id}"
+        );
+    }
+}
+
+/// The import cycle lint runs in Biome Check, over both packages.
+#[test]
+fn biome_check_runs_the_import_cycle_lint() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let biome = job(&yaml, "biome-check", "test");
+    assert_eq!(
+        biome
+            .matches(
+                "biome lint --changed --no-errors-on-unmatched --only=suspicious/noImportCycles"
+            )
+            .count(),
+        2,
+        "{biome}"
     );
+    assert!(!yaml.contains("\n  cycles:\n"), "{yaml}");
 }
 
 /// Runs the schema detection step in a blobless clone, as path-check checks
