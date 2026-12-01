@@ -31,6 +31,9 @@ use crate::domain::migrations::{IndexedMigration, MigrationNumber};
 use crate::domain::ports::BrainMigrations;
 use crate::inbound::http::AfterPush;
 
+/// Most agents one listing returns; the CLI asks in batches.
+const MAX_LISTED_AGENTS: u32 = 500;
+
 /// Router state.
 pub struct BrainMigrationsRouterState<Service, Auth> {
     service: Arc<Service>,
@@ -171,7 +174,10 @@ async fn unasked<Service: BrainMigrations, Auth: MacroAuthorizationService>(
     Query(query): Query<UnaskedQuery>,
 ) -> Result<Json<AgentsResponse>, BrainMigrationHttpError> {
     Ok(Json(AgentsResponse {
-        agents: state.service.unasked(number, query.limit).await?,
+        agents: state
+            .service
+            .unasked(number, query.limit.min(MAX_LISTED_AGENTS))
+            .await?,
     }))
 }
 
@@ -186,7 +192,7 @@ async fn waiting<Service: BrainMigrations, Auth: MacroAuthorizationService>(
     Ok(Json(AgentsResponse {
         agents: state
             .service
-            .waiting(number, older_than, query.limit)
+            .waiting(number, older_than, query.limit.min(MAX_LISTED_AGENTS))
             .await?,
     }))
 }

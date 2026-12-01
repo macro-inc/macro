@@ -263,7 +263,7 @@ async fn asking_commits_the_manifest_and_program_indexes_and_wakes() {
     assert!(manifest.contains("status: requested"), "{manifest}");
     assert_eq!(
         store.commits.lock().unwrap().as_slice(),
-        ["Ask for migration 02: Rename a key\n\nMacro-Migration: 2"]
+        ["Ask for migration 02: Rename a key\n\nMacro-Migration-Request: 2"]
     );
     let rows = migrations.status(&agent()).await.unwrap();
     assert_eq!(rows.len(), 1);

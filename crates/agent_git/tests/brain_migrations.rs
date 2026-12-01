@@ -308,7 +308,7 @@ async fn a_teammate_is_asked_and_its_answer_is_indexed_after_its_push(pool: PgPo
     let log = git(&checkout, &["log", "-1", "--format=%an%n%B"]).await;
     let log = String::from_utf8(log.stdout).unwrap();
     assert!(log.starts_with("Macro\nAsk for migration 02: "), "{log}");
-    assert!(log.contains("Macro-Migration: 2"), "{log}");
+    assert!(log.contains("Macro-Migration-Request: 2"), "{log}");
 
     // A reminder while it waits: a new requested_at only.
     let waiting = client.waiting_on_migration(number, 0, 10).await.unwrap();

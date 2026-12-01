@@ -121,11 +121,12 @@ impl<Records, Store, Wake> BrainMigrationService<Records, Store, Wake> {
     }
 }
 
-/// The commit message that asks: `Ask for migration 02: <title>`, with the
-/// trailer the teammate's own commits carry.
+/// The commit message that asks: `Ask for migration 02: <title>`. Its
+/// trailer is not the teammate's `Macro-Migration`, which marks the commit
+/// that applied it.
 fn ask_message(verb: &str, number: MigrationNumber, title: &str) -> String {
     format!(
-        "{verb} migration {number}: {title}\n\nMacro-Migration: {}",
+        "{verb} migration {number}: {title}\n\nMacro-Migration-Request: {}",
         number.get()
     )
 }
