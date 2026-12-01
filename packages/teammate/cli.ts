@@ -45,6 +45,7 @@ import { stayOnline } from './behavior/capabilities/chat/presence.ts';
 import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
+import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -210,7 +211,10 @@ const run = async (): Promise<void> => {
             ensureIntroduction(base, assistant.decorations.schedules)
           );
           const systemPrompt = await phase('agent.start.charter', async () =>
-            charter((await base.disk.read(base.config.charter)) ?? '')
+            charter({
+              principles: await readPrinciples(base),
+              standing: (await base.disk.read(base.config.charter)) ?? '',
+            })
           );
           const started = outsideStart.run(() =>
             assistant.run(parallel({ systemPrompt, ...scripts }))
