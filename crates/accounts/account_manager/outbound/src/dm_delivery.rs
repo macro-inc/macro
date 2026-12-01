@@ -17,7 +17,7 @@ use messages::domain::{
 use rootcause::prelude::ResultExt;
 use uuid::Uuid;
 
-use crate::domain::{models::CARD_TAG, ports::AccountManagerDelivery};
+use account_manager_core::{models::CARD_TAG, ports::AccountManagerDelivery};
 
 /// Delivery through the shared channel and message services.
 pub struct DmAccountManagerDelivery<C, A> {

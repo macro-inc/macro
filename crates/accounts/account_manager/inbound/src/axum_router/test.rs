@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{
+use account_manager_core::{
     models::{AccountManagerDecision, AccountManagerRole},
     ports::ClaimedCredential,
 };

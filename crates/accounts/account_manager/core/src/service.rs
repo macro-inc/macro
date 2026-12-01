@@ -8,11 +8,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use user_api_key::domain::models::UserApiKey;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use crate::models::{
     AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantStatus,
     AccountManagerRole, RESPONSE_WINDOW,
 };
-use crate::domain::ports::{
+use crate::ports::{
     AccountManagerDelivery, AccountManagerRepo, AccountManagerService, ClaimedCredential,
 };
 

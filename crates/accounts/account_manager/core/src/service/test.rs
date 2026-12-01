@@ -5,7 +5,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::ports::OpenedRequest;
+use crate::ports::OpenedRequest;
 
 fn user(id: &'static str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap()

@@ -21,7 +21,7 @@ use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::{
+use account_manager_core::{
     models::{
         AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerRole,
     },
@@ -179,7 +179,7 @@ pub async fn request_account_manager_handler<S, Auth>(
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Json(body): Json<RequestAccountManagerBody>,
-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -213,7 +213,7 @@ where
 pub async fn list_account_managers_handler<S, Auth>(
     State(state): State<AccountManagerRouterState<S, Auth>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
-) -> Result<Json<AccountManagersList>, AccountManagerError>
+) -> Result<Json<AccountManagersList>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -245,7 +245,7 @@ pub async fn get_account_manager_grant_handler<S, Auth>(
     State(state): State<AccountManagerRouterState<S, Auth>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerGrantParams>,
-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -281,7 +281,7 @@ pub async fn respond_to_account_manager_request_handler<S, Auth>(
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
     Json(body): Json<RespondToAccountManagerRequestBody>,
-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -324,7 +324,7 @@ pub async fn claim_account_manager_token_handler<S, Auth>(
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
-) -> Result<Json<ClaimedAccountManagerToken>, AccountManagerError>
+) -> Result<Json<ClaimedAccountManagerToken>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -361,7 +361,7 @@ pub async fn revoke_account_manager_grant_handler<S, Auth>(
     State(state): State<AccountManagerRouterState<S, Auth>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerGrantParams>,
-) -> Result<Json<AccountManagerGrant>, AccountManagerError>
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
@@ -373,9 +373,15 @@ where
     Ok(Json(grant))
 }
 
-impl IntoResponse for AccountManagerError {
+/// HTTP response mapping for account manager use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct AccountManagerApiError(#[from] AccountManagerError);
+
+impl IntoResponse for AccountManagerApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let Self(error) = self;
+        let status_code = match &error {
             AccountManagerError::NotFound => StatusCode::NOT_FOUND,
             AccountManagerError::Forbidden(_) => StatusCode::FORBIDDEN,
             AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
@@ -383,9 +389,9 @@ impl IntoResponse for AccountManagerError {
             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             AccountManagerError::Internal(_) => {
-                tracing::error!(error=?self, "account manager internal server error");
+                tracing::error!(error=?error, "account manager internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),

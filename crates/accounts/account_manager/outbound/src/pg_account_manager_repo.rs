@@ -8,10 +8,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use account_manager_core::models::{
     AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus, AccountManagerRole,
 };
-use crate::domain::ports::{AccountManagerRepo, OpenedRequest};
+use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
 /// Errors from the Postgres repository.
 #[derive(Debug, thiserror::Error)]

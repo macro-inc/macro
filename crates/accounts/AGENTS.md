@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`account_manager`](account_manager/AGENTS.md) | Part of account security: lets an agent account (`User."isAgent"`) manage a person's account. |
+| [`account_manager/core`](account_manager/core/AGENTS.md) (package `account_manager_core`) | Part of `account_manager`: the domain: models, ports and services. No I/O. |
+| [`account_manager/inbound`](account_manager/inbound/AGENTS.md) (package `account_manager_inbound`) | Part of `account_manager`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`account_manager/outbound`](account_manager/outbound/AGENTS.md) (package `account_manager_outbound`) | Part of `account_manager`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`gtm_invite`](gtm_invite/AGENTS.md) | Belongs to growth/GTM tooling: personal, time-limited signup links Macro staff create for prospects. |
 | [`last_online_tracker`](last_online_tracker/AGENTS.md) | Belongs to notifications/presence: tracks each user's last-seen timestamp in Redis, written off the hot path through a background worker, for presence and notification … |
 | [`microsoft_oauth_grant_db_utils`](microsoft_oauth_grant_db_utils/AGENTS.md) | Compatibility helpers for encrypted Microsoft OAuth envelopes in the legacy `microsoft_oauth_grants` table, keyed by owner and normalized email address. |
