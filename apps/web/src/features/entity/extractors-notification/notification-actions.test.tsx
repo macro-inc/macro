@@ -104,7 +104,10 @@ describe('useNotificationStackActions', () => {
     expect(mocks.override).toHaveBeenCalledExactlyOnceWith(['n1', 'n2'], true);
     expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith(
       'Marked as done',
-      expect.anything()
+      expect.objectContaining({ duration: 3_000 })
+    );
+    expect(mocks.toast.success.mock.calls[0]).not.toHaveProperty(
+      '1.hideOnMobile'
     );
     expect(mocks.done).toHaveBeenCalledWith(['n1', 'n2']);
 

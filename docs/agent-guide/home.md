@@ -6,7 +6,7 @@ Touch devices render the Inbox as **Notifications**: a floating Signal/Noise
 pill strip with a leading filter drawer (Status and Type), pull-to-refresh,
 and swipe-left to mark done. A swiped row folds away, divider and all, before
 it leaves; a row the feed keeps (the viewer's own work) unfolds again once the
-done settles. The touch list shows no Undo for a done. On touch, Signal is a pure notification feed — the viewer's own
+done settles. A done shows the same **Marked as done** notice as desktop, as a pill above the dock with Undo; swipe the pill sideways to dismiss it. On touch, Signal is a pure notification feed — the viewer's own
 touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
@@ -43,6 +43,15 @@ first page of the list lists it, or one requested 30 seconds or more after it
 lacks it, and that page then decides (a continuation page decides nothing);
 marking it done removes it at once, while only seeing it leaves it in place, as
 the server does.
+
+Every Mark Done (Home and its notification stacks, the Notifications inbox,
+Mail's lists and thread view, by click, E or swipe) shares one **Marked as
+done** notice (`next-soup/actions/marked-done-notice.ts`): each done changes
+the open notice in place and restarts its 3 seconds, so a run of dones never
+stacks or queues. Its Undo takes back the latest done; Cmd/Ctrl+Z (Z in Mail)
+walks back through the earlier ones, and × closes it for good. A done that only
+partly applied gets a notice of its own. Check a run of three on desktop and
+at 390px.
 
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older

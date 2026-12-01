@@ -888,6 +888,40 @@ describe('pending delegated Done', () => {
   });
 });
 
+describe('the Marked as done notice', () => {
+  it('keeps one notice through a run of dones, shown on phones too', async () => {
+    const { action } = mount();
+    await action.execute([email('first')]);
+    await action.execute([email('second')]);
+
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.success).toHaveBeenLastCalledWith(
+      'Marked as done',
+      expect.objectContaining({ replace: 1 })
+    );
+    for (const [, options] of mocks.toast.success.mock.calls as unknown as [
+      string,
+      object,
+    ][]) {
+      expect(options).not.toHaveProperty('hideOnMobile');
+    }
+  });
+
+  it('leaves the latest done\u2019s notice up when an earlier done is undone', async () => {
+    const { action, undo } = mount();
+    const handles: UndoHandle[] = [];
+    const onUndoHandle = (handle: UndoHandle) => handles.push(handle);
+    await action.execute([email('first')], undefined, { onUndoHandle });
+    await action.execute([email('second')], undefined, { onUndoHandle });
+    mocks.toast.dismiss.mockClear();
+
+    await handles[0].undo();
+    expect(mocks.toast.dismiss).not.toHaveBeenCalled();
+    await undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledExactlyOnceWith(1);
+  });
+});
+
 describe('redo of a GraphQL Done', () => {
   it('announces as its rows hide; an Undo reverses at once and waits for the redo to land', async () => {
     const { action, undo } = mount();
