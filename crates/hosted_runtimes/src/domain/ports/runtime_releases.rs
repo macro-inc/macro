@@ -31,7 +31,11 @@ pub trait RuntimeReleaseCatalog: Send + Sync {
     ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send {
         async move {
             let versions = self.list_versions().await?;
-            for version in versions.iter().rev().filter(|version| version.pre.is_empty()) {
+            for version in versions
+                .iter()
+                .rev()
+                .filter(|version| version.pre.is_empty())
+            {
                 match self.get(version).await {
                     Ok(Some(release)) => return Ok(Some(release)),
                     Ok(None) => {

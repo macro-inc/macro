@@ -46,7 +46,7 @@ fn listing(keys: &[&str], next: Option<&str>) -> ResponseTemplate {
 fn record(version: &str, major: u64) -> String {
     serde_json::json!({
         "version": version, "sourceSha": SHA, "digest": DIGEST,
-        "muppetApi": 5, "major": major, "packages": {},
+        "muppetApi": 5, "major": major, "drvPath": "/nix/store/aaaaaaaa-macro-agent-runtime-0.0.0.drv", "packages": {},
     })
     .to_string()
 }

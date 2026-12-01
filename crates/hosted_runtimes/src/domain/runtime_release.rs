@@ -1,9 +1,11 @@
-//! The teammate runtime release catalog: one immutable record per
-//! `packages/teammate` version, `agent-runtime-bundles/releases/<version>.json`
+//! The teammate runtime release catalog: one immutable record per released
+//! runtime, `agent-runtime-bundles/releases/<version>.json`
 //! in the Nix cache bucket, which the `Teammate runtime release` workflow
 //! creates on `main`. A record names the commit whose bundle
 //! (`agent-runtime-bundles/<sha>/runtime.tar.zst`) is that version, and the
-//! bundle's SHA-256. Read through [`crate::domain::ports::RuntimeReleaseCatalog`].
+//! bundle's SHA-256 and the derivation it was built from. The workflow
+//! numbers the patch itself: `packages/teammate`'s `version` owns
+//! major.minor. Read through [`crate::domain::ports::RuntimeReleaseCatalog`].
 
 use semver::Version;
 use serde::Deserialize;
@@ -22,6 +24,7 @@ pub struct RuntimeRelease {
     digest: String,
     muppet_api: u64,
     major: u64,
+    drv_path: String,
 }
 
 /// Why a release record was refused.
@@ -59,6 +62,9 @@ pub enum RuntimeReleaseError {
     /// `digest` is not a lowercase SHA-256.
     #[error("digest is not a SHA-256")]
     Digest,
+    /// `drvPath` is not a Nix store derivation path.
+    #[error("drvPath is not a derivation path")]
+    DrvPath,
 }
 
 /// The fields the workflow writes; others (`packages`) are ignored, so a
@@ -71,6 +77,7 @@ struct Record {
     digest: String,
     muppet_api: u64,
     major: u64,
+    drv_path: String,
 }
 
 fn lowercase_hex(value: &str, len: usize) -> bool {
@@ -140,12 +147,20 @@ impl RuntimeRelease {
         if !lowercase_hex(&record.digest, 64) {
             return Err(RuntimeReleaseError::Digest);
         }
+        let derivation = record
+            .drv_path
+            .strip_prefix("/nix/store/")
+            .and_then(|name| name.strip_suffix(".drv"));
+        if !derivation.is_some_and(|name| !name.is_empty() && !name.contains('/')) {
+            return Err(RuntimeReleaseError::DrvPath);
+        }
         Ok(Self {
             version,
             source_sha: record.source_sha,
             digest: record.digest,
             muppet_api: record.muppet_api,
             major: record.major,
+            drv_path: record.drv_path,
         })
     }
 
@@ -173,6 +188,11 @@ impl RuntimeRelease {
     /// which an agent on the old template can't take.
     pub fn major(&self) -> u64 {
         self.major
+    }
+
+    /// The `.#macro-agent-runtime` derivation the release was built from.
+    pub fn drv_path(&self) -> &str {
+        &self.drv_path
     }
 
     /// The bundle's archive key in the bucket.

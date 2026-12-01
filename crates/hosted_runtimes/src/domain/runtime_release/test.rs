@@ -5,6 +5,7 @@ use crate::domain::fakes::FakeReleaseCatalog;
 use crate::domain::ports::RuntimeReleaseCatalog;
 
 const SHA: &str = "4f5c7d69c7fc685164701f4ec0a0b9b1768430a6";
+const DRV: &str = "/nix/store/aaaaaaaa-macro-agent-runtime-0.0.0.drv";
 const DIGEST: &str = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c";
 
 fn version(text: &str) -> Version {
@@ -19,6 +20,7 @@ fn record(version: &str, major: u64) -> String {
         "digest": DIGEST,
         "muppetApi": 5,
         "major": major,
+        "drvPath": DRV,
         "packages": {"teammate": version, "muppet": "0.0.0", "sdk": "1.2.3", "observability": "0.1.0"},
     })
     .to_string()
@@ -41,6 +43,7 @@ fn parses_the_record_the_workflow_writes() {
     assert_eq!(release.digest(), DIGEST);
     assert_eq!(release.muppet_api(), 5);
     assert_eq!(release.major(), 0);
+    assert_eq!(release.drv_path(), DRV);
     assert_eq!(
         release.bundle_key(),
         format!("agent-runtime-bundles/{SHA}/runtime.tar.zst")
@@ -64,6 +67,13 @@ fn refuses_records_that_are_not_the_release_at_their_key() {
         ("digest", serde_json::json!(&DIGEST[1..]), "digest"),
         ("muppetApi", serde_json::json!(-1), "release record"),
         ("digest", serde_json::Value::Null, "release record"),
+        (
+            "drvPath",
+            serde_json::json!("/nix/store/x.drv/y"),
+            "drvPath",
+        ),
+        ("drvPath", serde_json::json!("/tmp/x.drv"), "drvPath"),
+        ("drvPath", serde_json::Value::Null, "release record"),
     ] {
         let mut invalid = valid.clone();
         invalid[field] = value;
