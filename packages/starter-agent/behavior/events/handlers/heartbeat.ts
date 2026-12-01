@@ -17,14 +17,15 @@ import {
   watched,
 } from '../../capabilities/heartbeat/schedules.ts';
 import { beat } from '../../capabilities/heartbeat/tick.ts';
-import { prefix as laterPrefix } from '../../capabilities/later/index.ts';
+import {
+  prefix as laterPrefix,
+  quietPrefix,
+} from '../../capabilities/later/index.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import { millisecondsSince, recordOutcome } from './outcome.ts';
 
 const schedulesSource = 'schedules';
-/** A task handed over with doLater, from its run's start to its end. */
-const taskSpan = 'agent.task';
-/** Any other schedule that wakes the agent. */
+/** A schedule that wakes the agent. */
 const scheduledWakeSpan = 'agent.scheduled_wake';
 const reason = 'reason';
 const Firing = z.object({ name: z.string() });
@@ -102,6 +103,13 @@ export const heartbeatHandlers = (clock: {
           return;
         }
 
+        // A task, or a check on one: the later area runs those.
+        if (
+          fired.name.startsWith(laterPrefix) ||
+          fired.name.startsWith(quietPrefix)
+        )
+          return;
+
         // A schedule that says in its data what it does. A send that fails
         // throws, so a watch stays for its next firing.
         const file = watched(fired);
@@ -124,14 +132,12 @@ export const heartbeatHandlers = (clock: {
           await finish();
           return;
         }
-        // A task's run is one span, in the trace of the hand-over that set it.
-        const task = fired.name.startsWith(laterPrefix);
+        // A wake's run is one span, in the trace of whatever set it.
         void trackMaintenanceTask(() =>
           context
             .trace(
-              task ? taskSpan : scheduledWakeSpan,
+              scheduledWakeSpan,
               async (span) => {
-                if (task) span.set('agent.task_id', fired.name);
                 const queued = millisecondsSince(
                   fired.due,
                   context.clock.now()

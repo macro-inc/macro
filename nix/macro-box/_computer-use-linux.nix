@@ -8,18 +8,19 @@ let
 in
 pkgs.rustPlatform.buildRustPackage (finalAttrs: {
   pname = "computer-use-linux";
-  version = "0.7.49";
+  version = "0.7.66";
   src = pkgs.fetchFromGitHub {
     owner = "agent-sh";
     repo = "computer-use-linux";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-7tjEYla8l86n0OuOJCY0U33qUmpgtV+INEBuTQOGkQE=";
+    hash = "sha256-mwcG1HUc7oSARZMMfdsIJr8dlhs265u/ll+L7z4WzKo=";
   };
-  cargoHash = "sha256-qxyuguEdgmnS+v405AlEURHJ1apl9pmiEfLvOhN7HfY=";
+  cargoHash = "sha256-HPWHILI2uusVgrAcPRWxmM5QJ+QLLuX+/VfmHRYoTMY=";
   nativeBuildInputs = [ pkgs.makeWrapper ];
   # Its tests drive a live desktop session and compositor.
   doCheck = false;
-  # xkbcommon is loaded with dlopen; the rest are programs it runs by name.
+  # Programs it runs by name. (libxkbcommon was for its dlopen up to 0.7.49;
+  # 0.7.66 parses keymaps itself, so that prefix is harmless and can go.)
   postInstall = ''
     for program in $out/bin/*; do
       wrapProgram "$program" \

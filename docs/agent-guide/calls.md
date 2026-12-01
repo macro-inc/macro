@@ -37,9 +37,16 @@ Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
 
-Channel navigation carries `join_call=<callId>` for a selected call,
+Channel navigation uses `open_call_tab=<callId>` to show a selected call's
+waiting room without joining, and `open_call_tab=true` to return to its call tab.
+The waiting room retains that session across channel history restoration and
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
+Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
-`join_call=start` only for an explicit new-call action. Each intent is consumed
+`join_call=start` only for an explicit new-call action. Each join intent is consumed
 once. A retry retains the original call ID, including after a Start request
 allocated a session but media connection failed. If Start timed out before its
 response arrived, Retry waits for that request instead of sending another Start.
@@ -108,9 +115,14 @@ Call cues follow the speaker selected in the call controls; notification sounds
 and settings previews still use the system-default output. Outside a call, or
 with no speaker selected, cues play without taking the device's audio session,
 so music or podcasts from other apps keep playing on iPhone. Mouse, touch, Enter,
-and Space activation unlock audio, including when enabling sounds. A browser
-that cannot resume audio promptly drops the cue rather than replaying it on a
-later click.
+and Space activation unlock call audio only while a browser call is starting
+or running and Call sounds is on; the Join or Start tap itself unlocks it. When
+the call ends, audio suspends after the leave chime, and it also suspends while
+the page is hidden, resuming for the next cue or tap. The player lives in the
+call provider rather than around each call: the leave chime plays as the call
+state clears, and the player holds no audio context until a call unlocks it. A
+browser that cannot resume audio promptly drops the cue rather than replaying
+it on a later click.
 
 `Call/primitives/call-sounds.ts` exchanges explicit visit announcements over the
 room's reliable data channel; RTC roster changes never make sounds. Announcements
@@ -257,7 +269,14 @@ Within about 30 seconds the backend registers a Granola webhook at the widest
 scope the key allows, and removing or disabling the connection stops sync. Notes
 whose first summary is generated, edited, or shared after that are imported as
 private calls about a minute after Granola finishes the summary, and appear in
-Soup lists without a refresh; history is not backfilled. Imported calls appear
+Soup lists without a refresh. For users the backend flag
+`enable-granola-backfill` opts in (off by default), earlier notes the key can
+see are imported too once the webhook is registered, newest first, 10 notes at
+a time, with up to 4,096 continuation pages per traversal. Deleted notes are
+skipped, and a note already imported by a webhook
+updates the same call rather than adding one. Connecting Granola again repeats
+that backfill without duplicating calls. A meeting without a transcript is
+dated by its calendar event, else by when its note was created. Imported calls appear
 in `All` and `Attended`, never in a channel's `Calls` tab, and open in the
 normal call detail with title, summary, attendees
 (shown as guests), and transcript but no recording. Rename and delete do not

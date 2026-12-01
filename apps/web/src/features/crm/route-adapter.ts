@@ -172,27 +172,30 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
     );
   };
 
-  const openMerged = useOpenMergedRecord((survivor) => {
-    const before = records().slice(0, -1);
-    // A trail that passed the record that stays goes back to it.
-    const earlier = before.findIndex(
-      (record) =>
-        record.type === survivor.type &&
-        record.id.toLowerCase() === survivor.id.toLowerCase()
-    );
-    // The merged record's tab and Discussion message are the one that
-    // stays's; a new seek scrolls its Discussion to the message.
-    const commentId = recordSearch.commentId;
-    showRecord(
-      earlier === -1
-        ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
-        : before.slice(0, earlier + 1),
-      params.section,
-      true,
-      true,
-      commentId ? { commentId, seek: crypto.randomUUID() } : undefined
-    );
-  });
+  const openMerged = useOpenMergedRecord(
+    (survivor) => {
+      const before = records().slice(0, -1);
+      // A trail that passed the record that stays goes back to it.
+      const earlier = before.findIndex(
+        (record) =>
+          record.type === survivor.type &&
+          record.id.toLowerCase() === survivor.id.toLowerCase()
+      );
+      // The merged record's tab and Discussion message are the one that
+      // stays's; a new seek scrolls its Discussion to the message.
+      const commentId = recordSearch.commentId;
+      showRecord(
+        earlier === -1
+          ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
+          : before.slice(0, earlier + 1),
+        params.section,
+        true,
+        true,
+        commentId ? { commentId, seek: crypto.randomUUID() } : undefined
+      );
+    },
+    () => recordSearch.commentId || undefined
+  );
 
   const showList = (next: string, replace?: boolean) => {
     const pipelineId = pipelineIdOfTab(next);

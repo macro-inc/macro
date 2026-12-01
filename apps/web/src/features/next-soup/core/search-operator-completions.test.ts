@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type SearchOperatorValues,
   searchOperatorCompletions,
+  searchOperatorTypedWhole,
 } from './search-operator-completions';
 
 const VALUES: SearchOperatorValues = {
@@ -49,6 +50,25 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('inbox:te')).toEqual(['inbox:team@example.com']);
     expect(inserts('in:#q')).toEqual(['in:#"Q3 launch"']);
     expect(inserts('in:inbox')).toEqual([]);
+  });
+
+  it('offers only the operators a scoped field applies', () => {
+    const scoped = (text: string) =>
+      searchOperatorCompletions(text, VALUES, {
+        kinds: ['channel'],
+        operators: ['from'],
+      }).map((row) => row.insert);
+    expect(scoped('fr')).toEqual(['from:']);
+    expect(scoped('launch from:')).toEqual(['from:me', 'from:ana@example.com']);
+    expect(inserts('ana')).toEqual([
+      'from:ana@example.com',
+      'assignee:ana@example.com',
+    ]);
+    expect(scoped('ana')).toEqual(['from:ana@example.com']);
+    expect(scoped('ty')).toEqual([]);
+    expect(scoped('tasks')).toEqual([]);
+    expect(scoped('tag:t')).toEqual([]);
+    expect(scoped('assignee:')).toEqual([]);
   });
 
   it('writes a channel as it can be typed, quotes left out', () => {
@@ -100,5 +120,17 @@ describe('searchOperatorCompletions', () => {
   it('offers nothing once the operator is whole', () => {
     expect(inserts('type:task')).toEqual([]);
     expect(inserts('assignee:me')).toEqual([]);
+  });
+});
+
+describe('searchOperatorTypedWhole', () => {
+  it('knows an operator a row would write, quoted or not', () => {
+    expect(searchOperatorTypedWhole('budget in:#launch', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#"launch"', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#"Q3 launch"', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('TYPE:Task', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('in:#lau', VALUES)).toBe(false);
+    expect(searchOperatorTypedWhole('status:in', VALUES)).toBe(false);
+    expect(searchOperatorTypedWhole('assignee:ana', VALUES)).toBe(false);
   });
 });

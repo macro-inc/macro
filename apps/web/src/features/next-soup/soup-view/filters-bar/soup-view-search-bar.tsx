@@ -3,9 +3,13 @@ import {
   searchNameBeingTyped,
   searchOperatorBeingTyped,
   searchOperatorCompletions,
+  searchOperatorTypedWhole,
   searchTokenAtEnd,
 } from '@app/features/next-soup/core/search-operator-completions';
-import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
+import type {
+  SearchOperatorBinding,
+  SearchOperatorScope,
+} from '@app/features/next-soup/core/search-operators';
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -24,9 +28,11 @@ import {
   $isRangeSelection,
   $isTextNode,
   $selectAll,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
+  KEY_ENTER_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -44,9 +50,28 @@ import { Portal } from 'solid-js/web';
 import { createSearchOperatorLookup } from '../search-operator-lookup';
 import { searchOperatorHighlights } from './search-operator-highlight';
 import { SearchOperatorSuggestions } from './search-operator-suggestions';
-import { createSearchOperatorValues } from './search-operator-values';
+import {
+  createSearchOperatorValues,
+  createSearchPeopleValues,
+} from './search-operator-values';
 
-type SearchbarVariant = 'filled' | 'secondary';
+/**
+ * `inline` draws the editor alone, with no pill, icon or clear button, for a
+ * bar that frames the field itself (find in a channel). Its rows span that
+ * bar: they sit under the nearest positioned box around the field.
+ */
+type SearchbarVariant = 'filled' | 'secondary' | 'inline';
+
+/**
+ * What Enter, Escape and the arrows do when no suggestion row takes them, for
+ * a host that owns those keys: find in a channel submits and steps through
+ * its matches.
+ */
+type SearchbarKeys = {
+  enter: (event: KeyboardEvent) => void;
+  escape: () => void;
+  arrow: (direction: 'up' | 'down') => void;
+};
 interface SoupSearchbarProps {
   variant?: SearchbarVariant;
   autoFocus?: boolean;
@@ -63,10 +88,12 @@ interface SoupSearchbarProps {
   floatingSuggestions?: boolean;
 }
 
-// Both variants draw the shared SearchBar pill; they differ only in emphasis.
+// Both pill variants draw the shared SearchBar pill; they differ only in
+// emphasis. The inline variant draws no pill.
 const variantStyles: Record<SearchbarVariant, string> = {
   filled: 'text-ink-muted focus-within:text-ink',
   secondary: 'text-ink-muted hover:text-ink focus-within:text-ink',
+  inline: 'text-ink',
 };
 
 /**
@@ -171,10 +198,15 @@ export function SearchbarInput(
     onChange: (value: string) => void;
     onPauseChange?: (paused: boolean) => void;
     onConnect?: (controls: EditorControls) => void;
+    /** Cmd/Ctrl+Enter, which otherwise leaves the field like Enter. */
+    onSubmit?: () => void;
     shortcut?: string;
     label?: string;
     /** What openers' tokens in the field stand for, drawn as operators. */
     bindings?: readonly SearchOperatorBinding[];
+    /** What the field searches, when less than everything. */
+    scope?: SearchOperatorScope;
+    keys?: SearchbarKeys;
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the host.
@@ -199,13 +231,17 @@ export function SearchbarInput(
     const names = ['assignee', 'author', 'from'];
     return names.includes(typed.name) ? typed.value : undefined;
   };
-  const operatorValues = props.operators
-    ? createSearchOperatorValues(personTyped)
-    : undefined;
+  const operatorValues = untrack(() => {
+    if (!props.operators) return undefined;
+    // A scoped field offers people only, so it reads nothing else.
+    return props.scope
+      ? createSearchPeopleValues(personTyped)
+      : createSearchOperatorValues(personTyped);
+  });
   const [dismissedFor, setDismissedFor] = createSignal<string>();
   const operatorRows = createMemo(() =>
     operatorValues && focused() && dismissedFor() !== fieldText()
-      ? searchOperatorCompletions(fieldText(), operatorValues())
+      ? searchOperatorCompletions(fieldText(), operatorValues(), props.scope)
       : []
   );
   // The active row belongs to the text it was chosen for; typing resets it.
@@ -242,20 +278,23 @@ export function SearchbarInput(
     .withMentions({ sources: ['users'], disableMentionTracking: true })
     .withHistory({ timeGap: 400 })
     .onChange(publish)
-    .onEnter(() => {
+    .onEnter((event) => {
       if (editor.controls.isInlineMenuOpen()) return false;
-      const row = operatorRows()[activeIndex()];
-      if (row) {
-        pickOperator(row);
+      if (props.keys) {
+        props.keys.enter(event);
+        return true;
+      }
+      if (props.onSubmit && (event.metaKey || event.ctrlKey)) {
+        if (event.isComposing) return false;
+        props.onSubmit();
         return true;
       }
       editor.controls.blur();
       return true;
     })
     .onEscape(() => {
-      if (operatorRows().length > 0) {
-        setDismissedFor(fieldText());
-        setActiveRow({ text: '', index: -1 });
+      if (props.keys) {
+        props.keys.escape();
         return true;
       }
       editor.controls.blur();
@@ -263,17 +302,41 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
-    .use(searchOperatorHighlights(() => props.bindings ?? []))
+    .use(
+      searchOperatorHighlights(
+        () => props.bindings ?? [],
+        () => props.scope
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        KEY_ENTER_COMMAND,
+        (event) => {
+          // The editor turns Shift+Enter into a new line before `onEnter`
+          // sees it; a host that owns the keys takes it (the previous match).
+          if (!props.keys || !event?.shiftKey) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          props.keys.enter(event);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
     .use((lex) =>
       lex.registerCommand(
         KEY_ARROW_DOWN_COMMAND,
-        () => {
+        (event) => {
           if (editor.controls.isInlineMenuOpen()) return false;
-          // Past the last row the keyboard goes on to the results, as Mail's.
-          if (activeIndex() < operatorRows().length - 1) {
-            moveActive(1);
+          if (props.keys) {
+            event?.preventDefault();
+            if (operatorRows().length === 0) props.keys.arrow('down');
             return true;
           }
+          // Shift or Alt with it extends the selection, as in any field.
+          if (event?.shiftKey || event?.altKey) return false;
+          // Past the last row the keyboard goes on to the results, as Mail's.
           lex.getRootElement()?.blur();
           return true;
         },
@@ -283,9 +346,11 @@ export function SearchbarInput(
     .use((lex) =>
       lex.registerCommand(
         KEY_ARROW_UP_COMMAND,
-        () => {
-          if (operatorRows().length === 0 || activeIndex() < 0) return false;
-          moveActive(-1);
+        (event) => {
+          if (!props.keys || operatorRows().length > 0) return false;
+          if (editor.controls.isInlineMenuOpen()) return false;
+          event?.preventDefault();
+          props.keys.arrow('up');
           return true;
         },
         COMMAND_PRIORITY_HIGH
@@ -319,7 +384,71 @@ export function SearchbarInput(
       selection.insertText(row.kind === 'name' ? row.insert : `${row.insert} `);
     });
   };
+  const dismissRows = () => {
+    setDismissedFor(fieldText());
+    setActiveRow({ text: '', index: -1 });
+  };
+  // The row Enter and Tab take: the highlighted one, or the first while an
+  // operator is still being typed. A plain word, or an operator typed whole,
+  // is a search already, so Enter runs it and Tab moves on.
+  const rowToTake = () => {
+    const rows = operatorRows();
+    const highlighted = rows[activeIndex()];
+    if (highlighted) return highlighted;
+    const typed = typing();
+    if (!typed || 'prefix' in typed || !operatorValues) return undefined;
+    if (searchOperatorTypedWhole(fieldText(), operatorValues())) {
+      return undefined;
+    }
+    return rows[0];
+  };
+  // An arrow the rows don't take goes on to the results, so they close. A
+  // host that owns the arrows (find in a channel) keeps the keyboard in the
+  // field, and the rows with it.
+  const leaveRows = () => {
+    if (!props.keys) dismissRows();
+    return false;
+  };
+  /** Does what `event` does to the open rows; false when they don't take it. */
+  const takeRowKey = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return false;
+    }
+    const rows = operatorRows();
+    const active = activeIndex();
+    switch (event.key) {
+      case 'ArrowDown':
+        if (active >= rows.length - 1) return leaveRows();
+        moveActive(1);
+        return true;
+      case 'ArrowUp':
+        if (active < 0) return leaveRows();
+        moveActive(-1);
+        return true;
+      case 'Enter': {
+        const row = rowToTake();
+        if (!row) return false;
+        pickOperator(row);
+        return true;
+      }
+      case 'Tab': {
+        const row = rowToTake();
+        if (!row) {
+          dismissRows();
+          return false;
+        }
+        pickOperator(row);
+        return true;
+      }
+      case 'Escape':
+        dismissRows();
+        return true;
+      default:
+        return false;
+    }
+  };
   const hasContent = () => !!markdown().trim();
+  const inline = () => props.variant === 'inline';
   const suggestions = () => (
     <SearchOperatorSuggestions
       rows={operatorRows()}
@@ -352,6 +481,29 @@ export function SearchbarInput(
       window.removeEventListener('scroll', measure, true);
     });
   });
+  // Open rows take their keys before the browser moves the cursor and before
+  // the surface around the field: global Search's results and its Escape are
+  // hotkeys, which read keys on the document as they go down, so the rows
+  // read them on the window, ahead of it.
+  const rowsOpen = createMemo(() => operatorRows().length > 0);
+  createEffect(
+    on(rowsOpen, (open) => {
+      if (!open) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        const target = event.target;
+        if (!(target instanceof Node) || !wrapper?.contains(target)) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (editor.controls.isInlineMenuOpen()) return;
+        if (!takeRowKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('keydown', onKeyDown, { capture: true });
+      onCleanup(() =>
+        window.removeEventListener('keydown', onKeyDown, { capture: true })
+      );
+    })
+  );
   createEffect(
     on(
       () => editor.controls.isInlineMenuOpen(),
@@ -364,10 +516,20 @@ export function SearchbarInput(
   return (
     <div
       ref={wrapper}
-      class="relative w-full items-center shrink-0 grow min-w-0 mobile:-order-2"
+      class={cn(
+        'min-w-0',
+        inline()
+          ? 'flex-1'
+          : 'relative w-full items-center shrink-0 grow mobile:-order-2'
+      )}
       data-search-bar-wrapper
       data-no-focus-restore
-      onFocusIn={() => setFocused(true)}
+      onFocusIn={() => {
+        // Focus coming back from outside offers the rows again, even for
+        // text whose rows were closed.
+        if (!focused()) setDismissedFor(undefined);
+        setFocused(true);
+      }}
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) return;
@@ -378,11 +540,16 @@ export function SearchbarInput(
     >
       <div
         class={cn(
-          'group w-full relative flex items-center gap-1.5 rounded-full h-8 mobile:h-9 px-3 mobile:min-w-35 border border-edge-button bg-control not-touch:elevated text-sm focus-within:ring-2 focus-within:ring-edge-muted',
+          'group w-full relative flex items-center text-sm',
+          inline()
+            ? 'px-1'
+            : 'gap-1.5 rounded-full h-8 mobile:h-9 px-3 mobile:min-w-35 border border-edge-button bg-control not-touch:elevated focus-within:ring-2 focus-within:ring-edge-muted',
           variantStyles[props.variant ?? 'secondary']
         )}
       >
-        <SearchIcon class="size-4 shrink-0" />
+        <Show when={!inline()}>
+          <SearchIcon class="size-4 shrink-0" />
+        </Show>
         <div
           data-soup-search
           class="flex-1 min-w-0 whitespace-pre overflow-hidden **:[[contenteditable]]:outline-none **:[[contenteditable]]:p-0 **:[[contenteditable]]:whitespace-pre **:[[contenteditable]]:min-h-lh [&_p]:my-0 [&_p]:whitespace-pre"
@@ -399,12 +566,16 @@ export function SearchbarInput(
             }}
           />
         </div>
-        <Show when={!hasContent() && !props.onDismiss && props.shortcut}>
+        <Show
+          when={
+            !inline() && !hasContent() && !props.onDismiss && props.shortcut
+          }
+        >
           <div class="shrink-0 text-xxs text-ink-extra-muted rounded-sm border border-ink/5 px-1.5 py-px group-focus-within:hidden">
             <Hotkey shortcut={props.shortcut} class="flex gap-1" />
           </div>
         </Show>
-        <Show when={hasContent() || props.onDismiss}>
+        <Show when={!inline() && (hasContent() || props.onDismiss)}>
           <button
             type="button"
             aria-label="Clear search"
@@ -426,7 +597,12 @@ export function SearchbarInput(
         <Show
           when={props.floatingSuggestions && anchor()}
           fallback={
-            <div class="absolute top-full left-0 z-item-options-menu mt-1 w-full">
+            <div
+              class={cn(
+                'absolute top-full left-0 z-item-options-menu w-full',
+                inline() ? 'mt-2' : 'mt-1'
+              )}
+            >
               {suggestions()}
             </div>
           }

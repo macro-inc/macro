@@ -133,7 +133,7 @@ where
             .map_err(purchase_error)
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %purchase.team_id), err)]
+    #[tracing::instrument(name = "team_agents.invite.purchase", skip_all, fields(team_id = %purchase.team_id), err)]
     async fn purchase(&self, purchase: ComputerPurchase) -> Result<ComputerId, TeamAgentError> {
         self.service
             .purchase_for_agent(

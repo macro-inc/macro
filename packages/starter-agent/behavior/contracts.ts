@@ -16,12 +16,20 @@ export type WorkRequest = {
   readonly channelId?: string;
   /** The thread in that conversation. Never in a DM. */
   readonly root?: string;
+  /** A line saying the agent is on it, posted in that conversation only once the task is saved. */
+  readonly ack?: string;
 };
+
+/** Whether the acknowledgement reached the conversation. */
+export type Acknowledged = 'posted' | 'failed' | 'none';
 
 /** Provided by the later area as `work`. */
 export type Work = {
-  readonly start: (request: WorkRequest) => Promise<{ readonly id: string }>;
-  /** Work handed over and not yet started, as text for a prompt. "None." if there is none. */
+  /** Saves the task, then posts its acknowledgement. Throws, posting nothing, if it can't be saved. */
+  readonly start: (
+    request: WorkRequest
+  ) => Promise<{ readonly id: string; readonly ack: Acknowledged }>;
+  /** The tasks waiting, running or just finished, with their latest update, as text for a prompt. "None." if there is none. */
   readonly inFlight: () => Promise<string>;
 };
 

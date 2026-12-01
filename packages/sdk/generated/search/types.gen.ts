@@ -434,6 +434,12 @@ export type ChannelMessageSearchResponseItem = {
      */
     channel_id: string;
     /**
+     * The channel's name as the viewer sees it: a DM or an unnamed private
+     * channel is named after its other participants. None if the channel
+     * could not be read.
+     */
+    channel_name?: string | null;
+    /**
      * The type of channel
      */
     channel_type: string;

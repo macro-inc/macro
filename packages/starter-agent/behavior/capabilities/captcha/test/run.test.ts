@@ -111,6 +111,6 @@ test('a run that ends with no attempt while the agent drives is a solver failure
   expect(answer).toEqual({
     outcome: 'solverFailed',
     exitCode: 124,
-    next: 'Ask your owner to clear it on your screen (send them the screen link if there is one), or find another way: an API, an integration, or a login they grant you.',
+    next: "The solver could not clear this check. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
   });
 });

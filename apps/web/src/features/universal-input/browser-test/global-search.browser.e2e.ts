@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-async function compose(page: Page, text: string) {
-  await page.goto('/?command-menu&eligible');
+async function compose(page: Page, text: string, options = '') {
+  await page.goto(`/?command-menu&eligible${options}`);
   await page
     .getByRole('button', { name: 'Open Command K', exact: true })
     .click();
@@ -109,6 +109,63 @@ test('an edited Search for keeps its sender while later predictions change the d
   await expect(results).not.toContainText('Julia shared');
 });
 
+test('an edited Search for opens Search as typed at once when predictions are slow', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&later-extract-delay=60000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  const submit = dialog.getByRole('button', {
+    name: 'Search Macro',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await expect(submit).toBeEnabled();
+  await query.fill('type:channel from:john@example.com forecast');
+  await expect(submit).toBeEnabled({ timeout: 2000 });
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('John reviewed the budget forecast');
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"type:channel from:john@example.com forecast"'
+  );
+});
+
+test('Search for edited before the first prediction lands submits as typed with Ctrl+Enter', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&extract-delay=2000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('search messages from julia about budget');
+  await query.fill('forecast');
+  await expect(
+    dialog.getByRole('button', { name: 'Search Macro', exact: true })
+  ).toBeEnabled({ timeout: 1500 });
+  // Later predictions leave the typed search as it is.
+  await page.waitForTimeout(4500);
+  await expect(query).toHaveText('forecast');
+  await query.press('Control+Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"forecast"'
+  );
+});
+
 test('unresolved people do not issue an unfiltered search and can be corrected in Search for', async ({
   page,
 }) => {
@@ -172,6 +229,89 @@ test('the Documents filter rejects task hits from a full-text response', async (
   });
   await expect(results).toContainText('Scope guide');
   await expect(results).not.toContainText('Scope task');
+});
+
+test('the arrows and Enter in Search for take its suggestion rows before the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' status:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(results).toContainText('Scope guide');
+
+  await expect(query).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'status:not_started'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await expect(query).toHaveText('type:doc Scope status:not_started');
+  await expect(query).toBeFocused();
+
+  // Escape closes the rows, not the whole menu.
+  await page.keyboard.type('pri');
+  await expect(rows.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(query).toBeFocused();
+});
+
+test('ArrowDown past the last suggestion in Search for goes on to the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:calendar'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(rows).toHaveCount(0);
+  await expect(results.getByRole('option', { selected: true })).toHaveText(
+    /Scope guide/
+  );
+  await expect(query).toBeFocused();
 });
 
 test('the shared global Search input keeps mention nodes when the host acknowledges the plain query', async ({

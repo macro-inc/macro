@@ -1,0 +1,285 @@
+import { render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  getNearestEditorFromDOMNode,
+  type LexicalEditor,
+  type ParagraphNode,
+} from 'lexical';
+import { type ComponentProps, createSignal } from 'solid-js';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { CHANNEL_FIND_SCOPE } from '../../../channel/Channel/channel-find-query';
+import { SearchbarInput } from './soup-view-search-bar';
+
+// The editor's popup menus need app providers; these keys never open them.
+vi.mock('@app/lib/analytics/analytics-context', () => ({
+  useAnalytics: () => ({ track: vi.fn() }),
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/ActionsMenu', () => ({
+  ActionMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/EmojiMenu', () => ({
+  EmojiMenu: () => null,
+}));
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingFormatMenu',
+  () => ({ FloatingFormatMenu: () => null })
+);
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingGifMenu',
+  () => ({ FloatingGifMenu: () => null })
+);
+vi.mock(
+  '@core/component/LexicalMarkdown/component/menu/FloatingLinkMenu',
+  () => ({ FloatingLinkMenu: () => null })
+);
+vi.mock('@core/component/LexicalMarkdown/component/menu/MentionsMenu', () => ({
+  MentionsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/SkillsMenu', () => ({
+  SkillsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/SnippetsMenu', () => ({
+  SnippetsMenu: () => null,
+}));
+vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
+  TagsMenu: () => null,
+}));
+// The operator rows these tests walk need no people or channels.
+vi.mock('./search-operator-values', () => {
+  const values = () => ({
+    people: [],
+    tags: ['launch', 'launch-plan'],
+    inboxes: [],
+    channels: [],
+  });
+  return {
+    createSearchOperatorValues: () => values,
+    createSearchPeopleValues: () => values,
+  };
+});
+
+/** Presses a key in the focused field, as the browser delivers it. */
+const press = (init: KeyboardEventInit) => {
+  const event = new KeyboardEvent('keydown', {
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  document.activeElement?.dispatchEvent(event);
+  return event;
+};
+
+const textOf = (editor: LexicalEditor) =>
+  editor.getEditorState().read(() => $getRoot().getTextContent());
+
+type FieldProps = Omit<
+  ComponentProps<typeof SearchbarInput>,
+  'value' | 'onChange'
+>;
+
+/** Mounts the field focused, holding `text` with the cursor at its end. */
+async function mountField(props: FieldProps, text: string) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+  onTestFinished(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+  });
+  const [value, setValue] = createSignal('');
+  render(() => (
+    <SearchbarInput {...props} value={value()} onChange={setValue} />
+  ));
+  const root = await screen.findByRole('textbox', { name: props.label });
+  const editor = await waitFor(() => {
+    const connected = getNearestEditorFromDOMNode(root);
+    if (!connected) throw new Error('editor not connected');
+    return connected;
+  });
+  editor.update(
+    () => {
+      const paragraph = $createParagraphNode();
+      const node = $createTextNode(text);
+      paragraph.append(node);
+      $getRoot().clear().append(paragraph);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(value()).toBe(text));
+  root.focus();
+  return editor;
+}
+
+/** The highlighted suggestion row, or -1. */
+const highlighted = () =>
+  screen
+    .queryAllByRole('option')
+    .findIndex((row) => row.getAttribute('aria-selected') === 'true');
+
+// Find in a channel owns Enter, Shift+Enter, Escape and the arrows; the
+// editor must hand them over rather than act on them itself.
+it('hands a host the keys no suggestion row takes', async () => {
+  const keys = { enter: vi.fn(), escape: vi.fn(), arrow: vi.fn() };
+  const editor = await mountField(
+    { variant: 'inline', label: 'Find', keys },
+    'from:me budget'
+  );
+
+  press({ key: 'Enter' });
+  expect(keys.enter).toHaveBeenLastCalledWith(
+    expect.objectContaining({ shiftKey: false })
+  );
+
+  press({ key: 'Enter', shiftKey: true });
+  expect(keys.enter).toHaveBeenCalledTimes(2);
+  expect(keys.enter).toHaveBeenLastCalledWith(
+    expect.objectContaining({ shiftKey: true })
+  );
+  // Shift+Enter is the previous match, never a new line in the query.
+  expect(textOf(editor)).toBe('from:me budget');
+
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowUp' });
+  expect(keys.arrow.mock.calls).toEqual([['down'], ['up']]);
+
+  press({ key: 'Escape' });
+  expect(keys.escape).toHaveBeenCalledTimes(1);
+});
+
+// An arrow that moves the highlighted row is the list's: the browser must not
+// also move the cursor to the field's end or start.
+it('moves the highlighted suggestion and leaves the cursor in the Search field', async () => {
+  await mountField({ operators: true, label: 'Search' }, 'type:');
+  await waitFor(() =>
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1)
+  );
+
+  expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(0);
+  expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(1);
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(0);
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(-1);
+
+  // With no row highlighted, ArrowUp is the field's own key, as in Mail's,
+  // and the keyboard has left the rows.
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(false);
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+});
+
+it('moves the highlighted suggestion and leaves the cursor in find in a channel', async () => {
+  const keys = { enter: vi.fn(), escape: vi.fn(), arrow: vi.fn() };
+  await mountField(
+    {
+      variant: 'inline',
+      operators: true,
+      scope: CHANNEL_FIND_SCOPE,
+      keys,
+      label: 'Find',
+    },
+    'fr'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+
+  expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(0);
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(-1);
+  // The rows took both arrows, so the find bar stepped through no matches.
+  expect(keys.arrow).not.toHaveBeenCalled();
+});
+
+// An operator still being typed is no search yet: Enter takes the highlighted
+// row, or the first, as the @mention menu does, rather than dropping it.
+it('takes the first suggestion on Enter while an operator is typed', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'status:in'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2));
+
+  expect(press({ key: 'Enter' }).defaultPrevented).toBe(true);
+  await waitFor(() => expect(textOf(editor)).toBe('status:in_progress '));
+  expect(document.activeElement).toBe(
+    screen.getByRole('textbox', { name: 'Search' })
+  );
+});
+
+it('takes the highlighted suggestion, or the first, on Tab', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'type:'
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1)
+  );
+
+  expect(press({ key: 'Tab' }).defaultPrevented).toBe(true);
+  await waitFor(() => expect(textOf(editor)).toBe('type:task '));
+
+  press({ key: 'End' });
+  editor.update(
+    () => {
+      const node = $createTextNode('priority:');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(4));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  press({ key: 'Tab' });
+  await waitFor(() => expect(textOf(editor)).toBe('type:task priority:high '));
+});
+
+// A plain word, or an operator typed whole, is already a search: Enter runs
+// it and Tab moves on, whatever the rows offer beside it.
+it('leaves a plain word or a whole operator as typed on Enter and Tab', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'tag:launch'
+  );
+  await waitFor(() =>
+    expect(screen.getByRole('option').textContent).toBe('tag:launch-plan')
+  );
+
+  expect(press({ key: 'Tab' }).defaultPrevented).toBe(false);
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  expect(textOf(editor)).toBe('tag:launch');
+
+  // The Search field's own Enter leaves it, with the text as typed.
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  press({ key: 'Enter' });
+  expect(document.activeElement).not.toBe(field);
+  expect(textOf(editor)).toBe('tag:launch');
+
+  editor.update(
+    () => {
+      const node = $createTextNode(' st');
+      $getRoot().getFirstChildOrThrow<ParagraphNode>().append(node);
+      node.select();
+    },
+    { discrete: true }
+  );
+  field.focus();
+  await waitFor(() =>
+    expect(screen.getByRole('option').textContent).toContain('status:')
+  );
+  press({ key: 'Enter' });
+  expect(document.activeElement).not.toBe(field);
+  expect(textOf(editor)).toBe('tag:launch st');
+});

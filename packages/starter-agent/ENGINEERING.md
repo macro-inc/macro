@@ -1,6 +1,7 @@
 # Engineering
 
-How the agent's code gets changed and fixed. `AGENT.md` is what the agent
+How the agent's code gets changed and fixed. The charter
+(`behavior/prompt/charter.ts`, with the owner's `AGENT.md`) is what the agent
 does; `ARCHITECTURE.md` is how the code is laid out and the rules it keeps;
 `README.md` is how it runs.
 
