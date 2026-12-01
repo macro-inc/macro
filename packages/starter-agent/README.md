@@ -127,6 +127,7 @@ the same messages.
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
     config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
+    config/models.json             (optional) the model roles it replaces (`@macro-inc/teammate`'s `roles.ts`)
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     state/
       memory/<owner>/              committed: what it knows

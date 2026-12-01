@@ -31,6 +31,7 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
 import {
   type Addresses,
@@ -378,9 +379,13 @@ export const base = (
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
   const file = join(root, settingsFile);
+  const rolesFile = join(root, ...rolesOverrideFile);
   const settings = (() => {
     try {
-      return configured(parseSettings(readText(file), file));
+      return configured({
+        settings: parseSettings(readText(file), file),
+        roles: roles(readText(rolesFile), rolesFile),
+      });
     } catch (error) {
       return {
         kind: 'invalid' as const,
@@ -397,8 +402,9 @@ export const base = (
     behavior: join(import.meta.dir, '..'),
     home: homedir(),
     join,
-    settings: settings.value,
-    owner: () => owners?.owner() ?? settings.value.owner,
+    settings: settings.value.settings,
+    roles: settings.value.roles,
+    owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);
   if (found.kind === 'invalid') return found;
@@ -473,7 +479,7 @@ export const base = (
   // A script's process reads what the agent's process last decided.
   const files = authorityFiles(state, join);
   owners = authority({
-    configured: settings.value.owner,
+    configured: settings.value.settings.owner,
     initial: readText(files.current)?.trim() || undefined,
     team: async () => {
       const team = await (await macroClient()).teams.current();
