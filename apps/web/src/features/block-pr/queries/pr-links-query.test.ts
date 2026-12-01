@@ -244,7 +244,13 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
   expect(page.links.get(pullRequest(1).url)?.companyIds).toEqual([]);
 });
 
-it('sends no Soup request for a kind with no ids', async () => {
+// Resetting modules re-evaluates the whole Soup client graph on import, about
+// a second locally and near the 5 s default on loaded CI runners.
+const MODULE_RESET_TIMEOUT_MS = 20_000;
+
+it('sends no Soup request for a kind with no ids', {
+  timeout: MODULE_RESET_TIMEOUT_MS,
+}, async () => {
   vi.doMock('@service-agent-harness/client', () => ({
     agentHarnessServiceClient: {
       sessionsForPullRequests: async () => ok({ pullRequests: [] }),
