@@ -21,6 +21,13 @@ import {
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
 
+/**
+ * The name of the agent's own tools' MCP server under Claude Code, which no
+ * server it is given may take; guards see the agent's own tools as
+ * `mcp__<it>__<tool>` under every brain.
+ */
+export const capabilityServer = 'agent';
+
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
   readonly budgetUsd: number;

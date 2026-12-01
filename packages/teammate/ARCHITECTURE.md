@@ -1,6 +1,6 @@
 # How the agent is built
 
-The agent is Claude, woken by events, built on the muppet library
+The agent is a model on Pi, woken by events, built on the muppet library
 (`@macro-inc/muppet`). What it does is this package, `@macro-inc/teammate`;
 both are in its repository's `node_modules`. Its charter is
 `behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
@@ -23,7 +23,7 @@ cli.ts                         run the agent, or call any function from a shell 
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
-  agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
+  agent/                       the brain (pi/: Pi in this process; wake.ts: what every brain shares), its limits per event, its guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
