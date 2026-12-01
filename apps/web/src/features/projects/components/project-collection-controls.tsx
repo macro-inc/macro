@@ -1,3 +1,4 @@
+import { ViewShell } from '@app/components/view-shell';
 import type { JSX } from 'solid-js';
 
 /** Navigation stays fixed while the trailing search and filter controls expand. */
@@ -14,6 +15,7 @@ export function ProjectCollectionControls(props: {
         <div class="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
           {props.search}
           {props.filters}
+          <ViewShell.HidePaneButton />
         </div>
       </div>
       <div class="flex flex-wrap justify-end gap-2 empty:hidden">

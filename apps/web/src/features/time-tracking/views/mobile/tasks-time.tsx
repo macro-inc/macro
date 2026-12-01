@@ -1,3 +1,4 @@
+import { ViewShell } from '@app/components/view-shell';
 import { formatLocale, t } from '@app/lib/i18n';
 import { activeElement } from '@app/signal/focus';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -55,6 +56,9 @@ function WeekTop(props: {
           onNext={props.week.nextWeek}
           onThisWeek={props.week.thisWeek}
         />
+        <div class="ml-auto empty:hidden">
+          <ViewShell.HidePaneButton />
+        </div>
       </div>
       <div class="flex items-baseline justify-between px-1">
         <h1 class="text-lg font-semibold">{props.title}</h1>

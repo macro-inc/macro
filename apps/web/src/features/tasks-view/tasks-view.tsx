@@ -263,10 +263,18 @@ function TasksViewRoot() {
                         TASK_TABS.find((tab) => tab.id === state.tab)?.label
                       }
                       mobileNavigation={
-                        <ViewSidebar.Toggle
-                          action="expand"
-                          presentation="pill"
-                        />
+                        <div class="flex min-w-0 items-center gap-2">
+                          <ViewSidebar.Toggle
+                            action="expand"
+                            presentation="pill"
+                          />
+                          <ViewShell.PaneTitle>
+                            {
+                              TASK_TABS.find((tab) => tab.id === state.tab)
+                                ?.label
+                            }
+                          </ViewShell.PaneTitle>
+                        </div>
                       }
                       search={{
                         value: () => state.search,

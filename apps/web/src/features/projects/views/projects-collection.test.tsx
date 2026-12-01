@@ -49,6 +49,7 @@ vi.mock('@app/components/view-shell', () => ({
   ViewShell: {
     Header: (props: ParentProps) => props.children,
     Content: (props: ParentProps) => props.children,
+    HidePaneButton: () => null,
   },
   SearchBar: () => null,
   ListSortDropdown: () => null,

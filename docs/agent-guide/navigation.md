@@ -466,9 +466,10 @@ apply. Ordinary wide-touch selections stay inline; modifier actions retain
 new-split behavior.
 
 On wide touch, Email, Files, Tasks, Chat, and Notifications name what their
-left pane shows (the current view, folder, or mailbox, such as My tasks) after
-Show sidebar in the pane's floating header row, which ends with **Hide side
-pane**. Hiding it gives the open item the width; **Show side pane**, the
+left pane shows (the current view, folder, or mailbox, such as My tasks) in the
+pane's floating header row, after Show sidebar where the row has it; the row
+ends with **Hide side pane** (Tasks' My week and Team views have it beside the
+week stepper, under their own title). Hiding it gives the open item the width; **Show side pane**, the
 first island of that item's top bar, brings it back. The choice is saved per
 view, and the pane stays while nothing is open beside it. Narrow touch and
 desktop have neither control.
