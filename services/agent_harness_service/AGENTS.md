@@ -232,17 +232,23 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every
   5 s) does the work.
-- The operator's image upgrade pass (every 10 s, development only:
-  `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
-  image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
-  Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The operator's image upgrade pass (every 10 s, every environment)
+  advances the one unfinished image upgrade
+  (`hosted_runtimes::domain::image_upgrade`), which the Firecracker image
+  rollout workflow records with the `image-upgrade` binary. With no upgrade
+  row it does nothing.
+- The channel image pass (every 30 s, every environment,
+  `computers::releases`) stages the images release channels target or have
+  as candidates on the admitting Firecracker hosts and promotes a candidate
+  every such host holds; it reads the image catalog in
+  `TEAMMATE_RUNTIME_BUCKET`.
 - The runtime update pass (every 10 s) and the release rollout pass (every
-  30 s, `computers::release_rollout`) run in every environment; release
+  30 s, `computers::releases`) run in every environment; release
   channel rows decide what rolls, and with none nothing does. The rollout
   pass reads release records from, and presigns bundle downloads in, the
   required `TEAMMATE_RUNTIME_BUCKET` (`macro-nix-cache` in dev and prd) in
   the process's AWS region; the task role may list that bucket and read
-  only `agent-runtime-bundles/*` in it.
+  only `agent-runtime-bundles/*` and `firecracker-images/*` in it.
   See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal

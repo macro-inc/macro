@@ -134,7 +134,8 @@ not shared across `zfs send`.
 - **Who moves**: new purchases always restore the newest golden for their size.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
+  inputs: the immutable version — a release such as `macro-box/1.4.2` reuses
+  that release's files — the `main` commit it is built from, the
   computer ids, batch size, idle wait and reconnect timeout). It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
   cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
@@ -169,6 +170,29 @@ not shared across `zfs send`.
   upgrade back to the previous version (one the workflow published): each computer gets its previous system
   disk itself back (it is kept until the next upgrade). Nothing deletes
   goldens or images on a host yet.
+- **Image releases**: the **Firecracker image release** workflow publishes
+  the image `main` builds, on pushes that touch `nix/macro-box/**` or the
+  flake and nightly for the rest of what the image bakes (macrod, harnessd,
+  the teammate runtime). `nix/macro-box/version.json` owns major.minor and
+  the workflow numbers the patch: it evaluates `.#macro-box-firecracker`,
+  stops when the newest release of that major.minor has the same
+  derivation (or, after a build, the same files), and otherwise publishes
+  the files under `firecracker-images/macro-box/<x.y.z>/` and the record
+  `firecracker-images/releases/<x.y.z>.json` (files and digests, source
+  commit, derivation, the baked `@macro-inc/teammate` version). Nothing is
+  overwritten; the workflow writes no database and stages nothing.
+- **Channel images**: a release channel (below) also names an image
+  release: `image` (its target) and `image candidate`. A channel that
+  follows the newest release takes the newest image whose baked teammate
+  runtime has the channel's major; `release-channel $db promote-image
+  <channel> <x.y.z> --yes` sets the candidate of one that does not. Every
+  30 s the harness's channel image pass (`computer.channel_images.pass`)
+  stages each channel's image target and candidate on every admitting
+  Firecracker host, and only those, and makes a candidate every such host
+  holds the channel's image. New computers still boot the images
+  `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` name, and existing computers
+  move only through the image rollout above; both follow the channel's
+  image in a later change.
 
 ### Service-only runtime updates in dev
 

@@ -34,6 +34,10 @@ to YAML, plus the files derived from them (`checks.lock`,
   `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its
   own script. `check_teammate_runtime_version.rs` is the PR check on the
   template contract (major bumps only).
+- `firecracker_image_release.rs` publishes the guest image release catalog
+  from `main` (on image Nix changes and nightly), numbering patches of
+  `nix/macro-box/version.json`'s major.minor itself
+  (`scripts/firecracker_image_release.sh`).
 
 ## Checks
 
