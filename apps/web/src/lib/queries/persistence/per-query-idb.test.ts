@@ -238,3 +238,76 @@ describe('removing query key prefixes', () => {
     expect(await db.get('["a","b"]')).toBeUndefined();
   });
 });
+
+describe('disposed query persistence', () => {
+  const names = async () =>
+    (await indexedDB.databases()).flatMap((database) =>
+      database.name ? [database.name] : []
+    );
+
+  it('drops pending writes and never reopens its database', async () => {
+    vi.useFakeTimers();
+    try {
+      const dbName = `query-dispose-test-${crypto.randomUUID()}`;
+      const db = createPerQueryIDBStore({ dbName, debounceMs: 10 });
+      db.set(entry('before'));
+      db.dispose();
+      db.set(entry('after'));
+      db.remove('before');
+      await vi.advanceTimersByTimeAsync(50);
+      await db.flush();
+      await db.clear();
+
+      expect(await names()).not.toContain(dbName);
+      await expect(db.get('before')).rejects.toThrow('Query store disposed');
+      expect(await names()).not.toContain(dbName);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fences a write already waiting for its transaction', async () => {
+    const dbName = `query-dispose-test-${crypto.randomUUID()}`;
+    const db = createPerQueryIDBStore({ dbName, debounceMs: 60_000 });
+    db.set(entry('old'));
+    await db.flush();
+    db.set(entry('late'));
+    const flushing = db.flush();
+    db.dispose();
+    await flushing;
+    // Another owner may open the same database again on purpose.
+    const reader = createPerQueryIDBStore({ dbName });
+    expect(await reader.get('late')).toBeUndefined();
+    expect(await reader.get('old')).toEqual(entry('old'));
+  });
+
+  it.each([
+    [
+      'prune',
+      (db: ReturnType<typeof createPerQueryIDBStore>) => db.prune(() => false),
+    ],
+    [
+      'removeKeyPrefixes',
+      (db: ReturnType<typeof createPerQueryIDBStore>) =>
+        db.removeKeyPrefixes([['old']]),
+    ],
+  ] as const)(
+    'makes %s a no-op, queued before or called after',
+    async (_, run) => {
+      const dbName = `query-dispose-test-${crypto.randomUUID()}`;
+      const db = createPerQueryIDBStore({ dbName, debounceMs: 60_000 });
+      db.set(entry('old'));
+      await db.flush();
+      db.set(entry('late'));
+      const flushing = db.flush();
+      const queued = run(db);
+      db.dispose();
+
+      await expect(queued).resolves.toBeUndefined();
+      await expect(run(db)).resolves.toBeUndefined();
+      await flushing;
+      const reader = createPerQueryIDBStore({ dbName });
+      expect(await reader.get('old')).toEqual(entry('old'));
+    }
+  );
+});

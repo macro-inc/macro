@@ -27,9 +27,11 @@ const policies = {
   MarkEmailThreadSeen: 'resolver',
   MarkEmailThreadUnread: 'resolver',
   SetEmailThreadArchived: 'resolver',
+  SetEmailThreadFolderStates: 'resolver',
   SetEmailThreadsArchived: 'resolver',
   UpdateNotifications: 'resolver',
   RenameEntities: 'resolver',
+  SetEntityAppearance: 'resolver',
   UpdateInitiative: 'resolver',
   DeleteEntityProperty: 'resolver',
   SaveEmailDraft: 'custom: draft identity and thread links',
@@ -41,11 +43,23 @@ const policies = {
   ReorderFavorites: 'custom: ordered favorite links',
   SetEntityProperty: 'custom: assignment identity and parent links',
   UpdateEntityPropertyOptions: 'custom: ordered option deltas',
+  UpdateSoupEntityPropertyOptions:
+    'authoritative: durable option additions settle with the full parent row',
   CreateCalendarEvent: 'custom: client event identity and occurrences',
+  CreateCrmCompany: 'custom: durable command with a server-assigned record ID',
+  CreateCrmContact: 'custom: durable command with a server-assigned record ID',
+  RenameCrmCompany: 'custom: durable company name change and Soup effects',
+  EditCrmCompanyDomain:
+    'custom: durable domain change and company Soup effects',
+  CommitCrmMerge:
+    'custom: durable reviewed merge, source tombstones and survivor',
+  InsertCrmPipelineRows:
+    'custom: bounded import with durable client-minted row IDs',
   UpdateCalendarEvent: 'custom: event and occurrence edits',
   DeleteCalendarEvent: 'custom: event and occurrence removal',
   RespondToCalendarEvent: 'custom: attendee response',
   InviteCalendarEventGuests: 'custom: added attendees',
+  SetCalendarColor: "custom: the calendar's own color on its record",
   MarkWorkFeedItemsDone:
     'custom: feed rows stay hidden until the server removes them',
   CreateInitiative: 'authoritative: server assigns the project ID',

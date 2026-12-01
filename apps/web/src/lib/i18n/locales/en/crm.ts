@@ -467,6 +467,7 @@ export default {
     'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.',
   mergeAvailabilityUnknown:
     'We couldn’t check whether merging is on for your team. Try again.',
+  mergeReviewUnanswered: 'We couldn’t load the review. Try again.',
   mergeRefusePermission: 'Only team admins and owners can merge companies.',
   mergeRefuseUnavailable:
     'Merging companies isn’t available for your team yet.',

@@ -69,6 +69,17 @@ the entity-access domain service.
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend
   `test/documents_access.rs` and its fixture, which compare the two.
+- `get_threads_access` checks many email threads in checks of at most
+  `MAX_THREADS_PER_CHECK` (a Soup page), one at a time, each with a fixed
+  number of statements (owned ids, then `get_thread_access`'s share
+  statement and its CRM statement split into `CRM_CHUNKS` concurrent chunks,
+  each evaluated per id) and must answer each thread as `get_thread_access`
+  does: change their SQL together, and extend `thread_access/test/batch.rs`, which compares the two
+  for every fixture viewer and thread. A failed share statement or CRM chunk
+  lists only the threads it covered as failed, as `Unavailable` or `Internal`
+  (classified as `AccessError` is), and the service refuses them with that
+  variant; keep that, and never answer a failed thread from the statements
+  that ran.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
   `user_source_ids` in the Postgres adapter and `domain::telemetry`; a caller

@@ -733,10 +733,10 @@ dot. Channel/thread scoping happens before the witness limit; seen thread reason
 still affect that scoping. Reading or completing a witness refreshes the bounded
 edge so an older unread item can keep the dot lit. These witnesses must never be
 used as the complete mark-read/done input. The experimental notification-time
-sort is REST-only and does not move the dot: the dot keeps the updated-at
-`HomeUnreadPresence` page whatever Home's list sorts by, and never reads the REST
-list or the notification feed. Neither may construct an unsupported GraphQL
-input or blank the app shell.
+sort does not move the dot: the dot keeps the updated-at `HomeUnreadPresence`
+page whatever Home's list sorts by, and never reads the notified list or the
+notification feed. Neither may construct an unsupported GraphQL input or blank
+the app shell.
 Cold offline launch must retain navigation even while notification preferences
 or badge queries are pending. Unknown preferences use the default enabled
 behavior; loaded disabled preferences still suppress Email's dot, including
@@ -2142,8 +2142,12 @@ An Agents conversation route counts as the same entity as its agent or chat bloc
 Following a mention or notification reuses the existing split or inline detail,
 activates its workspace, and navigates to any specified location without a toast.
 Explicit entity selections from lists or Cmd+K also reuse the existing view, but
-show the duplicate-content toast to explain the move. A list whose detail cannot
-claim that entity keeps its previous selection and history.
+show the duplicate-content toast to explain the move. On desktop, a click or
+Enter on a Notifications row whose item is open in another split leaves that
+split active with keyboard focus, though the press focused the list first; a
+preview following the arrow keys activates it and leaves focus in the list
+(`createPreviewSelectionGuard.focus.test.tsx`).
+A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.
 Selecting an entity owned by another view from a detail view leaves the current

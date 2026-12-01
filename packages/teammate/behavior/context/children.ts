@@ -3,7 +3,9 @@ type Environment = Readonly<Record<string, string | undefined>>;
 /**
  * What every child process gets from the agent's own environment: enough to
  * find programs, a home, a locale and a screen (its browser's DevTools
- * included), and nothing else. The rest of
+ * included, and its desktop's session bus and accessibility settings, so an
+ * app a child opens on the screen shows the desktop tools its AT-SPI tree),
+ * and nothing else. The rest of
  * its environment (where its credentials are, anything a launcher left) stays
  * with it; a child is given more only by name, by whoever starts it.
  */
@@ -15,6 +17,9 @@ export const baseline = [
   'DISPLAY',
   'PULSE_SERVER',
   'XDG_RUNTIME_DIR',
+  'DBUS_SESSION_BUS_ADDRESS',
+  'GSETTINGS_SCHEMA_DIR',
+  'ACCESSIBILITY_ENABLED',
   'MUPPET_BROWSER_CDP_URL',
 ] as const;
 

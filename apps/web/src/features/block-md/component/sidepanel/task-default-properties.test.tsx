@@ -1,3 +1,4 @@
+import { CRM_RECORD_PROPERTY_ORDER } from '@app/features/crm/crm-record-properties';
 import { EntityPropertiesSection } from '@app/features/property/side-panel/properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { EntityProperty, Property } from '@property/types';
@@ -15,10 +16,7 @@ import {
   propertyEditorOpen,
   propertyEditorState,
 } from '../../../property/editor/state/propertyEditor';
-import {
-  TASK_CRM_PROPERTY_ORDER,
-  useTaskDefaultProperties,
-} from './task-default-properties';
+import { useTaskDefaultProperties } from './task-default-properties';
 
 type AccessState = 'pending' | 'allowed' | 'denied' | 'error';
 type TeamQuery = { isPending: boolean; data: unknown };
@@ -187,7 +185,7 @@ function TaskPanel() {
       addPropertyHiddenDefinitionIds={() =>
         defaults().map((property) => property.propertyDefinitionId)
       }
-      pinnedPropertyDefinitionOrder={TASK_CRM_PROPERTY_ORDER}
+      pinnedPropertyDefinitionOrder={CRM_RECORD_PROPERTY_ORDER}
     />
   );
 }

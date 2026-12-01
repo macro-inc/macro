@@ -289,6 +289,7 @@ async fn a_completion_is_forwarded_with_macros_key_a_default_cap_and_billed_to_t
             "model": KIMI_K3,
             "messages": [{ "role": "user", "content": "hi" }],
             "max_tokens": 2048,
+            "reasoning_effort": "none",
         })
     );
     let event = recorded.usage.recv().await.unwrap();
@@ -322,7 +323,9 @@ async fn a_completion_is_forwarded_with_macros_key_a_default_cap_and_billed_to_t
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(pool: PgPool) {
+async fn a_stream_is_capped_reasoning_off_asked_for_its_usage_and_passed_through_unchanged(
+    pool: PgPool,
+) {
     let run = run(&pool).await;
     let (upstream_url, seen) = fake_fireworks().await;
     let (app, mut recorded) = gateway(&pool, &upstream_url, true);
@@ -338,6 +341,7 @@ async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(poo
                 "stream_options": { "include_usage": false, "other": 1 },
                 "max_tokens": 20000,
                 "max_completion_tokens": 100,
+                "reasoning_effort": "high",
             }),
         ))
         .await
@@ -358,6 +362,7 @@ async fn a_stream_is_capped_asked_for_its_usage_and_passed_through_unchanged(poo
             "stream_options": { "include_usage": true, "other": 1 },
             "max_tokens": 2048,
             "max_completion_tokens": 100,
+            "reasoning_effort": "none",
         })
     );
     let event = recorded.usage.recv().await.unwrap();
@@ -416,11 +421,21 @@ async fn a_null_output_cap_is_unset_and_gets_the_default(pool: PgPool) {
     let seen = seen.lock().unwrap().clone();
     assert_eq!(
         seen[0].body,
-        json!({ "model": KIMI_K3, "messages": [], "max_tokens": 2048 })
+        json!({
+            "model": KIMI_K3,
+            "messages": [],
+            "max_tokens": 2048,
+            "reasoning_effort": "none",
+        })
     );
     assert_eq!(
         seen[1].body,
-        json!({ "model": KIMI_K3, "messages": [], "max_completion_tokens": 2048 })
+        json!({
+            "model": KIMI_K3,
+            "messages": [],
+            "max_completion_tokens": 2048,
+            "reasoning_effort": "none",
+        })
     );
 }
 
