@@ -195,7 +195,7 @@ test('the guards hold a call as they hold a wake: a refused command never runs, 
       {
         name: 'no-curl',
         check: ({ tool, input }) =>
-          tool === 'Bash' && JSON.stringify(input).includes('curl')
+          tool === 'bash' && JSON.stringify(input).includes('curl')
             ? 'not from a call'
             : undefined,
       },

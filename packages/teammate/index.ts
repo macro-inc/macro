@@ -36,7 +36,7 @@ import { agentPi } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
-import { capabilityServer, wakeIdAttribute } from './behavior/agent/wake.ts';
+import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
@@ -51,7 +51,7 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { childEnvironment, claude } from './behavior/context/children.ts';
+import { childEnvironment } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -101,7 +101,7 @@ const orExit = <Value>(configured: Configured<Value>): Value => {
   return process.exit(exitCodes.configuration);
 };
 
-const started = orExit(startup(process.env, [capabilityServer]));
+const started = orExit(startup(process.env));
 /** The stdio MCP servers every wake gets (the desktop server among them). */
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
@@ -140,8 +140,6 @@ const restart =
         clock: base.clock,
         exit: () => undefined,
       });
-
-export { claude };
 
 /** Bubblewrap, which the image provides when children run sandboxed. */
 export const sandboxProgram = (): string | undefined => {
