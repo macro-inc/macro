@@ -29,9 +29,9 @@ function asksForSearch(query: string) {
  * not: such a match finds nearly any short query. */
 function holdsEveryWord(row: CommandRow, query: string) {
   const text = foldName(row.searchText);
-  const words = foldName(query)
-    .split(/[\s,]+/)
-    .filter(Boolean);
+  const words = splitSearchTerms(foldName(query)).flatMap((term) =>
+    term.split(',').filter(Boolean)
+  );
   return words.length > 0 && words.every((word) => text.includes(word));
 }
 

@@ -51,6 +51,15 @@ describe('defaultCommandResultIndex', () => {
     ).toBe(1);
   });
 
+  it('reads a quoted phrase as one phrase', () => {
+    expect(
+      defaultCommandResultIndex([search('"q3 plan"'), row('Q3 plan')])
+    ).toBe(1);
+    expect(
+      defaultCommandResultIndex([search('"plan q3"'), row('Q3 plan')])
+    ).toBe(0);
+  });
+
   it('reads #name as the channel name it asks for', () => {
     expect(
       defaultCommandResultIndex([search('#battle'), row('battlefield')])

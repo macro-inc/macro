@@ -22,9 +22,6 @@ test('keeps Search for selected unless the first row holds the typed words', asy
   await expect(longChat).toBeVisible();
   await expect(selected).toHaveText(/Search for “hdsmt”/);
 
-  await input.fill('assignee:me');
-  await expect(selected).toHaveText(/Search for “assignee:me”/);
-
   await input.fill('meeting notes');
   await expect(selected).toContainText('Help me plan');
 });

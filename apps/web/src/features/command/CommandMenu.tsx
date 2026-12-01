@@ -533,20 +533,18 @@ function CommandSearchMenu(
     })
   );
   // Results fetched from the server (CRM contacts outside the cache, projects)
-  // can appear after the query changes; the first one takes the default
-  // selection the search row held until then.
+  // can appear after the query changes and reorder the rows: the default
+  // selection follows them between the search row and the first result, until
+  // the person picks a row themselves.
   createEffect(
     on(
       resultFollowsSearchRow,
-      (hasResult, hadResult) => {
-        if (
-          hasResult &&
-          !hadResult &&
-          CommandState.selectedIndex() === 0 &&
-          !anchor.holding()
-        ) {
-          listController.setSelectedIndex(1);
-        }
+      (hasResult) => {
+        if (anchor.holding()) return;
+
+        const selected = CommandState.selectedIndex();
+        if (hasResult && selected === 0) listController.setSelectedIndex(1);
+        if (!hasResult && selected === 1) listController.setSelectedIndex(0);
       },
       { defer: true }
     )
