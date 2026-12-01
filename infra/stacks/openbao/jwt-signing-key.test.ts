@@ -169,7 +169,7 @@ describe('Passwords JWT signing key', () => {
     expect(await resolved(publicKeyPem)).toBe(`synthetic PEM for ${KEY_ARN}`);
   });
 
-  test('writes nothing in the main account, so its deploy role never edits the DSS role', () => {
+  test('creates no IAM resource, so its deploy role never edits the DSS role', () => {
     expect(
       resources.filter((resource) => resource.type.startsWith('aws:iam/'))
     ).toEqual([]);
