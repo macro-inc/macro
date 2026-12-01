@@ -784,6 +784,7 @@ dependencies = [
  "models_dcs",
  "models_email",
  "models_permissions",
+ "models_properties",
  "models_search",
  "nom 8.0.0",
  "non_empty",
@@ -825,6 +826,7 @@ dependencies = [
  "suggestions",
  "sync_service_client",
  "system_properties",
+ "task_date_firings",
  "team_agents",
  "teams",
  "tempfile",
@@ -18752,6 +18754,7 @@ dependencies = [
  "suggestions",
  "suggestions_db_utils",
  "system_properties",
+ "task_date_firings",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -21440,6 +21443,31 @@ dependencies = [
  "guppy-workspace-hack",
  "serde",
  "target-lexicon",
+]
+
+[[package]]
+name = "task_date_firings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "kafka_util",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_owner",
+ "models_properties",
+ "properties",
+ "rdkafka",
+ "rootcause",
+ "sqlx",
+ "strum 0.27.2",
+ "system_properties",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]

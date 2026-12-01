@@ -293,6 +293,8 @@ pub enum ActionPolicyError {
     EventManagementDisabled,
     #[error("email label triggers are not enabled")]
     EmailLabelsDisabled,
+    #[error("task due and start triggers are not enabled")]
+    TaskDatesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
