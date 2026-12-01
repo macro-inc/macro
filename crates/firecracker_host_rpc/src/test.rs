@@ -265,8 +265,11 @@ impl HostControl for FakeHost {
         if request.argv == [FOREVER] {
             let (running, killed) = tokio::sync::oneshot::channel::<()>();
             *self.killed.lock().unwrap() = Some(killed);
-            // The output holds `running`: dropping it is killing the program.
-            return Ok(futures::stream::pending()
+            // It reads its input and writes nothing, ever. The output holds
+            // `running`: dropping it is killing the program.
+            return Ok(input
+                .filter_map(|_| std::future::ready(None))
+                .chain(futures::stream::pending())
                 .map(move |frame: Result<ExecOutput, ErrorResponse>| {
                     let _running = &running;
                     frame
@@ -339,19 +342,31 @@ async fn connect(
     host: Arc<FakeHost>,
     settings: ServerSettings,
 ) -> (HostRpcClient, tonic::transport::Channel) {
+    connect_until(
+        host,
+        settings,
+        &TaskTracker::new(),
+        &CancellationToken::new(),
+    )
+    .await
+}
+
+/// [`connect`], its connection a task on `tasks` that drains at `shutdown`.
+async fn connect_until(
+    host: Arc<FakeHost>,
+    settings: ServerSettings,
+    tasks: &TaskTracker,
+    shutdown: &CancellationToken,
+) -> (HostRpcClient, tonic::transport::Channel) {
     let server = ServerBuilder::new(settings);
     let server = crate::server::add_control(server, Arc::clone(&host));
     let server = crate::server::add_moves(server, host);
     let server = server.build().await.unwrap();
     let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
-    let tasks = TaskTracker::new();
     tasks.spawn({
         let tasks = tasks.clone();
-        async move {
-            server
-                .serve_connection(server_io, tasks, CancellationToken::new())
-                .await
-        }
+        let shutdown = shutdown.clone();
+        async move { server.serve_connection(server_io, tasks, shutdown).await }
     });
 
     let mut client_io = Some(client_io);
@@ -680,4 +695,68 @@ async fn health_reports_both_services_serving() {
             "{service}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_stopping_server_ends_a_running_exec_instead_of_waiting_for_it() {
+    let host = Arc::new(FakeHost::default());
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let (client, _) = connect_until(
+        Arc::clone(&host),
+        ServerSettings::default(),
+        &tasks,
+        &shutdown,
+    )
+    .await;
+    let mut output = client
+        .exec(
+            computer_id(KNOWN),
+            exec_request(FOREVER),
+            futures::stream::pending().boxed(),
+            None,
+        )
+        .await
+        .unwrap();
+
+    shutdown.cancel();
+    let ended = output.next().await;
+    tasks.close();
+    tokio::time::timeout(Duration::from_secs(10), tasks.wait())
+        .await
+        .expect("the connection drains once the exec has ended");
+
+    assert!(
+        matches!(ended, Some(Err(RpcError::Unavailable(_)))),
+        "{ended:?}"
+    );
+    let killed = host.killed.lock().unwrap().take().unwrap();
+    assert!(killed.await.is_err(), "the program outlived the stop");
+}
+
+#[tokio::test]
+async fn exec_input_out_of_protocol_fails_the_call_and_kills_the_program() {
+    let host = Arc::new(FakeHost::default());
+    let (client, _) = connect(Arc::clone(&host), ServerSettings::default()).await;
+    let too_large = firecracker_host_api::exec::MAX_FRAME_BYTES as usize;
+    let input = futures::stream::iter([ExecInput::Stdin(vec![0; too_large])])
+        .chain(futures::stream::pending())
+        .boxed();
+
+    let output = client
+        .exec(computer_id(KNOWN), exec_request(FOREVER), input, None)
+        .await
+        .unwrap();
+    let frames: Vec<_> = output.collect().await;
+
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(
+        frames[0].as_ref().unwrap_err().code(),
+        Some(ErrorCode::InvalidRequest)
+    );
+    let killed = host.killed.lock().unwrap().take().unwrap();
+    assert!(
+        killed.await.is_err(),
+        "the program outlived its refused input"
+    );
 }

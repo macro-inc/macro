@@ -7,13 +7,14 @@
 
 use std::sync::Arc;
 
-use firecracker_host_api::ErrorResponse;
+use firecracker_host_api::{ErrorCode, ErrorResponse};
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use macro_rpc::convert::ConversionError;
+use macro_rpc::convert::invalid;
 use macro_rpc::deadline::{bounded, caller_deadline};
 use macro_rpc::error::{error_status, invalid_argument};
-use macro_rpc::server::ServerBuilder;
+use macro_rpc::server::{Draining, ServerBuilder, end_on_drain};
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::convert::{self, ExecMessage};
@@ -28,22 +29,33 @@ use crate::service::{HostControl, HostMoves, until_last};
 /// many computers lists them in one message.
 pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
+/// `$service`, a generated server, with the message limits and the
+/// compression both sides use. (The generated servers share no trait to
+/// write this as a function over.)
+macro_rules! configured {
+    ($service:expr) => {{
+        let mut service = $service
+            .max_decoding_message_size(MAX_MESSAGE_BYTES)
+            .max_encoding_message_size(MAX_MESSAGE_BYTES);
+        for encoding in macro_rpc::COMPRESSION {
+            service = service
+                .accept_compressed(encoding)
+                .send_compressed(encoding);
+        }
+        service
+    }};
+}
+
 /// Serve `control` on `server` (with the proto's descriptors, for
 /// reflection).
 pub fn add_control<Control>(server: ServerBuilder, control: Arc<Control>) -> ServerBuilder
 where
     Control: HostControl<Error = ErrorResponse>,
 {
-    let mut service = HostControlServer::new(ControlAdapter { control })
-        .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
-    for encoding in macro_rpc::COMPRESSION {
-        service = service
-            .accept_compressed(encoding)
-            .send_compressed(encoding);
-    }
     server
-        .add_service(service)
+        .add_service(configured!(HostControlServer::new(ControlAdapter {
+            control
+        })))
         .descriptor_set(crate::generated::FILE_DESCRIPTOR_SET)
 }
 
@@ -52,15 +64,7 @@ pub fn add_moves<Moves>(server: ServerBuilder, moves: Arc<Moves>) -> ServerBuild
 where
     Moves: HostMoves<Error = ErrorResponse>,
 {
-    let mut service = HostMovesServer::new(MovesAdapter { moves })
-        .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
-    for encoding in macro_rpc::COMPRESSION {
-        service = service
-            .accept_compressed(encoding)
-            .send_compressed(encoding);
-    }
-    server.add_service(service)
+    server.add_service(configured!(HostMovesServer::new(MovesAdapter { moves })))
 }
 
 fn status(error: ErrorResponse) -> Status {
@@ -259,6 +263,7 @@ where
         request: Request<Streaming<proto::ExecRequest>>,
     ) -> Result<Response<Self::ExecStream>, Status> {
         let deadline = caller_deadline(&request);
+        let draining = Draining::of(&request);
         let mut incoming = request.into_inner();
         let first = incoming.message().await?.ok_or_else(|| {
             malformed(ConversionError::Missing {
@@ -270,42 +275,56 @@ where
             request,
         } = ExecMessage::try_from(first).map_err(malformed)?
         else {
-            return Err(malformed(macro_rpc::convert::invalid(
+            return Err(malformed(invalid(
                 "frame",
                 "the first exec message must be start",
             )));
         };
 
-        // Input passes through until the caller's half-close, a transport
-        // error, or a message out of protocol (a second start), as the
-        // WebSocket bridge does.
-        let input = futures::stream::unfold(incoming, |mut incoming| async move {
-            let message = incoming.message().await.ok()??;
-            match ExecMessage::try_from(message) {
-                Ok(ExecMessage::Input(input)) => Some((input, incoming)),
-                Ok(ExecMessage::Start { .. }) => {
-                    tracing::warn!("a second exec start; the program's input ends");
-                    None
+        // Input passes through until the caller's half-close or a
+        // transport error. A message out of protocol (malformed, a second
+        // start, stdin over one frame) refuses the whole call, as the
+        // WebSocket bridge ends the exec: the refusal joins the answer.
+        let (refuse, refused) = tokio::sync::oneshot::channel::<ErrorResponse>();
+        let input = futures::stream::unfold(
+            (incoming, Some(refuse)),
+            |(mut incoming, mut refuse)| async move {
+                let message = incoming.message().await.ok()??;
+                let error = match ExecMessage::try_from(message) {
+                    Ok(ExecMessage::Input(input)) => return Some((input, (incoming, refuse))),
+                    Ok(ExecMessage::Start { .. }) => invalid("frame", "a second start"),
+                    Err(error) => error,
+                };
+                if let Some(refuse) = refuse.take() {
+                    let _ = refuse.send(ErrorResponse {
+                        code: ErrorCode::InvalidRequest,
+                        message: error.to_string(),
+                    });
                 }
-                Err(error) => {
-                    tracing::warn!(error = %error, "malformed exec input; the program's input ends");
-                    None
-                }
-            }
-        })
+                None
+            },
+        )
         .boxed();
         let output = self
             .control
             .exec(computer_id, request, input, deadline)
             .await
             .map_err(status)?;
+        let refusal = futures::stream::once(refused)
+            .filter_map(|refusal| std::future::ready(refusal.ok().map(Err)));
 
-        // The answer ends at the last frame, whatever the implementation's
-        // stream does after it, and at the caller's deadline.
-        let output =
-            until_last(output).map(|frame| frame.map(proto::ExecResponse::from).map_err(status));
+        // The answer ends at the program's last frame or the first error
+        // (whatever the implementation's stream does after it), at the
+        // caller's deadline, and when the server drains: an exec lasts as
+        // long as its caller wants, so a stop signal must not wait on it.
+        // Each end drops the implementation's stream, killing the program.
+        let output = until_last(futures::stream::select(output, refusal))
+            .map(|frame| frame.map(proto::ExecResponse::from).map_err(status));
         let output = bounded(Box::pin(output), deadline, || {
             Status::deadline_exceeded("the exec's deadline passed")
+        });
+        let output = end_on_drain(Box::pin(output), draining, || {
+            Status::unavailable("the host agent is stopping")
         });
         Ok(Response::new(output.boxed()))
     }

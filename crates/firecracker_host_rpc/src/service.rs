@@ -66,8 +66,10 @@ where
 /// The input of an exec. Its end is a half-close: the program runs on.
 pub type ExecInputStream = BoxStream<'static, ExecInput>;
 
-/// The output of an exec, ending after its last frame. Dropping it kills
-/// the program.
+/// The output of an exec. Nothing after its last frame or first error
+/// counts: an implementation's stream may run on, and readers stop there
+/// ([`until_last`]; the server adapter applies it). Dropping it kills the
+/// program.
 pub type ExecOutputStream<Error> = BoxStream<'static, Result<ExecOutput, Error>>;
 
 /// The host, its goldens and images, and its computers.
