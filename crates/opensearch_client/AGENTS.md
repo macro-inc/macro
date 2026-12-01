@@ -71,9 +71,21 @@ projects.
   shared threads a search reaches (`inbox_link_ids`, by inbox, never by
   owner), an address beside a word, hyphenated and punctuated words in email
   text and searches at the term cap inside the unified request; it needs the
-  emails index empty too.
+  emails index empty too. `tests/content_search/entity_kinds.rs` seeds one
+  item of every kind and checks one search of all of them returns each hit
+  as its own kind.
+- On a cluster whose host disk is past the high watermark, a local node
+  refuses to create the indices (`index_create_block_exception`); on your
+  own test node, set `cluster.routing.allocation.disk.threshold_enabled` to
+  false and clear `cluster.blocks.create_index` before creating them.
 
 ## Gotchas
+
+- The unified search tells a hit's entity by the clause name it reports in
+  `matched_queries`. Name an entity only through `entity_name_clause`, a
+  filter on its own index: OpenSearch rewrites every named clause again in
+  the fetch phase, and naming the clause that holds the search reran each of
+  its `has_child` joins there, seconds per search of several words.
 
 - A top-level `range` on a date field fails the whole unified search
   (`unsupported_operation_exception` in the fetch phase) whenever the plain
