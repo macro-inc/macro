@@ -60,6 +60,7 @@ mod deploy_fusionauth_instance;
 mod deploy_mcp_chatgpt_worker;
 mod deploy_observability;
 mod deploy_on_push;
+mod deploy_openbao;
 mod deploy_pulumi_stack;
 mod deploy_sdk_docs;
 mod deploy_service_generic;
@@ -158,6 +159,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "deploy_observability",
         file_name: "deploy-observability.yml",
         render_yaml: || render_gh_workflow(deploy_observability::deploy_observability)(),
+    },
+    WorkflowFile {
+        slug: "deploy_openbao",
+        file_name: "deploy-openbao.yml",
+        render_yaml: || render_gh_workflow(deploy_openbao::deploy_openbao)(),
     },
     WorkflowFile {
         slug: "export_ci_telemetry",

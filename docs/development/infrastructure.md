@@ -169,6 +169,7 @@ local resources.
 | Published GitHub release | `release-production.yml`: the same flow against prod, then workers, website, and web app; once the web app is deployed, `ios-app-store-publish.yml` releases the held iOS App Store version |
 | Pull request touching a mapped stack | `pulumi_preview_pr.yml` previews against dev and comments; `code_check_infra.yml` runs Biome and `tsc` |
 | Manual | `deploy-pulumi-stack.yml`, `deploy-service-generic.yml`, `migrate-macro-db.yml` |
+| Manual, OpenBao only | `deploy-openbao.yml`: `pulumi preview` of `openbao/<env>` through read-only OIDC roles, then on `up` from `main` the `openbao-<env>` environment's approval and `pulumi up`. No long-lived key; the roles live in `infra/stacks/openbao-ci` (its AGENTS.md), and `deploy-pulumi-stack.yml` refuses both stacks |
 | Manual, observability host only | `deploy-observability.yml`: builds the NixOS image, publishes and smoke-boots the AMI, then replaces the prod observability host (a few minutes of GoAlert downtime). `dry_run`, the default, stops before `pulumi up`. See `infra/stacks/observability/README.md`, "Deploying" |
 | Merge to `main` changing `infra/k8s/observability/cluster/manifests/prod` | Argo CD on the observability EKS cluster syncs it (automatically: `macro.cluster.autoSync` is on; cluster README "Bootstrap"); PRs run `observability_cluster.yml`, which fails on a stale render or invalid manifests |
 
@@ -192,8 +193,8 @@ stay under the attempt that built them. Only a "not found" answer moves to an
 older attempt; any other download error fails the job.
 
 - Only stacks listed in `services-config.json` deploy automatically. `gateway`,
-  `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao` and a
-  few others are manual.
+  `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao`,
+  `openbao-ci` and a few others are manual.
 - `openbao` (dev only) is a deliberate exception to the gateway pattern: the
   vault API must never be gateway-reachable, so it has its own internal ALB.
   Don't copy it for ordinary services.
