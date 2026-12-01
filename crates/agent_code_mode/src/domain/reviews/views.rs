@@ -81,16 +81,18 @@ impl ReviewService {
                 "The view was not presented: it is {size} bytes, over the {MAX_VIEW_BYTES}-byte limit. Present fewer widgets, or chart fewer labels with values rounded to fewer digits."
             )));
         }
-        let view = dynamic_ui::decode_view(&input.view);
+        // As for a review, presentation writes the session transcript, whose
+        // capability belongs to the session owner, whose model was told
+        // about the widgets a problem may name.
+        let owner = self.owner(session).await?;
+        let offer = self.generative_ui.offer(&owner).await;
+        let view = dynamic_ui::decode_offered_view(&input.view, offer);
         tracing::Span::current().record("decoded", view.is_ok());
         let view = view.map_err(|problem| {
             CodeModeError::Invalid(format!(
                 "The view was not presented: it does not match the PresentView schema. {problem}. Fix it and present the whole view again."
             ))
         })?;
-        // As for a review, presentation writes the session transcript, whose
-        // capability belongs to the session owner.
-        let owner = self.owner(session).await?;
         self.actions
             .present_view(
                 &owner,

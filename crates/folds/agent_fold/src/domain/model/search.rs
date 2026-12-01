@@ -6,7 +6,7 @@
 //! user-visible; these functions merely flatten that already-decided
 //! representation.
 
-use dynamic_ui::{StatValue, TableCell, TagNode, View, Widget};
+use dynamic_ui::{StatValue, TableValue, TagNode, View, Widget};
 use nom::{
     IResult, Parser,
     branch::alt,
@@ -392,7 +392,7 @@ impl SearchText {
                     self.push(&column.label);
                 }
                 for cell in rows.iter().flatten() {
-                    if let TableCell::Text(text) = cell {
+                    if let Some(TableValue::Text(text)) = cell {
                         self.push(text);
                     }
                 }

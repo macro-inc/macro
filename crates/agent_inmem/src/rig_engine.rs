@@ -85,6 +85,7 @@ pub struct RigTurnEngine {
     session_skills: Arc<SessionSkills>,
     session_docs: Arc<SessionDocs>,
     entity_routing: Arc<dyn EntityRoutingPolicy>,
+    generative_ui: Arc<dyn ai_tools::GenerativeUiPolicy>,
     tool_context: ToolServiceContext,
     gate: Arc<dyn NativeToolGate>,
     gemini_4_client: Option<Gemini4Client>,
@@ -111,11 +112,20 @@ impl RigTurnEngine {
             session_skills: Arc::new(SessionSkills::default()),
             session_docs: Arc::new(SessionDocs::default()),
             entity_routing: Arc::new(NoEntityRouting),
+            generative_ui: Arc::new(ai_tools::NoGenerativeUi),
             tool_context,
             gate: Arc::new(UngatedNativeTools),
             gemini_4_client: None,
             supported_models: crate::domain::models::advertised_models(&[]),
         }
+    }
+
+    /// Decide per turn whether the owner's model is told about generative
+    /// UI's widgets (the code-mode prompt's line on views).
+    #[must_use]
+    pub fn with_generative_ui(mut self, policy: Arc<dyn ai_tools::GenerativeUiPolicy>) -> Self {
+        self.generative_ui = policy;
+        self
     }
 
     /// Ask `gate` before each of Macro's own tools runs.
@@ -379,6 +389,10 @@ struct NativeTools {
     /// [`Self::prompt`] without area guidance, for turns that route SDK
     /// entities.
     routed_prompt: String,
+    /// [`Self::prompt`] and [`Self::routed_prompt`] for an owner with
+    /// generative UI: their line on views says when to reach for each widget.
+    generative_ui_prompt: String,
+    generative_ui_routed_prompt: String,
     deferred: Arc<[ai_toolset::SearchableTool]>,
     /// Every native tool's name, for the opening line's model to guess the
     /// direction a reply will take.
@@ -410,8 +424,23 @@ impl NativeTools {
             ),
             prompt: tools.prompt.to_string(),
             routed_prompt: tools.routed_prompt.to_string(),
+            generative_ui_prompt: prompt::code_mode::with_generative_ui(&tools.prompt.to_string()),
+            generative_ui_routed_prompt: prompt::code_mode::with_generative_ui(
+                &tools.routed_prompt.to_string(),
+            ),
             deferred: tools.deferred,
             tool_names,
+        }
+    }
+
+    /// The tools prompt for a turn that routes SDK entities or not, with the
+    /// widgets `offer` tells the model about.
+    fn prompt(&self, routed: bool, offer: ai_tools::Offer) -> &str {
+        match (routed, offer) {
+            (false, ai_tools::Offer::Views) => &self.prompt,
+            (true, ai_tools::Offer::Views) => &self.routed_prompt,
+            (false, ai_tools::Offer::GenerativeUi) => &self.generative_ui_prompt,
+            (true, ai_tools::Offer::GenerativeUi) => &self.generative_ui_routed_prompt,
         }
     }
 
@@ -438,6 +467,7 @@ impl TurnEngine for RigTurnEngine {
         let session_skills = Arc::clone(&self.session_skills);
         let session_docs = Arc::clone(&self.session_docs);
         let entity_routing = Arc::clone(&self.entity_routing);
+        let generative_ui = Arc::clone(&self.generative_ui);
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
         let gemini_4_client = self.gemini_4_client.clone();
@@ -470,9 +500,10 @@ impl TurnEngine for RigTurnEngine {
                 } else {
                     request.gemini = None;
                 }
-                let (routes, entities_routed) = tokio::join!(
+                let (routes, entities_routed, offer) = tokio::join!(
                     routes_skills(skill_routing.as_ref(), &request),
                     routes_entities(entity_routing.as_ref(), &request),
+                    offers_generative_ui(generative_ui.as_ref(), &request),
                 );
                 if let Err(error) = code_tools_listed(&request) {
                     let _ = parts.send(Err(error)).await;
@@ -486,6 +517,7 @@ impl TurnEngine for RigTurnEngine {
                     sessions: &session_skills,
                     docs: &session_docs,
                     entities: entities_routed,
+                    offer,
                     gemini_4_client: gemini_4_client.as_ref(),
                 };
                 let turn = Box::pin(drive_turn(
@@ -559,6 +591,21 @@ async fn routes_skills(policy: &dyn SkillRoutingPolicy, request: &TurnRequest) -
         && policy.routes(owner).await
 }
 
+// Only a user's conversation turns present views, so only they may be
+// offered generative UI.
+async fn offers_generative_ui(
+    policy: &dyn ai_tools::GenerativeUiPolicy,
+    request: &TurnRequest,
+) -> ai_tools::Offer {
+    let Owner::User(owner) = &request.owner else {
+        return ai_tools::Offer::Views;
+    };
+    if request.purpose != crate::domain::engine::TurnPurpose::Conversation {
+        return ai_tools::Offer::Views;
+    }
+    policy.offer(owner).await
+}
+
 // Only a user's conversation turns route SDK entities; summaries read none.
 async fn routes_entities(policy: &dyn EntityRoutingPolicy, request: &TurnRequest) -> bool {
     let Owner::User(owner) = &request.owner else {
@@ -576,6 +623,8 @@ struct TurnRouting<'a> {
     sessions: &'a SessionSkills,
     docs: &'a SessionDocs,
     entities: bool,
+    /// Which widgets the owner's model is told about.
+    offer: ai_tools::Offer,
 }
 
 /// Route the turn's request to the user's skills. Boxed: the skill service's
@@ -795,11 +844,7 @@ async fn drive_turn(
         let (user_memory, sdk_docs, loaded_skills) =
             tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
         let mut prompt = system_prompt(
-            if routed {
-                &native_tools.routed_prompt
-            } else {
-                &native_tools.prompt
-            },
+            &native_tools.prompt(routed, routing.offer),
             session_id,
             delivery,
             identity.as_ref(),

@@ -334,6 +334,9 @@ pub struct ReviewService {
     store: Arc<dyn ReviewStore>,
     executions: Arc<dyn ExecutionStore>,
     actions: Arc<dyn ReviewActions>,
+    /// Which widgets the owner's model was told about, so a view's problem
+    /// names only those.
+    generative_ui: Arc<dyn crate::domain::GenerativeUiPolicy>,
 }
 
 impl ReviewService {
@@ -347,7 +350,19 @@ impl ReviewService {
             store,
             executions,
             actions,
+            generative_ui: Arc::new(crate::domain::NoGenerativeUi),
         }
+    }
+
+    /// Name generative UI's widgets in a presented view's problems for the
+    /// owners `policy` offers them to.
+    #[must_use]
+    pub fn with_generative_ui(
+        mut self,
+        policy: Arc<dyn crate::domain::GenerativeUiPolicy>,
+    ) -> Self {
+        self.generative_ui = policy;
+        self
     }
     async fn owner(
         &self,

@@ -12,6 +12,9 @@ pub use documentation::*;
 
 pub mod reviews;
 
+mod generative_ui;
+pub use generative_ui::*;
+
 mod activity;
 
 mod user;

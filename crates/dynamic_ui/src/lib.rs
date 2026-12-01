@@ -23,7 +23,7 @@ pub use chart::{
     ChartKind, ChartSeries, ChartValue, MAX_CHART_LABELS, MAX_CHART_SERIES, MAX_DONUT_SLICES,
     MIN_DONUT_SLICES,
 };
-pub use decode::{decode_view, deserialize_view};
+pub use decode::{decode_offered_view, decode_view, deserialize_generative_view, deserialize_view};
 pub use format::{Decimals, NumberFormat, NumberStyle};
 pub use offer::{GENERATIVE_UI_FLAG, Offer, ViewWithoutGenerativeUi};
 pub use query::*;
@@ -58,17 +58,6 @@ struct PresentViewArguments {
     view: View,
 }
 
-/// [`PresentViewArguments`] for a model offered generative UI.
-#[derive(JsonSchema)]
-#[schemars(
-    title = "PresentView",
-    description = GENERATIVE_PRESENT_VIEW_DESCRIPTION.trim_end()
-)]
-#[expect(dead_code, reason = "only describes the arguments to the model")]
-struct GenerativePresentViewArguments {
-    view: View,
-}
-
 /// The `PresentView` schema, as compact JSON since ExecuteCode's description
 /// includes it on every turn: a view, and when to present one, with the
 /// widgets `offer` tells the model about.
@@ -88,9 +77,31 @@ pub fn present_view_schema(offer: Offer) -> String {
             }
             schema
         }
-        Offer::GenerativeUi => schemars::schema_for!(GenerativePresentViewArguments),
+        Offer::GenerativeUi => return generative_present_view_schema(),
     };
     serde_json::to_string(&schema).expect("a generated schema serializes")
+}
+
+/// The view's own schema as `PresentView`: its root is the argument
+/// `execution.views.present` takes, so a model never wraps the view in an
+/// object of its own.
+fn generative_present_view_schema() -> String {
+    let view = schemars::schema_for!(View);
+    let mut root = serde_json::Map::new();
+    if let Some(dialect) = view.get("$schema") {
+        root.insert("$schema".to_owned(), dialect.clone());
+    }
+    root.insert("title".to_owned(), "PresentView".into());
+    root.insert(
+        "description".to_owned(),
+        GENERATIVE_PRESENT_VIEW_DESCRIPTION.trim_end().into(),
+    );
+    for (key, value) in view.as_object().into_iter().flatten() {
+        if !matches!(key.as_str(), "$schema" | "title" | "description") {
+            root.insert(key.clone(), value.clone());
+        }
+    }
+    serde_json::to_string(&root).expect("a generated schema serializes")
 }
 
 #[cfg(test)]
