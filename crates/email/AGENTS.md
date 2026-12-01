@@ -133,6 +133,15 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Gmail and Outlook decide new-email notifications separately: Gmail in
+  `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
+  Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
+  `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
+  new mail: still unread when they decide, and dated no more than 7 days
+  before Macro stored it. Read mail was read in another app first; older
+  mail was imported or moved into the mailbox, or reached the live path
+  during a first sync or an import round. Neither notifies. Change the rule
+  in `new_mail.rs`, never in one caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the
@@ -331,14 +340,26 @@ tools — hexagonal, heavily feature-gated.
   to the next, so one slow inbox can't stop the sweep for all. `stale_threads` reads one
   inbox through its latest-inbound and latest-outbound indexes into a
   materialized `stale` CTE; keep it materialized, or the per-thread calendar
-  and contact checks run on every thread in the window. Whether a sender is a
+  and contact checks run on every thread in the window. The received mail of
+  those threads is read once (`inbound`) for both the calendar test and the
+  senders. Whether a sender is a
   recent contact is decided once per distinct sender, never per thread: one
   named on at most `ADDRESSED_PROBE_LIMIT` messages through those messages,
   stopping at the first the owner sent lately; one named on more, a list
   address being a recipient of all its mail, against the owner's recent
-  recipients, read only then. Reading the owner's sent mail on every page
+  recipients, read only then, through `idx_email_messages_link_id_sent_date`
+  (link and date, sent and not a draft; keep the predicate the index's).
+  Reading the owner's sent mail on every page
   costs thousands of cold pages in production, and probing a list per thread
-  costs its whole history.
+  costs its whole history. Unclassified threads stay in the window, so the
+  sweep reads each inbox in full only once a day (`FULL_READ_EVERY`, and in its
+  first sweep after a start, spread over the day by link id) and in between
+  passes `mail_since`, which reads only threads with mail in the last
+  `REREAD_MAIL` and signal threads. What a full read alone finds (a sender
+  newly a recent contact, a thread back in the inbox without new mail, mail
+  synced over a day late) waits for the next one. A full read that fails or
+  stops short records nothing, so the next sweep reads in full again, and only
+  a complete full read forgets the inbox's settled threads.
 - A Focus thread's days (`due_on` and the day of the meeting it is about) are read
   in one call when new mail is classified, only for a thread
   with `is_focus` or `awaiting_reply`, never for a thread the backfill's second pass
@@ -652,8 +673,9 @@ tools — hexagonal, heavily feature-gated.
   next message turn reads it instead of waiting for its folder's claim. A row
   already queued for the message takes the newer revision: one row per
   message. Nothing is queued while a folder of the mailbox is in its import
-  round (its pages queue import work, and a live read of an unstored old
-  message would notify as new mail), or while the mailbox has
+  round (its pages queue import work, and a live read of an unstored
+  message would notify as new mail unless it is read or a week old), or
+  while the mailbox has
   `NOTIFIED_READS_AHEAD` live rows due. The checks read
   `email_sync_streams_link_import_rounds` and
   `email_message_reconciliation_live_queued`; keep their predicates and the

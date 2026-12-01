@@ -26,9 +26,11 @@ use crate::domain::source::SourceItem;
 
 /// Rows per write. A run writes, then records, one batch at a time.
 const BATCH: usize = 500;
-/// Refused rows a batch retries around before it leaves the rest of the
-/// batch for the next run. Each refusal names one row, so without a bound a
-/// batch whose every row is refused costs one request per row.
+/// Refusals of rows the table refused before that a batch retries around,
+/// before it leaves the rest of them for the next run. Each refusal names
+/// one row and costs a request, so a row is tried one by one only the
+/// first time the table refuses it; after that it waits behind the other
+/// rows, and at most this many of them are tried per batch.
 const REFUSALS_PER_BATCH: usize = 16;
 
 /// Why a run stopped, and what went wrong.
@@ -80,7 +82,10 @@ struct RunCounts {
     inserted: usize,
     updated: usize,
     deleted: usize,
-    /// Rows the databases service refused, left for the next run.
+    /// Rows the databases service refused this run.
+    refused: usize,
+    /// Rows left unwritten: those refused, and refused-before rows left
+    /// untried once a batch reached [`REFUSALS_PER_BATCH`].
     skipped: usize,
     complete: bool,
 }
@@ -168,6 +173,7 @@ where
             inserted = tracing::field::Empty,
             updated = tracing::field::Empty,
             deleted = tracing::field::Empty,
+            refused = tracing::field::Empty,
             skipped = tracing::field::Empty,
             complete = tracing::field::Empty,
             outcome = tracing::field::Empty,
@@ -178,15 +184,23 @@ where
         };
 
         let result = self.run(&sync, &mut columns).instrument(span.clone()).await;
-        let failure = match result {
+        let (failure, skipped_rows) = match result {
             Ok(counts) => {
                 span.record("inserted", counts.inserted);
                 span.record("updated", counts.updated);
                 span.record("deleted", counts.deleted);
+                span.record("refused", counts.refused);
                 span.record("skipped", counts.skipped);
                 span.record("complete", counts.complete);
-                span.record("outcome", "synced");
-                None
+                span.record(
+                    "outcome",
+                    if counts.skipped == 0 {
+                        "synced"
+                    } else {
+                        "partial"
+                    },
+                );
+                (None, u32::try_from(counts.skipped).unwrap_or(u32::MAX))
             }
             Err(run_failure) => {
                 span.record("outcome", run_failure.failure.as_ref());
@@ -197,7 +211,7 @@ where
                         "database sync run failed"
                     );
                 });
-                Some(run_failure.failure)
+                (Some(run_failure.failure), 0)
             }
         };
 
@@ -210,6 +224,7 @@ where
                     columns: columns.columns,
                     detached_columns: columns.detached,
                     failure,
+                    skipped_rows,
                     next_run_in: cadence(sync.source.kind()),
                 },
             )
@@ -328,7 +343,8 @@ where
     }
 
     /// Insert rows under reserved ids, then record them. A row the
-    /// databases service refuses is left out and tried again next run.
+    /// databases service refuses keeps its reserved id, is marked refused,
+    /// and is tried again next run after the other rows.
     async fn insert_batch(
         &self,
         sync: &DatabaseSync,
@@ -349,7 +365,7 @@ where
             .await
             .map_err(repository_failure)?;
 
-        let mut refusals = 0;
+        let mut refused_again = 0;
         while !rows.is_empty() {
             let op = DatabaseOp::Rows {
                 table: target.table,
@@ -378,20 +394,22 @@ where
                     let Some(index) = refused_row(&error, rows.len()) else {
                         return Err(database_failure(error));
                     };
-                    refusals += 1;
-                    let skipped: Vec<String> = if refusals < REFUSALS_PER_BATCH {
-                        vec![rows.remove(index).0.external_id.clone()]
-                    } else {
-                        rows.drain(..)
-                            .map(|(insert, _)| insert.external_id.clone())
-                            .collect()
-                    };
-                    tracing::warn!(error = %error, skipped = skipped.len(), "synced rows were refused; they are retried next run");
+                    let (refused, _) = rows.remove(index);
+                    tracing::warn!(error = %error, "a synced row was refused; it is retried next run");
                     self.repository
-                        .forget_rows(sync.id, &skipped)
+                        .park_rows(sync.id, std::slice::from_ref(&refused.external_id))
                         .await
                         .map_err(repository_failure)?;
-                    counts.skipped += skipped.len();
+                    counts.refused += 1;
+                    counts.skipped += 1;
+                    if refused.refused {
+                        refused_again += 1;
+                    }
+                    if refused_again >= REFUSALS_PER_BATCH {
+                        // Refused-before rows come last, so every row after
+                        // this one was refused before too.
+                        counts.skipped += rows.split_off(index).len();
+                    }
                 }
             }
         }
@@ -409,7 +427,8 @@ where
     }
 
     /// Rewrite changed rows, then record them. A row the databases service
-    /// refuses is left as it was and tried again next run.
+    /// refuses is left as it was, marked refused, and tried again next run
+    /// after the other rows.
     async fn update_batch(
         &self,
         sync: &DatabaseSync,
@@ -419,7 +438,7 @@ where
     ) -> Result<(), RunFailure> {
         let mut rows: Vec<&RowUpdate> = batch.iter().collect();
 
-        let mut refusals = 0;
+        let mut refused_again = 0;
         while !rows.is_empty() {
             let op = DatabaseOp::Rows {
                 table: target.table,
@@ -445,15 +464,22 @@ where
                     let Some(index) = refused_row(&error, rows.len()) else {
                         return Err(database_failure(error));
                     };
-                    refusals += 1;
-                    let skipped = if refusals < REFUSALS_PER_BATCH {
-                        rows.remove(index);
-                        1
-                    } else {
-                        rows.drain(..).count()
-                    };
-                    tracing::warn!(error = %error, skipped, "synced rows were refused; they are retried next run");
-                    counts.skipped += skipped;
+                    let refused = rows.remove(index);
+                    tracing::warn!(error = %error, "a synced row was refused; it is retried next run");
+                    self.repository
+                        .park_rows(sync.id, std::slice::from_ref(&refused.external_id))
+                        .await
+                        .map_err(repository_failure)?;
+                    counts.refused += 1;
+                    counts.skipped += 1;
+                    if refused.refused {
+                        refused_again += 1;
+                    }
+                    if refused_again >= REFUSALS_PER_BATCH {
+                        // Refused-before rows come last, so every row after
+                        // this one was refused before too.
+                        counts.skipped += rows.split_off(index).len();
+                    }
                 }
             }
         }

@@ -133,6 +133,15 @@ through the same service.
   The `notification.filter_recipients` span records the fallback, exclusion
   and section-muted counts.
 
+- A notification whose `NotificationExtIos::mobile_push_preference` names a
+  `MobilePushPreference` (WhatsApp chat messages: `whatsapp-mobile-notification`)
+  skips mobile push, iOS and Android alike, for recipients who disabled that
+  type; ingress drops them from the push targets only, so the inbox row and
+  desktop delivery are unchanged. Like `mobile_push_exclusions`, a dropped
+  push also drops its email digest fallback. The preference type must stay in
+  the service's `BLOCKABLE_NOTIFICATIONS` and the web
+  `notification-event-catalog.ts`.
+
 - `user_notification` carries copies of its notification's `event_item_type`,
   `event_item_id` and `notification_event_type`. Entity reads find a viewer's
   rows through `idx_user_notification_viewer_entity` on those copies, and an

@@ -22,6 +22,9 @@ pub struct RowMapping {
     /// What the row's cells were when last written; `None` while its insert
     /// is in flight, whose row may or may not exist.
     pub fingerprint: Option<Fingerprint>,
+    /// Whether the table refused the row's last write. Such rows are
+    /// written after the others, so they never hold the others back.
+    pub refused: bool,
 }
 
 /// A row as the source holds it now: every synced column's cell, cleared
@@ -45,6 +48,8 @@ pub struct RowInsert {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
+    /// Whether the table refused the row's last write.
+    pub refused: bool,
 }
 
 /// A table row whose source row changed.
@@ -58,6 +63,8 @@ pub struct RowUpdate {
     pub cells: Vec<CellWrite>,
     /// Their fingerprint.
     pub fingerprint: Fingerprint,
+    /// Whether the table refused the row's last write.
+    pub refused: bool,
 }
 
 /// A source row that is gone.
@@ -105,6 +112,9 @@ pub fn plan(
         .collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut planned = SyncPlan::default();
+    // Rows the table refused last time go after the rest, so however many
+    // it keeps refusing, the other rows are written first.
+    let mut refused = SyncPlan::default();
 
     for row in rows {
         if !seen.insert(row.external_id.clone()) {
@@ -118,17 +128,24 @@ pub fn plan(
                 row_id: None,
                 cells: row.cells,
                 fingerprint: row_fingerprint,
+                refused: false,
             });
             continue;
+        };
+        let queue = if mapping.refused {
+            &mut refused
+        } else {
+            &mut planned
         };
 
         if present.contains(&mapping.row_id) {
             if mapping.fingerprint != Some(row_fingerprint) {
-                planned.updates.push(RowUpdate {
+                queue.updates.push(RowUpdate {
                     external_id: row.external_id,
                     row_id: mapping.row_id,
                     cells: row.cells,
                     fingerprint: row_fingerprint,
+                    refused: mapping.refused,
                 });
             }
             continue;
@@ -137,13 +154,16 @@ pub fn plan(
         // An unfinished insert retries under the id it reserved; a row
         // someone deleted comes back under a new one.
         let reserved = mapping.fingerprint.is_none().then_some(mapping.row_id);
-        planned.inserts.push(RowInsert {
+        queue.inserts.push(RowInsert {
             external_id: row.external_id,
             row_id: reserved,
             cells: row.cells,
             fingerprint: row_fingerprint,
+            refused: mapping.refused,
         });
     }
+    planned.inserts.append(&mut refused.inserts);
+    planned.updates.append(&mut refused.updates);
 
     if complete {
         planned.deletes = mappings

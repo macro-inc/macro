@@ -329,6 +329,36 @@ prompt passes them:
 | `recovering a run started elsewhere` | the Cursor service | A mirror or a pre-prompt backfill is about to follow a cursor.com run; `cursor.run.still_running=true` means it will hold the turn gate until that run ends. `finished recovering …` closes it with `elapsed_ms`. |
 | `waiting for the turn gate behind a mirror …` / `acquired the turn gate` / `stopped while waiting …` / `gave up waiting for the turn gate` | the Cursor service, inside `agent.turn` | The prompt is parked behind that mirror, and how the wait ended. |
 
+## Streamed cache sync
+
+One sync is one `cache.sync_session` (a UUID) on the app's
+`graphql_cache.sync.pass` and `graphql_cache.sync.stream` spans, and the same
+value as `sync.session` (with `sync.stream_index` and `sync.client`) on the
+server's `soup.sync_stream` span, which every stream's request also reaches by
+`traceparent`. Each stream is its own trace: app stream span →
+`soup.sync_stream` → one `soup.sync_stream.page` per page → its
+`graphql.execute` (resource `graphql.sync_stream.<operation>`) and, for a
+lane-list statement, `soup.lane_list.fetch`.
+
+- A sync that gave way to paging: `graphql_cache.sync.pass` with
+  `cache.sync_outcome:fallback` and `cache.sync_fallback_reason`; the paged run
+  that follows is `graphql_cache.backfill.run` with
+  `cache.sync_mode:paged_fallback`. Compare flag on and off by
+  `cache.sync_mode` (`streamed`, `paged`, `paged_fallback`).
+- A slow or failing lane: `soup.sync_stream.page` by `sync.lane` and
+  `sync.page_outcome`; time waited for a page slot is `sync.wait_ms`.
+- One user's streams from the server side: `sync.viewer_id` (opaque) on
+  `soup.sync_stream`.
+- The stream endpoint's saturation and refusals are metrics, not spans:
+  `soup_sync.streams.open`, `soup_sync.page_slots.used`,
+  `soup_sync.turns.waiting`, `soup_sync.stream.refusals` by `reason`.
+
+The full field list is in the
+[architecture doc](../architecture/streamed-cache-sync.md#telemetry); alerts
+and switches are in the [runbook](../runbooks/streamed-cache-sync.md). Client
+spans export only for the `enable-browser-otel` cohort; the server spans and
+metrics cover everyone.
+
 ## Tauri desktop memory recordings
 
 The web frontend keeps `service.name=web-app`; distinguish native windows with
@@ -351,12 +381,20 @@ TraceQL examples:
 ```
 
 Each action span has its latest memory sample at start and end (`.end` suffix).
-Use `macro.memory.web_content.footprint_bytes` for the frontend renderer and
-`macro.memory.frontend.footprint_bytes` for the measured WebKit helpers together.
+Use `macro.memory.web_content.footprint_bytes` for the frontend renderers (WebKit
+WebContent or Chromium renderer processes) and
+`macro.memory.frontend.footprint_bytes` for all measured helpers together.
 Check `macro.memory.frontend.status` and sample age before interpreting readings.
 Missing/unavailable values are not zero. The Rust host is reported separately as
 `macro.memory.native.*`. Sample spans retain native timestamps after a webview
 pause; sessionStorage avoids duplicate draining on ordinary reloads.
+
+Outside recordings, macOS desktop launches put the per-role and frontend
+`macro.memory.*` fields (with `macro.memory.status=current`, no sample age) on
+the perf-sampled `app.runtime.sample` span, once a minute, for fleet-wide memory
+by process role. A sample that takes over three seconds reports only
+`macro.memory.status=timeout`, and a failed sample or a binary without the
+command leaves the fields out, so filter on `status:current`.
 
 Backend spans join through the existing `traceparent` trace ID; recording resource
 attributes belong to the frontend, and are not automatically copied onto backend

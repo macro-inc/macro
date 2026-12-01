@@ -173,6 +173,9 @@ impl DatabaseSyncsRepo for FakeRepo {
     ) -> Result<(), rootcause::Report> {
         let mut stored = self.rows.lock().unwrap();
         for (external_id, row_id) in rows {
+            let refused = stored.iter().any(|(owner, mapping)| {
+                *owner == sync_id && &mapping.external_id == external_id && mapping.refused
+            });
             stored.retain(|(owner, mapping)| {
                 !(*owner == sync_id && &mapping.external_id == external_id)
             });
@@ -182,6 +185,7 @@ impl DatabaseSyncsRepo for FakeRepo {
                     external_id: external_id.clone(),
                     row_id: *row_id,
                     fingerprint: None,
+                    refused,
                 },
             ));
         }
@@ -204,8 +208,22 @@ impl DatabaseSyncsRepo for FakeRepo {
                     external_id: external_id.clone(),
                     row_id: *row_id,
                     fingerprint: Some(*fingerprint),
+                    refused: false,
                 },
             ));
+        }
+        Ok(())
+    }
+
+    async fn park_rows(
+        &self,
+        sync_id: SyncId,
+        external_ids: &[String],
+    ) -> Result<(), rootcause::Report> {
+        for (owner, mapping) in self.rows.lock().unwrap().iter_mut() {
+            if *owner == sync_id && external_ids.contains(&mapping.external_id) {
+                mapping.refused = true;
+            }
         }
         Ok(())
     }
@@ -231,9 +249,10 @@ impl DatabaseSyncsRepo for FakeRepo {
         if let Some(sync) = syncs.iter_mut().find(|sync| sync.id == sync_id) {
             sync.columns = run.columns.clone();
             sync.detached_columns = run.detached_columns.clone();
-            sync.status = match run.failure {
-                Some(failure) => SyncStatus::Failed { failure },
-                None => SyncStatus::Synced,
+            sync.status = match (run.failure, run.skipped_rows) {
+                (Some(failure), _) => SyncStatus::Failed { failure },
+                (None, 0) => SyncStatus::Synced,
+                (None, skipped_rows) => SyncStatus::Partial { skipped_rows },
             };
         }
         self.finished.lock().unwrap().push(run);
@@ -251,7 +270,7 @@ pub(crate) struct FakeTables {
     pub(crate) databases: Arc<Mutex<HashMap<DatabaseId, Vec<SyncTable>>>>,
     pub(crate) rows: Arc<Mutex<StoredRows>>,
     pub(crate) batches: Arc<Mutex<Vec<Vec<DatabaseOp>>>>,
-    /// How many batches it refused.
+    /// How many requests it refused for one row.
     pub(crate) refusals: Arc<Mutex<usize>>,
     pub(crate) created_databases: Arc<Mutex<Vec<(String, String)>>>,
 }
@@ -472,9 +491,12 @@ impl SyncTables for FakeTables {
             match self.apply_op(database_id, index, op) {
                 Ok(result) => results.push(result),
                 Err(error) => {
+                    if matches!(&error, DatabaseError::InvalidOp(refusal) if refusal.row.is_some())
+                    {
+                        *self.refusals.lock().unwrap() += 1;
+                    }
                     *self.databases.lock().unwrap() = saved_databases;
                     *self.rows.lock().unwrap() = saved_rows;
-                    *self.refusals.lock().unwrap() += 1;
                     return Err(error);
                 }
             }

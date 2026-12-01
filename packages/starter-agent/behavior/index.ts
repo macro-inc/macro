@@ -7,6 +7,7 @@ import type { Agent } from '@macro-inc/muppet/core/agent';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Script as ScriptOf } from '@macro-inc/muppet/core/code';
 import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
+import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
@@ -20,6 +21,8 @@ import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
+import { mailboxContext } from './capabilities/mailbox/context.ts';
+import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
 import { peopleContext } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
@@ -49,7 +52,9 @@ export const assistant = (
   /** How areas other than the wake run Claude Code: as a wake does. */
   claude: PeopleClaude,
   /** Restarts the agent onto code that landed; none outside a supervisor. */
-  restart?: () => Promise<void>
+  restart?: () => Promise<void>,
+  /** Which wake ran for which event: the agent's process passes the one its agent reports to. */
+  wakes: Wakes = wakeRegistry()
 ) => {
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
@@ -71,7 +76,12 @@ export const assistant = (
     restart,
   });
   // A task handed over from a reply or a call is a wake of its own, later.
-  const later = laterContext(base, scheduled.decorations.schedules);
+  const later = laterContext(
+    base,
+    scheduled.decorations.schedules,
+    chat.decorations.chat,
+    chat.decorations.receipts
+  );
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
@@ -83,9 +93,10 @@ export const assistant = (
   const browser = browserContext(base);
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const mailbox = mailboxContext(base);
   const built = behavior()
     .decorate(base)
-    .decorate({ agent })
+    .decorate({ agent, wakes })
     .use(failureHandlers())
     .use(scheduled)
     .use(chat)
@@ -96,7 +107,7 @@ export const assistant = (
     .use(identityHandlers())
     .use(later)
     .use(laterCapabilities)
-    .use(laterHandlers(chatEvents))
+    .use(laterHandlers(chatEvents, scheduled))
     .use(people)
     .use(peopleCapabilities)
     .use(peopleHandlers())
@@ -115,7 +126,9 @@ export const assistant = (
     .use(captchaCapabilities)
     .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled));
+    .use(secretsHandlers(scheduled))
+    .use(mailbox)
+    .use(mailboxCapabilities);
   functionNames = Object.values(built.capabilities).flatMap((capability) =>
     capability.kind === 'module' ? Object.keys(capability.functions) : []
   );

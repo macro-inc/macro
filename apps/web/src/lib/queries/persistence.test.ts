@@ -480,7 +480,7 @@ describe('setupQueryPersistence', () => {
     queryClient.clear();
   });
 
-  it('does not persist shared or editable name values, including legacy unscoped keys', () => {
+  it('does not persist shared name values or unscoped own-name keys', () => {
     const scopes = createQueryPersistenceScopes('test');
     const keys = [
       authKeys.userName(
@@ -489,12 +489,20 @@ describe('setupQueryPersistence', () => {
         2,
         'macro|person@example.com'
       ).queryKey,
-      authKeys.userNameSelf('macro|viewer@example.com', 1).queryKey,
+      authKeys.userNameSelf('', -1).queryKey,
       ['auth', 'userName', 'macro|person@example.com'],
       ['auth', 'userNameSelf'],
     ];
     for (const key of keys)
       expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(false);
+  });
+
+  // An offline relaunch would otherwise show Account settings' name fields
+  // empty, as if the user had no name.
+  it('persists the viewer-scoped own name on native', () => {
+    const scopes = createQueryPersistenceScopes('test');
+    const key = authKeys.userNameSelf('macro|viewer@example.com', 0).queryKey;
+    expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(true);
   });
 
   it('configures only native user-info persistence without an expiry', () => {

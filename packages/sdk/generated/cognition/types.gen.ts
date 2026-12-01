@@ -922,6 +922,12 @@ export type DatabaseSyncStatus = {
     state: 'synced';
 } | {
     /**
+     * The source rows the table does not hold as the source has them.
+     */
+    skippedRows: number;
+    state: 'partial';
+} | {
+    /**
      * Why.
      */
     failure: DatabaseSyncFailure;
@@ -1099,7 +1105,7 @@ export type FileType = 'docx' | 'pdf' | 'md' | 'spreadsheet' | 'canvas' | 'coffe
 /**
  * A `provider/model` id every user may request without professional features.
  */
-export type FreeTierModel = 'google/gemini-3.8-flash';
+export type FreeTierModel = 'google/gemini-4-hydrogen';
 
 /**
  * Shape of the generated image.

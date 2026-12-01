@@ -61,6 +61,12 @@ for (const size of SIZES) {
       await expect(text('rivera@northwind.test')).toBeVisible();
       await expect(text('Board')).toBeVisible();
       await expect(text('Receipts')).toBeVisible();
+      // An inbox shows its own account photo, as the account picker does.
+      await expect(
+        all
+          .getByRole('button', { name: 'rivera@northwind.test' })
+          .locator('img')
+      ).toHaveAttribute('src', /^data:image\/svg\+xml/);
       // Gmail's own labels never show; the ninth and the hidden one wait.
       await expect(text('INBOX')).toHaveCount(0);
       await expect(text('Travel')).toHaveCount(0);

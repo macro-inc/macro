@@ -69,6 +69,8 @@ ignores:
   - apps/web/src/features/settings/TeamMembers.tsx
   - apps/web/src/features/time-tracking/task-time-pill.tsx
   - apps/web/src/features/time-tracking/tasks-time.tsx
+  # A Start Date or Due Date picker: a popover on desktop, a sheet on touch.
+  - apps/web/src/features/property/editors/popover/StartDueEditor.tsx
   # Not yet split.
   - apps/web/src/features/activity/views/my-activity-view.tsx
   - apps/web/src/features/agent-session-activity/components/activity-row.tsx
@@ -108,7 +110,6 @@ ignores:
   - apps/web/src/features/calendar-view/components/Header.tsx
   - apps/web/src/features/calendar-view/components/SelectedEventDetails.tsx
   - apps/web/src/features/calendar-view/components/Workspace.tsx
-  - apps/web/src/features/calendar/components/CalendarSettingsDropdown.tsx
   - apps/web/src/features/calendar/components/EventDetails.tsx
   - apps/web/src/features/calendar/components/EventRsvpScopeDialog.tsx
   - apps/web/src/features/calendar/components/MonthDrawer.tsx

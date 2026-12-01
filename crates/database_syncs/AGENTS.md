@@ -55,6 +55,10 @@ minutes and Notion every 30.
 - Ids are derived (UUIDv5) from the sync id, so a retried create or a run cut
   short finds the table, columns and options it made; insert row ids are
   reserved before the insert and reused on the next run.
+- A row the databases service refuses is marked `refused` in
+  `database_sync_rows` and planned after the other rows on later runs, so it
+  never holds them back; a batch tries at most `REFUSALS_PER_BATCH` of those
+  again. The run then finishes `Partial { skipped_rows }`, not `Synced`.
 - A run is cut off at two thirds of its lease, so no second worker takes the
   sync while it still writes. Never extend a run past `LEASE`.
 

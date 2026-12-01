@@ -112,6 +112,10 @@ agent runtime reports the same way.
   `agent_credentials::telemetry_id`.
 - Each enrollment rotates the agent's API key and repo token, so a lost
   earlier guest can no longer act as the agent.
+- Removing an agent (and taking back a failed invite) deletes its email
+  mailbox and mail through the `AgentMailboxes` port, after its keys are
+  revoked, best effort: a failure is logged on `team_agents.release_mailbox`
+  and removal goes on. A re-added agent is a new account with a fresh mailbox.
 
 ## Related
 

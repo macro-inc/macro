@@ -4,14 +4,18 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
-import type { DatabaseSyncFailure } from './databaseSyncFailure';
 import type { DatabaseSyncStatusOneOfFiveState } from './databaseSyncStatusOneOfFiveState';
 
 /**
- * Its last run failed; it tries again on its schedule.
+ * Its last run finished, but the table refused some rows, such as a
+value a column does not allow. Every run tries them again, after the
+rest.
  */
 export type DatabaseSyncStatusOneOfFive = {
-  /** Why. */
-  failure: DatabaseSyncFailure;
+  /**
+   * The source rows the table does not hold as the source has them.
+   * @minimum 0
+   */
+  skippedRows: number;
   state: DatabaseSyncStatusOneOfFiveState;
 };

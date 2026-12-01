@@ -140,6 +140,14 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         rows: &[(String, RowId, Fingerprint)],
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 
+    /// Mark source rows as refused by the table, so later runs write them
+    /// after the others. Recording a row clears the mark.
+    fn park_rows(
+        &self,
+        sync_id: SyncId,
+        external_ids: &[String],
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+
     /// Forget source rows.
     fn forget_rows(
         &self,
