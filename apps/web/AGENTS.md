@@ -159,7 +159,12 @@ remote `enable-crm-member-access-changes` flag, never denial enforcement.
 Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
-loading or retry state. Preserve the team-less join-team empty state. Exercise
+loading or retry state. Fields that link a task to CRM records (the task
+composer's Customer / Contact pill, a task's Companies and Contacts rows) use
+`useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
+and access proven (`crmAccessAuthority.provenAllowed`), so they stay hidden
+while a first proof is pending or after it fails, and a later re-check keeps
+them until it proves a denial. Preserve the team-less join-team empty state. Exercise
 the real workspace and shell in `features/crm/browser-test/member-access`, with
 synthetic records and the privacy preview adapters, rather than duplicating its
 permission gate in the fixture.
@@ -614,6 +619,25 @@ Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
 above the event whenever a late section changes its height. Keep the guest
 editors' `overlap`: without it their height follows the room below the button,
 so they never overflow, never flip, and squeeze the chosen people to nothing.
+
+A calendar's color, picked from the Calendar sidebar's dot over the real
+calendar list, occurrence and color queries, has a backend-free regression: it
+saves for the account, recolors the calendar's events on the grid, holds after
+a fresh load, resets to the provider's color, and leaves showing and hiding to
+the row's checkbox and name:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts colors.browser.e2e.ts`.
+Key calendar rows by calendar id: the source list is rebuilt on every color
+change, and a remounted row closes its open picker.
+
+A booking link's details step has a backend-free browser regression over the
+scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
+booking whose answer is lost shows Finishing your booking and resends the same
+request by itself (Playwright's clock runs the backoff), says it is taking
+longer after four unanswered retries, stops after six until Try again, fits a
+phone, and a receipt still
+processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
+`bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row
@@ -1529,7 +1553,13 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in-app navigation into it) mounts before Solid Router's location shows it,
   so `useSearchParams` first returns the previous route's query. Never act on
   a missing parameter until the location shows the route, as
-  `EmailLinkCallback` does (`features/auth/tests/inbox-link-deep-link.test.tsx`).
+  `EmailLinkCallback` and `TeamInviteAcceptance` do
+  (`features/auth/tests/inbox-link-deep-link.test.tsx`,
+  `features/team-invitations/invite-after-sign-in.test.tsx`). App chrome that
+  needs the page being shown reads the split router
+  (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`; that
+  address drops query the route doesn't encode, so `useFirstRunSetup` keeps
+  the location's address once it shows the same page.
 - Keep send reservations, leases, and cancellation in the email journal; the general GraphQL queue handles draft autosaves only.
 - Always persist composer sends in account-scoped IndexedDB and dispatch through the fetch-only email client, without a feature flag; cache health and unrelated mutation queues must not gate delivery. See `docs/architecture/email.md` for state and rollout invariants.
 - Retain sender ownership, draft signal settings, and primary-inbox selection in the same viewer-scoped inbox snapshot used by the composer; pending catalog refreshes must not block saves or sends, and account changes must clear that snapshot.
@@ -1750,7 +1780,7 @@ pixel ratio; keep dialog centering separate from animated transforms. Verify the
 changing this editor.
 
 ## Notes
-- Don't shy away from pulling good examples into context. In the case of solid-primtiives/kobalte try reading documentation, or just temp clone into /tmp to reference
+- Don't shy away from pulling good examples into context. In the case of solid-primitives/kobalte try reading documentation, or just temp clone into /tmp to reference
 
 ## iOS release signing
 

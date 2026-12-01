@@ -411,6 +411,10 @@ impl McpConnection for PipedreamApp {
 
 #[async_trait::async_trait]
 impl ApiConnection for PipedreamApp {
+    fn credential_identity(&self) -> Option<&str> {
+        Some(&self.record.account_id)
+    }
+
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
         self.vendor.proxy(&self.record, request).await
     }

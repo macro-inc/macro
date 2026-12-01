@@ -18,6 +18,7 @@ pub mod agent_mailbox_fake_vendor;
 pub mod allocator;
 pub mod arch;
 pub mod build;
+pub mod capsolver_emulator;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;

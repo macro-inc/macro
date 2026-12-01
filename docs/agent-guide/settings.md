@@ -147,6 +147,13 @@ entry are absent there. The backend-free desktop, tablet and phone
 regression, which also covers the sample (`?view=settings` in the fixture), is
 `bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts row-styles.browser.e2e.ts`.
 
+### Mark email as read when opened
+
+**Settings → Email → Behavior → Mark as read when opened** is on by default
+and saves immediately on this device, on desktop and phone. Turned off,
+opening a thread leaves it unread until **Mark as read** is chosen; see
+[reading a thread](email.md).
+
 ### Notification permission prompt
 
 After onboarding, eligible desktop, Android, and web users see **Enable
@@ -236,8 +243,21 @@ A signed-out invitee who opens an emailed or link invite is sent to
 `/app/login?redirect=/team-invite?…`; once signed in or signed up (including
 desktop Google sign-in, whose `macro:///login` callback carries the redirect)
 they return to the invite before onboarding, so they join first and onboarding
-opens on the team. Channel invites (`/channel-invite`) also open before
-onboarding. Other `?redirect=` deep links, such as meetings, return there after
+opens on the team. The invite page (`/app/team-invite`, signed out, signed in,
+accept or decline, and its error states) uses the sign-in card's and
+onboarding's surface, and sign-in holds that surface while the session
+resolves and it leaves, so the whole path from the invite to the workspace
+stays on one surface in light and dark. Returning from sign-in, the page
+waits until the location shows the invite before it reads `id` or `link`.
+Finishing onboarding after joining opens Home, never the invite again: the
+app shell sends a first-run user to onboarding with the page the split
+router shows as `?next`, not Solid Router's location, which can still be the
+invite; once the location shows that page, its query (a lifecycle email's
+`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+Someone who opens the link of the team they're already on is told so instead
+of being asked to join; the page reads their team itself first, so neither a
+cached team nor a read another view started hides **Join Team**, and offline
+it offers **Join Team**. Channel invites (`/channel-invite`) also open before onboarding. Other `?redirect=` deep links, such as meetings, return there after
 sign-in, or after onboarding for a new account.
 An unanswered invite gets up to two reminder emails, with subjects starting
 **Reminder:**, 3 days after the last email and 4 days after that. Invites more
