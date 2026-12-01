@@ -17,8 +17,9 @@ engine) — keep it free of native-only dependencies.
 - `src/crm.rs`: CRM-only lists (every other partition pinned empty): visible
   companies by ID, descending first pages of at least 20; visible contacts by
   team and company, by latest interaction first only (the server keeps one
-  contact per email, and the web drops the rest from that window).
-  `VIEWED_UPDATED` compiles only here.
+  contact per email, and the web drops the rest from that window). Company and
+  contact text search stays on the network: the index does not reproduce the
+  listing's name and domain matching. `VIEWED_UPDATED` compiles only here.
 - `src/test/`: compilation tests, including `confinement.rs` (that filters
   can't reach data outside their declared scope).
 
