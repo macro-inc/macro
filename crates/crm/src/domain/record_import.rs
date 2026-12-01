@@ -63,18 +63,42 @@ pub enum Requested {
 /// What an import create got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Imported {
-    /// The record: made now, made before, or (a company) the one already
-    /// holding its domain.
-    Record(Uuid),
-    /// The record the request made before was deleted since; it is not made
-    /// again.
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
+    /// The record the request made before was deleted since, or the viewer
+    /// can no longer see it; it is not made again.
     Unavailable,
+}
+
+impl Imported {
+    /// The record, unless it is unavailable.
+    pub fn record(self) -> Option<Uuid> {
+        match self {
+            Imported::Created(id)
+            | Imported::Replayed(id)
+            | Imported::Resumed(id)
+            | Imported::Matched(id) => Some(id),
+            Imported::Unavailable => None,
+        }
+    }
 }
 
 impl From<ImportedRecord> for Imported {
     fn from(made: ImportedRecord) -> Self {
         match made {
-            ImportedRecord::Live { id, .. } => Imported::Record(id),
+            ImportedRecord::Live {
+                id,
+                replayed: false,
+                ..
+            } => Imported::Created(id),
+            ImportedRecord::Live { id, .. } => Imported::Replayed(id),
             ImportedRecord::Unavailable => Imported::Unavailable,
         }
     }
@@ -367,7 +391,7 @@ where
         kind: ImportRecordKind,
     ) -> Result<Imported, TransferError> {
         Ok(if self.visible(viewer, id, kind).await? {
-            Imported::Record(id)
+            Imported::Replayed(id)
         } else {
             Imported::Unavailable
         })
@@ -400,7 +424,7 @@ where
                             None => None,
                         };
                         existing
-                            .map(|company| Imported::Record(company.company.id))
+                            .map(|company| Imported::Matched(company.company.id))
                             .ok_or_else(|| {
                                 TransferError::Invalid(
                                     "A company the user cannot see already has this domain.".into(),
@@ -494,39 +518,41 @@ where
             async {
                 let further = emails.get(1..).unwrap_or_default();
                 let team = self.team(viewer).await?;
-                match self
+                if let Some(made) = self
                     .crm
                     .imported_record(&team, request, ImportRecordKind::Contact)
                     .await?
                 {
-                    Some(ImportedRecord::Unavailable) => return Ok(Imported::Unavailable),
-                    Some(ImportedRecord::Live {
-                        id,
-                        completed: false,
-                        ..
-                    }) => {
-                        return self
-                            .finish_contact(viewer, &team, request, id, further)
-                            .await;
-                    }
-                    Some(ImportedRecord::Live { id, .. }) => {
-                        return self.replayed(viewer, id, ImportRecordKind::Contact).await;
-                    }
-                    None => {}
+                    return self
+                        .made_contact(viewer, &team, request, made, further)
+                        .await;
                 }
                 // A company the viewer cannot see is refused, never dropped:
                 // filing the contact elsewhere would lose the association
-                // silently.
+                // silently. Unless another write made the request's contact
+                // meanwhile, under the company as it was then.
                 let company = match company {
-                    Some(company) => Some(
-                        self.permission(viewer, company, EntityType::CrmCompany)
-                            .await?
-                            .ok_or_else(|| {
-                                TransferError::Invalid(
+                    Some(company) => match self
+                        .permission(viewer, company, EntityType::CrmCompany)
+                        .await?
+                    {
+                        Some(permission) => Some(permission),
+                        None => {
+                            return match self
+                                .crm
+                                .imported_record(&team, request, ImportRecordKind::Contact)
+                                .await?
+                            {
+                                Some(made) => {
+                                    self.made_contact(viewer, &team, request, made, further)
+                                        .await
+                                }
+                                None => Err(TransferError::Invalid(
                                     "Its company is not visible to the user.".into(),
-                                )
-                            })?,
-                    ),
+                                )),
+                            };
+                        }
+                    },
                     None => None,
                 };
                 let primary = emails.first().map(String::as_str);
@@ -560,23 +586,63 @@ where
                     }
                 };
                 match made {
-                    ImportedRecord::Unavailable => Ok(Imported::Unavailable),
                     ImportedRecord::Live {
                         id,
+                        replayed: false,
+                        completed: true,
+                    } => Ok(Imported::Created(id)),
+                    ImportedRecord::Live {
+                        id,
+                        replayed: false,
                         completed: false,
-                        ..
-                    } => {
-                        self.finish_contact(viewer, &team, request, id, further)
+                    } => Ok(
+                        match self
+                            .finish_contact(viewer, &team, request, id, further)
+                            .await?
+                        {
+                            Imported::Unavailable => Imported::Unavailable,
+                            _ => Imported::Created(id),
+                        },
+                    ),
+                    replayed => {
+                        self.made_contact(viewer, &team, request, replayed, further)
                             .await
                     }
-                    ImportedRecord::Live {
-                        id, replayed: true, ..
-                    } => self.replayed(viewer, id, ImportRecordKind::Contact).await,
-                    ImportedRecord::Live { id, .. } => Ok(Imported::Record(id)),
                 }
             }
             .await,
         )
+    }
+
+    /// A contact the request made before, as it is now: finished with
+    /// `further` addresses when it was left unfinished.
+    async fn made_contact(
+        &self,
+        viewer: &Viewer,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        made: ImportedRecord,
+        further: &[String],
+    ) -> Result<Imported, TransferError> {
+        match made {
+            ImportedRecord::Unavailable => Ok(Imported::Unavailable),
+            ImportedRecord::Live {
+                id,
+                completed: false,
+                ..
+            } => Ok(
+                match self
+                    .finish_contact(viewer, team, request, id, further)
+                    .await?
+                {
+                    Imported::Unavailable => Imported::Unavailable,
+                    _ => Imported::Resumed(id),
+                },
+            ),
+            ImportedRecord::Live { id, .. } => {
+                self.replayed(viewer, id, ImportRecordKind::Contact).await
+            }
+        }
     }
 
     /// Add `further` addresses to the request's unfinished contact `contact`
@@ -614,7 +680,7 @@ where
             }
         }
         self.crm.complete_import(team, request).await?;
-        Ok(Imported::Record(contact))
+        Ok(Imported::Resumed(contact))
     }
 
     /// Create a team-editable pipeline tracking companies, with `stages` in
@@ -641,8 +707,12 @@ where
                     }
                 };
                 Ok(match imported {
+                    ImportedPipelineOverview::Live {
+                        overview,
+                        replayed: false,
+                    } => Imported::Created(overview.pipeline.pipeline.id),
                     ImportedPipelineOverview::Live { overview, .. } => {
-                        Imported::Record(overview.pipeline.pipeline.id)
+                        Imported::Replayed(overview.pipeline.pipeline.id)
                     }
                     ImportedPipelineOverview::Unavailable => Imported::Unavailable,
                 })
@@ -723,7 +793,11 @@ where
                 .await
                 .map_err(TransferError::from)
                 .map(|entry| match entry {
-                    ImportedEntry::Live { row, .. } => Imported::Record(row),
+                    ImportedEntry::Live {
+                        row,
+                        replayed: false,
+                    } => Imported::Created(row),
+                    ImportedEntry::Live { row, .. } => Imported::Replayed(row),
                     ImportedEntry::Unavailable => Imported::Unavailable,
                 }),
         )

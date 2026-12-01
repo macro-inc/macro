@@ -728,7 +728,22 @@ where
     }
 }
 
-/// The ops that give a new pipeline its requested stages and fields.
+/// Record an import lookup's outcome on the current span, and for a failure
+/// only its kind.
+fn record_lookup(outcome: Result<&'static str, &WorkflowError>) {
+    let span = tracing::Span::current();
+    match outcome {
+        Ok(outcome) => span.record("outcome", outcome),
+        Err(error) => {
+            tracing::error!(
+                error.kind = error.import_error_kind(),
+                "the import lookup failed"
+            );
+            span.record("outcome", "failed")
+        }
+    };
+}
+
 /// A refused row is a caller-correctable workflow error. CSV import retries
 /// these individually and reports invalid rows while still accepting the
 /// valid rows in the same batch.
@@ -741,6 +756,7 @@ fn refused_rows(error: PipelineError) -> WorkflowError {
     }
 }
 
+/// The ops that give a new pipeline its requested stages and fields.
 fn schema_ops(
     overview: &PipelineOverview,
     input: &NewPipeline,
@@ -995,17 +1011,26 @@ where
             .ok_or_else(|| WorkflowError::Invalid("No entry was added.".into()))
     }
 
-    #[tracing::instrument(name = "crm.import.pipeline_lookup", skip_all, fields(request_id = %request.id))]
+    #[tracing::instrument(name = "crm.import.pipeline_lookup", skip_all, fields(request_id = %request.id, outcome = tracing::field::Empty))]
     async fn imported_pipeline(
         &self,
         viewer: &Viewer,
         request: ImportRequest,
     ) -> Result<Option<ImportedPipelineOverview>, WorkflowError> {
-        let team = self.import_team(viewer, &request).await?;
-        match self.pipelines.imported_pipeline(&team, request).await? {
-            Some(imported) => self.imported_overview(viewer, imported).await.map(Some),
-            None => Ok(None),
+        let found = async {
+            let team = self.import_team(viewer, &request).await?;
+            match self.pipelines.imported_pipeline(&team, request).await? {
+                Some(imported) => self.imported_overview(viewer, imported).await.map(Some),
+                None => Ok(None),
+            }
         }
+        .await;
+        record_lookup(found.as_ref().map(|found| match found {
+            None => "fresh",
+            Some(ImportedPipelineOverview::Live { .. }) => "replayed",
+            Some(ImportedPipelineOverview::Unavailable) => "unavailable",
+        }));
+        found
     }
 
     #[tracing::instrument(name = "crm.import.pipeline_workflow", skip_all, fields(request_id = %request.id))]
@@ -1042,25 +1067,34 @@ where
         self.imported_overview(viewer, imported).await
     }
 
-    #[tracing::instrument(name = "crm.import.entry_lookup", skip_all, fields(%pipeline, request_id = %request.id))]
+    #[tracing::instrument(name = "crm.import.entry_lookup", skip_all, fields(%pipeline, request_id = %request.id, outcome = tracing::field::Empty))]
     async fn imported_entry(
         &self,
         viewer: &Viewer,
         pipeline: Uuid,
         request: ImportRequest,
     ) -> Result<Option<ImportedEntry>, WorkflowError> {
-        let team = self.import_team(viewer, &request).await?;
-        let Some(receipt) = self
-            .pipelines
-            .read_import_entry(&team, request)
-            .await?
-            .filter(|receipt| receipt.made)
-        else {
-            return Ok(None);
-        };
-        self.made_entry(viewer, pipeline, &request, receipt.record_id)
-            .await
-            .map(Some)
+        let found = async {
+            let team = self.import_team(viewer, &request).await?;
+            let Some(receipt) = self
+                .pipelines
+                .read_import_entry(&team, request)
+                .await?
+                .filter(|receipt| receipt.made)
+            else {
+                return Ok(None);
+            };
+            self.made_entry(viewer, pipeline, &request, receipt.record_id)
+                .await
+                .map(Some)
+        }
+        .await;
+        record_lookup(found.as_ref().map(|found| match found {
+            None => "fresh",
+            Some(ImportedEntry::Live { .. }) => "replayed",
+            Some(ImportedEntry::Unavailable) => "unavailable",
+        }));
+        found
     }
 
     #[tracing::instrument(name = "crm.import.entry", skip_all, fields(%pipeline, request_id = %request.id, outcome = tracing::field::Empty))]
@@ -1086,10 +1120,28 @@ where
             // Authorized on the pipeline before anything is reserved.
             let edit = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
             let view = edit.clone().try_into_requirement::<ViewAccessLevel>()?;
-            if self.pipelines.get(view).await?.pipeline.team_id != request.team_id {
+            let found = self.pipelines.get(view).await?.pipeline;
+            if found.team_id != request.team_id {
                 return Err(WorkflowError::Invalid(
                     "The pipeline is not in the team the import was planned for.".into(),
                 ));
+            }
+            // So is the record the entry tracks: a pipeline grant does not
+            // grant its records.
+            if let (Some(record_type), Some(RecordTarget::Id(record))) =
+                (found.record_type, &addition.record)
+            {
+                self.access
+                    .generate_entity_access_receipt::<ViewAccessLevel>(
+                        &viewer.user_id,
+                        None,
+                        &record.to_string(),
+                        match record_type {
+                            PipelineRecordType::Company => EntityType::CrmCompany,
+                            PipelineRecordType::Contact => EntityType::CrmContact,
+                        },
+                    )
+                    .await?;
             }
             let receipt = self.pipelines.reserve_import_entry(&team, request).await?;
             if receipt.made {

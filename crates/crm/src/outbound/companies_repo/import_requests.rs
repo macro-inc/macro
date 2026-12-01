@@ -22,6 +22,27 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
+    /// Under the record's id lock, before any check a create could refuse
+    /// on: another write that made `import`'s record first stamped it under
+    /// this lock, so this write stops and the request is read as a replay
+    /// instead of being refused, or matched to another record, on what the
+    /// first write or the user did since.
+    pub(super) async fn refuse_made_import(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        import: Option<&ImportMark>,
+    ) -> Result<(), CrmError> {
+        let Some(import) = import else {
+            return Ok(());
+        };
+        let receipt = read(&mut **tx, &import.request)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if receipt.is_some_and(|receipt| receipt.made) {
+            return Err(CrmError::ImportRequestAlreadyMade);
+        }
+        Ok(())
+    }
+
     pub(super) async fn reserve_request(
         &self,
         request: &ImportRequest,

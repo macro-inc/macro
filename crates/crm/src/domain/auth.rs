@@ -312,6 +312,20 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
         self.team_id
     }
 
+    /// The member the receipt acts for: its user, or the user a user-scoped
+    /// bot acts for; `None` for a team-scoped bot or an internal call.
+    pub(crate) fn member_user(&self) -> Option<&str> {
+        use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
+        match self.receipt.auth() {
+            EntityAccessAuth::Authenticated(user) => Some(user.as_ref()),
+            EntityAccessAuth::Bot(bot) => match bot.scope() {
+                BotReceiptScope::User { acting_user } => Some(acting_user.as_ref()),
+                _ => None,
+            },
+            EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
+        }
+    }
+
     /// The underlying verified access receipt.
     pub fn receipt(&self) -> &EntityAccessReceipt<T> {
         &self.receipt

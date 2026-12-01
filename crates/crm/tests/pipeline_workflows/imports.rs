@@ -583,3 +583,53 @@ async fn an_entry_of_a_trashed_imported_pipeline_is_unavailable(pool: PgPool) {
         Some(ImportedEntry::Unavailable)
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_entry_for_a_company_the_member_cannot_see_reserves_nothing(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let member = viewer(MEMBER);
+    // A team pipeline the member may edit, for a company hidden from them.
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    sqlx::query!("UPDATE crm_companies SET hidden = true WHERE id = $1", acme)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let refused = workflows
+        .import_entry(
+            &member,
+            id,
+            deal(acme, "https://crm.example.com/1"),
+            request(&access, &member).await,
+        )
+        .await;
+
+    assert!(refused.is_err());
+    let entries = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE kind = 'deal_entry'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(entries, 0);
+    assert_eq!(
+        workflows
+            .find(&owner, id, everything())
+            .await
+            .unwrap()
+            .matched,
+        0
+    );
+}

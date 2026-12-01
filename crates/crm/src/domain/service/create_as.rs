@@ -174,32 +174,61 @@ where
         })
     }
 
-    /// The made receipt of `request`, read again after a create lost to
-    /// another writer that made the record first.
-    async fn replay_after_losing(
+    /// A create that failed is read again as a replay when another writer
+    /// made the request's record meanwhile: its refusal (a domain or an
+    /// address now held, a parent gone) or its lost stamp is about what that
+    /// writer or the user did since, not about this request. Otherwise the
+    /// create's own error stands.
+    async fn replay_or(
         &self,
         request: &ImportRequest,
         kind: ImportRecordKind,
+        error: CrmError,
     ) -> Result<ImportedRecord, CrmError> {
-        let receipt = self
+        if matches!(error, CrmError::ImportTeamChanged) {
+            return Err(error);
+        }
+        let made = self
             .companies_repository
             .read_import_request(request, kind)
             .await?
-            .filter(|receipt| receipt.made)
-            .ok_or(CrmError::ImportRequestAlreadyMade)?;
-        self.made_record(request, kind, receipt.record_id, receipt.completed)
-            .await
+            .filter(|receipt| receipt.made);
+        match made {
+            Some(receipt) => {
+                self.made_record(request, kind, receipt.record_id, receipt.completed)
+                    .await
+            }
+            None => Err(error),
+        }
     }
 
     /// Check the request against the caller's current team and their CRM
-    /// access in it, before anything is read or reserved.
+    /// access in it. Run before anything is read or reserved, and again at
+    /// the write: a caller whose membership moved to another team meanwhile
+    /// gets [`CrmError::ImportTeamChanged`], while a same-team refusal stays
+    /// [`CrmError::AccessDenied`].
     async fn authorize_import(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         request: &ImportRequest,
     ) -> Result<(), CrmError> {
         check_request_team(request, access.team_id())?;
-        access.check_access(&self.companies_repository).await
+        match access.check_access(&self.companies_repository).await {
+            Err(CrmError::AccessDenied) => {
+                let Some(user) = access.member_user() else {
+                    return Err(CrmError::AccessDenied);
+                };
+                match self
+                    .companies_repository
+                    .current_member_access(user)
+                    .await?
+                {
+                    Some((team_id, _)) if team_id == request.team_id => Err(CrmError::AccessDenied),
+                    _ => Err(CrmError::ImportTeamChanged),
+                }
+            }
+            checked => checked,
+        }
     }
 
     #[tracing::instrument(name = "crm.import.company", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]
@@ -221,6 +250,8 @@ where
                     .made_record(&request, ImportRecordKind::Company, receipt.record_id, true)
                     .await;
             }
+            // Membership may have moved since the first check.
+            self.authorize_import(access, &request).await?;
             let made = self
                 .create_company_as(
                     access,
@@ -240,11 +271,10 @@ where
                     replayed: false,
                     completed: true,
                 }),
-                Err(CrmError::ImportRequestAlreadyMade) => {
-                    self.replay_after_losing(&request, ImportRecordKind::Company)
+                Err(error) => {
+                    self.replay_or(&request, ImportRecordKind::Company, error)
                         .await
                 }
-                Err(error) => Err(error),
             }
         }
         .await;
@@ -282,6 +312,9 @@ where
                     )
                     .await;
             }
+            // Membership may have moved since the first check, while the
+            // parent was read.
+            self.authorize_import(parent.team(), &request).await?;
             let mark = Some(ImportMark {
                 request,
                 record_id: receipt.record_id,
@@ -309,11 +342,10 @@ where
                     replayed: false,
                     completed,
                 }),
-                Err(CrmError::ImportRequestAlreadyMade) => {
-                    self.replay_after_losing(&request, ImportRecordKind::Contact)
+                Err(error) => {
+                    self.replay_or(&request, ImportRecordKind::Contact, error)
                         .await
                 }
-                Err(error) => Err(error),
             }
         }
         .await;

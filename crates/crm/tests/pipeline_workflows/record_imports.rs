@@ -2,6 +2,7 @@
 //! found again as it is now, never made a second time.
 
 use super::*;
+use crm::domain::crm_transfer::TransferError;
 use crm::domain::import_requests::ImportRecordKind;
 use crm::domain::{
     import_requests::ImportRequest,
@@ -81,10 +82,7 @@ async fn team_receipt(access: &Access, viewer: &Viewer) -> CrmTeamReceipt<Member
 }
 
 fn record(imported: Imported) -> Uuid {
-    match imported {
-        Imported::Record(id) => id,
-        Imported::Unavailable => panic!("the record is unavailable"),
-    }
+    imported.record().expect("the record is unavailable")
 }
 
 /// Merge company `retired` into `survivor`, as CRM's merge leaves them.
@@ -150,8 +148,8 @@ async fn a_company_merged_away_after_its_import_replays_as_its_survivor(pool: Pg
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(acme));
-    assert_eq!(teammates, Imported::Record(acme));
+    assert_eq!(again, Imported::Replayed(acme));
+    assert_eq!(teammates, Imported::Replayed(acme));
     assert_eq!(
         imports
             .requested(&owner, ImportRecordKind::Company, request, None)
@@ -249,7 +247,7 @@ async fn a_contact_stopped_before_its_further_addresses_is_finished_by_the_next_
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Resumed(made));
     for email in &emails {
         assert_eq!(
             imports.contact_by_email(&owner, email).await.unwrap(),
@@ -409,7 +407,7 @@ async fn an_unfinished_contact_moved_away_from_a_deleted_company_is_finished_by_
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Resumed(made));
     assert_eq!(
         imports.contact_by_email(&owner, &emails[1]).await.unwrap(),
         Some(made)
@@ -458,7 +456,7 @@ async fn an_unfinished_contact_replanned_without_addresses_is_finished(pool: PgP
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Resumed(made));
     assert_eq!(
         imports
             .requested(&owner, ImportRecordKind::Contact, request, None)
@@ -485,7 +483,7 @@ async fn a_contact_stopped_after_one_further_address_gets_the_rest(pool: PgPool)
         "pat.home@imported.example.com".into(),
     ];
     let team = team_receipt(&access, &owner).await;
-    let Imported::Record(made) = crm
+    let Imported::Created(made) = crm
         .import_contact(
             ImportContactParent::Team(&team),
             request,
@@ -514,7 +512,7 @@ async fn a_contact_stopped_after_one_further_address_gets_the_rest(pool: PgPool)
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Resumed(made));
     for email in &emails {
         assert_eq!(
             imports.contact_by_email(&owner, email).await.unwrap(),
@@ -592,7 +590,7 @@ async fn a_pipeline_replay_is_not_refused_for_stages_it_would_not_take_now(pool:
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Replayed(made));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -673,7 +671,7 @@ async fn a_contact_moved_to_another_company_after_its_import_replays_as_itself(p
         .await
         .unwrap();
 
-    assert_eq!(again, Imported::Record(made));
+    assert_eq!(again, Imported::Replayed(made));
     let filed = sqlx::query_scalar!("SELECT company_id FROM crm_contacts WHERE id = $1", made)
         .fetch_one(&pool)
         .await
@@ -702,4 +700,371 @@ async fn fail_completion(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// Notifies `import_reserved` with the record id of every fresh reservation,
+/// once it commits: the moment a writer has read its unmade receipt.
+async fn notify_reservations(pool: &PgPool) -> sqlx::postgres::PgListener {
+    sqlx::query(
+        "CREATE FUNCTION notify_reserved() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             PERFORM pg_notify('import_reserved', NEW.record_id::text);
+             RETURN NEW;
+         END $$",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER notify_reserved AFTER INSERT ON crm_import_requests
+         FOR EACH ROW EXECUTE FUNCTION notify_reserved()",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut listener = sqlx::postgres::PgListener::connect_with(pool)
+        .await
+        .unwrap();
+    listener.listen("import_reserved").await.unwrap();
+    listener
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stale_company_writer_replays_instead_of_taking_a_new_holder_of_its_domain(pool: PgPool) {
+    let Setup {
+        imports, team_id, ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(team_id);
+    let mut reserved = notify_reservations(&pool).await;
+    // Writer B is held at the domain lock, which it takes after reading its
+    // still unmade reservation.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        format!("{team_id}:imported.example.com")
+    )
+    .execute(&mut *held)
+    .await
+    .unwrap();
+
+    let (stale, _) = tokio::join!(
+        imports.create_company(&owner, "Imported Co", Some("imported.example.com"), request),
+        async {
+            let record: Uuid = reserved.recv().await.unwrap().payload().parse().unwrap();
+            // Meanwhile writer A made the company, then the user deleted it
+            // and gave its domain to another company.
+            sqlx::query!(
+                "UPDATE crm_import_requests SET made_at = now(), completed_at = now() WHERE record_id = $1",
+                record
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            let other = Uuid::now_v7();
+            sqlx::query!(
+                "INSERT INTO crm_companies (id, team_id, custom_name, first_interaction, last_interaction)
+                 VALUES ($1, $2, 'Other', now(), now())",
+                other,
+                team_id
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            sqlx::query!(
+                "INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, 'imported.example.com')",
+                other,
+                team_id
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            held.commit().await.unwrap();
+        }
+    );
+
+    // The request's company is gone; the domain's new holder is not it.
+    assert_eq!(stale.unwrap(), Imported::Unavailable);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stale_contact_writer_replays_a_contact_moved_from_its_deleted_company(pool: PgPool) {
+    let Setup {
+        imports,
+        globex,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let origin = record(
+        imports
+            .create_company(
+                &owner,
+                "Origin",
+                Some("origin.example.com"),
+                request(team_id),
+            )
+            .await
+            .unwrap(),
+    );
+    let request = request(team_id);
+    let mut reserved = notify_reservations(&pool).await;
+    // Writer B is held at its company's row, which it locks after reading
+    // its still unmade reservation.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE",
+        origin
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+
+    let (stale, made) = tokio::join!(
+        imports.create_contact(&owner, "Pat Doe", &[], Some(origin), request),
+        async {
+            let record: Uuid = reserved.recv().await.unwrap().payload().parse().unwrap();
+            // Meanwhile writer A made the contact under Origin; the user then
+            // moved it to Globex and deleted Origin.
+            sqlx::query!(
+                "INSERT INTO crm_contacts (id, company_id, name, first_interaction, last_interaction, manually_created)
+                 VALUES ($1, $2, 'Pat Doe', now(), now(), true)",
+                record,
+                globex
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            sqlx::query!(
+                "UPDATE crm_import_requests SET made_at = now(), completed_at = now() WHERE record_id = $1",
+                record
+            )
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            sqlx::query!("DELETE FROM crm_companies WHERE id = $1", origin)
+                .execute(&mut *held)
+                .await
+                .unwrap();
+            held.commit().await.unwrap();
+            record
+        }
+    );
+
+    assert_eq!(stale.unwrap(), Imported::Replayed(made));
+    let contacts =
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_contacts WHERE name = 'Pat Doe'"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(contacts, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_team_move_while_a_filed_contact_is_written_is_a_team_change(pool: PgPool) {
+    let Setup {
+        imports,
+        acme,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let request = request(team_id);
+    let elsewhere = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Elsewhere', $2)",
+        elsewhere,
+        MEMBER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The user moves to another team once the company was read and the
+    // request reserved, before the contact is written.
+    sqlx::query(&format!(
+        "CREATE FUNCTION move_owner() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             UPDATE team_user SET team_id = '{elsewhere}' WHERE user_id = '{OWNER}';
+             RETURN NEW;
+         END $$"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER move_owner AFTER INSERT ON crm_import_requests
+         FOR EACH ROW EXECUTE FUNCTION move_owner()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let moved = imports
+        .create_contact(&owner, "Pat Doe", &[], Some(acme), request)
+        .await
+        .unwrap_err();
+
+    assert!(moved.team_changed(), "{moved:?}");
+    let contacts =
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_contacts WHERE name = 'Pat Doe'"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(contacts, 0);
+    let made = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE made_at IS NOT NULL"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(made, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_denied_crm_in_the_same_team_is_refused_without_a_team_change(pool: PgPool) {
+    let Setup {
+        imports, team_id, ..
+    } = setup(&pool).await;
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        MEMBER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let denied = imports
+        .create_company(&viewer(MEMBER), "Imported Co", None, request(team_id))
+        .await
+        .unwrap_err();
+
+    assert!(!denied.team_changed(), "{denied:?}");
+    assert!(
+        matches!(denied, TransferError::Crm(CrmError::AccessDenied)),
+        "{denied:?}"
+    );
+}
+
+/// Every span field and event of the test, rendered.
+#[derive(Clone, Default)]
+struct Captured(Arc<std::sync::Mutex<Vec<String>>>);
+
+struct Fields(String);
+
+impl tracing::field::Visit for Fields {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write;
+        let _ = write!(self.0, "{}={:?} ", field.name(), value);
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _: &tracing::span::Id,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut fields = Fields(format!("span {} ", attrs.metadata().name()));
+        attrs.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+
+    fn on_record(
+        &self,
+        _: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        _: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut fields = Fields("record ".into());
+        values.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        let mut fields = Fields(format!("event {} ", event.metadata().name()));
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn import_telemetry_records_outcomes_and_never_the_source_text(pool: PgPool) {
+    use tracing_subscriber::layer::SubscriberExt;
+    let Setup {
+        imports,
+        acme,
+        team_id,
+        ..
+    } = setup(&pool).await;
+    let owner = viewer(OWNER);
+    let captured = Captured::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(captured.clone()));
+    let pipeline_request = request(team_id);
+    let pipeline = record(
+        imports
+            .create_deal_pipeline(&owner, "Imported deals", &["Open".into()], pipeline_request)
+            .await
+            .unwrap(),
+    );
+
+    // A deal whose link the database refuses, quoting it.
+    let refused_link = imports
+        .add_deal_entry(
+            &owner,
+            pipeline,
+            &crm::domain::record_import::ImportedDeal {
+                company: acme,
+                name: "Renewal".into(),
+                stage: None,
+                outcome: crm::domain::record_import::ImportedOutcome::Open,
+                amount: None,
+                close_date: None,
+                owner: None,
+                link: "not-a-url-sentinel-5e1f".into(),
+            },
+            request(team_id),
+        )
+        .await;
+    // A pipeline whose stages repeat, which the refusal names.
+    let refused_stages = imports
+        .create_deal_pipeline(
+            &owner,
+            "Other deals",
+            &["Stage sentinel-77".into(), "Stage sentinel-77".into()],
+            request(team_id),
+        )
+        .await;
+    // A replay, and a request whose record was deleted.
+    let replay = imports
+        .create_deal_pipeline(&owner, "Imported deals", &["Open".into()], pipeline_request)
+        .await
+        .unwrap();
+    let gone_request = request(team_id);
+    let gone = record(
+        imports
+            .create_company(&owner, "Gone", None, gone_request)
+            .await
+            .unwrap(),
+    );
+    sqlx::query!("DELETE FROM crm_companies WHERE id = $1", gone)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let unavailable = imports
+        .create_company(&owner, "Gone", None, gone_request)
+        .await
+        .unwrap();
+
+    assert!(refused_link.is_err());
+    assert!(refused_stages.is_err());
+    assert_eq!(replay, Imported::Replayed(pipeline));
+    assert_eq!(unavailable, Imported::Unavailable);
+    let captured = captured.0.lock().unwrap().join("\n");
+    assert!(!captured.contains("sentinel-5e1f"), "{captured}");
+    assert!(!captured.contains("sentinel-77"), "{captured}");
+    assert!(captured.contains(r#"outcome="replayed""#), "{captured}");
+    assert!(captured.contains(r#"outcome="unavailable""#), "{captured}");
+    assert!(captured.contains(r#"error.kind="invalid"#), "{captured}");
 }

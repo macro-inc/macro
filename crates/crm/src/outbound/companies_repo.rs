@@ -1169,6 +1169,7 @@ impl CompaniesRepositoryImpl {
 
         if let Some(id) = id {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
             if let Some(contact) = Self::read_contact(&mut *tx, team_id, &id, false).await? {
                 Self::mark_import(&mut tx, import).await?;
                 tx.commit()
@@ -1501,6 +1502,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         if let Some(id) = id {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-company:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
             let existing = sqlx::query_scalar!(
                 "SELECT id FROM crm_companies WHERE id = $1 AND team_id = $2",
                 id,
@@ -1598,6 +1600,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         if let Some(id) = id {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
         }
 
         // Scope + authorize on the company row. FOR UPDATE serializes
