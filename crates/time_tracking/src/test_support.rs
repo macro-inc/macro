@@ -25,9 +25,9 @@ use crate::domain::{
     events::{TimeEntryEventPublisher, TimeEntryMacroEvent, TimeEntryTopicEvent},
     models::{EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor},
     ports::{
-        Clock, DeleteEntryOutcome, InsertEntryOutcome, StartTimerOutcome, StopTimerOutcome,
-        TimeTrackingChange, TimeTrackingRepository, TimeTrackingRollout, TimeTrackingUpdates,
-        UpdateEntryOutcome,
+        Clock, DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, StartTimerOutcome,
+        StopTimerOutcome, TimeTrackingChange, TimeTrackingRepository, TimeTrackingRollout,
+        TimeTrackingUpdates, UpdateEntryOutcome,
     },
 };
 
@@ -260,7 +260,7 @@ impl TimeTrackingRepository for FakeRepo {
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
-        previous: Option<&NewEntryRow>,
+        previous: Option<PreviousTimer<'_>>,
     ) -> Result<StartTimerOutcome, Infallible> {
         let mut state = self.0.lock().unwrap();
         if state.timer_changes_before_start > 0 {
@@ -274,10 +274,13 @@ impl TimeTrackingRepository for FakeRepo {
             return Ok(StartTimerOutcome::IdTaken);
         }
         let current = state.timers.get(user_id.as_ref()).map(|timer| timer.id);
-        if current != previous.map(|row| row.id) {
+        if current != previous.map(|previous| previous.timer_id()) {
             return Ok(StartTimerOutcome::TimerChanged);
         }
-        let stopped = previous.map(|row| store(&mut state, row));
+        let stopped = match previous {
+            Some(PreviousTimer::Stop(row)) => Some(store(&mut state, row)),
+            Some(PreviousTimer::Drop(_)) | None => None,
+        };
         state
             .timers
             .insert(user_id.as_ref().to_string(), timer.clone());

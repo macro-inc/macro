@@ -49,7 +49,10 @@ export interface StartTimerOptions {
 export interface TimerStart {
   /** The timer now running. */
   timer: Timer;
-  /** The entry saved when a timer running on another task was stopped. */
+  /**
+   * The entry saved when a timer running on another task was stopped; none
+   * when it ran under half a minute.
+   */
   stopped?: TimeEntry;
 }
 

@@ -665,6 +665,61 @@ async fn stopping_saves_the_entry_and_a_replayed_stop_returns_the_same_entry() {
 }
 
 #[tokio::test]
+async fn a_timer_stopped_under_half_a_minute_saves_nothing_like_a_discard() {
+    let harness = harness();
+    let timer = running_timer(&harness, TimeDelta::seconds(29)).await;
+
+    let stopped = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+    let replay = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+
+    assert_eq!(stopped.logged, None);
+    assert_eq!(replay.logged, None);
+    assert_eq!(harness.repo.stored_timer(AUTHOR), None);
+    assert_eq!(harness.repo.entry_count(), 0);
+    assert_eq!(event_kinds(&harness.events), vec![]);
+}
+
+#[tokio::test]
+async fn a_timer_stopped_at_half_a_minute_logs_one_minute() {
+    let harness = harness();
+    let timer = running_timer(&harness, TimeDelta::seconds(30)).await;
+
+    let stopped = harness
+        .service
+        .stop_timer(&user(AUTHOR), stop(&timer, TimerEnding::Now))
+        .await
+        .unwrap();
+
+    assert_eq!(stopped.logged.map(|logged| logged.entry.minutes), Some(1));
+}
+
+#[tokio::test]
+async fn starting_over_a_timer_under_half_a_minute_drops_it_without_an_entry() {
+    let harness = harness();
+    let first = running_timer(&harness, TimeDelta::seconds(10)).await;
+
+    let second = harness
+        .service
+        .start_timer(&edit_receipt(AUTHOR, OTHER_TASK), StartTimer::default())
+        .await
+        .unwrap();
+
+    assert_eq!(second.stopped, None);
+    assert_ne!(second.timer.id, first.id);
+    assert_eq!(harness.repo.stored_timer(AUTHOR), Some(second.timer));
+    assert_eq!(harness.repo.entry_count(), 0);
+    assert_eq!(event_kinds(&harness.events), vec![]);
+}
+
+#[tokio::test]
 async fn a_timer_past_the_limit_is_refused_then_stopped_by_each_resolution() {
     let resolutions = [
         (TimerEnding::LogAll, 9 * 60),

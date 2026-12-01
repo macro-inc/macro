@@ -30,9 +30,9 @@ use crate::domain::{
         TimerState, finish_timer, may_change_entry, timer_start,
     },
     ports::{
-        Clock, DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
-        StopTimerOutcome, SystemClock, TimeTrackingChange, TimeTrackingRepository,
-        TimeTrackingRollout, TimeTrackingUpdates, UpdateEntryOutcome,
+        Clock, DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, RepositoryError,
+        StartTimerOutcome, StopTimerOutcome, SystemClock, TimeTrackingChange,
+        TimeTrackingRepository, TimeTrackingRollout, TimeTrackingUpdates, UpdateEntryOutcome,
     },
 };
 
@@ -545,7 +545,7 @@ where
             }
 
             let stopped_at = self.clock.now();
-            let previous = current
+            let finished = current
                 .as_ref()
                 .map(|previous| {
                     finish_timer(
@@ -555,6 +555,7 @@ where
                         TimerEnding::Now,
                         start.time_zone,
                     )
+                    .map(|entry| (previous.id, entry))
                 })
                 .transpose()
                 .inspect_err(|error| {
@@ -562,10 +563,14 @@ where
                         tracing::Span::current().record("outcome", "over_limit");
                     }
                 })?;
+            let previous = finished.as_ref().map(|(timer_id, entry)| match entry {
+                Some(entry) => PreviousTimer::Stop(entry),
+                None => PreviousTimer::Drop(*timer_id),
+            });
 
             let outcome = self
                 .repo
-                .start_timer(user_id, &timer, previous.as_ref())
+                .start_timer(user_id, &timer, previous)
                 .await
                 .map_err(repository)?;
             match outcome {
@@ -627,13 +632,22 @@ where
             span.record("task_id", timer.task_id.as_str());
             span.record("elapsed_seconds", (now - timer.started_at).num_seconds());
 
-            let row = finish_timer(&timer, user_id, now, stop.ending, stop.time_zone).inspect_err(
-                |error| {
+            let finished = finish_timer(&timer, user_id, now, stop.ending, stop.time_zone)
+                .inspect_err(|error| {
                     if matches!(error, TimeTrackingError::TimerOverLimit(_)) {
                         tracing::Span::current().record("outcome", "over_limit");
                     }
-                },
-            )?;
+                })?;
+            let Some(row) = finished else {
+                span.record("minutes", 0);
+                self.repo
+                    .discard_timer(user_id, timer.id)
+                    .await
+                    .map_err(repository)?;
+                span.record("outcome", "too_short");
+                self.timer_changed(user_id, None);
+                return Ok(StoppedTimer { logged: None });
+            };
             span.record("minutes", i64::from(row.values.minutes));
 
             let outcome = self.repo.stop_timer(&row).await.map_err(repository)?;

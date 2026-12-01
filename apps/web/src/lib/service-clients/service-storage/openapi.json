@@ -68606,7 +68606,7 @@
       },
       "StoppedTimer": {
         "type": "object",
-        "description": "The entry a stop saved, or none when the timer was discarded.",
+        "description": "The entry a stop saved; none when the timer was discarded or ran under half a minute.",
         "properties": {
           "logged": {
             "oneOf": [

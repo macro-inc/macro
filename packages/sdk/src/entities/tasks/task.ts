@@ -333,8 +333,9 @@ export class Task extends Document {
 
   /**
    * Start your timer on this task, first stopping and saving any timer you
-   * have running, on this task too (`stopped`); check `macro.time.timer()`
-   * first. Needs edit access. A running timer past 8 hours throws
+   * have running, on this task too (`stopped`; one that ran under half a
+   * minute is dropped without an entry); check `macro.time.timer()` first.
+   * Needs edit access. A running timer past 8 hours throws
    * `TimerOverLimitError` instead, naming that timer to resolve first.
    *
    * @write

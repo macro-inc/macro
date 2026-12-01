@@ -28,7 +28,7 @@ use crate::domain::{
         TimeEntrySource,
     },
     ports::{
-        DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
+        DeleteEntryOutcome, InsertEntryOutcome, PreviousTimer, RepositoryError, StartTimerOutcome,
         StopTimerOutcome, TimeTrackingRepository, UpdateEntryOutcome,
     },
 };
@@ -546,14 +546,14 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
     #[tracing::instrument(
         name = "time.start_timer_rows",
         skip_all,
-        fields(task_id = %timer.task_id, timer_id = %timer.id, previous_timer_id = ?previous.map(|row| row.id)),
+        fields(task_id = %timer.task_id, timer_id = %timer.id, previous_timer_id = ?previous.map(|previous| previous.timer_id())),
         err
     )]
     async fn start_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
-        previous: Option<&NewEntryRow>,
+        previous: Option<PreviousTimer<'_>>,
     ) -> Result<StartTimerOutcome, Self::Err> {
         let mut tx = self.begin().await?;
         if !is_live_task(&mut tx, &timer.task_id).await? {
@@ -565,7 +565,7 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                 let removed = sqlx::query!(
                     "DELETE FROM time_timer WHERE user_id = $1 AND id = $2",
                     user_id.as_ref(),
-                    previous.id,
+                    previous.timer_id(),
                 )
                 .execute(&mut *tx)
                 .await?
@@ -573,10 +573,15 @@ impl TimeTrackingRepository for PgTimeTrackingRepository {
                 if removed == 0 {
                     return Ok(StartTimerOutcome::TimerChanged);
                 }
-                let Some(stopped) = self.store_timer_entry(&mut tx, previous).await? else {
-                    return Ok(StartTimerOutcome::IdTaken);
-                };
-                Some(stopped)
+                match previous {
+                    PreviousTimer::Stop(row) => {
+                        let Some(stopped) = self.store_timer_entry(&mut tx, row).await? else {
+                            return Ok(StartTimerOutcome::IdTaken);
+                        };
+                        Some(stopped)
+                    }
+                    PreviousTimer::Drop(_) => None,
+                }
             }
         };
 

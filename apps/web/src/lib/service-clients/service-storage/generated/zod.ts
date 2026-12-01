@@ -91568,7 +91568,9 @@ export const stopTimerResponse = zod
       ])
       .optional(),
   })
-  .describe('The entry a stop saved, or none when the timer was discarded.');
+  .describe(
+    'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
+  );
 
 /**
  * @summary List the caller's API keys.
