@@ -176,7 +176,7 @@ export type CreateManagedSessionOptions = {
   /**
    * Persona the session runs as, from {@link AgentNamespace.coding} or
    * {@link AgentNamespace.list}. The caller must be able to use it. Omitted, the
-   * deployment's default coding persona, or Cursor when `repoUrl` is set.
+   * deployment's default coding persona, or Grok Build when `repoUrl` is set.
    * Its harness, instructions and model apply unless `instructions` or
    * `model` override them.
    */
@@ -196,8 +196,8 @@ export type CreateManagedSessionOptions = {
   /**
    * The repository the session works on, as one of the URLs
    * {@link AgentSession.repositories} lists for the caller. Omitted, the
-   * runtime chooses from the prompt. Honored for Cursor sessions; omit
-   * `agent` and the session starts as Cursor.
+   * runtime chooses from the prompt. Honored for Grok Build sessions; omit
+   * `agent` and the session starts as Grok Build.
    */
   repoUrl?: string;
   /**
@@ -285,8 +285,8 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
    * deployment's default coding persona. List personas with
    * {@link AgentNamespace.list} and construct one with {@link Agent.byId}.
    * Unknown or inaccessible personas fail. `model` and `instructions`
-   * outrank the persona's. `repoUrl` is honored for Cursor; omit `agent`
-   * and it starts as Cursor.
+   * outrank the persona's. `repoUrl` is honored for Grok Build; omit `agent`
+   * and it starts as Grok Build.
    */
   static async createManaged(
     client: MacroClient,

@@ -88,7 +88,7 @@ export type AgentApps =
 /**
  * An agent persona backed by a bot identity. Its settings load from
  * {@link AgentNamespace.list}, so they exist only for configurable agents;
- * built-in personas such as Cursor have none, and are listed with
+ * built-in personas such as Grok Build have none, and are listed with
  * {@link AgentNamespace.coding}.
  */
 export class Agent extends MacroEntity<AgentRecord> {
@@ -108,7 +108,7 @@ export class Agent extends MacroEntity<AgentRecord> {
     );
     if (!record)
       throw new MacroNotFoundError(
-        `Agent ${this.id} is not a configurable agent you can manage. Built-in personas such as Cursor have no settings; read the coding personas you can start with agents.coding().`,
+        `Agent ${this.id} is not a configurable agent you can manage. Built-in personas such as Grok Build have no settings; read the coding personas you can start with agents.coding().`,
       );
     return record;
   }

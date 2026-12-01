@@ -3306,7 +3306,7 @@ Right side of a doc (toggle with `Hide/Show Side Panel`):
   desktop a `Copy as prompt` pill for documents and tasks. Its primary button
   runs the last-used agent action; the `Agent options` caret lists `Copy as
   prompt`, `MCP setup instructions`, and an `Open in` group (Claude Code Web,
-  Codex Desktop, Cursor, Zed). Tasks add `Copy branch name`. A document prompt
+  Codex Desktop, Grok Build, Zed). Tasks add `Copy branch name`. A document prompt
   wraps the title and markdown in `<document>` / `<document-content>` tags with
   no branch instructions; the toast reads `Prompt copied to clipboard`. The
   Files-view title menu (three dots beside the breadcrumb) also lists `Copy as

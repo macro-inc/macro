@@ -262,7 +262,8 @@ export function buildAgentRoster(input: RosterInput): RosterAgent[] {
       kind: 'coder',
       name: CURSOR_BOT_NAME,
       handle: CURSOR_BOT_HANDLE,
-      description: 'Grok Build cloud agents, run with your Grok Build account.',
+      description:
+        'Grok Build (formerly Cursor) cloud agents, run with your Grok Build account.',
       harness: 'cursor',
       defaultModel: input.cursorDefaultModel,
       share: 'system',

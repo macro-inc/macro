@@ -94,7 +94,8 @@ impl<Bots: BotService, Harnesses: HarnessRepo> CodingAgentDirectory
                 id: bot_id::CURSOR_BOT_ID.as_uuid(),
                 name: bot_id::CURSOR_NAME.into(),
                 description: Some(
-                    "Grok Build cloud agents, run with your Grok Build account.".into(),
+                    "Grok Build (formerly Cursor) cloud agents, run with your Grok Build account."
+                        .into(),
                 ),
                 instructions: String::new(),
                 harness: "cursor".into(),

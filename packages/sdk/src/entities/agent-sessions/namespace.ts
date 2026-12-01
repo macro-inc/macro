@@ -23,13 +23,13 @@ import {
  *
  * Do repository and coding work yourself when you can. Start another agent session only when the user asks for one, or the work needs a repository runtime you do not have.
  *
- * Start sessions from ExecuteCode. For coding work, macro.agents.coding() lists the coding personas the user can start right now, built-in ones such as Cursor included; for a chat agent, macro.agents.list() lists the user's configurable agents. Choose by name, description and instructions, preferring an agent the user named, and pass its `agent` handle to macro.agentSessions.createManaged. Never invent an agent or construct one by id. To use Macro's default persona instead, omit `agent`. Read AgentSessionNamespace.createManaged with ReadCodeDocs before the first call.
+ * Start sessions from ExecuteCode. For coding work, macro.agents.coding() lists the coding personas the user can start right now, built-in ones such as Grok Build included; for a chat agent, macro.agents.list() lists the user's configurable agents. Choose by name, description and instructions, preferring an agent the user named, and pass its `agent` handle to macro.agentSessions.createManaged. Never invent an agent or construct one by id. To use Macro's default persona instead, omit `agent`. Read AgentSessionNamespace.createManaged with ReadCodeDocs before the first call.
  *
  * ```typescript
  * export async function main({macro}: CodeContext) {
  *   const coding = await macro.agents.coding();
- *   const chosen = coding.find((option) => option.name === 'Cursor');
- *   if (!chosen) return {data: {error: 'Cursor is not connected', available: coding.map((option) => option.name)}};
+ *   const chosen = coding.find((option) => option.name === 'Grok Build');
+ *   if (!chosen) return {data: {error: 'Grok Build is not connected', available: coding.map((option) => option.name)}};
  *   const session = await macro.agentSessions.createManaged({
  *     agent: chosen.agent,
  *     repoUrl: 'https://github.com/acme/web',
@@ -56,11 +56,11 @@ export class AgentSessionNamespace {
   /**
    * Create a managed session as `agent` when one is named, otherwise the
    * deployment's default persona. Take `agent` from
-   * {@link AgentNamespace.coding} (coding personas, Cursor included) or
+   * {@link AgentNamespace.coding} (coding personas, Grok Build included) or
    * {@link AgentNamespace.list} (configurable agents); never construct one
    * from an id. Unknown or inaccessible personas fail. `model` and `instructions`
-   * outrank the persona's. `repoUrl` is honored for Cursor; omit `agent`
-   * and it starts as Cursor.
+   * outrank the persona's. `repoUrl` is honored for Grok Build; omit `agent`
+   * and it starts as Grok Build.
    *
    * @write
    * @openworld
