@@ -432,6 +432,7 @@ test('uses the shared AI picker and exposes its real connection and creation act
     exact: true,
   });
   await picker.click();
+  // The card's name button reads Model while no model is chosen.
   await chooser.getByRole('button', { name: 'Model', exact: true }).click();
   await chooser.getByRole('button', { name: 'Cursor', exact: true }).click();
   await expect(page.getByTestId('agent-action')).toContainText('connect:');
@@ -629,14 +630,22 @@ test('keeps Command K open while choosing an AI agent', async ({ page }) => {
     exact: true,
   });
   await picker.click();
-  await page
-    .getByRole('dialog', { name: 'Choose an agent or model', exact: true })
-    .getByRole('button', { name: 'Model', exact: true })
-    .click();
+  const chooser = page.getByRole('dialog', {
+    name: 'Choose an agent or model',
+    exact: true,
+  });
+  // The card's name button reads Model while no model is chosen.
+  await chooser.getByRole('button', { name: 'Model', exact: true }).click();
   const create = page.getByRole('button', { name: 'New', exact: true });
   await expect(create).toBeVisible();
+  // Escape steps back from the list to the card, then closes the chooser,
+  // leaving Command K open with the draft.
   await page.keyboard.press('Escape');
   await expect(create).not.toBeVisible();
+  await expect(chooser).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chooser).not.toBeVisible();
+  await expect(picker).toBeFocused();
   await expect(input).toBeVisible();
   await expect(input).toHaveText(text);
   await input.click();

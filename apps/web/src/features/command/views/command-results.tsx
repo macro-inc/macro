@@ -97,7 +97,7 @@ function VirtualizedCommandList(props: {
     const handle = virtualizerHandle();
     if (!handle || !pagination?.hasMore() || pagination.isLoadingMore()) return;
     // The list grows with its rows, and virtua measures its viewport a frame
-    // or more later: read the element's height, which is current.
+    // or more later: read the element's own height, and again as it grows.
     const height = viewport()?.clientHeight ?? handle.viewportSize;
     const remaining = handle.scrollSize - handle.scrollOffset - height;
     if (remaining <= LOAD_MORE_THRESHOLD)

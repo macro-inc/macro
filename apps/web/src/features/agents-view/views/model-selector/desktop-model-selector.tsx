@@ -70,8 +70,9 @@ export function DesktopModelSelector() {
           <UnifiedModelTriggerContent />
         </Popover.Trigger>
       </UnifiedModelTrigger>
-      {/* In a dialog (Command K), mount inside it: a portal to the page
-          would sit behind the dialog's modal layer and take no clicks. */}
+      {/* In a dialog (Command K), mount inside it: the dialog marks what is
+          added to the page outside it aria-hidden, which hides the chooser
+          from screen readers. */}
       <Popover.Portal
         mount={trigger?.closest<HTMLElement>('.portal-scope') ?? undefined}
       >
