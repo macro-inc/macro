@@ -62,25 +62,22 @@ async fn the_restart_is_stamped_before_the_update_finishes_so_the_online_report_
     .await;
     let id = computer_with_a_pending_update(&operator).await;
 
-    let (pass, downtime) = tokio::join!(
-        operator.advance_runtime_update(macro_env::Environment::Develop),
-        async {
-            // The guest holds the update open until the agent is back.
-            while operator.repo.runtime_updates.lock().unwrap()[0]
-                .restarted_at
-                .is_none()
-            {
-                operator.repo.runtime_update_stamped.notified().await;
-            }
-            let downtime = operator
-                .repo
-                .runtime_update_back_online(id, now())
-                .await
-                .unwrap();
-            release.send(()).unwrap();
-            downtime
+    let (pass, downtime) = tokio::join!(operator.advance_runtime_update(), async {
+        // The guest holds the update open until the agent is back.
+        while operator.repo.runtime_updates.lock().unwrap()[0]
+            .restarted_at
+            .is_none()
+        {
+            operator.repo.runtime_update_stamped.notified().await;
         }
-    );
+        let downtime = operator
+            .repo
+            .runtime_update_back_online(id, now())
+            .await
+            .unwrap();
+        release.send(()).unwrap();
+        downtime
+    });
 
     pass.unwrap();
     assert_eq!(
@@ -128,14 +125,96 @@ async fn stamps_that_cannot_be_written_do_not_fail_the_update() {
         .fail_runtime_update_stamps
         .store(true, std::sync::atomic::Ordering::SeqCst);
 
-    operator
-        .advance_runtime_update(macro_env::Environment::Develop)
-        .await
-        .unwrap();
+    operator.advance_runtime_update().await.unwrap();
 
     let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
     assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Applied));
     assert_eq!(stored.from_version, None);
     assert_eq!(stored.fenced_at, None);
     assert_eq!(stored.restarted_at, None);
+}
+
+#[tokio::test]
+async fn a_third_guest_refusal_of_a_release_logs_its_computer_skipped_once() {
+    use crate::domain::release_channel::ChannelName;
+    use crate::domain::release_rollout::RolloutBatch;
+    use tracing_subscriber::layer::{Context, Layer};
+    use tracing_subscriber::prelude::*;
+
+    #[derive(Clone, Default)]
+    struct Skips(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+    impl<S: tracing::Subscriber> Layer<S> for Skips {
+        fn on_event(&self, event: &tracing::Event<'_>, _context: Context<'_, S>) {
+            let skip = event
+                .metadata()
+                .fields()
+                .iter()
+                .any(|field| field.name() == "reason")
+                && *event.metadata().level() == tracing::Level::WARN;
+            if skip {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    }
+
+    let operator = operator(FakeFleet {
+        runtime_progress: vec![RuntimeUpdateProgress::Replacing(FROM.to_owned())],
+        runtime_outcome: Some(RuntimeUpdateOutcome::Refused),
+        ..FakeFleet::default()
+    })
+    .await;
+    let id = computer_with_a_pending_update(&operator).await;
+    let rollout = RolloutBatch {
+        channel: ChannelName::try_new("stable").unwrap(),
+        version: semver::Version::parse("1.1.0").unwrap(),
+        batch: 1,
+    };
+    {
+        let mut updates = operator.repo.runtime_updates.lock().unwrap();
+        updates[0].rollout = Some(rollout.clone());
+        for n in 1..=2 {
+            let mut refused = StoredRuntimeUpdate::pending(
+                Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0000 - n),
+                id,
+                bundle(),
+            );
+            refused.rollout = Some(rollout.clone());
+            refused.outcome = Some(RuntimeUpdateOutcome::Refused);
+            refused.from_version = Some(FROM.to_owned());
+            updates.push(refused);
+        }
+    }
+    let skips = Skips::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(skips.clone()));
+
+    operator.advance_runtime_update().await.unwrap();
+    operator.advance_runtime_update().await.unwrap();
+
+    assert_eq!(
+        operator.repo.runtime_updates.lock().unwrap()[0].outcome,
+        Some(RuntimeUpdateOutcome::Refused)
+    );
+    assert_eq!(skips.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = computer_with_a_pending_update(&operator).await;
+    operator
+        .repo
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&id)
+        .unwrap()
+        .hibernated_at = Some(now());
+
+    operator.advance_runtime_update().await.unwrap();
+
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(stored.deferred);
+    assert!(operator.fleet.calls.lock().unwrap().is_empty());
 }

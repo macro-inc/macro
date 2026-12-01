@@ -10,6 +10,7 @@ use crate::domain::release_channel::{
     ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
     ReleaseChannelError,
 };
+use crate::domain::release_rollout::ChannelComputer;
 
 /// The result of a [`ReleaseChannels`] call.
 pub type ChannelResult<T, Err> = Result<T, ReleaseChannelError<Err>>;
@@ -112,6 +113,30 @@ pub trait ReleaseChannels: Send + Sync {
         computer: ComputerId,
         channel: Option<&ChannelName>,
     ) -> impl Future<Output = ChannelResult<Option<ChannelName>, Self::Err>> + Send;
+
+    /// The agent computers on channel `name`, not being released, in no
+    /// order:
+    /// those pinned to it, and with `is_default` those with no channel of
+    /// their own.
+    fn channel_computers(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+    ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
+
+    /// Whether rolling `version` out on channel `name` could have anything
+    /// to do: a running computer of the channel not on it and not skipped
+    /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
+    /// unsettled update of the rollout, or a computer of the channel held
+    /// for operator recovery since `resumed_at`. False
+    /// lets a pass skip reading the channel's computers.
+    fn rollout_pending(
+        &self,
+        name: &ChannelName,
+        is_default: bool,
+        version: &Version,
+        resumed_at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
     /// Record the runtime release last applied to `computer`;
     /// [`ReleaseChannelError::BuildMetadata`] for a version no release has.
