@@ -44,6 +44,7 @@ const setup = (trace: Trace = passthrough) => {
       email: 'agent@example.com',
       timeZone: 'America/New_York',
       model: { provider: 'anthropic', id: 'claude-opus-5-5' },
+      thinking: 'low',
     },
   });
   const state = makeState({ root, join });

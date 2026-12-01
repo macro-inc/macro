@@ -107,7 +107,7 @@ const rig = async ({
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
-    models: [{ id: 'claude-test' }],
+    models: [{ id: 'claude-test', reasoning: true }],
   });
   runtime.registerNativeProvider(faux.provider);
   const recorded: object[] = [];
@@ -125,6 +125,7 @@ const rig = async ({
   });
   const agent = agentPi({
     model: { provider: 'anthropic', id: 'claude-test' },
+    thinking: 'low',
     screenDriver: async () => 'agent',
     // Pi's fake provider reports no cost, so each of its answers is given one first.
     openSession: (options) =>
@@ -194,6 +195,19 @@ const text = (message: ToolResultMessage | undefined): string =>
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('');
 
+test('the model reasons at the level the wake is given', async () => {
+  const { agent, faux } = await rig();
+  let reasoning: string | undefined;
+  faux.setResponses([
+    (_context, options) => {
+      reasoning = options?.reasoning;
+      return fauxAssistantMessage('hello');
+    },
+  ]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'hello' });
+  expect(reasoning).toBe('low');
+});
+
 test("the model gets the composer's system prompt, the wake's prompt and its tools, and the reply comes back", async () => {
   const { agent, faux, recorded, spans, file } = await rig();
   let seen: { system?: string; tools?: readonly string[]; user?: string } = {};
@@ -254,6 +268,7 @@ test("the model gets the composer's system prompt, the wake's prompt and its too
   expect(spans[0]?.fields).toMatchObject({
     'agent.brain': 'pi',
     'agent.model': 'anthropic/claude-test',
+    'agent.thinking': 'low',
     'agent.outcome': 'done',
     'agent.turns': 1,
     'agent.cost_usd': 0,
