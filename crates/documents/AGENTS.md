@@ -143,9 +143,9 @@ word docs, Illustrator/Photoshop files).
   with `create_markdown_text_pending` / `create_file_pending` (content stored,
   left Pending, never cleaned up on failure), then call `import_copies`
   (feature `import_copies`, part of `outbound`): `publish_pending`,
-  `hold_ready`, `delete_unfinished` and `exists` take the caller's open
+  `hold_ready`, `delete_copy` and `exists` take the caller's open
   transaction, so they are the last lock it takes, and change only the
-  owner's untrashed, not-ready document. They are the only `"Document"`
+  owner's untrashed document (`publish_pending` only a not-ready one). They are the only `"Document"`
   statements another crate runs. Other crates' tests seed and read such
   copies through `import_copies::test_support` (feature
   `import_copies_test_support`, dev-dependencies only).

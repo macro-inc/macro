@@ -64,5 +64,9 @@ belong to `connectors`.
   the reader's spans carry counts, bytes, pages and restarts; the Pipedream
   proxy spans carry the app and method, never the user id, and transport
   errors are stripped of their URL. Not this crate's: shared ledger spans
-  record opaque Drive file ids (`foreign_id`), and the document service's row
-  insert records the document name, as for every importer.
+  record opaque Drive file ids (`foreign_id`). The Pending create spans skip
+  the creation principal. A binary copy's bytes go under the document's
+  ordinary versioned key, so the shared storage upload finalizer handles it
+  like any upload (it may make the copy Ready before the import publishes
+  it; see `crates/import/AGENTS.md`), and its telemetry is the shared
+  finalizer's.

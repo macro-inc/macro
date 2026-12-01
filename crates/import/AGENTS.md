@@ -723,8 +723,7 @@ before belongs to an earlier attempt that may still create it, so the write
 takes the next generation and removes the earlier one only after its own
 publish. An adopter therefore never creates under an id a superseded writer
 can still create; a superseded writer that already reserved may still
-create its Pending copy, which the adopter's cleanup removes when it comes
-first (otherwise it stays an unreachable Pending leftover).
+create its copy (see the stale copies below).
 `DriveImportWriter::prepare_target` reads the latest generation, never
 removes: a live, ready document the user owns is settled without reading
 Drive; a markdown copy whose snapshot is stored but never published is
@@ -749,7 +748,11 @@ transaction), and only while
 the run is still `importing` under that attempt, the row `importing`, and the
 copy its latest `WrittenKind::Document` generation. Adoption takes runs
 `FOR UPDATE SKIP LOCKED`, so it never takes a run under an in-flight publish,
-and a publish after an adoption changes nothing. A failed row is
+and a publish after an adoption changes nothing. A binary copy's bytes go
+under the document's ordinary versioned key, so the storage upload
+finalizer may make it Ready before the import publishes it; the publish
+accepts a copy that is already Ready (the fence is on the run and the
+ledger row, not the document's state). A failed row is
 marked by `fail_drive_row` in one transaction with the same run lock and
 attempt check (`DriveRowFailure`); a failed check is an error, never a
 fall-through to the update. A write that finds itself superseded (a publish
@@ -757,15 +760,25 @@ or failure mark that changed nothing because another attempt holds the run)
 stops as handed over and changes no row. Only after its
 own acknowledged publish are earlier generations removed
 (`remove_superseded_drive_copy`, under the same fence: the user's own,
-untrashed, not-ready document no row points at). A snapshot left under a
+untrashed document no row points at that is a generation of the row but
+not its latest, Pending or Ready). A snapshot left under a
 removed id is deleted outside the database (`delete_orphaned_content`) only
 when that statement confirmed no document holds the id and the item is still
 this attempt's. That check-then-delete is safe without a lock because a
 superseded writer never reaches it, and no generation reuses an earlier id,
 so nothing can be written under that id afterwards except by a writer that
-was already superseded (whose upload leaves an unreachable snapshot). A stop
-or failure at any point leaves at most such an unreachable leftover, never a
-loss. Left open: no sweeper removes such leftovers yet. Markdown is created with an awaited snapshot write
+was already superseded. Stale copies: a writer superseded after reserving
+can still create its copy, which is a document like any other, listed in
+its folder, and Ready once the upload finalizer handles a binary. Three
+things remove it, each only when it is a generation of the row that is
+neither linked nor latest (`discard_stale_drive_copy`): the writer itself,
+which checks its attempt right after creating and removes its own copy
+(and its stored content) when another attempt holds the run; the adopter's
+cleanup after its publish; and a sweep at the end of every Drive write
+(`stale_drive_copies`), which catches a writer that died between creating
+and checking. Bounded residual: such a copy is visible from its creation
+until the next of these runs (the next Drive write, at worst). Never a
+loss: the copy the ledger points at is never removed. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
 lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
