@@ -1,0 +1,378 @@
+/**
+ * The fast inner loop: Claude hands it a subgoal, and it runs observe →
+ * one Jev decision cycle → execute on the observed node → observe, until
+ * the subgoal looks done or it needs Claude. It hands back on DONE (Claude
+ * checks), BLOCKED, an unsure decision, no progress, a human check, a
+ * password or code field, a value the goal doesn't give, or too many steps.
+ * Model output only picks among observed operations and refs, and becomes a
+ * typed field value; never a selector, a coordinate or code.
+ */
+import type { Trace } from '../../../agent/claude.ts';
+import { type Step, type Stepped, staleMark } from '../browse.ts';
+import {
+  type Control,
+  describe,
+  headsOf,
+  type Operation,
+} from './candidates.ts';
+import {
+  type Confidence,
+  type DecisionInput,
+  decide,
+  defaultConfidence,
+  questionsOf,
+  rules,
+  sure,
+} from './decision.ts';
+import type { Observed } from './observe.ts';
+import { mostPageText, parseText, type TextContext } from './text.ts';
+
+/** Answers to one cycle's questions: probabilities by key, and keys that got none in time. */
+export type Answers = {
+  readonly probabilities: Readonly<Record<string, number>>;
+  readonly unanswered: readonly string[];
+};
+
+export type LoopPorts = {
+  /** One guarded browser step (driver check, span), as every other step. */
+  readonly step: (action: Step) => Promise<Stepped>;
+  /** Jev, through the platform: every question of a cycle in one batched decision. */
+  readonly decide: (request: {
+    readonly input: DecisionInput;
+    readonly questions: Readonly<Record<string, string>>;
+    /** The cycle's span, so the decision's spans join the subgoal's trace. */
+    readonly traceparent?: string;
+  }) => Promise<Answers>;
+  /** The small text model's raw structured answer for TYPE_TEXT. */
+  readonly write: (context: TextContext) => Promise<unknown>;
+  readonly trace: Trace;
+  /** Milliseconds, for latencies. */
+  readonly now: () => number;
+};
+
+/** What Claude asks the loop for. */
+export type Subgoal = {
+  /** One concrete subgoal, with when to stop: "sign up with ada@example.com; stop at the code". */
+  readonly goal: string;
+  /** Browser actions at most; 25 by default. */
+  readonly maxSteps?: number;
+};
+
+/** Why the loop handed back. */
+export type Reason =
+  | 'done'
+  | 'blocked'
+  | 'unsure'
+  | 'no_progress'
+  | 'captcha'
+  | 'secret_field'
+  | 'no_text'
+  | 'step_limit'
+  | 'unanswered'
+  | 'dialog'
+  | 'failing';
+
+/** One step the loop took, for Claude and the bake-off. */
+export type Taken = {
+  readonly operation: Operation;
+  readonly target?: string;
+  readonly text?: string;
+  readonly probability: number;
+  readonly decideMs: number;
+  readonly textMs?: number;
+  readonly actMs?: number;
+  readonly changed?: boolean;
+  readonly stale?: boolean;
+};
+
+export type Outcome = {
+  /** `done` means the loop thinks the subgoal is met: check the page before you rely on it. */
+  readonly status: 'done' | 'handed_back';
+  readonly reason: Reason;
+  /** What it needs, in plain words. */
+  readonly detail: string;
+  readonly steps: readonly Taken[];
+  readonly decisions: number;
+  readonly questions: number;
+  readonly textCalls: number;
+  readonly elapsedMs: number;
+  /** The page as it is now, with refs to carry on from. */
+  readonly page: Stepped;
+};
+
+export const defaultMaxSteps = 25;
+/** Actions in a row that changed nothing (WAIT aside) before the loop gives up. */
+export const noProgressAfter = 3;
+/** Failed actions in a row before the loop gives up. */
+const failuresAllowed = 2;
+/** Recent actions the models see. */
+const recentShown = 8;
+
+const line = (control: Control): string =>
+  `[${control.ref}] ${describe(control)}`;
+
+/** Whether a step's error says the page changed since its decision. */
+export const isStale = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith(staleMark);
+
+const observedOf = (stepped: Stepped): Observed => {
+  if (stepped.observed === undefined)
+    throw new Error("your browser didn't return what it saw");
+  return stepped.observed;
+};
+
+/** Runs a subgoal on the current tab, in one `browser.subgoal` span with a `browser.fast_step` span per cycle. */
+export const runSubgoal = (
+  ports: LoopPorts,
+  { goal, maxSteps = defaultMaxSteps }: Subgoal,
+  confidence: Confidence = defaultConfidence
+): Promise<Outcome> =>
+  ports.trace('browser.subgoal', async (subgoal) => {
+    const started = ports.now();
+    const steps: Taken[] = [];
+    const recent: string[] = [];
+    let decisions = 0;
+    let questionsAsked = 0;
+    let textCalls = 0;
+    let unchanged = 0;
+    let failures = 0;
+    let unansweredInRow = 0;
+    let observed = observedOf(await ports.step({ kind: 'observe' }));
+
+    const finish = async (reason: Reason, detail: string): Promise<Outcome> => {
+      subgoal.set('browser.subgoal.reason', reason);
+      subgoal.set('browser.subgoal.steps', steps.length);
+      subgoal.set('browser.subgoal.decisions', decisions);
+      subgoal.set('browser.subgoal.questions', questionsAsked);
+      subgoal.set('browser.subgoal.text_calls', textCalls);
+      const page = await ports.step({ kind: 'snapshot' });
+      return {
+        status: reason === 'done' ? 'done' : 'handed_back',
+        reason,
+        detail,
+        steps,
+        decisions,
+        questions: questionsAsked,
+        textCalls,
+        elapsedMs: ports.now() - started,
+        page,
+      };
+    };
+
+    for (let cycle = 0; ; cycle++) {
+      if (steps.length >= maxSteps)
+        return finish('step_limit', `took ${maxSteps} steps without finishing`);
+      if (observed.challenge)
+        return finish(
+          'captcha',
+          'a human check shows: call solveCaptcha, then run the subgoal again'
+        );
+      const next = await ports.trace(
+        'browser.fast_step',
+        async (
+          span
+        ): Promise<
+          | { readonly end: Reason; readonly detail: string }
+          | { readonly observed: Observed }
+        > => {
+          span.set('browser.fast.cycle', cycle);
+          const { controls } = observed;
+          const heads = headsOf(controls);
+          const questions = questionsOf(heads, controls);
+          const count = Object.keys(questions).length;
+          span.set('browser.fast.controls', controls.length);
+          span.set('browser.fast.questions', count);
+          const input: DecisionInput = {
+            goal,
+            rules,
+            page: {
+              url: observed.url,
+              title: observed.title,
+              text: observed.text,
+            },
+            controls: controls.map(line),
+            recent: recent.slice(-recentShown),
+          };
+          const asked = ports.now();
+          const traceparent = span.traceparent();
+          const answers = await ports.decide({
+            input,
+            questions,
+            ...(traceparent === undefined ? {} : { traceparent }),
+          });
+          const decideMs = ports.now() - asked;
+          decisions++;
+          questionsAsked += count;
+          span.set('browser.fast.decide_ms', decideMs);
+          span.set('browser.fast.unanswered', answers.unanswered.length);
+          const decision = decide(heads, answers.probabilities);
+          if (decision.kind === 'unanswered') {
+            unansweredInRow++;
+            span.set('browser.fast.outcome', 'unanswered');
+            if (unansweredInRow >= failuresAllowed)
+              return { end: 'unanswered', detail: decision.why };
+            return { observed };
+          }
+          unansweredInRow = 0;
+          const { operation, operationPick, target, targetPick } = decision;
+          span.set('browser.fast.operation', operation);
+          span.set('browser.fast.operation_p', operationPick.probability);
+          span.set('browser.fast.operation_margin', operationPick.margin);
+          if (target !== undefined && targetPick !== undefined) {
+            span.set('browser.fast.target', target.ref);
+            span.set('browser.fast.target_p', targetPick.probability);
+            span.set('browser.fast.target_margin', targetPick.margin);
+          }
+          if (operation === 'DONE') {
+            span.set('browser.fast.outcome', 'done');
+            return {
+              end: 'done',
+              detail: 'the page looks like the subgoal is met',
+            };
+          }
+          if (operation === 'BLOCKED') {
+            span.set('browser.fast.outcome', 'blocked');
+            return {
+              end: 'blocked',
+              detail: 'nothing on the page can make progress',
+            };
+          }
+          if (!sure(decision, confidence)) {
+            span.set('browser.fast.outcome', 'unsure');
+            const targetSays =
+              target === undefined || targetPick === undefined
+                ? ''
+                : `, ${target.ref} at ${targetPick.probability.toFixed(2)}`;
+            return {
+              end: 'unsure',
+              detail: `unsure what to do next (${operation} at ${operationPick.probability.toFixed(2)}${targetSays})`,
+            };
+          }
+          const control = controls.find((each) => each.ref === target?.ref);
+          if (
+            operation === 'TYPE_TEXT' &&
+            target !== undefined &&
+            observed.secrets.includes(target.ref)
+          ) {
+            span.set('browser.fast.outcome', 'secret_field');
+            return {
+              end: 'secret_field',
+              detail: `the next field takes a password or a code (ref ${target.ref}${control === undefined ? '' : `, ${JSON.stringify(control.name)}`}): copySecret and pasteInto it, then run the subgoal again`,
+            };
+          }
+          let text: string | undefined;
+          let textMs: number | undefined;
+          if (operation === 'TYPE_TEXT' && control !== undefined) {
+            const writing = ports.now();
+            const written = parseText(
+              await ports.write({
+                goal,
+                field: {
+                  role: control.role,
+                  name: control.name,
+                  value: control.value,
+                },
+                page: {
+                  title: observed.title,
+                  text: observed.text.slice(0, mostPageText),
+                },
+                recent: recent.slice(-recentShown),
+              })
+            );
+            textMs = ports.now() - writing;
+            textCalls++;
+            span.set('browser.fast.text_ms', textMs);
+            if (written === undefined) {
+              span.set('browser.fast.outcome', 'no_text');
+              return {
+                end: 'no_text',
+                detail: `the goal doesn't say what to type into ${JSON.stringify(control.name)} (ref ${control.ref})`,
+              };
+            }
+            text = written;
+          }
+          const acting = ports.now();
+          try {
+            const stepped = await ports.step({
+              kind: 'act',
+              act: {
+                operation,
+                ...(target === undefined ? {} : { ref: target.ref }),
+                ...(target?.option === undefined
+                  ? {}
+                  : { option: target.option }),
+                ...(text === undefined ? {} : { text }),
+                ...(control === undefined
+                  ? {}
+                  : {
+                      expect: {
+                        url: observed.url,
+                        role: control.role,
+                        name: control.name,
+                      },
+                    }),
+              },
+            });
+            if (
+              stepped.observed === undefined &&
+              stepped.dialog !== undefined
+            ) {
+              span.set('browser.fast.outcome', 'dialog');
+              return {
+                end: 'dialog',
+                detail: 'the page opened a dialog: answer it (answerDialog)',
+              };
+            }
+            const after = observedOf(stepped);
+            const actMs = ports.now() - acting;
+            const changed = after.fingerprint !== observed.fingerprint;
+            span.set('browser.fast.act_ms', actMs);
+            span.set('browser.fast.changed', changed);
+            span.set('browser.fast.outcome', 'ok');
+            failures = 0;
+            unchanged = changed || operation === 'WAIT' ? 0 : unchanged + 1;
+            steps.push({
+              operation,
+              probability: targetPick?.probability ?? operationPick.probability,
+              decideMs,
+              actMs,
+              changed,
+              ...(target === undefined ? {} : { target: target.ref }),
+              ...(text === undefined ? {} : { text }),
+              ...(textMs === undefined ? {} : { textMs }),
+            });
+            recent.push(
+              `${operation}${control === undefined ? '' : ` ${line(control)}`}${target?.option === undefined ? '' : ` -> ${JSON.stringify(target.option)}`}${text === undefined ? '' : ` <- ${JSON.stringify(text)}`}${changed ? '' : ' (nothing changed)'}`
+            );
+            if (unchanged >= noProgressAfter)
+              return {
+                end: 'no_progress',
+                detail: `${noProgressAfter} actions in a row changed nothing`,
+              };
+            return { observed: after };
+          } catch (error) {
+            const stale = isStale(error);
+            span.set('browser.fast.outcome', stale ? 'stale' : 'failed');
+            if (!stale) failures++;
+            steps.push({
+              operation,
+              probability: targetPick?.probability ?? operationPick.probability,
+              decideMs,
+              stale,
+              ...(target === undefined ? {} : { target: target.ref }),
+            });
+            if (failures >= failuresAllowed)
+              return {
+                end: 'failing',
+                detail: `the browser refused ${failuresAllowed} actions in a row: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : String(error)}`,
+              };
+            return {
+              observed: observedOf(await ports.step({ kind: 'observe' })),
+            };
+          }
+        }
+      );
+      if ('end' in next) return finish(next.end, next.detail);
+      observed = next.observed;
+    }
+  });

@@ -10,9 +10,43 @@ import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext } from './context.ts';
+import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
+import { decideThroughRelay, writeThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
+
+type FastNeeds = Needs & Pick<BrowserContext, 'relay' | 'macro'>;
+
+/**
+ * Hands a subgoal to your fast browser loop: it looks at the current tab,
+ * picks one operation and element at a time with a fast decision model,
+ * types what the goal gives, and stops when the subgoal looks done or it
+ * needs you. One concrete subgoal with where to stop ("sign up for Slack
+ * with ada@example.com; stop when it asks for the code"), never a whole
+ * errand. `done` means it believes the subgoal is met: check `page` before
+ * relying on it. `handed_back` says why in `reason` and `detail` (a password
+ * field, a human check, a value the goal doesn't give, unsure, stuck); do
+ * that part yourself, then carry on by hand or with another subgoal. It never
+ * types a password or a code: paste those (pasteInto).
+ */
+export const runSubgoal = (
+  needs: FastNeeds,
+  { goal, maxSteps }: { readonly goal: string; readonly maxSteps?: number }
+): Promise<Outcome> =>
+  runFast(
+    {
+      step: needs.browser.step,
+      decide: decideThroughRelay({
+        relay: needs.relay,
+        send: (request) => fetch(request),
+      }),
+      write: writeThroughMacro(needs.macro),
+      trace: needs.trace,
+      now: () => needs.clock.now().epochMilliseconds,
+    },
+    { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
+  );
 
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (
@@ -181,10 +215,11 @@ export const withPage = (
 export const browserModule = module({
   name: 'browser',
   summary:
-    'Your own browser, on your screen, signed in to what you sign in to: open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
+    'Your own browser, on your screen, signed in to what you sign in to: hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
   docs: fillPrompt(docs),
   file: import.meta.path,
   functions: {
+    runSubgoal,
     openPage,
     snapshot,
     click,

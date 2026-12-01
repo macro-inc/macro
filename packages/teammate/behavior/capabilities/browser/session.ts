@@ -16,16 +16,21 @@ import {
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { z } from 'zod';
 import {
+  type AriaRole,
+  type FastAct,
   mostSnapshot,
   mostText,
   type Places,
   type Seen,
   type Step,
+  staleMark,
   type TabInfo,
   type Target,
   wrapped,
 } from './browse.ts';
+import { fieldRefs, type Observed, observe } from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
@@ -89,6 +94,34 @@ const locate = (page: Page, target: Target): Locator => {
 };
 
 const control = 2;
+
+/** How long a fast-loop action waits for its element: the loop decides again rather than wait. */
+const fastActionMs = 2_500;
+/** How long after typing into a combobox the loop waits for its suggestions, at most. */
+const suggestionsWithinMs = 400;
+/** How long a fast-loop WAIT waits. */
+const fastWaitMs = 500;
+/** How far a fast-loop scroll goes, as a share of the viewport's height. */
+const scrollShare = 0.8;
+
+/** Whether a field takes a secret: a password, or a one-time code. */
+const takesSecret = async (field: Locator): Promise<boolean> => {
+  const [type, autocomplete] = await Promise.all([
+    field.getAttribute('type', { timeout: fastActionMs }),
+    field.getAttribute('autocomplete', { timeout: fastActionMs }),
+  ]);
+  return (
+    type === 'password' ||
+    /one-time-code|current-password|new-password/.test(autocomplete ?? '')
+  );
+};
+
+const ViewportSchema = z.object({ width: z.number(), height: z.number() });
+
+/** A role the snapshot named, as Playwright's getByRole takes it. */
+const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+class Stale extends Error {}
 
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
@@ -449,6 +482,131 @@ export const browserSession = ({
     }
   };
 
+  /** The fast loop's view of the current tab: one snapshot with boxes, then the secret fields' types. */
+  const observed = async (live: Live): Promise<Observed> => {
+    const page = live.page;
+    const opens = dialogOpens(live);
+    const read = Promise.all([
+      page.ariaSnapshot({ mode: 'ai', boxes: true, timeout: snapshotWithinMs }),
+      page
+        .evaluate('({ width: innerWidth, height: innerHeight })')
+        .then((value) => ViewportSchema.parse(value)),
+    ]);
+    const got = await Promise.race([read, opens.shown]).finally(opens.done);
+    if (got === 'dialog')
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+    const [snapshot, viewport] = got;
+    live.snapshots++;
+    const secrets = (
+      await Promise.all(
+        fieldRefs(snapshot, viewport).map(async (ref) =>
+          (await takesSecret(page.getByRef(ref)).catch(() => false))
+            ? [ref]
+            : []
+        )
+      )
+    ).flat();
+    return observe({
+      url: page.url(),
+      title: await page.title().catch(() => ''),
+      snapshot,
+      viewport,
+      secrets,
+    });
+  };
+
+  /** A short settle for the fast loop: a navigation's DOM, two frames, and a combobox's suggestions. */
+  const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(() => undefined);
+    if (typedInCombobox)
+      await page
+        .getByRole('option')
+        .first()
+        .waitFor({ state: 'visible', timeout: suggestionsWithinMs })
+        .catch(() => undefined);
+    else
+      await page
+        .evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        .catch(() => undefined);
+  };
+
+  /**
+   * One fast-loop operation on the node it was decided on. It refuses
+   * (`Stale`) when the tab moved to another URL or the node is gone or now
+   * something else; Playwright's own checks refuse a hidden, disabled or
+   * covered one. Then the next observation.
+   */
+  const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+    await refuseWhileDialog(live);
+    const page = live.page;
+    if (act.expect !== undefined && page.url() !== act.expect.url)
+      throw new Stale(`${staleMark} the page moved on since the decision`);
+    const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
+    if (node !== undefined && act.expect !== undefined) {
+      // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
+      const role = RoleSchema.parse(act.expect.role);
+      const same = await node
+        .and(
+          page.getByRole(role, {
+            ...(act.expect.name === ''
+              ? {}
+              : { name: act.expect.name, exact: true }),
+          })
+        )
+        .count()
+        .catch(() => 0);
+      if (same === 0)
+        throw new Stale(`${staleMark} the element changed since the decision`);
+    }
+    const opens = dialogOpens(live);
+    const run = async (): Promise<void> => {
+      const target = () => {
+        if (node === undefined)
+          throw new Error(`${act.operation} needs an element`);
+        return node;
+      };
+      switch (act.operation) {
+        case 'CLICK':
+          return target().click({ timeout: fastActionMs });
+        case 'TYPE_TEXT':
+          return target().fill(act.text ?? '', { timeout: fastActionMs });
+        case 'SELECT':
+          await target().selectOption(
+            { label: act.option ?? '' },
+            { timeout: fastActionMs }
+          );
+          return;
+        case 'SCROLL_UP':
+        case 'SCROLL_DOWN': {
+          const height = page.viewportSize()?.height ?? 800;
+          const sign = act.operation === 'SCROLL_UP' ? -1 : 1;
+          return page.mouse.wheel(0, sign * height * scrollShare);
+        }
+        case 'WAIT':
+          return page.waitForTimeout(fastWaitMs);
+      }
+    };
+    try {
+      await Promise.race([run(), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    if (live.dialog !== undefined) return seen(live, {}, { snapshot: false });
+    await settleQuickly(
+      live.page,
+      act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
+    );
+    return seen(live, { observed: await observed(live) }, { snapshot: false });
+  };
+
   const run = async (live: Live, action: Step): Promise<Seen> => {
     switch (action.kind) {
       case 'open':
@@ -587,6 +745,15 @@ export const browserSession = ({
         }
         return seen(live, {}, { snapshot: false });
       }
+      case 'observe':
+        await refuseWhileDialog(live);
+        return seen(
+          live,
+          { observed: await observed(live) },
+          { snapshot: false }
+        );
+      case 'act':
+        return fastAct(live, action.act);
       case 'page': {
         const page = live.page;
         return seen(
