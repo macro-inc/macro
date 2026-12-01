@@ -166,7 +166,7 @@ longer delivery state.
   `packages/code-mode-sdk`, never a generated file.
 
 Import reviews contain exactly one draft, with source `notion`, `linear`,
-`jira`, `hubspot` or `asana`. Source selection stays on that draft through
+`jira`, `hubspot`, `asana` or `clickup`. Source selection stays on that draft through
 presentation and approval.
 The optional `copySkipped` list records skipped Notion pages the owner chose
 to copy. The import service applies it to the approved plan. Roll out the
