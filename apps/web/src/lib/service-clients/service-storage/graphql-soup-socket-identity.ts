@@ -38,13 +38,15 @@ type State =
   | { kind: 'open'; account: string | undefined }
   | Checking
   | { kind: 'mismatched' }
+  /** No socket: the next one to connect is checked before it delivers. */
+  | { kind: 'closed' }
   /** The session ended; nothing is checked or delivered again. */
   | { kind: 'disposed' };
 
 export type SocketIdentityGate = {
   /** A socket connected: hold notifications until its account is checked. */
   connected(): void;
-  /** The socket closed: there is nothing to check until the next connect. */
+  /** The socket closed: drop what it held; the next connect is checked. */
   closed(): void;
   /** The signed-in account changed: check the open socket against it again. */
   accountChanged(account: string | undefined): void;
@@ -65,13 +67,15 @@ export type SocketIdentityGate = {
  * On a mismatch the gate drops what it held and everything until the next
  * check, and terminates the socket so graphql-ws reconnects with the current
  * credentials. A check that fails or takes too long releases what it held: a
- * server hiccup must never silence notifications. A socket replaced before its
- * verdict drops what it held, since nothing says whose it was.
+ * server hiccup must never silence notifications. A socket that closes or is
+ * replaced before its verdict drops what it held, since nothing says whose it
+ * was.
  */
 export function createGraphqlSoupSocketIdentityGate({
   signedInUserId,
   queryViewer,
   terminate,
+  reportedAccount: initialAccount,
   timeoutMs = SOCKET_IDENTITY_TIMEOUT_MS,
 }: {
   /**
@@ -83,13 +87,15 @@ export function createGraphqlSoupSocketIdentityGate({
   queryViewer: (signal: AbortSignal) => Promise<string | undefined>;
   /** Close the socket so graphql-ws reconnects. */
   terminate: () => void;
+  /** The signed-in account the session already reported, if any. */
+  reportedAccount?: string;
   timeoutMs?: number;
 }): SocketIdentityGate {
   let state: State = { kind: 'open', account: undefined };
   let socketOpen = false;
   let mismatches = 0;
   /** The signed-in account last reported, so a repeated report changes nothing. */
-  let reportedAccount: string | undefined;
+  let reportedAccount = initialAccount;
 
   const run = (deliver: HeldDelivery) => {
     try {
@@ -166,7 +172,10 @@ export function createGraphqlSoupSocketIdentityGate({
   };
 
   /** End a check without a verdict, dropping what it held. */
-  const abandon = (check: Checking, outcome: 'superseded' | 'disposed') => {
+  const abandon = (
+    check: Checking,
+    outcome: 'superseded' | 'closed' | 'disposed'
+  ) => {
     check.abort.abort();
     check.span.setAttr('websocket.identity.outcome', outcome);
     check.span.setAttr('websocket.identity.dropped', check.held.length);
@@ -186,7 +195,12 @@ export function createGraphqlSoupSocketIdentityGate({
     },
 
     closed() {
+      if (state.kind === 'disposed') return;
       socketOpen = false;
+      // Like a replaced socket, a closed one has no verdict to give, and its
+      // check would otherwise time out or fail and show what it held.
+      if (state.kind === 'checking') abandon(state, 'closed');
+      state = { kind: 'closed' };
     },
 
     accountChanged(account) {
@@ -226,6 +240,7 @@ export function createGraphqlSoupSocketIdentityGate({
             return 'held';
           })
           .with({ kind: 'mismatched' }, (): SocketIdentityDelivery => 'dropped')
+          .with({ kind: 'closed' }, (): SocketIdentityDelivery => 'dropped')
           .with({ kind: 'disposed' }, (): SocketIdentityDelivery => 'dropped')
           // A state this gate does not know: deliver rather than silence.
           .exhaustive((): SocketIdentityDelivery => {

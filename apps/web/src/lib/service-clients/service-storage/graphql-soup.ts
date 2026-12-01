@@ -368,6 +368,7 @@ function createGraphqlSoupWebSocketClient(
     signedInUserId: sessionAccountId,
     queryViewer: (signal) => querySocketViewer(client, signal),
     terminate: () => client.terminate(),
+    reportedAccount: untrack(sessionAccount),
   });
   accountGates.add(notificationGate);
   const client = createGraphqlWsClient({

@@ -13,7 +13,8 @@ type ViewerAnswer = {
 
 function createHarness(
   signedIn: (signal: AbortSignal) => Promise<string> = async () =>
-    'macro|new@example.com'
+    'macro|new@example.com',
+  reportedAccount?: string
 ) {
   const answers: ViewerAnswer[] = [];
   const terminate = vi.fn();
@@ -25,6 +26,7 @@ function createHarness(
         answers.push({ resolve, reject, signal });
       }),
     terminate,
+    reportedAccount,
   });
   const notify = (id: string) => gate.deliver(() => shown.push(id));
   return { gate, answers, terminate, shown, notify };
@@ -281,10 +283,11 @@ describe('GraphQL websocket identity gate', () => {
 
   it('keeps the reconnect count when the same account is reported again', async () => {
     const account = 'macro|new@example.com';
+    // The session reported the account before this socket's gate existed.
     const { gate, answers, notify, terminate } = createHarness(
-      async () => account
+      async () => account,
+      account
     );
-    gate.accountChanged(account);
     for (let socket = 0; socket <= SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
       gate.connected();
       answers[socket]?.resolve('macro|old@example.com');
@@ -325,6 +328,26 @@ describe('GraphQL websocket identity gate', () => {
     gate.closed();
     gate.accountChanged('macro|other@example.com');
     expect(answers).toHaveLength(1);
+  });
+
+  it('drops what a socket held when it closes before its verdict', async () => {
+    const { gate, answers, shown, notify, terminate } = createHarness();
+    gate.connected();
+    notify('maybe-old-account');
+
+    gate.closed();
+    expect(answers[0]?.signal.aborted).toBe(true);
+    answers[0]?.reject(new Error('socket closed'));
+    await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS);
+    expect(shown).toEqual([]);
+    expect(notify('while-closed')).toBe('dropped');
+
+    gate.connected();
+    notify('next-socket');
+    answers[1]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual(['next-socket']);
+    expect(terminate).not.toHaveBeenCalled();
   });
 
   it('keeps delivering the rest when one held notification throws', async () => {
