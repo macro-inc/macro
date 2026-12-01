@@ -30,7 +30,11 @@ export function searchPeopleTerms(value: string): string[] {
 
 const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
 
-/** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
+/**
+ * Resolve against the directory. A person's name no one was matched to stays
+ * a name, which the search resolves to the people it names; a missing channel
+ * or inbox holds the search, so it cannot broaden it.
+ */
 export function resolveSearchFilters(
   value: string,
   people: RecipientChoices,

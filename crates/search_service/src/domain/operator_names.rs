@@ -199,6 +199,7 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             search.inbox_names = names.inboxes.len(),
             search.channel_names = names.channels.len(),
             search.people_names = names.people.len(),
+            search.people_names_failed = tracing::field::Empty,
         ),
         err
     )]
@@ -263,11 +264,29 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
         };
 
         // Each name reads the whole directory, so they run side by side; the
-        // search caps how many it sends.
-        let people = futures::future::try_join_all(people_names.iter().map(|name| async move {
-            let ids = self.0.people_named(user, name, MAX_PEOPLE_NAMED).await?;
-            Ok::<_, Report>((name.clone(), ids))
-        }));
+        // search caps how many it sends. A name whose read fails names nobody,
+        // as one naming no one does, rather than failing the search.
+        let people = async {
+            let answers = futures::future::join_all(people_names.iter().map(|name| async move {
+                let ids = self.0.people_named(user, name, MAX_PEOPLE_NAMED).await;
+                (name.clone(), ids)
+            }))
+            .await;
+            let mut failed = 0_usize;
+            let named = answers
+                .into_iter()
+                .map(|(name, ids)| {
+                    let ids = ids.unwrap_or_else(|error| {
+                        failed += 1;
+                        tracing::warn!(error = ?error, "a person's name could not be read");
+                        Vec::new()
+                    });
+                    (name, ids)
+                })
+                .collect::<Vec<_>>();
+            tracing::Span::current().record("search.people_names_failed", failed);
+            Ok::<_, Report>(named)
+        };
 
         let (tags, inboxes, channels, people) = tokio::try_join!(tags, inboxes, channels, people)?;
         Ok(NamedIds {

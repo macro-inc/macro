@@ -827,7 +827,7 @@ async fn search_unified_sources(
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
     // Tag, inbox, channel and people's names resolve for the caller in their turn.
-    let typed_names = typed.names();
+    let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
         NamedIds::default()
     } else {

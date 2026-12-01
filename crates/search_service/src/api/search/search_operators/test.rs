@@ -972,3 +972,48 @@ fn a_search_names_at_most_five_people_by_name() {
         Err(SearchError::TooManyPersonNames(MAX_PERSON_NAMES))
     ));
 }
+
+#[test]
+fn only_names_whose_operator_still_reaches_a_kind_are_looked_up() {
+    let (mut filters, read, _) = apply("from:ana launch");
+    assert_eq!(read.names_reaching(&filters).people, ["ana"]);
+    filters.should_include_channels = false;
+    filters.should_include_call_records = false;
+    assert!(
+        read.names_reaching(&filters).people.is_empty(),
+        "a sender's name reaches no channel or call left"
+    );
+
+    let (mut filters, read, _) = apply("assignee:pine launch");
+    assert_eq!(read.names_reaching(&filters).people, ["pine"]);
+    filters.should_include_documents = false;
+    assert!(read.names_reaching(&filters).people.is_empty());
+}
+
+#[test]
+fn an_address_and_a_name_together_are_any_of_them() {
+    let names = people(&[("pine", &["macro|pine@example.com"])]);
+    let (mut filters, read, _) = apply("author:bo@example.com OR author:pine launch");
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(
+        filters.document_filters.owners,
+        ["macro|bo@example.com", "macro|pine@example.com"]
+    );
+}
+
+#[test]
+fn two_senders_by_name_must_each_hold() {
+    let names = people(&[
+        (
+            "ana",
+            &["macro|ana@example.com", "macro|anabel@example.com"],
+        ),
+        ("anabel", &["macro|anabel@example.com"]),
+    ]);
+    let (mut filters, read, _) = apply("type:channel from:ana from:anabel launch");
+    apply_names(&read, &names, &mut filters, TagFilter::default(), VIEWER);
+    assert_eq!(
+        filters.channel_filters.sender_ids,
+        ["macro|anabel@example.com"]
+    );
+}

@@ -63,6 +63,9 @@ impl OperatorNameSource for FakeNames {
         limit: usize,
     ) -> Result<Vec<String>, Report> {
         self.read(format!("people {name} {limit}"));
+        if name == "unreadable" {
+            return Err(rootcause::report!("directory unavailable"));
+        }
         Ok(self
             .people
             .iter()
@@ -199,4 +202,21 @@ async fn a_persons_name_reaches_the_people_it_names_each_name_read_once() {
             format!("people zed {MAX_PEOPLE_NAMED}"),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_name_whose_read_fails_names_nobody_and_the_rest_still_resolve() {
+    let service = OperatorNamesService(FakeNames {
+        people: vec![("Ana Lima".to_string(), "macro|ana@example.com".to_string())],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        people: vec!["unreadable".to_string(), "ana".to_string()],
+        ..TypedNames::default()
+    };
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert!(named.people("unreadable").is_empty());
+    assert_eq!(named.people("ana"), ["macro|ana@example.com"]);
 }

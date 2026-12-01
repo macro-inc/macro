@@ -15,8 +15,9 @@
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
 //! `type:` names the kinds outright; every other operator narrows the search
-//! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`
-//! or an address.
+//! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`,
+//! an address, or a person's name, which names the people it names in the
+//! caller's directory once the search has its turn.
 
 use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
@@ -680,6 +681,30 @@ impl SearchOperators {
         self.groups
             .iter()
             .any(|group| matches!(group.name, Name::From | Name::Channel) && group.reaches_email())
+    }
+
+    /// The names to look up before [`apply_names`] can apply them, leaving
+    /// out people's names whose operator reaches no kind `filters` still
+    /// search: each reads the caller's whole directory.
+    pub(in crate::api::search) fn names_reaching(
+        &self,
+        filters: &SearchEntityFilters,
+    ) -> TypedNames {
+        let mut names = self.names();
+        names.people = self
+            .groups
+            .iter()
+            .filter(|group| match group.name {
+                Name::From => {
+                    filters.should_include_channels || filters.should_include_call_records
+                }
+                Name::Assignee | Name::Author => filters.should_include_documents,
+                _ => false,
+            })
+            .flat_map(Group::person_names)
+            .map(str::to_string)
+            .collect();
+        names
     }
 
     /// The names to look up before [`apply_names`] can apply them.
