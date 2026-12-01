@@ -243,6 +243,13 @@ export class InfiniteQueryObserver<
    * tries again.
    */
   private repairWaitsForPage = false;
+  /**
+   * Where the running or latest repair pass is mending the chain: the page
+   * and the cursor it should start from.
+   */
+  private repairTarget:
+    | { pageIndex: number; pageParam: PageParam | null | undefined }
+    | undefined;
   /** Refetches waiting in `refetchAfter` to start; repairs wait for them. */
   private waitingRefetches = 0;
   /** Whether the refetch in `refetchPromise` throws its failures. */
@@ -875,14 +882,17 @@ export class InfiniteQueryObserver<
   }
 
   /**
-   * After a failed read, waits for a page update before trying again. After
-   * a pass a moving page cut short, repairs after a pause, which doubles while
-   * each pass is cut short. Page updates during the pause start no pass: the
-   * one at its end covers them, and meanwhile the query is idle, so the
-   * refresh queue and a queued next page or refetch get their turn.
+   * After a failed read, waits for a page update before trying again, unless
+   * one already came: a chain no longer broken where the read failed was
+   * moved since, by an update that found the pass running and left the
+   * chain to it. After a pass a moving page cut short, repairs after a
+   * pause, which doubles while each pass is cut short. Page updates during
+   * the pause start no pass: the one at its end covers them, and meanwhile
+   * the query is idle, so the refresh queue and a queued next page or
+   * refetch get their turn.
    */
   private holdRepair(end: RepairPassEnd): void {
-    if (end === 'failed') this.repairWaitsForPage = true;
+    if (end === 'failed') this.repairWaitsForPage = this.brokenAtRepairTarget();
     if (end !== 'moved') {
       this.repairPauseMs = 0;
       return;
@@ -900,6 +910,18 @@ export class InfiniteQueryObserver<
     }, this.repairPauseMs);
   }
 
+  /** Whether the chain is still broken where the latest repair pass was. */
+  private brokenAtRepairTarget(): boolean {
+    const target = this.repairTarget;
+    if (!target) return true;
+    const chain = this.checkContinuations();
+    return (
+      chain.kind === 'broken' &&
+      chain.pageIndex === target.pageIndex &&
+      Object.is(chain.pageParam, target.pageParam)
+    );
+  }
+
   /**
    * Replaces broken continuations in order, each once, keeping the stale
    * rows until a clean replacement lands, and drops the pages after one that
@@ -914,6 +936,7 @@ export class InfiniteQueryObserver<
     counts: RepairCounts
   ): Promise<RepairPassEnd> {
     let nextIndex = 1;
+    this.repairTarget = undefined;
     let chain = this.checkContinuations();
     while (chain.kind === 'broken') {
       if (
@@ -926,6 +949,7 @@ export class InfiniteQueryObserver<
       const { pageIndex, pageParam } = chain;
       if (pageIndex < nextIndex) return 'moved';
       nextIndex = pageIndex + 1;
+      this.repairTarget = { pageIndex, pageParam };
       if (pageParam === null || pageParam === undefined) {
         counts.dropped += this.pages.length - pageIndex;
         this.destroyPages(pageIndex);

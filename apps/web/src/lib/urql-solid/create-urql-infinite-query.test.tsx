@@ -949,6 +949,64 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(3);
   });
 
+  /**
+   * Two loaded pages whose repair read fails, with the move landing after the
+   * pass saw the read fail and before the pass ends.
+   */
+  async function repairFailingAsAPageMoves(
+    move: (fake: ReturnType<typeof makeFakeClient>) => void
+  ) {
+    const observer = InfiniteQueryObserver.prototype as unknown as {
+      replacePage(...args: unknown[]): Promise<{ kind: string }>;
+    };
+    const replace = observer.replacePage;
+    let afterFailure: (() => void) | undefined;
+    vi.spyOn(observer, 'replacePage').mockImplementation(async function (
+      this: unknown,
+      ...args: unknown[]
+    ) {
+      const outcome = await replace.apply(this, args);
+      if (outcome.kind === 'failed' && afterFailure) {
+        queueMicrotask(afterFailure);
+        afterFailure = undefined;
+      }
+      return outcome;
+    });
+    const { fake, query } = await twoPagesRepairedWhile(() => true);
+    pushMemberAcross(fake);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    afterFailure = () => move(fake);
+    const offline = new CombinedError({ networkError: new Error('offline') });
+    fake.executions[2]?.fail(offline);
+    return { fake, query, offline };
+  }
+
+  it('repairs from where a page moved after a repair read failed and before the pass ended', async () => {
+    const { fake } = await repairFailingAsAPageMoves((fake) =>
+      fake.executions[0]?.next({
+        values: ['newer', 'new'],
+        nextCursor: 'after-new',
+      })
+    );
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-new' });
+  });
+
+  it('clears a failed repair whose chain a page healed after the read failed and before the pass ended', async () => {
+    const { fake, query } = await repairFailingAsAPageMoves((fake) =>
+      fake.executions[0]?.next({
+        values: ['b', 'member'],
+        nextCursor: 'after-member',
+      })
+    );
+
+    await vi.waitFor(() => expect(query.isFetching).toBe(false));
+    expect(query.error).toBeNull();
+    expect(query.data).toEqual(['b', 'member', 'c']);
+    expect(fake.executions).toHaveLength(3);
+  });
+
   it('keeps the stale page when a repair read comes back with an error', async () => {
     const { fake, query } = await twoPagesRepairedWhile(() => true);
 
