@@ -79,11 +79,15 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with sharp
   (`image.ts`: upright, no edge over 1568 px, PNG or JPEG) and returned as a `shownImage`, which
   the brain lifts out of the script's JSON into an image block the model sees
-  (`agent/content.ts`, the shape both MCP and Pi take; at most 4 images and 20 MB per result). A
-  file comes back as its text (PDF and Word extracted by Macro), cut at 100,000 characters and
-  wrapped as untrusted; an email thread as its messages; video, audio and archives as
-  `not_viewable`. Nothing past 20 MB is read. The `chat.attachment.view` span records the kind,
-  the outcome and whether the image was resized, never an id, a name or content.
+  (`agent/content.ts`, the shape both MCP and Pi take). A block is checked before it goes: real
+  base64 whose first bytes match its type, under 5 MB, at most 4 images and 20 MB per result, so
+  a marker forged from parsed data can't put a block the API refuses into the session. A file
+  comes back as Macro's extracted text (Markdown, PDF, Word), or the stored file when it is text,
+  cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
+  file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
+  audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
+  sharp can't decode. No file is read past 20 MB. The `chat.attachment.view` span records the
+  kind, the outcome and whether the image was resized, never an id, a name or content.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls
