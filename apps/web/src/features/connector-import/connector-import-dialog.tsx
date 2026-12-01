@@ -2,9 +2,9 @@ import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   appConnectorKey,
   connectConnector,
-  useImportEligibility,
+  useConnectors,
 } from '@queries/connectors';
-import type { JSX } from 'solid-js';
+import { createMemo, type JSX } from 'solid-js';
 import { ConnectorImportProvider } from './context/connector-import-context';
 import type { ConnectorImportContext } from './context/contracts';
 import type { ImportCategoryConfig } from './core/providers';
@@ -14,11 +14,29 @@ import {
 } from './views/import-dialog';
 
 const PRODUCTION_CONTEXT: ConnectorImportContext = {
-  // One answer per provider: the server's, read for exactly the offered
-  // apps, and kept current by every connection write (see
-  // useImportEligibility). It refetches on focus, so returning from a consent
-  // tab shows the result.
-  createConnections: (offered) => useImportEligibility(offered),
+  createConnections() {
+    // Refetches on focus, so returning from a consent tab shows the result.
+    const connectors = useConnectors();
+    const importable = createMemo<ReadonlySet<string>>(
+      () =>
+        new Set(
+          connectors
+            .list()
+            .flatMap((connector) =>
+              connector.target.type === 'app' &&
+              connector.status === 'connected' &&
+              connector.importAvailable
+                ? [connector.target.slug]
+                : []
+            )
+        )
+    );
+    return {
+      connected: connectors.connectedApps,
+      importable,
+      ready: connectors.ready,
+    };
+  },
   connect: async (app, container) =>
     await connectConnector({ key: appConnectorKey(app.appSlug), container }),
   startAgentImport: (handoff) =>

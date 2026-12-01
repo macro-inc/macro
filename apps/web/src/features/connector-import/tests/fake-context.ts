@@ -22,13 +22,7 @@ export function fakeConnectorImport(options?: {
     );
   let connectOutcome: ConnectOutcome = 'connected';
   const context = {
-    createConnections: () => ({
-      connected,
-      importable,
-      ready: () => true,
-      error: () => false,
-      retry: () => {},
-    }),
+    createConnections: () => ({ connected, importable, ready: () => true }),
     connect: vi.fn(async (app: { appSlug: string }) => {
       if (connectOutcome === 'connected')
         setConnected((previous) => new Set([...previous, app.appSlug]));
