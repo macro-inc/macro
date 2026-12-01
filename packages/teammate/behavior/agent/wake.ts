@@ -86,7 +86,11 @@ export type WakeTool<Shape extends z.ZodRawShape> = {
   readonly name: string;
   readonly description: string;
   readonly shape: Shape;
-  readonly run: (input: z.infer<z.ZodObject<Shape>>) => Promise<ToolAnswer>;
+  /** `invocationId` is the brain's id of this tool call, when it gives one. */
+  readonly run: (
+    input: z.infer<z.ZodObject<Shape>>,
+    invocationId?: string
+  ) => Promise<ToolAnswer>;
 };
 
 /** How many secrets were masked out of a wake's script results; never which. */
@@ -112,8 +116,11 @@ export const capabilityTools = (
     description:
       'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
     shape: { source: z.string() },
-    run: async ({ source }) => {
-      const executed = await state.code.execute(source, { wakeId });
+    run: async ({ source }, invocationId) => {
+      const executed = await state.code.execute(source, {
+        wakeId,
+        ...(invocationId === undefined ? {} : { invocationId }),
+      });
       const result = maskedJson(executed);
       if (result.count > 0) {
         masked += result.count;

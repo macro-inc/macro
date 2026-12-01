@@ -114,6 +114,24 @@ export type OpenSession = (options: {
   readonly hooks: ExtensionFactory;
 }) => Promise<AgentSession>;
 
+/** A run that has ended and left its session, for its digest. */
+export type RunEnded = {
+  readonly wakeId: string;
+  /** The event that woke it, e.g. `conversations`. */
+  readonly event: string;
+  readonly session: { readonly kind: SessionKind; readonly id: string };
+  /** Set when the run continued a job's session. */
+  readonly jobId?: string;
+  readonly outcome: 'done' | 'failed' | 'timed_out';
+  readonly reason?: 'budget' | 'provider_error' | 'no_reply' | 'error';
+  readonly costUsd: number;
+  readonly turns: number;
+  /** ISO 8601. */
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly traceparent?: string;
+};
+
 /** How a wake ended, as its log line and span record it. */
 type Outcome =
   | { readonly kind: 'done'; readonly reply: string }
@@ -130,8 +148,11 @@ const piTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) => {
     label: wakeTool.name,
     description: wakeTool.description,
     parameters: Type.Unsafe<z.infer<typeof schema>>(z.toJSONSchema(schema)),
-    execute: async (_id, input) => {
-      const { text, isError } = await wakeTool.run(schema.parse(input));
+    execute: async (toolCallId, input) => {
+      const { text, isError } = await wakeTool.run(
+        schema.parse(input),
+        toolCallId
+      );
       if (isError) throw new Error(text);
       return { content: [{ type: 'text', text }], details: {} };
     },
@@ -197,8 +218,9 @@ export const agentPi = ({
   thinking,
   openSession,
   sessions,
+  effects,
   thread = (_event, wake) => ({ kind: 'wake', id: wake }),
-  settled = async () => undefined,
+  ended = async () => undefined,
   toolHost,
   extraTools = async () => ({
     tools: [],
@@ -223,6 +245,11 @@ export const agentPi = ({
   readonly thinking: Thinking;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
+  /** Where a run's scripts record their side effects: its session, while it runs. */
+  readonly effects?: {
+    readonly attach: (wakeId: string, session: SessionManager) => void;
+    readonly detach: (wakeId: string) => void;
+  };
   /**
    * Which session a wake runs in: its own by default (`wake/<wakeId>`), or
    * a job's, which every run of the job continues.
@@ -231,8 +258,8 @@ export const agentPi = ({
     event: EventContext,
     wakeId: string
   ) => { readonly kind: SessionKind; readonly id: string };
-  /** Called once a run has left its session: its transcript can be copied and committed. */
-  readonly settled?: (kind: SessionKind, id: string) => Promise<void>;
+  /** Told once a run has left its session: its transcript can be copied and committed, and the run recorded. */
+  readonly ended?: (run: RunEnded) => Promise<void>;
   /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
   readonly toolHost: (
     environment: Readonly<Record<string, string>>
@@ -424,6 +451,7 @@ export const agentPi = ({
         });
       };
 
+      let finished: Outcome | undefined;
       const cancel = after(timeoutMs, () => stop('timeout'));
       try {
         sessionManager = sessions.open(where.kind, where.id);
@@ -450,6 +478,7 @@ export const agentPi = ({
           traceparent: span.traceparent() ?? null,
         });
         sessionManager.appendLabelChange(wakeEntryId, `run-${runs + 1}`);
+        effects?.attach(id, sessionManager);
         host = toolHost(env);
         extra = await extraTools();
         span.set(desktopStatusAttribute, desktopStatus(extra.servers));
@@ -494,6 +523,7 @@ export const agentPi = ({
                     error: last.errorMessage ?? 'the provider failed',
                   }
                 : { kind: 'done', reply: replyText(last) };
+        finished = outcome;
         if (outcome.kind === 'provider_error') forgetFailedTurn(sessionManager);
         span.set('agent.cost_usd', costUsd);
         span.set('agent.turns', turns);
@@ -564,6 +594,7 @@ export const agentPi = ({
           }
         };
         await quietly('session', () => session?.dispose());
+        effects?.detach(id);
         if (sessionManager !== undefined)
           await quietly('release', () =>
             sessions.release(where.kind, where.id)
@@ -575,7 +606,39 @@ export const agentPi = ({
         for (const tool of toolSpans.values())
           void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
         await quietly('desktop_spans', () => gate.settle());
-        await quietly('settled', () => settled(where.kind, where.id));
+        const traceparent = span.traceparent();
+        await quietly('ended', () =>
+          ended({
+            wakeId: id,
+            event: event.name,
+            session: where,
+            ...(where.kind === 'job' ? { jobId: where.id } : {}),
+            ...match(finished)
+              .with(undefined, () => ({
+                outcome: 'failed' as const,
+                reason: 'error' as const,
+              }))
+              .with({ kind: 'done' }, () => ({ outcome: 'done' as const }))
+              .with({ kind: 'timeout' }, () => ({
+                outcome: 'timed_out' as const,
+              }))
+              .with(
+                { kind: 'budget' },
+                { kind: 'provider_error' },
+                { kind: 'no_reply' },
+                ({ kind }) => ({
+                  outcome: 'failed' as const,
+                  reason: kind,
+                })
+              )
+              .exhaustive(),
+            costUsd,
+            turns,
+            startedAt: started.toString(),
+            endedAt: clock.now().toString(),
+            ...(traceparent === undefined ? {} : { traceparent }),
+          })
+        );
       }
     },
   });
