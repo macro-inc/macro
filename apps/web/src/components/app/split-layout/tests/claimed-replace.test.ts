@@ -1,4 +1,4 @@
-import { projectHostedContent } from '@app/features/projects/open-project';
+import { projectHostedContent } from '@app/features/projects/project-content';
 import {
   createMemoryHistory,
   createMemoryPaneStore,
