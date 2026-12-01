@@ -22,6 +22,9 @@ export default {
   window7d: '7 days',
   window30d: '30 days',
   windowAll: 'All',
+  /** The summary's window switch: short names. */
+  window7dShort: '7d',
+  window30dShort: '30d',
   rangeDetail:
     '{{range}} · every model call this routine’s runs made, plus the routines it created',
   rangeDetailShort: '{{range}} · includes routines it created',
@@ -47,6 +50,8 @@ export default {
   seriesCondition: 'Condition checks',
   seriesCreated: 'Created routines',
   seriesRuns: 'Runs',
+  /** Under the chart's axis: the bars below it count runs. */
+  chartRuns: 'runs',
   today: 'Today',
   dayDetail: {
     one: '{{date}}: {{usage}}, {{count}} run',
@@ -86,7 +91,10 @@ export default {
   },
   heaviestRuns: 'Heaviest runs',
   runUsageLabel: 'AI usage of this run: {{usage}}',
-  runOfAllowance: '{{amount}} of your monthly allowance',
+  /** Beside a run's share, e.g. "0.28%". */
+  runOfAllowance: 'of your monthly allowance',
+  /** Beside a run's token count on plans without an allowance. */
+  runTokensLabel: 'tokens',
   runTokens: '{{tokensIn}} tokens in · {{tokensOut}} out',
   runPartial:
     'At least this much: the run made more calls than one read covers.',

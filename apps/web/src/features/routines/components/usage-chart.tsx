@@ -1,0 +1,194 @@
+import { formatLocale, t } from '@app/lib/i18n';
+import type { UsageTotals } from '@service-scheduled-action/generated/schemas';
+import { cn, Tooltip } from '@ui';
+import { For, type JSX, Show } from 'solid-js';
+import { match } from 'ts-pattern';
+import {
+  addTotals,
+  type ChartDay,
+  DAY_SERIES,
+  type DaySeries,
+  hasUsage,
+  NO_USAGE,
+  type UsageUnit,
+  usageAmount,
+} from '../core/usage';
+import { shortDay, usageShort } from './usage-text';
+
+function seriesLabel(series: DaySeries): string {
+  return match(series)
+    .with('askAi', () => t('routineUsage.seriesAskAi'))
+    .with('code', () => t('routineUsage.seriesCode'))
+    .with('condition', () => t('routineUsage.seriesCondition'))
+    .with('created', () => t('routineUsage.seriesCreated'))
+    .exhaustive();
+}
+
+function SeriesSwatch(props: {
+  series: DaySeries;
+  class?: string;
+  style?: JSX.CSSProperties;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      style={props.style}
+      class={cn(
+        props.series === 'askAi' && 'bg-accent',
+        props.series === 'code' && 'bg-accent/45',
+        props.series === 'condition' && 'bg-ink-muted',
+        props.series === 'created' && 'bg-ink-extra-muted/70',
+        props.class
+      )}
+    />
+  );
+}
+
+function dayTotal(day: ChartDay): UsageTotals {
+  return DAY_SERIES.reduce(
+    (total, series) => addTotals(total, day.usage[series]),
+    NO_USAGE
+  );
+}
+
+/**
+ * What the routine spent each day of the window, stacked by source, over
+ * the runs that started that day.
+ */
+export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
+  const totals = () =>
+    DAY_SERIES.map((series) => ({
+      series,
+      total: props.days.reduce(
+        (sum, day) => addTotals(sum, day.usage[series]),
+        NO_USAGE
+      ),
+    })).filter(({ total }) => hasUsage(total));
+  const peak = () =>
+    Math.max(
+      0,
+      ...props.days.map((day) => usageAmount(dayTotal(day), props.unit))
+    );
+  const peakRuns = () => Math.max(1, ...props.days.map((day) => day.runs));
+  const share = (amount: number) =>
+    peak() > 0 ? `${(amount / peak()) * 100}%` : '0%';
+  const peakLabel = () => {
+    const max = peak();
+    if (props.unit.kind === 'tokens')
+      return new Intl.NumberFormat(formatLocale(), {
+        notation: 'compact',
+      }).format(max);
+    return `${new Intl.NumberFormat(formatLocale(), {
+      maximumFractionDigits: max < 1 ? 2 : 1,
+    }).format(max)}%`;
+  };
+  const first = () => props.days[0];
+  const last = () => props.days.at(-1);
+  return (
+    <figure class="grid min-w-0 gap-3">
+      <figcaption class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <span class="text-sm text-ink-muted">
+          {t('routineUsage.chartTitle')}
+        </span>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+          <For each={totals()}>
+            {(entry) => (
+              <li class="inline-flex items-center gap-1.5">
+                <SeriesSwatch series={entry.series} class="size-2 rounded-xs" />
+                {seriesLabel(entry.series)}{' '}
+                <span class="tabular-nums">
+                  {usageShort(entry.total, props.unit)}
+                </span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </figcaption>
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+        <ol
+          aria-label={t('routineUsage.chartLabel')}
+          class="flex h-36 min-w-0 items-stretch gap-[3px]"
+        >
+          <For each={props.days}>
+            {(day) => {
+              const total = () => dayTotal(day);
+              const detail = () =>
+                t('routineUsage.dayDetail', {
+                  date: shortDay(day.date),
+                  usage: usageShort(total(), props.unit),
+                  count: day.runs,
+                });
+              return (
+                <li class="flex min-w-0 flex-1 flex-col">
+                  <Tooltip
+                    label={detail()}
+                    class="flex min-h-0 flex-1 items-stretch"
+                  >
+                    <span class="flex min-w-0 flex-1 flex-col">
+                      <span class="sr-only">{detail()}</span>
+                      {/* Usage stacks up from the axis. */}
+                      <span
+                        aria-hidden="true"
+                        class="flex flex-[4] flex-col-reverse overflow-hidden"
+                      >
+                        <For each={DAY_SERIES}>
+                          {(series) => (
+                            <SeriesSwatch
+                              series={series}
+                              class="w-full shrink-0 first:rounded-b-[1px] last:rounded-t-[1px]"
+                              style={{
+                                height: share(
+                                  usageAmount(day.usage[series], props.unit)
+                                ),
+                              }}
+                            />
+                          )}
+                        </For>
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        class="mt-0.5 h-px w-full bg-edge-muted"
+                      />
+                      {/* Runs hang below it. */}
+                      <span aria-hidden="true" class="flex flex-1 flex-col">
+                        <span
+                          class="mt-0.5 w-full rounded-b-[1px] bg-ink/15"
+                          style={{
+                            height: `${(day.runs / peakRuns()) * 100}%`,
+                          }}
+                        />
+                      </span>
+                    </span>
+                  </Tooltip>
+                </li>
+              );
+            }}
+          </For>
+        </ol>
+        <div
+          aria-hidden="true"
+          class="flex h-36 flex-col text-xs tabular-nums text-ink-muted"
+        >
+          <span class="flex-[4] leading-none">{peakLabel()}</span>
+          <span class="flex flex-1 flex-col leading-none">
+            <span class="-mt-1.5">0</span>
+            <span class="mt-1">{t('routineUsage.chartRuns')}</span>
+          </span>
+        </div>
+      </div>
+      <Show when={first()}>
+        {(start) => (
+          <div
+            aria-hidden="true"
+            class="mr-10 flex justify-between text-xs text-ink-muted"
+          >
+            <span>{shortDay(start().date)}</span>
+            <Show when={last() !== start() && last()}>
+              {(end) => <span>{shortDay(end().date)}</span>}
+            </Show>
+          </div>
+        )}
+      </Show>
+    </figure>
+  );
+}
