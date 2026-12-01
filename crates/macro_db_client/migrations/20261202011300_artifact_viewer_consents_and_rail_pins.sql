@@ -8,7 +8,8 @@ SET LOCAL lock_timeout = '3s';
 -- record and a new grant adds another, as `agent_session_tool_standing_approval`
 -- keeps approvals.
 CREATE TABLE artifact_viewer_consents (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- A UUIDv7 made by the app.
+    id uuid PRIMARY KEY,
     document_id text NOT NULL REFERENCES "Document" (id) ON DELETE CASCADE,
     -- The person who agreed. Their consents go with their account.
     user_id text NOT NULL REFERENCES "User" (id) ON DELETE CASCADE,

@@ -5,11 +5,11 @@ import type { SharedReadsResponse } from '@service-storage/generated/schemas/sha
 import { Button } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { useArtifact } from '../queries/artifact';
+import { useViewerConsent } from '../queries/consent';
 import {
   sharesData,
   useSharedReadActions,
   useSharedReads,
-  useViewerConsent,
 } from '../queries/shared-reads';
 import { openApproveSharedRead } from './approve-shared-read-dialog';
 
@@ -175,7 +175,21 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           {t('artifactAccess.usesYourAccess')}
         </h3>
         <p>{t('artifactAccess.usesYourAccessBody')}</p>
-        <Show when={consent.granted()}>
+        <Show
+          when={consent.granted()}
+          fallback={
+            <Button
+              variant="secondary"
+              size="sm"
+              class="self-start"
+              onClick={() =>
+                fireAndForget(consent.allow(), 'artifact-viewer-consent')
+              }
+            >
+              {t('artifactAccess.allowConsent')}
+            </Button>
+          }
+        >
           <Button
             variant="secondary"
             size="sm"
