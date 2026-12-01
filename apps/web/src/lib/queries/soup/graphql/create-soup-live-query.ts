@@ -63,7 +63,7 @@ import { lastSendOrder } from '../../../urql-solid/send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
-import { pendingEmailTrashKeys } from '../../email/mailbox-state';
+import { pendingEmailTrashKeys } from '../../email/trash-visibility';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import {
