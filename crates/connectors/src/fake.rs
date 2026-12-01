@@ -21,7 +21,7 @@ use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub use source::ApiCall;
+pub use source::{ApiCall, Responder};
 
 pub(crate) mod source;
 
@@ -35,6 +35,7 @@ pub struct FakeConnection {
     tools: Vec<String>,
     response: (http::StatusCode, String),
     in_turn: Vec<ApiResponse>,
+    responder: Option<Responder>,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +67,7 @@ impl FakeConnection {
             tools: Vec::new(),
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Vec::new(),
+            responder: None,
         }
     }
 
@@ -104,6 +106,18 @@ impl FakeConnection {
     /// a vendor client's paging or retries.
     pub fn answering_in_turn(mut self, responses: impl IntoIterator<Item = ApiResponse>) -> Self {
         self.in_turn = responses.into_iter().collect();
+        self
+    }
+
+    /// Answer each API call from the call itself, after any
+    /// [`answering_in_turn`](Self::answering_in_turn) responses: for a
+    /// stateful model of a vendor API that reads the request's paging,
+    /// filters or body.
+    pub fn answering_with(
+        mut self,
+        responder: impl Fn(&ApiCall) -> ApiResponse + Send + Sync + 'static,
+    ) -> Self {
+        self.responder = Some(Responder(Arc::new(responder)));
         self
     }
 }
@@ -287,6 +301,7 @@ impl FakeConnectors {
         row.in_turn = Arc::new(std::sync::Mutex::new(
             connection.in_turn.iter().cloned().collect(),
         ));
+        row.responder = connection.responder.clone();
 
         row
     }

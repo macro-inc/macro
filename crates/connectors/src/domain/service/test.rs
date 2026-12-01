@@ -936,6 +936,42 @@ async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
     assert_eq!(fake.api_calls().len(), 1);
 }
 
+#[tokio::test]
+async fn a_fake_responder_answers_each_call_from_the_call_after_queued_answers() {
+    let fake = FakeConnectors::new().with_connection(
+        &user(),
+        FakeConnection::app("linear")
+            .answering_in_turn([ApiResponse {
+                status: http::StatusCode::ACCEPTED,
+                headers: http::HeaderMap::new(),
+                body: "queued".to_owned(),
+            }])
+            .answering_with(|call| ApiResponse {
+                status: http::StatusCode::OK,
+                headers: http::HeaderMap::new(),
+                body: format!("{} {}", call.method, call.url),
+            }),
+    );
+    let connectors = fake.build();
+    let handle = connectors
+        .connection(&user(), &app("linear"))
+        .await
+        .unwrap()
+        .unwrap();
+    let get = |path: &str| ApiRequest {
+        method: http::Method::GET,
+        url: format!("https://api.linear.app/{path}"),
+        headers: http::HeaderMap::new(),
+        body: None,
+    };
+
+    let first = connectors.call(&handle, get("a")).await.unwrap();
+    let second = connectors.call(&handle, get("b")).await.unwrap();
+
+    assert_eq!(first.body, "queued");
+    assert_eq!(second.body, "GET https://api.linear.app/b");
+}
+
 #[test]
 fn a_sources_refusal_answers_as_the_error_it_means() {
     let refused =
