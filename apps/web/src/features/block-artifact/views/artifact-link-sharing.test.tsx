@@ -31,6 +31,8 @@ vi.mock('../queries/shared-reads', () => ({
   sharedReadsQueryOptions: (documentId: string) => ({
     queryKey: ['shared', documentId],
   }),
+  readsToFreeze: () => [],
+  freezeSharedReads: async () => 0,
 }));
 vi.mock('../queries/public', () => ({
   useArtifactTeamSettings: () => ({

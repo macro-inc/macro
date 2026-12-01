@@ -1,7 +1,7 @@
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from '@service-storage/generated/schemas/sharedReadsResponse';
 import { describe, expect, it } from 'vitest';
-import { sharesData, waitingCount } from './shared-reads';
+import { readsToFreeze, sharesData, waitingCount } from './shared-reads';
 
 function read(
   name: string,
@@ -51,5 +51,19 @@ describe('shared reads', () => {
     expect(sharesData(overview(false, [read('quotas', 'waiting', null)]))).toBe(
       false
     );
+  });
+});
+
+describe('readsToFreeze', () => {
+  it('freezes only approved reads kept up to date', () => {
+    const frozen = { ...read('frozen', 'approved', 'query-2'), frozen: true };
+    expect(
+      readsToFreeze([
+        read('live', 'approved', 'query-1'),
+        frozen,
+        read('changed', 'changed', 'query-3'),
+        read('waiting', 'waiting', null),
+      ])
+    ).toEqual([{ name: 'live', savedQueryId: 'query-1' }]);
   });
 });

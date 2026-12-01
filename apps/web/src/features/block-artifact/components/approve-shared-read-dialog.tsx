@@ -1,5 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { queryClient } from '@queries/client';
+import { sharePermissionsQueryOptions } from '@queries/share/share-permissions';
+import { useQuery } from '@tanstack/solid-query';
 import {
   Button,
   Dialog,
@@ -46,7 +49,14 @@ function ApproveSharedReadDialog(
     () => props.name
   );
   const actions = useSharedReadActions(() => props.documentId);
-  const [frozen, setFrozen] = createSignal(false);
+  // A public link freezes shared rows unless the owner chooses otherwise,
+  // so the choice starts on Freeze while the artifact's link is public.
+  const sharing = useQuery(
+    () => sharePermissionsQueryOptions(props.documentId, 'document'),
+    () => queryClient
+  );
+  const [choice, setFrozen] = createSignal<boolean>();
+  const frozen = () => choice() ?? sharing.data?.linkShare === 'PUBLIC';
   const [failed, setFailed] = createSignal(false);
 
   const answer = (): Answer =>

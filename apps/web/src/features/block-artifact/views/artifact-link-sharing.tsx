@@ -4,6 +4,8 @@
  * first: the confirmation says what a visitor gets and offers View as
  * visitor. Once public, the copied link is the public page's.
  */
+
+import { toast } from '@core/component/Toast/Toast';
 import type { LinkShareScope } from '@core/component/TopBar/linkShare';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
@@ -14,10 +16,14 @@ import { queryClient } from '@queries/client';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { SharedReadResponse } from '@service-storage/generated/schemas/sharedReadResponse';
 import { Button, confirmDialog } from '@ui';
-import { type Accessor, For, getOwner, Show } from 'solid-js';
+import { type Accessor, createSignal, For, getOwner, Show } from 'solid-js';
 import { publicPageLink, visitorPreviewLink } from '../core/public-link';
 import { useArtifactTeamSettings } from '../queries/public';
-import { sharedReadsQueryOptions } from '../queries/shared-reads';
+import {
+  freezeSharedReads,
+  readsToFreeze,
+  sharedReadsQueryOptions,
+} from '../queries/shared-reads';
 
 /** Shared links open on the web, even from the desktop app. */
 const webBase = () => `${getWebOrigin()}/app/`;
@@ -35,6 +41,10 @@ function sharedReadLine(read: SharedReadResponse): string {
 /** What a visitor gets, said before the link turns public. */
 function PublicLinkConfirmation(props: {
   reads: SharedReadResponse[];
+  /** How many approved reads are kept up to date, which a public link freezes. */
+  toFreeze: number;
+  freeze: Accessor<boolean>;
+  setFreeze: (freeze: boolean) => void;
   onViewAsVisitor: () => void;
 }) {
   return (
@@ -63,6 +73,22 @@ function PublicLinkConfirmation(props: {
             </For>
           </ul>
         </div>
+      </Show>
+      <Show when={props.toFreeze > 0}>
+        <label class="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked={props.freeze()}
+            onChange={(event) => props.setFreeze(event.currentTarget.checked)}
+          />
+          <span>
+            Freeze{' '}
+            {props.toFreeze === 1
+              ? 'the read kept up to date'
+              : `the ${props.toFreeze} reads kept up to date`}{' '}
+            first, so visitors see today’s rows and not rows that match later.
+          </span>
+        </label>
       </Show>
       <div>
         <Button variant="secondary" size="sm" onClick={props.onViewAsVisitor}>
@@ -110,12 +136,18 @@ export function useArtifactLinkSharing(options: {
     const reads = (overview?.reads ?? []).filter(
       (read) => read.grantedQueryId != null
     );
+    // A public link freezes shared rows unless the owner chooses otherwise.
+    const toFreeze = readsToFreeze(reads);
+    const [freeze, setFreeze] = createSignal(true);
     const confirmed = await confirmDialog(
       {
         title: 'Make this artifact public?',
         body: (
           <PublicLinkConfirmation
             reads={reads}
+            toFreeze={toFreeze.length}
+            freeze={freeze}
+            setFreeze={setFreeze}
             onViewAsVisitor={() =>
               openExternalUrl(
                 visitorPreviewLink(webBase(), options.documentId())
@@ -127,7 +159,17 @@ export function useArtifactLinkSharing(options: {
       },
       { owner }
     );
-    if (confirmed) options.setLinkShareScope('PUBLIC');
+    if (!confirmed) return;
+    if (freeze() && toFreeze.length > 0) {
+      const failed = await freezeSharedReads(options.documentId(), toFreeze);
+      if (failed > 0) {
+        toast.failure('Some shared reads weren’t frozen', {
+          subtext: 'The link stays as it was. Try again from the Access tab.',
+        });
+        return;
+      }
+    }
+    options.setLinkShareScope('PUBLIC');
   };
 
   return {
