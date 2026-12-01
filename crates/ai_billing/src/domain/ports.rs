@@ -109,9 +109,8 @@ pub trait UsageReader: Send + Sync + 'static {
 /// than for charging it.
 pub trait DailyUsageCostReader: Send + Sync + 'static {
     /// Each UTC day in `period` with usage, oldest first, priced with
-    /// [`UsageReader`]'s cost expression. Every row counts, `count_usage` or
-    /// not: an agent teammate's own API key pays for its calls, and those
-    /// are never counted against an allowance but still cost Macro.
+    /// [`UsageReader`]'s cost expression over the same `count_usage = TRUE`
+    /// rows: uncounted rows are charged to no one.
     fn daily_usage_cost_cents(
         &self,
         user: &MacroUserIdStr<'_>,

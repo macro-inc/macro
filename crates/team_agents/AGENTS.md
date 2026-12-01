@@ -95,8 +95,8 @@ port, implemented next to `AgentMailboxes` in authentication_service's
 is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
-so it is priced as billing prices usage; it counts every `ai_usage` row,
-since an agent's own-key usage is never counted against an allowance. The
+so it is priced and counted as billing charges usage (`count_usage = TRUE`
+rows only). The
 computer fields are `null` until its awake time is metered as usage rows of
 its own feature, to be split out per day.
 
