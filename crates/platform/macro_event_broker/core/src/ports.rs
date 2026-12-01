@@ -51,7 +51,7 @@ pub trait MacroEventCollection: Sized {
     fn agent_correlation_id(&self) -> Option<uuid::Uuid>;
 
     /// Display verb of the originating invocation, if carried by the envelope.
-    fn agent_verb(&self) -> Option<agent_correlation::AgentVerb>;
+    fn agent_verb(&self) -> Option<agent_attribution::AgentVerb>;
 
     /// Decodes an event from the supplied broker message.
     fn decode<T: MessageParts>(message: &T) -> Result<Self, EventBrokerError>;

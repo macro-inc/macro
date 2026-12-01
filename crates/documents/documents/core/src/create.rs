@@ -201,7 +201,7 @@ impl MarkdownSubtype {
             Self::Task {
                 property_values: None,
                 pinned_property_definition_ids: None,
-                share_with_team: team_id.is_some() && agent_correlation::context::may_share(),
+                share_with_team: team_id.is_some() && agent_attribution::context::may_share(),
                 team_id,
             }
         } else {

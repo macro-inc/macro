@@ -544,6 +544,9 @@ members = [
   "crates/entities/favorites/core",
   "crates/entities/favorites/inbound",
   "crates/entities/favorites/outbound",
+  "crates/platform/agent_correlation/core",
+  "crates/platform/agent_correlation/inbound",
+  "crates/platform/agent_correlation/outbound",
 ]
 
 [workspace.dependencies]
@@ -936,6 +939,9 @@ agent_changes_inbound = { path = "crates/agents/agent_changes/inbound", default-
 agent_changes_outbound = { path = "crates/agents/agent_changes/outbound", default-features = false }
 agent_code_mode = { path = "crates/agents/agent_code_mode" }
 agent_correlation = { path = "crates/platform/agent_correlation" }
+agent_correlation_core = { path = "crates/platform/agent_correlation/core", default-features = false }
+agent_correlation_inbound = { path = "crates/platform/agent_correlation/inbound", default-features = false }
+agent_correlation_outbound = { path = "crates/platform/agent_correlation/outbound", default-features = false }
 agent_credentials = { path = "crates/agents/agent_credentials" }
 agent_egress = { path = "crates/agents/agent_egress" }
 agent_fold = { path = "crates/agents/agent_fold", default-features = false }

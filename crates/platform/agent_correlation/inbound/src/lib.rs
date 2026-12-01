@@ -1,10 +1,13 @@
+#![deny(missing_docs)]
+//! Part of `agent_correlation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
 //! Optional attribution extraction and request-scoped propagation.
 
-use crate::{
+use agent_attribution::{
     context::{Attribution, SharingRefused},
-    domain::{Correlation, CorrelationError, CorrelationRepository, validate},
     scope::{SessionScope, SignedScope},
 };
+use agent_correlation_core::{Correlation, CorrelationError, CorrelationRepository, validate};
 use axum::{
     Json,
     extract::{FromRef, FromRequestParts, Request, State},
@@ -31,19 +34,19 @@ pub struct CorrelationState {
     pub repository: Arc<dyn CorrelationRepository>,
 }
 
-#[cfg(feature = "postgres")]
 impl CorrelationState {
-    /// Compose attribution validation from an existing primary pool and verifier.
-    pub fn new(pool: sqlx::PgPool, jwt: JwtValidationArgs) -> Self {
+    /// Compose attribution validation from a mapping lookup (the primary
+    /// database's, in services) and an existing verifier.
+    pub fn new(repository: impl CorrelationRepository + 'static, jwt: JwtValidationArgs) -> Self {
         Self {
             jwt,
-            repository: Arc::new(crate::outbound::PgCorrelationRepository(pool)),
+            repository: Arc::new(repository),
         }
     }
 }
 
 /// Optional signed invocation attribution. It grants no authorization.
-pub struct AgentCorrelationExtractor(pub Option<Uuid>, pub Option<crate::AgentVerb>);
+pub struct AgentCorrelationExtractor(pub Option<Uuid>, pub Option<agent_attribution::AgentVerb>);
 
 impl<S: Send + Sync> FromRequestParts<S> for AgentCorrelationExtractor
 where
@@ -194,7 +197,7 @@ fn checked_signed_scope(
 
 /// The SDK's display verb. Callers read it only after the correlation that
 /// makes it meaningful has been validated; an unknown value is absent.
-fn sdk_verb(parts: &Parts) -> Option<crate::AgentVerb> {
+fn sdk_verb(parts: &Parts) -> Option<agent_attribution::AgentVerb> {
     parts
         .headers
         .get("x-macro-sdk-verb")
@@ -268,7 +271,8 @@ fn sharing_refused_response() -> Response {
 /// own; this keeps the answer the same on every route. A request that
 /// refused a change and still succeeded keeps its answer.
 pub async fn answer_sharing_refusals<F: Future<Output = Response>>(handling: F) -> Response {
-    let (response, refused) = crate::context::recording_sharing_refusals(handling).await;
+    let (response, refused) =
+        agent_attribution::context::recording_sharing_refusals(handling).await;
     let status = response.status();
     if refused && (status.is_client_error() || status.is_server_error()) {
         return sharing_refused_response();
@@ -348,7 +352,7 @@ async fn propagate_request(
         verb: correlation_id.and_then(|_| sdk_verb(&parts)),
     };
     let handling = answer_sharing_refusals(next.run(Request::from_parts(parts, body)));
-    crate::context::scope_attribution(attribution, handling)
+    agent_attribution::context::scope_attribution(attribution, handling)
         .instrument(tracing::info_span!(
             "agent_sdk_request",
             agent_correlation_id = correlation_id.map(|id| id.to_string()),

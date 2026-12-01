@@ -15,7 +15,7 @@ code, not in its prompt. The harness also signs the scope into the credential
 
 ## Start here
 
-- `src/domain.rs`: repository contract and agent-binding validation.
+- `core/src/lib.rs`: repository contract and agent-binding validation.
 - `agent_attribution`'s `src/scope.rs` (re-exported as `scope`): session scopes and the requests each allows. `generation`:
   reads by method, its own writes, and `POST_READS`; `no_send` (a background
   run that sends nothing): anything but `SENDS`, the requests that reach
@@ -63,7 +63,7 @@ code, not in its prompt. The harness also signs the scope into the credential
   Both record the refusal for `propagate`.
 - `agent_attribution`'s `src/verb.rs` (re-exported as `verb`): closed SDK
   display-verb vocabulary.
-- `src/inbound.rs`: optional signed-claim extractor and HTTP propagation.
+- `inbound/src/lib.rs`: optional signed-claim extractor and HTTP propagation.
   It reads `macro_auth::credential::request_credential`, as authentication
   does, and verifies every user token the request carries: the request is
   held to every scope any verified token signs or is stored with, and the
@@ -78,7 +78,7 @@ code, not in its prompt. The harness also signs the scope into the credential
   that signs a scope, for a
   service no scope may reach at all (the image proxy, which fetches what
   its caller names).
-- `src/outbound.rs`: invocation mappings and session-agent lookup on the primary.
+- `outbound/src/lib.rs`: invocation mappings and session-agent lookup on the primary.
 
 ## Boundaries
 

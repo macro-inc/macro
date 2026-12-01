@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::Correlation;
+use agent_correlation_core::Correlation;
 use async_trait::async_trait;
 use axum::http::Request;
 use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
@@ -21,7 +21,7 @@ impl CorrelationRepository for Repository {
         &self,
         _: Uuid,
         _: Uuid,
-        _: Option<crate::scope::SessionScope>,
+        _: Option<agent_attribution::scope::SessionScope>,
     ) -> Result<Uuid, CorrelationError> {
         unreachable!()
     }
@@ -31,7 +31,8 @@ impl CorrelationRepository for Repository {
         Ok([1, 6].contains(&id.as_u128()).then_some(Correlation {
             session_id: Uuid::from_u128(2),
             agent_id: Uuid::from_u128(3),
-            scope: (id == Uuid::from_u128(6)).then_some(crate::scope::SessionScope::Generation),
+            scope: (id == Uuid::from_u128(6))
+                .then_some(agent_attribution::scope::SessionScope::Generation),
         }))
     }
 }
@@ -104,7 +105,7 @@ async fn optional_claim_is_validated_before_a_handler_can_use_it() {
         let status = match AgentCorrelationExtractor::from_request_parts(&mut parts, &state).await {
             Ok(AgentCorrelationExtractor(found, verb)) => {
                 assert_eq!(found, Some(Uuid::from_u128(id)));
-                assert_eq!(verb, Some(crate::AgentVerb::Edited));
+                assert_eq!(verb, Some(agent_attribution::AgentVerb::Edited));
                 StatusCode::OK
             }
             Err(error) => error.into_response().status(),
@@ -147,9 +148,9 @@ async fn propagate_scopes_the_signed_routine_beside_the_correlation() {
             "/",
             axum::routing::post(|| async {
                 Json(serde_json::json!({
-                    "correlation": crate::context::current(),
-                    "routine": crate::context::current_routine(),
-                    "program": crate::context::by_program(),
+                    "correlation": agent_attribution::context::current(),
+                    "routine": agent_attribution::context::current_routine(),
+                    "program": agent_attribution::context::by_program(),
                 }))
             }),
         )
@@ -204,7 +205,7 @@ async fn propagate_scopes_the_signed_routine_beside_the_correlation() {
     }
     // Only the correlation is looked up; the routine's signature is its authority.
     assert_eq!(repository.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(crate::context::current_routine(), None);
+    assert_eq!(agent_attribution::context::current_routine(), None);
 }
 
 /// A scoped session's request outside its scope is refused before any
@@ -356,7 +357,8 @@ async fn a_handler_reads_the_signed_scope_when_none_is_stored() {
         .route(
             "/scope",
             axum::routing::get(|| async {
-                crate::context::current_scope().map_or("none", crate::scope::SessionScope::as_str)
+                agent_attribution::context::current_scope()
+                    .map_or("none", agent_attribution::scope::SessionScope::as_str)
             }),
         )
         .layer(axum::middleware::from_fn_with_state(state, propagate));
@@ -727,7 +729,7 @@ async fn a_refused_sharing_change_is_answered_as_a_refusal() {
         .route(
             "/share",
             axum::routing::post(|| async {
-                match crate::context::refuse_sharing(true) {
+                match agent_attribution::context::refuse_sharing(true) {
                     Ok(()) => StatusCode::OK,
                     Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 }
@@ -736,7 +738,7 @@ async fn a_refused_sharing_change_is_answered_as_a_refusal() {
         .route(
             "/share-if-allowed",
             axum::routing::post(|| async {
-                let _ = crate::context::refuse_sharing(true);
+                let _ = agent_attribution::context::refuse_sharing(true);
                 StatusCode::OK
             }),
         )

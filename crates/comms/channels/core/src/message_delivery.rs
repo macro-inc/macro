@@ -230,7 +230,7 @@ where
             .collect();
         if !pending.is_empty() {
             let pending_count = pending.len();
-            tokio::spawn(agent_correlation::context::capture(
+            tokio::spawn(agent_attribution::context::capture(
                 recheck_agent_creations(
                     self.creations.clone(),
                     self.permissions.clone(),

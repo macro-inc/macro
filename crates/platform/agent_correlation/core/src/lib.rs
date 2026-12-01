@@ -1,9 +1,17 @@
+#![deny(missing_docs)]
+//! Attribution of work to its originating code-mode invocation (agent
+//! session) and to the routine run it acts for.
+//!
+//! This context grants no access. HTTP validates the signed claim once, before
+//! application work; durable events retain the accepted ID independently of the
+//! lifetime of the originating request or session.
+//!
 //! Correlation storage contract and validation, separate from authorization.
 
 use async_trait::async_trait;
 use uuid::Uuid;
 
-pub use crate::scope::SessionScope;
+pub use agent_attribution::scope::SessionScope;
 
 /// The session and its bound agent, resolved from durable state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

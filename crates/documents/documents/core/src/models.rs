@@ -538,7 +538,7 @@ pub struct PropertyInput {
 }
 
 fn default_share_with_team() -> bool {
-    agent_correlation::context::may_share()
+    agent_attribution::context::may_share()
 }
 
 /// Request body for creating a markdown document whose content is initialized

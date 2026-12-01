@@ -94,6 +94,8 @@ paths = [
   "crates/agents/macrod",
   # These platform-folder packages compose split features or define user
   # profile events; their roles are domain-facing, not generic plumbing.
+  "crates/platform/agent_correlation",
+  "crates/platform/feature_flags",
   "crates/platform/rate_limit",
   "crates/platform/stream",
   "crates/platform/macro_authorization",

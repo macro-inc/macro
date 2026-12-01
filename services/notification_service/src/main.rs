@@ -403,7 +403,8 @@ pub async fn main() -> anyhow::Result<()> {
 
     api::setup_and_serve(
         ApiContext {
-            correlation: agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args),
+            correlation: agent_correlation::inbound::CorrelationState::new(
+        agent_correlation::outbound::PgCorrelationRepository(db.clone()), jwt_args),
             item_preferences: ::notification::domain::item_preferences::ItemNotificationPreferenceService::new(
                 ::notification_outbound::item_preferences::PgItemNotificationPreferenceRepository(db.clone()),
             ),

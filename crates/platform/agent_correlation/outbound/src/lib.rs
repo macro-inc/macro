@@ -1,6 +1,9 @@
+#![deny(missing_docs)]
+//! Part of `agent_correlation`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Postgres persistence for invocation-to-session mappings.
 
-use crate::domain::{Correlation, CorrelationError, CorrelationRepository, SessionScope};
+use agent_correlation_core::{Correlation, CorrelationError, CorrelationRepository, SessionScope};
 use async_trait::async_trait;
 use uuid::Uuid;
 

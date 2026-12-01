@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`agent_correlation`](agent_correlation/AGENTS.md) | Attribution of work to the code-mode invocation (agent session) and/or the routine run that caused it. |
+| [`agent_correlation/core`](agent_correlation/core/AGENTS.md) (package `agent_correlation_core`) | Part of `agent_correlation`: the domain: models, ports and services. No I/O. |
+| [`agent_correlation/inbound`](agent_correlation/inbound/AGENTS.md) (package `agent_correlation_inbound`) | Part of `agent_correlation`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_correlation/outbound`](agent_correlation/outbound/AGENTS.md) (package `agent_correlation_outbound`) | Part of `agent_correlation`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `broadcast` |  |
 | `datastore_env_vars` |  |
 | `decode_jwt` |  |

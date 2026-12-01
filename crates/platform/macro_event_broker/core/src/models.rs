@@ -71,9 +71,9 @@ impl<E: TopicEvent> Event<E> {
     pub fn with_event_id_and_schema_version(event_id: Uuid, schema_version: u8, event: E) -> Self {
         Self {
             event_id,
-            agent_correlation_id: agent_correlation::context::current(),
-            routine_id: agent_correlation::context::current_routine(),
-            agent_verb: agent_correlation::context::current_verb().map(|verb| verb.to_string()),
+            agent_correlation_id: agent_attribution::context::current(),
+            routine_id: agent_attribution::context::current_routine(),
+            agent_verb: agent_attribution::context::current_verb().map(|verb| verb.to_string()),
             schema_version,
             event,
         }

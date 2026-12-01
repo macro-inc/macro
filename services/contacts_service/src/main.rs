@@ -161,7 +161,10 @@ async fn main() -> anyhow::Result<()> {
     let cors = macro_cors::cors_layer();
     let port = config.port;
 
-    let correlation = agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args);
+    let correlation = agent_correlation::inbound::CorrelationState::new(
+        agent_correlation::outbound::PgCorrelationRepository(db.clone()),
+        jwt_args,
+    );
     let app = mount_at_root_and_prefix(
         contacts_router(ContactsRouterState {
             contacts_service: contact_reads,

@@ -12,7 +12,7 @@ pub mod ports;
 /// Service orchestration for producing and consuming typed events.
 pub mod service;
 
-pub use agent_correlation::AgentVerb;
+pub use agent_attribution::AgentVerb;
 pub use macro_event_topics::{
     MacroChannelsTopic, MacroDocumentsTopic, MacroEmailTopic, MacroExampleTopic,
     MacroProjectsTopic, Topic,
