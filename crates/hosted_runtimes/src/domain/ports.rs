@@ -26,6 +26,9 @@ use crate::domain::models::{
 };
 use crate::domain::size::ComputerSize;
 
+mod image_releases;
+pub use image_releases::ImageReleaseCatalog;
+
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
