@@ -917,3 +917,103 @@ fn rule9_a_read_flag_is_what_it_reads() {
         MacroConnectEnabledFlag::Off
     );
 }
+
+// ClickUp, handed back to Pipedream (no overlay) for its importer.
+
+const CLICKUP_SERVER: &str = "https://mcp.clickup.com/mcp";
+
+/// While ClickUp was overlaid, its Pipedream grant did not count and its
+/// native sign-in was the app, with no API.
+#[test]
+fn clickup_overlaid_counts_only_its_native_sign_in() {
+    let overlaid = Overlays::new([(app("clickup"), ServerUrl::parse(CLICKUP_SERVER).unwrap())]);
+    let resolution = resolve(
+        &user(),
+        MacroConnectEnabledFlag::Off,
+        &overlaid,
+        &connect(),
+        vec![
+            held(SourceKind::Native, server_key(CLICKUP_SERVER)),
+            held(SourceKind::Pipedream, app_key("clickup")),
+        ],
+    );
+
+    assert_eq!(
+        handle_name(&resolution, &app_key("clickup")).as_deref(),
+        Some("Native")
+    );
+    assert!(resolution.api.is_empty());
+}
+
+/// After the hand-back, a user who only signed in natively keeps that
+/// sign-in as a server added by URL; the ClickUp app reads as not connected
+/// and gives no API until they connect it again.
+#[test]
+fn clickup_native_only_grant_is_a_url_server_after_the_hand_back() {
+    for flag in [MacroConnectEnabledFlag::Off, MacroConnectEnabledFlag::On] {
+        let resolution = run(
+            flag,
+            vec![held(SourceKind::Native, server_key(CLICKUP_SERVER))],
+        );
+
+        assert_eq!(
+            resolution.mcp.status(&server_key(CLICKUP_SERVER)),
+            Status::Connected
+        );
+        assert_eq!(
+            resolution.mcp.status(&app_key("clickup")),
+            Status::NotConnected
+        );
+        assert!(resolution.api.is_empty());
+    }
+}
+
+/// After the hand-back, an existing Pipedream ClickUp grant counts again and
+/// gives the importer ClickUp's API, beside any native sign-in. Macro Connect
+/// does not list ClickUp, so a flagged user is served by Pipedream too.
+#[test]
+fn clickup_pipedream_grant_counts_with_api_after_the_hand_back() {
+    for flag in [MacroConnectEnabledFlag::Off, MacroConnectEnabledFlag::On] {
+        let resolution = run(
+            flag,
+            vec![
+                held(SourceKind::Native, server_key(CLICKUP_SERVER)),
+                held(SourceKind::Pipedream, app_key("clickup")),
+            ],
+        );
+
+        assert_eq!(
+            handle_name(&resolution, &app_key("clickup")).as_deref(),
+            Some("Pipedream")
+        );
+        assert_eq!(
+            resolution.mcp.status(&server_key(CLICKUP_SERVER)),
+            Status::Connected
+        );
+        assert_eq!(resolution.api.len(), 1);
+        assert_eq!(resolution.api[0].app(), &app("clickup"));
+    }
+}
+
+/// If Macro Connect lists ClickUp, a flagged user's Connect grant is the
+/// one that counts, and its API only where Connect's catalog offers one.
+#[test]
+fn clickup_listed_by_macro_connect_counts_connect_for_a_flagged_user() {
+    let listed = ConnectSupport::new([(app("clickup"), Surfaces::new(true, false))]);
+    let resolution = resolve(
+        &user(),
+        MacroConnectEnabledFlag::On,
+        &overlays(),
+        &listed,
+        vec![
+            held(SourceKind::Pipedream, app_key("clickup")),
+            held(SourceKind::Connect, app_key("clickup")),
+        ],
+    );
+
+    assert_eq!(
+        handle_name(&resolution, &app_key("clickup")).as_deref(),
+        Some("Connect")
+    );
+    assert!(resolution.api.is_empty());
+}

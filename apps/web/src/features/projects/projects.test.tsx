@@ -57,6 +57,14 @@ vi.mock('./project-collection-persistence', () => ({}));
 vi.mock('./project-share', () => ({}));
 vi.mock('./views/project-assignment', () => ({}));
 vi.mock('./views/projects-collection', () => ({}));
+vi.mock('./views/projects-list', () => ({}));
+vi.mock('@app/features/crm/pipeline-record-mention', () => ({}));
+vi.mock('@app/features/crm/crm-record-properties', () => ({
+  useCrmRecordRows: () => ({
+    defaults: () => [],
+    hiddenDefinitionIds: () => [],
+  }),
+}));
 vi.mock('../entity-appearance/entity-appearance', () => ({
   useChangeEntityIcon: () => vi.fn(),
   EntityAppearanceTrigger: (props: { entity: EntityData }) => (
@@ -99,6 +107,8 @@ vi.mock('@queries/soup/transform-utils', () => ({}));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.graphql,
   getGraphqlSoupCacheHost: () => undefined,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 

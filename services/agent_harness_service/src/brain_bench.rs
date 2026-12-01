@@ -8,10 +8,9 @@
 //!   runs and solves; `--agent` must be a `"User"` row in it.
 //! - `BRAIN_BENCH_KEY` (required): the one bearer key it accepts, mapped to
 //!   `--agent` and a fixed team.
-//! - `FIREWORK_API_KEY` (optional): forwarded to Fireworks; unset or empty
-//!   makes every model call a 503 and every run `notConfigured`.
-//! - `CAPSOLVER_API_KEY` (optional): unset or empty answers `notConfigured`;
-//!   `OVERRIDE_CAPSOLVER_API_URL` points it at `capsolver_emulator`.
+//! - `FIREWORK_API_KEY` (required): forwarded to Fireworks.
+//! - `CAPSOLVER_API_KEY` (required); `OVERRIDE_CAPSOLVER_API_URL` points it
+//!   at `capsolver_emulator`.
 //!
 //! Every usage row is printed to stdout as one JSON line and served as a JSON
 //! array at `GET /_bench/usage`. Never deployed: the binary needs the
@@ -162,34 +161,17 @@ async fn serve() -> anyhow::Result<()> {
     };
     let recorder = Arc::new(BenchUsage::default());
 
-    let capsolver_key = CapsolverApiKey::new();
-    let capsolver = match capsolver_key
-        .as_ref()
-        .and_then(CapsolverApiKey::value)
-        .map(str::trim)
-    {
-        Some(key) if !key.is_empty() => Some(captcha_gateway::Capsolver::new(
-            key,
-            macro_service_urls::CapsolverApiUrl::new()?.as_str(),
-        )?),
-        _ => None,
-    };
-    tracing::info!(
-        capsolver = capsolver.is_some(),
-        "brain bench CAPTCHA solving"
-    );
-    let firework_key = FireworkApiKey::new();
-    let firework_key = firework_key
-        .as_ref()
-        .and_then(FireworkApiKey::value)
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let capsolver_key = CapsolverApiKey::new()?;
+    let capsolver = captcha_gateway::Capsolver::new(
+        capsolver_key.as_ref(),
+        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+    )?;
+    let firework_key = FireworkApiKey::new()?;
     let run_limits = solver_runs::RunLimits::default();
     let runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool, run_limits));
     let captcha = captcha_gateway::CaptchaGateway::new(
         access.clone(),
         capsolver,
-        firework_key.is_some(),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: runs.clone(),
@@ -204,7 +186,7 @@ async fn serve() -> anyhow::Result<()> {
         recorder.clone(),
         runs,
         fireworks_gateway::FIREWORKS_API_URL,
-        firework_key,
+        firework_key.as_ref(),
         tokio_util::task::TaskTracker::new(),
     )?;
 

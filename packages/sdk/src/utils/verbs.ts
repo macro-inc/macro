@@ -94,7 +94,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     checked: 'checkScheduledAction',
     listed: 'listScheduledActions listScheduledActionHistory listSuggestions',
     read: 'getScheduledAction getScheduledActionTemplate reviewSuggestions reviewRoutineSuggestions',
-    created: 'createScheduledAction addSuggestion',
+    created: 'createScheduledAction addSuggestion nameSuggestionTopic',
     deleted: 'deleteScheduledAction',
     edited:
       'updateScheduledAction detachScheduledAction rewriteSuggestion setScheduledActionAppearance',
@@ -127,7 +127,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       'getAvailabilityCalendars listCalendars listBookings listBookingRescheduleSlots listBookingLinks',
     read: `
       calendarEventProviderUrl calendarReplacementStatus getManagedBooking getBookingInsights
-      getBookingSettings getTeamSharing
+      getBookingSettings getTeamSharing getTimeZone
     `,
     checked: 'prepareCalendarReplacement',
     created: 'createCalendarEvent createBookingLink',
@@ -135,7 +135,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     deleted: 'deleteCalendarEvent',
     edited: `
       setAvailabilityCalendar updateCalendarEvent changeBooking editBookingLink saveBookingSettings
-      setTeamSharing
+      setCalendarColor setTeamSharing setTimeZone
     `,
     invited: 'inviteCalendarEventGuests',
     confirmed: 'rsvpCalendarEvent confirmCalendarReplacement',
@@ -169,10 +169,10 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     read: `
       getAttachment getAttachmentDocumentId messageOperationStatus resolveMessageOperation
       getMessage getMessageEml mailboxSettingsOperations getThread getThreadCalendarInvitations
-      getThreadReadReceipts
+      getThreadReadReceipts getAgentMailbox readAgentMailboxMessage
     `,
     listed: `
-      listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
+      listAgentMailboxMessages listContacts listBlockedSenders getScheduledMessages listEmailFilters listLabels listLinks
       previewsInboxCursor getThreadMessagesHandler
     `,
     blocked: 'blockSender',
@@ -186,7 +186,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     uploaded: 'completeDraftAttachment',
     moved: 'transferDraft',
     edited: 'upsertEmailFilter updateThreadState updateThreadProject',
-    sent: 'sendMessage',
+    sent: 'sendMessage sendAgentMailboxMessage replyAgentMailboxMessage',
     labeled: 'addRemoveLabel addRemoveThreadLabel',
     archived: 'archiveThreads archiveThread',
     ran: 'threadOperations',

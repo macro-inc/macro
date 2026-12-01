@@ -187,6 +187,8 @@ fn suggestion(status: SuggestionStatus) -> Suggestion {
         categories: Vec::new(),
         state: SuggestionState::Proposed,
         state_reason: None,
+        topic: None,
+        appearance: None,
         about: Vec::new(),
         produced: Vec::new(),
         created_at: now,

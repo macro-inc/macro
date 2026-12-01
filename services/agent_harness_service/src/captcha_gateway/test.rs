@@ -212,17 +212,11 @@ fn ledgers(pool: &PgPool, limits: SolveLimits) -> Ledgers {
 
 fn gateway_with<Solver: CaptchaSolver>(
     pool: &PgPool,
-    solver: Option<Solver>,
+    solver: Solver,
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
     let usage = Arc::new(RecordingUsage::default());
-    let gateway = CaptchaGateway::new(
-        access(true),
-        solver,
-        true,
-        usage.clone(),
-        ledgers(pool, limits),
-    );
+    let gateway = CaptchaGateway::new(access(true), solver, usage.clone(), ledgers(pool, limits));
     (router(gateway), usage)
 }
 
@@ -232,7 +226,7 @@ fn gateway_on(
     limits: SolveLimits,
 ) -> (Router, Arc<RecordingUsage>) {
     let solver = Capsolver::new("capsolver-key", &emulator.base_url()).unwrap();
-    gateway_with(pool, Some(solver), limits)
+    gateway_with(pool, solver, limits)
 }
 
 fn runs_request(key: &str) -> Request<Body> {
@@ -662,10 +656,10 @@ async fn a_second_solve_while_one_runs_is_refused_and_not_remembered(pool: PgPoo
     let gate = Arc::new(tokio::sync::Notify::new());
     let (app, usage) = gateway_with(
         &pool,
-        Some(GatedSolver {
+        GatedSolver {
             entered: entered.clone(),
             gate: gate.clone(),
-        }),
+        },
         FAST,
     );
     let run = start_run(&app, "mak_agent").await;
@@ -704,43 +698,6 @@ async fn a_second_solve_while_one_runs_is_refused_and_not_remembered(pool: PgPoo
     assert_eq!(solved["outcome"], "solved");
     assert_eq!(retried["outcome"], "solved");
     assert_eq!(usage.events().len(), 2);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn without_both_keys_runs_and_solves_are_not_configured(pool: PgPool) {
-    let _callsites = agents(&pool).await;
-    let emulator = CapsolverEmulator::start().await.unwrap();
-    let (no_capsolver, _) = gateway_with::<Capsolver>(&pool, None, FAST);
-    let no_fireworks = router(CaptchaGateway::new(
-        access(true),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        false,
-        Arc::new(RecordingUsage::default()),
-        ledgers(&pool, FAST),
-    ));
-
-    let (_, capsolver_run) = answer(&no_capsolver, runs_request("mak_agent")).await;
-    let (_, fireworks_run) = answer(&no_fireworks, runs_request("mak_agent")).await;
-    // No run is needed to hear that nothing can be solved.
-    let (status, solve) = answer(
-        &no_capsolver,
-        Request::post("/brain/captcha/solve")
-            .header("authorization", "Bearer mak_agent")
-            .body(Body::from(
-                json!({
-                    "solveId": SOLVE,
-                    "challenge": { "kind": "turnstile", "pageUrl": "https://example.com/", "siteKey": "key" },
-                })
-                .to_string(),
-            ))
-            .unwrap(),
-    )
-    .await;
-
-    assert_eq!(capsolver_run, json!({ "outcome": "notConfigured" }));
-    assert_eq!(fireworks_run, json!({ "outcome": "notConfigured" }));
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(solve, json!({ "outcome": "notConfigured" }));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -811,8 +768,7 @@ async fn a_run_allows_two_solves(pool: PgPool) {
     let runs = Arc::new(PgSolverRuns::new(pool.clone(), RunLimits::default()));
     let app = router(CaptchaGateway::new(
         access(true),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        true,
+        Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         usage,
         Ledgers {
             runs: runs.clone(),
@@ -855,7 +811,7 @@ async fn a_blocked_key_stops_sending_tasks_for_a_while(pool: PgPool) {
     let emulator = CapsolverEmulator::start().await.unwrap();
     // The emulator refuses an empty key with ERROR_KEY_DENIED_ACCESS.
     let solver = Capsolver::new("", &emulator.base_url()).unwrap();
-    let (app, _) = gateway_with(&pool, Some(solver), FAST);
+    let (app, _) = gateway_with(&pool, solver, FAST);
     let run = start_run(&app, "mak_agent").await;
 
     let mut outcomes = Vec::new();
@@ -886,8 +842,7 @@ async fn refused_callers_and_bad_challenges_never_reach_the_vendor(pool: PgPool)
     let emulator = CapsolverEmulator::start().await.unwrap();
     let off = router(CaptchaGateway::new(
         access(false),
-        Some(Capsolver::new("capsolver-key", &emulator.base_url()).unwrap()),
-        true,
+        Capsolver::new("capsolver-key", &emulator.base_url()).unwrap(),
         Arc::new(RecordingUsage::default()),
         ledgers(&pool, FAST),
     ));
@@ -1094,6 +1049,218 @@ async fn two_solves_back_to_back_each_get_a_run(pool: PgPool) {
 
     assert_eq!(outcomes, vec![json!("solved"), json!("solved")]);
     assert_eq!(emulator.created_tasks().len(), 2);
+}
+
+fn end_request(key: &str, run: &str, body: &'static str) -> Request<Body> {
+    Request::post(format!("/brain/captcha/runs/{run}/end"))
+        .header("authorization", format!("Bearer {key}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+/// The run's `(ended, observed_outcome, observed_evidence)`.
+async fn ended_run(pool: &PgPool, run: &str) -> (bool, Option<String>, Option<String>) {
+    let row = sqlx::query!(
+        r#"SELECT ended_at IS NOT NULL AS "ended!", observed_outcome, observed_evidence
+           FROM agent_captcha_runs WHERE id = $1"#,
+        Uuid::parse_str(run).unwrap()
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (row.ended, row.observed_outcome, row.observed_evidence)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ending_a_run_keeps_what_the_agent_saw_the_page_do(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+
+    let injected = start_run(&app, "mak_agent").await;
+    let (status, ended) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &injected,
+            r#"{"observed":{"outcome":"injected"}}"#,
+        ),
+    )
+    .await;
+    // A repeated end keeps the first outcome.
+    let (again, _) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &injected,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    let solved = start_run(&app, "mak_agent").await;
+    // Its last solve ended it already; the agent's end still says what the page did.
+    sqlx::query!(
+        "UPDATE agent_captcha_runs SET ended_at = now() WHERE id = $1",
+        Uuid::parse_str(&solved).unwrap()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (solved_status, _) = answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &solved,
+            r#"{"observed":{"outcome":"solved","evidence":"challengeGone"}}"#,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(again, StatusCode::OK);
+    assert_eq!(
+        ended_run(&pool, &injected).await,
+        (true, Some("injected".to_owned()), None)
+    );
+    assert_eq!(solved_status, StatusCode::OK);
+    assert_eq!(
+        ended_run(&pool, &solved).await,
+        (
+            true,
+            Some("solved".to_owned()),
+            Some("challengeGone".to_owned())
+        )
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_that_sends_no_outcome_still_ends_its_run(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+
+    let first = start_run(&app, "mak_agent").await;
+    let (status, ended) = answer(&app, end_request("mak_agent", &first, "{}")).await;
+    let second = start_run(&app, "mak_agent").await;
+    let (empty_status, _) = answer(&app, end_request("mak_agent", &second, "")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(ended_run(&pool, &first).await, (true, None, None));
+    assert_eq!(empty_status, StatusCode::OK);
+    assert_eq!(ended_run(&pool, &second).await, (true, None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_agents_end_changes_nothing(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+
+    let (status, ended) = answer(
+        &app,
+        end_request(
+            "mak_other",
+            &run,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ended, json!({ "outcome": "ended" }));
+    assert_eq!(ended_run(&pool, &run).await, (false, None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_outcome_the_harness_cannot_read_still_ends_the_run_as_unknown(pool: PgPool) {
+    let _callsites = agents(&pool).await;
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+
+    let mut ended = Vec::new();
+    for body in [
+        r#"{"observed":{"outcome":"probablySolved"}}"#,
+        r#"{"observed":{"outcome":"solved"}}"#,
+        r#"{"observed":{"outcome":"solved","evidence":"callbackRan"}}"#,
+        r#"{"observed":"injected"}"#,
+        r#"{"observed":{"outcome":"drop table; --"}}"#,
+        "not json",
+    ] {
+        // Each end must free the agent's one live run for the next start.
+        let run = start_run(&app, "mak_agent").await;
+        let (status, answered) = answer(&app, end_request("mak_agent", &run, body)).await;
+        ended.push((status, answered, ended_run(&pool, &run).await));
+    }
+
+    // Past both the route's 64 KiB limit and axum's default 2 MB one.
+    let run = start_run(&app, "mak_agent").await;
+    let oversized = Request::post(format!("/brain/captcha/runs/{run}/end"))
+        .header("authorization", "Bearer mak_agent")
+        .header("content-type", "application/json")
+        .body(Body::from(" ".repeat(3 * 1024 * 1024)))
+        .unwrap();
+    let (status, answered) = answer(&app, oversized).await;
+    ended.push((status, answered, ended_run(&pool, &run).await));
+
+    let unknown = |kind: &str| {
+        (
+            StatusCode::OK,
+            json!({ "outcome": "ended" }),
+            (true, Some("unknown".to_owned()), Some(kind.to_owned())),
+        )
+    };
+    assert_eq!(
+        ended,
+        vec![
+            unknown("probablySolved"),
+            unknown("solved"),
+            unknown("solved"),
+            unknown("injected"),
+            unknown("droptable"),
+            unknown("unparsed"),
+            unknown("unparsed"),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn telemetry_records_the_observed_outcome_on_end_run(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    answer(
+        &app,
+        end_request(
+            "mak_agent",
+            &run,
+            r#"{"observed":{"outcome":"solved","evidence":"navigated"}}"#,
+        ),
+    )
+    .await;
+
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    assert!(
+        recorded.contains("captcha.observed_outcome=solved"),
+        "{recorded}"
+    );
+    assert!(
+        recorded.contains("captcha.observed_evidence=navigated"),
+        "{recorded}"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

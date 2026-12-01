@@ -4,8 +4,8 @@ use models_properties::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::plan::{
-    FiledPerson, RecordValue, ValueVisibility, plan_values, request_fingerprint,
-    rewrite_sharing_rules, same_address_block,
+    FiledPerson, MergingContact, RecordValue, ValueVisibility, different_companies_block,
+    plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
 };
 use super::*;
 use crate::domain::email_rules::{
@@ -233,6 +233,104 @@ fn people_sharing_an_address_across_records_block_the_merge_archived_ones_too() 
     );
 }
 
+/// A consumer provider; no reserved example domain is one.
+const PERSONAL_DOMAIN: &str = "gmail.com";
+
+#[test]
+fn people_under_another_company_with_a_work_address_block_a_contact_merge() {
+    let contact = |n: u128, company: Option<u128>, addresses: &[&str]| MergingContact {
+        contact_id: id(n),
+        name: Some(format!("Person {n}")),
+        company: company.map(|company| (id(company), format!("Company {company}"))),
+        addresses: addresses
+            .iter()
+            .map(|address| address.to_string())
+            .collect(),
+    };
+    let survivor = contact(1, Some(10), &["pat@a.example.com"]);
+    let personal = format!("pat@{PERSONAL_DOMAIN}");
+
+    assert_eq!(
+        different_companies_block(
+            &survivor,
+            &[
+                contact(2, Some(10), &["pat.r@a.example.com"]),
+                contact(3, None, &["pat@b.example.com"]),
+                contact(4, Some(11), &[personal.as_str()]),
+            ],
+        ),
+        None,
+        "the same company, no company, or only personal addresses may join it"
+    );
+
+    let Some(MergeBlock::DifferentCompanies { people }) = different_companies_block(
+        &survivor,
+        &[
+            contact(5, Some(11), &[personal.as_str(), "pat@b.example.com"]),
+            contact(6, Some(12), &[]),
+            contact(7, Some(11), &[personal.as_str()]),
+        ],
+    ) else {
+        panic!("expected a block");
+    };
+    assert_eq!(
+        people
+            .iter()
+            .map(|person| (person.contact_id, person.company_id))
+            .collect::<Vec<_>>(),
+        vec![(id(5), id(11)), (id(6), id(12))],
+        "a work address, or no address to change company with, blocks it"
+    );
+
+    let unfiled = contact(1, None, &["pat@a.example.com"]);
+    assert!(
+        different_companies_block(&unfiled, &[contact(2, Some(10), &["pat@a.example.com"])])
+            .is_some(),
+        "a person on a company's domain can't leave it for a contact without one"
+    );
+}
+
+#[test]
+fn keeping_a_rule_naming_a_merged_contact_names_its_addresses() {
+    let merged: HashMap<Uuid, Vec<String>> = HashMap::from([(
+        id(2),
+        vec![
+            "pat@home.example.com".to_string(),
+            "pat@a.example.com".to_string(),
+        ],
+    )]);
+    let before = rules(vec![EmailInclusionRule::Contact { contact_id: id(2) }]);
+
+    let kept = rewrite_sharing_rules(
+        &before,
+        MergeRecordType::Contact,
+        &merged,
+        SharingRulesChoice::Keep,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        kept.include,
+        vec![
+            EmailInclusionRule::Address {
+                address: "pat@a.example.com".into()
+            },
+            EmailInclusionRule::Address {
+                address: "pat@home.example.com".into()
+            },
+        ]
+    );
+    let stopped = rewrite_sharing_rules(
+        &before,
+        MergeRecordType::Contact,
+        &merged,
+        SharingRulesChoice::Stop,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(stopped.include.is_empty());
+}
+
 #[test]
 fn a_request_key_fingerprints_the_whole_command() {
     let a = targets(1, &[2]);
@@ -333,13 +431,14 @@ mod service {
         }
     }
 
+    /// The rollout as read: on, off, or unreadable (`None`).
     #[derive(Debug)]
-    struct Gate(bool);
+    struct Gate(Option<bool>);
 
     #[async_trait::async_trait]
     impl MergeGate for Gate {
-        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-            self.0
+        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, MergeError> {
+            self.0.ok_or(MergeError::AvailabilityUnknown)
         }
     }
 
@@ -362,15 +461,21 @@ mod service {
     }
 
     #[derive(Default)]
-    struct Notices(Mutex<Vec<(Uuid, Uuid, Vec<String>)>>);
+    struct Notices(Mutex<Vec<(Uuid, Uuid, MergeRecordType, Vec<String>)>>);
 
     #[async_trait::async_trait]
     impl MergeNotices for Notices {
-        async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]) {
+        async fn sharing_rules_changed(
+            &self,
+            team_id: Uuid,
+            merge_id: Uuid,
+            record_type: MergeRecordType,
+            owners: &[String],
+        ) {
             self.0
                 .lock()
                 .unwrap()
-                .push((team_id, merge_id, owners.to_vec()));
+                .push((team_id, merge_id, record_type, owners.to_vec()));
         }
     }
 
@@ -436,7 +541,7 @@ mod service {
         effects: &Arc<Effects>,
     ) -> RecordMergeService<Arc<Repo>> {
         RecordMergeService::new(repo.clone())
-            .with_gate(Arc::new(Gate(enabled)))
+            .with_gate(Arc::new(Gate(Some(enabled))))
             .with_effects(effects.clone())
     }
 
@@ -497,6 +602,35 @@ mod service {
             *effects.0.lock().unwrap(),
             1,
             "a commit publishes what it changed"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_rollout_asks_to_try_again_instead_of_reading_as_off() {
+        let repo = Arc::new(Repo::default());
+        let effects = Arc::new(Effects::default());
+        let unknown = RecordMergeService::new(repo.clone())
+            .with_gate(Arc::new(Gate(None)))
+            .with_effects(effects.clone());
+        let targets = command().targets;
+
+        assert!(matches!(
+            unknown.preview(&receipt(TeamRole::Admin), &targets).await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            unknown.commit(&receipt(TeamRole::Admin), &command()).await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            service(&repo, false, &effects)
+                .preview(&receipt(TeamRole::Admin), &targets)
+                .await,
+            Err(MergeError::Unavailable)
+        ));
+        assert!(
+            repo.calls.lock().unwrap().is_empty(),
+            "nothing is reviewed or merged while the rollout is unknown"
         );
     }
 
@@ -659,9 +793,41 @@ mod service {
             } else {
                 assert_eq!(
                     sent,
-                    vec![(access.team_id(), outcome().merge_id, owners.clone())]
+                    vec![(
+                        access.team_id(),
+                        outcome().merge_id,
+                        MergeRecordType::Company,
+                        owners.clone()
+                    )]
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_merge_of_people_tells_teammates_people_were_merged() {
+        let owners = vec!["macro|sharer@example.com".to_string()];
+        let repo = Arc::new(Repo {
+            sharing_owners: owners.clone(),
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        let people = MergeCommand {
+            targets: MergeTargets::new(
+                MergeRecordType::Contact,
+                Uuid::from_u128(1),
+                [Uuid::from_u128(2)],
+            )
+            .unwrap(),
+            ..command()
+        };
+        service(&repo, true, &Arc::new(Effects::default()))
+            .with_notices(notices.clone())
+            .commit(&receipt(TeamRole::Admin), &people)
+            .await
+            .unwrap();
+        let sent = notices.0.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].2, MergeRecordType::Contact);
     }
 }

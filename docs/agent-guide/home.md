@@ -21,10 +21,13 @@ Notifications title; the leading preview control restores the list. The Home
 composer remains desktop-only. Restored detail URLs stay inline when wide and
 redirect to standalone pages when folded.
 
+Drag existing email threads, documents, tasks, channels, Drive items or projects
+onto the Home composer to add mention context without moving the items. See
+[AI composer item drops](ai-chat.md#add-existing-items-by-dragging).
+
 Check live Home recency with two accounts: leave the recipient on Home without
 opening the conversation, then send a DM from the other account. The row should
-move into **Last few minutes** and show unread without reloading, including when
-notifications use GraphQL but Home's notified-at list uses REST. Read the DM,
+move into **Last few minutes** and show unread without reloading. Read the DM,
 return to Home, and repeat; also check a row previously marked done and a thread
 reply. Delay the Home list response while allowing single-entity hydration to
 finish: hydration must not cancel the list refresh or leave an old notification
@@ -32,6 +35,14 @@ timestamp. Older in-flight snapshots must not move the delivered row backward.
 Also test a stale response that entirely omits a just-restored, previously done
 row: the row must stay visible. Marking it done again must override that restore,
 and other filter scopes must not inherit the retained membership.
+
+With Home's notified-at list (`enable-inbox-notified-sort`), repeat the DM check on Signal: the new notification puts the
+conversation at the top from one by-id read (none when the device cache holds
+it) and never reads the list again (`feed-inserts.ts`). The row stays until a
+first page of the list lists it, or one requested 30 seconds or more after it
+lacks it, and that page then decides (a continuation page decides nothing);
+marking it done removes it at once, while only seeing it leaves it in place, as
+the server does.
 
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older
@@ -154,16 +165,23 @@ them back. The DM remains in Channels/DMs; authorized direct session links and
 explicitly saved favorites still open their context. Verify this alongside an
 ordinary standalone session, which remains listed.
 
-A session started from a thread (a mention in a channel, document or call, or a
-task assignment) stays out of Home, Recent and the Agents sidebar for everyone,
-owner included, whichever agent runs it; the thread is where it is reached.
-Follow-up mentions in that thread list it for nobody either. A person who
-prompts the session from the session view itself (after **Open session**)
-follows it: from then on it lists for them in Home, Recent and Agents while they
-can still open it, and nobody else's lists change. Prompting never changes
-anyone's access. Verify with two accounts: mention an agent in a document
-thread and check neither lists it, then have the second account open the
-session, send a prompt, and check the row appears for that account only.
+A session started by a mention in a channel, document or call thread stays
+out of Home, Recent and the Agents sidebar for everyone, owner included,
+whichever agent runs it; the thread is where it is reached. Follow-up mentions
+in that thread list it for nobody either. A person who prompts the session
+from the session view itself (after **Open session**) follows it: from then on
+it lists for them in Home, Recent and Agents while they can still open it, and
+nobody else's lists change. Prompting never changes anyone's access. Verify
+with two accounts: mention an agent in a document thread and check neither
+lists it, then have the second account open the session, send a prompt, and
+check the row appears for that account only.
+
+A session a task assignment opens (an agent added to a task's Assignees, or a
+task taking a Project's agents) is also hidden, but its owner, the person
+behind the assignment, follows it from the start: it lists for them in Home,
+Recent and Agents without a prompt, and for nobody else until they prompt it.
+Verify by assigning an agent to a task and checking the session appears in
+your Agents list before you open it.
 
 The Agents workspace uses a single left dot for activity and unread state in
 place of the sparkle. Clicking a session row in Home or the Agents sidebar
@@ -331,36 +349,56 @@ that waits or runs), **To do** (the person's own mail and documents),
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as one flat list of rows, each 56px: a tile tinted by kind, a title,
-and one line, cut where the row ends (hover shows the rest). A row's age sits
-on the right; pointing at the row or focusing in it swaps the age for its
-buttons: ✓ (mark done, where taking it up finishes it), ✕ (dismiss) and the
-row's action. **Run** starts a background run at once (a run that posts or
-sends something says so at the start of its line); the row reads
-"Running…" with **Stop**, which stops the run and keeps the suggestion
-("Stopping…" until the server opens it again). A finished run stays in place
-for the visit with a green check, the one line its run reported, and
-**Open**, which opens its session; a failed run turns red with **Retry**.
-**Open chat** opens the composer with a prompt typed, unsent, and pressing a
-run's text puts its prompt there without starting it. **Turn on** saves a
+the date as rows, each 56px: a tile with the icon and colour the generation
+picked (else the kind's), a title that stands out, and one light line, cut
+where the row ends (hover shows the rest). Today sorts its rows into
+sections, areas of the person's work such as Security or Hiring, one row or
+more: the rows in none come first with no heading, then each section under
+its name. The sidebar's **Topics** lists the same sections with
+how many of their rows wait; choosing one shows its rows alone
+(`sN.forYou.topic`; one that groups nothing shows Today). With no section,
+Today is one flat list. The other lists are always flat.
+
+A row that waits or runs has no action button: its age sits on the right,
+and pointing at the row or focusing in it swaps the age for a **…** menu.
+Pressing the row opens a dialog with its title and
+summary, what a run sends, what taking it up does (the prompt, the routine's
+sentence and when it runs, the drafted reply), the items it is about (each
+opens), and its actions: the main one as a button and the rest in its own
+**…** menu, the same ones the row's menu holds. Only the dialog offers the
+main one, beside what a run sends. Every action closes the dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
+**Open** or **Open draft**, or **Stop** while a run is under way; the menus
+add a look where there is one (**Edit in chat**, **Open session**, **Review
+routine**), **Mark done** where taking it up finishes it, and **Dismiss**
+(**Stop the run and dismiss** while it runs).
+
+**Run** starts a background run at once (a run that posts or sends something
+says so at the start of its line, and first in the dialog); the row reads
+"Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
+until the server opens it again). A finished run stays in place for the
+visit with a green check, the one line its run reported, and **Open**, which
+opens its session; a failed run turns red, and its dialog offers **Retry**.
+**Open chat** opens the composer with a prompt typed, unsent, and **Edit in
+chat** puts a run's prompt there without starting it. **Turn on** saves a
 routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
-routine**. Switched off there, it reads "<name> is off" with a grey dot. A To do row names the item it is about, who wrote, whether a
-reply is drafted, and how long it has waited; pressing its text, or **Open**
-/ **Open draft**, opens the item. A reply stays open until the person
-replies on its thread, however often it is opened, and has no ✓. **Open
+routine**. Switched off there, it reads "<name> is off" with a grey dot. A
+To do row names the item it is about, who wrote, whether a reply is drafted,
+and how long it has waited. A reply stays open until the person replies on
+its thread, however often it is opened, and has no **Mark done**. **Open
 draft** opens the thread with the draft in its reply composer and a footer
 under it that reads **Drafted by Macro**, links what else the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. ✓ strikes the row through, "Done
-just now · Stays here until you leave this page" (the Done list already
-holds it), with **Undo** on the row and in a **Marked done** toast. With nothing waiting in Today, the page reads
-**You’re all caught up** (the date line adds "Nothing needs you right now")
-with **See what’s done** and **Browse routines**. ✕ dismisses at once and
-leaves the row in place with **Undo** for the visit (a routine idea has no
-Undo: the server can't bring it back); Undo restores the suggestion, which
-the server allows for a few minutes. Dismissing a running
-suggestion stops its run, and restoring it brings it back open, not running.
+mentioned and the request typed, unsent. **Mark done** strikes the row
+through, "Done just now · Stays here until you leave this page" (the Done
+list already holds it), with **Undo** on the row and in a **Marked done**
+toast. With nothing waiting in Today, the page reads **You’re all caught up**
+(the date line adds "Nothing needs you right now") with **See what’s done**
+and **Browse routines**. **Dismiss** dismisses at once and leaves the row in
+place with **Undo** for the visit (a routine idea has no Undo: the server
+can't bring it back); Undo restores the suggestion, which the server allows
+for a few minutes. Dismissing a running suggestion stops its run, and
+restoring it brings it back open, not running.
 **Refresh** in the top bar asks for a fresh run, at most once an hour; while
 one runs it reads "Looking for suggestions", and during the cooldown
 "Available at" a time.

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CacheRequest } from '../protocol';
 import { INITIAL_CACHE_REVISION } from '../protocol';
 import {
@@ -259,6 +259,42 @@ describe('cache engine worker runtime', () => {
     expect(handleRequest).toHaveBeenCalledOnce();
   });
 
+  it('gives up the owner lock when drained before its storage grant', async () => {
+    const scope = new FakeWorkerScope();
+    const direct = new FakePort();
+    direct.autoOpen = false;
+    const handleRequest = vi.fn();
+    let initialization: Promise<unknown> | undefined;
+    installRuntime({
+      scope,
+      createCore: (coreOptions) => ({
+        prepare: async () => undefined,
+        handleRequest: async () => {
+          initialization = coreOptions.onOwnerLockAcquired?.();
+          await initialization;
+          handleRequest();
+        },
+        addPort: vi.fn(),
+        // Like CacheWorkerCore, which waits for an initialization under way.
+        drain: async () => {
+          await Promise.allSettled([initialization]);
+        },
+      }),
+    });
+    scope.activate(activation(), direct);
+    await vi.waitFor(() =>
+      expect(messagesOfKind(direct, 'owner-lock-acquired')).toHaveLength(1)
+    );
+    direct.receive({ ...version, kind: 'drain-engine', ownerEpoch: 7 });
+
+    await vi.waitFor(() =>
+      expect(messagesOfKind(direct, 'engine-drained')).toHaveLength(1)
+    );
+    expect(scope.closed).toBe(true);
+    expect(messagesOfKind(direct, 'activation-failed')).toEqual([]);
+    expect(handleRequest).not.toHaveBeenCalled();
+  });
+
   it('fatals on a storage grant before it holds the owner lock', async () => {
     const scope = new FakeWorkerScope();
     const direct = new FakePort();
@@ -516,6 +552,70 @@ describe('cache engine worker runtime', () => {
     });
   });
 
+  it.each([
+    ['reset', 'heartbeat', 2],
+    ['reset', 'engine-request', 2],
+    ['preserved', 'heartbeat', 0],
+  ] as const)(
+    'lets go of a lost queue only once the coordinator took it in (%s, %s)',
+    async (queue, proof, attempts) => {
+      const scope = new FakeWorkerScope();
+      const direct = new FakePort();
+      const queueLossTold = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('the side file is busy'))
+        .mockResolvedValue(undefined);
+      const emitted = vi.fn();
+      const held = [{ name: 'owner-lock', mode: 'exclusive' }];
+      vi.stubGlobal('navigator', { locks: { query: async () => ({ held }) } });
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      installCacheEngineWorker({
+        scope,
+        hooks: { onEvent: emitted },
+        createCore: (options) => ({
+          addPort: vi.fn(),
+          handleRequest: async (port, request) => {
+            options.onInitializationOutcome?.('opened-existing', queue);
+            port.postMessage({ id: request.id, ok: true, result: null });
+          },
+          drain: vi.fn(),
+          queueLossTold,
+        }),
+      });
+
+      scope.activate(activation('open-existing'), direct);
+      await vi.waitFor(() =>
+        expect(emitted).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: 'ready' })
+        )
+      );
+
+      // Posting it proves nothing: the coordinator may die before it reads it.
+      expect(messagesOfKind(direct, 'engine-ready')).toHaveLength(1);
+      expect(queueLossTold).not.toHaveBeenCalled();
+
+      for (const id of [1, 2, 3]) {
+        const rest =
+          proof === 'heartbeat'
+            ? { heartbeatId: id }
+            : { routeId: id, request: { id, kind: 'current-revision' } };
+        direct.receive({ ...version, kind: proof, ownerEpoch: 7, ...rest });
+        await vi.waitFor(() =>
+          expect(
+            messagesOfKind(
+              direct,
+              proof === 'heartbeat' ? 'heartbeat-ack' : 'engine-response'
+            )
+          ).toHaveLength(id)
+        );
+      }
+
+      expect(queueLossTold).toHaveBeenCalledTimes(attempts);
+    }
+  );
+
   it('throttles runtime linear memory, emits cached queue state, and drains high-water values', async () => {
     const scope = new FakeWorkerScope();
     const direct = new FakePort();
@@ -523,10 +623,21 @@ describe('cache engine worker runtime', () => {
     const recordCachedQueueDiagnostics = vi.fn();
     let now = 0;
     let memoryBytes = 10;
+    const io = (commits: number, flushes: number) => ({
+      commits,
+      commitMs: commits * 2,
+      writes: commits,
+      writeBytes: commits * 4_120,
+      writeMs: commits * 0.5,
+      flushes,
+      flushMs: flushes,
+    });
+    let storageIo = io(3, 3);
     installCacheEngineWorker({
       scope,
       now: () => now,
       readLinearMemoryBytes: () => memoryBytes,
+      readStorageIoTotals: () => storageIo,
       memoryTelemetryIntervalMs: 60_000,
       findOwnerLock: async () => ({}),
       telemetry: {
@@ -555,6 +666,7 @@ describe('cache engine worker runtime', () => {
     });
     now = 60_000;
     memoryBytes = 20;
+    storageIo = io(13, 5);
     direct.receive({
       ...version,
       kind: 'heartbeat',
@@ -580,6 +692,32 @@ describe('cache engine worker runtime', () => {
       expect.objectContaining({ bytes: 10, highWaterBytes: 10 }),
       expect.objectContaining({ bytes: 20, highWaterBytes: 20 }),
       expect.objectContaining({ bytes: 15, highWaterBytes: 20 }),
+    ]);
+    // Reported with memory, as what happened since the last report; the
+    // drain had nothing new.
+    expect(
+      observations.filter(
+        (observation) => observation.name === 'graphql_cache.storage_io'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        commits: 3,
+        commitMs: 6,
+        storageWrites: 3,
+        storageWriteBytes: 12_360,
+        storageWriteMs: 1.5,
+        storageFlushes: 3,
+        storageFlushMs: 3,
+      }),
+      expect.objectContaining({
+        commits: 10,
+        commitMs: 20,
+        storageWrites: 10,
+        storageWriteBytes: 41_200,
+        storageWriteMs: 5,
+        storageFlushes: 2,
+        storageFlushMs: 2,
+      }),
     ]);
   });
 
@@ -1121,7 +1259,10 @@ describe('cache engine worker runtime', () => {
         drain: vi.fn(),
         handleRequest: async (port, request) => {
           if (request.kind === 'init') {
-            options.onInitializationOutcome?.('reset-storage-uncertain');
+            options.onInitializationOutcome?.(
+              'reset-storage-uncertain',
+              'reset'
+            );
             port.postMessage({ id: request.id, ok: true, result: null });
           }
         },

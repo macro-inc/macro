@@ -353,7 +353,6 @@ export const thread = {
       trigger: 'hotkey h',
       source: ['src/features/next-soup/actions/use-block-entity-commands.ts'],
       viewports: ['desktop'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-147',

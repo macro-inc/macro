@@ -204,6 +204,7 @@ it('requests only current mode fields and preserves structured search term bound
     () => undefined,
     []
   );
-  expect(search.unresolved).toEqual(['Person, One', 'Other Person']);
+  // A person's name stays a name, which the search resolves.
+  expect(search.unresolved).toEqual([]);
   expect(search.state.task.assignees).toEqual(['Person, One']);
 });

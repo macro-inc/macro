@@ -89,6 +89,7 @@ import {
   useTasksDataSource,
 } from './queries/use-tasks-query';
 import {
+  type TasksTabSearchParams,
   taskDateFilterSearch,
   tasksTabSearch,
   tasksTabSearchCodec,
@@ -315,7 +316,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       enabled: syncSearch,
       nonListLayoutsEnabled: () => !isTouchDevice(),
     });
-  const currentSearch = () =>
+  const currentSearch = (patch: Partial<TasksTabSearchParams> = {}) =>
     tasksTabSearchCodec.serialize({
       tab: state.tab,
       savedView: tabSearch.savedView,
@@ -334,6 +335,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         : undefined,
       groupBy: persistedState.groupBy,
       ...taskDateFilterSearch(persistedState),
+      ...patch,
     });
   const isGroupExpanded = (groupId: string) =>
     !state.collapsedGroupIds.includes(groupId);
@@ -609,17 +611,17 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       !(event?.shiftKey || event?.metaKey || event?.ctrlKey || event?.altKey)
     );
   };
-  const closeTask = () => {
+  const closeTask = (tab = state.tab, search = currentSearch()) => {
     if (props.onCloseTask) return props.onCloseTask();
     fireAndForget(
       navigate(
         {
-          route: isProjectTab(state.tab) ? tasksProjectsRoute : tasksSplitRoute,
+          route: isProjectTab(tab) ? tasksProjectsRoute : tasksSplitRoute,
           params: {},
         },
         {
           search: {
-            [searchNamespace]: currentSearch(),
+            [searchNamespace]: search,
           },
         }
       ),
@@ -714,8 +716,20 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     if (leavingSavedView) {
       savedViews?.reset();
       discardNewSavedView();
+      // Navigate without applying built-in filters to the selected saved draft.
+      // Search updates commit asynchronously, so clear the ID in the destination.
+      closeTask(
+        tab,
+        currentSearch({
+          tab,
+          savedView: undefined,
+          groupBy: TASK_DEFAULT_GROUP_BY[tab],
+          ...taskDateFilterSearch({}),
+        })
+      );
+      return;
     }
-    if (persistedState.tab === tab && !leavingSavedView) {
+    if (persistedState.tab === tab) {
       closeTask();
       return;
     }

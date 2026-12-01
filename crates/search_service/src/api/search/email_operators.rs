@@ -1,7 +1,9 @@
 //! Operators typed into an email search, as Gmail and Superhuman read them:
-//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`,
-//! `label:travel`, `after:2017/06/01`, `newer_than:3d`, and a minus before
-//! any of them or a plain word to leave matching mail out.
+//! `subject:lunch`, `from:ana`, `in:sent`, `is:unread`, `has:attachment`
+//! (or `has:attachments`), `label:travel`, `after:2017/06/01`,
+//! `newer_than:3d`, and a minus before any of them or a plain word to leave
+//! matching mail out. `in:trash` and `in:spam` name folders the search index
+//! never holds, so they match nothing.
 //!
 //! The terms come from [`super::terms::split_search_terms`], so a quoted value
 //! (`subject:"team lunch"`) arrives as one term. A term that names no known
@@ -10,6 +12,7 @@
 //! Every operator becomes an [`EmailFilters`] field, so the same typed text
 //! searches the same way from every caller of the search service.
 
+use super::terms::{left_out, names_something};
 use chrono::{DateTime, Days, Months, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use item_filters::{
@@ -54,12 +57,17 @@ pub(in crate::api::search) struct EmailQuery {
     /// Whether a relative date (`newer_than:`, `older_than:`) was read
     /// against [`QueryClock::now`].
     pub reads_now: bool,
+    /// `from:me` (true) or `-from:me` (false): mail from one of the caller's
+    /// own inboxes, or from none of them, whichever address it came from.
+    pub from_me: Option<bool>,
     /// Two operators asked for opposite things, so no mail can match.
     pub contradiction: bool,
 }
 
 /// A view `in:` names. Each means what the Mail list of the same name shows,
-/// as the web app's `in:` filter maps it.
+/// as the web app's `in:` filter maps it. Trash and Spam are never in the
+/// search index (the indexer removes mail as it lands there), so a search in
+/// them matches nothing, and leaving them out changes nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MailView {
     Inbox,
@@ -71,6 +79,8 @@ enum MailView {
     Calendar,
     Shared,
     Favorites,
+    Trash,
+    Spam,
 }
 
 impl MailView {
@@ -85,9 +95,17 @@ impl MailView {
             "calendar" => Self::Calendar,
             "shared" => Self::Shared,
             "favorites" => Self::Favorites,
+            "trash" => Self::Trash,
+            "spam" => Self::Spam,
             _ => return None,
         })
     }
+}
+
+/// Whether `in:` names one of Mail's views, or `focus`, the web app's
+/// ranked list, by this lowercased value.
+pub(in crate::api::search) fn names_mail_view(lowered: &str) -> bool {
+    MailView::named(lowered).is_some() || lowered == "focus"
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +126,8 @@ struct CalendarSpan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Operator {
     Text(EmailTextPart, String),
+    /// `from:me`: mail sent from one of the caller's own inboxes.
+    FromMe,
     In(MailView),
     /// `in:` naming something that is not a view, as Superhuman names labels.
     Label(String),
@@ -166,13 +186,21 @@ fn calendar_span(value: &str) -> Option<CalendarSpan> {
 /// The operator `term` names, if it is one with a valid value.
 fn operator(term: &str) -> Option<Operator> {
     let (name, value) = name_and_value(term).ok()?;
-    if !value.chars().any(char::is_alphanumeric) {
+    if !names_something(value) {
         return None;
     }
     let lowered = value.to_lowercase();
-    let text = |part| Some(Operator::Text(part, value.to_string()));
+    // Text is matched by its words, so an emoji alone (`subject:🔥`) stays a
+    // word; a label or tag can be named by one.
+    let text = |part| {
+        value
+            .chars()
+            .any(char::is_alphanumeric)
+            .then(|| Operator::Text(part, value.to_string()))
+    };
     match name.to_ascii_lowercase().as_str() {
         "subject" => text(EmailTextPart::Subject),
+        "from" if lowered == "me" => Some(Operator::FromMe),
         "from" => text(EmailTextPart::From),
         "to" => text(EmailTextPart::To),
         "cc" => text(EmailTextPart::Cc),
@@ -191,7 +219,8 @@ fn operator(term: &str) -> Option<Operator> {
             "shared" => Some(Operator::IsShared),
             _ => None,
         },
-        "has" => (lowered == "attachment").then_some(Operator::HasAttachment),
+        "has" => matches!(lowered.as_str(), "attachment" | "attachments")
+            .then_some(Operator::HasAttachment),
         "after" => date(value).map(Operator::After),
         "before" => date(value).map(Operator::Before),
         "newer_than" => calendar_span(&lowered).map(Operator::NewerThan),
@@ -253,6 +282,13 @@ impl Conditions {
         *current = Some(value);
     }
 
+    fn require_from_me(&mut self, from_me: bool) {
+        if self.query.from_me.is_some_and(|set| set != from_me) {
+            self.query.contradiction = true;
+        }
+        self.query.from_me = Some(from_me);
+    }
+
     fn require_shared(&mut self, shared: SharedEmailFilter) {
         if self.query.shared.is_some_and(|set| set != shared) {
             self.query.contradiction = true;
@@ -291,6 +327,7 @@ impl Conditions {
     fn apply(&mut self, operator: Operator, exclude: bool, clock: QueryClock) -> bool {
         match operator {
             Operator::Text(part, text) => self.text(part, text, exclude),
+            Operator::FromMe => self.require_from_me(!exclude),
             Operator::Label(name) => self.label(name, exclude),
             Operator::In(view) if !exclude => self.view = Some(view),
             Operator::In(view) => match view {
@@ -314,6 +351,7 @@ impl Conditions {
                 // the index and Postgres, which no filter applies before
                 // paging.
                 MailView::Signal | MailView::Noise => return false,
+                MailView::Trash | MailView::Spam => {}
             },
             Operator::Unread => self.require(|f| &mut f.is_read, exclude),
             Operator::Read => self.require(|f| &mut f.is_read, !exclude),
@@ -375,25 +413,24 @@ impl Conditions {
             MailView::Calendar => self.query.filters.calendar_only = Some(true),
             MailView::Shared => self.require_shared(SharedEmailFilter::Only),
             MailView::Favorites => self.require(|f| &mut f.favorite, true),
+            MailView::Trash | MailView::Spam => self.query.contradiction = true,
         }
     }
 }
 
 /// Reads the email operators out of `terms`. A minus before a plain word or
-/// phrase goes to [`EmailQuery::excluded_words`]. A minus alone stays a term,
-/// which [`super::terms::drop_wordless_terms`] has already removed, and so
-/// does a term that starts with two (`--force`).
+/// phrase ([`left_out`]) goes to [`EmailQuery::excluded_words`]. A minus
+/// alone stays a term, which [`super::terms::drop_wordless_terms`] has
+/// already removed, and so does a term that starts with two (`--force`).
 pub(in crate::api::search) fn read_email_operators(
     terms: Vec<String>,
     clock: QueryClock,
 ) -> EmailQuery {
     let mut conditions = Conditions::default();
     for term in terms {
-        let (exclude, body) = match term.strip_prefix('-') {
-            Some(body) if !body.starts_with('-') && body.chars().any(char::is_alphanumeric) => {
-                (true, body)
-            }
-            _ => (false, term.as_str()),
+        let (exclude, body) = match left_out(&term) {
+            Some(body) => (true, body),
+            None => (false, term.as_str()),
         };
 
         if let Some(operator) = operator(body)

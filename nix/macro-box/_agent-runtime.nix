@@ -1,25 +1,46 @@
-# The agent teammate's runtime: the starter agent's packages, installed from
-# its own bun.lock, with @macro-inc/muppet and @macro-inc/observability
-# (TypeScript source) and @macro-inc/sdk (built) placed beside them. An agent's repository is the
-# rendered starter agent; the launcher links this node_modules into it.
+# The agent teammate's runtime: @macro-inc/teammate's packages, installed from
+# its own bun.lock, with @macro-inc/teammate, @macro-inc/muppet and
+# @macro-inc/observability (TypeScript source) and @macro-inc/sdk (built)
+# placed beside them. An agent's repository is the rendered starter agent,
+# which imports the teammate package; the launcher links this node_modules
+# into it.
 { pkgs }:
 let
   inherit (pkgs) lib;
   starterAgent = ../../packages/starter-agent;
+  teammate = ../../packages/teammate;
   lockSource = lib.fileset.toSource {
-    root = starterAgent;
+    root = teammate;
     fileset = lib.fileset.unions [
-      (starterAgent + "/package.json")
-      (starterAgent + "/bun.lock")
+      (teammate + "/package.json")
+      (teammate + "/bun.lock")
     ];
+  };
+  # Notes for the people and agents who edit a package, never read at run
+  # time: leaving them out keeps a docs-only change from making a new
+  # runtime. Every other Markdown file (prompts, guidance) is behavior.
+  docNames = [
+    "AGENTS.md"
+    "CLAUDE.md"
+    "README.md"
+    "DESIGN.md"
+    "PROMPTS.md"
+  ];
+  # `root`'s files without its node_modules or its docs.
+  packageFiles =
+    root:
+    lib.fileset.difference
+      (lib.fileset.difference root (lib.fileset.maybeMissing (root + "/node_modules")))
+      (lib.fileset.fileFilter (file: lib.elem file.name docNames) root);
+  teammateSource = lib.fileset.toSource {
+    root = teammate;
+    fileset = packageFiles teammate;
   };
   muppetSource = lib.fileset.toSource {
     root = ../../packages/muppet;
-    fileset = lib.fileset.difference ../../packages/muppet (
-      lib.fileset.maybeMissing ../../packages/muppet/node_modules
-    );
+    fileset = packageFiles ../../packages/muppet;
   };
-  # Its OpenTelemetry packages are the starter agent's own.
+  # Its OpenTelemetry packages are the teammate package's own.
   observabilitySource = lib.fileset.toSource {
     root = ../../packages/observability;
     fileset = lib.fileset.unions [
@@ -64,14 +85,14 @@ let
     outputHashAlgo = "sha256";
     outputHash = "sha256-mgnD+06wGiXNgFwKrJKv/9GFZoGGxozrMH6IynI/SiU=";
   };
-  # The template's code must run on the muppet this image ships: a template
-  # that needs a higher muppet API than it has fails here, at evaluation,
+  # The teammate package must run on the muppet this image ships: one that
+  # needs a higher muppet API than it has fails here, at evaluation,
   # instead of on every boot of every new agent.
   muppetApiLevel = (lib.importJSON (muppetSource + "/package.json")).apiLevel or 0;
-  templateNeeds = (lib.importJSON (starterAgent + "/package.json")).muppetApi or 0;
+  teammateNeeds = (lib.importJSON (teammate + "/package.json")).muppetApi or 0;
 in
-assert lib.assertMsg (templateNeeds <= muppetApiLevel)
-  "packages/starter-agent needs muppet API ${toString templateNeeds}, but packages/muppet's apiLevel is ${toString muppetApiLevel}: raise muppet's apiLevel (with its api.json entry) first";
+assert lib.assertMsg (teammateNeeds <= muppetApiLevel)
+  "packages/teammate needs muppet API ${toString teammateNeeds}, but packages/muppet's apiLevel is ${toString muppetApiLevel}: raise muppet's apiLevel (with its api.json entry) first";
 pkgs.stdenvNoCC.mkDerivation {
   pname = "macro-agent-runtime";
   version = (lib.importJSON (muppetSource + "/package.json")).version or "0";
@@ -84,7 +105,7 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     export HOME=$TMPDIR
-    # The SDK builds against the starter agent's packages, which carry its
+    # The SDK builds against the teammate package's packages, which carry its
     # build dependencies, so there is one lockfile to fetch.
     ln -s ${thirdParty}/node_modules node_modules
     bun scripts/build.ts
@@ -102,8 +123,10 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out/node_modules/@macro-inc/sdk
     cp -r package.json dist $out/node_modules/@macro-inc/sdk/
     cp -r ${muppetSource} $out/node_modules/@macro-inc/muppet
+    cp -r ${teammateSource} $out/node_modules/@macro-inc/teammate
     cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
     cp ${lockSource}/bun.lock $out/bun.lock
+    cp ${starterAgent}/package.json $out/template.json
     runHook postInstall
   '';
 }

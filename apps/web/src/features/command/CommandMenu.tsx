@@ -64,7 +64,7 @@ import { useUniversalInputEnabled } from '../universal-input/use-universal-input
 import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
-import { shouldUseUniversalInput } from './core/universal-input-mode';
+import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
 import { createCommandResultOpener } from './open-command-result';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
@@ -256,7 +256,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
       !composing &&
       input?.isConnected &&
       eligible() &&
-      shouldUseUniversalInput(input.value, expanded())
+      shouldUseUniversalInputForSearch(input.value, expanded())
     )
       setExpanded(true);
   };
@@ -281,7 +281,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
     if (
       !composing &&
       eligible() &&
-      shouldUseUniversalInput(element.value, expanded())
+      shouldUseUniversalInputForSearch(element.value, expanded())
     ) {
       if (ready) promote();
       else fireAndForget(prepareComposer(), 'command-menu');
@@ -533,20 +533,18 @@ function CommandSearchMenu(
     })
   );
   // Results fetched from the server (CRM contacts outside the cache, projects)
-  // can appear after the query changes; the first one takes the default
-  // selection the search row held until then.
+  // can appear after the query changes and reorder the rows: the default
+  // selection follows them between the search row and the first result, until
+  // the person picks a row themselves.
   createEffect(
     on(
       resultFollowsSearchRow,
-      (hasResult, hadResult) => {
-        if (
-          hasResult &&
-          !hadResult &&
-          CommandState.selectedIndex() === 0 &&
-          !anchor.holding()
-        ) {
-          listController.setSelectedIndex(1);
-        }
+      (hasResult) => {
+        if (anchor.holding()) return;
+
+        const selected = CommandState.selectedIndex();
+        if (hasResult && selected === 0) listController.setSelectedIndex(1);
+        if (!hasResult && selected === 1) listController.setSelectedIndex(0);
       },
       { defer: true }
     )
@@ -920,6 +918,15 @@ function CommandSearchMenu(
           value={CommandState.query()}
           onInput={trackInput}
           onCompositionEnd={(e) => props.onQueryInput(e.currentTarget, false)}
+          // One line: Enter and Shift+Enter act on the rows, even when there
+          // are none, and never add a line to the search.
+          onBeforeInput={(e) => {
+            if (
+              e.inputType === 'insertLineBreak' ||
+              e.inputType === 'insertParagraph'
+            )
+              e.preventDefault();
+          }}
           onKeyDown={props.onQueryKeyDown}
           onKeyUp={(e) => props.onQueryKeyUp(e.currentTarget, e.isComposing)}
           autofocus

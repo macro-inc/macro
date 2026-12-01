@@ -299,6 +299,17 @@ export type CardItemType =
   | 'form'
   | 'initiative';
 
+export type ChartKind = 'bar' | 'line';
+
+export type ChartSeries = {
+  name: string;
+  /**
+   *  One number per label, in the labels' order, rounded to the digits a
+   *  reader needs.
+   */
+  values: (number | null)[];
+};
+
 /**  A session control operation shown in the conversation timeline. */
 export type Control =
   /**  The runtime was asked to switch models. */
@@ -365,7 +376,12 @@ export type DecisionOutcome =
   /**  All selected items were dismissed. */
   | 'dismissed'
   /**  The batch contains mixed or unconfirmed results. */
-  | 'partial';
+  | 'partial'
+  /**
+   *  Every approved action was refused before it started (an import whose
+   *  plan was no longer ready); the review is open again, unchanged.
+   */
+  | 'refused';
 
 /**  Surface of a review decision. */
 export type DecisionVia =
@@ -1268,8 +1284,13 @@ export type ImportSettlement_Deserialize = {
   source?: ImportWorkspace;
   /**  How the write ended. */
   outcome: ImportOutcome;
-  /**  Why it failed, or what went wrong in a completed write. */
+  /**
+   *  Why it failed, written from `error_kind`, or what went wrong in a
+   *  completed write. Never the importer's raw error.
+   */
   error: string | null;
+  /**  Why it failed, when it did and the kind was recorded. */
+  errorKind?: RunErrorKind | null;
   /**  Objects written into Macro. */
   imported: number;
   /**
@@ -1319,8 +1340,13 @@ export type ImportSettlement_Serialize = {
   source: ImportWorkspace;
   /**  How the write ended. */
   outcome: ImportOutcome;
-  /**  Why it failed, or what went wrong in a completed write. */
+  /**
+   *  Why it failed, written from `error_kind`, or what went wrong in a
+   *  completed write. Never the importer's raw error.
+   */
   error?: string | null;
+  /**  Why it failed, when it did and the kind was recorded. */
+  errorKind?: RunErrorKind | null;
   /**  Objects written into Macro. */
   imported: number;
   /**
@@ -1374,7 +1400,11 @@ export type ImportWorkspace =
   /**  Jira projects, epics and issues. */
   | 'jira'
   /**  HubSpot deal pipelines, companies, contacts and deals. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  Asana projects and tasks. */
+  | 'asana'
+  /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -2601,6 +2631,42 @@ export type ReviewUpdatedNotification = {
   revision: number;
 };
 
+/**
+ *  Why a run failed, as a closed set readers branch on instead of the error
+ *  text. Stored in `import_run.error_kind`; `None` on runs that failed
+ *  before it was recorded.
+ */
+export type RunErrorKind =
+  /**
+   *  The source said an object was missing or not shared with the
+   *  connection.
+   */
+  | 'not_found'
+  /**  The connection may not read what the import asked for. */
+  | 'forbidden'
+  /**  The source refused the connection itself: revoked or expired. */
+  | 'access_lost'
+  /**  The connection's proxy could not use the account at all. */
+  | 'connection_unavailable'
+  /**  The source is not connected, or the connection is turned off. */
+  | 'not_connected'
+  /**  The source kept rate limiting the import. */
+  | 'rate_limited'
+  /**  The source could not be reached or answered with an error. */
+  | 'unreachable'
+  /**  The AI work planning needs was refused (usage or billing). */
+  | 'usage_refused'
+  /**
+   *  The run stopped before it finished (its process went away too
+   *  often); starting it again picks up what is left.
+   */
+  | 'interrupted'
+  /**
+   *  Anything else, on Macro's side. A kind this build does not know (a
+   *  newer writer's) reads as this one.
+   */
+  | 'internal';
+
 /**  A run of a reply's parts that reads as one unit. */
 export type Segment = Segment_Serialize | Segment_Deserialize;
 
@@ -2892,7 +2958,10 @@ export type StopReason =
    */
   | {
       kind: 'failed';
-      /**  The runtime's error message, verbatim. */
+      /**
+       *  The runtime's error message, followed by the readable detail in
+       *  the error's `data` (`agent_runtime_protocol`'s `failure_message`).
+       */
       message: string;
       /**
        *  The failure in the person's terms, when the runtime classified it
@@ -4102,9 +4171,12 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4126,10 +4198,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4157,9 +4232,12 @@ export type Widget_Deserialize =
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4181,9 +4259,12 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4205,10 +4286,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4231,10 +4315,13 @@ export type Widget_Deserialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4257,10 +4344,13 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       wrap?: never;
     })
@@ -4281,10 +4371,13 @@ export type Widget_Deserialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4313,12 +4406,57 @@ export type Widget_Deserialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
       tags?: never;
-      title?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4339,10 +4477,13 @@ export type Widget_Deserialize =
       expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });
@@ -4368,9 +4509,12 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4388,10 +4532,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4419,9 +4566,12 @@ export type Widget_Serialize =
       gap?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       tags?: never;
       wrap?: never;
     })
@@ -4443,9 +4593,12 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4467,10 +4620,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4493,10 +4649,13 @@ export type Widget_Serialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       wrap?: never;
@@ -4519,10 +4678,13 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       wrap?: never;
     })
@@ -4543,10 +4705,13 @@ export type Widget_Serialize =
       gap?: never;
       groupBy?: never;
       justify?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
       title?: never;
@@ -4575,12 +4740,57 @@ export type Widget_Serialize =
       groupBy?: never;
       items?: never;
       justify?: never;
+      kind?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      series?: never;
+      source?: never;
+      tags?: never;
+      title?: never;
+      wrap?: never;
+    })
+  /**
+   *  A bar or line chart of numbers you worked out, such as a count per day
+   *  or a total per person, drawn in the conversation: each series gives
+   *  one value per label. Chart a Macro database's rows with a saved query
+   *  instead, which stays live.
+   */
+  | ({
+      type: 'chart';
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
+      kind: ChartKind;
+      title: string;
+      /**
+       *  The points along the axis in order, one per value: calendar days as
+       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+       *  axis for a line; any other text is one category each.
+       */
+      labels: string[];
+      /**  Each series is one set of bars or one line; several get a legend. */
+      series: ChartSeries[];
+    } & {
+      align?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      gap?: never;
+      groupBy?: never;
+      items?: never;
+      justify?: never;
+      label?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
       source?: never;
       tags?: never;
-      title?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -4601,10 +4811,13 @@ export type Widget_Serialize =
       expiresAt?: never;
       groupBy?: never;
       items?: never;
+      kind?: never;
       label?: never;
+      labels?: never;
       limit?: never;
       markdown?: never;
       messageId?: never;
+      series?: never;
       source?: never;
       tags?: never;
     });

@@ -12,7 +12,7 @@ import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { TeamAgentDmBanner } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
 import { t } from '@app/lib/i18n';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
 import { createActivityTracker } from '@channel/activity-tracker';
 import { CallChatEmptyState } from '@channel/Call/chat/components/CallChatEmptyState';
@@ -120,6 +120,7 @@ import {
   type InputSnapshot,
 } from '../Input';
 import { ChannelInputContainer } from '../Input/ChannelInputContainer';
+import { hasStoredDraft } from '../Input/stored-draft';
 import { hasSendableInputContent } from '../Input/utils/sendable-content';
 import {
   decodeSystemActivityRow,
@@ -135,6 +136,7 @@ import { isUnifiedInputMode } from '../unified-input-mode';
 import { ActiveCallMessage } from './ActiveCallMessage';
 import { ChannelDropZone } from './ChannelDropZone';
 import { ChannelLoading } from './ChannelLoading';
+import { ChannelFindField } from './channel-find-field';
 import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
 import { createChannelHotkeys } from './create-channel-hotkeys';
@@ -147,10 +149,12 @@ import { createMessageSelection } from './create-message-selection';
 import {
   clearStaleRestoredChannelData,
   createTargetMessageController,
+  prepareUntargetedChannelWindow,
   type TargetMessageController,
 } from './create-target-message-controller';
 import { DirectMessageEmptyState } from './DirectMessageEmptyState';
 import { buildChannelMessageListMeta } from './message-list-meta';
+import { replyTargetStorage } from './reply-target-storage';
 import { ScrollToBottomOverlay } from './ScrollToBottomOverlay';
 import {
   ThreadList,
@@ -208,11 +212,22 @@ export type ChannelHandle = {
   goToLatest: (behavior?: ScrollBehavior) => void;
   getMessagesStateSnapshot: () => MessageTimelineStateSnapshot | undefined;
   focusInput: () => void;
+  openFind: () => void;
 };
 
 /** A composer that stays where it is, for a surface with no floating chrome. */
 function InPlaceRegion(props: ParentProps) {
   return <>{props.children}</>;
+}
+
+/** Where a channel's reply binding is kept. A call's panel keeps its binding to the call's thread instead. */
+function channelReplyTargetStorage(
+  channelId: string,
+  inCallPanel: boolean,
+  hasReplyDraft: (threadId: string) => boolean
+) {
+  if (inCallPanel) return undefined;
+  return replyTargetStorage(channelId, hasReplyDraft);
 }
 
 export function Channel(props: ChannelProps) {
@@ -251,16 +266,32 @@ export function Channel(props: ChannelProps) {
   const [threadListContainerEl, setThreadListContainerEl] =
     createSignal<HTMLElement>();
 
-  // When opening without a target, clear stale data that was previously
-  // restored from a load-around session so the query fetches from the bottom.
-  if (!props.targetMessageId) {
-    clearStaleRestoredChannelData(props.channelId);
-  }
+  // Without a target, a restored position (Back to where the reader left)
+  // opens on the row it was taken at: the cached window if it still holds
+  // that row, else a window loaded around it. Anything else opens at latest,
+  // after clearing data left from an earlier load-around session.
+  const restoredScroll = props.initialMessagesStateSnapshot?.scroll;
+  const restoreAnchorId =
+    restoredScroll?.isNearBottom === false
+      ? restoredScroll.anchor?.key
+      : undefined;
+  const restoreAroundMessageId = props.targetMessageId
+    ? undefined
+    : prepareUntargetedChannelWindow(props.channelId, restoreAnchorId);
+  const openPosition = () => {
+    if (props.targetMessageId) return 'target';
+    if (restoreAroundMessageId) return 'restore_around';
+    if (restoreAnchorId) return 'restore';
+    return 'latest';
+  };
+  useFlow().span.setAttr('channel.open_position', openPosition());
+  const [restoreLost, setRestoreLost] = createSignal(false);
 
   const targetMessageController = createTargetMessageController({
     channelId: () => props.channelId,
     initialTargetMessageId: props.targetMessageId,
     initialTargetMessageReplyId: props.targetMessageReplyId,
+    restoreAroundMessageId,
     // changing the array reference is required to trigger the scroll effect
     messageKeys: () => [...messageIndex.keys],
     isReady: () => !!threadListNavigation(),
@@ -300,9 +331,15 @@ export function Channel(props: ChannelProps) {
       ([loadAroundMessageId, error]) => {
         if (!loadAroundMessageId || !isMissingMessageError(error)) return;
 
-        toast.alert('Message no longer available', {
-          subtext: 'Showing the latest messages instead.',
-        });
+        // A restored row that was deleted quietly opens at latest instead:
+        // its saved offset means nothing in the latest window.
+        if (loadAroundMessageId === restoreAroundMessageId) {
+          setRestoreLost(true);
+        } else {
+          toast.alert('Message no longer available', {
+            subtext: 'Showing the latest messages instead.',
+          });
+        }
         clearStaleRestoredChannelData(props.channelId);
         targetMessageController.reset();
       }
@@ -336,9 +373,6 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
     ready: () =>
       !callPanel && !isTouchDevice() && threadListNavigation() !== undefined,
-    unread: unread.notifications,
-    unreadStatus: unread.notificationsStatus,
-    retryUnread: unread.retryNotifications,
     pane: threadListContainerEl,
     goToMessage: (threadId, replyId) => goToMessage(threadId, replyId),
   });
@@ -427,8 +461,18 @@ export function Channel(props: ChannelProps) {
     callPanel.onViewChannel();
   };
 
+  // A reply's draft is stored by thread, under the same key in both input
+  // modes; an open reply comes back with it when the channel opens again.
+  const hasReplyDraft = (threadId: string) =>
+    hasStoredDraft({ channelId: `channel:${props.channelId}`, threadId });
+
   const unifiedInput = createUnifiedInputManager({
     initialReplyTarget: props.initialMessagesStateSnapshot?.replyTarget,
+    storage: channelReplyTargetStorage(
+      props.channelId,
+      !!callPanel,
+      hasReplyDraft
+    ),
     defaultThreadId: callPanel?.rootId,
     // Clear any highlight left by tapping the reply flag's navigate action.
     onReplyThreadReleased: (threadId) => releaseSelectionAndTarget(threadId),
@@ -445,7 +489,11 @@ export function Channel(props: ChannelProps) {
   };
 
   const threadManager = createThreadManager(
-    props.initialMessagesStateSnapshot?.threads
+    props.initialMessagesStateSnapshot?.threads,
+    {
+      hasReplyDraft: (threadId) =>
+        !usesUnifiedInput() && hasReplyDraft(threadId),
+    }
   );
   if (callPanel) {
     threadManager.getOrCreateThreadState(callPanel.rootId).setIsExpanded(true);
@@ -571,7 +619,10 @@ export function Channel(props: ChannelProps) {
   ) => {
     const threadId = message.thread_id ?? message.id;
     const state = threadManager.getOrCreateThreadState(threadId);
-    const beforeSnapshot = state.replyInputState();
+    // An open reply box holds a draft it restored from storage without
+    // reporting it, so ask the box first; the quote goes above that draft.
+    const beforeSnapshot =
+      state.replyInputHandle?.()?.snapshot() ?? state.replyInputState();
     const nextSnapshot: InputSnapshot = {
       value: buildReplyTargetValue({
         channelId: props.channelId,
@@ -705,6 +756,7 @@ export function Channel(props: ChannelProps) {
 
   const findBar = createChannelFindBar({
     channelId: () => props.channelId,
+    viewerId: userId,
     goToMessage,
     clearSelection,
     isMessageLoaded: (id) => messageIndex.keys.includes(id),
@@ -876,6 +928,7 @@ export function Channel(props: ChannelProps) {
   const onThreadListReady = (navigation: ThreadListNavigation) => {
     setThreadListNavigation(navigation);
     finishLatestNavigation();
+    if (restoreAroundMessageId) targetMessageController.completeRestore();
     return () =>
       setThreadListNavigation((current) =>
         current === navigation ? undefined : current
@@ -890,6 +943,7 @@ export function Channel(props: ChannelProps) {
       goToLatest,
       getMessagesStateSnapshot,
       focusInput: () => channelInputHandle()?.focus(),
+      openFind: findBar.open,
     });
   });
 
@@ -935,7 +989,14 @@ export function Channel(props: ChannelProps) {
                         class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
                         controller={findBar}
                         direction="desc"
-                      />
+                      >
+                        <FindBar.SubmitButton />
+                        <ChannelFindField />
+                        <FindBar.Count />
+                        <FindBar.PreviousButton />
+                        <FindBar.NextButton />
+                        <FindBar.CloseButton />
+                      </FindBar>
                     </Show>
                     <Show
                       when={rowKeys().length > 0}
@@ -954,12 +1015,7 @@ export function Channel(props: ChannelProps) {
                       <div
                         class={cn(
                           'relative flex-1 min-h-0',
-                          callPanel && '[container-type:size]',
-                          // Contains layout, so only while its checks may show.
-                          !callPanel &&
-                            !isTouchDevice() &&
-                            notificationGutter.flagOn() &&
-                            '@container/channel-pane'
+                          callPanel && '[container-type:size]'
                         )}
                         ref={setThreadListContainerEl}
                       >
@@ -986,6 +1042,7 @@ export function Channel(props: ChannelProps) {
                               }
                               onReady={onThreadListReady}
                               onScroll={onThreadListScroll}
+                              anchorable={(key) => messageById().has(key)}
                               onUserNavigation={cancelLatestNavigation}
                               initialPosition={
                                 targetMessageController.activeTargetMessageId()
@@ -993,7 +1050,8 @@ export function Channel(props: ChannelProps) {
                                       type: 'element',
                                       id: targetMessageController.activeTargetMessageId()!,
                                     }
-                                  : props.initialMessagesStateSnapshot?.scroll
+                                  : props.initialMessagesStateSnapshot
+                                        ?.scroll && !restoreLost()
                                     ? {
                                         type: 'restore',
                                         snapshot:
@@ -1094,9 +1152,6 @@ export function Channel(props: ChannelProps) {
                                               hideTriggeredBy={
                                                 !!channel()?.agentDm
                                               }
-                                              gutter={notificationGutter.threadGutter(
-                                                item.id
-                                              )}
                                               data={m}
                                               parent={() => ({
                                                 type: 'channel',

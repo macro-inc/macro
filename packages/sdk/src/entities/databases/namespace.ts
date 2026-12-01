@@ -46,7 +46,7 @@ import { SavedQuery, type SaveQueryOptions } from './saved-query';
  * | Values | Column type |
  * | --- | --- |
  * | a person: host, owner, assignee, attendee, author | person column, `entity(USER)` |
- * | a Macro document, task, company, call, channel or project | `entity(DOCUMENT)`, `entity(TASK)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
+ * | a Macro document, task, project, company, call, channel or folder | `entity(DOCUMENT)`, `entity(TASK)`, `entity(INITIATIVE)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
  * | a row of another table in the database | relation |
  * | a status, stage or category | select; `select[]` or tag for several |
  * | money, counts, scores | number |
@@ -72,7 +72,7 @@ import { SavedQuery, type SaveQueryOptions } from './saved-query';
  *
  * **Verify.** After a change, read back the affected schema or rows before claiming success. After an ambiguous failure, inspect the current state before retrying a create or insert. Never describe a proposed change as saved.
  *
- * **Answers.** Answer a question about the data, or a request for a chart, with a saved live query block beside a sentence stating the answer, never with a block you wrote or edited yourself: run the `SELECT` with `database.query`, save exactly that SQL with `database.saveQuery` (or `macro.databases.saveQuery` when it spans databases), and put its `toBlock()` in the document. Restyle an answer with `withView`; to ask something else, save a new question. A query result, a saved question, and a document containing its block are different outcomes: say which happened.
+ * **Answers.** Answer a question about the data, or a request for a chart of it, with a saved live query block beside a sentence stating the answer, never with a block you wrote or edited yourself: run the `SELECT` with `database.query`, save exactly that SQL with `database.saveQuery` (or `macro.databases.saveQuery` when it spans databases), and put its `toBlock()` in the document. Restyle an answer with `withView`; to ask something else, save a new question. A query result, a saved question, and a document containing its block are different outcomes: say which happened.
  */
 export class DatabaseNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -92,8 +92,8 @@ export class DatabaseNamespace {
   /**
    * Save a `SELECT` whose tables come from more than one database as a live
    * question; use {@link Database.saveQuery} when every table is in one
-   * database. Answer a question about the data, or a request for a chart,
-   * with this: run the SQL with {@link query} first, then save exactly that
+   * database. Answer a question about the data, or a request for a chart of
+   * it, with this: run the SQL with {@link query} first, then save exactly that
    * SQL. The server refuses anything but one `SELECT` that compiles across
    * the caller's databases, and chart columns it does not return. Put
    * {@link SavedQuery.toBlock} in a document verbatim.

@@ -43,6 +43,7 @@
 
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -53,16 +54,23 @@ import {
 } from '@urql/core';
 import { type DocumentNode, Kind, parse } from 'graphql';
 import { match } from 'ts-pattern';
+import {
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
 import { UNKNOWN_CACHE_GENERATION } from '../generation-mirror';
+import { CacheSettlementUnwrittenError } from '../host/errors';
 import type { CacheHost } from '../host/types';
 import type {
   ClaimedMutation,
+  CommitOptimisticWriteResult,
   EnqueueOptimisticMutationResult,
   MutationClaim,
   MutationLease,
   QueryRevalidationWire,
 } from '../protocol';
 import { cacheSessionGeneration } from '../session-generation';
+import { onlyEffectErrors } from './effect-errors';
 import type { MutationQueueOwner } from './mutation-queue-owner';
 import {
   failureDetails,
@@ -138,6 +146,9 @@ export type QueueAttemptContext = AttemptToken & {
   mutation?: ClaimedMutation;
   attemptCount: number;
   serverFailureCount: number;
+  /** A kept response that committed without its rows: its lists are read
+   * again when it is applied. */
+  rowsMissing?: boolean;
   /** Transport-only metadata; urql drops the response on error-free payloads. */
   response?: Response;
   telemetry?: MutationAttemptTelemetry;
@@ -163,11 +174,13 @@ export function queueAttemptOf(op: Operation): QueueAttemptContext | undefined {
 
 function withQueueAttempt(
   op: Operation,
-  attempt: QueueAttemptContext
+  attempt: QueueAttemptContext,
+  trace?: TraceContext
 ): Operation {
   return makeOperation(op.kind, op, {
     ...op.context,
     [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+    ...(trace && { [TRACE_PARENT_CONTEXT_KEY]: trace }),
   });
 }
 
@@ -264,7 +277,12 @@ function mutationErrorCode(
 }
 
 /** Server response kept until its local commit succeeds. */
-type ConfirmedMutation = { transactionId: string; result: OperationResult };
+type ConfirmedMutation = {
+  transactionId: string;
+  result: OperationResult;
+  /** Its effect errors were cleared before it was kept. */
+  rowsMissing: boolean;
+};
 
 /** Phase of the claimed queue head; at most one attempt is active. */
 type HeadState =
@@ -552,16 +570,30 @@ export function createMutationQueueRunner(
     attemptTelemetry: MutationAttemptTelemetry,
     markSent: () => void
   ): Promise<void> {
+    const admissionTraceparent = claimed.clientMetadata?.admissionTraceparent;
+    const admissionTrace =
+      typeof admissionTraceparent === 'string'
+        ? Telemetry.remoteContext(admissionTraceparent)
+        : undefined;
     const confirmed = confirmedOf(head);
     if (confirmed?.transactionId === claimed.transactionId) {
       // claim → settling: re-apply the server's response before admission
       // hooks run, so they can never veto or resend a confirmed head.
       if (!transition(attempt, { kind: 'settling', confirmed })) return;
       deferredUntil = undefined;
-      await writeThrough({
-        ...confirmed.result,
-        operation: withQueueAttempt(confirmed.result.operation, attempt),
-      });
+      attempt.rowsMissing = confirmed.rowsMissing;
+      const settle = () =>
+        writeThrough({
+          ...confirmed.result,
+          operation: withQueueAttempt(
+            confirmed.result.operation,
+            attempt,
+            attemptTelemetry.traceContext()
+          ),
+        });
+      await (admissionTrace
+        ? attemptTelemetry.run(settle, admissionTrace)
+        : settle());
       resolveLiveOperationsAsQueued();
       return;
     }
@@ -658,13 +690,16 @@ export function createMutationQueueRunner(
       liveQueuedOps.delete(claimed.transactionId);
       live.resolveRoute(undefined);
       markSent();
-      attemptTelemetry.sent('live');
+      attemptTelemetry.sent('live', mutationTraceParentOf(live.operation));
       forward(
         withQueueRequestTimeout(withQueueAttempt(live.operation, attempt))
       );
     } else {
       let replayOperation: Operation | undefined;
-      attemptTelemetry.sent('replay');
+      attemptTelemetry.sent('replay', admissionTrace);
+      // No caller is left to name a trace, so the reads the reply starts
+      // join this attempt's.
+      const parent = attemptTelemetry.traceContext();
       try {
         const replay = client.mutation(
           replayDocument(claimed.query, claimed.operationName),
@@ -672,6 +707,7 @@ export function createMutationQueueRunner(
           {
             requestPolicy: 'network-only',
             [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+            ...(parent && { [TRACE_PARENT_CONTEXT_KEY]: parent }),
           }
         );
         await replay.toPromise().then((result) => {
@@ -1133,6 +1169,7 @@ export function createMutationQueueRunner(
       | 'permanently-failed' = 'queued';
     let outcome: MutationAttemptOutcome = 'detached';
     let details: MutationAttemptDetails = {};
+    let cacheEffectsApplied: boolean | undefined;
     const response = result.error?.response ?? attempt.response;
     try {
       const httpServerFailure = (response?.status ?? 0) >= 500;
@@ -1148,6 +1185,16 @@ export function createMutationQueueRunner(
           }),
         };
       }
+      // The write committed and only its returned rows failed: settle it, and
+      // read the lists again below, rather than retry or roll back a write
+      // the server kept. A server failure keeps its retry. A kept response
+      // had its errors cleared already.
+      const rowsMissing =
+        attempt.rowsMissing === true ||
+        (!httpServerFailure &&
+          result.data != null &&
+          onlyEffectErrors(result.error));
+      if (rowsMissing) result = { ...result, error: undefined };
       if (result.error || result.data == null) {
         details = failureDetails(result.error, response);
         let retry = false;
@@ -1234,6 +1281,7 @@ export function createMutationQueueRunner(
         const confirmed: ConfirmedMutation = {
           transactionId: attempt.transactionId,
           result,
+          rowsMissing,
         };
         if (!transition(attempt, confirm(confirmed))) return detachedResult();
         await recordAttemptResult(attempt, result, false);
@@ -1242,18 +1290,39 @@ export function createMutationQueueRunner(
           typeof op.context.cacheSessionGeneration === 'string'
             ? op.context.cacheSessionGeneration
             : UNKNOWN_CACHE_GENERATION;
-        const committed = await host.commitOptimisticWrite(
-          attempt.transactionId,
-          claim,
-          {
-            ...deps.cacheDocument(op),
-            data: result.data,
-            generation: snapshotGeneration,
-          }
-        );
+        const commitStartedAt = Date.now();
+        let committed: CommitOptimisticWriteResult;
+        try {
+          committed = await host.commitOptimisticWrite(
+            attempt.transactionId,
+            claim,
+            {
+              ...deps.cacheDocument(op),
+              data: result.data,
+              generation: snapshotGeneration,
+            }
+          );
+        } catch (error) {
+          // A commit that failed after a long wait still says how long.
+          details = { ...details, commitMs: Date.now() - commitStartedAt };
+          throw error;
+        }
+        const commitTiming = {
+          commitMs: Date.now() - commitStartedAt,
+          commitEngine: committed.engine,
+        };
+        details = { ...details, ...commitTiming };
         if (!transition(attempt, forgetConfirmed)) return detachedResult();
         settled = true;
-        for (const error of committed.identityErrors ?? []) {
+        const cacheErrors = [...(committed.identityErrors ?? [])];
+        if (committed.unwritableResponse !== undefined)
+          cacheErrors.push(committed.unwritableResponse);
+        // The response's effects apply only when its content was written, under
+        // the cache session it was read in.
+        const applies =
+          committed.unwritableResponse === undefined &&
+          cacheSessionGeneration.isCurrent(snapshotGeneration);
+        for (const error of cacheErrors) {
           try {
             options.onCacheError?.(new Error(error), op);
           } catch {
@@ -1277,7 +1346,11 @@ export function createMutationQueueRunner(
             ? 'superseded'
             : 'permanently-failed';
           outcome = replacementTransactionId ? 'superseded' : 'rolled-back';
-          details = { failure: 'local', errorCode: 'LOCAL_COMMIT_FAILED' };
+          details = {
+            ...commitTiming,
+            failure: 'local',
+            errorCode: 'LOCAL_COMMIT_FAILED',
+          };
           if (!replacementTransactionId) {
             fireAndForget(
               deps.revalidate(committed.revalidations ?? [], op),
@@ -1288,8 +1361,7 @@ export function createMutationQueueRunner(
           replacementTransactionId = committed.replacementTransactionId;
           disposition = 'superseded';
           outcome = 'superseded';
-          if (cacheSessionGeneration.isCurrent(snapshotGeneration))
-            await deps.deleteReportedRecords(result);
+          if (applies) await deps.deleteReportedRecords(result);
           else
             await deps.revalidate(
               committed.revalidations ?? [],
@@ -1299,8 +1371,9 @@ export function createMutationQueueRunner(
             );
         } else {
           disposition = 'committed';
+          cacheEffectsApplied = applies;
           outcome = 'committed';
-          if (!cacheSessionGeneration.isCurrent(snapshotGeneration)) {
+          if (!applies) {
             await deps.revalidate(
               committed.revalidations ?? [],
               op,
@@ -1314,11 +1387,16 @@ export function createMutationQueueRunner(
               isCurrent(attempt)
             );
             if (replay) await replay;
+            // The saved reads cover only the lists the cache cannot keep.
+            // A write that committed without its rows leaves the others
+            // stale, and after a replay no caller is left to read them.
+            if (rowsMissing) details = { ...details, rowsMissing: true };
             if (isCurrent(attempt))
               await deps.revalidate(
                 committed.revalidations ?? [],
                 op,
-                deleted.attempted || replay ? undefined : committed.affectedOps
+                deleted.attempted || replay ? undefined : committed.affectedOps,
+                rowsMissing
               );
           }
         }
@@ -1335,7 +1413,14 @@ export function createMutationQueueRunner(
         // Preserve optimism and let a fresh durable claim decide.
         disposition = 'queued';
         outcome = 'ack-lost';
-        details = { ...details, retryDelayMs: QUEUE_LEASE_MS };
+        details = {
+          ...details,
+          retryDelayMs: QUEUE_LEASE_MS,
+          // A retired host refused it: no engine of this page can write it.
+          ...(error instanceof CacheSettlementUnwrittenError
+            ? { errorCode: 'LOCAL_SETTLEMENT_UNWRITTEN' }
+            : {}),
+        };
       }
     } finally {
       if (transition(attempt, release)) {
@@ -1359,6 +1444,7 @@ export function createMutationQueueRunner(
         : {
             kind: disposition,
             transactionId: attempt.transactionId,
+            ...(disposition === 'committed' ? { cacheEffectsApplied } : {}),
           }
     );
   }

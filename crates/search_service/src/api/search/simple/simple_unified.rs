@@ -179,7 +179,7 @@ fn next_content_cursor(
 
 use crate::api::search::terms::{
     drop_wordless_terms, record_term_counts, resolve_document_term_matching, split_search_terms,
-    term_matching_for_cursor, trimmed_query,
+    take_left_out_terms, term_matching_for_cursor, trimmed_query,
 };
 
 /// Per-request cap on whitespace-delimited search terms. Each term expands
@@ -204,32 +204,53 @@ fn enforce_term_limits(terms: Vec<String>) -> Result<Vec<String>, SearchError> {
     Ok(terms.into_iter().map(truncate_term).collect())
 }
 
-/// A search's terms with its email operators read out of them, then held to
+/// A search's terms with its email operators read out of them, then the
+/// words a minus leaves out, all held to [`MAX_SEARCH_TERMS`] and
+/// [`MAX_TERM_CHARS`].
+#[derive(Debug)]
+struct LimitedTerms {
+    terms: Vec<String>,
+    /// The words and phrases a minus left out, for every kind searched.
+    /// Empty when the email operators took them as mail's conditions.
+    excluded_terms: Vec<String>,
+    email_query: Option<EmailQuery>,
+}
+
+/// Reads a search's email operators, then the words a minus leaves out of
+/// what the operators leave ([`take_left_out_terms`]), and holds them to
 /// [`MAX_SEARCH_TERMS`] and [`MAX_TERM_CHARS`]. Operators are read before
 /// anything is cut to length, so a long label name is matched whole; the
-/// words left and every text condition the search applies are cut as terms
-/// are, and the typed conditions reported back are cut the same way.
+/// words left, those left out and every text condition the search applies
+/// are cut as terms are, and the typed conditions reported back are cut the
+/// same way.
 fn limited_terms(
     filters: &mut SearchEntityFilters,
     include_crm: bool,
     terms: Vec<String>,
     match_type: MatchType,
     clock: QueryClock,
-) -> Result<(Vec<String>, Option<EmailQuery>), SearchError> {
+) -> Result<LimitedTerms, SearchError> {
     if terms.len() > MAX_SEARCH_TERMS {
         return Err(SearchError::TooManyTerms);
     }
     let (terms, mut email_query) =
         apply_email_operators(filters, include_crm, terms, match_type, clock);
-    if terms.len() + filters.email_filters.text_matches.len() > MAX_SEARCH_TERMS {
+    let (terms, excluded_terms) = take_left_out_terms(terms, match_type);
+    let text_matches = filters.email_filters.text_matches.len();
+    if terms.len() + excluded_terms.len() + text_matches > MAX_SEARCH_TERMS {
         return Err(SearchError::TooManyTerms);
     }
     let terms = enforce_term_limits(terms)?;
+    let excluded_terms = excluded_terms.into_iter().map(truncate_term).collect();
     truncate_text_matches(&mut filters.email_filters);
     if let Some(query) = &mut email_query {
         truncate_text_matches(&mut query.filters);
     }
-    Ok((terms, email_query))
+    Ok(LimitedTerms {
+        terms,
+        excluded_terms,
+        email_query,
+    })
 }
 
 /// A search's terms with every operator read out of them, and what the
@@ -237,18 +258,24 @@ fn limited_terms(
 #[derive(Debug)]
 struct ReadQuery {
     terms: Vec<String>,
+    /// The words and phrases a minus left out, for every kind searched.
+    excluded_terms: Vec<String>,
     email_query: Option<EmailQuery>,
     typed: SearchOperators,
     conditions: TypedConditions,
     /// CRM companies stay in only when no operator was read: none can meet
     /// one.
     include_crm: bool,
+    /// `from:me` (true) or `-from:me` (false), as either reader read it.
+    from_me: Option<bool>,
 }
 
 /// Reads the operators that choose kinds and name tasks, tags, inboxes and
-/// channels, then the email operators from the terms they leave
-/// ([`limited_terms`]). Only email is searched by its conditions alone,
-/// since every other kind's index matches words.
+/// channels, then the email operators and the words a minus leaves out from
+/// the terms they leave ([`limited_terms`]). Only email is searched by its
+/// conditions alone, since every other kind's index matches words: a word
+/// left out with no word to search beside it is refused as operators alone
+/// are.
 fn read_query(
     filters: &mut SearchEntityFilters,
     include_crm: bool,
@@ -262,7 +289,11 @@ fn read_query(
     }
     let (mut typed, conditions) = apply_search_operators(filters, terms, match_type, user_id)?;
     let include_crm = include_crm && typed.operators == 0;
-    let (terms, email_query) = limited_terms(
+    let LimitedTerms {
+        terms,
+        excluded_terms,
+        email_query,
+    } = limited_terms(
         filters,
         include_crm,
         std::mem::take(&mut typed.terms),
@@ -270,25 +301,46 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
-    if typed.operators > 0 && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
+    // Alone, a sender or an `in:` name searches the mail it reaches, as
+    // Mail's operators do: channels and calls need a word to match.
+    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+        filters.should_include_channels = false;
+        filters.should_include_call_records = false;
+    }
+    let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
+    if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
         return Err(SearchError::OperatorsNeedAWord);
     }
+    let from_me = match (
+        conditions.from_me,
+        email_query.as_ref().and_then(|query| query.from_me),
+    ) {
+        (Some(typed), Some(mail)) if typed != mail => {
+            filters.should_include_emails = false;
+            None
+        }
+        (typed, mail) => typed.or(mail),
+    };
     Ok(ReadQuery {
         terms,
+        excluded_terms,
         email_query,
         typed,
         conditions,
         include_crm,
+        from_me,
     })
 }
 
-/// The text names are matched with: the query as typed, or the words the
-/// typed operators leave once they read any.
-fn name_search_term(query: &str, typed: &SearchOperators, terms: &[String]) -> String {
-    if typed.operators > 0 {
-        terms.join(" ")
-    } else {
-        query.to_string()
+impl ReadQuery {
+    /// The text names are matched with: the query as typed, or the words
+    /// left once typed operators or a minus took any out.
+    fn name_search_term(&self, query: &str) -> String {
+        if self.typed.operators > 0 || !self.excluded_terms.is_empty() {
+            self.terms.join(" ")
+        } else {
+            query.to_string()
+        }
     }
 }
 
@@ -465,16 +517,18 @@ where
 }
 
 /// The span of one unified search. It carries what a slow search is filtered
-/// by: who called, the mode, and sizes. The request itself stays off it, since
-/// the query and the filter values are whatever the user typed or picked.
+/// by: who called (by their FusionAuth id, never the email-form user id, and
+/// only when the caller has one: internal callers often don't), the mode, and
+/// sizes. The request itself stays off it, since the query and the filter
+/// values are whatever the user typed or picked.
 fn unified_search_span(
     user: &MacroUserAuthentication,
     query_params: &SearchPaginationParams,
     req: &UnifiedSearchRequest,
 ) -> tracing::Span {
-    tracing::info_span!(
+    let span = tracing::info_span!(
         "perform_unified_search",
-        user_id = %user.user_context.user_id,
+        fusionauth_user_id = tracing::field::Empty,
         search.caller = caller_label(user),
         search.caller_agent = user.agent_id.is_some(),
         search.search_on = %req.search_on,
@@ -485,6 +539,7 @@ fn unified_search_span(
         search.dropped_terms = tracing::field::Empty,
         search.email_operators = tracing::field::Empty,
         search.typed_operators = tracing::field::Empty,
+        search.excluded_terms = tracing::field::Empty,
         search.term_matching = tracing::field::Empty,
         search.term_matching_from_cursor = tracing::field::Empty,
         search.email_shared_capped = tracing::field::Empty,
@@ -499,7 +554,12 @@ fn unified_search_span(
         search.rate_limit = tracing::field::Empty,
         search.rate_limit_remaining = tracing::field::Empty,
         search.rate_limit_wait_ms = tracing::field::Empty,
-    )
+    );
+    let fusion_user_id = user.user_context.fusion_user_id.as_str();
+    if !fusion_user_id.is_empty() {
+        span.record("fusionauth_user_id", fusion_user_id);
+    }
+    span
 }
 
 /// The entity types a search reaches, as one sorted span value: the
@@ -563,9 +623,10 @@ pub(in crate::api::search) async fn perform_unified_search(
                 error,
                 SearchError::RateLimited { .. }
                     | SearchError::OperatorsNeedAWord
-                    | SearchError::TagConditionsDontCombine
                     | SearchError::SpeakersDontCombine
+                    | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
+                    | SearchError::TooManyPersonNames(_)
             ) {
                 tracing::error!(error = %error);
             }
@@ -646,7 +707,7 @@ async fn search_unified_sources(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let search_on = req.search_on;
@@ -695,10 +756,10 @@ async fn search_unified_sources(
     // Tags, by contrast, are indexed on every taggable source, each of which
     // applies the tag filter itself (see the per-source gating below).
     let property_filter_args = to_property_filter_args(&req.filters.property_filters);
-    let requested_tags = TagFilter {
-        option_ids: req.filters.tag_option_ids.clone(),
-        match_all: req.filters.tag_filter_mode == item_filters::TagFilterMode::All,
-    };
+    let requested_tags = TagFilter::requested(
+        req.filters.tag_option_ids.clone(),
+        req.filters.tag_filter_mode == item_filters::TagFilterMode::All,
+    );
 
     // CRM is opt-in: it only runs when the caller resolved a team receipt
     // (set only when `include_crm` is true and the user has a qualifying
@@ -707,18 +768,7 @@ async fn search_unified_sources(
 
     let calendar_event_scope = req.calendar_event_scope;
     let mut search_filters = SearchEntityFilters::from(req.filters);
-    let ReadQuery {
-        terms: search_terms,
-        email_query,
-        typed,
-        conditions:
-            TypedConditions {
-                property_filters: typed_property_filters,
-                excluded_sub_types,
-                names_senders,
-            },
-        include_crm,
-    } = read_query(
+    let read = read_query(
         &mut search_filters,
         include_crm,
         search_terms,
@@ -726,6 +776,22 @@ async fn search_unified_sources(
         clock,
         user_id.as_ref(),
     )?;
+    let name_search_term = read.name_search_term(&terms[0]);
+    let ReadQuery {
+        terms: search_terms,
+        excluded_terms,
+        email_query,
+        typed,
+        conditions:
+            TypedConditions {
+                property_filters: typed_property_filters,
+                excluded_sub_types,
+                names_senders,
+                from_me: _,
+            },
+        include_crm,
+        from_me,
+    } = read;
     let mut property_filter_args = property_filter_args;
     property_filter_args.extend(typed_property_filters);
     record_term_counts(
@@ -738,6 +804,7 @@ async fn search_unified_sources(
         email_query.as_ref().map_or(0, |query| query.operators),
     );
     tracing::Span::current().record("search.typed_operators", typed.operators);
+    tracing::Span::current().record("search.excluded_terms", excluded_terms.len());
     let requested_sessions = search_filters
         .agent_session_filters
         .ids
@@ -759,8 +826,8 @@ async fn search_unified_sources(
     }
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
-    // Tag, inbox and channel names resolve for the caller in their turn.
-    let typed_names = typed.names();
+    // Tag, inbox, channel and people's names resolve for the caller in their turn.
+    let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
         NamedIds::default()
     } else {
@@ -769,14 +836,18 @@ async fn search_unified_sources(
             .await
             .map_err(|error| SearchError::InternalError(anyhow::anyhow!("{error}")))?
     };
-    let TagFilter {
-        option_ids: tag_option_ids,
-        match_all: match_all_tags,
-    } = apply_names(&typed, &named, &mut search_filters, requested_tags)?;
+    let (TagFilter { groups: tag_groups }, named_property_filters) = apply_names(
+        &typed,
+        &named,
+        &mut search_filters,
+        requested_tags,
+        user_id.as_ref(),
+    );
+    property_filter_args.extend(named_property_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
     // rows the filter was actually applied to.
-    let tags_active = !tag_option_ids.is_empty();
+    let tags_active = !tag_groups.is_empty();
 
     // CRM is opt-in: only when the caller asks for it does this resolve a
     // team membership and mint a capability receipt. No membership → empty
@@ -867,7 +938,13 @@ async fn search_unified_sources(
                     user_organization_id,
                     should_include_chats,
                 ),
-                email_search(ctx, &user_id, &email_filters, should_include_emails),
+                email_search(
+                    ctx,
+                    &user_id,
+                    &email_filters,
+                    should_include_emails,
+                    from_me
+                ),
                 project_filters.filter_to_search_args(
                     ctx,
                     user_id.as_ref(),
@@ -922,13 +999,11 @@ async fn search_unified_sources(
     filter_document_response.terms = search_terms.clone();
     filter_document_response.property_filters = property_filter_args;
     filter_document_response.excluded_sub_types = excluded_sub_types;
-    filter_document_response.tag_option_ids = tag_option_ids.clone();
-    filter_document_response.match_all_tags = match_all_tags;
+    filter_document_response.tag_groups = tag_groups.clone();
     filter_document_response.term_matching = document_term_matching;
     filter_channel_response.terms = search_terms.clone();
     filter_chat_response.terms = search_terms.clone();
-    filter_chat_response.tag_option_ids = tag_option_ids.clone();
-    filter_chat_response.match_all_tags = match_all_tags;
+    filter_chat_response.tag_groups = tag_groups.clone();
     let email_searchable = email.is_some();
     let (mut filter_email_response, email_hit_states) = match email {
         Some(EmailSearch {
@@ -944,19 +1019,13 @@ async fn search_unified_sources(
         None => Default::default(),
     };
     filter_email_response.terms = email_terms.clone();
-    filter_email_response.tag_option_ids = tag_option_ids.clone();
-    filter_email_response.match_all_tags = match_all_tags;
+    filter_email_response.tag_groups = tag_groups.clone();
     filter_call_record_response.terms = search_terms.clone();
-    filter_call_record_response.tag_option_ids = tag_option_ids.clone();
-    filter_call_record_response.match_all_tags = match_all_tags;
+    filter_call_record_response.tag_groups = tag_groups.clone();
     filter_project_response.terms = search_terms.clone();
-    filter_project_response.tag_option_ids = tag_option_ids.clone();
-    filter_project_response.match_all_tags = match_all_tags;
+    filter_project_response.tag_groups = tag_groups.clone();
     filter_calendar_event_response.terms = search_terms.clone();
-    filter_calendar_event_response.tag_option_ids = tag_option_ids;
-    filter_calendar_event_response.match_all_tags = match_all_tags;
-
-    let name_search_term = name_search_term(&terms[0], &typed, &search_terms);
+    filter_calendar_event_response.tag_groups = tag_groups;
 
     // Extract individual cursors from the combined cursor (SearchCursorOption)
     // Clone for use in async blocks and for cursor regeneration
@@ -1000,6 +1069,7 @@ async fn search_unified_sources(
             },
         },
         user_id: user_id.as_ref().to_string(),
+        excluded_terms: excluded_terms.clone(),
         page: 0, // With cursor-based pagination, we always start from "page 0" relative to cursor
         page_size,
         cursor: content_cursor_for_search,
@@ -1132,8 +1202,8 @@ async fn search_unified_sources(
                                 chat_ids: filter_chat_response.chat_ids,
                             },
                             name_search_term.clone(),
-                            &filter_chat_response.tag_option_ids,
-                            filter_chat_response.match_all_tags,
+                            &excluded_terms,
+                            &filter_chat_response.tag_groups,
                             page_size,
                             chat_cursor_for_search,
                         )
@@ -1159,6 +1229,7 @@ async fn search_unified_sources(
                         &user_id,
                         &channel_filters,
                         name_search_term.clone(),
+                        &excluded_terms,
                         match_type == MatchType::Exact,
                         page_size,
                         channel_name_cursor_for_search,
@@ -1190,6 +1261,7 @@ async fn search_unified_sources(
                         access,
                         &crm_company_filters,
                         name_search_term.clone(),
+                        &excluded_terms,
                         page_size,
                         crm_cursor_for_search,
                     )
@@ -1379,7 +1451,6 @@ pub async fn handler(
     let user = &authorization.authorization.user;
 
     tracing::info!(
-        user_id = user.user_context.user_id,
         search_on = ?req.search_on,
         "simple_unified_search"
     );

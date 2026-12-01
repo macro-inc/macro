@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   platform: 'web',
   touch: false,
   openSettings: vi.fn(),
+  splitContent: undefined as { type: string; id: string } | undefined,
+  activeTabId: undefined as string | undefined,
 }));
 
 vi.mock('@app/lib/analytics/analytics-context', () => ({
@@ -15,13 +17,15 @@ vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false }),
 }));
 vi.mock('@app/signal/splitLayout', () => ({
-  globalSplitManager: () => undefined,
+  globalSplitManager: () => ({
+    activeSplit: () => ({ content: () => mocks.splitContent }),
+  }),
 }));
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({
     openSettings: mocks.openSettings,
     openSettingsInSplit: vi.fn(),
-    activeTabId: () => undefined,
+    activeTabId: () => mocks.activeTabId,
   }),
 }));
 vi.mock('@core/context/user', () => ({
@@ -45,6 +49,8 @@ afterEach(() => {
   cleanup();
   mocks.platform = 'web';
   mocks.touch = false;
+  mocks.splitContent = undefined;
+  mocks.activeTabId = undefined;
   vi.clearAllMocks();
 });
 
@@ -71,5 +77,21 @@ describe('rail Downloads button', () => {
     render(() => <DownloadsButton />);
     fireEvent.click(screen.getByRole('button', { name: 'Downloads' }));
     expect(mocks.openSettings).toHaveBeenCalledExactlyOnceWith('Downloads');
+  });
+
+  it('marks itself active on the Downloads settings page', () => {
+    mocks.splitContent = { type: 'component', id: 'settings' };
+    mocks.activeTabId = 'Downloads';
+    render(() => <DownloadsButton />);
+    const button = screen.getByRole('button', { name: 'Downloads' });
+    expect(button.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('is not active on another settings page', () => {
+    mocks.splitContent = { type: 'component', id: 'settings' };
+    mocks.activeTabId = 'Account';
+    render(() => <DownloadsButton />);
+    const button = screen.getByRole('button', { name: 'Downloads' });
+    expect(button.hasAttribute('aria-current')).toBe(false);
   });
 });

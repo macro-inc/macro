@@ -10,14 +10,23 @@
 
 use std::fmt;
 
-/// The in-VPC self-hosted runner with network access to the databases. Stays
-/// off Namespace deliberately — migrations need to reach RDS.
+/// The in-VPC self-hosted runner with network access to RDS. Jobs here must not
+/// build anything. Build on Namespace and pass the runner prebuilt tools.
 pub const DB_MIGRATOR: &str = "db-migrator";
 
 /// The GitHub-hosted larger runner that builds the Rust CI custom image. Its
 /// CPU, RAM and disk stay at or below the smallest runner size that should be
 /// allowed to use the image.
 pub const RUST_CI_IMAGE_GENERATION: &str = "linux-rust-ci-image-generation-small";
+
+/// GitHub's hosted Linux image, for a job that must still run when Namespace
+/// or the in-VPC runner gives the deploys none. It has Node, `jq` and `curl`.
+pub const GITHUB_LINUX: &str = "ubuntu-latest";
+
+/// The GitHub-hosted Windows Server 2025 runner that launches the desktop app.
+/// [`Runner::Windows`] runs jobs elevated in non-interactive session 0, where
+/// WebView2 cannot start.
+pub const GITHUB_WINDOWS: &str = "windows-2025";
 
 /// A Namespace runner profile. The set of profiles we're allowed to target is
 /// closed; `Display` renders the `runs-on` label.
