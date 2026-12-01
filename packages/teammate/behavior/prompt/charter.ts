@@ -18,6 +18,9 @@ import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
 import secretsGuidance from '../capabilities/secrets/guidance.md' with {
   type: 'text',
 };
+import workersGuidance from '../capabilities/workers/guidance.md' with {
+  type: 'text',
+};
 import intro from './charter/intro.md' with { type: 'text' };
 import macro from './charter/macro.md' with { type: 'text' };
 import memory from './charter/memory.md' with { type: 'text' };
@@ -40,6 +43,7 @@ const before = [
   captchaGuidance,
   secretsGuidance,
   mailboxGuidance,
+  workersGuidance,
   self,
 ].map((section) => fill(section));
 
