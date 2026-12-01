@@ -281,7 +281,8 @@ export function createProjectDetailQuery(
   registerProjectRevalidation(
     client,
     () => enabled() && Boolean(userId() && projectId()),
-    () => refetchGraphqlInitiativeProperties(projectId())
+    () => refetchGraphqlInitiativeProperties(projectId()),
+    projectId
   );
   return createAuthorizedProjectQuery(
     InitiativeDocument,

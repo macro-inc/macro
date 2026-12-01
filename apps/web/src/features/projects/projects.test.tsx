@@ -26,7 +26,9 @@ const mocks = vi.hoisted(() => ({
   graphql: undefined as Client | undefined,
   get: vi.fn(),
   changeIcon: vi.fn(),
-  revalidators: [] as (() => Promise<void>)[],
+  revalidators: [] as ((
+    entities: ReadonlySet<string> | null
+  ) => Promise<unknown> | void)[],
   refetchProperties: vi.fn(async (_id: string) => {}),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -436,7 +438,7 @@ it('keeps the list mounted while a cold identity read settles', async () => {
   expect(view.queryByText('Suspended')).toBeNull();
 });
 
-it("rereads an open project's tags when another member's change is pushed", async () => {
+it("rereads an open project's tags only for pushes that name it", async () => {
   setupGraphql();
   const { client } = controlledClient();
   mocks.refetchProperties.mockClear();
@@ -450,8 +452,23 @@ it("rereads an open project's tags when another member's change is pushed", asyn
   });
   expect(mocks.refetchProperties).not.toHaveBeenCalled();
   // The detail read itself stays in flight; only the tags read is checked.
-  for (const refresh of mocks.revalidators)
-    fireAndForget(refresh(), 'projects.test.revalidate');
+  const push = (entities: ReadonlySet<string> | null) => {
+    for (const refresh of mocks.revalidators)
+      fireAndForget(
+        Promise.resolve(refresh(entities)),
+        'projects.test.revalidate'
+      );
+  };
+  push(new Set(['other-project']));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mocks.refetchProperties).not.toHaveBeenCalled();
+  push(new Set(['launch']));
+  await vi.waitFor(() =>
+    expect(mocks.refetchProperties).toHaveBeenCalledWith('launch')
+  );
+  mocks.refetchProperties.mockClear();
+  push(null);
   await vi.waitFor(() =>
     expect(mocks.refetchProperties).toHaveBeenCalledWith('launch')
   );

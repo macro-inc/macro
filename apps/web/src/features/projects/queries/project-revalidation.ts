@@ -1,4 +1,5 @@
 import {
+  type ActivityInvalidation,
   registerActivityRevalidator,
   revalidateActivityQueries,
 } from '@queries/activity/push-registry';
@@ -44,15 +45,19 @@ export function refreshProjectReferences(client = getGraphqlSoupClient()) {
  * an activity push, the Soup websocket connecting or reconnecting, or one of
  * the app's own project writes (`refreshProjectQueries`). Nothing reads it on
  * a timer or on focus, so a share, unshare or membership change reaches an
- * open project only with one of those or a reopen.
+ * open project only with one of those or a reopen. With `entityId`, a push
+ * that names other entities skips this read; reconnects still run it.
  */
 export function registerProjectRevalidation(
   client: () => Client,
   enabled: () => boolean,
-  refetch: () => Promise<unknown>
+  refetch: () => Promise<unknown>,
+  entityId?: () => string
 ) {
   let disposed = false;
-  const refresh = createTrailingRefetch(() => !disposed && enabled(), refetch);
+  const run = createTrailingRefetch(() => !disposed && enabled(), refetch);
+  const refresh = (entities: ActivityInvalidation) =>
+    entities && entityId && !entities.has(entityId()) ? undefined : run();
   onCleanup(registerActivityRevalidator({ client, refresh }));
   onCleanup(() => {
     disposed = true;
