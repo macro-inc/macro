@@ -1,5 +1,218 @@
-import { describe, expect, it } from 'vitest';
+/** @vitest-environment jsdom */
+import type { TaskBoardMove } from '@app/features/tasks-view/core/task-board';
+import type { GithubPullRequestEntity } from '@entity';
+import { resetQueryAccountSession } from '@queries/auth/account-scope';
+import { authKeys } from '@queries/auth/keys';
+import { authServiceClient } from '@service-auth/client';
+import { cleanup, render } from '@solidjs/testing-library';
+import {
+  MutationCache,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/solid-query';
+import { ok } from 'neverthrow';
+import { createComponent, createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReviewsBoard } from '../components/ReviewsBoard';
 import { reviewsBoardAction, reviewsBoardStage } from './reviews-board';
+
+const mocks = vi.hoisted(() => ({
+  confirm: vi.fn<() => Promise<boolean>>(),
+  success: vi.fn(),
+  failure: vi.fn(),
+  move: undefined as ((request: TaskBoardMove) => Promise<boolean>) | undefined,
+}));
+const [viewer, setViewer] = createSignal('account-one');
+let client: QueryClient;
+
+vi.mock('@queries/client', () => ({
+  get queryClient() {
+    return client;
+  },
+}));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => viewer,
+  useIsAuthenticated: () => () => true,
+}));
+vi.mock('@app/features/tasks-view/components/task-board', () => ({
+  TaskBoard: {
+    Root: (props: { onMove: (request: TaskBoardMove) => Promise<boolean> }) => {
+      mocks.move = props.onMove;
+      return document.createElement('div');
+    },
+  },
+}));
+vi.mock('@block-pr/component/MergePullRequestButton', () => ({
+  confirmMergePullRequest: mocks.confirm,
+}));
+vi.mock('@service-auth/client', () => ({
+  authServiceClient: { mergeGithubPullRequest: vi.fn() },
+}));
+vi.mock('@core/component/Toast/Toast', () => ({
+  toast: { success: mocks.success, failure: mocks.failure },
+}));
+
+const review: GithubPullRequestEntity = {
+  id: 'review',
+  name: 'Review',
+  ownerId: 'account-one',
+  foreignId: 'github-review',
+  storedForId: 'account-one',
+  storedForAuthEntity: 'team',
+  type: 'foreign',
+  foreignSource: 'github_pull_request',
+  metadata: {
+    number: 42,
+    name: 'Review',
+    owner: 'owner',
+    repo: 'repo',
+    url: 'https://github.com/owner/repo/pull/42',
+    status: 'open',
+    additions: 0,
+    deletions: 0,
+    comments: [],
+    checks: [],
+    labels: [],
+  },
+};
+const move: TaskBoardMove = {
+  id: review.id,
+  fromLane: 'review',
+  toLane: 'merged',
+};
+
+beforeEach(() => {
+  client = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+  });
+  setViewer('account-one');
+  client.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'account-one',
+    authenticated: true,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  client.clear();
+  vi.clearAllMocks();
+  mocks.move = undefined;
+});
+
+function mountBoard() {
+  render(() =>
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        return createComponent(ReviewsBoard, {
+          reviews: [review],
+          mergeability: () => undefined,
+          links: {
+            linksFor: () => undefined,
+            companyName: () => undefined,
+            onOpen: vi.fn(),
+          },
+          scope: 'test',
+          hasMore: false,
+          isLoadingMore: false,
+          onLoadMore: vi.fn(),
+          onOpen: vi.fn(),
+        });
+      },
+    })
+  );
+  return mocks.move!;
+}
+
+async function replaceAccount(userId: string) {
+  await resetQueryAccountSession();
+  setViewer(userId);
+  await client.fetchQuery({
+    queryKey: authKeys.userInfo.queryKey,
+    queryFn: async () => ({ id: userId, authenticated: true }),
+    staleTime: 0,
+  });
+}
+
+describe('ReviewsBoard merge account', () => {
+  it('does not start a merge after confirmation changes the account', async () => {
+    const confirmation = Promise.withResolvers<boolean>();
+    mocks.confirm.mockReturnValue(confirmation.promise);
+    const onMove = mountBoard();
+    const result = onMove(move);
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+
+    await replaceAccount('account-two');
+    confirmation.resolve(true);
+    await expect(result).resolves.toBe(false);
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(mocks.failure).not.toHaveBeenCalled();
+  });
+
+  it('does not start a merge after an account change during real mutation startup', async () => {
+    const startup = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    client = new QueryClient({
+      mutationCache: new MutationCache({
+        onMutate: async () => {
+          startup.resolve();
+          await release.promise;
+        },
+      }),
+      defaultOptions: { mutations: { retry: false } },
+    });
+    client.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'account-one',
+      authenticated: true,
+    });
+    mocks.confirm.mockResolvedValue(true);
+    const onMove = mountBoard();
+    const result = onMove(move);
+    try {
+      await startup.promise;
+      await replaceAccount('account-two');
+    } finally {
+      release.resolve();
+    }
+    await expect(result).resolves.toBe(false);
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+    expect(mocks.failure).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'does not toast a stale %s merge result',
+    async (outcome) => {
+      const dispatched = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+        async () => {
+          dispatched.resolve();
+          await release.promise;
+          if (outcome === 'failure') throw new Error('merge failed');
+          return ok({
+            status: 'merged' as const,
+            sha: 'abc',
+            message: 'Merged',
+          });
+        }
+      );
+      mocks.confirm.mockResolvedValue(true);
+      const onMove = mountBoard();
+      const result = onMove(move);
+      try {
+        await dispatched.promise;
+        await replaceAccount('account-two');
+      } finally {
+        release.resolve();
+      }
+      await expect(result).resolves.toBe(false);
+      expect(mocks.failure).not.toHaveBeenCalled();
+      expect(mocks.success).not.toHaveBeenCalled();
+    }
+  );
+});
 
 const passed = { status: 'completed', conclusion: 'success' };
 const failed = { status: 'completed', conclusion: 'failure' };

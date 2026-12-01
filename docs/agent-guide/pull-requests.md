@@ -38,7 +38,8 @@ linked account. GitHub's permissions and branch protections decide every change;
 a refusal appears as a toast with GitHub's reason, and a change refreshes the PR
 status in place. Each action refreshes the PR it changed, even when navigation
 selects another PR while the request runs. Without a linked GitHub account the
-toast points to Settings.
+toast points to Settings. A sign-in change expires an open merge confirmation
+and prevents pending mutation startup from submitting it as the replacement user.
 The existing Merge button uses GitHub's preferred allowed merge method, or the
 first allowed method in squash, merge, rebase order. The server rechecks repository
 settings before merging and refuses a disabled method; commit text stays GitHub-owned.

@@ -1,9 +1,11 @@
 import { throwOnErr } from '@core/util/result';
 import type { Telemetry } from '@macro-inc/observability';
 import {
-  currentQueryAccount,
+  assertQueryAccount,
   isCurrentQueryAccount,
+  mutationQueryAccount,
 } from '@queries/auth/account-scope';
+import { useQueryAccount } from '@queries/auth/use-query-account';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -51,17 +53,20 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
+  const account = useQueryAccount();
   return useMutation(
     () => ({
-      onMutate: () => ({ account: currentQueryAccount() }),
-      mutationFn: (input: MergeGithubPullRequestInput) => {
+      meta: { queryAccount: account() },
+      mutationFn: (input: MergeGithubPullRequestInput, context) => {
+        assertQueryAccount(mutationQueryAccount(context));
         const { traceContext, target: _target, ...request } = input;
         const send = () =>
           throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
         return traceContext ? traceContext.run(send) : send();
       },
-      onSuccess: (response, input, context) => {
-        if (!isCurrentQueryAccount(context.account)) return;
+      onSuccess: (response, input, _result, context) => {
+        const owner = mutationQueryAccount(context);
+        if (!isCurrentQueryAccount(owner)) return;
         rememberMergeOperation(
           {
             owner: input.owner,
@@ -72,10 +77,9 @@ export function useMergeGithubPullRequestMutation(
           },
           response,
           'direct',
-          context.account,
+          owner,
           input.traceContext
         );
-        // Older deployed servers return only completed merges, without a status tag.
         if ((response.status ?? 'merged') === 'merged')
           invalidateMergedPullRequestCaches();
         options?.onSuccess?.(response, input);
