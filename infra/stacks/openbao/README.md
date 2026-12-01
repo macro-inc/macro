@@ -403,11 +403,10 @@ The legacy vault's, from its EFS backups.
    immutable, so this replaces the access point:
 
    ```sh
-   pulumi config set dataDirectory /aws-backup-restore_<timestamp>/openbao --stack macro-inc/dev
-   pulumi up --stack macro-inc/dev   # explicit permission required
+   pulumi config set dataDirectory /aws-backup-restore_<timestamp>/openbao --stack macro-inc/openbao/dev
    ```
 
-4. Commit the `Pulumi.dev.yaml` change. The seal key must still exist. The old
+4. Commit the `Pulumi.dev.yaml` change, merge it, and deploy it with `deploy-openbao` (env `dev`, action `up`; explicit permission required). The seal key must still exist. The old
    directory stays on the file system until you delete it.
 
 ## Prod later
