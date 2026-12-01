@@ -1,3 +1,4 @@
+import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
 import type { UserItem } from '@core/context/quickAccess';
 import type { QuickAccessListOptions } from '@core/context/quickAccess/types';
 import type { IUser } from '@core/user';
@@ -376,6 +377,22 @@ it('lists an agent only when it holds the typed words, never above a person who 
       'Eve Hart',
       'Esteban Valdez',
     ]);
+    dispose();
+  });
+});
+
+it('finds Grok Build by its former @cursor handle', () => {
+  createRoot((dispose) => {
+    const grokBuild: IUser = {
+      id: CURSOR_BOT_PRINCIPAL_ID,
+      name: 'Grok Build',
+      email: 'Grok Build',
+    };
+    const scoped = useUsersMention({
+      searchTerm: () => 'cur',
+      users: () => [esteban, grokBuild],
+    });
+    expect(scoped.users().map((item) => item.id)).toEqual([grokBuild.id]);
     dispose();
   });
 });

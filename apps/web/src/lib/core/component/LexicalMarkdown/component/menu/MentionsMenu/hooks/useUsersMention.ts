@@ -1,3 +1,4 @@
+import { CURSOR_BOT_HANDLE, isCursorBotId } from '@core/constant/cursorAgent';
 import { type UserItem, useQuickAccess } from '@core/context/quickAccess';
 import { UNANSWERED_SEARCH_LIMIT_MS } from '@core/context/quickAccess/projected-list';
 import { useEmail, useUserId } from '@core/context/user';
@@ -97,6 +98,14 @@ const GROUPS = [
  * Hook for managing user mentions in the mentions menu.
  * Handles user list retrieval, search, filtering, and special groups.
  */
+/**
+ * Cursor is now Grok Build: its bot keeps answering to `@cursor` in the
+ * search, so people who still type the old name find it.
+ */
+function formerHandle(id: string): string {
+  return isCursorBotId(id) ? ` | ${CURSOR_BOT_HANDLE}` : '';
+}
+
 export function useUsersMention(
   options: UseUsersMentionOptions
 ): UseUsersMentionResult {
@@ -148,7 +157,7 @@ export function useUsersMention(
           lastInteraction:
             quickAccess.interactionForUser(user.id) ?? user.lastInteraction,
         },
-        searchText: `${user.name || user.email} | ${user.email}`,
+        searchText: `${user.name || user.email} | ${user.email}${formerHandle(user.id)}`,
       };
     });
   });
