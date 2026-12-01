@@ -247,3 +247,45 @@ async fn a_lost_grant_stays_the_runs_reason_when_its_row_cannot_be_marked(pool: 
         "{report:?}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_stopped_by_the_daily_project_quota_says_so(pool: PgPool) {
+    let owner = teammate(&pool, "drive-project-quota", Uuid::now_v7()).await;
+    let mut reader = reader();
+    reader.listing_error = Some(|| DriveError::ProjectQuota);
+    let service = drive_service(
+        &pool,
+        Arc::new(reader),
+        Arc::new(Macro::default()),
+        TaskTracker::new(),
+    );
+
+    let _ = service
+        .prepare_workspace_import(
+            &owner,
+            ImportSource::GoogleDrive,
+            None,
+            Duration::from_secs(5),
+        )
+        .await;
+    let report = service
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::ProjectQuota),
+        "{report:?}"
+    );
+    // The kind survives the stored run, not only the live answer.
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT error_kind FROM import_run WHERE user_id = $1 AND source = 'google_drive'",
+    )
+    .bind(owner.as_ref())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.as_deref(), Some("project_quota"));
+}

@@ -408,6 +408,9 @@ pub fn explain_failure(kind: Option<RunErrorKind>, source: ImportSource) -> Stri
         Some(RunErrorKind::RateLimited) => {
             format!("{name} kept rate limiting the import; it can be tried again later")
         }
+        Some(RunErrorKind::ProjectQuota) => {
+            format!("Macro's daily {name} quota is used up; it can be tried again tomorrow")
+        }
         Some(RunErrorKind::Unreachable) => format!("{name} couldn't be reached"),
         Some(RunErrorKind::UsageRefused) => {
             "the AI work planning needs was refused (usage or billing)".to_string()

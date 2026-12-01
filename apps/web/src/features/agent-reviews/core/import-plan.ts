@@ -1014,6 +1014,10 @@ export function failureCopy(
       () =>
         `${name} is limiting requests right now. Try again in a few minutes.`
     )
+    .with(
+      'project_quota',
+      () => `Macro’s daily ${name} quota is used up. Try again tomorrow.`
+    )
     .with('unreachable', () => `${name} couldn’t be reached. Try again later.`)
     .with(
       'usage_refused',

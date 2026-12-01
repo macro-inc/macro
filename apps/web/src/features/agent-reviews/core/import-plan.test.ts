@@ -430,6 +430,7 @@ describe('importReviewPhase', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',
@@ -702,5 +703,15 @@ describe('HubSpot plans', () => {
       { label: 'Already in Macro', value: '4' },
     ]);
     expect(driveTotals(null)).toEqual([]);
+  });
+});
+
+describe('daily project quota', () => {
+  it('says to try tomorrow, not in a few minutes, and offers no reconnect', () => {
+    const copy = failureCopy('plan', 'google_drive', 'project_quota');
+    expect(copy.detail).toBe(
+      'Macro’s daily Google Drive quota is used up. Try again tomorrow.'
+    );
+    expect(copy.reconnect).toBe(false);
   });
 });

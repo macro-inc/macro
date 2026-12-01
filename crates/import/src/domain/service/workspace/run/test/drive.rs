@@ -153,6 +153,8 @@ struct Reader {
     lost_after: Option<usize>,
     /// What reads answer once the grant stopped working.
     lost_with: fn() -> DriveError,
+    /// What listing My Drive answers instead of the inventory.
+    listing_error: Option<fn() -> DriveError>,
 }
 
 fn reader() -> Reader {
@@ -181,6 +183,7 @@ fn reader() -> Reader {
         listings: Mutex::default(),
         lost_after: None,
         lost_with: || DriveError::AccessLost,
+        listing_error: None,
     }
 }
 
@@ -219,6 +222,9 @@ impl DriveConnections for Reader {
         *self.listings.lock().unwrap() += 1;
         if !self.connected {
             return Err(DriveError::NotConnected);
+        }
+        if let Some(error) = self.listing_error {
+            return Err(error());
         }
         progress(ReadProgress {
             items: self.inventory.items.len(),

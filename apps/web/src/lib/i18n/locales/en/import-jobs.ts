@@ -56,6 +56,7 @@ export default {
   failedNotFound: 'Failed: something isn’t shared',
   failedForbidden: 'Failed: no access to part of {{source}}',
   failedRateLimited: 'Failed: {{source}} rate limit',
+  failedProjectQuota: 'Failed: daily {{source}} quota used up',
   failedUnreachable: 'Failed: {{source}} unreachable',
   failedUsageRefused: 'Failed: AI usage refused',
   failedInterrupted: 'Stopped before it finished',

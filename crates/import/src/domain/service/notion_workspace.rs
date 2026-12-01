@@ -1060,7 +1060,7 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
         DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
             RunErrorKind::Unreachable
         }
-        DriveError::ProjectQuota => RunErrorKind::RateLimited,
+        DriveError::ProjectQuota => RunErrorKind::ProjectQuota,
         DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
         DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
         DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,

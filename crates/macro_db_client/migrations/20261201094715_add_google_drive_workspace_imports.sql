@@ -24,3 +24,13 @@ ALTER TABLE import_entity ADD CONSTRAINT import_entity_kind_check CHECK (
     ))
     OR (source = 'google_drive' AND kind IN ('drive_folder', 'drive_document', 'drive_file'))
 ) NOT VALID;
+-- A run can fail because Macro's daily Google quota ran out: its own kind,
+-- so the card says to try tomorrow rather than in a few minutes. Older
+-- binaries read an unknown kind as 'internal'.
+ALTER TABLE import_run DROP CONSTRAINT import_run_error_kind_check;
+ALTER TABLE import_run ADD CONSTRAINT import_run_error_kind_check
+    CHECK (error_kind IN (
+        'not_found', 'forbidden', 'access_lost', 'connection_unavailable',
+        'not_connected', 'rate_limited', 'project_quota', 'unreachable',
+        'usage_refused', 'interrupted', 'internal'
+    )) NOT VALID;

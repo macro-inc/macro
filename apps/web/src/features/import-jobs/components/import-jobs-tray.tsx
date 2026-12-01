@@ -102,6 +102,9 @@ function failedLabel(
     .with('rate_limited', () =>
       t('importJobs.failedRateLimited', { source: name })
     )
+    .with('project_quota', () =>
+      t('importJobs.failedProjectQuota', { source: name })
+    )
     .with('unreachable', () =>
       t('importJobs.failedUnreachable', { source: name })
     )
