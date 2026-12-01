@@ -7,11 +7,16 @@
 import type { DatabaseSyncStatusOneOfFiveState } from './databaseSyncStatusOneOfFiveState';
 
 /**
- * Its last run finished, but the table refused some rows, such as a
-value a column does not allow. Every run tries them again, after the
-rest.
+ * Its last run finished without everything: the table refused some
+rows, such as a value a column does not allow, or the run stopped
+reading the source early. Every run tries refused rows again, after
+the rest, and resumes a read where the last one stopped.
  */
 export type DatabaseSyncStatusOneOfFive = {
+  /** Whether the run read the whole source. When it did not, rows
+past where it stopped wait for later runs, and no row was
+deleted. */
+  readComplete: boolean;
   /**
    * The source rows the table does not hold as the source has them.
    * @minimum 0

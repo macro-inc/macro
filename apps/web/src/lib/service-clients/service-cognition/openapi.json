@@ -1718,6 +1718,16 @@
               }
             }
           },
+          "429": {
+            "description": "The source is rate limiting the connection; retry after `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -1759,6 +1769,16 @@
           },
           "401": {
             "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Notion is rate limiting the connection; retry after `Retry-After`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1919,6 +1939,16 @@
           },
           "409": {
             "description": "The source is not connected, or the id names another sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The source is rate limiting the connection; retry after `Retry-After`",
             "content": {
               "application/json": {
                 "schema": {
@@ -5195,9 +5225,13 @@
           },
           {
             "type": "object",
-            "description": "Its last run finished, but the table refused some rows, such as a\nvalue a column does not allow. Every run tries them again, after the\nrest.",
-            "required": ["skippedRows", "state"],
+            "description": "Its last run finished without everything: the table refused some\nrows, such as a value a column does not allow, or the run stopped\nreading the source early. Every run tries refused rows again, after\nthe rest, and resumes a read where the last one stopped.",
+            "required": ["skippedRows", "readComplete", "state"],
             "properties": {
+              "readComplete": {
+                "type": "boolean",
+                "description": "Whether the run read the whole source. When it did not, rows\npast where it stopped wait for later runs, and no row was\ndeleted."
+              },
               "skippedRows": {
                 "type": "integer",
                 "format": "int32",
