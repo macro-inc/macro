@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     EmailIndexer,
-    domain::email_index::{EmailWriter, LeasePool},
+    domain::email_index::{EmailWriter, LeasePool, ThreadResume},
 };
 
 /// What refreshing an entity's indexed properties did.
@@ -57,6 +57,7 @@ pub async fn process_entity_property_update(
     entity_id: &str,
     entity_type: EntityType,
     lease_pool: LeasePool,
+    resume: &ThreadResume,
 ) -> Result<PropertyRefresh, PropertyRefreshError> {
     let properties = || async {
         get_entity_properties_for_index(db, entity_id, entity_type)
@@ -67,7 +68,7 @@ pub async fn process_entity_property_update(
 
     let update = match entity_type {
         EntityType::Thread => {
-            return refresh_email_thread(email_indexer, entity_id, lease_pool).await;
+            return refresh_email_thread(email_indexer, entity_id, lease_pool, resume).await;
         }
         EntityType::Task | EntityType::Document => opensearch_client
             .update_document_properties(entity_id, &properties().await?)
@@ -115,10 +116,17 @@ async fn refresh_email_thread(
     email_indexer: &EmailIndexer,
     entity_id: &str,
     lease_pool: LeasePool,
+    resume: &ThreadResume,
 ) -> Result<PropertyRefresh, PropertyRefreshError> {
     let thread_id = Uuid::parse_str(entity_id).context("email thread id is not a uuid")?;
     let writes = email_indexer
-        .reconcile_threads(&[thread_id], None, EmailWriter::Property, lease_pool)
+        .reconcile_threads_resuming(
+            &[thread_id],
+            None,
+            EmailWriter::Property,
+            lease_pool,
+            resume,
+        )
         .await
         .map_err(PropertyRefreshError::EmailThread)?
         .writes;

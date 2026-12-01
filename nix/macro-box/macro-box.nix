@@ -154,6 +154,18 @@ in
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
         };
+        macro-box-desktop = import ./_desktop-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              herdr
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+        };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;
           guest = {

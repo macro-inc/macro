@@ -1,6 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 const testState = vi.hoisted(() => ({
   restPending: false,
@@ -97,7 +105,10 @@ vi.mock('./graphql/grouped-items', () => ({
   createGraphqlGroupedSoupAstItemsQuery: vi.fn(() => groupedQuery),
 }));
 
-import { refreshActiveGraphqlSoupQueries } from './graphql/active-queries';
+import {
+  graphqlSoupFeedLists,
+  refreshActiveGraphqlSoupQueries,
+} from './graphql/active-queries';
 import { makeGraphqlGroupedSoupInput } from './graphql/ast';
 import { createGraphqlGroupedSoupAstItemsQuery } from './graphql/grouped-items';
 import { createGraphqlSoupAstItemsQuery } from './graphql/items';
@@ -354,5 +365,69 @@ describe('Soup refetch transport selection', () => {
     expect(groupedQuery.resetToInitialPage).not.toHaveBeenCalled();
     expect(groupedQuery.refresh).toHaveBeenCalledOnce();
     expect(restRefetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Soup feed inserts', () => {
+  afterEach(() => {
+    disposeRoot?.();
+    disposeRoot = undefined;
+  });
+
+  it('reads a grouped touched list again, which no insert reaches', async () => {
+    vi.clearAllMocks();
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      useSoupAstItemsQuery(() => ({
+        params: { sort_method: 'touched_by_me' },
+        body: {},
+        groupBy: { type: 'date' },
+      }));
+    });
+
+    const lists = await graphqlSoupFeedLists(
+      'touched_by_me',
+      'GraphqlSoupDocument:doc-1'
+    );
+
+    expect(lists.targets).toEqual([]);
+    expect(lists.others).toHaveLength(1);
+    await lists.others[0]();
+    expect(groupedQuery.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('inserts into a flat list the cache could not answer for', async () => {
+    vi.clearAllMocks();
+    const flat = Object.assign(flatQuery, {
+      holds: () => false,
+      insertTarget: () => '1|input',
+      takesInserts: async () => 'unanswered' as const,
+    });
+    flat.isEnabled.mockReturnValue(true);
+    onTestFinished(() => {
+      flat.isEnabled.mockReturnValue(false);
+      Object.assign(flat, {
+        holds: undefined,
+        insertTarget: undefined,
+        takesInserts: undefined,
+      });
+    });
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      useSoupAstItemsQuery(() => ({
+        params: { sort_method: 'notified_at' },
+        body: {},
+      }));
+    });
+
+    const lists = await graphqlSoupFeedLists(
+      'notified_at',
+      'GraphqlSoupDocument:doc-1'
+    );
+
+    expect(lists.targets).toEqual([
+      expect.objectContaining({ target: '1|input', unanswered: true }),
+    ]);
+    expect(lists.others).toEqual([]);
   });
 });

@@ -588,14 +588,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
         DocumentQueryBuilder::from(DocumentSearchArgs::from(unified_search_args.clone()));
     let doc_should = {
         let mut builder = doc_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Documents.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Documents));
         QueryType::from(builder.build()).to_json()
     };
     let chat_query_builder =
         ChatQueryBuilder::from(ChatSearchArgs::from(unified_search_args.clone()));
     let chat_should = {
         let mut builder = chat_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Chats.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Chats));
         QueryType::from(builder.build()).to_json()
     };
 
@@ -749,9 +749,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                         }
                       ]
                     }
+                  },
+                  {
+                    "bool": {
+                      "filter": [{ "term": { "_index": "emails" } }],
+                      "_name": "emails"
+                    }
                   }
                 ],
-                "_name": "emails",
                 "must": [
                   {
                     "bool": {
@@ -811,9 +816,14 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
                     "terms": {
                       "sender_id": ["id1", "id2"]
                     }
+                  },
+                  {
+                    "bool": {
+                      "filter": [{ "term": { "_index": "channels" } }],
+                      "_name": "channels"
+                    }
                   }
                 ],
-                "_name": "channels",
                 "must": [
                   {
                     "bool": {
@@ -934,7 +944,7 @@ fn test_build_unified_search_request_single_index() -> anyhow::Result<()> {
         DocumentQueryBuilder::from(DocumentSearchArgs::from(unified_search_args.clone()));
     let doc_should = {
         let mut builder = doc_query_builder.build_bool_query()?;
-        builder.name(OpenSearchEntityType::Documents.query_name());
+        builder.filter(entity_name_clause(&OpenSearchEntityType::Documents));
         QueryType::from(builder.build()).to_json()
     };
 
@@ -1362,9 +1372,12 @@ fn a_mixed_response_routes_every_entity_to_its_own_type() -> anyhow::Result<()> 
 }
 
 /// Searching every index must name every clause, or a hit from an unnamed one
-/// would come back with no discriminator and be dropped.
+/// would come back with no discriminator and be dropped. The name sits on a
+/// filter on the entity's own index and nowhere else: OpenSearch rewrites every
+/// named clause again in the fetch phase, and a named clause holding the search
+/// reruns each of its `has_child` joins there.
 #[test]
-fn every_searched_index_contributes_a_named_clause() -> anyhow::Result<()> {
+fn every_searched_index_is_named_by_a_filter_on_its_own_index() -> anyhow::Result<()> {
     use strum::IntoEnumIterator as _;
 
     let args = UnifiedSearchArgs {
@@ -1416,10 +1429,58 @@ fn every_searched_index_contributes_a_named_clause() -> anyhow::Result<()> {
         .as_array()
         .expect("a should clause per searched index");
 
-    let names: std::collections::HashSet<&str> = should
-        .iter()
-        .filter_map(|clause| clause["bool"]["_name"].as_str())
-        .collect();
+    fn named_clauses(value: &serde_json::Value, found: &mut Vec<serde_json::Value>) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                if fields.contains_key("_name") {
+                    found.push(value.clone());
+                }
+                for field in fields.values() {
+                    named_clauses(field, found);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    named_clauses(item, found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut names = std::collections::HashSet::new();
+    for clause in should {
+        let mut named = Vec::new();
+        named_clauses(clause, &mut named);
+        let [name_clause] = named.as_slice() else {
+            panic!("an entity clause must name exactly one clause, named {named:?}");
+        };
+        let name = name_clause["_name"]
+            .as_str()
+            .expect("a clause name is a string");
+        let entity: OpenSearchEntityType = name.parse()?;
+        assert_eq!(
+            name_clause,
+            &serde_json::json!({
+                "filter": [{ "term": { "_index": entity.index_name() } }],
+                "_name": name,
+            }),
+            "{name} must be named by a filter on its own index"
+        );
+        let own_filters = clause["bool"]["filter"]
+            .as_array()
+            .expect("an entity clause filters");
+        assert!(
+            own_filters.contains(&serde_json::json!({ "bool": name_clause })),
+            "{name} must sit in the filter of the clause it names"
+        );
+        assert!(
+            own_filters.contains(&serde_json::json!({ "term": { "_index": entity.index_name() } })),
+            "{name} must name the clause that searches {}",
+            entity.index_name()
+        );
+        names.insert(entity.query_name());
+    }
 
     for entity in OpenSearchEntityType::iter() {
         assert!(
