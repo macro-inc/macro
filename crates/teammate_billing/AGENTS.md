@@ -31,10 +31,17 @@ as `runtime` time entries on the task it worked on, which nobody can change.
 - `src/domain/models.rs`: when a wake has ended (`Wake::ended_at`,
   `WAKE_IDLE_CLOSE`, `WAKE_MAX`), day cuts in the owner's zone, ids.
 - `src/outbound/pg_wake_ledger.rs`: the tables and the settle transaction.
+- `src/domain/pricing.rs`: what time costs. Agent time has one rate;
+  computer time a rate per computer size (`ComputerPrices`), so a working
+  hour is the agent's rate plus its computer's (`Prices::hourly`, served at
+  `GET /teams/{team}/teammates/rates`). Prices are `teammate_price` rows
+  (migrations seed the list price); a team's own price beats the list's, a
+  size's own beats one for every size, then the latest in effect wins.
 
 ## Scope
 
-- Owns: `teammate_wake`, `teammate_wake_segment`, `teammate_standing_task`.
+- Owns: `teammate_wake`, `teammate_wake_segment`, `teammate_standing_task`,
+  `teammate_price`, `teammate_budget`, `teammate_billing_day`.
 - Not here: time entries → `crates/time_tracking`; take-overs →
   `crates/computer_screen`; the routes and gateway hook →
   `services/agent_harness_service`.

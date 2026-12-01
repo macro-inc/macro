@@ -12,10 +12,12 @@ outbound = ["dep:sqlx"]
 agent_credentials = { path = "../agent_credentials" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
+hosted_runtimes = { path = "../hosted_runtimes", default-features = false }
 macro_user_id = { path = "../macro_user_id" }
 rootcause = { workspace = true }
 serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
 thiserror = { workspace = true }
 time_tracking = { path = "../time_tracking" }
 tracing = { workspace = true }

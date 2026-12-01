@@ -184,8 +184,10 @@ pub trait BillingStore: Send + Sync + 'static {
         team_id: Uuid,
     ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
 
-    /// The rates in effect at `at`: the team's own, else the list price.
-    /// `None` when a kind has neither (prices are data; none is an error).
+    /// The rates in effect at `at`: the team's own, else the list price;
+    /// for computer time, a size's own rate, else one for every size.
+    /// `None` when the agent or any size has none (prices are data; none is
+    /// an error).
     fn prices(
         &self,
         team_id: Uuid,
@@ -200,13 +202,23 @@ pub trait BillingStore: Send + Sync + 'static {
         to: chrono::NaiveDate,
     ) -> impl Future<Output = Result<Vec<(chrono::NaiveDate, i64)>, Self::Err>> + Send;
 
-    /// Its Macro-hosted computers' awake minutes per UTC day in `[from, to)`.
+    /// Its Macro-hosted computers' awake minutes per UTC day and computer
+    /// size in `[from, to)`.
     fn computer_minutes(
         &self,
         agent: &MacroUserIdStr<'_>,
         from: chrono::NaiveDate,
         to: chrono::NaiveDate,
-    ) -> impl Future<Output = Result<Vec<(chrono::NaiveDate, i64)>, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<
+            Vec<(
+                chrono::NaiveDate,
+                hosted_runtimes::domain::size::ComputerSize,
+                i64,
+            )>,
+            Self::Err,
+        >,
+    > + Send;
 
     /// Time its unsettled wakes have run so far, by `now`, in seconds.
     fn open_wake_seconds(

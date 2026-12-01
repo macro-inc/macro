@@ -16,8 +16,9 @@ use tracing::{Level, field::Empty};
 use super::{
     models::BillingError,
     ports::{BillingStore, Clock},
-    pricing::{Bill, Budget, FORECAST_WINDOW_DAYS, Month, Prices, cost_minor, forecast_minor},
+    pricing::{Bill, Budget, FORECAST_WINDOW_DAYS, HourlyRates, Month, Prices, forecast_minor},
 };
+use hosted_runtimes::domain::size::ComputerSize;
 
 /// How long a budget check is reused for one teammate.
 pub const BUDGET_CHECK_TTL: Duration = Duration::from_secs(60);
@@ -189,49 +190,53 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
             .await
             .map_err(internal)?;
         let mut days: HashMap<NaiveDate, BillDay> = HashMap::new();
+        let blank = |date| BillDay {
+            date,
+            agent_minutes: 0,
+            computer_minutes: 0,
+        };
         for (date, minutes) in &agent_days {
             days.entry(*date)
-                .or_insert(BillDay {
-                    date: *date,
-                    agent_minutes: 0,
-                    computer_minutes: 0,
-                })
+                .or_insert_with(|| blank(*date))
                 .agent_minutes += minutes;
         }
-        for (date, minutes) in &computer_days {
+        for (date, _, minutes) in &computer_days {
             days.entry(*date)
-                .or_insert(BillDay {
-                    date: *date,
-                    agent_minutes: 0,
-                    computer_minutes: 0,
-                })
+                .or_insert_with(|| blank(*date))
                 .computer_minutes += minutes;
         }
         let mut days: Vec<BillDay> = days.into_values().collect();
         days.sort_by_key(|day| day.date);
+        let sized = |since: NaiveDate| -> Vec<(ComputerSize, i64)> {
+            computer_days
+                .iter()
+                .filter(|(date, _, _)| *date >= since)
+                .map(|(_, size, minutes)| (*size, *minutes))
+                .collect()
+        };
         let agent_minutes = days.iter().map(|day| day.agent_minutes).sum();
-        let computer_minutes = days.iter().map(|day| day.computer_minutes).sum();
-        let bill = Bill::priced(agent_minutes, computer_minutes, &prices)?;
+        let bill = Bill::priced(agent_minutes, &sized(month.start), &prices)?;
 
         let today = self.clock.now().date_naive();
-        let forecast = (month.start <= today && today < month.end).then(|| {
+        let forecast = if month.start <= today && today < month.end {
             let window_start = (today - TimeDelta::days(FORECAST_WINDOW_DAYS - 1)).max(month.start);
-            let recent: Vec<&BillDay> =
-                days.iter().filter(|day| day.date >= window_start).collect();
-            let recent_minor = cost_minor(
-                recent.iter().map(|day| day.agent_minutes).sum(),
-                &prices.agent,
-            ) + cost_minor(
-                recent.iter().map(|day| day.computer_minutes).sum(),
-                &prices.computer,
-            );
-            forecast_minor(
+            let recent = Bill::priced(
+                days.iter()
+                    .filter(|day| day.date >= window_start)
+                    .map(|day| day.agent_minutes)
+                    .sum(),
+                &sized(window_start),
+                &prices,
+            )?;
+            Some(forecast_minor(
                 bill.total_minor,
-                recent_minor,
+                recent.total_minor,
                 (today - window_start).num_days() + 1,
                 (month.end - today).num_days() - 1,
-            )
-        });
+            ))
+        } else {
+            None
+        };
         let budget = self.store.budget(agent).await.map_err(internal)?;
         let span = tracing::Span::current();
         span.record("agent_minutes", bill.agent_minutes);
@@ -244,6 +249,27 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
             budget,
             forecast_minor: forecast,
         })
+    }
+
+    /// What a working hour costs the team now, agent plus computer, for each
+    /// computer size: the Create screen's and the Costs tab's rates. For
+    /// people on the team.
+    #[tracing::instrument(name = "teammate.billing.rates", skip_all, err(level = Level::INFO))]
+    pub async fn rates(
+        &self,
+        reader: &MacroUserIdStr<'_>,
+        team: uuid::Uuid,
+    ) -> Result<HourlyRates, BillingError> {
+        if self
+            .store
+            .role_on(reader, team)
+            .await
+            .map_err(internal)?
+            .is_none()
+        {
+            return Err(BillingError::NotFound("team"));
+        }
+        self.prices(team).await?.hourly()
     }
 
     /// Set or clear the teammate's budget, for its team's owner or admins.
@@ -272,10 +298,10 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
         }
         if let Some(budget) = &budget {
             let prices = self.prices(team).await?;
-            if budget.currency != prices.agent.currency {
+            let currency = prices.currency()?;
+            if budget.currency != currency {
                 return Err(BillingError::InvalidInput(format!(
-                    "this team is billed in {}",
-                    prices.agent.currency
+                    "this team is billed in {currency}"
                 )));
             }
         }
@@ -356,16 +382,16 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
             .await
             .map_err(internal)?
             / 60;
-        let computer_minutes: i64 = self
+        let computer_minutes: Vec<(ComputerSize, i64)> = self
             .store
             .computer_minutes(agent, month.start, month.end)
             .await
             .map_err(internal)?
-            .iter()
-            .map(|(_, minutes)| minutes)
-            .sum();
+            .into_iter()
+            .map(|(_, size, minutes)| (size, minutes))
+            .collect();
         let spent =
-            Bill::priced(agent_minutes + open_minutes, computer_minutes, &prices)?.total_minor;
+            Bill::priced(agent_minutes + open_minutes, &computer_minutes, &prices)?.total_minor;
         if spent < budget.monthly_limit_minor {
             return Ok(BudgetGate::Open);
         }

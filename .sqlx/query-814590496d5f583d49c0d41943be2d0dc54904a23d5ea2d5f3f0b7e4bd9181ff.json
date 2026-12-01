@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT (awake.hour AT TIME ZONE 'UTC')::date AS \"day!\",\n                   computer.size::text AS \"size!\",\n                   sum(bit_count(awake.minutes))::bigint AS \"minutes!\"\n            FROM hosted_runtime_awake_hour awake\n            JOIN hosted_runtime computer ON computer.id = awake.computer_id\n            WHERE computer.agent_user_id = $1\n              AND awake.hour >= $2 AND awake.hour < $3\n            GROUP BY 1, 2\n            ORDER BY 1, 2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "size!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "minutes!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "814590496d5f583d49c0d41943be2d0dc54904a23d5ea2d5f3f0b7e4bd9181ff"
+}

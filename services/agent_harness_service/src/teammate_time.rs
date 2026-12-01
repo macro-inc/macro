@@ -36,7 +36,7 @@ use teammate_billing::{
             BillingError, Stretch, TASK_HEADER, TIME_ZONE_HEADER, WAKE_HEADER, WakeId, WakeStamp,
         },
         ports::{FinishOutcome, HeldTime, SystemClock, TaskAccess},
-        pricing::{Budget, Month},
+        pricing::{Budget, HourlyRates, Month},
         service::TeammateBilling,
     },
     outbound::{pg_billing::PgBillingStore, pg_wake_ledger::PgWakeLedger},
@@ -765,6 +765,7 @@ where
             "/teammates/{agent_user_id}/budget",
             axum::routing::put(set_budget::<Auth>),
         )
+        .route("/teams/{team_id}/teammates/rates", get(read_rates::<Auth>))
         .with_state(state)
 }
 
@@ -906,6 +907,45 @@ where
                 Json(bill)
             })
             .map_err(|error| billing_refusal(&span, error))
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// `GET /teams/{team_id}/teammates/rates`, for people on the team: what a
+/// teammate's working hour costs, agent plus computer, for each computer
+/// size (the Create screen's Review step and the DM Costs tab).
+async fn read_rates<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(team_id): Path<Uuid>,
+) -> Result<Json<HourlyRates>, Response>
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.billing.rates_request",
+        team.id = %team_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let reader = &caller.authorization.user.macro_user_id;
+        match state.bills.rates(reader, team_id).await {
+            Ok(rates) => {
+                span.record("http.response.status_code", 200);
+                span.record("outcome", "read");
+                Ok(Json(rates))
+            }
+            Err(BillingError::NotFound(_)) => Err(refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such team",
+            )),
+            Err(error) => Err(billing_refusal(&span, error)),
+        }
     }
     .instrument(span.clone())
     .await

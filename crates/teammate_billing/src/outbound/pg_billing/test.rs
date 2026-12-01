@@ -30,8 +30,13 @@ impl Clock for At {
 }
 
 fn bills(pool: &PgPool) -> TeammateBills<PgBillingStore, At> {
+    bills_on(pool, 2026, 11, 21)
+}
+
+/// Bills with the clock at noon UTC on a day.
+fn bills_on(pool: &PgPool, year: i32, month: u32, day: u32) -> TeammateBills<PgBillingStore, At> {
     let now = Utc
-        .with_ymd_and_hms(2026, 11, 21, 12, 0, 0)
+        .with_ymd_and_hms(year, month, day, 12, 0, 0)
         .single()
         .unwrap();
     TeammateBills::new(
@@ -204,4 +209,138 @@ async fn reconciliation_compares_segments_entries_and_usage(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(kept, 1);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("billing"))
+)]
+async fn computer_time_is_priced_by_its_size_from_december(pool: PgPool) {
+    let host = Uuid::now_v7();
+    let computer = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO hosted_runtime_host (id, name, awake_capacity_units, sold_capacity_units) VALUES ($1, 'host-1', 8, 8)",
+        host,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime (
+            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            purchase_key, host_id, state, created_by, agent_user_id
+        )
+        VALUES ($1, '00000000-0000-0000-0000-0000000007ea', 'Computer', 'large', 8, 16, 160,
+                'large@2026-11', 'buy-1', $2, '{}', $3, $4)
+        "#,
+        computer,
+        host,
+        OWNER,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Awake all of two hours on Nov 30 (included then) and two on Dec 2.
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime_awake_hour (computer_id, hour, minutes)
+        SELECT $1, hour, ~B'0'::bit(60)
+        FROM unnest(ARRAY[
+            '2026-11-30T10:00:00Z', '2026-11-30T11:00:00Z',
+            '2026-12-02T10:00:00Z', '2026-12-02T11:00:00Z'
+        ]::timestamptz[]) AS hour
+        "#,
+        computer,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let bills = bills(&pool);
+    let november = bills
+        .monthly(
+            &user(MEMBER),
+            &user(AGENT),
+            Month::parse("2026-11").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            november.bill.computer_minutes,
+            november.bill.computer_cost_minor
+        ),
+        (120, 0)
+    );
+    // December is priced at the rates in effect in December.
+    let december = bills_on(&pool, 2026, 12, 3)
+        .monthly(
+            &user(MEMBER),
+            &user(AGENT),
+            Month::parse("2026-12").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(december.bill.computers.len(), 1);
+    assert_eq!(
+        (
+            december.bill.computers[0].size,
+            december.bill.computers[0].minutes,
+            december.bill.computers[0].cost_minor
+        ),
+        (ComputerSize::Large, 120, 84),
+        "two hours at $0.42"
+    );
+    assert_eq!(december.prices.computer.standard.rate_minor_per_hour, 21);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("billing"))
+)]
+async fn a_working_hours_rates_are_for_people_on_the_team(pool: PgPool) {
+    let team = Uuid::parse_str("00000000-0000-0000-0000-0000000007ea").unwrap();
+    let bills = bills(&pool);
+    // The clock is in November: computer time is still included.
+    let rates = bills.rates(&user(MEMBER), team).await.unwrap();
+    assert_eq!(rates.currency, "USD");
+    assert_eq!(
+        rates
+            .sizes
+            .iter()
+            .map(|rate| rate.total_minor)
+            .collect::<Vec<_>>(),
+        vec![1500, 1500, 1500]
+    );
+    sqlx::query!(
+        r#"INSERT INTO teammate_price (id, team_id, kind, computer_size, rate_minor_per_hour, currency, effective_from)
+           VALUES ($1, $2, 'computer', NULL, 10, 'USD', '2026-11-01T00:00:00Z')"#,
+        Uuid::now_v7(),
+        team,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let december = bills_on(&pool, 2026, 12, 2);
+    // The team's own computer price, for every size, wins over the list's.
+    assert_eq!(
+        december
+            .rates(&user(MEMBER), team)
+            .await
+            .unwrap()
+            .sizes
+            .iter()
+            .map(|rate| (rate.size, rate.agent_minor, rate.computer_minor))
+            .collect::<Vec<_>>(),
+        vec![
+            (ComputerSize::Standard, 1500, 10),
+            (ComputerSize::Large, 1500, 10),
+            (ComputerSize::Xl, 1500, 10),
+        ]
+    );
+    assert!(matches!(
+        bills.rates(&user(STRANGER), team).await,
+        Err(BillingError::NotFound(_))
+    ));
 }

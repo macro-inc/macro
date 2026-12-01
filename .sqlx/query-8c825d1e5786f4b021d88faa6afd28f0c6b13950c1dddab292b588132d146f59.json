@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT kind::text AS \"kind!\", computer_size::text AS \"size?\",\n                   rate_minor_per_hour, currency\n            FROM teammate_price\n            WHERE (team_id = $1 OR team_id IS NULL) AND effective_from <= $2\n            ORDER BY (team_id IS NULL), (computer_size IS NULL), effective_from DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "size?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "rate_minor_per_hour",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "currency",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "8c825d1e5786f4b021d88faa6afd28f0c6b13950c1dddab292b588132d146f59"
+}

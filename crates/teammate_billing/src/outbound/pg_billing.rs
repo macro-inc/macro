@@ -7,7 +7,10 @@
 #[cfg(test)]
 mod test;
 
+use std::str::FromStr;
+
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use hosted_runtimes::domain::size::ComputerSize;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -16,7 +19,7 @@ use crate::domain::{
     bills::DayReconciliation,
     models::WAKE_MAX,
     ports::BillingStore,
-    pricing::{Budget, Price, Prices},
+    pricing::{Budget, ComputerPrices, Price, Prices},
 };
 
 /// Postgres implementation of [`BillingStore`].
@@ -64,29 +67,54 @@ impl BillingStore for PgBillingStore {
 
     #[tracing::instrument(name = "teammate.billing.prices", skip(self), err)]
     async fn prices(&self, team_id: Uuid, at: DateTime<Utc>) -> Result<Option<Prices>, Self::Err> {
-        // Per kind, the team's own price wins over the list price; within
-        // each, the latest in effect.
+        // Every price in effect for the team, the team's own first, then
+        // one for a size before one for every size, then the latest.
         let rows = sqlx::query!(
             r#"
-            SELECT DISTINCT ON (kind) kind::text AS "kind!", rate_minor_per_hour, currency
+            SELECT kind::text AS "kind!", computer_size::text AS "size?",
+                   rate_minor_per_hour, currency
             FROM teammate_price
             WHERE (team_id = $1 OR team_id IS NULL) AND effective_from <= $2
-            ORDER BY kind, (team_id IS NULL), effective_from DESC
+            ORDER BY (team_id IS NULL), (computer_size IS NULL), effective_from DESC
             "#,
             team_id,
             at,
         )
         .fetch_all(&self.pool)
         .await?;
-        let price = |kind: &str| {
-            rows.iter().find(|row| row.kind == kind).map(|row| Price {
-                rate_minor_per_hour: row.rate_minor_per_hour,
-                currency: row.currency.clone(),
-            })
+        let price = |kind: &str, size: Option<ComputerSize>| {
+            rows.iter()
+                .find(|row| {
+                    row.kind == kind
+                        && row
+                            .size
+                            .as_deref()
+                            .is_none_or(|of| size.is_some_and(|size| size.as_ref() == of))
+                })
+                .map(|row| Price {
+                    rate_minor_per_hour: row.rate_minor_per_hour,
+                    currency: row.currency.clone(),
+                })
         };
-        Ok(price("agent")
-            .zip(price("computer"))
-            .map(|(agent, computer)| Prices { agent, computer }))
+        let computer = |size| price("computer", Some(size));
+        Ok(
+            match (
+                price("agent", None),
+                computer(ComputerSize::Standard),
+                computer(ComputerSize::Large),
+                computer(ComputerSize::Xl),
+            ) {
+                (Some(agent), Some(standard), Some(large), Some(xl)) => Some(Prices {
+                    agent,
+                    computer: ComputerPrices {
+                        standard,
+                        large,
+                        xl,
+                    },
+                }),
+                _ => None,
+            },
+        )
     }
 
     #[tracing::instrument(name = "teammate.billing.agent_minutes", skip(self, agent), err)]
@@ -123,17 +151,18 @@ impl BillingStore for PgBillingStore {
         agent: &MacroUserIdStr<'_>,
         from: NaiveDate,
         to: NaiveDate,
-    ) -> Result<Vec<(NaiveDate, i64)>, Self::Err> {
+    ) -> Result<Vec<(NaiveDate, ComputerSize, i64)>, Self::Err> {
         let rows = sqlx::query!(
             r#"
             SELECT (awake.hour AT TIME ZONE 'UTC')::date AS "day!",
+                   computer.size::text AS "size!",
                    sum(bit_count(awake.minutes))::bigint AS "minutes!"
             FROM hosted_runtime_awake_hour awake
             JOIN hosted_runtime computer ON computer.id = awake.computer_id
             WHERE computer.agent_user_id = $1
               AND awake.hour >= $2 AND awake.hour < $3
-            GROUP BY 1
-            ORDER BY 1
+            GROUP BY 1, 2
+            ORDER BY 1, 2
             "#,
             agent.as_ref(),
             day_start(from),
@@ -141,7 +170,13 @@ impl BillingStore for PgBillingStore {
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(|row| (row.day, row.minutes)).collect())
+        rows.into_iter()
+            .map(|row| {
+                ComputerSize::from_str(&row.size)
+                    .map(|size| (row.day, size, row.minutes))
+                    .map_err(|error| sqlx::Error::Decode(Box::new(error)))
+            })
+            .collect()
     }
 
     async fn open_wake_seconds(
@@ -348,7 +383,7 @@ impl BillingStore for PgBillingStore {
             .computer_minutes(agent, day, day + TimeDelta::days(1))
             .await?
             .iter()
-            .map(|(_, minutes)| minutes)
+            .map(|(_, _, minutes)| minutes)
             .sum();
         let reconciled = DayReconciliation {
             day,

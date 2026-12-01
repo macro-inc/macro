@@ -1,12 +1,14 @@
 //! What a teammate's time costs: agent hours × the agent rate + computer
-//! hours × the computer rate, per hour, prorated by the minute. Budgets and
+//! hours × its size's rate, per hour, prorated by the minute. Budgets and
 //! forecasts over calendar months (UTC).
 
 #[cfg(test)]
 mod test;
 
 use chrono::{Datelike, Months, NaiveDate};
+use hosted_runtimes::domain::size::ComputerSize;
 use serde::Serialize;
+use strum::IntoEnumIterator;
 
 use super::models::BillingError;
 
@@ -20,19 +22,119 @@ pub struct Price {
     pub currency: String,
 }
 
+/// Computer time's rate for each size a team can buy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerPrices {
+    /// A Standard computer.
+    pub standard: Price,
+    /// A Large computer.
+    pub large: Price,
+    /// An XL computer.
+    pub xl: Price,
+}
+
+impl ComputerPrices {
+    /// The rate for a computer of `size`.
+    pub fn of(&self, size: ComputerSize) -> &Price {
+        match size {
+            ComputerSize::Standard => &self.standard,
+            ComputerSize::Large => &self.large,
+            ComputerSize::Xl => &self.xl,
+        }
+    }
+}
+
 /// The rates in effect for a team.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Prices {
     /// Agent time.
     pub agent: Price,
-    /// Computer time, on a Macro-hosted computer.
-    pub computer: Price,
+    /// Awake time of a Macro-hosted computer, by its size.
+    pub computer: ComputerPrices,
+}
+
+impl Prices {
+    /// The one currency every rate is in; prices in two are refused, since a
+    /// bill adds them up.
+    pub fn currency(&self) -> Result<&str, BillingError> {
+        let currency = self.agent.currency.as_str();
+        match ComputerSize::iter()
+            .map(|size| self.computer.of(size))
+            .find(|price| price.currency != currency)
+        {
+            Some(other) => Err(BillingError::InvalidInput(format!(
+                "agent time is priced in {currency} and computer time in {}",
+                other.currency
+            ))),
+            None => Ok(currency),
+        }
+    }
+
+    /// What one working hour costs on a computer of each size: the agent's
+    /// rate plus the computer's, as the Create screen and Costs tab show it.
+    pub fn hourly(&self) -> Result<HourlyRates, BillingError> {
+        let currency = self.currency()?.to_string();
+        Ok(HourlyRates {
+            currency,
+            sizes: ComputerSize::iter()
+                .map(|size| {
+                    let agent_minor = self.agent.rate_minor_per_hour;
+                    let computer_minor = self.computer.of(size).rate_minor_per_hour;
+                    HourlyRate {
+                        size,
+                        agent_minor,
+                        computer_minor,
+                        total_minor: agent_minor + computer_minor,
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+/// One working hour on a computer of one size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HourlyRate {
+    /// The computer's size.
+    pub size: ComputerSize,
+    /// The agent's part, in minor units: most of it.
+    pub agent_minor: i64,
+    /// The computer's part, in minor units.
+    pub computer_minor: i64,
+    /// Their sum: the price of a working hour.
+    pub total_minor: i64,
+}
+
+/// A team's price of a working hour, for each computer size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HourlyRates {
+    /// ISO 4217 code.
+    pub currency: String,
+    /// One per size, smallest first.
+    pub sizes: Vec<HourlyRate>,
 }
 
 /// Minutes of time, priced at `price`, rounded to the nearest minor unit.
 pub fn cost_minor(minutes: i64, price: &Price) -> i64 {
     (minutes.saturating_mul(price.rate_minor_per_hour) + 30) / 60
+}
+
+/// Awake minutes of the teammate's computers of one size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerLine {
+    /// The computers' size.
+    pub size: ComputerSize,
+    /// Their awake minutes.
+    pub minutes: i64,
+    /// The size's rate, in minor units per hour.
+    pub rate_minor_per_hour: i64,
+    /// What those minutes cost.
+    pub cost_minor: i64,
 }
 
 /// What a teammate's time came to over a period.
@@ -43,38 +145,54 @@ pub struct Bill {
     pub currency: String,
     /// Billed agent minutes (runtime time entries).
     pub agent_minutes: i64,
-    /// Awake minutes of the teammate's Macro-hosted computers.
+    /// Awake minutes of the teammate's Macro-hosted computers, all sizes.
     pub computer_minutes: i64,
     /// Agent time's cost.
     pub agent_cost_minor: i64,
-    /// Computer time's cost.
+    /// Computer time's cost, all sizes.
     pub computer_cost_minor: i64,
+    /// Computer time by size, each priced at its own rate.
+    pub computers: Vec<ComputerLine>,
     /// Their sum.
     pub total_minor: i64,
 }
 
 impl Bill {
-    /// Price the minutes. Both rates must be in one currency.
+    /// Price agent minutes and each size's computer minutes. Every rate must
+    /// be in one currency. A size may appear more than once; its minutes
+    /// add up before they are priced.
     pub fn priced(
         agent_minutes: i64,
-        computer_minutes: i64,
+        computer_minutes: &[(ComputerSize, i64)],
         prices: &Prices,
     ) -> Result<Self, BillingError> {
-        if prices.agent.currency != prices.computer.currency {
-            return Err(BillingError::InvalidInput(format!(
-                "agent time is priced in {} and computer time in {}",
-                prices.agent.currency, prices.computer.currency
-            )));
-        }
+        let currency = prices.currency()?.to_string();
+        let computers: Vec<ComputerLine> = ComputerSize::iter()
+            .filter_map(|size| {
+                let minutes: i64 = computer_minutes
+                    .iter()
+                    .filter(|(of, _)| *of == size)
+                    .map(|(_, minutes)| minutes)
+                    .sum();
+                let price = prices.computer.of(size);
+                (minutes > 0).then(|| ComputerLine {
+                    size,
+                    minutes,
+                    rate_minor_per_hour: price.rate_minor_per_hour,
+                    cost_minor: cost_minor(minutes, price),
+                })
+            })
+            .collect();
         let agent_cost_minor = cost_minor(agent_minutes, &prices.agent);
-        let computer_cost_minor = cost_minor(computer_minutes, &prices.computer);
+        let computer_cost_minor = computers.iter().map(|line| line.cost_minor).sum();
         Ok(Self {
-            currency: prices.agent.currency.clone(),
+            currency,
             agent_minutes,
-            computer_minutes,
+            computer_minutes: computers.iter().map(|line| line.minutes).sum(),
             agent_cost_minor,
             computer_cost_minor,
             total_minor: agent_cost_minor + computer_cost_minor,
+            computers,
         })
     }
 }
