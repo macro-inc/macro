@@ -33,7 +33,8 @@ each run.
   may need one bounded profile lookup. Ask AI reads the reply and activity
   from the terminal status poll and keeps them on the step record. A run
   its condition skipped records the event and the title and sender the
-  condition check read (no message sender lookup). The recorded titles,
+  condition check read (no message sender lookup; no item when the
+  check couldn't answer). The recorded titles,
   sender names and replies stay in owner-scoped history.
 - `src/domain/code_check.rs`: saving a routine gives its steps ids, type-checks
   all its code steps together and stamps the task's `sdk` (the version from
