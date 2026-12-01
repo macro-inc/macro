@@ -268,8 +268,9 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place, an edited **Search for** submitting
+The universal input's search (operators written into **Search for**, a person's
+name searched by name while an address still being typed holds the search,
+typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
@@ -387,6 +388,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+The video review player (the real `VideoReview` over a bundled clip and
+comments kept in memory) has a backend-free desktop and phone regression:
+timeline marks, comments at the playhead and on the whole video, regions
+drawn on a paused frame, resolving, followed comment links, read-only
+viewers, and the narrow-pane layout:
+`bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`.
+Read `src/features/block-video/AGENTS.md` before changing the player.
+
 Pinch zoom on opened image files (Drive details and image splits) has a
 backend-free phone and tablet regression:
 `bunx playwright test --config src/features/block-image/browser-test/playwright.config.ts`.
@@ -489,8 +498,19 @@ has a backend-free regression over the real list, snapshot and stacking:
 `bunx playwright test --config src/features/channel-notification-stacks/browser-test/playwright.config.ts`.
 
 Channel history keeps the message being read in place when a split opens or
-closes beside the channel (the pane rewraps every message); the backend-free
-regression over the production `ThreadList` is
+closes beside the channel (the pane rewraps every message), and Back or
+Forward to a channel returns to it, in a channel split
+(`NewChannelBlockAdapter`) and in a conversation hosted by `ChannelDetail`
+(Chat, Home and Notifications previews): the scroll snapshot anchors on that
+message (or the nearest one when none is in view), the history entry's
+original target never overrides it (`historyRestoreSnapshot`; a
+`ChannelDetail` snapshot restores only into the channel it was taken in,
+since its host stays mounted across conversations; Back between two entries
+of one channel stays put when the entry's captured route target matches, as
+the history cause alone survives a search carried in after a Back), and a
+cached window that lost it loads around it without a highlight
+(`prepareUntargetedChannelWindow`). The backend-free regression over the
+production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
 Discussion link scrolling has a backend-free browser regression:
@@ -671,8 +691,9 @@ Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
 The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session) has a backend-free browser regression over a
-scripted runtime:
+agent, retry, open a session, and a computer whose daemon is paired to another
+Macro account, which setup refuses at once instead of retrying) has a
+backend-free browser regression over a scripted runtime:
 `bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret

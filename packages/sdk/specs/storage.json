@@ -57888,6 +57888,34 @@
                 "description": "Vertical offset, measured like `x`."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent or null for a\nthread on the whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
+              }
+            }
           }
         ],
         "description": "Location supplied when creating a document discussion."
@@ -70037,6 +70065,34 @@
                 "description": "Vertical offset, measured like `x`."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent for a thread on\nthe whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
+              }
+            }
           }
         ],
         "description": "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -71910,6 +71966,34 @@
             "description": "Its version."
           }
         }
+      },
+      "VideoRegion": {
+        "type": "object",
+        "description": "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size.",
+        "required": ["x", "y", "width", "height"],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double",
+            "description": "Height, as a fraction of the frame height."
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "description": "Width, as a fraction of the frame width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Left edge, as a fraction of the frame width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Top edge, as a fraction of the frame height."
+          }
+        },
+        "additionalProperties": false
       },
       "View": {
         "type": "object",
