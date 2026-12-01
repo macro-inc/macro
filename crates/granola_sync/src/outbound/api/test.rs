@@ -224,18 +224,28 @@ async fn disabled_transcript_access_still_imports_a_meeting() {
 }
 
 #[tokio::test]
-async fn absent_transcript_still_imports_a_meeting() {
-    let (_, adapter) = adapter(vec![
-        (200, meeting_json()),
-        (404, json!({"code":"NOT_FOUND"})),
-    ]);
-    let meeting = adapter
-        .meeting(&connection(), &NoteId("not_123456789abcde".into()))
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(meeting.transcript.is_none());
-    assert_eq!(meeting.title.as_deref(), Some("Review"));
+async fn documented_missing_codes_distinguish_notes_from_transcripts() {
+    let note_id = NoteId("not_123456789abcde".into());
+    for code in ["NOT_FOUND", "NOTE_NOT_FOUND"] {
+        let (_, missing_note) = adapter(vec![(404, json!({"code":code}))]);
+        assert!(
+            missing_note
+                .meeting(&connection(), &note_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        let (_, missing_transcript) =
+            adapter(vec![(200, meeting_json()), (404, json!({"code":code}))]);
+        let meeting = missing_transcript
+            .meeting(&connection(), &note_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(meeting.transcript.is_none());
+        assert_eq!(meeting.title.as_deref(), Some("Review"));
+    }
 }
 
 fn listed(id: &str, deleted_at: Value) -> Value {

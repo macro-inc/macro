@@ -431,31 +431,14 @@ async fn backfill_progress_losses_give_ups_and_deferrals_are_recorded(pool: PgPo
         .await
         .unwrap();
     };
-    let wait_seconds = |pool: PgPool| async move {
-        sqlx::query_scalar!(
-            r#"SELECT EXTRACT(EPOCH FROM backfill_available_at - now())::float8 AS "seconds!"
-            FROM granola_sync_connections WHERE id = $1"#,
-            connection.id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-    };
-
     // Deferrals back off from ten minutes, doubling, and keep the attempt.
     let job = repo.claim_backfill().await.unwrap().unwrap();
     assert_eq!(job.deferrals, 0);
-    repo.finish_backfill(&job, BackfillStep::Deferred)
-        .await
-        .unwrap();
-    assert!((wait_seconds(pool.clone()).await - 600.0).abs() < 5.0);
+    assert_deferral(&repo, &pool, &job, 600).await;
     available(pool.clone()).await;
     let job = repo.claim_backfill().await.unwrap().unwrap();
     assert_eq!((job.attempts, job.deferrals), (1, 1));
-    repo.finish_backfill(&job, BackfillStep::Deferred)
-        .await
-        .unwrap();
-    assert!((wait_seconds(pool.clone()).await - 1200.0).abs() < 5.0);
+    assert_deferral(&repo, &pool, &job, 1200).await;
     available(pool.clone()).await;
     // A long streak waits at most an hour, so opting a user in takes effect
     // within an hour.
@@ -467,10 +450,7 @@ async fn backfill_progress_losses_give_ups_and_deferrals_are_recorded(pool: PgPo
     .await
     .unwrap();
     let job = repo.claim_backfill().await.unwrap().unwrap();
-    repo.finish_backfill(&job, BackfillStep::Deferred)
-        .await
-        .unwrap();
-    assert!((wait_seconds(pool.clone()).await - 3600.0).abs() < 5.0);
+    assert_deferral(&repo, &pool, &job, 3600).await;
     available(pool.clone()).await;
 
     // Notes handled on a page are remembered until the page moves on; a
@@ -538,6 +518,32 @@ async fn backfill_progress_losses_give_ups_and_deferrals_are_recorded(pool: PgPo
     .await
     .unwrap();
     assert_eq!(gave_up.as_deref(), Some("repeated_cursor"));
+}
+
+async fn assert_deferral(repo: &PgSyncRepository, pool: &PgPool, job: &BackfillJob, seconds: i64) {
+    let before = sqlx::query_scalar!(r#"SELECT clock_timestamp() AS "at!""#)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    repo.finish_backfill(job, BackfillStep::Deferred)
+        .await
+        .unwrap();
+    let after = sqlx::query_scalar!(r#"SELECT clock_timestamp() AS "at!""#)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let available_at = sqlx::query_scalar!(
+        "SELECT backfill_available_at FROM granola_sync_connections WHERE id = $1",
+        job.connection.id
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let delay = chrono::Duration::seconds(seconds);
+    assert!(
+        (before..=after).contains(&(available_at - delay)),
+        "{available_at} was outside the expected {seconds}s deferral window"
+    );
 }
 
 #[sqlx::test(
@@ -614,8 +620,14 @@ async fn only_known_give_up_reasons_are_stored(pool: PgPool) {
         connection.id
     )
     .execute(&pool)
-    .await;
-    assert!(stored.is_err());
+    .await
+    .unwrap_err();
+    let violation = stored.as_database_error().unwrap();
+    assert_eq!(violation.code().as_deref(), Some("23514"));
+    assert_eq!(
+        violation.constraint(),
+        Some("granola_sync_connections_backfill_gave_up_check")
+    );
 }
 
 #[sqlx::test(

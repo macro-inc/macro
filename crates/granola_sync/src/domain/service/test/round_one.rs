@@ -59,6 +59,41 @@ async fn a_stalled_note_leaves_the_next_note_eligible() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_late_pacing_wake_leaves_the_note_unattempted() {
+    let (fake, calls, service) = scripted(vec![
+        page(&["not_aaaaaaaaaaaaaa"], None),
+        note("not_aaaaaaaaaaaaaa"),
+        no_transcript(),
+    ]);
+    let backfill = service.backfill();
+    tokio::pin!(backfill);
+    tokio::select! {
+        biased;
+        _ = &mut backfill => panic!("the note should still be waiting for pacing"),
+        _ = tokio::task::yield_now() => {}
+    }
+    assert_eq!(fake.api_calls().len(), 1);
+    tokio::time::advance(BACKFILL_PAGE_BUDGET + std::time::Duration::from_secs(1)).await;
+
+    assert!(backfill.await.unwrap());
+    assert_eq!(fake.api_calls().len(), 1);
+    assert!(imported_ids(&calls).is_empty());
+    assert!(
+        service
+            .repo
+            .backfill
+            .lock()
+            .unwrap()
+            .note_failures
+            .is_empty()
+    );
+    assert_eq!(
+        service.repo.steps.lock().unwrap().last(),
+        Some(&BackfillStep::Retry)
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
     let fetched = Arc::new(tokio::sync::Notify::new());
     let resume = Arc::new(tokio::sync::Notify::new());
@@ -77,7 +112,9 @@ async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
     );
     let connection_id = service.repo.connections.lock().unwrap()[0].id;
     let (backfill, ()) = tokio::join!(service.backfill(), async {
-        fetched.notified().await;
+        tokio::time::timeout(std::time::Duration::from_secs(10), fetched.notified())
+            .await
+            .expect("backfill did not fetch the note");
         service.repo.stop(connection_id).await.unwrap();
         resume.notify_one();
     });

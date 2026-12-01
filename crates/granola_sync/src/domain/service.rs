@@ -26,7 +26,6 @@ const BACKFILL_LIST_BUDGET: Duration = Duration::from_secs(10);
 pub(crate) const BACKFILL_PAGE_BUDGET: Duration = Duration::from_secs(120);
 
 fn listing_failure_step(job: &BackfillJob, invalid_cursor: bool) -> BackfillStep {
-    tracing::Span::current().record("otel.status_code", "ERROR");
     if invalid_cursor {
         if job.restarted {
             BackfillStep::GaveUp(GiveUpReason::InvalidCursor)
@@ -203,7 +202,11 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
 
     /// Process one listing page. Each note keeps its own failure count,
     /// and notes beyond the page budget remain eligible for the next claim.
-    async fn backfill_page(&self, job: &BackfillJob) -> Result<BackfillStep> {
+    async fn backfill_page(
+        &self,
+        job: &BackfillJob,
+        page_failed: &mut bool,
+    ) -> Result<BackfillStep> {
         match self
             .backfill_rollout
             .enabled(&job.connection.user_id)
@@ -229,7 +232,10 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         .instrument(tracing::info_span!("granola.backfill_list"))
         .await;
         let page = match listed {
-            Err(_) => return Ok(listing_failure_step(job, false)),
+            Err(_) => {
+                *page_failed = true;
+                return Ok(listing_failure_step(job, false));
+            }
             Ok(Ok(page)) => page,
             Ok(Err(error)) => {
                 if let Some(wait) = throttle_wait(&error) {
@@ -239,6 +245,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                     error.downcast_current_context::<ProviderError>(),
                     Some(ProviderError::InvalidCursor)
                 );
+                *page_failed = true;
                 tracing::warn!(error = ?error, "Granola backfill could not list notes");
                 return Ok(listing_failure_step(job, invalid_cursor));
             }
@@ -254,7 +261,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 None
             };
             if let Some(reason) = reason {
-                span.record("otel.status_code", "ERROR");
+                *page_failed = true;
                 tracing::warn!(?reason, "Granola backfill traversal stopped");
                 return Ok(BackfillStep::GaveUp(reason));
             }
@@ -282,14 +289,13 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 already += 1;
                 continue;
             }
-            if tokio::time::Instant::now() + BACKFILL_NOTE_PACING + BACKFILL_NOTE_BUDGET > deadline
-            {
+            tokio::time::sleep(BACKFILL_NOTE_PACING).await;
+            let note_deadline = tokio::time::Instant::now() + BACKFILL_NOTE_BUDGET;
+            if note_deadline > deadline {
                 remaining = true;
                 span.record("out_of_time", true);
                 break;
             }
-            tokio::time::sleep(BACKFILL_NOTE_PACING).await;
-            let note_deadline = tokio::time::Instant::now() + BACKFILL_NOTE_BUDGET;
             let fetched = tokio::time::timeout_at(
                 note_deadline,
                 self.granola.meeting(&job.connection, &note.id),
@@ -347,6 +353,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
                 }
             };
             failed += 1;
+            *page_failed = true;
             let failure = NoteFailure {
                 attempts: attempts + 1,
                 reason,
@@ -360,9 +367,6 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> Service<R,
         span.record("missing", missing);
         span.record("imported", imported);
         span.record("failed", failed);
-        if failed > 0 {
-            span.record("otel.status_code", "ERROR");
-        }
         if let Some(wait) = throttled {
             return Ok(BackfillStep::Throttled(wait));
         }
@@ -555,7 +559,8 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             step = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
-        async {
+        let mut page_failed = false;
+        let result = async {
             let Some(job) = self
                 .repo
                 .claim_backfill()
@@ -567,7 +572,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             span.record("connection_id", tracing::field::display(job.connection.id));
             span.record("first_page", job.cursor.is_none());
             span.record("attempts", job.attempts);
-            let step = match self.backfill_page(&job).await {
+            let step = match self.backfill_page(&job, &mut page_failed).await {
                 Ok(step) => step,
                 Err(error)
                     if error
@@ -577,7 +582,7 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
                     return Err(error);
                 }
                 Err(_) => {
-                    span.record("otel.status_code", "ERROR");
+                    page_failed = true;
                     tracing::warn!("Granola backfill page will retry");
                     BackfillStep::Retry
                 }
@@ -600,10 +605,11 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
             Ok(true)
         }
         .instrument(span.clone())
-        .await
-        .inspect_err(|_| {
+        .await;
+        if page_failed || result.is_err() {
             span.record("otel.status_code", "ERROR");
-        })
+        }
+        result
     }
 }
 

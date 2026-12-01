@@ -108,6 +108,7 @@ struct FakeRepo {
     backfill: Mutex<BackfillState>,
     /// Every way a backfill page ended, in order.
     steps: Mutex<Vec<BackfillStep>>,
+    fail_backfill_finish: bool,
 }
 
 #[derive(Default)]
@@ -276,6 +277,9 @@ impl SyncRepository for FakeRepo {
         Ok(())
     }
     async fn finish_backfill(&self, _job: &BackfillJob, step: BackfillStep) -> Result<()> {
+        if self.fail_backfill_finish {
+            return Err(rootcause::report!("test backfill finish failed"));
+        }
         let mut backfill = self.backfill.lock().unwrap();
         match &step {
             BackfillStep::Next { cursor, .. } => {

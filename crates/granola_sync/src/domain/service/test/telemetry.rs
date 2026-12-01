@@ -89,4 +89,13 @@ async fn backfill_traces_each_note_phase_and_marks_page_errors() {
     let call_ids = trace.call_ids.lock().unwrap();
     assert_eq!(call_ids.len(), 1);
     assert!(Uuid::parse_str(&call_ids[0]).is_ok());
+
+    trace.page_errors.lock().unwrap().clear();
+    let (_, _, mut service) = scripted(vec![
+        page(&["not_aaaaaaaaaaaaaa"], None),
+        (500, json!({"code": "INTERNAL_ERROR"})),
+    ]);
+    service.repo.fail_backfill_finish = true;
+    assert!(service.backfill().await.is_err());
+    assert_eq!(*trace.page_errors.lock().unwrap(), ["\"ERROR\""]);
 }
