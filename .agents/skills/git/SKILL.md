@@ -62,8 +62,9 @@ test fixtures. Describe the code change and nothing else.
   products. Name a third-party product only when the code integrates with it
   (`Slack integration`), never as the source of a request or report.
 - Never cite support channels, tickets, chat channels or threads, calls,
-  meetings, emails, or links into support tools or Macro workspace items
-  (task and agent-session links are fine). Don't say who asked or where it was reported.
+  meetings, emails, or links into support tools or Macro, of any kind (tasks
+  and agent sessions included: name a task by its reference, e.g. MACRO-7029,
+  or in plain words). Don't say who asked or where it was reported.
 - Never mention places tied to a person or customer (cities, offices, regions).
 - When the reason matters, say it in general terms: "Users with long read
   histories saw channels load slowly", not "<customer> reported in
@@ -135,7 +136,8 @@ order, and drop any that would be empty:
 ## Why
 
 The problem or goal, with the evidence: the bug and how it shows up, numbers
-measured. Link GitHub issues or Macro tasks. Follow the Privacy section above.
+measured. Link GitHub issues; name Macro tasks by reference (MACRO-7029), never
+by URL. Follow the Privacy section above.
 
 ## How it works
 

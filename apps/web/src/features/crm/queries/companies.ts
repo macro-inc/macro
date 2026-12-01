@@ -23,7 +23,6 @@ import {
 import {
   type Query,
   type QueryClient,
-  type QueryKey,
   queryOptions,
   useMutation,
   useQuery,
@@ -43,9 +42,10 @@ import type {
 } from './dependencies';
 import { crmKeys } from './keys';
 import {
-  listCanIncludeCrm,
-  listCanIncludeCrmContacts,
-  listReadsCrmEmail,
+  inputCanIncludeCrm,
+  inputCanIncludeCrmContacts,
+  inputReadsCompanyEmail,
+  inputReadsCrmEmail,
 } from './list-refresh';
 import {
   updateVisibilityDetails,
@@ -143,35 +143,6 @@ function responseToEntity(response: CrmCompanyResponse): CrmCompanyEntity {
   };
 }
 
-// Matches the company-email soup queries built by `useCompanyEmailsQuery`
-// (features/crm/queries/company-emails.ts): the Team view's `ecd` domain widener and the
-// Me view's `ef` tree, both keyed on the company's email domains. astItems key
-// shape is ['soup', 'astItems', params, body, groupBy], so the body is at [3].
-function isCompanyEmailQueryKey(
-  queryKey: QueryKey,
-  domains: string[]
-): boolean {
-  return isCompanyEmailBody(queryKey[3], domains);
-}
-
-/** A Soup list body that reads email on one of `domains`. */
-function isCompanyEmailBody(body: unknown, domains: string[]): boolean {
-  if (typeof body !== 'object' || body === null) return false;
-  if (
-    'ecd' in body &&
-    Array.isArray(body.ecd) &&
-    body.ecd.some((d) => domains.includes(d as string))
-  ) {
-    return true;
-  }
-  if ('ef' in body && body.ef != null) {
-    const serialized = JSON.stringify(body.ef);
-    // Quote-wrap each domain so "example.com" can't match "sub.example.com".
-    return domains.some((d) => serialized.includes(JSON.stringify(d)));
-  }
-  return false;
-}
-
 /** The email domains of the cached company; none when it isn't loaded. */
 function companyDomains(
   deps: CrmRecordDependencies,
@@ -181,23 +152,6 @@ function companyDomains(
     crmKeys.company(companyId).queryKey
   );
   return company?.domains.map((d) => d.domain) ?? [];
-}
-
-// Wipe (not just invalidate) the company's cached email threads. Invalidate
-// keeps serving the stale rows — and won't refetch once the panel navigates
-// away on hide — so toggling hidden/email-sync left old emails on screen until
-// a full refresh. Removing forces a cold reload, the same as that refresh did.
-function wipeCompanyEmailCache(
-  deps: CrmRecordDependencies,
-  companyId: string
-): void {
-  const domains = companyDomains(deps, companyId);
-  if (domains.length === 0) return;
-
-  deps.client.removeQueries({
-    queryKey: soupKeys.astItems._def,
-    predicate: (query) => isCompanyEmailQueryKey(query.queryKey, domains),
-  });
 }
 
 /** Creates a company and hands its Soup effects to the GraphQL cache. */
@@ -564,21 +518,20 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     ),
                   ]);
                   if (!cacheWrite.isCurrent()) return;
-                  wipeCompanyEmailCache(deps, companyId);
                   await Promise.all([
                     // A restore re-reads maintained lists too: restored
                     // records may be missing from the cache.
                     refreshActiveGraphqlSoupQueries({
-                      where: (body) =>
-                        listCanIncludeCrm(body) &&
-                        !listCanIncludeCrmContacts(body),
+                      where: (input) =>
+                        inputCanIncludeCrm(input) &&
+                        !inputCanIncludeCrmContacts(input),
                       unmaintainedOnly: hidden,
                     }),
                     // Both ways contact lists read again: a hidden contact
                     // can hand its email to another the cache cannot vouch
                     // for, as an email edit can.
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrmContacts,
+                      where: inputCanIncludeCrmContacts,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),
@@ -631,23 +584,21 @@ export function useSetEmailSyncMutation(deps: CrmRecordDependencies) {
         emailSync: boolean;
       }) =>
         throwOnErr(() => deps.storage.setEmailSync({ companyId, emailSync })),
-      // Wipe the cached email threads first so disabling sync can't leave stale
-      // rows on screen, then return the invalidation promise so the mutation stays
-      // pending until the refetches resolve — the company entity, empty-state
-      // message, and emails list flip in one beat. Soup carries the team-wide
-      // email visibility change; the company detail query backs the panel's
+      // Return the refresh promise so the mutation stays pending until the
+      // refetches resolve — the company entity, empty-state message, and
+      // emails list flip in one beat. Soup carries the team-wide email
+      // visibility change; the company detail query backs the panel's
       // `emailSync` empty-state text.
       onSuccess: (_data, { companyId }) => {
         const domains = companyDomains(deps, companyId);
-        wipeCompanyEmailCache(deps, companyId);
         return Promise.all([
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // The server changes which email the company's lists may show.
           refreshActiveGraphqlSoupQueries({
-            where: (body) =>
-              listCanIncludeCrm(body) ||
-              listReadsCrmEmail(body) ||
-              isCompanyEmailBody(body, domains),
+            where: (input) =>
+              inputCanIncludeCrm(input) ||
+              inputReadsCrmEmail(input) ||
+              inputReadsCompanyEmail(input, domains),
           }),
           deps.client.invalidateQueries({
             queryKey: crmKeys.company(companyId).queryKey,

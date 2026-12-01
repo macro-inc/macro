@@ -1,4 +1,4 @@
-# sqlx-postgres 0.8.6, with the cancelled-begin fix
+# sqlx-postgres 0.8.6, with the cancelled-begin and hard-close fixes
 
 In the published 0.8.6, `PgTransactionManager::begin` sends `BEGIN` and only
 counts the transaction once the server answers. A begin future dropped in
@@ -18,6 +18,18 @@ count and queues no rollback, since there is no savepoint to roll back to;
 upstream's fix alone would queue `ROLLBACK TO SAVEPOINT` for it, and the
 caller's next statement would fail with "savepoint does not exist".
 
+In the published 0.8.6, `close_hard` shuts the stream down, which flushes it
+first, and over rustls a flush with nothing left to write and nothing left
+unread waits for the server to send something. The pool closes a connection
+hard when its ping on release fails, as it does when a cancelled statement's
+error is still unread (a request that ends while its statement waits on a
+lock that then times out), and an idle server never speaks again: the close
+never ends, and the connection keeps its pool slot until the process exits.
+Twenty of those filled email-service's pool. Upstream fixed the flush itself
+in `sqlx-core` (launchbadge/sqlx#4449, fixed by #4450, first released in
+0.9.1); this copy makes `close_hard` drop the connection, closing the socket
+without any I/O, which needs no copy of `sqlx-core`.
+
 Nothing else differs from the published crate, except that:
 
 - `Cargo.toml` lists the authors by name only, and four doc comments are
@@ -32,6 +44,9 @@ sqlx 0.9.1 or later, if upstream by then handles a refused SAVEPOINT too: the
 first test below fails if it does not. The tests that guard this copy are
 `a_refused_savepoint_leaves_its_transaction_to_roll_back`,
 `a_begin_dropped_mid_flight_leaves_the_connection_clean`
-(`crates/soup/src/outbound/pg_soup_repo/expanded/dynamic/test.rs`) and
+(`crates/soup/src/outbound/pg_soup_repo/expanded/dynamic/test.rs`),
 `a_dropped_read_of_known_items_leaves_no_transaction_open`
-(`crates/soup/src/outbound/pg_soup_repo/attention/test.rs`).
+(`crates/soup/src/outbound/pg_soup_repo/attention/test.rs`),
+`a_hard_close_over_tls_does_not_wait_for_the_server` and
+`a_webhook_cancelled_during_its_lock_wait_gives_its_connection_back`
+(`crates/email/src/outbound/mailbox_pg/test/lock_timeouts.rs`).

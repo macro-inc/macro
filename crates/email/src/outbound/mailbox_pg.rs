@@ -1,12 +1,13 @@
 //! Postgres implementation of durable mailbox stream and reconciliation leases.
 
-use crate::domain::mailbox::claim::StreamClaim;
+use crate::domain::mailbox::claim::{MessageClaim, NEW_IMPORT_FIRST_SECONDS, StreamClaim};
 use crate::domain::mailbox::live_pass::{FolderPass, StreamKind};
 use crate::domain::mailbox::progress::ImportCompleted;
 use crate::domain::mailbox::schedule::PollIntervals;
 use crate::domain::mailbox::*;
 use email_api_client::domain::models::{
-    MailFolder, MailboxChangePage, ProviderId, StreamPosition, StreamToken,
+    IMPORT_CONCURRENT_REQUESTS, MailFolder, MailboxChangePage, ProviderId, StreamPosition,
+    StreamToken,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -24,6 +25,7 @@ mod projection;
 mod purge;
 mod reimport;
 mod settings;
+mod settle;
 #[cfg(test)]
 mod test;
 mod watches;
@@ -360,8 +362,9 @@ impl MailboxSyncRepository for PgMailboxSync {
         .await
         .map_err(db_error)?
         .rows_affected();
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
         tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
         Ok(CommittedPage {
             queued,
             import_completed,
@@ -472,17 +475,55 @@ impl MailboxSyncRepository for PgMailboxSync {
     }
 
     async fn claim_message(&self, lease_id: Uuid) -> Result<Option<MessageLease>, MailboxError> {
+        // Live rows go first, then the longest-due row of an import that
+        // started within `NEW_IMPORT_FIRST_SECONDS`, then import rows in the
+        // order they came due. Both import lines pass over a mailbox whose
+        // import reads already hold every import slot its request gate
+        // allows: a page queues its rows together, so the head of the line
+        // is one mailbox, and every loop would otherwise queue on its gate.
+        // `busy` and `new_imports` read the small partial indexes
+        // `email_message_reconciliation_import_leased` and
+        // `email_sync_streams_running_imports`; keep their predicates the
+        // indexes'.
         // Naming both `is_import` values lets `available_at <= now()` end the claim index scan.
         // Without it, Postgres before 18 reads every backed-off row on each poll.
         // Paused imports name `false` twice, so only live rows are claimed.
         let row = sqlx::query!(r#"
-            WITH candidate AS (
-                SELECT q.link_id,q.generation,q.provider_id,q.notified_traceparent FROM email_message_reconciliation q
-                JOIN email_links l ON l.id = q.link_id
-                WHERE q.generation = l.sync_generation AND l.is_sync_active AND NOT l.needs_reauth AND l.mailbox_unavailable_at IS NULL AND l.provider = 'OUTLOOK'
-                    AND q.is_import IN (false,$2)
+            WITH busy AS MATERIALIZED (
+                SELECT r.link_id FROM email_message_reconciliation r
+                WHERE r.is_import AND r.lease_id IS NOT NULL AND r.lease_until > now()
+                GROUP BY r.link_id HAVING count(*) >= $3
+            ), line AS (
+                SELECT q.link_id,q.generation,q.provider_id,q.notified_traceparent,
+                    CASE WHEN q.is_import THEN 2 ELSE 0 END AS tier
+                FROM email_message_reconciliation q
+                WHERE q.is_import IN (false,$2)
                     AND q.available_at <= now() AND (q.lease_until IS NULL OR q.lease_until < now())
+                    AND (NOT q.is_import OR q.link_id <> ALL(ARRAY(SELECT link_id FROM busy)))
+                    AND (SELECT l.sync_generation = q.generation AND l.is_sync_active AND NOT l.needs_reauth AND l.mailbox_unavailable_at IS NULL AND l.provider = 'OUTLOOK'
+                        FROM email_links l WHERE l.id = q.link_id)
                 ORDER BY q.is_import,q.available_at,q.link_id,q.provider_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+            ), new_imports AS MATERIALIZED (
+                SELECT c.link_id,c.generation FROM email_sync_streams c
+                JOIN email_links l ON l.id = c.link_id AND l.sync_generation = c.generation
+                WHERE c.kind = 'folder_catalog' AND c.import_completed_at IS NULL
+                    AND c.import_started_at > now() - make_interval(secs => $4)
+                    AND l.is_sync_active AND NOT l.needs_reauth AND l.mailbox_unavailable_at IS NULL AND l.provider = 'OUTLOOK'
+                    AND $2 AND c.link_id <> ALL(ARRAY(SELECT link_id FROM busy))
+            ), new_import AS (
+                SELECT h.link_id,h.generation,h.provider_id,h.notified_traceparent,1 AS tier
+                FROM new_imports n CROSS JOIN LATERAL (
+                    SELECT q.link_id,q.generation,q.provider_id,q.notified_traceparent,q.available_at
+                    FROM email_message_reconciliation q
+                    WHERE q.link_id = n.link_id AND q.generation = n.generation
+                        AND q.is_import AND q.available_at <> 'infinity'
+                        AND q.available_at <= now() AND (q.lease_until IS NULL OR q.lease_until < now())
+                    ORDER BY q.available_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+                ) h
+                ORDER BY h.available_at,h.link_id,h.provider_id LIMIT 1
+            ), candidate AS (
+                SELECT * FROM line UNION ALL SELECT * FROM new_import
+                ORDER BY tier LIMIT 1
             )
             -- Only the first attempt joins the notification's trace. Every
             -- recorded outcome deletes the row or clears its lease, so a lease
@@ -495,8 +536,9 @@ impl MailboxSyncRepository for PgMailboxSync {
                 notified_traceparent = NULL
             FROM candidate c,email_links l
             WHERE q.link_id = c.link_id AND q.generation = c.generation AND q.provider_id = c.provider_id AND l.id = q.link_id
-            RETURNING q.link_id,q.generation,l.grant_generation,q.provider_id,q.revision,q.is_import,q.attempts,q.unfinished_claims,q.notified_at,c.notified_traceparent,q.from_notification
-        "#,lease_id,!self.imports_paused).fetch_optional(&self.db).await.map_err(db_error)?;
+            RETURNING q.link_id,q.generation,l.grant_generation,q.provider_id,q.revision,q.is_import,q.attempts,q.unfinished_claims,q.notified_at,c.notified_traceparent,q.from_notification,
+                c.tier AS "tier!"
+        "#,lease_id,!self.imports_paused,i64::from(IMPORT_CONCURRENT_REQUESTS),NEW_IMPORT_FIRST_SECONDS).fetch_optional(&self.db).await.map_err(db_error)?;
         row.map(|row| {
             Ok(MessageLease {
                 mailbox: MailboxKey {
@@ -512,6 +554,12 @@ impl MailboxSyncRepository for PgMailboxSync {
                 unfinished_claims: row.unfinished_claims,
                 notification: notification(row.notified_at, row.notified_traceparent),
                 from_notification: row.from_notification,
+                claim: match row.tier {
+                    0 => MessageClaim::Live,
+                    1 => MessageClaim::NewImport,
+                    2 => MessageClaim::Import,
+                    _ => return Err(MailboxError::Persistence),
+                },
             })
         })
         .transpose()
@@ -562,8 +610,9 @@ impl MailboxSyncRepository for PgMailboxSync {
         "#,lease.mailbox.link_id,lease.mailbox.sync_generation,lease.provider_id.as_str(),lease.lease_id,
             lease.notification.as_ref().map(|notification| notification.received_at))
             .execute(&mut *tx).await.map_err(db_error)?;
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
         tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
         Ok(import_completed)
     }
 
@@ -659,57 +708,6 @@ impl PgMailboxSync {
             return Err(MailboxError::Stale);
         }
         Ok(())
-    }
-
-    // Called under the link lock after each page or reconciliation, so one
-    // caller at a time sees the import finish.
-    async fn settle_import(
-        tx: &mut sqlx::PgConnection,
-        mailbox: MailboxKey,
-    ) -> Result<Option<ImportCompleted>, MailboxError> {
-        let state = sqlx::query!(r#"SELECT
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND initial_complete) AS "catalog_complete!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND import_completed_at IS NULL) AS "import_open!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='mail_folder' AND NOT attachments_rechecked) AS "recheck_pending!",
-            EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind IN ('mail_folder','folder_catalog') AND NOT initial_complete) AS "streams_incomplete!",
-            EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND available_at <> 'infinity') AS "queued!",
-            EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id=$1 AND generation=$2 AND is_import AND available_at <> 'infinity') AS "imports_queued!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_one(&mut *tx).await.map_err(db_error)?;
-        let enumerated = state.catalog_complete && !state.streams_incomplete;
-        // All correspondence is now ingested, regardless of folder/page delivery order.
-        if enumerated && state.recheck_pending && !state.queued {
-            sqlx::query!(r#"
-                INSERT INTO email_projection_outbox(id,link_id,generation,payload)
-                SELECT gen_random_uuid(),m.link_id,$2,jsonb_build_object('kind','attachment_recheck','message_id',m.id)
-                FROM email_messages m WHERE m.link_id=$1 AND m.provider_id IS NOT NULL AND NOT m.is_draft
-                    AND EXISTS(SELECT 1 FROM email_attachments a WHERE a.message_id=m.id AND a.reference_url IS NULL)
-            "#,mailbox.link_id,mailbox.sync_generation).execute(&mut *tx).await.map_err(db_error)?;
-            sqlx::query!("UPDATE email_sync_streams SET attachments_rechecked=true WHERE link_id=$1 AND generation=$2 AND kind='mail_folder'",mailbox.link_id,mailbox.sync_generation)
-                .execute(&mut *tx).await.map_err(db_error)?;
-        }
-        // The import run is done once every folder is enumerated and no import
-        // row is left but abandoned ones; live changes may still be queued.
-        if !(enumerated && state.import_open && !state.imports_queued) {
-            return Ok(None);
-        }
-        let Some(run) = sqlx::query!(r#"
-            UPDATE email_sync_streams SET import_completed_at = now()
-            WHERE link_id=$1 AND generation=$2 AND kind='folder_catalog' AND import_completed_at IS NULL
-            RETURNING import_started_at, import_completed_at AS "completed_at!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_optional(&mut *tx).await.map_err(db_error)? else {
-            return Ok(None);
-        };
-        let size = sqlx::query!(r#"SELECT
-            (SELECT count(*) FROM email_messages WHERE link_id=$1 AND provider_id IS NOT NULL) AS "messages!",
-            (SELECT count(*) FROM email_sync_streams WHERE link_id=$1 AND generation=$2 AND kind='mail_folder') AS "folders!"
-        "#,mailbox.link_id,mailbox.sync_generation).fetch_one(&mut *tx).await.map_err(db_error)?;
-        Ok(Some(ImportCompleted {
-            mailbox,
-            started_at: run.import_started_at,
-            completed_at: run.completed_at,
-            messages: size.messages,
-            folders: size.folders,
-        }))
     }
 }
 

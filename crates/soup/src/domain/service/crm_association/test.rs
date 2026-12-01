@@ -258,6 +258,7 @@ fn requested_opt_in_sources_are_constrained() {
             .into_owned(),
         company_ids,
         hidden: None,
+        search: None,
         sort: crm::domain::companies_repo::CrmCompanyListSort::UpdatedAt,
         cursor: None,
         limit: 20,

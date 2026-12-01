@@ -150,7 +150,8 @@ async fn a_restarted_manager_reads_a_summary_in_place_of_the_turns_it_covered() 
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = before
         .attach(on_model(None), None)
         .await

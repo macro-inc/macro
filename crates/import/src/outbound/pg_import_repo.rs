@@ -150,6 +150,7 @@ struct ImportRunDbRow {
     scanned_data_sources: Option<i32>,
     review_id: Option<Uuid>,
     review_session_id: Option<Uuid>,
+    plan_warnings: Option<serde_json::Value>,
 }
 
 /// A stored error kind; one this build does not know (written by a newer
@@ -186,6 +187,10 @@ impl TryFrom<ImportRunDbRow> for ImportRun {
             scanned,
             review_id: row.review_id,
             review_session_id: row.review_session_id,
+            plan_warnings: match row.plan_warnings {
+                Some(warnings) => serde_json::from_value(warnings)?,
+                None => Vec::new(),
+            },
         })
     }
 }
@@ -578,12 +583,13 @@ impl ImportRepo for PgImportRepo {
                 updated_at = NOW()
             WHERE user_id = $1 AND status = 'importing'
               AND source = ANY($3::text[])
-              AND NOT (source IN ('notion', 'linear', 'jira', 'hubspot', 'clickup') AND metadata->'plan' IS NOT NULL)
+              AND NOT (source = ANY($4::text[]) AND metadata->'plan' IS NOT NULL)
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
             &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -659,7 +665,7 @@ impl ImportRepo for PgImportRepo {
                    CASE WHEN status = 'running' THEN scanned_pages END AS scanned_pages,
                    CASE WHEN status = 'running' THEN scanned_data_sources END
                        AS scanned_data_sources,
-                   review_id, review_session_id
+                   review_id, review_session_id, plan_warnings
             FROM import_run WHERE user_id = $1
             ORDER BY source
             "#,
@@ -691,7 +697,8 @@ impl ImportRepo for PgImportRepo {
             SET status = 'running', error = NULL, error_kind = NULL, updated_at = NOW(),
                 scanned_pages = NULL, scanned_data_sources = NULL,
                 lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-                review_session_id = NULL, review_id = NULL, write_review_id = NULL
+                review_session_id = NULL, review_id = NULL, write_review_id = NULL,
+                plan_warnings = NULL
             WHERE import_run.status::text = ANY($3::text[])
             "#,
             user.as_ref(),
@@ -718,12 +725,13 @@ impl ImportRepo for PgImportRepo {
                 updated_at = NOW()
             WHERE user_id = $1 AND status IN ('running', 'importing')
               AND source = ANY($3::text[])
-              AND source NOT IN ('notion', 'linear', 'jira', 'hubspot', 'clickup')
+              AND NOT source = ANY($4::text[])
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
             &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -765,4 +773,13 @@ impl From<sqlx::Error> for ImportError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(rootcause::report!(e).into_dynamic())
     }
+}
+
+/// The sources whose reviewed workspace runs the discovery reapers skip.
+fn workspace_sources() -> Vec<String> {
+    ImportSource::all()
+        .into_iter()
+        .filter(|source| source.imports_workspaces())
+        .map(|source| source.as_ref().to_string())
+        .collect()
 }

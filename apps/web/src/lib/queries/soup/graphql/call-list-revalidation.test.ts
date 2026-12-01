@@ -2,13 +2,18 @@ import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
-  listCanIncludeCalls,
+  inputCanIncludeCalls,
   revalidateCallListsForSoupUpdates,
 } from './call-list-revalidation';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
+
+/** A mounted list's registered input. */
+const list = (filters: object) => ({ initial: { filters } });
+const callId = (id: string) => ({ literal: { callId: id } });
+const missed = { literal: { status: 'MISSED' } };
 
 function updated(typename: string): SoupPatch {
   return {
@@ -17,63 +22,63 @@ function updated(typename: string): SoupPatch {
   } as unknown as SoupPatch;
 }
 
-function registerList(body: unknown, maintained = false) {
+function registerList(input: unknown, maintained = false) {
   const refresh = vi.fn(async () => {});
   onTestFinished(
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => body,
+      input: () => input,
       cacheMaintained: () => maintained,
     })
   );
   return refresh;
 }
 
-describe('listCanIncludeCalls', () => {
+describe('inputCanIncludeCalls', () => {
   it('includes lists that leave calls unfiltered or filter them by status', () => {
-    expect(listCanIncludeCalls({ df: { l: { id: NIL_UUID } } })).toBe(true);
-    expect(listCanIncludeCalls({ callf: { l: { Status: 'MISSED' } } })).toBe(
-      true
-    );
+    expect(
+      inputCanIncludeCalls(
+        list({ documentFilter: { literal: { id: NIL_UUID } } })
+      )
+    ).toBe(true);
+    expect(inputCanIncludeCalls(list({ callFilter: missed }))).toBe(true);
   });
 
   it('excludes lists whose call filter provably selects nothing', () => {
-    expect(listCanIncludeCalls({ callf: { l: { CallId: NIL_UUID } } })).toBe(
+    expect(inputCanIncludeCalls(list({ callFilter: callId(NIL_UUID) }))).toBe(
       false
     );
     expect(
-      listCanIncludeCalls({
-        callf: {
-          '&': [{ l: { Status: 'MISSED' } }, { l: { CallId: NIL_UUID } }],
-        },
-      })
+      inputCanIncludeCalls(
+        list({ callFilter: { and: { left: missed, right: callId(NIL_UUID) } } })
+      )
     ).toBe(false);
   });
 
   it('keeps negated or OR-ed exclusions refreshable', () => {
     expect(
-      listCanIncludeCalls({ callf: { '!': { l: { CallId: NIL_UUID } } } })
+      inputCanIncludeCalls(list({ callFilter: { not: callId(NIL_UUID) } }))
     ).toBe(true);
     expect(
-      listCanIncludeCalls({
-        callf: {
-          '|': [{ l: { CallId: NIL_UUID } }, { l: { Status: 'MISSED' } }],
-        },
-      })
+      inputCanIncludeCalls(
+        list({ callFilter: { or: { left: callId(NIL_UUID), right: missed } } })
+      )
     ).toBe(true);
   });
 
-  it('skips readers without a list filter body', () => {
-    expect(listCanIncludeCalls(undefined)).toBe(false);
+  it('skips readers without a list input', () => {
+    expect(inputCanIncludeCalls(undefined)).toBe(false);
   });
 });
 
 describe('revalidateCallListsForSoupUpdates', () => {
   it('refreshes only mounted lists that can contain a newly updated call', async () => {
-    const callsList = registerList({ df: { l: { id: NIL_UUID } } });
-    const documentsList = registerList({ callf: { l: { CallId: NIL_UUID } } });
-    const maintainedCalls = registerList({}, true);
+    const callsList = registerList(
+      list({ documentFilter: { literal: { id: NIL_UUID } } })
+    );
+    const documentsList = registerList(list({ callFilter: callId(NIL_UUID) }));
+    const maintainedCalls = registerList(list({}), true);
 
     await revalidateCallListsForSoupUpdates([updated('GraphqlSoupCall')]);
 
@@ -83,8 +88,7 @@ describe('revalidateCallListsForSoupUpdates', () => {
   });
 
   it('ignores patches that carry no call update', async () => {
-    const callsList = registerList({});
-
+    const callsList = registerList(list({}));
     await revalidateCallListsForSoupUpdates([
       updated('GraphqlSoupDocument'),
       {
@@ -98,7 +102,7 @@ describe('revalidateCallListsForSoupUpdates', () => {
   });
 
   it('reconciles call removals in unmaintained lists', async () => {
-    const callsList = registerList({});
+    const callsList = registerList(list({}));
 
     await revalidateCallListsForSoupUpdates([
       {

@@ -6,7 +6,7 @@ import type { GraphqlSoupItem } from '../../../service-clients/service-storage/g
 import { createKeyedProjection } from '../create-keyed-projection';
 import { makeGroupComparator, resolveGroupMetaForKey } from '../grouped/api';
 import type { GroupByField, GroupMeta } from '../grouped/types';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { plainSoupRecord } from './plain-record';
 import { soupItemKey } from './reconciliation';
 import {
@@ -25,7 +25,7 @@ export function createGraphqlGroupedSoupProjection(
   source: Accessor<GroupSoupQuery | undefined>,
   groupBy: Accessor<GroupByField | undefined>,
   options: Accessor<{ showSupportedForeignEntities?: boolean }>
-): Accessor<SoupAstItemsData | undefined> {
+): Accessor<SoupItemsData | undefined> {
   const bins = createMemo(() => source()?.user.groupSoup.bins ?? []);
   const records = createMemo(
     () => {

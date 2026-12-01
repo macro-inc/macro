@@ -1503,6 +1503,9 @@ pub enum GraphqlCrmCompanyLiteral {
     Id(ID),
     /// The hidden option.
     Hidden(bool),
+    /// Text the company's name or a domain contains, case-insensitively. A
+    /// website address matches by its host.
+    Search(String),
 }
 
 impl IntoFilterExpr<CrmCompanyLiteral> for GraphqlCrmCompanyLiteral {
@@ -1511,6 +1514,7 @@ impl IntoFilterExpr<CrmCompanyLiteral> for GraphqlCrmCompanyLiteral {
         let literal = match self {
             Self::Id(id) => CrmCompanyLiteral::Id(parse_id(id, "id")?),
             Self::Hidden(hidden) => CrmCompanyLiteral::Hidden(hidden),
+            Self::Search(text) => CrmCompanyLiteral::Search(text),
         };
         Ok(Expr::val(literal))
     }

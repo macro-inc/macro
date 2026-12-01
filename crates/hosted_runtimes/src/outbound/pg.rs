@@ -33,6 +33,8 @@ mod hosts;
 mod image_upgrades;
 mod moves;
 mod records;
+mod release_channels;
+pub use release_channels::PgReleaseChannels;
 mod reservations;
 mod row;
 mod runtime_updates;

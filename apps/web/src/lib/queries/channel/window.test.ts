@@ -2,10 +2,10 @@ import type { ChannelEntity } from '@entity/types/entity';
 import { batch, createRoot, createSignal, onCleanup } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const useSoupAstItemsQuery = vi.hoisted(() => vi.fn());
+const useSoupItemsQuery = vi.hoisted(() => vi.fn());
 
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery }));
-vi.mock('../soup/items', () => ({ useSoupAstItemsQuery }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery }));
+vi.mock('../soup/items', () => ({ useSoupItemsQuery }));
 vi.mock('@entity', () => ({
   isChannelEntity: (entity: { type: string }) => entity.type === 'channel',
 }));
@@ -52,9 +52,9 @@ function fakeLookups(
   const disposed: string[][] = [];
   /** What each lookup asks for now. */
   const asking: Array<() => string[]> = [];
-  useSoupAstItemsQuery.mockImplementation((args) => {
+  useSoupItemsQuery.mockImplementation((args) => {
     const requestedIds = (): string[] =>
-      JSON.stringify(args().body).match(/ch-\d{4}|fav-\d{4}/g) ?? [];
+      JSON.stringify(args()).match(/ch-\d{4}|fav-\d{4}/g) ?? [];
     const initial = requestedIds();
     const pending = initial.some((id) => slow.has(id));
     requested.push(initial);
@@ -82,7 +82,7 @@ function fakeLookups(
 }
 
 afterEach(() => {
-  useSoupAstItemsQuery.mockReset();
+  useSoupItemsQuery.mockReset();
 });
 
 describe('channelIdWindow', () => {
@@ -372,9 +372,8 @@ describe('useChannelWindow', () => {
     const { dispose, result, setKey, setFetching } = createRoot((dispose) => {
       const [key, setKey] = createSignal('first');
       const [fetching, setFetching] = createSignal(false);
-      useSoupAstItemsQuery.mockImplementation((args) => {
-        const asked: string[] =
-          JSON.stringify(args().body).match(/ch-\d{4}/g) ?? [];
+      useSoupItemsQuery.mockImplementation((args) => {
+        const asked: string[] = JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
         const entities = asked
           .filter((id) => !missing.has(id))
           .map(channelEntity);
@@ -424,9 +423,8 @@ describe('useChannelWindow', () => {
     const { dispose, result, setKey, setFailure } = createRoot((dispose) => {
       const [key, setKey] = createSignal('first');
       const [failure, setFailure] = createSignal<Error>();
-      useSoupAstItemsQuery.mockImplementation((args) => {
-        const asked: string[] =
-          JSON.stringify(args().body).match(/ch-\d{4}/g) ?? [];
+      useSoupItemsQuery.mockImplementation((args) => {
+        const asked: string[] = JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
         const entities = asked
           .filter((id) => !missing.has(id))
           .map(channelEntity);
@@ -504,7 +502,7 @@ describe('useChannelWindow', () => {
         const [window, setWindow] = createSignal(
           channelIdWindow([{ key: 's', ids: ids(2) }])
         );
-        useSoupAstItemsQuery.mockImplementation(() => ({
+        useSoupItemsQuery.mockImplementation(() => ({
           isEnabled: true,
           isLoading: false,
           isFetching: false,
@@ -550,7 +548,7 @@ describe('useChannelWindow', () => {
     const { result, dispose, setPending, setError } = createRoot((dispose) => {
       const [pending, setPending] = createSignal(true);
       const [error, setError] = createSignal<Error>();
-      useSoupAstItemsQuery.mockImplementation(() => ({
+      useSoupItemsQuery.mockImplementation(() => ({
         isEnabled: true,
         get isPending() {
           return pending();
@@ -613,9 +611,9 @@ describe('useChannelWindow', () => {
     const [missing, setMissing] = createSignal(false);
     const [fetching, setFetching] = createSignal(false);
     const [page, setPage] = createSignal(true);
-    useSoupAstItemsQuery.mockImplementation((args) => {
+    useSoupItemsQuery.mockImplementation((args) => {
       const asked = (): string[] =>
-        JSON.stringify(args().body).match(/ch-\d{4}/g) ?? [];
+        JSON.stringify(args()).match(/ch-\d{4}/g) ?? [];
       return {
         isEnabled: true,
         isPending: false,
@@ -681,7 +679,7 @@ describe('useChannelWindow', () => {
       const [cacheStatus, setCacheStatus] = createSignal<'loading' | 'ready'>(
         'loading'
       );
-      useSoupAstItemsQuery.mockImplementation(() => ({
+      useSoupItemsQuery.mockImplementation(() => ({
         isEnabled: true,
         isPending: false,
         isLoading: false,

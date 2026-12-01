@@ -9,8 +9,9 @@ use connectors::ApiConnectionsService;
 use http::Method;
 use import_tracker::domain::model::{
     Comment, Cycle, Group, GroupKind, Inventory, Issue, ObjectId, TrackerConnections, TrackerError,
+    UpstreamReason,
 };
-use import_tracker::outbound::connection::{Connections, Session};
+use import_tracker::outbound::connection::{Connections, Session, graphql_reason};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -218,6 +219,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                 .map(str::to_string),
                 assignee_email: issue.assignee.and_then(|u| u.email),
                 due_date: issue.due_date,
+                due_at: None,
                 labels: labels.into_iter().map(|label| label.name).collect(),
                 estimate: issue.estimate,
                 parent: issue.parent.map(|p| p.id),
@@ -238,7 +240,6 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                     })
                     .collect(),
                 dates: None,
-                due_at: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }
@@ -254,7 +255,13 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
 
 fn optional_unavailable(error: &TrackerError) -> bool {
     matches!(error, TrackerError::Forbidden { .. })
-        || matches!(error, TrackerError::Upstream { message, .. } if message.contains("Cannot query field") || message.contains("not enabled") || message.contains("permission"))
+        || matches!(
+            error,
+            TrackerError::Upstream {
+                reason: UpstreamReason::FeatureUnavailable,
+                ..
+            }
+        )
 }
 
 struct Client<S> {
@@ -297,21 +304,16 @@ impl<S: ApiConnectionsService> Client<S> {
                     })),
                 )
                 .await?;
-            if let Some(errors) = value
+            if value
                 .get("errors")
                 .and_then(Value::as_array)
-                .filter(|errors| !errors.is_empty())
+                .is_some_and(|errors| !errors.is_empty())
             {
+                // Classified as the transport classifies a non-2xx answer,
+                // so no caller holds Linear's text.
                 return Err(TrackerError::Upstream {
                     status: 200,
-                    message: errors
-                        .iter()
-                        .filter_map(|e| e.get("message").and_then(Value::as_str))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                        .chars()
-                        .take(500)
-                        .collect(),
+                    reason: graphql_reason(&value),
                 });
             }
             let data = &value["data"];

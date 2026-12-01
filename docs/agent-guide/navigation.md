@@ -28,7 +28,7 @@ Home; the `X` or a middle click closes one (the last tab cannot close).
 `Cmd+W` (File > Close Tab) closes the active tab, or the window when it is
 the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
-`Shift+Cmd+→` / `Shift+Cmd+←` outside text fields (where they select text);
+`Opt+Cmd+→` / `Opt+Cmd+←`, also from text fields and editors;
 `Cmd+1`–`Cmd+8` jump to that tab and `Cmd+9` to the last. The AI and PSD editors
 keep their own `Cmd+1` and `Cmd+7` while they have focus.
 Labels truncate at about 288px.
@@ -297,7 +297,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/scheduling` | Scheduling workspace: booking links, availability, bookings, insights, and booking page |
 | `/app/external` | External: link a personal WhatsApp account and adopt independently shared WhatsApp groups (requires the `enable-whatsapp-linked` flag; see [External](external.md)) |
 | `/app/<document-type>/<uuid>` | Legacy document URL (including `md`, `pdf`, `canvas`, `spreadsheet`, and the other Drive document types); redirects to `/app/drive/<document-type>/<uuid>` |
-| `/app/database/<uuid>` | A database with table and board views (requires the Databases flag). Links and opens outside Drive stay at this URL; opened from Drive, it shows inline at `/app/drive/database/<uuid>`. `?tableId=…&viewId=…` opens that table and view |
+| `/app/database/<uuid>` | A database with table and board views (requires the Databases flag). Links and opens outside Drive stay at this URL; opened from Drive, it shows inline at `/app/drive/database/<uuid>`. `?tableId=…&viewId=…` opens that table and view; `&rowId=…` also shows that row |
 | `/app/documents`, `/app/files` | Legacy Files views; redirect to `/app/drive` |
 | `/app/chat/<uuid>` | A standalone AI chat |
 | `/app/routines` | Routines list in the Agents workspace |
@@ -908,7 +908,10 @@ Development/local builds enable the flag by default. Use
 `VITE_ENABLE_UNIVERSAL_INPUT` for a local override; deployed builds follow PostHog.
 
 Command K’s Lexical input supports rich text and **@** mentions; there are no formatting
-or mention instruction cues and no Suggestions list beneath it.
+or mention instruction cues and no Suggestions list beneath it. Its text is
+Markdown, but every draft field except a body shows it as typed, without
+Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
+**Search for** and recipients included; inline code keeps its backslashes.
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
@@ -958,16 +961,22 @@ operators before the keywords, and it reads, draws and suggests operators the
 same way. Extraction first selects the search type, then uses its schema:
 Channels has In/From; Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
-`in:noise`) and connected inboxes. Other types extract keywords. Task assignees
-and creators are distinct, and unsupported filter wording (including tags)
-remains in the keyword query. Results wait for extraction; no local language
+`in:noise`) and connected inboxes; Documents have authors, who wrote, own or
+shared them, written as `author:` beside `type:doc`. Other types extract
+keywords. Task assignees and creators are distinct, a person named "me" (assigned
+to me) is the viewer, written `assignee:me`, and unsupported filter wording
+(including tags) remains in the keyword query, except that a document search
+drops when the documents were written or shared, which it cannot filter (“the
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
-channel bound to its id as Search openers bind it. Names must resolve uniquely:
-an unresolved one is written as typed (`from:Pat`) and holds the search, with
-“Choose a specific person or channel for Pat”, until **Search for** names
-someone (pick from its people suggestions or type an address). Editing **Search
+channel bound to its id as Search openers bind it. A person's name the
+directory doesn't resolve to one person is written as typed (`from:Pat`) and
+searched: the search resolves it to the people it names. An unresolved channel,
+or an address still being typed in **Search for** (`from:pat@`), holds the
+search with “Choose a specific person or channel for …” until it names
+something. Editing **Search
 for** makes its text the search, operators included, and later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from
@@ -979,9 +988,11 @@ Sender-only message scopes and speaker-only call scopes keep their operators
 in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
 are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
-**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails,
-results and submission pause until **Search for** is edited, so a provider
-failure cannot silently broaden the search.
+**Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
+or times out (or the client rejects its answer), **Search for** keeps the
+typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
+says automatic suggestions are unavailable; the person sees exactly what is
+searched and can add operators.
 
 Click a result or message snippet to open its actual location, or use **Up/Down**
 and then **Enter**. Keyboard selection scrolls into view while the editor keeps
@@ -1076,8 +1087,8 @@ Complete consent in the Google browser page, then reopen Command K to compose.
 
 ## List-row dragging
 
-GraphQL-backed Soup rows initialize dragging on the first primary-button press;
-a preparatory hover is not required. REST-backed rows retain eager registration.
+Soup rows initialize dragging on the first primary-button press; a preparatory
+hover is not required. While searching, rows register eagerly.
 Verify first-press dragging after navigation as well as ordinary row clicks and
 right-click menus. A completed drop can move or copy real data; use a disposable
 test item when verifying drop actions.
@@ -1539,7 +1550,7 @@ Macro activity triggers by surface:
 
 - **Channels:** **Channel created**, **Message sent in channel**, and **@ mentioned in channel**.
 - **Documents:** **Document created** and **Document deleted**. Tasks are separate.
-- **Tasks:** **Task created**, **Status changed**, **Priority changed**, **Assignees changed**, **Due date changed**, **Project changed**, **Effort changed**, and **Any property changed**. Under **Changes to**, choose the values that start the routine, such as **Completed**, or leave **Any status**. A value counts only when the change adds it. Tags aren't properties and have no trigger.
+- **Tasks:** **Task created**, **Status changed**, **Priority changed**, **Assignees changed**, **Due date changed**, **Project changed**, **Effort changed**, and **Any property changed**. Under **Changes to**, choose the values that start the routine, such as **Completed**, or leave **Any status**. A value counts only when the change adds it. Tags aren't properties and have no trigger. With the `enable-task-date-triggers` flag (on in dev), **Task is due** and **Task starts** run when a task's due or start date arrives: at its time, or at 9:00 on its day in the task owner's time zone (their default time zone setting, else their primary calendar's) when it has no time. They follow the date when it moves, skip tasks completed, canceled or in the Trash by then, and never fire for a date set after its moment; **Task starts** also needs `enable-task-start-date`. Whoever set the date, an agent or a routine included, the date arriving still starts the routine.
 - **Email:** **New email received** in any of the routine owner's inboxes (their own and each one delegated to them), excluding spam, trash, drafts, and historical imports. Its scope reads **Your inbox**, or **Your inboxes** once the owner reads more than one; **+ Filter** → **Inbox** narrows it (below). **Email labeled** (with the `enable-email-labeled-trigger` flag, on in dev) runs when a thread in those inboxes gets a Gmail label or Outlook category no other message in it had, as mail arrives or later; labels an agent or routine adds don't count. Its panel shows **Labels**: **Any label**, the chosen labels as pills (click one to remove it), and **Choose labels**, which opens a search box and each inbox's labels as checkboxes, nested by name for Gmail and grouped by address when there are several inboxes. The chip reads **with Any label**, the label names, or **N labels**; **+ Filter** → **Inbox** narrows it as it does new email.
 - **Calls:** **Call started**, for calls the routine owner starts (receives the call and who has joined so far); and **Call ended**, for channel calls and meetings the owner joined (receives participants and transcript, cut short for long calls).
 - **GitHub:** presets for **Workflow failed**, **Workflow finished**, **Pull request opened**, **Pull request merged**, **Review requested**, **Review submitted**, **Issue opened**, **Comment added**, **Code pushed**, **Release published**, and **Any GitHub event**, from repositories Macro's GitHub app reaches for the routine owner. Until the owner connects GitHub, the group shows **Connect GitHub** instead.
@@ -1800,7 +1811,9 @@ never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
 
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
-(word count does not matter) turns the menu into the shared Universal Input composer. The current
+(word count does not matter; search operators such as `type:task` or
+`assignee:me` don't count, as in phone Search, so an operator search stays a
+search) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;

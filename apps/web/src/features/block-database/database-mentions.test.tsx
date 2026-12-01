@@ -1,5 +1,6 @@
 import type { MentionsMenu } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu';
 import type { EntityItem, UserItem } from '@core/context/quickAccess';
+import type { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import {
   type ComponentProps,
@@ -21,6 +22,17 @@ import {
 const nativeMenu = vi.hoisted(() =>
   vi.fn<(props: ComponentProps<typeof MentionsMenu>) => void>()
 );
+const projectSelector = vi.hoisted(() =>
+  vi.fn<(props: ComponentProps<typeof PropertyEntitySelector>) => void>()
+);
+vi.mock('@property/editors/selectors/PropertyEntitySelector', () => ({
+  PropertyEntitySelector: (
+    props: ComponentProps<typeof PropertyEntitySelector>
+  ) => {
+    projectSelector(props);
+    return <div data-testid="project-selector" />;
+  },
+}));
 const displayHook = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ failure: vi.fn() }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast }));
@@ -119,6 +131,83 @@ function setup(overrides: Partial<DatabaseMentionPickerProps> = {}) {
   if (!menu) throw new Error('Native mention menu was not rendered');
   return { select, close, searchChange, menu };
 }
+
+describe('a Projects cell', () => {
+  beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()));
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function renderProjectPicker(value: string | null) {
+    const select = vi.fn();
+    const close = vi.fn();
+    render(() => {
+      const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
+      return (
+        <>
+          <button ref={setAnchor} type="button">
+            Current cell
+          </button>
+          <Show when={anchor()}>
+            {(element) => (
+              <DatabaseMentionPicker
+                anchor={element()}
+                specificEntityType="INITIATIVE"
+                value={value}
+                search="spr"
+                onSelect={select}
+                onClose={close}
+              />
+            )}
+          </Show>
+        </>
+      );
+    });
+    const selector = projectSelector.mock.calls.at(-1)?.[0];
+    if (!selector) throw new Error('The Project picker was not rendered');
+    return { select, close, selector };
+  }
+
+  it("picks with the task Project field's picker, searching what was typed", () => {
+    const { select, selector } = renderProjectPicker(null);
+
+    expect(nativeMenu).not.toHaveBeenCalled();
+    expect(selector.config).toMatchObject({
+      specificEntityType: 'INITIATIVE',
+      isMultiSelect: false,
+      initialSearch: 'spr',
+    });
+    selector.setSelectedOptions(new Set(['project-spring']), [
+      { id: 'project-spring', entity_type: 'INITIATIVE', name: 'Spring' },
+    ]);
+    expect(select).toHaveBeenCalledWith({
+      id: 'project-spring',
+      entityType: 'INITIATIVE',
+      label: 'Spring',
+    });
+  });
+
+  it('changes the project, and keeps it when the same one is picked again', () => {
+    const { select, close, selector } = renderProjectPicker('project-spring');
+
+    expect([...selector.selectedOptions()]).toEqual(['project-spring']);
+    // Picking the checked project unchecks it; that is no reason to clear.
+    selector.setSelectedOptions(new Set(), []);
+    expect(select).not.toHaveBeenCalled();
+    selector.onClose?.();
+    expect(close).toHaveBeenCalled();
+
+    selector.setSelectedOptions(new Set(['project-autumn']), [
+      { id: 'project-autumn', entity_type: 'INITIATIVE', name: 'Autumn' },
+    ]);
+    expect(select).toHaveBeenCalledWith({
+      id: 'project-autumn',
+      entityType: 'INITIATIVE',
+      label: 'Autumn',
+    });
+  });
+});
 
 describe('native database mention adapter', () => {
   it('restricts CRM contacts to the contact bucket', () => {

@@ -97,13 +97,22 @@ it('re-reads cache-maintained company lists on restore, People lists both ways, 
   const unregisterCompanies = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
     cacheMaintained: () => true,
-    body: () => ({}),
+    input: () => ({ initial: {} }),
     refresh: maintained,
   });
   const unregisterPeople = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
     cacheMaintained: () => true,
-    body: () => ({ crmf: { l: { hidden: false } } }),
+    input: () => ({
+      initial: {
+        filters: {
+          crmCompanyFilter: {
+            literal: { id: '00000000-0000-0000-0000-000000000000' },
+          },
+          crmContactFilter: { literal: { hidden: false } },
+        },
+      },
+    }),
     refresh: people,
   });
   const unregister = () => {
