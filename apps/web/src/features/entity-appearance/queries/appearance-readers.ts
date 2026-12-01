@@ -21,7 +21,6 @@ type Reader = {
   patch: (appearance: EntityAppearance) => Rollback;
 };
 type Adapter = {
-  soup?: 'document' | 'initiative';
   readers: Reader[];
 };
 
@@ -66,7 +65,6 @@ export function appearanceAdapter(
   }
   const adapters: Record<AppearanceEntityType, () => Adapter> = {
     document: () => ({
-      soup: 'document',
       readers: [
         reader<DocumentMetadata>(
           entityKeys.documentMetadata(id).queryKey,
@@ -76,7 +74,6 @@ export function appearanceAdapter(
       ],
     }),
     initiative: () => ({
-      soup: 'initiative',
       readers: [],
     }),
     saved_view: () => ({
