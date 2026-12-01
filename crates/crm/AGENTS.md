@@ -175,6 +175,7 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- Keep a delegated merge's bot in `MergeScope::acting_bot`; record the bot actor and delegating user together, including database-cell rewrites.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own

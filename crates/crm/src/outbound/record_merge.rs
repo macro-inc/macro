@@ -1004,7 +1004,7 @@ where
                     DatabaseId::from_uuid(database),
                     Viewer {
                         user_id: scope.actor.clone(),
-                        acting_bot: None,
+                        acting_bot: scope.acting_bot,
                     },
                     OpBatch::from(ops),
                 )
@@ -1265,13 +1265,16 @@ where
             dropped,
         };
         let record_id = targets.survivor().to_string();
-        let actor = Actor::new_from_user(scope.actor.clone());
+        let (actor, on_behalf_of) = match scope.acting_bot {
+            Some(bot) => (Actor::new_from_bot(bot), Some(scope.actor.clone())),
+            None => (Actor::new_from_user(scope.actor.clone()), None),
+        };
         let entry = match targets.record_type() {
             MergeRecordType::Company => Activity::from_domain(
                 merge_id,
                 0,
                 actor,
-                None,
+                on_behalf_of,
                 CompanyMerged { record_id, merge },
                 committed_at,
             ),
@@ -1279,7 +1282,7 @@ where
                 merge_id,
                 0,
                 actor,
-                None,
+                on_behalf_of,
                 ContactMerged { record_id, merge },
                 committed_at,
             ),

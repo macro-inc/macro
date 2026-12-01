@@ -249,6 +249,10 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
         Ok(MergeScope {
             team_id: access.team_id(),
             actor,
+            acting_bot: match access.receipt().auth() {
+                entity_access::domain::models::EntityAccessAuth::Bot(bot) => Some(bot.bot_id()),
+                _ => None,
+            },
         })
     }
 }
