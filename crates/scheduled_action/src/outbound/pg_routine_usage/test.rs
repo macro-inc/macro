@@ -521,6 +521,22 @@ async fn usage_is_the_owners_alone(pool: PgPool) {
     );
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_window_ending_at_the_start_of_time_reads_nothing(pool: PgPool) {
+    let f = fixture(pool).await;
+    let window = UsageWindow {
+        from: DateTime::<Utc>::MIN_UTC,
+        to: DateTime::<Utc>::MIN_UTC + Duration::days(1),
+    };
+    let summary = f
+        .service
+        .routine_usage(receipt(USER_A, f.parent), window, chrono_tz::UTC)
+        .await
+        .unwrap();
+    assert_eq!(summary.total, UsageTotals::default());
+    assert!(summary.routines.is_empty());
+}
+
 /// A budget of `calls` and `runs` that reads every finished sub-routine.
 fn budget(calls: i32, runs: i32) -> UsageBudget {
     UsageBudget {
@@ -854,9 +870,7 @@ async fn more_turns(pool: &PgPool, run: Uuid, start: DateTime<Utc>, turns: usize
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_summary_past_its_ask_ai_budget_starts_an_hour_after_the_run_it_stopped_in(
-    pool: PgPool,
-) {
+async fn a_summary_past_its_ask_ai_budget_starts_an_hour_after_the_run_it_stopped_in(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let second_start = f.days_ago + Duration::days(1);
     more_turns(&pool, f.second, second_start, 6).await;
@@ -889,7 +903,12 @@ async fn a_summary_past_its_ask_ai_budget_starts_an_hour_after_the_run_it_stoppe
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_summary_never_starts_after_its_window_ends(pool: PgPool) {
     let f = fixture(pool.clone()).await;
-    ran(&test_repo(pool.clone()), f.parent, f.days_ago + Duration::minutes(10)).await;
+    ran(
+        &test_repo(pool.clone()),
+        f.parent,
+        f.days_ago + Duration::minutes(10),
+    )
+    .await;
     // Half an hour in which the parent ran twice, past its share of one: what
     // was read is complete only an hour after the first run started.
     let window = UsageWindow {

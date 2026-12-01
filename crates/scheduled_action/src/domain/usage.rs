@@ -511,7 +511,10 @@ where
         // Nothing ran before the routine existed or runs in the future.
         let to = window.to.min(Utc::now());
         let window = UsageWindow {
-            from: window.from.max(created_at).max(to - MAX_WINDOW),
+            from: window.from.max(created_at).max(
+                to.checked_sub_signed(MAX_WINDOW)
+                    .unwrap_or(DateTime::<Utc>::MIN_UTC),
+            ),
             to,
         };
         let span = tracing::Span::current();
