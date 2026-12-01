@@ -22,6 +22,7 @@ import {
   type SearchIndexId,
 } from './search-filters';
 import {
+  namesTooManyPeople,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
@@ -90,6 +91,13 @@ export type SearchOperatorLookup = {
    * of them may yet reach one. Undefined: every kind has loaded.
    */
   pending?: (kind: SearchOperatorNameKind) => boolean;
+  /**
+   * The lowercased user ids of the people a person's name names in the
+   * caller's directory, as the search service resolves it
+   * (`contactsNamedBy`), or undefined while its answer is coming.
+   * Undefined: no name names anyone.
+   */
+  people?: (name: string) => readonly string[] | undefined;
 };
 
 /** The kinds of name a lookup resolves. */
@@ -193,13 +201,27 @@ function shared(groups: string[][]): string[] | undefined {
   );
 }
 
-function userIds(group: SearchOperatorGroup, userId: string): string[] {
-  return unique(
-    group.values.flatMap((value) => {
-      if (value.kind !== 'person') return [];
-      return [value.person.me ? userId.toLowerCase() : value.person.userId];
-    })
-  );
+/**
+ * The user ids of the people a group names: `me`, an address, or the people
+ * a name names. Undefined while the answer for one of its names is coming.
+ */
+function userIds(
+  group: SearchOperatorGroup,
+  lookup: SearchOperatorLookup
+): string[] | undefined {
+  const ids: string[] = [];
+  for (const value of group.values) {
+    if (value.kind !== 'person') continue;
+    const { person } = value;
+    if (person.me) ids.push(lookup.userId.toLowerCase());
+    else if ('userId' in person) ids.push(person.userId);
+    else {
+      const named = lookup.people ? lookup.people(person.name) : [];
+      if (named === undefined) return undefined;
+      ids.push(...named);
+    }
+  }
+  return unique(ids);
 }
 
 const names = (group: SearchOperatorGroup) =>
@@ -318,15 +340,16 @@ export function searchOperatorFilters(
       )
     )
   );
-  const assignees = narrowed(
-    groupsOf('assignee').map((group) => userIds(group, lookup.userId))
-  );
-  const createdBy = narrowed(
-    groupsOf('author').map((group) => userIds(group, lookup.userId))
-  );
-  const from = narrowed(
-    groupsOf('from').map((group) => userIds(group, lookup.userId))
-  );
+  // A group whose people a name hasn't answered for yet waits for them.
+  const people = (name: SearchOperatorName) =>
+    groupsOf(name).flatMap((group) => {
+      const ids = userIds(group, lookup);
+      if (ids === undefined) namesPending = true;
+      return ids === undefined ? [] : [ids];
+    });
+  const assignees = narrowed(people('assignee'));
+  const createdBy = narrowed(people('author'));
+  const from = narrowed(people('from'));
   const inGroups = groupsOf('in').flatMap((group) =>
     waits(group, 'channel', lookup.channels)
       ? []
@@ -378,6 +401,9 @@ export function searchOperatorFilters(
   // A file type and a task, snippet or skill can't be alternatives in one
   // document filter, so nothing lists them.
   if (searchOperatorTypesConflict(read)) matchesNothing = true;
+  // The service refuses more names than it resolves; listing what the first
+  // ones name would pass part of the answer off as all of it.
+  if (namesTooManyPeople(read)) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
   const state: SearchFiltersState = {

@@ -468,6 +468,22 @@ with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
 Team → Members (see Agent teammates in [settings.md](settings.md)).
 
+### Agent sessions
+
+An agent's finished turns and questions (`agent_session_settled`,
+`agent_session_waiting_for_input`) go to the session's owner and the people
+who prompted it, each on the session's agent row. A session started from a
+thread is hidden, and its rows show only for people who follow it: anyone who
+types a prompt into the session itself, and, from the moment it opens, the
+owner of a session a task assignment opened (an agent added to a task's
+Assignees, by a person or by an agent acting for them, or a task taking a
+Project's agents when it joins the Project; the owner is the person behind
+that change). A session started by mentioning an agent in a thread stays
+hidden until someone prompts it directly; its replies land in the thread.
+Verify by assigning an agent to a task: without prompting the session, it is
+in your Agents list, its turn end reaches your inbox under your notification
+settings, and the agent can ping you about it.
+
 ## Pings
 
 Agent code (ExecuteCode) and SDK scripts ping people: they put a notification
@@ -533,7 +549,8 @@ notification about it were pending, through the inbox's own filter and
 hydration. Anyone it would leave out is skipped with reason `not_listed`:
 access only through a link share or an attachment, a deleted entity, an
 unlisted or hidden session (a routine's runs, unless the routine lists them,
-or followed), mail that is not the recipient's own Signal inbox mail (so only
+or a thread session the recipient does not follow; see
+[Agent sessions](#agent-sessions)), mail that is not the recipient's own Signal inbox mail (so only
 the thread's owner gets pings about it), and a calendar event they neither own
 nor see through a linked inbox. Snippets pass: the inbox lists them, though
 Home does not.
