@@ -9,9 +9,10 @@
 //!
 //! The consumer commits how far it has read about once a second, counting an
 //! event as read once it is handed off, not when its classification ends. So
-//! a worker that dies replays at most its last second of events, and one in
-//! flight then is lost like any failed classification. The backfill and the
-//! sweep that run when the worker starts pick those up, newest first.
+//! when a worker dies or a rebalance moves its partitions, the next reader
+//! replays at most the last second of events, and one in flight then is lost
+//! like any failed classification. The backfill and the sweep that run when
+//! the worker starts pick those up, newest first.
 
 use std::{future::Future, sync::Arc, time::Duration};
 
@@ -83,14 +84,16 @@ const MAX_CONCURRENT_CLASSIFICATIONS: usize = 16;
 /// through a backlog, until the worker ran out of memory.
 const COMMIT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Commit each assigned partition's position: one past the last event the
-/// loop received there. Partitions nothing was received from yet are skipped.
-fn commit_read(consumer: &FocusConsumer, mode: CommitMode) {
+/// Start committing each assigned partition's position: one past the last
+/// event the loop received there. Partitions nothing was received from yet are
+/// skipped. Whether the commit was handed to librdkafka; closing the consumer
+/// waits for the commits it holds.
+fn commit_read(consumer: &FocusConsumer) -> bool {
     let read = match consumer.inner().position() {
         Ok(position) => position,
         Err(error) => {
             tracing::error!(error = ?error, "kafka position error");
-            return;
+            return false;
         }
     };
     let mut offsets = TopicPartitionList::with_capacity(read.count());
@@ -106,10 +109,14 @@ fn commit_read(consumer: &FocusConsumer, mode: CommitMode) {
         }
     }
     if offsets.count() == 0 {
-        return;
+        return true;
     }
-    if let Err(error) = consumer.inner().commit_offsets(&offsets, mode) {
-        tracing::error!(error = ?error, "kafka commit error");
+    match consumer.inner().commit_offsets(&offsets, CommitMode::Async) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::error!(error = ?error, "kafka commit error");
+            false
+        }
     }
 }
 
@@ -264,8 +271,7 @@ where
             biased;
             () = shutdown.cancelled() => break,
             _ = commits.tick(), if uncommitted => {
-                commit_read(&consumer, CommitMode::Async);
-                uncommitted = false;
+                uncommitted = !commit_read(&consumer);
                 continue;
             }
             () = classifications.next_finished() => continue,
@@ -301,9 +307,8 @@ where
             );
         }
     }
-    // Waits for the broker: the consumer closes right after.
     if uncommitted {
-        commit_read(&consumer, CommitMode::Sync);
+        commit_read(&consumer);
     }
     classifications.shutdown().await;
     Ok(())
