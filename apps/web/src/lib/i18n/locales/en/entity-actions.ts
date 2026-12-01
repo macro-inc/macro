@@ -21,6 +21,7 @@ export default {
   askMacro: 'Ask Macro',
   setChannelPicture: 'Set channel picture',
   removeChannelPicture: 'Remove channel picture',
+  findInChannel: 'Find in channel',
   favorite: 'Favorite',
   unfavorite: 'Unfavorite',
   removeFromFavorites: 'Remove from favorites',

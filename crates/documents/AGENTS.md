@@ -15,6 +15,11 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
   existence/trash facts to trusted imports through the owning repository port.
   Missing rows are false; read failures propagate. No viewer or content access.
+- `src/domain/service/upload_ready.rs`: `DocumentUploadReadyService`, behind
+  DSS's internal `POST /internal/documents/{id}/upload-ready`, marks a document
+  ready as soon as its uploader asks, once object storage holds the object at
+  the version its upload was signed for, by the upload finalizer's rule
+  (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
   Office formats, S3 locations).
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean

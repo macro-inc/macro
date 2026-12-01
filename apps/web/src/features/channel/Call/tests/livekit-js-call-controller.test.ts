@@ -38,6 +38,15 @@ vi.mock('livekit-client', () => ({
     ].map((event) => [event, event.charAt(0).toLowerCase() + event.slice(1)])
   ),
   Track: { Source: { ScreenShare: 'screen_share', Microphone: 'microphone' } },
+  VideoPreset: class {
+    constructor(
+      readonly width: number,
+      readonly height: number,
+      readonly maxBitrate: number,
+      readonly maxFramerate: number,
+      readonly priority: string
+    ) {}
+  },
 }));
 vi.mock('../call-audio-receiver-stats', () => ({
   startReceiverStatsSampling: () => () => undefined,
@@ -123,6 +132,33 @@ describe('livekit call controller prejoin tracks', () => {
     );
     expect(setInitialMediaState).toHaveBeenCalledWith(preferences);
     expect(playSound).toHaveBeenCalledExactlyOnceWith('join');
+  });
+
+  it('subscribes to the layer each tile shows and shares screens at 30 fps with a light low layer', async () => {
+    const { controller } = setup();
+    await controller.connect(token);
+    expect(roomOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        adaptiveStream: { pixelDensity: 2 },
+        dynacast: true,
+        publishDefaults: expect.objectContaining({
+          dtx: false,
+          screenShareEncoding: {
+            maxBitrate: 5_000_000,
+            maxFramerate: 30,
+            priority: 'medium',
+          },
+          screenShareSimulcastLayers: [
+            expect.objectContaining({
+              width: 1280,
+              height: 720,
+              maxBitrate: 625_000,
+              maxFramerate: 15,
+            }),
+          ],
+        }),
+      })
+    );
   });
 
   it('hands prejoin tracks to media setup instead of stopping them', async () => {

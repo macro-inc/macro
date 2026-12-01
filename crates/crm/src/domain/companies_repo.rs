@@ -202,6 +202,18 @@ pub trait CompaniesRepository:
         email: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_team_with_id(team_id, email, name, now, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    fn create_contact_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -220,6 +232,18 @@ pub trait CompaniesRepository:
         email: &str,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    fn create_contact_for_email_domain_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: &str,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -262,6 +286,18 @@ pub trait CompaniesRepository:
         domain: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
+        self.create_company_for_team_with_id(team_id, domain, name, now, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    fn create_company_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        domain: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -302,6 +338,29 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
         include_hidden: bool,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_company_with_id(
+            team_id,
+            company_id,
+            email,
+            name,
+            now,
+            include_hidden,
+            None,
+        )
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    #[allow(clippy::too_many_arguments)]
+    fn create_contact_for_company_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        include_hidden: bool,
+        id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
@@ -628,6 +687,8 @@ pub trait CompaniesRepository:
     /// is responsible for enforcing admin/owner role before reaching
     /// this method (soup's axum router does this). Empty `company_ids`
     /// = all rows matching the `hidden` filter; non-empty = whitelist.
+    /// `search` keeps the companies whose shown name or any domain
+    /// contains it, case-insensitively, in the same sort and paging.
     /// `cursor` seeks strictly past the previous soup page's last row
     /// (`None` = first page). All sort orders tiebreak on `id DESC`.
     ///
@@ -643,6 +704,7 @@ pub trait CompaniesRepository:
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,

@@ -64,7 +64,6 @@ const operationMocks = vi.hoisted(() => {
     invalidateQueries: vi.fn(
       async (_options: { queryKey?: readonly unknown[] }) => {}
     ),
-    invalidateSoupEntity: vi.fn(async () => {}),
     openExternalUrl: vi.fn(),
     refreshGraphqlSoup: vi.fn(async () => {}),
     updateNotificationsForEntities: vi.fn(
@@ -114,10 +113,6 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: operationMocks.bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone: operationMocks.bulkMarkNotificationsAsUndone,
-}));
-vi.mock('@queries/soup/cache', () => ({
-  invalidateSoupEntity: operationMocks.invalidateSoupEntity,
-  removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
 }));
 const hideGraphqlSoupEntitiesAsDone = vi.hoisted(() =>
   vi.fn(() => ({ release: vi.fn(), setDone: vi.fn(), settle: vi.fn() }))
@@ -345,6 +340,64 @@ describe('project rows', () => {
           notifications: () => [{ ...notification, state: 'done' }],
         }).search.project?.discussionId
       ).toEqual(['']);
+    }
+  );
+
+  it.each([
+    [false, 'reply'],
+    [true, undefined],
+  ] as const)(
+    'opens a project row at its discussion message on desktop, not on touch (touch: %s)',
+    async (touch, discussionId) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+      setGlobalSplitManager({
+        activeSplit: () => undefined,
+        getOrchestrator: () => ({
+          getBlockHandle: vi.fn(async () => undefined),
+        }),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const notification: UnifiedNotification = {
+        id: 'project-comment-notification',
+        entity_id: projectId,
+        entity_type: 'initiative',
+        sender_id: null,
+        state: 'unseen',
+        created_at: '2026-10-01T12:00:00Z',
+        updated_at: '2026-10-01T12:00:00Z',
+        sent: true,
+        viewed_at: null,
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: 'owner',
+            reason: 'reply',
+            messageId: 'reply',
+            threadId: 'root',
+            text: 'Update',
+          },
+        },
+      };
+      const row = { ...entity, notifications: () => [notification] };
+      await openEntityInSplitFromUnifiedList(row, { openInNewSplit: true });
+      expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: 'initiative',
+          id: projectId,
+          entryMetadata: expect.objectContaining({
+            search: {
+              tasks: { tab: ['projects'] },
+              ...(discussionId
+                ? { project: { discussionId: [discussionId] } }
+                : {}),
+            },
+          }),
+        }),
+        expect.objectContaining({ preferNewSplit: true })
+      );
     }
   );
 
@@ -949,7 +1002,6 @@ describe('mark-done orchestration', () => {
         expect(notify).toHaveBeenCalledWith(['notification-1']);
         expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
         expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
-        expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
         expect(operationMocks.refreshGraphqlSoup).not.toHaveBeenCalled();
       }
     );
@@ -971,7 +1023,6 @@ describe('mark-done orchestration', () => {
         })
       ).rejects.toBe(failure);
       expect(invalidatedEmailList()).toBe(false);
-      expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
       expect(operationMocks.cancelQueries).not.toHaveBeenCalledWith({
         queryKey: queryKeys.all.email,
       });
@@ -988,7 +1039,6 @@ describe('mark-done orchestration', () => {
       executeMarkEntitiesUndone({ emailIds: ['accepted'], notificationIds: [] })
     ).resolves.toBe('committed');
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
     expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
     expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
   });
@@ -1013,7 +1063,6 @@ describe('mark-done orchestration', () => {
       ['queued', { status: 'fulfilled', value: 'queued' }],
     ]);
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
   });
 
   it('reports committed email writes even when notification reversal fails', async () => {
@@ -2506,4 +2555,157 @@ it('notification-only Team cannot open a generic split or construct a generic UR
   } finally {
     missingManager.mockRestore();
   }
+});
+
+const discussionNotification = (
+  record: { type: 'crm_contact' | 'crm_company'; id: string },
+  messageId: string,
+  overrides: Partial<UnifiedNotification> = {}
+) =>
+  ({
+    id: `notification-${messageId}`,
+    entity_id: record.id,
+    entity_type: record.type,
+    state: 'unseen',
+    created_at: '2026-11-30T12:00:00Z',
+    notification_metadata: {
+      tag: 'crm_discussion',
+      content: {
+        recordName: 'Synthetic record',
+        reason: 'mention',
+        messageId,
+        threadId: messageId,
+      },
+    },
+    ...overrides,
+  }) as unknown as UnifiedNotification;
+
+const crmRow = (
+  type: 'crm_contact' | 'crm_company',
+  notifications: UnifiedNotification[]
+) =>
+  ({
+    type,
+    id: `${type}-1`,
+    name: 'Synthetic record',
+    notifications: () => notifications,
+  }) as unknown as EntityData;
+
+describe('company and contact Discussion rows', () => {
+  const blockType = { crm_contact: 'contact', crm_company: 'company' } as const;
+
+  it.each(['crm_contact', 'crm_company'] as const)(
+    'opens a %s row at its Discussion message on touch, also when the page is already open',
+    async (type) => {
+      vi.mocked(isTouchDevice).mockReturnValue(true);
+      const goToLocationFromParams = vi.fn(async () => {});
+      const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
+      const openWithSplit = vi.fn(() => ({ status: 'reused' }));
+      setGlobalSplitManager({
+        activeSplit: vi.fn(),
+        getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const record = { type, id: `${type}-1` };
+
+      await openEntityInSplitFromUnifiedList(
+        crmRow(type, [discussionNotification(record, 'message-1')]),
+        {}
+      );
+
+      expect(openWithSplit).toHaveBeenCalledWith(
+        {
+          type: blockType[type],
+          id: record.id,
+          params: { comment_id: 'message-1' },
+        },
+        expect.objectContaining({ activate: true })
+      );
+      expect(getBlockHandle).toHaveBeenCalledWith(record.id, blockType[type]);
+      expect(goToLocationFromParams).toHaveBeenCalledWith({
+        comment_id: 'message-1',
+      });
+    }
+  );
+
+  it('opens a desktop row in Customers at its message through the router', async () => {
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      { openInNewSplit: true }
+    );
+
+    const [content, options] = openWithSplit.mock.calls.at(-1) as unknown as [
+      { entryMetadata: { route: unknown } },
+      OpenWithSplitOptions,
+    ];
+    expect(content.entryMetadata.route).toEqual(
+      paneRoute(
+        { id: 'view-companies', params: {} },
+        {
+          id: 'companies-record',
+          params: { recordType: 'contact', recordId: record.id },
+        }
+      )
+    );
+    // A search sends the open through the router, whose claim on the record
+    // hands it to a split that already shows the record; matched by its
+    // Customers shell, it would reuse any split showing Customers.
+    const request = options.search?.['crm-record'] as Record<string, string[]>;
+    expect(request.commentId).toEqual(['message-1']);
+    expect(request.seek).toHaveLength(1);
+    expect(options).toEqual(
+      expect.objectContaining({ preferNewSplit: true, allowDuplicate: false })
+    );
+  });
+
+  it('sends the message only to a touch record page that was already open', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const getBlockHandle = vi.fn();
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      {}
+    );
+
+    // A new page reads the message from its params.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  });
+
+  it('opens the record without a message when its newest notification is done', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [
+        discussionNotification(record, 'message-done', { state: 'done' }),
+      ]),
+      {}
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'contact', id: record.id, params: undefined },
+      expect.any(Object)
+    );
+  });
 });

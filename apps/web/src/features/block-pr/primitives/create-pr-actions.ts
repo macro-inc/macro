@@ -8,8 +8,6 @@ import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { queryClient } from '@queries/client';
-import { soupKeys } from '@queries/soup/keys';
 import { useSetGithubPullRequestAutoMergeMutation } from '@queries/storage/pr-auto-merge';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
@@ -84,11 +82,10 @@ export function createPrActions(
     undefined
 ): PrActions {
   const owner = getOwner();
-  // The routes patch the stored pull request first, so refetches see the
-  // change: the detail itself and the lists showing it.
+  // The routes patch stored state first. Refresh the captured merge target,
+  // even if the selected detail changes while the request is running.
   const refresh = (id = detail()?.id) => {
     if (id) invalidatePrForeignEntity(id);
-    queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
   let otherWriteRevision = 0;
   const setDraft = useSetGithubPullRequestDraftMutation();
@@ -173,6 +170,7 @@ export function createPrActions(
   };
 
   const change = async (
+    foreignEntityId: string,
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
   ) => {
@@ -184,12 +182,13 @@ export function createPrActions(
       return;
     }
     toast.success(copy.done);
-    refresh();
+    refresh(foreignEntityId);
   };
   const runChange = (
+    foreignEntityId: string,
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
-  ) => fireAndForget(change(request, copy), 'pr-actions');
+  ) => fireAndForget(change(foreignEntityId, request, copy), 'pr-actions');
 
   const all = (): PrAction[] => {
     const data = detail();
@@ -209,10 +208,14 @@ export function createPrActions(
         label: t('entityActions.prReopen'),
         icon: ArrowCounterClockwise,
         run: () =>
-          runChange(() => setState.mutateAsync({ ...target, state: 'open' }), {
-            done: t('entityActions.toastPrReopened', { name }),
-            failed: t('entityActions.toastPrReopenFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setState.mutateAsync({ ...target, state: 'open' }),
+            {
+              done: t('entityActions.toastPrReopened', { name }),
+              failed: t('entityActions.toastPrReopenFailed'),
+            }
+          ),
       });
     }
     if (pullRequest.status !== 'open') return actions;
@@ -223,10 +226,14 @@ export function createPrActions(
         label: t('entityActions.prReadyForReview'),
         icon: Eye,
         run: () =>
-          runChange(() => setDraft.mutateAsync({ ...target, draft: false }), {
-            done: t('entityActions.toastPrReadyForReview', { name }),
-            failed: t('entityActions.toastPrReadyForReviewFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setDraft.mutateAsync({ ...target, draft: false }),
+            {
+              done: t('entityActions.toastPrReadyForReview', { name }),
+              failed: t('entityActions.toastPrReadyForReviewFailed'),
+            }
+          ),
       });
     } else {
       let disabledReason: string | undefined;
@@ -256,10 +263,14 @@ export function createPrActions(
         label: t('entityActions.prConvertToDraft'),
         icon: FileDashed,
         run: () =>
-          runChange(() => setDraft.mutateAsync({ ...target, draft: true }), {
-            done: t('entityActions.toastPrConvertedToDraft', { name }),
-            failed: t('entityActions.toastPrConvertToDraftFailed'),
-          }),
+          runChange(
+            data.id,
+            () => setDraft.mutateAsync({ ...target, draft: true }),
+            {
+              done: t('entityActions.toastPrConvertedToDraft', { name }),
+              failed: t('entityActions.toastPrConvertToDraftFailed'),
+            }
+          ),
       });
     }
     actions.push({
@@ -267,10 +278,14 @@ export function createPrActions(
       label: t('entityActions.prClose'),
       icon: XCircle,
       run: () =>
-        runChange(() => setState.mutateAsync({ ...target, state: 'closed' }), {
-          done: t('entityActions.toastPrClosed', { name }),
-          failed: t('entityActions.toastPrCloseFailed'),
-        }),
+        runChange(
+          data.id,
+          () => setState.mutateAsync({ ...target, state: 'closed' }),
+          {
+            done: t('entityActions.toastPrClosed', { name }),
+            failed: t('entityActions.toastPrCloseFailed'),
+          }
+        ),
     });
     return actions;
   };

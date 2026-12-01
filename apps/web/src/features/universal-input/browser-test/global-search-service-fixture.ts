@@ -3,7 +3,6 @@ import {
   type SearchArgs,
 } from '@service-search/client';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
-import { storageServiceClient as realStorageClient } from '@service-storage/client';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 
@@ -69,6 +68,7 @@ export const searchClient = {
         type: 'channelMessage',
         id: 'sales-channel',
         channel_id: 'sales-channel',
+        channel_name: 'sales',
         channel_type: 'public',
         message_id: message.id,
         sender_id: message.sender,
@@ -94,18 +94,5 @@ export const searchClient = {
         });
       }
     return ok({ results, next_cursor: null });
-  },
-};
-
-export const storageServiceClient = {
-  ...realStorageClient,
-  async getSoupAstItems(
-    args: Parameters<typeof realStorageClient.getSoupAstItems>[0]
-  ) {
-    setGlobalSearchRequests((previous) => [
-      ...previous,
-      { kind: 'browse', ...args.body },
-    ]);
-    return ok({ items: [], next_cursor: null });
   },
 };

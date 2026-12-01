@@ -1,12 +1,25 @@
 import type { ForeignEntity } from '@service-storage/generated/schemas';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { QueryObserver } from '@tanstack/query-core';
+import { createMemo, createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@core/constant/allBlocks', () => ({
+  blockNameToDefaultFile: (block: unknown) => String(block),
+  itemToSafeName: (item: unknown) => String(item),
+}));
+vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
+vi.mock('@core/user', () => ({ emailToId: vi.fn() }));
 const refreshLists = vi.hoisted(() => vi.fn(async () => {}));
+const account = vi.hoisted(() => ({ userId: 'viewer', session: 1 }));
+vi.mock('@queries/auth/account-scope', () => ({
+  currentQueryAccount: () => ({ ...account }),
+  isCurrentQueryAccount: (captured: typeof account) =>
+    captured.userId === account.userId && captured.session === account.session,
+}));
 vi.mock('@queries/agent-session/list-sync', () => ({
   refreshAgentSessionLists: refreshLists,
 }));
-
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/query-core');
   return {
@@ -17,13 +30,19 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import { pullRequestMentionKeys } from './keys';
+import { applyCachedPullRequestUpdate } from '@queries/soup/graphql/pr-update';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
+import {
+  prForeignEntityKeys,
+  pullRequestMentionKeys,
+  reviewsMergeabilityKeys,
+} from './keys';
 import {
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
 } from './pr-mention-sync';
 
-const entity: ForeignEntity = {
+const entity = {
   id: '019f0000-0000-7000-8000-000000000001',
   foreignEntityId: 'owner/repo/pull/12',
   foreignEntitySource: 'github_pull_request',
@@ -32,15 +51,110 @@ const entity: ForeignEntity = {
   metadata: { status: 'open' },
   createdAt: '2026-09-14T00:00:00Z',
   updatedAt: '2026-09-14T00:00:00Z',
-};
+} satisfies ForeignEntity;
 const byKey = pullRequestMentionKeys.byGithubKey(
   entity.foreignEntityId
 ).queryKey;
 const byId = pullRequestMentionKeys.foreignEntity(entity.id).queryKey;
+const record = {
+  __typename: 'GraphqlSoupForeignEntity',
+  id: entity.id,
+  foreignEntityId: entity.foreignEntityId,
+  foreignEntitySource: entity.foreignEntitySource,
+  storedForId: entity.storedForId,
+  storedForAuthEntity: entity.storedForAuthEntity,
+  sourceMetadata: {
+    displayName: 'PR',
+    githubKey: entity.foreignEntityId,
+    number: 12,
+    owner: 'owner',
+    repo: 'repo',
+    url: 'https://example.com/pull/12',
+    status: 'open',
+  },
+  createdAt: entity.createdAt,
+  updatedAt: entity.updatedAt,
+  cacheProjection: null,
+  frecencyScore: 3,
+  entityType: 'FOREIGN_ENTITY',
+  displayName: 'PR',
+  isFavorited: false,
+} satisfies GraphqlSoupItem;
 
 beforeEach(() => {
   queryClient.clear();
   vi.clearAllMocks();
+  account.session = 1;
+});
+
+it.each(['check_run', 'closed'] as const)(
+  'projects a %s push over loaded GraphQL Soup rows without refetching',
+  async (event) => {
+    let dispose!: () => void;
+    const projected = createRoot((stop) => {
+      dispose = stop;
+      return createMemo(() => graphqlSoupEntity(record));
+    });
+    expect(projected()).toMatchObject({ metadata: { status: 'open' } });
+    await handlePullRequestUpdated({
+      ...entity,
+      updatedAt: '2026-09-14T00:01:00Z',
+      metadata: {
+        ...record.sourceMetadata,
+        status: event === 'closed' ? 'closed' : 'open',
+        checks: [
+          { id: 1, name: 'ci', status: 'completed', conclusion: 'failure' },
+        ],
+      },
+    });
+    expect(projected()).toMatchObject({
+      metadata: {
+        status: event === 'closed' ? 'closed' : 'open',
+        checks: [{ name: 'ci' }],
+      },
+    });
+    expect(projected()?.updatedAt).toBe('2026-09-14T00:01:00Z');
+    expect(record.sourceMetadata.status).toBe('open');
+    dispose();
+  }
+);
+
+it('fences a late GraphQL page when the updated PR was not previously loaded', async () => {
+  await handlePullRequestUpdated({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: { ...record.sourceMetadata, status: 'merged' },
+  });
+  expect(applyCachedPullRequestUpdate(record)).toMatchObject({
+    sourceMetadata: { status: 'merged' },
+    frecencyScore: 3,
+  });
+  expect(graphqlSoupEntity(record)).toMatchObject({
+    metadata: { status: 'merged' },
+  });
+  const newer = { ...record, updatedAt: '2026-09-14T00:02:00Z' };
+  expect(applyCachedPullRequestUpdate(newer)).toBe(newer);
+});
+
+it('does not restore cleared closing details from an older GraphQL page', async () => {
+  const closed = {
+    ...record,
+    sourceMetadata: {
+      ...record.sourceMetadata,
+      status: 'closed',
+      closedAt: '2026-09-14T00:00:00Z',
+      closedBy: { githubUserId: '42', login: 'reviewer' },
+    },
+  };
+  await handlePullRequestUpdated({
+    ...entity,
+    updatedAt: '2026-09-14T00:01:00Z',
+    metadata: record.sourceMetadata,
+  });
+  const projected = graphqlSoupEntity(closed);
+  expect(projected).toMatchObject({ metadata: { status: 'open' } });
+  expect(projected).not.toHaveProperty('metadata.closedAt');
+  expect(projected).not.toHaveProperty('metadata.closedBy');
 });
 
 describe('PR gateway updates', () => {
@@ -88,6 +202,57 @@ describe('PR gateway updates', () => {
     expect(refreshLists).not.toHaveBeenCalled();
   });
 
+  it('revalidates only the matching PR details and conflict batches, not lists', async () => {
+    const detailKey =
+      prForeignEntityKeys['foreign-entity']('personal-copy').queryKey;
+    const unrelatedDetailKey =
+      prForeignEntityKeys['foreign-entity']('unrelated').queryKey;
+    const conflictsKey = reviewsMergeabilityKeys.mergeability([
+      'owner/repo#12',
+    ]).queryKey;
+    const unrelatedConflictsKey = reviewsMergeabilityKeys.mergeability([
+      'owner/repo#99',
+    ]).queryKey;
+    const listKey = ['reviews-list'];
+    queryClient.setQueryData(detailKey, {
+      pullRequest: { githubKey: entity.foreignEntityId },
+    });
+    queryClient.setQueryData(unrelatedDetailKey, {
+      pullRequest: { githubKey: 'owner/repo/pull/99' },
+    });
+    for (const key of [conflictsKey, unrelatedConflictsKey, listKey]) {
+      queryClient.setQueryData(key, []);
+    }
+
+    await handlePullRequestUpdated({
+      ...entity,
+      metadata: { status: 'closed' },
+    });
+
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(conflictsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unrelatedDetailKey)?.isInvalidated).toBe(
+      false
+    );
+    expect(
+      queryClient.getQueryState(unrelatedConflictsKey)?.isInvalidated
+    ).toBe(false);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
+  });
+
+  it('does not publish a pending event into a replacement account', async () => {
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (...args) => {
+        await originalCancel(...args);
+        account.session += 1;
+      });
+    await handlePullRequestUpdated(entity);
+    expect(queryClient.getQueryData(byKey)).toBeUndefined();
+    expect(queryClient.getQueryData(byId)).toBeUndefined();
+    cancel.mockRestore();
+  });
   it('refetches mounted queries after connection recovery', async () => {
     queryClient.setQueryData(byKey, null);
     const fetch = vi.fn().mockResolvedValue(entity);

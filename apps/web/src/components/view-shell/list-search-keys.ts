@@ -199,7 +199,7 @@ function hasModifier(event: KeyboardEvent) {
 
 // The list's own "go to first item" also scrolls that row into view. It
 // answers false when the list has no rows.
-function goToFirstRow() {
+export function goToFirstRow() {
   const goToFirst = getActiveCommandByToken(TOKENS.entity.jump.home);
   if (!goToFirst || !(goToFirst.condition?.() ?? true)) return undefined;
 

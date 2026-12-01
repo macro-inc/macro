@@ -46,7 +46,7 @@ export function useTasksView() {
       setTaskState('sort', [{ id, reversed: false }]),
   };
 }
-export function useSoupAstItemsQuery(): never {
+export function useSoupItemsQuery(): never {
   throw new Error(
     'Task/document loading is supplied to the inline control fixture'
   );

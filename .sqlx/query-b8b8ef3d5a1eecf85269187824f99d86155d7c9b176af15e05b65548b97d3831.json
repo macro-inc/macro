@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH filed AS (\n               SELECT id, event_item_id\n               FROM notification\n               WHERE event_item_type = $1 AND event_item_id = ANY($2)\n           ), refiled AS (\n               UPDATE notification n\n               SET event_item_id = $3\n               FROM filed\n               WHERE n.id = filed.id\n               RETURNING n.id, filed.event_item_id AS previous\n           ), recipients AS (\n               UPDATE user_notification un\n               SET event_item_id = $3\n               FROM refiled\n               WHERE un.notification_id = refiled.id\n               RETURNING un.notification_id, un.user_id\n           )\n           SELECT r.id AS \"id!\", r.previous AS \"previous!\",\n                  COALESCE(\n                      array_agg(rc.user_id ORDER BY rc.user_id) FILTER (WHERE rc.user_id IS NOT NULL),\n                      '{}'\n                  ) AS \"recipients!\"\n           FROM refiled r\n           LEFT JOIN recipients rc ON rc.notification_id = r.id\n           GROUP BY r.id, r.previous\n           ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "previous!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "recipients!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b8b8ef3d5a1eecf85269187824f99d86155d7c9b176af15e05b65548b97d3831"
+}

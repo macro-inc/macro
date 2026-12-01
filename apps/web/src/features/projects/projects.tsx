@@ -1,4 +1,6 @@
 import { listOwnedSlotName } from '@app/components/list/owned-slots';
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
+import { usePipelineRecordDisplay } from '@app/features/crm/pipeline-record-mention';
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -29,6 +31,7 @@ import {
 import { initiativeClient } from '@service-storage/initiative';
 import { Button } from '@ui';
 import {
+  type Accessor,
   createEffect,
   createSignal,
   ErrorBoundary,
@@ -46,7 +49,8 @@ import {
   ProjectsProvider,
   useProjectsContext,
 } from './context/projects-context';
-import type { ProjectScope } from './core/project';
+import type { Project, ProjectFilters, ProjectScope } from './core/project';
+import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
@@ -54,9 +58,11 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
+import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
 import { ProjectsCollection } from './views/projects-collection';
+import { ProjectsList } from './views/projects-list';
 
 /** The production capabilities, for hosts outside the Projects view. */
 export function createProjectsContext(): ProjectsContext {
@@ -70,6 +76,22 @@ export function createProjectsContext(): ProjectsContext {
       userId
     ),
     startDatesEnabled: () => startDates().enabled,
+    createReferencesSource: (id) => {
+      const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
+      return {
+        references: query.references,
+        failed: query.failed,
+        retry: query.retry,
+        open: createProjectReferenceNavigation(),
+        recordDisplay: (pipelineId, record) =>
+          usePipelineRecordDisplay(
+            pipelineId,
+            () => record().id,
+            () => (record().type === 'company' ? 'COMPANY' : 'CONTACT')
+          ),
+      };
+    },
+    crmRecordRows: useCrmRecordRows(),
   };
 }
 
@@ -193,11 +215,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
       return selected;
     },
   };
-  const copyLink = makeCopyLinkAction({ silent: true });
-  const copyId = makeCopyEntityIdAction({ silent: true });
-  const changeIcon = useChangeEntityIcon();
-  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
-  const [sharing, setSharing] = createSignal<string>();
+  const rowMenus = useProjectRowMenuHost();
   return (
     <>
       <ProjectsCollection
@@ -221,25 +239,41 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
         }
         scopeId={panel.splitHotkeyScope}
         isActive={panel.isPanelActive}
-        canOpenInNewSplit={() =>
-          globalSplitManager()?.canAppendSplit() ?? false
-        }
-        onCopyLink={(id) => copyLink.executeByBlock(id, 'initiative')}
-        onCopyId={(id) => copyId.executeById(id)}
-        onShare={(projectId) => setSharing(projectId)}
-        onChangeIcon={
-          appearanceFlag().enabled
-            ? (project) =>
-                changeIcon({
-                  type: 'initiative',
-                  id: project.id,
-                  name: project.name,
-                  ownerId: '',
-                  appearance: project.appearance,
-                })
-            : undefined
-        }
+        canOpenInNewSplit={rowMenus.canOpenInNewSplit}
+        onCopyLink={rowMenus.onCopyLink}
+        onCopyId={rowMenus.onCopyId}
+        onShare={rowMenus.onShare}
+        onChangeIcon={rowMenus.changeIcon()}
       />
+      <rowMenus.ShareLauncher />
+    </>
+  );
+}
+
+/** What the menus of every production project list do in the app. */
+function useProjectRowMenuHost() {
+  const copyLink = makeCopyLinkAction({ silent: true });
+  const copyId = makeCopyEntityIdAction({ silent: true });
+  const changeIcon = useChangeEntityIcon();
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const [sharing, setSharing] = createSignal<string>();
+  return {
+    canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
+    onCopyLink: (id: string) => copyLink.executeByBlock(id, 'initiative'),
+    onCopyId: (id: string) => copyId.executeById(id),
+    onShare: (projectId: string) => setSharing(projectId),
+    changeIcon: () =>
+      appearanceFlag().enabled
+        ? (project: Project) =>
+            changeIcon({
+              type: 'initiative',
+              id: project.id,
+              name: project.name,
+              ownerId: '',
+              appearance: project.appearance,
+            })
+        : undefined,
+    ShareLauncher: () => (
       <Show when={sharing()} keyed>
         {(projectId) => (
           <ProjectShareLauncher
@@ -248,6 +282,73 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
           />
         )}
       </Show>
+    ),
+  };
+}
+
+type CrmRecordProjectsListProps = {
+  crmRecord: NonNullable<ProjectFilters['crmRecord']>;
+  search: { value: Accessor<string>; onChange: (value: string) => void };
+  onOpen: (id: string, metadata?: ProjectListActivation) => void;
+  /** The focusable list, for a host search field that hands focus back. */
+  ref?: (element: HTMLDivElement) => void;
+  loadingContent: JSX.Element;
+  errorContent: (retry: () => Promise<void>) => JSX.Element;
+  emptyContent: JSX.Element;
+};
+
+/**
+ * The Projects view's rows, menus and keyboard model, limited to the projects
+ * linked to a CRM company or contact, under the host's own header and states.
+ */
+export function CrmRecordProjectsList(props: CrmRecordProjectsListProps) {
+  return (
+    <Projects>
+      <CrmRecordProjectsListHost {...props} />
+    </Projects>
+  );
+}
+
+function CrmRecordProjectsListHost(props: CrmRecordProjectsListProps) {
+  const panel = useSplitPanelOrThrow();
+  const context = useProjectsContext();
+  const commands = context.createCommands();
+  const definitions = context.createPropertyDefinitionsSource();
+  const collection = createProjectCollection({
+    createSource: (filters, enabled) =>
+      context.createCollectionSource(
+        () => ({ ...filters?.(), crmRecord: props.crmRecord }),
+        enabled
+      ),
+    userId: context.userId,
+    search: props.search,
+    onOpen: (id, metadata) => props.onOpen(id, metadata),
+  });
+  usePending(
+    'projects.collection',
+    () => collection.state().kind === 'loading'
+  );
+  const rowMenus = useProjectRowMenuHost();
+  return (
+    <>
+      <ProjectsList
+        collection={collection}
+        commands={commands}
+        definitions={definitions.properties}
+        scopeId={panel.splitHotkeyScope}
+        isActive={panel.isPanelActive}
+        canOpenInNewSplit={rowMenus.canOpenInNewSplit}
+        onOpen={props.onOpen}
+        onCopyLink={rowMenus.onCopyLink}
+        onCopyId={rowMenus.onCopyId}
+        onShare={rowMenus.onShare}
+        onChangeIcon={rowMenus.changeIcon()}
+        ref={props.ref}
+        loadingContent={props.loadingContent}
+        errorContent={props.errorContent(collection.refresh)}
+        emptyContent={props.emptyContent}
+      />
+      <rowMenus.ShareLauncher />
     </>
   );
 }

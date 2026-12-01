@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT ids.thread_id AS \"thread_id!\", combined_access.access_level\n        FROM unnest($1::uuid[]) AS ids(thread_id)\n        CROSS JOIN LATERAL (\n            -- Source 1: entity_access source_id match\n            SELECT\n                access_level::text FROM entity_access\n            WHERE entity_id = ids.thread_id\n            AND entity_type = 'email_thread'\n            AND source_id = ANY($2)\n\n            UNION ALL\n            -- Source 2: item share permission\n            SELECT\n                sp.\"linkShareAccessLevel\"::text AS access_level\n            FROM \"SharePermission\" sp\n            WHERE sp.\"linkShareAccessLevel\" IS NOT NULL\n            AND (\n                sp.\"linkShare\" = 'PUBLIC'\n                OR (\n                    sp.\"linkShare\" = 'TEAM'\n                    AND EXISTS (\n                        SELECT 1\n                        FROM email_threads t\n                        JOIN email_links l ON l.id = t.link_id\n                        JOIN team_user owner_tu ON owner_tu.user_id = l.macro_id\n                        WHERE t.id = ids.thread_id\n                          AND owner_tu.team_id::text = ANY($2)\n                    )\n                )\n            )\n            AND sp.id IN (\n                SELECT \"sharePermissionId\" FROM \"EmailThreadPermission\"\n                WHERE \"threadId\" = ids.thread_id::text\n            )\n\n            UNION ALL\n            -- Source 3: access to the thread's containing project grants View\n            SELECT 'view' AS access_level\n            FROM email_threads t\n            JOIN entity_access pea ON pea.entity_id::text = t.project_id\n                AND pea.entity_type = 'project'\n                AND pea.source_id = ANY($2)\n            WHERE t.id = ids.thread_id\n        ) AS combined_access\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "thread_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "access_level",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "5f5344c42123882cfc95286b3f0574fac843a8f1c3b71a9c5fbb10723cf30f04"
+}

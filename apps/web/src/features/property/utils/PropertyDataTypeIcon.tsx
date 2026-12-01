@@ -5,6 +5,7 @@ import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CalendarDotsIcon from '@icon/system/regular/calendar-dots.svg';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg';
+import ProjectIcon from '@icon/system/regular/cube.svg';
 import ThreadIcon from '@icon/system/regular/envelope.svg';
 import FileIcon from '@icon/system/regular/file.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -37,6 +38,7 @@ const EntityDataTypeIcon: Component<{
       .with('CONTACT', () => ContactIcon)
       .with('THREAD', () => ThreadIcon)
       .with('TASK', () => TaskIcon)
+      .with('INITIATIVE', () => ProjectIcon)
       .otherwise(() => SimpleTagIcon);
 
   return <Dynamic component={icon()} class={iconClass()} />;

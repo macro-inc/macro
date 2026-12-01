@@ -5,6 +5,7 @@ import {
   calendarViewTargetForEntity,
   getChannelEntityTarget,
   getDocumentCommentTarget,
+  getProjectDiscussionId,
 } from '@app/features/next-soup/utils';
 import { getChannelParams } from '@block-channel/utils/link';
 import type {
@@ -24,7 +25,6 @@ import type {
   ForeignEntity,
 } from '@entity';
 import type { WithNotification } from '@entity/types/notification';
-import { newestRowNotification } from '@notifications/row-notification';
 import { untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
 
@@ -111,17 +111,14 @@ export function previewBlockTarget(
       }
     )
     .with({ type: 'initiative' }, (project) => {
-      const notification = untrack(() => newestRowNotification(project));
-      const metadata = notification?.notification_metadata;
+      const discussionId = untrack(() => getProjectDiscussionId(project));
       return {
         blockType: 'initiative',
         blockId: project.id,
         aliasContext: undefined,
         params: {
           section: 'overview',
-          ...(metadata?.tag === 'initiative_discussion'
-            ? { discussionId: metadata.content.messageId }
-            : {}),
+          ...(discussionId ? { discussionId } : {}),
         },
       };
     })

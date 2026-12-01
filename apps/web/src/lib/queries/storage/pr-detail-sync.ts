@@ -3,14 +3,14 @@ import {
   prMergeabilityQueryKey,
   prMergeOptionsQueryKey,
 } from '@app/features/block-pr/data/keys';
-import type { QueryClient } from '@tanstack/solid-query';
+import type { QueryClient, QueryKey } from '@tanstack/solid-query';
 
 type PrRefetch = { trailing: boolean };
 const ACTIVE_PR_REFETCHES = new WeakMap<QueryClient, Map<string, PrRefetch>>();
 
 export async function invalidateActivePrQuery(
   client: QueryClient,
-  queryKey: readonly string[]
+  queryKey: QueryKey
 ): Promise<void> {
   let active = ACTIVE_PR_REFETCHES.get(client);
   if (!active) {

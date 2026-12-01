@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
@@ -13,7 +14,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { Suspense } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentPullRequestChip } from './AgentPullRequestChip';
 
 vi.mock('@queries/agent-session/list-sync', () => ({
@@ -87,6 +88,13 @@ function entity(status: string): ForeignEntity {
     updatedAt: '2026-09-11T00:00:00Z',
   };
 }
+
+beforeEach(() => {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+});
 
 afterEach(() => {
   cleanup();

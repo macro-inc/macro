@@ -796,6 +796,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             user_id: self.user.clone(),
             company_ids: extract.ids,
             hidden: extract.hidden,
+            search: extract.search,
             sort,
             cursor,
             // At least the paginator's smallest useful page; the inbound
@@ -1300,6 +1301,9 @@ pub struct GetCrmCompaniesRequest {
     /// = hidden only. The admin/owner role check is enforced by the CRM
     /// service from `access` when this request is executed.
     pub hidden: Option<bool>,
+    /// Text the company's name or a domain must contain, applied by the
+    /// CRM listing in its own sort and paging.
+    pub search: Option<String>,
     /// Which timestamp column to sort by.
     pub sort: CrmCompanyListSort,
     /// Keyset cursor to seek past the previous page (`None` = first page).
@@ -1309,12 +1313,13 @@ pub struct GetCrmCompaniesRequest {
 }
 
 /// Outcome of walking a `CrmCompanyLiteral` AST: the ids and the
-/// optional `hidden` constraint pulled out of the tree.
+/// optional `hidden` and `search` constraints pulled out of the tree.
 #[cfg(feature = "ports")]
 #[derive(Debug, Default)]
 pub(crate) struct CrmCompanyFilterExtract {
     pub ids: Vec<Uuid>,
     pub hidden: Option<bool>,
+    pub search: Option<String>,
 }
 
 #[cfg(feature = "ports")]
@@ -1335,12 +1340,14 @@ fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
 }
 
 /// Walks a `CrmCompanyLiteral` AST collecting `Id(uuid)` literals into
-/// `out.ids` and a single `Hidden(bool)` constraint into `out.hidden`.
+/// `out.ids`, a single `Hidden(bool)` constraint into `out.hidden` and a
+/// single `Search(text)` into `out.search`.
 /// Returns `false` (fail closed) when:
 ///   - `Not(_)` appears (would invert set semantics),
 ///   - two `Hidden(_)` literals conflict (e.g. `Hidden(true) AND Hidden(false)`),
-///   - an `Or(_, _)` branch mixes ids and a hidden literal (would change
-///     set semantics in ways the simple extractor can't represent).
+///   - two different `Search(_)` texts appear (the listing takes one),
+///   - an `Or(_, _)` branch mixes ids and a hidden or search literal (would
+///     change set semantics in ways the simple extractor can't represent).
 #[cfg(feature = "ports")]
 fn extract_crm_company_filter(
     expr: &Expr<CrmCompanyLiteral>,
@@ -1355,6 +1362,13 @@ fn extract_crm_company_filter(
             Some(prev) if prev != *b => false,
             _ => {
                 out.hidden = Some(*b);
+                true
+            }
+        },
+        Expr::Literal(CrmCompanyLiteral::Search(text)) => match &out.search {
+            Some(prev) if prev != text => false,
+            _ => {
+                out.search = Some(text.clone());
                 true
             }
         },

@@ -62,6 +62,32 @@ describe('model-owned search fields', () => {
     ).toBe('');
     expect(extractedSearchFields({ query: null, type: 'all' }).query).toBe('');
   });
+  it('filters a document search by the author it names, as Search reads author:', () => {
+    const fields = extractedSearchFields({
+      type: 'document-or-file',
+      query: 'frogs',
+      author: ['Julia'],
+    });
+    const resolved = resolveSearchFilters(
+      JSON.stringify(fields.searchFilters),
+      [julia],
+      []
+    );
+    expect(fields.query).toBe('frogs');
+    expect(resolved.unresolved).toEqual([]);
+    expect(resolved.state.type).toBe('document-or-file');
+    expect(resolved.state.task.createdBy).toEqual([julia.id]);
+  });
+  it('reads a document search from a harness older than the author field', () => {
+    const older = {
+      type: 'document-or-file',
+      query: 'frogs',
+    } as unknown as Parameters<typeof extractedSearchFields>[0];
+    const fields = extractedSearchFields(older);
+    expect(fields.query).toBe('frogs');
+    expect(fields.searchFilters.type).toBe('document-or-file');
+    expect(fields.searchFilters.task.createdBy).toEqual([]);
+  });
   it('maps task status and priority while distinguishing assignees from creators', () => {
     const fields = extractedSearchFields({
       type: 'task',
@@ -155,7 +181,7 @@ describe('model-owned search fields', () => {
       callChannelId: [sales.id],
     });
   });
-  it('does not silently discard unknown or ambiguous identities', () => {
+  it('keeps unknown or ambiguous identities as names, which the search resolves', () => {
     const filters = JSON.stringify(
       searchFiltersSchema.parse({
         type: 'channels',
@@ -167,7 +193,7 @@ describe('model-owned search fields', () => {
       [julia, { ...julia, id: 'other', label: 'Julia Smith' }],
     ]) {
       const result = resolveSearchFilters(filters, people, []);
-      expect(result.unresolved).toEqual(['Julia']);
+      expect(result.unresolved).toEqual([]);
       expect(result.state.channels.from).toEqual(['Julia']);
     }
   });
