@@ -1,10 +1,10 @@
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::events::{
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_session_core::events::{
     InputReceivedMetadata, SessionDeletedMetadata, SessionIdentity, SessionOpenedMetadata,
     SessionSettledMetadata, ThreadOrigin, TurnStartedMetadata, TurnSummary,
     WaitingForInputMetadata,
 };
-use agent_session::domain::model::{AgentSessionId, SessionSource};
+use agent_session_core::model::{AgentSessionId, SessionSource};
 use bot_id::BotId;
 
 const SESSION: Uuid = Uuid::from_u128(0xA);
@@ -30,12 +30,12 @@ fn identity() -> SessionIdentity {
         bot_name: "Macro Coder".to_owned(),
         owner_id: owner(),
         origin: Some(ThreadOrigin::new(
-            messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
+            messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
             Uuid::from_u128(2),
             Uuid::from_u128(3),
         )),
         audience: vec![owner(), user("alice@macro.com"), user("bob@macro.com")],
-        source: agent_session::domain::model::SessionSource::User,
+        source: agent_session_core::model::SessionSource::User,
     }
 }
 
@@ -306,7 +306,7 @@ fn a_chat_agents_announced_turn_waits_silently() {
 fn assignment_session_links_keep_completion_and_question_notifications() {
     let mut identity = identity();
     identity.origin = Some(ThreadOrigin::new(
-        messages::domain::models::MessageParent::parse("document", "task-1").unwrap(),
+        messages_core::models::MessageParent::parse("document", "task-1").unwrap(),
         Uuid::from_u128(4),
         Uuid::from_u128(4),
     ));

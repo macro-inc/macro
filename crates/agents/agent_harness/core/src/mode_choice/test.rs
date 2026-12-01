@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::{AdmissionFuture, DenyReason};
+use ai_billing_core::{AdmissionFuture, DenyReason};
 use feature_flags::outbound::fake::FakeFeatureFlags;
 use feature_flags::{FlagSnapshot, FlagValue};
 use jev_classifier::domain::Probability;

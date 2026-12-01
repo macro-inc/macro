@@ -251,9 +251,9 @@ where
     async fn recover_batch(
         &self,
         session_id: AgentSessionId,
-        batch: &agent_session::domain::notifications::NotificationBatch,
+        batch: &agent_session_core::notifications::NotificationBatch,
     ) -> Result<NotificationRecovery> {
-        use agent_session::domain::{
+        use agent_session_core::{
             action_history::RecordedAction, notifications::NotificationOutcome,
         };
         let Some(store) = &self.notification_store else {
@@ -371,9 +371,9 @@ where
                 action_id: batch.action_id,
                 action: AgentAction::notification(batch.notifications.clone()),
                 prompter: if owner.is_some() {
-                    agent_session::domain::model::PrompterKind::Program
+                    agent_session_core::model::PrompterKind::Program
                 } else {
-                    agent_session::domain::model::PrompterKind::User
+                    agent_session_core::model::PrompterKind::User
                 },
                 actor: owner,
                 announce: None,
@@ -403,7 +403,7 @@ where
         &self,
         session_id: AgentSessionId,
         action_id: AgentActionId,
-        notifications: &[agent_runtime_protocol::domain::notification::Notification],
+        notifications: &[agent_runtime_protocol_core::notification::Notification],
     ) -> Result<Option<MacroUserIdStr<'static>>> {
         if !crate::app_connections::continues_for_owner(notifications) {
             return Ok(None);
@@ -416,14 +416,14 @@ where
             return Ok(None);
         };
         if previous.action_id == action_id {
-            let resumed = previous.kind == agent_session::domain::model::PrompterKind::Program
+            let resumed = previous.kind == agent_session_core::model::PrompterKind::Program
                 && previous.acting_user() == Some(owner);
             return Ok(resumed.then(|| owner.clone()));
         }
         if previous.acting_user() != Some(owner) {
             return Ok(None);
         }
-        let Some(agent_session::domain::action_history::RecordedAction::Finished {
+        let Some(agent_session_core::action_history::RecordedAction::Finished {
             last_text: Some(reply),
             ..
         }) = self
@@ -473,7 +473,7 @@ where
                 genai_telemetry::propagation::link(&tracing::Span::current(), Some(context));
             }
             prompt.notifications = Some(
-                agent_runtime_protocol::domain::notification::NotificationInput {
+                agent_runtime_protocol_core::notification::NotificationInput {
                     notifications: batch.notifications.clone(),
                     system_turn: false,
                 },
@@ -784,8 +784,8 @@ where
         origin: Option<&AnnounceOrigin>,
         actor: Option<&MacroUserIdStr<'static>>,
         outcome: ReplyOutcome,
-        turn: agent_fold::domain::model::TurnId,
-        segments: Vec<agent_fold::domain::model::ProjectedSegment>,
+        turn: agent_fold_core::model::TurnId,
+        segments: Vec<agent_fold_core::model::ProjectedSegment>,
     ) -> bool {
         let (Some(message_id), Some(origin), Some(triggered_by)) = (message_id, origin, actor)
         else {

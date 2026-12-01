@@ -1,20 +1,20 @@
 //! Per-owner Codex authorization and provider mapping for hosted conversations.
 use crate::{error::HarnessError, model::SessionBlocker};
-use agent_session::domain::{
+use agent_session_core::{
     model::{AgentSessionId, ExternalSession},
     ports::{AgentSessionRepo, ExternalSessionRepo},
 };
-use codex_cloud_agents::domain::cloud::{
+use codex_cloud_agents_core::cloud::{
     CloudConversation, CloudEventStream, CloudId, CreatedTask, Launch, TaskSnapshot, TurnId,
 };
-use codex_cloud_agents::domain::runtime::{CloudRuntime, CloudTarget, RuntimeIdentity};
-use codex_cloud_agents::domain::{Credentials, OAuth};
-use codex_connection::domain::{ConnectionError, ConnectionService};
+use codex_cloud_agents_core::runtime::{CloudRuntime, CloudTarget, RuntimeIdentity};
+use codex_cloud_agents_core::{Credentials, OAuth};
+use codex_connection_core::{ConnectionError, ConnectionService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 
 /// Resolve the owner's account and environment before provisioning a session.
-pub(crate) async fn connection_preflight(
+pub async fn connection_preflight(
     connections: &dyn ConnectionService,
     owner: &MacroUserIdStr<'_>,
 ) -> crate::error::Result<Option<SessionBlocker>> {
@@ -75,14 +75,14 @@ pub struct CodexRuntime<P, S, H = S> {
     /// Owning session port for recording the configured repository.
     pub session_repository: H,
     /// Shared owner-authorized session PR publication service.
-    pub pull_requests: Option<Arc<dyn agent_session::domain::pull_request::SessionPullRequests>>,
+    pub pull_requests: Option<Arc<dyn agent_session_core::pull_request::SessionPullRequests>>,
     /// Immutable ownership claim activated before this attachment can publish metadata.
-    pub claim: Arc<std::sync::OnceLock<agent_session::domain::model::SessionClaim>>,
+    pub claim: Arc<std::sync::OnceLock<agent_session_core::model::SessionClaim>>,
 }
 impl<P, S, H> CodexRuntime<P, S, H> {
     async fn connection(
         &self,
-    ) -> Result<codex_connection::domain::ResolvedConnection, rootcause::Report> {
+    ) -> Result<codex_connection_core::ResolvedConnection, rootcause::Report> {
         let resolved = self.connections.resolve(self.owner.as_ref()).await?;
         if resolved.connection_id.to_string() != self.binding.connection_id
             || resolved.credentials.account_id != self.binding.account_id

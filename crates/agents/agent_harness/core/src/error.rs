@@ -1,9 +1,9 @@
 //! Harness domain errors.
 
-use agent_runtime_protocol::domain::action::ActionError;
-use agent_runtime_protocol::domain::ports::TransportError;
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::action::ActionError;
+use agent_runtime_protocol_core::ports::TransportError;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::AgentSessionId;
 
 /// A `Result` whose error is a [`HarnessError`].
 pub type Result<T, E = HarnessError> = std::result::Result<T, E>;
@@ -14,7 +14,7 @@ pub type Result<T, E = HarnessError> = std::result::Result<T, E>;
 pub enum HarnessError {
     /// New Macro-funded work was refused or could not be validated.
     #[error(transparent)]
-    Admission(#[from] ai_billing::AiAdmissionError),
+    Admission(#[from] ai_billing_core::AiAdmissionError),
     /// A container could not be spawned or reattached.
     #[error("container unavailable: {0}")]
     Container(String),

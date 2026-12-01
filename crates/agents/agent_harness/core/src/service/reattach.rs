@@ -12,7 +12,7 @@
 use super::deliver::DialReattach;
 use super::*;
 use agent_client_protocol::schema::v1::SessionId;
-use agent_session::domain::connection::ListedSession;
+use agent_session_core::connection::ListedSession;
 use futures::StreamExt as _;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

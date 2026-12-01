@@ -54,11 +54,11 @@ mod test;
 
 use std::collections::HashSet;
 
-use agent_egress::domain::approval::MACRO_SERVER_SLUG;
-use agent_session::domain::events::{
+use agent_egress_core::approval::MACRO_SERVER_SLUG;
+use agent_session_core::events::{
     AgentSessionLifecycleEvent, SessionIdentity, SessionSettledMetadata, WaitingForInputMetadata,
 };
-use agent_session::domain::model::{SessionSource, TurnId};
+use agent_session_core::model::{SessionSource, TurnId};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -66,9 +66,9 @@ use model_notifications::{
     AgentSessionNotificationRef, AgentSessionOriginParent, AgentSessionSettledMetadata,
     AgentSessionWaitingForInputMetadata,
 };
-use notification::domain::models::apple::PushNotificationData;
-use notification::domain::models::request::SendNotificationRequestBuilder;
-use notification::domain::models::{Notification, SendNotificationRequest};
+use notification_core::models::apple::PushNotificationData;
+use notification_core::models::request::SendNotificationRequestBuilder;
+use notification_core::models::{Notification, SendNotificationRequest};
 
 /// The namespace agent-session notification ids are derived in. Fixed
 /// forever: changing it would orphan every retraction of a notification
@@ -99,7 +99,7 @@ pub struct Notify<Metadata> {
 impl<Metadata> Notify<Metadata>
 where
     Metadata: Notification
-        + notification::domain::models::NotificationExtIos<NotifData = PushNotificationData>,
+        + notification_core::models::NotificationExtIos<NotifData = PushNotificationData>,
 {
     /// The ingress request: realtime for the browser, push for the phone.
     /// No sender: a bot is not a user, so nobody is filtered as their own

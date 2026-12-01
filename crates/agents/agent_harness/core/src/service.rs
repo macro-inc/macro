@@ -27,6 +27,8 @@ mod present;
 mod queue;
 mod reattach;
 mod session_mcp;
+#[cfg(any(test, feature = "test-utils"))]
+mod test_access;
 mod warm;
 
 pub use idle::IDLE_RELEASE_NO_RETRY_FLAG;
@@ -37,19 +39,19 @@ use std::sync::Arc;
 
 type NotificationDrain = futures::future::Shared<futures::future::BoxFuture<'static, ()>>;
 
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::SessionManagement;
-use agent_session::domain::model::{
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::SessionManagement;
+use agent_session_core::model::{
     AgentMcpServers, AgentSession, AgentSessionId, AuthorKind, CreateAgentSessionParams, MessageId,
     SandboxSize,
 };
-use agent_session::domain::ports::{
+use agent_session_core::ports::{
     AcceptedControl, AgentSessionLifecyclePublisher, AgentSessionNotificationRecipient,
     AgentSessionQueueChanged, ControlDisposition, ControlEvent, QueuedControl,
 };
-use agent_session::domain::service::AgentSessionService;
-use agent_session::domain::session::PermissionPolicy;
+use agent_session_core::service::AgentSessionService;
+use agent_session_core::session::PermissionPolicy;
 use bot_id::BotId;
 use dashmap::DashMap;
 use dashmap::DashSet;
@@ -129,8 +131,8 @@ struct AgentHarnessInner<
     Notifier,
 > {
     sessions: Sessions,
-    admission: Arc<dyn ai_billing::AiAdmissionService>,
-    agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
+    admission: Arc<dyn ai_billing_core::AiAdmissionService>,
+    agent_keys: Arc<dyn agent_api_keys_core::AgentKeys>,
     containers: Containers,
     announcer: Announcer,
     runtimes: Runtimes,
@@ -143,15 +145,15 @@ struct AgentHarnessInner<
     conversations: Option<Arc<dyn crate::conversations::ConversationPolicy>>,
     conversation_turns: Option<Arc<dyn crate::conversation_turns::ConversationTurnStore>>,
     external_replies: Option<Arc<dyn crate::external_replies::ExternalReplyStore>>,
-    notification_store: Option<Arc<dyn agent_session::domain::notifications::NotificationStore>>,
+    notification_store: Option<Arc<dyn agent_session_core::notifications::NotificationStore>>,
     /// Discovery advances past busy or unreachable sessions and wraps each cycle.
     notification_cursor: tokio::sync::Mutex<Option<AgentSessionId>>,
     notification_drains:
         tokio::sync::Mutex<std::collections::HashMap<AgentSessionId, NotificationDrain>>,
     notification_batches:
-        DashMap<AgentSessionId, agent_session::domain::notifications::NotificationBatch>,
+        DashMap<AgentSessionId, agent_session_core::notifications::NotificationBatch>,
     notification_completions:
-        DashMap<AgentSessionId, agent_session::domain::notifications::NotificationOutcome>,
+        DashMap<AgentSessionId, agent_session_core::notifications::NotificationOutcome>,
     /// Bounded recent completions suppress duplicate observer callbacks.
     notification_finished:
         tokio::sync::Mutex<std::collections::VecDeque<(AgentSessionId, AgentActionId)>>,
@@ -191,12 +193,12 @@ struct AgentHarnessInner<
     projections: DashMap<
         AgentSessionId,
         (
-            agent_fold::domain::model::TurnId,
-            Vec<agent_fold::domain::model::ProjectedSegment>,
+            agent_fold_core::model::TurnId,
+            Vec<agent_fold_core::model::ProjectedSegment>,
         ),
     >,
     /// What each running turn's agent is doing, for its typing indicator.
-    typing_phases: DashMap<AgentSessionId, agent_fold::domain::model::TurnPhase>,
+    typing_phases: DashMap<AgentSessionId, agent_fold_core::model::TurnPhase>,
     /// The shape each reply message was last shown with, so a report that
     /// changes nothing it shows does not rewrite it.
     presented_shapes: DashMap<macro_uuid::Uuid, Vec<crate::presenter::SegmentShape>>,
@@ -259,8 +261,8 @@ pub struct AgentHarnessService<
     >,
     workers: Arc<SessionWorkers>,
     repositories: Option<Arc<dyn crate::ports::ReachableRepositories>>,
-    warm_lifecycle: Option<Arc<dyn agent_session::domain::warm::WarmSessionLifecycle>>,
-    warm_tools: Arc<dyn agent_session::domain::ports::SessionToolCatalog>,
+    warm_lifecycle: Option<Arc<dyn agent_session_core::warm::WarmSessionLifecycle>>,
+    warm_tools: Arc<dyn agent_session_core::ports::SessionToolCatalog>,
     warm_reservations: Arc<tokio::sync::Mutex<warm::WarmReservations>>,
 }
 
@@ -361,8 +363,8 @@ where
         Self {
             inner: Arc::new(AgentHarnessInner {
                 sessions,
-                admission: Arc::new(ai_billing::DisabledAiAdmissionService),
-                agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+                admission: Arc::new(ai_billing_core::DisabledAiAdmissionService),
+                agent_keys: Arc::new(agent_api_keys_core::NoAgentKeys),
                 containers,
                 announcer,
                 runtimes,
@@ -398,7 +400,7 @@ where
             workers: Arc::new(DashMap::new()),
             repositories: None,
             warm_lifecycle: None,
-            warm_tools: Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+            warm_tools: Arc::new(agent_session_core::ports::NoOpToolCatalog),
             warm_reservations: Arc::default(),
         }
     }
@@ -442,7 +444,7 @@ where
     /// Configure durable system-event delivery before cloning the harness.
     pub fn with_notifications(
         mut self,
-        store: Arc<dyn agent_session::domain::notifications::NotificationStore>,
+        store: Arc<dyn agent_session_core::notifications::NotificationStore>,
     ) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure outbox before cloning harness")
@@ -565,7 +567,7 @@ where
         let Some(store) = &self.inner.conversation_turns else {
             return Ok((session, command));
         };
-        let messages::domain::models::MessageParent::Channel(channel) = origin.parent else {
+        let messages_core::models::MessageParent::Channel(channel) = origin.parent else {
             return Err(AgentSessionError::Forbidden.into());
         };
         if let Some(record) = store.get(origin.message_id, command.bot_id).await? {
@@ -660,7 +662,10 @@ where
     }
 
     /// Configure shared admission before cloning the harness or starting workers.
-    pub fn with_admission(mut self, admission: Arc<dyn ai_billing::AiAdmissionService>) -> Self {
+    pub fn with_admission(
+        mut self,
+        admission: Arc<dyn ai_billing_core::AiAdmissionService>,
+    ) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure admission before sharing the harness")
             .admission = admission;
@@ -670,10 +675,7 @@ where
     /// Let in-memory sessions of agents with their own usable API key past
     /// the allowance gate: their turns never run on Macro usage. Configure
     /// before sharing the harness.
-    pub fn with_agent_keys(
-        mut self,
-        agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
-    ) -> Self {
+    pub fn with_agent_keys(mut self, agent_keys: Arc<dyn agent_api_keys_core::AgentKeys>) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure agent keys before sharing the harness")
             .agent_keys = agent_keys;

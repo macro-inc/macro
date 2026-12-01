@@ -2,11 +2,11 @@
 //! shows.
 //!
 //! Pure planning over the segments the session's fold reports (see
-//! [`agent_fold::domain::model::segments`]). The harness service applies a
+//! [`agent_fold_core::model::segments`]). The harness service applies a
 //! plan as the reply grows; the announcer chooses the words around the
 //! segments and composes their nodes.
 
-use agent_fold::domain::model::{ActivityRow, ActivityStatus, ProjectedSegment, SegmentKind};
+use agent_fold_core::model::{ActivityRow, ActivityStatus, ProjectedSegment, SegmentKind};
 
 #[cfg(test)]
 mod test;

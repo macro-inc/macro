@@ -25,7 +25,7 @@ pub mod namespace;
 pub mod notifications;
 pub(crate) mod provision;
 pub mod routing;
-pub mod runtime_registry;
+pub use agent_harness_core::runtime_registry;
 pub mod session_tasks;
 pub mod sidecar;
 pub mod tool_approvals;
@@ -34,3 +34,11 @@ pub mod tool_approvals;
 pub mod acp_pipe;
 /// Per-owner Codex cloud runtime.
 pub mod codex;
+
+/// Install the process-wide TLS provider used by outbound clients.
+pub fn install_tls_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
+#[cfg(test)]
+mod testing;

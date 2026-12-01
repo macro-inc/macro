@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use agent_session::domain::ports::{AgentSessionLogRepo as _, SessionOwnership as _};
+use agent_session_core::ports::{AgentSessionLogRepo as _, SessionOwnership as _};
 
 use super::*;
 use crate::service::queue::WORKER_IDLE_TIMEOUT;
@@ -132,7 +132,7 @@ async fn a_session_with_a_turn_running_and_a_prompt_queued_is_never_released() {
             .release_session(id)
             .await
             .expect("the actor answers"),
-        agent_session::domain::model::SessionRelease::Busy
+        agent_session_core::model::SessionRelease::Busy
     );
     assert!(service.inner.sessions.attached_mcp_servers(id).is_some());
     assert_eq!(
@@ -548,7 +548,7 @@ async fn a_session_whose_row_is_gone_is_released() {
     signals.settled(id).await;
     assert!(service.inner.sessions.attached_mcp_servers(id).is_some());
 
-    agent_session::domain::ports::AgentSessionRepo::delete(&repo, id)
+    agent_session_core::ports::AgentSessionRepo::delete(&repo, id)
         .await
         .expect("the row is deleted");
 
@@ -683,7 +683,7 @@ async fn an_idle_session_of_another_runtime_forgets_its_queue_copy() {
             announced_message_id: None,
             context: None,
             client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
+            prompter: agent_session_core::model::PrompterKind::User,
         }],
     )
     .await

@@ -1,14 +1,14 @@
 //! The per-session command queue: admission, the worker that drains it one
 //! command at a time, and routing to the replica that holds the session.
 
-use agent_fold::domain::model::{StopReason, TurnId, TurnSignal};
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::events::{
+use agent_fold_core::model::{StopReason, TurnId, TurnSignal};
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::events::{
     AgentSessionLifecycleEvent, InputReceivedMetadata, SessionDeletedMetadata,
     SessionSettledMetadata, SessionStoppedMetadata, TurnEndedMetadata, TurnStartedMetadata,
     WaitingForInputMetadata,
 };
-use agent_session::domain::model::{StoredQueuedAction, TurnPrompter};
+use agent_session_core::model::{StoredQueuedAction, TurnPrompter};
 use futures::future::BoxFuture;
 
 use super::*;
@@ -387,7 +387,7 @@ where
                     return Err(AgentSessionError::Forbidden.into());
                 }
                 if let Some(store) = &self.conversation_turns {
-                    let messages::domain::models::MessageParent::Channel(channel) = origin.parent
+                    let messages_core::models::MessageParent::Channel(channel) = origin.parent
                     else {
                         return Err(AgentSessionError::Forbidden.into());
                     };
@@ -433,7 +433,7 @@ where
                             announce: Some(origin),
                             context,
                             client: None,
-                            prompter: agent_session::domain::model::PrompterKind::User,
+                            prompter: agent_session_core::model::PrompterKind::User,
                         })
                     }
                     Err(AgentSessionError::NotFound(_)) => HarnessCommand::Open(open),
@@ -522,7 +522,7 @@ where
                     .get(&session_id)
                     .map(|entry| entry.clone())
                 {
-                    use agent_session::domain::action_history::RecordedAction;
+                    use agent_session_core::action_history::RecordedAction;
                     match self
                         .sessions
                         .recorded_action(session_id, batch.action_id)
@@ -716,9 +716,9 @@ where
                         }
                     }
                     let outcome = if notification_noop {
-                        agent_session::domain::notifications::NotificationOutcome::Noop
+                        agent_session_core::notifications::NotificationOutcome::Noop
                     } else {
-                        agent_session::domain::notifications::NotificationOutcome::Delivered
+                        agent_session_core::notifications::NotificationOutcome::Delivered
                     };
                     self.notification_completions.insert(session_id, outcome);
                     match store.complete(batch.lease_id, outcome).await {
@@ -1215,7 +1215,7 @@ where
                         announce: None,
                         context: None,
                         client: None,
-                        prompter: agent_session::domain::model::PrompterKind::User,
+                        prompter: agent_session_core::model::PrompterKind::User,
                     },
                 )
                 .await
@@ -1259,7 +1259,7 @@ where
                     announce: None,
                     context: None,
                     client: None,
-                    prompter: agent_session::domain::model::PrompterKind::User,
+                    prompter: agent_session_core::model::PrompterKind::User,
                 },
             )
             .await

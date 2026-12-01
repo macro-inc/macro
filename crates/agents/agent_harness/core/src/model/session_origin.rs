@@ -1,6 +1,6 @@
 //! Distinct session origins for mentions and task assignments.
 
-use agent_runtime_protocol::domain::action::{AgentAction, PromptAttachment};
+use agent_runtime_protocol_core::action::{AgentAction, PromptAttachment};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use trigger_context::{TriggerContext, TriggerOrigin};
@@ -17,7 +17,7 @@ pub struct MentionOrigin {
     #[serde(default, skip_serializing_if = "ReplyPlacement::is_thread")]
     pub reply_placement: ReplyPlacement,
     /// Channel or document the mentioning message was posted in.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// Thread the announcement replies into: the mention's thread root.
     pub thread_id: Uuid,
     /// The mentioning message itself.
@@ -41,7 +41,7 @@ pub struct MentionOrigin {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TaskAssignmentOrigin {
     /// Original task whose discussion receives the session link.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// Reserved agent-authored session link, also the discussion's root.
     pub discussion_id: Uuid,
     /// User who assigned the task and owns the session.
@@ -76,7 +76,7 @@ impl SessionOrigin {
             Self::Mention(_) => configured,
             Self::TaskAssignment(origin) => {
                 let task =
-                    agent_trigger::domain::task_assignment::assignment_instructions(&origin.parent);
+                    agent_trigger_core::task_assignment::assignment_instructions(&origin.parent);
                 Some(match configured {
                     Some(configured) => format!("{configured}\n\n{task}"),
                     None => task,
@@ -85,35 +85,40 @@ impl SessionOrigin {
         }
     }
 
-    pub(crate) fn actor(&self) -> &MacroUserIdStr<'static> {
+    /// Who started the session: the mention's sender or the assigner.
+    pub fn actor(&self) -> &MacroUserIdStr<'static> {
         match self {
             Self::Mention(origin) => &origin.sender,
             Self::TaskAssignment(origin) => &origin.actor,
         }
     }
 
-    pub(crate) fn context(&self) -> Option<&TriggerContext> {
+    /// The trigger context the origin carries, if any.
+    pub fn context(&self) -> Option<&TriggerContext> {
         match self {
             Self::Mention(origin) => origin.context.as_ref(),
             Self::TaskAssignment(origin) => origin.context.as_ref(),
         }
     }
 
-    pub(crate) fn trigger_origin(&self) -> &TriggerOrigin {
+    /// Where the trigger came from.
+    pub fn trigger_origin(&self) -> &TriggerOrigin {
         match self {
             Self::Mention(origin) => &origin.trigger_origin,
             Self::TaskAssignment(origin) => &origin.trigger_origin,
         }
     }
 
-    pub(crate) fn kind(&self) -> &'static str {
+    /// The origin's kind, as a telemetry label.
+    pub fn kind(&self) -> &'static str {
         match self {
             Self::Mention(_) => "mention",
             Self::TaskAssignment(_) => "task_assignment",
         }
     }
 
-    pub(crate) fn announcement(&self) -> AnnounceOrigin {
+    /// Where and how the session is announced.
+    pub fn announcement(&self) -> AnnounceOrigin {
         match self {
             Self::Mention(origin) => AnnounceOrigin {
                 reply_placement: origin.reply_placement,

@@ -1,6 +1,6 @@
 use super::*;
-use agent_session::domain::ports::MockAgentSessionRepo;
-use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
+use agent_session_core::ports::MockAgentSessionRepo;
+use ai_billing_core::{AdmissionFuture, AiAdmissionError, DenyReason};
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -145,7 +145,7 @@ async fn explicit_repository_bypasses_automatic_selection() {
             let mut session = agent_session::testing::test_agent_session(id);
             session.repo_url = Some(OTHER.into());
             session.repo_branch = Some(
-                agent_session::domain::repository_branch::RepositoryBranch::parse(
+                agent_session_core::repository_branch::RepositoryBranch::parse(
                     "feature/home".into(),
                 )
                 .unwrap(),

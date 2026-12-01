@@ -2,9 +2,9 @@
 use super::open::starting_branch;
 use super::*;
 use crate::model::SessionRepository;
-use agent_session::domain::model::{SessionSource, SessionVisibility, session_owner_user};
-use agent_session::domain::ports::{OpenManagedSession, SelectedManagedPersona};
-use agent_session::domain::warm::WarmClaim;
+use agent_session_core::model::{SessionSource, SessionVisibility, session_owner_user};
+use agent_session_core::ports::{OpenManagedSession, SelectedManagedPersona};
+use agent_session_core::warm::WarmClaim;
 use model_owner::Owner;
 use std::time::{Duration, Instant};
 
@@ -52,9 +52,9 @@ where
     #[tracing::instrument(skip_all, err, fields(agent.session.id = tracing::field::Empty, agent.harness = tracing::field::Empty, agent.session.warm = warm, agent.session.warm_hit = tracing::field::Empty, agent.session.warm_id_sent = tracing::field::Empty, agent.session.warm_miss_reason = tracing::field::Empty, agent.session.model = tracing::field::Empty, agent.session.source = <&str>::from(request.source), agent.session.visibility = <&str>::from(request.visibility)))]
     pub(super) async fn open_managed_session_inner(
         &self,
-        request: agent_session::domain::ports::OpenManagedSession,
+        request: agent_session_core::ports::OpenManagedSession,
         warm: bool,
-    ) -> agent_session::domain::error::Result<AgentSession> {
+    ) -> agent_session_core::error::Result<AgentSession> {
         let managed_defaults = self.inner.defaults.managed();
         let (bot_id, model, harness, persona_instructions, mut mcp_servers) = match request.profile
         {
@@ -126,21 +126,21 @@ where
         let selected_repo = if let Some(url) = request.repo_url.as_deref() {
             if kind != AgentKind::Cursor {
                 return Err(
-                    agent_session::domain::error::AgentSessionError::InvalidRepositorySelection(
+                    agent_session_core::error::AgentSessionError::InvalidRepositorySelection(
                         "repoUrl needs a Cursor coding agent; choose a Cursor agent persona or \
                          omit repoUrl",
                     ),
                 );
             }
             let repo = SessionRepository::parse(url).ok_or(
-                agent_session::domain::error::AgentSessionError::InvalidRepositorySelection(
+                agent_session_core::error::AgentSessionError::InvalidRepositorySelection(
                     "select a valid GitHub repository",
                 ),
             )?;
             let repositories = self
                 .repositories
                 .as_ref()
-                .ok_or(agent_session::domain::error::AgentSessionError::Forbidden)?;
+                .ok_or(agent_session_core::error::AgentSessionError::Forbidden)?;
             let reachable = repositories
                 .for_user(&owner_user)
                 .await
@@ -148,7 +148,7 @@ where
             let listed = reachable
                 .iter()
                 .find(|allowed| allowed.url.eq_ignore_ascii_case(repo.as_str()))
-                .ok_or(agent_session::domain::error::AgentSessionError::Forbidden)?;
+                .ok_or(agent_session_core::error::AgentSessionError::Forbidden)?;
             // The caller's branch, or the one the repository's own clones start on.
             let branch = request
                 .repo_branch
@@ -158,7 +158,7 @@ where
         } else {
             if request.repo_branch.is_some() {
                 return Err(
-                    agent_session::domain::error::AgentSessionError::InvalidRepositorySelection(
+                    agent_session_core::error::AgentSessionError::InvalidRepositorySelection(
                         "select a repository before choosing a branch",
                     ),
                 );
@@ -261,23 +261,23 @@ where
             .sessions
             .create_session(CreateAgentSessionParams {
                 purpose: match (warm, request.source) {
-                    (true, _) => agent_session::domain::model::SessionPurpose::Warm,
+                    (true, _) => agent_session_core::model::SessionPurpose::Warm,
                     (false, SessionSource::Routine) => {
-                        agent_session::domain::model::SessionPurpose::Routine {
+                        agent_session_core::model::SessionPurpose::Routine {
                             visibility: request.visibility,
                         }
                     }
                     (false, SessionSource::Agent) => {
-                        agent_session::domain::model::SessionPurpose::Dispatched
+                        agent_session_core::model::SessionPurpose::Dispatched
                     }
                     // Asked for out of sight, such as a routine draft.
                     (false, SessionSource::User)
                         if request.visibility == SessionVisibility::Hidden =>
                     {
-                        agent_session::domain::model::SessionPurpose::Background
+                        agent_session_core::model::SessionPurpose::Background
                     }
                     (false, SessionSource::User) => {
-                        agent_session::domain::model::SessionPurpose::Standalone
+                        agent_session_core::model::SessionPurpose::Standalone
                     }
                 },
                 repo_branch: selected_repo.as_ref().map(|(_, branch)| branch.clone()),
@@ -297,7 +297,7 @@ where
                     .or(defaults.repo_url.as_ref())
                     .map(|repo| repo.as_str().to_owned()),
                 // Managed sandboxes run in the path baked into their image.
-                workspace: agent_session::MANAGED_CONTAINER_WORKSPACE.to_owned(),
+                workspace: agent_session_core::MANAGED_CONTAINER_WORKSPACE.to_owned(),
                 sandbox_size,
                 instructions,
                 mcp_servers,
@@ -419,8 +419,8 @@ where
     /// Configure the owning session domain's atomic claim and expiry port.
     pub fn with_warm_sessions(
         mut self,
-        lifecycle: Arc<dyn agent_session::domain::warm::WarmSessionLifecycle>,
-        tools: Arc<dyn agent_session::domain::ports::SessionToolCatalog>,
+        lifecycle: Arc<dyn agent_session_core::warm::WarmSessionLifecycle>,
+        tools: Arc<dyn agent_session_core::ports::SessionToolCatalog>,
     ) -> Self {
         self.warm_lifecycle = Some(lifecycle);
         self.warm_tools = tools;
@@ -432,7 +432,7 @@ where
         &self,
         owner: Owner,
         id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Option<AgentSession>> {
+    ) -> agent_session_core::error::Result<Option<AgentSession>> {
         let span = tracing::Span::current();
         session_owner_user(&owner)?;
         span.record(

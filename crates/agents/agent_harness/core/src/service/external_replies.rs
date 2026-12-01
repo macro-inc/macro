@@ -138,7 +138,7 @@ where
         &self,
         session_id: AgentSessionId,
         action_id: AgentActionId,
-        turn: agent_fold::domain::model::TurnId,
+        turn: agent_fold_core::model::TurnId,
         outcome: ReplyOutcome,
     ) {
         let Some(store) = &self.external_replies else {
@@ -198,7 +198,7 @@ where
             return Err(error);
         }
         if reply.completion.is_none() {
-            use agent_session::domain::action_history::RecordedAction;
+            use agent_session_core::action_history::RecordedAction;
             let completion = match self.sessions.recorded_action(session_id, action_id).await? {
                 Some(RecordedAction::Finished {
                     turn,

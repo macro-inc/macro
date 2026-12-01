@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use dashmap::DashMap;
 
 use crate::queue::InFlightTurn;
@@ -108,8 +108,8 @@ impl PendingCommands {
 
 #[cfg(test)]
 mod test {
-    use agent_fold::domain::model::TurnId;
-    use agent_runtime_protocol::domain::action::AgentActionId;
+    use agent_fold_core::model::TurnId;
+    use agent_runtime_protocol_core::action::AgentActionId;
 
     use super::*;
 

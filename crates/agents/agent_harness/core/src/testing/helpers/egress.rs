@@ -2,8 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use agent_egress::domain::model::McpServerSlug;
-use agent_session::domain::model::{AgentMcpServers, AgentSessionId};
+use agent_egress_core::model::McpServerSlug;
+use agent_session_core::model::{AgentMcpServers, AgentSessionId};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::error::Result;

@@ -10,8 +10,8 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::{
     Error as AcpError, JsonRpcMessage, JsonRpcNotification, JsonRpcResponse, RawJsonRpcMessage,
 };
-use agent_runtime_protocol::domain::action::AgentSetModelAction;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage};
+use agent_runtime_protocol_core::action::AgentSetModelAction;
+use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 
@@ -288,7 +288,7 @@ impl FakeAgent {
     /// If the harness speaks out of ACP order - a session-scoped request before
     /// its session exists, or `session/new` before `initialize`. A real agent
     /// would reject these, so failing loudly beats recording them.
-    pub(crate) fn deliver(&self, frame: RawJsonRpcMessage) {
+    pub fn deliver(&self, frame: RawJsonRpcMessage) {
         if let RawJsonRpcMessage::Request(request) = &frame {
             let mut progress = self.lock_progress();
             let parsed = ClientRequest::parse_message(&request.method, &request.params);
@@ -367,7 +367,7 @@ impl FakeAgent {
     }
 
     /// Stop being able to talk, so the harness sees the stream end.
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         self.to_harness
             .lock()
             .expect("fake agent sender lock should not be poisoned")

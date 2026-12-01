@@ -1,7 +1,7 @@
 //! Join an external runtime's turn with its independently delivered thread reply.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::{error::Result, model::AgentSessionId};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_session_core::{error::Result, model::AgentSessionId};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
@@ -22,7 +22,7 @@ pub struct ExternalReplyTarget {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ExternalReplyCompletion {
     /// Turn position reported by the session fold.
-    pub turn: agent_fold::domain::model::TurnId,
+    pub turn: agent_fold_core::model::TurnId,
     /// The answer or terminal failure to show in the thread.
     pub outcome: ReplyOutcome,
 }

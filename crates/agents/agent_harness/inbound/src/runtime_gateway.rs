@@ -47,7 +47,7 @@ use tokio::time::Instant;
 use tracing::Instrument as _;
 
 use agent_harness_core::ports::RuntimeAccepts;
-use agent_harness_outbound::runtime_registry::RuntimeRegistry;
+use agent_harness_core::runtime_registry::RuntimeRegistry;
 
 #[cfg(test)]
 mod test;

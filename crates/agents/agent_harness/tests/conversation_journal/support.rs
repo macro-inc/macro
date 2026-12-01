@@ -1,5 +1,5 @@
 /// Compose the real session repository for database-backed harness tests.
-pub(crate) fn postgres_sessions(
+pub fn postgres_sessions(
     pool: sqlx::PgPool,
 ) -> agent_session::outbound::postgres::PgAgentSessionRepo<bots::outbound::pg_bots_repo::PgBotsRepo>
 {

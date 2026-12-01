@@ -4,25 +4,16 @@
 //! is what the domain asked of it and when.
 
 use super::*;
-mod conversations;
 use crate::model::{
     HeldToolCall, ReplyOutcome, ResolvedReply, TaskAssignmentOrigin, ToolApprovalChange,
 };
 use crate::notifications::PlannedNotification;
 
-/// A mention of a bot whose sessions the in-memory runtime serves.
-fn chat_open_command() -> OpenSession {
-    let mut command = open_command();
-    command.runtime.kind = AgentKind::InMemory;
-    command.runtime.harness = "macro-inmem".to_owned();
-    command
-}
-
 fn assignment_open_command() -> OpenSession {
     let mut command = chat_open_command();
     command.origin = SessionOrigin::TaskAssignment(TaskAssignmentOrigin {
         trigger_origin: trigger_context::TriggerOrigin::Unknown,
-        parent: messages::domain::models::MessageParent::parse("document", "task-1").unwrap(),
+        parent: messages_core::models::MessageParent::parse("document", "task-1").unwrap(),
         discussion_id: macro_uuid::generate_uuid_v7(),
         actor: sender(),
         prompt: "Private assignment instructions".to_owned(),
@@ -131,67 +122,6 @@ async fn session_with_a_running_turn(
     let (opened, container) = tokio::join!(open, drive);
     opened.expect("the chat session opens");
     container
-}
-
-/// The agent streams one text part of its answer.
-fn says(agent: &FakeAgent, text: &str) {
-    agent.sends_raw(
-        RawJsonRpcMessage::notification(
-            "session/update".to_owned(),
-            serde_json::json!({
-                "sessionId": "acp-test",
-                "update": {
-                    "sessionUpdate": "agent_message_chunk",
-                    "content": {"type": "text", "text": text}
-                }
-            }),
-        )
-        .expect("notification params are an object"),
-    );
-}
-
-/// Wait until `condition` holds; signals reach the harness asynchronously.
-async fn eventually(what: &str, condition: impl Fn() -> bool) {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !condition() {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting until {what}"));
-}
-
-fn runs(agent: &FakeAgent, id: &str, status: &str, command: &str) {
-    agent.sends_raw(
-        RawJsonRpcMessage::notification(
-            "session/update".to_owned(),
-            serde_json::json!({
-                "sessionId": "acp-test",
-                "update": {
-                    "sessionUpdate": "tool_call",
-                    "toolCallId": id,
-                    "title": "Bash",
-                    "kind": "execute",
-                    "status": status,
-                    "rawInput": {"command": command}
-                }
-            }),
-        )
-        .expect("notification params are an object"),
-    );
-}
-
-fn finishes(agent: &FakeAgent, id: &str) {
-    agent.sends_raw(
-        RawJsonRpcMessage::notification(
-            "session/update".to_owned(),
-            serde_json::json!({
-                "sessionId": "acp-test",
-                "update": {"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed"}
-            }),
-        )
-        .expect("notification params are an object"),
-    );
 }
 
 fn one_resolved(announcer: &AnnouncerMock) -> ResolvedReply {
@@ -445,7 +375,7 @@ mod elicitation {
         CreateElicitationRequest, ElicitationFormMode, ElicitationSchema, ElicitationSessionScope,
         RequestId,
     };
-    use agent_runtime_protocol::domain::action::{ElicitationAnswer, ElicitationRequestId};
+    use agent_runtime_protocol_core::action::{ElicitationAnswer, ElicitationRequestId};
 
     fn ask(agent: &FakeAgent, request_id: i64, question: &str) {
         let request = CreateElicitationRequest::new(
@@ -509,7 +439,7 @@ mod elicitation {
                     actor: Some(sender()),
                     context: None,
                     client: None,
-                    prompter: agent_session::domain::model::PrompterKind::User,
+                    prompter: agent_session_core::model::PrompterKind::User,
                 })),
             )
             .await
@@ -684,7 +614,7 @@ async fn task_assignment_links_the_session_without_copying_its_answer_to_discuss
 
 #[tokio::test]
 async fn a_thread_reply_grows_in_place_with_its_steps_and_resolves_with_them() {
-    use agent_fold::domain::model::SegmentKind;
+    use agent_fold_core::model::SegmentKind;
     let ((service, _, containers, announcer, _), turns) =
         harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
     let id = AgentSessionId::new();

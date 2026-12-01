@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 
 fn candidates() -> Vec<String> {
     vec![

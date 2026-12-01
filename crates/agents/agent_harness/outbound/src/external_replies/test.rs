@@ -16,7 +16,7 @@ async fn completion_before_target_survives_reconnect_and_keeps_the_original_repl
         .unwrap()
         .dm
         .channel_id;
-    let session = agent_harness_core::testing::postgres_sessions(pool.clone())
+    let session = crate::testing::postgres_sessions(pool.clone())
         .current_or_create(AgentConversation {
             channel_id: channel,
             bot_id: bot_id::MACRO_NEW_BOT_ID,
@@ -95,7 +95,7 @@ async fn unfinished_and_failed_replies_do_not_starve_later_recovery(pool: PgPool
         .unwrap()
         .dm
         .channel_id;
-    let session = agent_harness_core::testing::postgres_sessions(pool.clone())
+    let session = crate::testing::postgres_sessions(pool.clone())
         .current_or_create(AgentConversation {
             channel_id: channel,
             bot_id: bot_id::MACRO_NEW_BOT_ID,

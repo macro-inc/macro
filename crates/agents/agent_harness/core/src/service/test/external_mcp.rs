@@ -4,13 +4,13 @@ use super::*;
 async fn external_binding_preserves_an_explicit_agent_mcp_selection() {
     let (service, _repo, _containers, _announcer, runtimes) = harness();
     let selection = AgentMcpServers::Selected {
-        servers: vec![agent_session::domain::model::AgentMcpServer {
+        servers: vec![agent_session_core::model::AgentMcpServer {
             app_slug: "linear".to_owned(),
             server_name: "Linear".to_owned(),
         }],
     };
     let mut request = open_external_request("/home/operator/code");
-    request.profile = Some(agent_session::domain::ports::ManagedAgentProfile {
+    request.profile = Some(agent_session_core::ports::ManagedAgentProfile {
         model: String::new(),
         harness: harness_id::MACROD_HARNESS_SLUG.to_owned(),
         instructions: String::new(),
@@ -27,7 +27,7 @@ async fn external_binding_preserves_an_explicit_agent_mcp_selection() {
             actor: Some(sender()),
             context: None,
             client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
+            prompter: agent_session_core::model::PrompterKind::User,
         },
     );
     let (result, ()) = tokio::join!(prompted, complete_bound_handshake(&runtime));
@@ -46,7 +46,7 @@ async fn an_external_open_provisions_nothing_and_prompts_nobody() {
         harness_with_edges(PromptContextMock::default(), composer.clone());
     service.inner.egress.connect("datadog");
     let mut request = open_external_request("/home/operator/code");
-    request.profile = Some(agent_session::domain::ports::ManagedAgentProfile {
+    request.profile = Some(agent_session_core::ports::ManagedAgentProfile {
         model: String::new(),
         harness: harness_id::MACROD_HARNESS_SLUG.to_owned(),
         instructions: INSTRUCTIONS.to_owned(),
@@ -90,7 +90,7 @@ async fn an_external_open_provisions_nothing_and_prompts_nobody() {
             actor: Some(sender()),
             context: None,
             client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
+            prompter: agent_session_core::model::PrompterKind::User,
         },
     );
     let (result, ()) = tokio::join!(prompted, complete_bound_handshake(&runtime));

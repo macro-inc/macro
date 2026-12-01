@@ -3,23 +3,23 @@
 use std::collections::HashSet;
 
 use agent_client_protocol::schema::v1::{HttpHeader, McpServer as AcpMcpServer, McpServerHttp};
-use agent_egress::domain::model::{
+use agent_egress_core::model::{
     CUSTOM_MCP_PATH_PREFIX, CustomMcpServerKey, CustomMcpServerListing, McpServerSlug, RepoSlug,
 };
-use agent_fold::domain::model::{StopReason, TurnSignal};
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
-use agent_session::domain::model::{
+use agent_fold_core::model::{StopReason, TurnSignal};
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, PromptAttachment};
+use agent_session_core::model::{
     AgentMcpServers, AgentSessionId, MessageId, PrompterKind, SandboxSize,
 };
-use agent_session::domain::ports::ControlEvent;
-use agent_session::domain::session::PermissionPolicy;
+use agent_session_core::ports::ControlEvent;
+use agent_session_core::session::PermissionPolicy;
 
 #[cfg(test)]
 mod test;
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::events::MessageEventAttachment;
+use messages_core::events::MessageEventAttachment;
 use trigger_context::TriggerContext;
 mod current_time;
 pub use current_time::CurrentTime;
@@ -147,7 +147,7 @@ impl StaticFileLinks {
 ///
 /// Only for managed sessions - the ones whose sandbox this deployment
 /// provisions. External sessions are opened through
-/// [`agent_session::domain::ports::SessionOpener`] instead: they
+/// [`agent_session_core::ports::SessionOpener`] instead: they
 /// need no provisioning, no announcement, and no first prompt, so they are
 /// a plain create rather than a harness command.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -406,7 +406,7 @@ pub struct AgentRuntimeConfig {
 /// Whether a user belongs to the Macro staff domain - the egress crate's
 /// predicate, reused so the harness's staff gates and the proxy's can never
 /// disagree about who staff is.
-pub(crate) use agent_egress::domain::model::is_macro_staff;
+pub(crate) use agent_egress_core::model::is_macro_staff;
 
 /// Where a prompt came from, when it came from somewhere the session should
 /// answer back into.
@@ -474,16 +474,16 @@ pub struct ReplyPresentation {
     /// Who prompted the turn; the bot writes on their current capability.
     pub triggered_by: MacroUserIdStr<'static>,
     /// Where the reply is shown.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// The thread it is shown in; `None` for a timeline.
     pub thread_id: Option<Uuid>,
     /// The message's id, allocated before it is first posted so posting it
     /// again finds the same message.
     pub message_id: Uuid,
     /// The turn the segments belong to.
-    pub turn: agent_fold::domain::model::TurnId,
+    pub turn: agent_fold_core::model::TurnId,
     /// The segments the message shows, in order.
-    pub segments: Vec<agent_fold::domain::model::ProjectedSegment>,
+    pub segments: Vec<agent_fold_core::model::ProjectedSegment>,
     /// Lead with a link to the session.
     pub link: bool,
     /// Show that the turn is still running after the segments.
@@ -505,13 +505,13 @@ pub struct AgentTypingUpdate {
     /// Who prompted the turn; the bot types on their current capability.
     pub triggered_by: MacroUserIdStr<'static>,
     /// Where the reply will appear.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// The thread it will appear in; `None` for a timeline.
     pub thread_id: Option<Uuid>,
     /// Whether the agent is typing.
     pub active: bool,
     /// What the agent is doing.
-    pub phase: agent_fold::domain::model::TurnPhase,
+    pub phase: agent_fold_core::model::TurnPhase,
 }
 
 /// Source message and placement of one agent response.
@@ -524,7 +524,7 @@ pub struct AnnounceOrigin {
     #[serde(default)]
     pub reuse_origin_message: bool,
     /// Channel or document the prompt was posted in.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// Thread the announcement replies into.
     pub thread_id: Uuid,
     /// The message that triggered the prompt.
@@ -567,7 +567,7 @@ pub struct DeliverAction {
     pub context: Option<TriggerContext>,
     /// The app tab a person typed the prompt in, when they typed it in one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client: Option<agent_session::domain::model::UiClientId>,
+    pub client: Option<agent_session_core::model::UiClientId>,
     /// Whether a person or a program for them sent it.
     #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
     pub prompter: PrompterKind,
@@ -641,7 +641,7 @@ pub enum HarnessCommand {
         /// Authenticated session owner.
         actor: MacroUserIdStr<'static>,
         /// Stable component identity and presentation payload.
-        presentation: agent_session::domain::model::SessionToolPresentation,
+        presentation: agent_session_core::model::SessionToolPresentation,
     },
     /// Open a new session.
     Open(OpenSession),
@@ -791,7 +791,7 @@ pub struct SessionAnnouncement {
     /// announcements always use a session link, regardless of the bot's kind.
     pub is_coding: bool,
     /// Channel or document containing the mention that opened the session.
-    pub origin_parent: messages::domain::models::MessageParent,
+    pub origin_parent: messages_core::models::MessageParent,
     /// Thread where the announcement should be posted.
     pub origin_thread_id: Uuid,
     /// Channel message targeted by the announcement.
@@ -807,7 +807,7 @@ pub struct SessionAnnouncement {
 impl SessionAnnouncement {
     /// Assignments and coding agents link to the session; only a chat mention
     /// starts a pending reply that will copy the answer into the discussion.
-    pub(crate) const fn shows_session_link(&self) -> bool {
+    pub const fn shows_session_link(&self) -> bool {
         self.is_coding || self.reuse_origin_message
     }
 }
@@ -954,17 +954,17 @@ pub struct ResolvedReply {
     /// The pending reply posted when the turn was announced.
     pub message_id: Uuid,
     /// Channel or document the mention was posted in.
-    pub origin_parent: messages::domain::models::MessageParent,
+    pub origin_parent: messages_core::models::MessageParent,
     /// Who prompted the turn.
     pub triggered_by: MacroUserIdStr<'static>,
     /// What the reply should say now.
     pub outcome: ReplyOutcome,
     /// The turn the reply answers.
-    pub turn: agent_fold::domain::model::TurnId,
+    pub turn: agent_fold_core::model::TurnId,
     /// The reply's segments, when this replica watched the turn run: the
     /// passages and steps the reply shows. Empty when it did not, and the
     /// reply is then told from `outcome` alone.
-    pub segments: Vec<agent_fold::domain::model::ProjectedSegment>,
+    pub segments: Vec<agent_fold_core::model::ProjectedSegment>,
 }
 
 /// Values required to provision a new session container.

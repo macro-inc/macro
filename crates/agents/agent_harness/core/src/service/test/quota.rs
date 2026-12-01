@@ -1,6 +1,6 @@
 use super::*;
-use ai_billing::{AdmissionFuture, AiAdmissionError, AiAdmissionService, DenyReason};
-use ai_usage::AiFeature;
+use ai_billing_core::{AdmissionFuture, AiAdmissionError, AiAdmissionService, DenyReason};
+use ai_usage_core::AiFeature;
 use model_owner::Owner;
 
 #[derive(Default)]
@@ -50,12 +50,12 @@ async fn session(
     owner: Owner,
 ) -> AgentSessionId {
     let id = AgentSessionId::new();
-    agent_session::domain::ports::AgentSessionRepo::create(
+    agent_session_core::ports::AgentSessionRepo::create(
         repo,
         CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             id,
             owner_id: owner,
             bot_id: bot,
@@ -85,7 +85,7 @@ fn action(action: AgentAction) -> DeliverAction {
         announce: None,
         context: None,
         client: None,
-        prompter: agent_session::domain::model::PrompterKind::User,
+        prompter: agent_session_core::model::PrompterKind::User,
     }
 }
 
@@ -175,7 +175,7 @@ async fn unauthorized_open_never_consults_billing() {
 
 #[tokio::test]
 async fn managed_open_checks_quota_before_provisioning_without_an_initial_prompt() {
-    use agent_session::domain::ports::SelectedManagedPersona;
+    use agent_session_core::ports::SelectedManagedPersona;
     for failure in [denied(), AiAdmissionError::Unavailable] {
         let (service, repo, _) = bench(Some(failure));
         let id = AgentSessionId::new();
@@ -194,8 +194,8 @@ async fn managed_open_checks_quota_before_provisioning_without_an_initial_prompt
                     bot_id: bot_id::MACRO_CODER_BOT_ID,
                     profile: None,
                 }),
-                source: agent_session::domain::model::SessionSource::User,
-                visibility: agent_session::domain::model::SessionVisibility::Listed,
+                source: agent_session_core::model::SessionSource::User,
+                visibility: agent_session_core::model::SessionVisibility::Listed,
             })
             .await;
         assert!(matches!(result, Err(AgentSessionError::Admission(error)) if error == failure));
@@ -360,7 +360,7 @@ async fn retries_of_queued_and_in_flight_actions_do_not_recheck_quota() {
         id,
         crate::queue::InFlightTurn {
             action_id: entry.action_id,
-            turn: agent_fold::domain::model::TurnId(0),
+            turn: agent_fold_core::model::TurnId(0),
             actor: entry.actor,
             announce: None,
             announcement_message_id: None,
@@ -428,9 +428,9 @@ async fn enqueue_waiting(service: &TestHarness, id: AgentSessionId) -> Vec<Agent
 fn turn_ended() -> HarnessCommand {
     HarnessCommand::Turn(TurnSignal::TurnEnded {
         notification_noop: false,
-        turn: agent_fold::domain::model::TurnId(0),
+        turn: agent_fold_core::model::TurnId(0),
         action_id: None,
-        stop: agent_fold::domain::model::StopReason::EndTurn,
+        stop: agent_fold_core::model::StopReason::EndTurn,
         last_text: None,
     })
 }
@@ -626,7 +626,7 @@ async fn denying_a_steering_follow_up_does_not_cancel_the_running_turn() {
     let id = session(&repo, BotId::TEST_A, "in-memory", Owner::User(sender())).await;
     let running = crate::queue::InFlightTurn {
         action_id: AgentActionId::mint(),
-        turn: agent_fold::domain::model::TurnId(0),
+        turn: agent_fold_core::model::TurnId(0),
         actor: Some(sender()),
         announce: None,
         announcement_message_id: None,
@@ -720,7 +720,7 @@ async fn recovery_dispatches_the_original_head_without_duplicate_announcements()
 #[tokio::test]
 async fn rejection_persistence_failure_keeps_work_and_defers_reply_resolution() {
     use crate::queue::QueuedEntry;
-    use agent_session::domain::service::MockAgentSessionService;
+    use agent_session_core::service::MockAgentSessionService;
 
     for reload_fails in [false, true] {
         let id = AgentSessionId::new();
@@ -734,7 +734,7 @@ async fn rejection_persistence_failure_keeps_work_and_defers_reply_resolution() 
             created_at: chrono::Utc::now(),
             context: None,
             client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
+            prompter: agent_session_core::model::PrompterKind::User,
         };
         let stored = entry.to_stored().unwrap();
         let mut sessions = MockAgentSessionService::new();

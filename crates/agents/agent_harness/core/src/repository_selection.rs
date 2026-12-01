@@ -1,6 +1,6 @@
 //! Selection policy for hosted coding sessions, limited to reachable repositories.
 
-use agent_session::domain::model::AgentSession;
+use agent_session_core::model::AgentSession;
 use cursor_cloud_agents::domain::model::RepoUrl;
 use cursor_cloud_agents::domain::ports::SessionIntent;
 

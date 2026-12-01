@@ -1,8 +1,8 @@
 //! Durable admission and execution records for the channel messages an agent
 //! answers in its conversation.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::{error::Result, model::AgentSessionId};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_session_core::{error::Result, model::AgentSessionId};
 use bot_id::BotId;
 use macro_uuid::Uuid;
 
@@ -58,7 +58,7 @@ pub struct ConversationTurn {
     /// before it showed any of it, and once more, finished, before its
     /// outcome.
     #[serde(default)]
-    pub reply_segments: Option<Vec<agent_fold::domain::model::ProjectedSegment>>,
+    pub reply_segments: Option<Vec<agent_fold_core::model::ProjectedSegment>>,
     /// Stable admission order within the transcript.
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
@@ -167,7 +167,7 @@ pub trait ConversationTurnStore: Send + Sync + 'static {
     async fn save_reply(
         &self,
         action: AgentActionId,
-        segments: &[agent_fold::domain::model::ProjectedSegment],
+        segments: &[agent_fold_core::model::ProjectedSegment],
     ) -> Result<()>;
     /// Save a terminal outcome before resolving the channel message.
     async fn finish(

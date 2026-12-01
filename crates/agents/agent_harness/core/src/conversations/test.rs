@@ -1,8 +1,8 @@
 use super::*;
-use agent_session::domain::{error::Result as SessionResult, model::AgentSessionId};
+use agent_session_core::{error::Result as SessionResult, model::AgentSessionId};
 use bot_id::BotId;
-use bots::domain::ports::MockBotRepo;
-use channels::domain::ports::ChannelMutationErr;
+use bots_core::ports::MockBotRepo;
+use channels_core::ports::ChannelMutationErr;
 use std::{
     collections::HashMap,
     sync::{

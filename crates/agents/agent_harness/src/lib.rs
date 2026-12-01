@@ -18,7 +18,4 @@ pub use agent_harness_outbound as outbound;
 /// Test doubles for the ports.
 pub use agent_harness_core::testing;
 
-/// Install the process-wide TLS provider used by outbound clients.
-pub fn install_tls_provider() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-}
+pub use agent_harness_outbound::install_tls_provider;

@@ -25,6 +25,8 @@ pub mod presenter;
 pub mod queue;
 /// Archiving a session once its runtime session is deliberately closed.
 pub mod runtime_closed;
+/// The live runtime connections this replica holds.
+pub mod runtime_registry;
 /// Compute resources for a sandbox size.
 pub mod sandbox;
 /// The harness orchestrator: containers, announcements, and trigger commands.

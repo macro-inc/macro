@@ -3,8 +3,8 @@
 //! where there is a sandbox to give it to, and attaches the runtime.
 
 use crate::model::{ReplyPlacement, is_coding_agent, with_coding_preferences};
-use agent_session::domain::model::session_owner_user;
-use agent_session::domain::repository_branch::RepositoryBranch;
+use agent_session_core::model::session_owner_user;
+use agent_session_core::repository_branch::RepositoryBranch;
 use model_owner::Owner;
 
 use super::*;
@@ -26,7 +26,7 @@ impl<
     Egress,
     Lifecycle,
     Notifier,
-> agent_session::domain::ports::SessionOpener
+> agent_session_core::ports::SessionOpener
     for AgentHarnessService<
         Sessions,
         Containers,
@@ -51,8 +51,8 @@ where
 {
     async fn open_external_session(
         &self,
-        request: agent_session::domain::ports::OpenExternalAgentSession,
-    ) -> agent_session::domain::error::Result<AgentSession> {
+        request: agent_session_core::ports::OpenExternalAgentSession,
+    ) -> agent_session_core::error::Result<AgentSession> {
         let owner_user = session_owner_user(&request.owner)?;
         // The thread linkage is the caller's claim: it is honoured only when
         // the owner can write to that parent and the message sits in it.
@@ -108,7 +108,7 @@ where
             .sessions
             .create_session(CreateAgentSessionParams {
                 billing: Default::default(),
-                purpose: agent_session::domain::model::SessionPurpose::Standalone,
+                purpose: agent_session_core::model::SessionPurpose::Standalone,
                 repo_branch: None,
                 id: request.id.unwrap_or_else(AgentSessionId::new),
                 owner_id: request.owner,
@@ -157,10 +157,10 @@ where
                     .find_for_thread(Some(thread.thread_id), Some(request.bot_id))
                     .await?
                 {
-                    agent_session::domain::model::ThreadSession::CreatedFromThread(session) => {
+                    agent_session_core::model::ThreadSession::CreatedFromThread(session) => {
                         (session, true)
                     }
-                    agent_session::domain::model::ThreadSession::None => {
+                    agent_session_core::model::ThreadSession::None => {
                         return Err(AgentSessionError::ThreadSessionExists);
                     }
                 }
@@ -246,8 +246,8 @@ where
     /// attach to until it exists.
     async fn open_managed_session(
         &self,
-        request: agent_session::domain::ports::OpenManagedSession,
-    ) -> agent_session::domain::error::Result<AgentSession> {
+        request: agent_session_core::ports::OpenManagedSession,
+    ) -> agent_session_core::error::Result<AgentSession> {
         self.open_managed_session_inner(request, false).await
     }
 
@@ -255,7 +255,7 @@ where
         &self,
         owner: Owner,
         id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Option<AgentSession>> {
+    ) -> agent_session_core::error::Result<Option<AgentSession>> {
         self.prepare_warm(owner, id).await
     }
 
@@ -263,17 +263,17 @@ where
         &self,
         thread_id: macro_uuid::Uuid,
         bot_id: BotId,
-    ) -> agent_session::domain::error::Result<Option<AgentSessionId>> {
+    ) -> agent_session_core::error::Result<Option<AgentSessionId>> {
         match self
             .inner
             .sessions
             .find_for_thread(Some(thread_id), Some(bot_id))
             .await?
         {
-            agent_session::domain::model::ThreadSession::CreatedFromThread(session) => {
+            agent_session_core::model::ThreadSession::CreatedFromThread(session) => {
                 Ok(Some(session.id))
             }
-            agent_session::domain::model::ThreadSession::None => Ok(None),
+            agent_session_core::model::ThreadSession::None => Ok(None),
         }
     }
 }
@@ -322,7 +322,7 @@ where
         bot_id: BotId,
         kind: AgentKind,
         instructions: Option<String>,
-    ) -> agent_session::domain::error::Result<Option<String>> {
+    ) -> agent_session_core::error::Result<Option<String>> {
         let choice = self
             .coding_agents
             .coding_agent_choice(bot_id)
@@ -420,7 +420,7 @@ where
             {
                 let flight = InFlightTurn {
                     action_id: record.action_id,
-                    turn: agent_fold::domain::model::TurnId(0),
+                    turn: agent_fold_core::model::TurnId(0),
                     actor: Some(actor.clone()),
                     announce: None,
                     announcement_message_id: None,
@@ -483,9 +483,9 @@ where
             .create_session(CreateAgentSessionParams {
                 billing: Default::default(),
                 purpose: if announcement.reply_placement == ReplyPlacement::Timeline {
-                    agent_session::domain::model::SessionPurpose::AgentDm
+                    agent_session_core::model::SessionPurpose::AgentDm
                 } else {
-                    agent_session::domain::model::SessionPurpose::Standalone
+                    agent_session_core::model::SessionPurpose::Standalone
                 },
                 repo_branch: None,
                 id: session_id,
@@ -506,7 +506,7 @@ where
                     .as_ref()
                     .map(|repo| repo.as_str().to_owned()),
                 // Managed sandboxes run in the path baked into their image.
-                workspace: agent_session::MANAGED_CONTAINER_WORKSPACE.to_owned(),
+                workspace: agent_session_core::MANAGED_CONTAINER_WORKSPACE.to_owned(),
                 sandbox_size,
                 instructions,
                 // Snapshotted so the proxy enforces exactly what this attach
@@ -596,7 +596,7 @@ where
                 actor: Some(actor),
                 announce: Some(announcement),
                 client: None,
-                prompter: agent_session::domain::model::PrompterKind::User,
+                prompter: agent_session_core::model::PrompterKind::User,
             },
         )
         .await?;

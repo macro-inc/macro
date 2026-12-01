@@ -1,5 +1,5 @@
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_session_core::model::AgentSessionId;
 
 use super::*;
 
@@ -150,7 +150,7 @@ fn only_prompts_are_editable() {
         created_at: Utc::now(),
         context: None,
         client: None,
-        prompter: agent_session::domain::model::PrompterKind::User,
+        prompter: agent_session_core::model::PrompterKind::User,
     };
     queues.enqueue(session, compact.clone()).unwrap();
 
@@ -283,7 +283,7 @@ fn a_snapshot_round_trips_through_the_durable_shape() {
     entry.announce = Some(AnnounceOrigin {
         reply_placement: Default::default(),
         reuse_origin_message: false,
-        parent: messages::domain::models::MessageParent::Channel(Uuid::from_u128(0xf0)),
+        parent: messages_core::models::MessageParent::Channel(Uuid::from_u128(0xf0)),
         thread_id: Uuid::from_u128(0xf1),
         message_id: Uuid::from_u128(0xf2),
     });
@@ -343,7 +343,7 @@ fn only_a_human_prompt_from_the_session_itself_has_a_direct_prompter() {
         announce: Some(AnnounceOrigin {
             reply_placement: Default::default(),
             reuse_origin_message: false,
-            parent: messages::domain::models::MessageParent::Call(Uuid::from_u128(0xf0)),
+            parent: messages_core::models::MessageParent::Call(Uuid::from_u128(0xf0)),
             thread_id: Uuid::from_u128(0xf1),
             message_id: Uuid::from_u128(0xf2),
         }),
@@ -486,7 +486,7 @@ fn an_entry_stored_with_an_unknown_prompter_reads_as_a_system_turns() {
 #[test]
 fn a_programs_turn_acts_with_the_owners_access() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
-    let prompter = agent_session::domain::model::TurnPrompter {
+    let prompter = agent_session_core::model::TurnPrompter {
         kind: PrompterKind::Program,
         action_id: AgentActionId::mint(),
         user: Some(owner.clone()),

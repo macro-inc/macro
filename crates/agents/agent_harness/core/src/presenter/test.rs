@@ -1,4 +1,4 @@
-use agent_fold::domain::model::{ActivityRow, ActivityStatus, Segment};
+use agent_fold_core::model::{ActivityRow, ActivityStatus, Segment};
 
 use super::*;
 

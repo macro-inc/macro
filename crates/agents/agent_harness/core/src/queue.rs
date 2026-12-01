@@ -22,14 +22,14 @@
 
 use std::collections::VecDeque;
 
-use agent_fold::domain::model::TurnId;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_session::domain::events::{InFlightTurnSummary, TurnSummary};
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::model::PrompterKind;
-use agent_session::domain::model::StoredQueuedAction;
-use agent_session::domain::model::UiClientId;
-use agent_session::domain::ports::QueuedControl;
+use agent_fold_core::model::TurnId;
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+use agent_session_core::events::{InFlightTurnSummary, TurnSummary};
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::model::PrompterKind;
+use agent_session_core::model::StoredQueuedAction;
+use agent_session_core::model::UiClientId;
+use agent_session_core::ports::QueuedControl;
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use dashmap::DashMap;

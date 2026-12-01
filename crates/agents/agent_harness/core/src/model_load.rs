@@ -4,8 +4,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionConfigOption;
-use agent_fold::domain::model::ModelOption;
-use agent_fold::domain::model_selection::model_selection;
+use agent_fold_core::model::ModelOption;
+use agent_fold_core::model_selection::model_selection;
 use chrono::{DateTime, Utc};
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;

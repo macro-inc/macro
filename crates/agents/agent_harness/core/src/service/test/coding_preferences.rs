@@ -5,7 +5,7 @@ use super::*;
 use crate::model::{
     CREATE_TASKS_INSTRUCTIONS, OPEN_PULL_REQUESTS_INSTRUCTIONS, TaskAssignmentOrigin,
 };
-use agent_session::domain::coding_preferences::CodingPreferences;
+use agent_session_core::coding_preferences::CodingPreferences;
 
 const TASKS: CodingPreferences = CodingPreferences {
     create_tasks: true,
@@ -45,7 +45,7 @@ fn assignment_command(kind: AgentKind, harness: &str) -> OpenSession {
 }
 
 fn assignment() -> String {
-    agent_trigger::domain::task_assignment::assignment_instructions(
+    agent_trigger_core::task_assignment::assignment_instructions(
         &MessageParent::parse("document", "task-1").unwrap(),
     )
 }
@@ -196,8 +196,8 @@ async fn a_managed_open_ends_with_both_workflows() {
             owner: model_owner::Owner::User(sender()),
             prompt: None,
             profile: None,
-            source: agent_session::domain::model::SessionSource::User,
-            visibility: agent_session::domain::model::SessionVisibility::Listed,
+            source: agent_session_core::model::SessionSource::User,
+            visibility: agent_session_core::model::SessionVisibility::Listed,
         })
         .await
         .expect_err("the sandbox never comes up");

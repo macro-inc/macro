@@ -1,7 +1,7 @@
 use super::*;
-use codex_cloud_agents::domain::cloud::{CloudTasks, TurnSnapshot};
-use codex_cloud_agents::domain::{DeviceLogin, Environment, LoginPoll, Secret};
-use codex_connection::domain::{
+use codex_cloud_agents_core::cloud::{CloudTasks, TurnSnapshot};
+use codex_cloud_agents_core::{DeviceLogin, Environment, LoginPoll, Secret};
+use codex_connection_core::{
     ConnectionError, ConnectionStatus, LoginStatus, ResolvedConnection, StartedLogin,
 };
 use std::{collections::HashMap, sync::Mutex};
@@ -68,17 +68,17 @@ impl ExternalSessionRepo for Sessions {
         &self,
         id: AgentSessionId,
         external: ExternalSession,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.0.lock().unwrap().insert(id, external);
         Ok(())
     }
     async fn get(
         &self,
         id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Option<ExternalSession>> {
+    ) -> agent_session_core::error::Result<Option<ExternalSession>> {
         Ok(self.0.lock().unwrap().get(&id).cloned())
     }
-    async fn delete(&self, id: AgentSessionId) -> agent_session::domain::error::Result<()> {
+    async fn delete(&self, id: AgentSessionId) -> agent_session_core::error::Result<()> {
         self.0.lock().unwrap().remove(&id);
         Ok(())
     }
@@ -270,19 +270,19 @@ struct PullRequests(
             AgentSessionId,
             String,
             String,
-            agent_session::domain::model::SessionClaim,
+            agent_session_core::model::SessionClaim,
         )>,
     >,
 );
-impl agent_session::domain::pull_request::SessionPullRequests for PullRequests {
+impl agent_session_core::pull_request::SessionPullRequests for PullRequests {
     fn set_pull_request<'a>(
         &'a self,
         session: AgentSessionId,
         owner: &'a MacroUserIdStr<'static>,
         url: &'a str,
-        claim: Option<agent_session::domain::model::SessionClaim>,
+        claim: Option<agent_session_core::model::SessionClaim>,
     ) -> std::pin::Pin<
-        Box<dyn Future<Output = agent_session::domain::error::Result<String>> + Send + 'a>,
+        Box<dyn Future<Output = agent_session_core::error::Result<String>> + Send + 'a>,
     > {
         Box::pin(async move {
             self.0.lock().unwrap().push((
@@ -297,7 +297,7 @@ impl agent_session::domain::pull_request::SessionPullRequests for PullRequests {
 }
 #[tokio::test]
 async fn pr_publication_passes_the_activated_claim_and_rejects_disconnected_owner() {
-    use agent_session::domain::model::{ManagerFence, ReplicaId, SessionClaim};
+    use agent_session_core::model::{ManagerFence, ReplicaId, SessionClaim};
     let connections = Arc::new(Connections::default());
     let mut runtime = runtime(
         "macro|pr@example.com",

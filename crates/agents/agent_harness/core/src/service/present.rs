@@ -9,9 +9,9 @@
 //! showing a reply again - a retried report, a recovery - updates the same
 //! messages rather than posting more.
 //!
-//! [`TurnSignal::Progressed`]: agent_fold::domain::model::TurnSignal::Progressed
+//! [`TurnSignal::Progressed`]: agent_fold_core::model::TurnSignal::Progressed
 
-use agent_fold::domain::model::{ProjectedSegment, TurnId, TurnPhase};
+use agent_fold_core::model::{ProjectedSegment, TurnId, TurnPhase};
 
 use super::*;
 use crate::model::{AgentTypingUpdate, ReplyPresentation, VoiceStyle};
@@ -302,7 +302,7 @@ where
         session_id: AgentSessionId,
         flight: &mut InFlightTurn,
         count: usize,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         if flight.presented.len() >= count {
             return Ok(());
         }

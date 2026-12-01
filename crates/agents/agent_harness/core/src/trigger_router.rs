@@ -1,13 +1,13 @@
 //! Decide how agent-session broker events are handled by this deployment.
 
-use agent_session::domain::model::AgentSessionId;
-use agent_trigger::domain::broker_events::{
+use agent_session_core::model::AgentSessionId;
+use agent_trigger_core::broker_events::{
     AgentTriggerTopicEvent, NewAgentSessionEvent, OpeningMention, SessionMessage,
 };
-use agent_trigger::domain::task_assignment::assignment_instructions;
+use agent_trigger_core::task_assignment::assignment_instructions;
 use bot_id::BotId;
 
-use agent_runtime_protocol::domain::action::AgentAction;
+use agent_runtime_protocol_core::action::AgentAction;
 
 use super::model::{
     AgentKind, AgentRuntimeConfig, AnnounceOrigin, AnnouncePrompt, DeliverAction, HarnessCommand,

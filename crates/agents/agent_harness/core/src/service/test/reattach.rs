@@ -3,7 +3,7 @@
 
 use super::*;
 use agent_client_protocol::schema::v1::LoadSessionResponse;
-use agent_session::domain::connection::ListedSession;
+use agent_session_core::connection::ListedSession;
 
 /// A session the runtime had opened before its connection dropped. Its ACP
 /// session id is its own id, which is how [`MirrorBindings`] resolves it.
@@ -196,7 +196,7 @@ async fn a_redial_loads_every_live_session_but_not_archived_or_unknown_ones() {
     let first = native_session(&service, &repo, bot_id).await;
     let second = native_session(&service, &repo, bot_id).await;
     let archived = native_session(&service, &repo, bot_id).await;
-    agent_session::domain::ports::AgentSessionRepo::set_archived(&repo, archived, true)
+    agent_session_core::ports::AgentSessionRepo::set_archived(&repo, archived, true)
         .await
         .unwrap();
     let runtime = ContainerMock::default();
@@ -270,7 +270,7 @@ async fn a_live_session_on_a_runtime_that_is_gone_is_left_for_the_next_dial() {
         "a dial gives up once its runtime is gone"
     );
     assert!(
-        agent_session::domain::service::AgentSessionService::attached_mcp_servers(
+        agent_session_core::service::AgentSessionService::attached_mcp_servers(
             &service.inner.sessions,
             session
         )
@@ -284,10 +284,10 @@ fn listing_harness() -> (
     TestHarness,
     InMemoryAgentSessionRepo,
     Arc<RuntimeRegistry<ContainerSender>>,
-    mpsc::UnboundedReceiver<agent_harness_outbound::runtime_registry::LiveRuntimeSessions>,
+    mpsc::UnboundedReceiver<crate::runtime_registry::LiveRuntimeSessions>,
 ) {
     let repo = InMemoryAgentSessionRepo::new();
-    let turn_observer = Arc::new(agent_session::domain::ports::LateBoundTurnObserver::new());
+    let turn_observer = Arc::new(agent_session_core::ports::LateBoundTurnObserver::new());
     let (live_sessions, reports) = mpsc::unbounded_channel();
     let runtimes = RuntimeRegistry::reporting_live_sessions(live_sessions);
     let service = AgentHarnessService::new(
@@ -336,7 +336,7 @@ async fn a_dial_restores_only_this_harness_tracked_sessions_from_an_agent_that_l
     let other_bot = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
     let tracked = native_session(&service, &repo, bot_id).await;
     let archived = native_session(&service, &repo, bot_id).await;
-    agent_session::domain::ports::AgentSessionRepo::set_archived(&repo, archived, true)
+    agent_session_core::ports::AgentSessionRepo::set_archived(&repo, archived, true)
         .await
         .unwrap();
     let elsewhere = native_session(&service, &repo, other_bot).await;
@@ -496,7 +496,7 @@ async fn a_redial_restores_recent_sessions_and_leaves_idle_ones_to_their_next_pr
     let agent = runtime.agent();
     assert_eq!(loaded(&agent), [recent.to_string()]);
     assert!(
-        agent_session::domain::service::AgentSessionService::attached_mcp_servers(
+        agent_session_core::service::AgentSessionService::attached_mcp_servers(
             &service.inner.sessions,
             idle
         )
@@ -754,7 +754,7 @@ async fn a_redial_dispatches_the_queue_an_earlier_attach_failed_to_load() {
         context: None,
         announced: None,
         client: None,
-        prompter: agent_session::domain::model::PrompterKind::User,
+        prompter: agent_session_core::model::PrompterKind::User,
         created_at: chrono::Utc::now(),
     };
     repo.replace_queued_actions(session, &[waiting.to_stored().unwrap()])
@@ -1019,7 +1019,7 @@ async fn a_redial_restores_every_session_with_waiting_work_past_its_cap() {
             announce: None,
             context: None,
             client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
+            prompter: agent_session_core::model::PrompterKind::User,
             announced: None,
             created_at: chrono::Utc::now(),
         };

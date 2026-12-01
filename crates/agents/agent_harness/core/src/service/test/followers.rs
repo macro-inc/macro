@@ -38,7 +38,7 @@ async fn only_prompts_typed_into_the_session_follow_it() {
                 actor,
                 context,
                 client: None,
-                prompter: agent_session::domain::model::PrompterKind::User,
+                prompter: agent_session_core::model::PrompterKind::User,
             },
         );
         let (result, ()) = tokio::join!(prompted, agent.completes_prompt());
@@ -59,7 +59,7 @@ async fn only_prompts_typed_into_the_session_follow_it() {
                 actor: Some(person),
                 context: None,
                 client: None,
-                prompter: agent_session::domain::model::PrompterKind::User,
+                prompter: agent_session_core::model::PrompterKind::User,
             },
         );
         let (result, ()) = tokio::join!(prompted, agent.completes_prompt());
@@ -79,7 +79,7 @@ async fn a_typed_prompt_records_its_tab_on_the_turn() {
     let container = live_session(&service, &containers, id).await;
     let agent = container.agent();
     turns.settled(id).await;
-    let tab = agent_session::domain::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
+    let tab = agent_session_core::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
 
     for client in [Some(tab), None] {
         let prompted = service.control_event(
@@ -90,7 +90,7 @@ async fn a_typed_prompt_records_its_tab_on_the_turn() {
                 actor: Some(sender()),
                 context: None,
                 client,
-                prompter: agent_session::domain::model::PrompterKind::User,
+                prompter: agent_session_core::model::PrompterKind::User,
             },
         );
         let (result, ()) = tokio::join!(prompted, agent.completes_prompt());

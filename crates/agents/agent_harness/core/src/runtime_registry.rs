@@ -1,6 +1,6 @@
 //! The live runtime connections, one per harness that has dialed in.
 //!
-//! Held here rather than in the domain because a connection is liveness: it
+//! Held apart from the session model because a connection is liveness: it
 //! exists while a socket does, so it is never persisted and never survives a
 //! restart. What is durable is each session's `acp_session_id`, which is how a
 //! session re-establishes itself on whatever process dials in next.
@@ -14,12 +14,12 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionId;
 
-use agent_runtime_protocol::domain::ports::{Transport, TransportSender};
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::connection::{
+use agent_runtime_protocol_core::ports::{Transport, TransportSender};
+use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_session_core::connection::{
     ListedSession, RuntimeAttachment, RuntimeConnection, SessionChannel,
 };
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
 use dashmap::DashMap;
 use harness_id::HarnessId;
@@ -27,7 +27,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::Instrument as _;
 
-use agent_harness_core::ports::{
+use crate::ports::{
     ConnectionRecorded, HarnessBindings, HarnessPresence, RuntimeAccepts, RuntimeConnectionId,
     RuntimeConnections,
 };
@@ -143,7 +143,7 @@ where
     ) -> Option<
         Result<
             Vec<agent_client_protocol::schema::v1::SessionConfigOption>,
-            agent_session::domain::connection::ModelProbeError,
+            agent_session_core::connection::ModelProbeError,
         >,
     > {
         let connection = self
@@ -159,7 +159,7 @@ where
     pub async fn apply_agent(
         &self,
         harness: HarnessId,
-        environment: agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
+        environment: agent_runtime_protocol_core::schema::v0::AgentEnvironment,
         traceparent: Option<String>,
     ) -> bool {
         let Some(connection) = self
@@ -477,7 +477,7 @@ where
         &self,
         bot: BotId,
         actor: Option<&macro_user_id::user_id::MacroUserIdStr<'static>>,
-    ) -> anyhow::Result<Option<agent_harness_core::model::RuntimeAccessFacts>> {
+    ) -> anyhow::Result<Option<crate::model::RuntimeAccessFacts>> {
         self.bindings.access_facts(bot, actor).await
     }
 
@@ -485,7 +485,7 @@ where
         &self,
         harness: HarnessId,
         acp_sessions: &[SessionId],
-    ) -> anyhow::Result<agent_harness_core::model::ListedSessions> {
+    ) -> anyhow::Result<crate::model::ListedSessions> {
         self.bindings
             .sessions_on_harness(harness, acp_sessions)
             .await

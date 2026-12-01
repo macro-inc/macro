@@ -16,12 +16,12 @@ fn resident_facts(agent_owner_may_use: bool) -> RuntimeAccessFacts {
 
 async fn external_session(repo: &InMemoryAgentSessionRepo) -> AgentSessionId {
     let id = AgentSessionId::new();
-    agent_session::domain::ports::AgentSessionRepo::create(
+    agent_session_core::ports::AgentSessionRepo::create(
         repo,
         CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             id,
             owner_id: Owner::User(sender()),
             bot_id: BotId::TEST_A,
@@ -46,9 +46,9 @@ async fn external_session(repo: &InMemoryAgentSessionRepo) -> AgentSessionId {
 fn turn_ended() -> HarnessCommand {
     HarnessCommand::Turn(TurnSignal::TurnEnded {
         notification_noop: false,
-        turn: agent_fold::domain::model::TurnId(0),
+        turn: agent_fold_core::model::TurnId(0),
         action_id: None,
-        stop: agent_fold::domain::model::StopReason::EndTurn,
+        stop: agent_fold_core::model::StopReason::EndTurn,
         last_text: None,
     })
 }

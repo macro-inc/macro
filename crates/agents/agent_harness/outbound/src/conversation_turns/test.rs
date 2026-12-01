@@ -45,7 +45,7 @@ fn conversations(
         PgChannelsRepo::new(pool.clone()),
         Eligibility(eligible),
         MockBotRepo::new(),
-        agent_harness_core::testing::postgres_sessions(pool),
+        crate::testing::postgres_sessions(pool),
     )
     .with_turns(Arc::new(store))
 }
@@ -58,7 +58,7 @@ async fn setup(pool: PgPool) -> (PgConversationTurnStore, AgentSessionId, Uuid, 
         .unwrap()
         .dm
         .channel_id;
-    let session = agent_harness_core::testing::postgres_sessions(pool.clone())
+    let session = crate::testing::postgres_sessions(pool.clone())
         .current_or_create(conversation(channel))
         .await
         .unwrap();
@@ -132,7 +132,7 @@ async fn replay_after_reset_retains_the_original_session_payload_and_terminal_de
         )
         .await
         .unwrap();
-    let new_session = agent_harness_core::testing::postgres_sessions(pool)
+    let new_session = crate::testing::postgres_sessions(pool)
         .start_fresh(conversation(channel))
         .await
         .unwrap();
@@ -202,7 +202,7 @@ async fn interrupted_work_holds_its_session_queue_until_an_explicit_decision(poo
         .await
         .unwrap();
     assert!(store.pending(10).await.unwrap().is_empty());
-    let fresh = agent_harness_core::testing::postgres_sessions(pool)
+    let fresh = crate::testing::postgres_sessions(pool)
         .start_fresh(conversation(channel))
         .await
         .unwrap();
@@ -364,7 +364,7 @@ async fn starting_fresh_requires_owner_and_current_persona_access(pool: PgPool) 
         Err(ConversationError::NotRetryable)
     ));
     assert_eq!(
-        agent_harness_core::testing::postgres_sessions(pool)
+        crate::testing::postgres_sessions(pool)
             .current(conversation(channel))
             .await
             .unwrap(),
@@ -408,7 +408,7 @@ async fn a_running_turn_blocks_reset_and_completed_context_is_retained(pool: PgP
             .await,
         Err(ConversationError::ContextBusy)
     ));
-    let sessions = agent_harness_core::testing::postgres_sessions(pool)
+    let sessions = crate::testing::postgres_sessions(pool)
         .sessions(conversation(channel))
         .await
         .unwrap();
@@ -537,7 +537,7 @@ async fn settings_remain_pinned_after_reconnect_and_new_sessions_adopt_edits(poo
             .unwrap(),
         original
     );
-    let fresh = agent_harness_core::testing::postgres_sessions(pool)
+    let fresh = crate::testing::postgres_sessions(pool)
         .start_fresh(conversation(channel))
         .await
         .unwrap();
@@ -558,7 +558,7 @@ async fn two_personas_keep_separate_turns_for_one_message(pool: PgPool) {
         channel_id: channel,
         bot_id: bot_id::MACRO_CODER_BOT_ID,
     };
-    let coder_session = agent_harness_core::testing::postgres_sessions(pool)
+    let coder_session = crate::testing::postgres_sessions(pool)
         .current_or_create(coder)
         .await
         .unwrap();
@@ -804,7 +804,7 @@ async fn a_conversation_reports_what_it_shows_however_long_it_grows(pool: PgPool
     // Older than the latest two, and neither waiting nor where a context starts.
     turn_in(&store, session, channel, &mut command, Failed).await;
     turn_in(&store, session, channel, &mut command, Succeeded).await;
-    let fresh = agent_harness_core::testing::postgres_sessions(pool)
+    let fresh = crate::testing::postgres_sessions(pool)
         .start_fresh(conversation(channel))
         .await
         .unwrap();

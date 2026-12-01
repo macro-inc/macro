@@ -3,15 +3,15 @@ use std::sync::Arc;
 use agent_client_protocol::schema::v1::{
     ClientRequest, ContentBlock, InitializeResponse, NewSessionResponse,
 };
-use agent_fold::domain::service::FoldedMessageService;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_session::PROTOCOL_VERSION;
-use agent_session::domain::connection::RuntimeAttachment;
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::{AgentSessionId, CreateAgentSessionParams, Message};
-use agent_session::domain::ports::{AgentSessionLogRepo, NoOpRealtime};
-use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
+use agent_fold_core::service::FoldedMessageService;
+use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
 use agent_session::testing::InMemoryAgentSessionRepo;
+use agent_session_core::PROTOCOL_VERSION;
+use agent_session_core::connection::RuntimeAttachment;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::{AgentSessionId, CreateAgentSessionParams, Message};
+use agent_session_core::ports::{AgentSessionLogRepo, NoOpRealtime};
+use agent_session_core::service::{AgentSessionService, AgentSessionServiceImpl};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -19,8 +19,8 @@ use super::ContainerManager;
 use crate::model::{AgentKind, SpawnContainer};
 use crate::testing::helpers::containers::{ContainerMock, MockContainerManager};
 use crate::testing::helpers::egress::test_egress;
-use agent_session::domain::model::ReplicaId;
-use agent_session::domain::ports::{
+use agent_session_core::model::ReplicaId;
+use agent_session_core::ports::{
     NoOpAgentSessionNameGenerator, NoOpTurnObserver, NoopLifecyclePublisher,
 };
 
@@ -32,7 +32,7 @@ fn params(id: AgentSessionId) -> CreateAgentSessionParams {
     CreateAgentSessionParams {
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Unknown,
-        purpose: agent_session::domain::model::SessionPurpose::Standalone,
+        purpose: agent_session_core::model::SessionPurpose::Standalone,
         repo_branch: None,
         id,
         owner_id: model_owner::Owner::User(owner()),
@@ -43,7 +43,7 @@ fn params(id: AgentSessionId) -> CreateAgentSessionParams {
         harness: "opencode".to_owned(),
         repo_url: Some("https://github.com/macro/macro".to_owned()),
         workspace: "/workspace".to_owned(),
-        sandbox_size: agent_session::domain::model::SandboxSize::Default,
+        sandbox_size: agent_session_core::model::SandboxSize::Default,
         instructions: None,
         mcp_servers: Default::default(),
         egress_token_hash: None,
@@ -63,7 +63,7 @@ fn prompt_texts(container: &ContainerMock) -> Vec<Vec<ContentBlock>> {
                     .filter(|block| {
                         !matches!(block, ContentBlock::Text(text)
                             if text.meta.as_ref().and_then(|meta| meta.get(
-                                agent_runtime_protocol::domain::action::INVOCATION_CONTEXT_META
+                                agent_runtime_protocol_core::action::INVOCATION_CONTEXT_META
                             )) == Some(&serde_json::Value::Bool(true)))
                     })
                     .collect(),
@@ -91,7 +91,7 @@ async fn container_session_runs_and_logs_end_to_end() {
         .spawn(SpawnContainer {
             session_id: id,
             kind: AgentKind::SandboxedCoder,
-            size: agent_session::domain::model::SandboxSize::Default,
+            size: agent_session_core::model::SandboxSize::Default,
             egress: test_egress(),
         })
         .await

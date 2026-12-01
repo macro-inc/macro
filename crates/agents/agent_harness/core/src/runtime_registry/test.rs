@@ -7,8 +7,8 @@ use std::future::Future;
 use std::sync::Mutex;
 
 use super::*;
-use agent_harness_core::ports::HarnessConnection;
-use agent_harness_core::testing::helpers::containers::{ContainerMock, ContainerSender};
+use crate::ports::HarnessConnection;
+use crate::testing::helpers::containers::{ContainerMock, ContainerSender};
 
 /// Static bot-to-harness bindings for tests.
 #[derive(Default)]
@@ -33,7 +33,7 @@ impl HarnessBindings for Arc<FakeBindings> {
         &self,
         _bot: BotId,
         _actor: Option<&macro_user_id::user_id::MacroUserIdStr<'static>>,
-    ) -> anyhow::Result<Option<agent_harness_core::model::RuntimeAccessFacts>> {
+    ) -> anyhow::Result<Option<crate::model::RuntimeAccessFacts>> {
         Ok(None)
     }
 
@@ -41,8 +41,8 @@ impl HarnessBindings for Arc<FakeBindings> {
         &self,
         _harness: HarnessId,
         _acp_sessions: &[SessionId],
-    ) -> anyhow::Result<agent_harness_core::model::ListedSessions> {
-        Ok(agent_harness_core::model::ListedSessions::default())
+    ) -> anyhow::Result<crate::model::ListedSessions> {
+        Ok(crate::model::ListedSessions::default())
     }
 }
 
@@ -503,16 +503,17 @@ async fn a_dial_initializes_and_reports_the_sessions_its_runtime_lists() {
     let agent = runtime.agent();
     agent.wait_for_requests(1).await;
     agent.completes_initialize(
-        agent_client_protocol::schema::v1::InitializeResponse::new(agent_session::PROTOCOL_VERSION)
-            .agent_capabilities(
-                agent_client_protocol::schema::v1::AgentCapabilities::new()
-                    .load_session(true)
-                    .session_capabilities(
-                        agent_client_protocol::schema::v1::SessionCapabilities::new().list(
-                            agent_client_protocol::schema::v1::SessionListCapabilities::new(),
-                        ),
-                    ),
-            ),
+        agent_client_protocol::schema::v1::InitializeResponse::new(
+            agent_session_core::PROTOCOL_VERSION,
+        )
+        .agent_capabilities(
+            agent_client_protocol::schema::v1::AgentCapabilities::new()
+                .load_session(true)
+                .session_capabilities(
+                    agent_client_protocol::schema::v1::SessionCapabilities::new()
+                        .list(agent_client_protocol::schema::v1::SessionListCapabilities::new()),
+                ),
+        ),
     );
     agent.wait_for_requests(2).await;
     let Some(agent_client_protocol::RawJsonRpcMessage::Request(list)) =
@@ -543,8 +544,8 @@ async fn a_dial_initializes_and_reports_the_sessions_its_runtime_lists() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_redial_closes_the_displaced_socket_while_a_session_still_holds_it() {
-    use agent_runtime_protocol::domain::channel::Channel;
     use agent_runtime_protocol::outbound::websocket::ServerTransport;
+    use agent_runtime_protocol_core::channel::Channel;
     use futures::StreamExt;
     use tokio_tungstenite::tungstenite::Message;
 

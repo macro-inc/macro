@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use agent_fold::domain::model::TurnSignal;
-use agent_session::domain::auto_archive::AutoArchive;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::ports::SessionTurnObserver;
-use agent_session::domain::session::StopReason;
+use agent_fold_core::model::TurnSignal;
+use agent_session_core::auto_archive::AutoArchive;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::ports::SessionTurnObserver;
+use agent_session_core::session::StopReason;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
 

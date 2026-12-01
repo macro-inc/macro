@@ -5,13 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_runtime_protocol::domain::ports::{
+use agent_runtime_protocol_core::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
-use agent_runtime_protocol::domain::schema::v0::{
+use agent_runtime_protocol_core::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
 };
-use agent_session::domain::model::{AgentSessionId, SandboxSize};
+use agent_session_core::model::{AgentSessionId, SandboxSize};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::error::{HarnessError, Result};
@@ -442,7 +442,7 @@ impl ContainerManager for MockContainerManager {
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<ContainerMock>, HarnessError>
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<ContainerMock>, HarnessError>
     {
         if let Some(message) = self
             .spawn_error
@@ -459,7 +459,7 @@ impl ContainerManager for MockContainerManager {
         let container = ContainerMock::default();
         self.lock().insert(command.session_id, container.clone());
         self.spawned_signal.notify_waiters();
-        Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+        Ok(agent_session_core::connection::RuntimeAttachment::solo(
             container,
         ))
     }
@@ -493,7 +493,7 @@ impl ContainerManager for MockContainerManager {
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<ContainerMock>, HarnessError>
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<ContainerMock>, HarnessError>
     {
         self.resumes.fetch_add(1, Ordering::Relaxed);
         let mut containers = self.lock();
@@ -506,7 +506,7 @@ impl ContainerManager for MockContainerManager {
         containers.insert(session, container.clone());
         drop(containers);
         self.resumed_signal.notify_waiters();
-        Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+        Ok(agent_session_core::connection::RuntimeAttachment::solo(
             container,
         ))
     }

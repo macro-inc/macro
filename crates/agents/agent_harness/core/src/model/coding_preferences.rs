@@ -1,6 +1,6 @@
 //! The workflows a user's coding preferences add to new coding sessions.
 
-use agent_session::domain::coding_preferences::CodingPreferences;
+use agent_session_core::coding_preferences::CodingPreferences;
 
 #[cfg(test)]
 mod test;

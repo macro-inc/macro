@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use crate::model::{ListedSessions, PermissionPolicyConfig, RuntimeAccessFacts};
 use agent_client_protocol::schema::v1::SessionId;
-use agent_session::domain::connection::RuntimeAttachment;
-use agent_session::domain::model::{AgentMcpServers, AgentSessionId, SandboxSize};
-use agent_session::domain::ports::AgentConnector;
+use agent_session_core::connection::RuntimeAttachment;
+use agent_session_core::model::{AgentMcpServers, AgentSessionId, SandboxSize};
+use agent_session_core::ports::AgentConnector;
 use bot_id::BotId;
 use harness_id::HarnessId;
 
@@ -27,7 +27,7 @@ use super::sandbox::SandboxResizeEffect;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandTarget {
     /// The replica that owns the session actor.
-    Replica(agent_session::domain::model::ReplicaId),
+    Replica(agent_session_core::model::ReplicaId),
     /// The replica holding a registered harness's runtime socket.
     Harness(HarnessId),
 }
@@ -153,7 +153,7 @@ pub trait CodingAgentSource: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<Option<bool>>> + Send;
 }
 
-pub use agent_session::domain::connection::RuntimeConnectionId;
+pub use agent_session_core::connection::RuntimeConnectionId;
 
 /// What recording a runtime's connection did to the agents bound to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,7 +244,7 @@ pub trait AgentPromptComposer: Send + Sync + 'static {
         &self,
         prompt_markdown: &str,
         instructions: Option<&str>,
-        agent: Option<&agent_session::domain::model::SessionBot>,
+        agent: Option<&agent_session_core::model::SessionBot>,
         people: Option<&super::model::PromptPeople>,
         trigger: Option<&trigger_context::TriggerContext>,
     ) -> impl Future<Output = Result<String>> + Send;
@@ -515,7 +515,7 @@ pub trait ContainerManager: Send + Sync + 'static {
         &self,
         command: SpawnContainer,
     ) -> impl Future<
-        Output = Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>>,
+        Output = Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>>,
     > + Send;
 
     /// How this manager applies a change from `from` to `to`.
@@ -542,7 +542,7 @@ pub trait ContainerManager: Send + Sync + 'static {
         &self,
         session: AgentSessionId,
     ) -> impl Future<
-        Output = Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>>,
+        Output = Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>>,
     > + Send;
 
     /// The raw egress session token the session's container holds, if this

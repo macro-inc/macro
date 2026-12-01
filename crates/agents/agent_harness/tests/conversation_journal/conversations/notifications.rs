@@ -2,15 +2,15 @@ use super::*;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool: sqlx::PgPool) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
-    use agent_runtime_protocol::domain::notification::NotificationEvent;
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use agent_session::domain::notifications::{
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_runtime_protocol_core::notification::NotificationEvent;
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use agent_session_core::notifications::{
         NotificationStore, PendingNotification, ProduceNotification,
     };
-    use channels::domain::agent_dm::AgentDmRepo;
+    use channels_core::agent_dm::AgentDmRepo;
     let journal = Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let outbox = Arc::new(agent_session::outbound::notifications::PgNotificationStore(
         pool.clone(),
@@ -33,7 +33,7 @@ async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool:
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool.clone())
+    let session = crate::support::postgres_sessions(pool.clone())
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -55,8 +55,8 @@ async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool:
         .await
         .unwrap();
     let container = open_direct(&service, &containers, session, command.clone()).await;
-    service.inner.notification_batches.remove(&session);
-    service.inner.busy.clear(session);
+    service.forget_notification_batch_for_test(session);
+    service.busy_for_test().clear(session);
     sqlx::query!("UPDATE agent_session_notification SET lease_until = now() - interval '1 second' WHERE session_id = $1", session.as_uuid()).execute(&pool).await.unwrap();
     let next_source = macro_uuid::generate_uuid_v7();
     mention_origin_mut(&mut command).message_id = next_source;

@@ -8,12 +8,12 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::notification::{Notification, NotificationEvent};
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::notifications::{NotificationService, ProduceNotification};
-use agent_session::domain::ports::AgentSessionRepo;
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::notification::{Notification, NotificationEvent};
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::notifications::{NotificationService, ProduceNotification};
+use agent_session_core::ports::AgentSessionRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]
@@ -38,7 +38,7 @@ pub fn continues_for_owner(notifications: &[Notification]) -> bool {
 /// `<m-connect-app>{"appSlug": ..}</m-connect-app>` it includes.
 #[must_use]
 pub fn connect_buttons(reply: &str) -> Vec<String> {
-    use agent_egress::domain::model::CONNECT_APP_TAG;
+    use agent_egress_core::model::CONNECT_APP_TAG;
     let open = format!("<{CONNECT_APP_TAG}>");
     let close = format!("</{CONNECT_APP_TAG}>");
     reply

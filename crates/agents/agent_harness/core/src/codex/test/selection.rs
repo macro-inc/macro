@@ -1,10 +1,10 @@
 use super::*;
-use codex_cloud_agents::domain::EnvironmentRepository;
-use codex_cloud_agents::domain::acp_session::{
+use codex_cloud_agents_core::EnvironmentRepository;
+use codex_cloud_agents_core::acp_session::{
     Outcome, SessionService, SessionSink, SessionStore, StoredSession,
 };
-use codex_cloud_agents::domain::cloud::CloudEvent;
-use codex_cloud_agents::domain::journal::{JournalEntry, JournalInput};
+use codex_cloud_agents_core::cloud::CloudEvent;
+use codex_cloud_agents_core::journal::{JournalEntry, JournalInput};
 
 #[derive(Default, Clone)]
 struct Journal(

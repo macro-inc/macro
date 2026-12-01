@@ -12,7 +12,7 @@
 use std::{future::Future, pin::Pin};
 
 use super::*;
-use agent_session::domain::model::SessionRelease;
+use agent_session_core::model::SessionRelease;
 
 /// PostHog kill switch: on for a session's owner, a release that kept the
 /// session is not tried again and its worker retires, as before retries

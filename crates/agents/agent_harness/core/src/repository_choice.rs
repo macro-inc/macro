@@ -2,11 +2,12 @@
 
 use std::{future::Future, num::NonZeroUsize, sync::Arc};
 
-use agent_session::domain::{
+use agent_session_core::{
     model::{AgentSession, AgentSessionId},
     ports::AgentSessionRepo,
 };
-use ai_billing::{AiAdmissionService, AiFeature};
+use ai_billing_core::AiAdmissionService;
+use ai_usage_core::AiFeature;
 use cursor_cloud_agents::domain::{
     model::RepoUrl,
     ports::{RepositoryChooser, SessionIntent},

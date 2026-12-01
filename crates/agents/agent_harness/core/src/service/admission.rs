@@ -4,12 +4,12 @@
 
 use super::*;
 use crate::model::RuntimeAccessFacts;
-use agent_session::domain::error::NO_RUNTIME_ACCESS_CODE;
-use agent_session::domain::events::{
+use agent_session_core::error::NO_RUNTIME_ACCESS_CODE;
+use agent_session_core::events::{
     AgentSessionLifecycleEvent, CommandFailure, CommandRejectedMetadata,
 };
-use ai_billing::AiAdmissionError;
-use ai_usage::AiFeature;
+use ai_billing_core::AiAdmissionError;
+use ai_usage_core::AiFeature;
 
 impl<
     Sessions,
@@ -145,7 +145,7 @@ where
                     parent: origin.parent.clone(),
                     thread_id: origin.reply_placement.thread_id(origin.thread_id),
                     message_id: refusal_message_id(session_id, action_id),
-                    turn: agent_fold::domain::model::TurnId(0),
+                    turn: agent_fold_core::model::TurnId(0),
                     segments: Vec::new(),
                     link: false,
                     pending: false,
@@ -281,7 +281,7 @@ where
                     ReplyOutcome::Failed,
                     // A refused entry never opened a turn: there is nothing
                     // it said or did to show, only that it was refused.
-                    agent_fold::domain::model::TurnId(0),
+                    agent_fold_core::model::TurnId(0),
                     Vec::new(),
                 )
                 .await;

@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::model::SessionToolPresentation;
+use agent_session_core::model::SessionToolPresentation;
 
 #[tokio::test]
 async fn presentation_bypasses_the_prompt_queue_and_retries_without_duplicate_frames() {
@@ -40,8 +40,8 @@ async fn presentation_bypasses_the_prompt_queue_and_retries_without_duplicate_fr
 
 #[tokio::test(start_paused = true)]
 async fn presentation_forward_ack_waits_for_the_remote_durable_pair() {
-    use agent_session::domain::ports::AgentSessionLogWriter;
-    use agent_session::domain::service::LiveSessionLogWriter;
+    use agent_session_core::ports::AgentSessionLogWriter;
+    use agent_session_core::service::LiveSessionLogWriter;
     let repo = InMemoryAgentSessionRepo::new();
     let session = agent_session::testing::test_agent_session(AgentSessionId::new());
     let id = session.id;

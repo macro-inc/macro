@@ -1,5 +1,5 @@
 use super::*;
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 
 fn actor() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()

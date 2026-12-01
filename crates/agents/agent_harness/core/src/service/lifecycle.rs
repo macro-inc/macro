@@ -1,8 +1,8 @@
 //! A session after it is open: control events from the app, sandbox sizing,
 //! turn boundaries, and teardown.
 
-use agent_fold::domain::model::TurnSignal;
-use agent_session::domain::session::StopReason;
+use agent_fold_core::model::TurnSignal;
+use agent_session_core::session::StopReason;
 use model_owner::Owner;
 use shared_entity_registry::OwnedPurgeOutcome;
 
@@ -49,8 +49,8 @@ where
         &self,
         id: AgentSessionId,
         actor: MacroUserIdStr<'static>,
-        presentation: agent_session::domain::model::SessionToolPresentation,
-    ) -> agent_session::domain::error::Result<()> {
+        presentation: agent_session_core::model::SessionToolPresentation,
+    ) -> agent_session_core::error::Result<()> {
         // Authorize before forwarding, and allow acknowledgment recovery even if
         // the actor disconnected after persisting the original presentation.
         if self
@@ -92,7 +92,7 @@ where
     async fn delete_user_sessions(
         &self,
         owner: MacroUserIdStr<'static>,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         loop {
             let sessions = self
                 .inner
@@ -116,10 +116,7 @@ where
         }
     }
 
-    async fn session_deleted(
-        &self,
-        id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<()> {
+    async fn session_deleted(&self, id: AgentSessionId) -> agent_session_core::error::Result<()> {
         self.execute(id, HarnessCommand::Delete)
             .await
             .map(drop)
@@ -135,7 +132,7 @@ where
         &self,
         id: AgentSessionId,
         expected_owner: &Owner,
-    ) -> agent_session::domain::error::Result<OwnedPurgeOutcome> {
+    ) -> agent_session_core::error::Result<OwnedPurgeOutcome> {
         let Some(session) = self.inner.sessions.find_session(id).await? else {
             return Ok(OwnedPurgeOutcome::Purged);
         };
@@ -150,7 +147,7 @@ where
         &self,
         id: AgentSessionId,
         event: ControlEvent,
-    ) -> agent_session::domain::error::Result<AcceptedControl> {
+    ) -> agent_session_core::error::Result<AcceptedControl> {
         let action = DeliverAction::control(event);
         let action_id = action.id;
         let outcome = self
@@ -171,7 +168,7 @@ where
     async fn queued_controls(
         &self,
         id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Vec<QueuedControl>> {
+    ) -> agent_session_core::error::Result<Vec<QueuedControl>> {
         Ok(self
             .inner
             .sessions
@@ -188,8 +185,8 @@ where
         action_id: AgentActionId,
         prompt: String,
         actor: Option<MacroUserIdStr<'static>>,
-        prompter: agent_session::domain::model::PrompterKind,
-    ) -> agent_session::domain::error::Result<()> {
+        prompter: agent_session_core::model::PrompterKind,
+    ) -> agent_session_core::error::Result<()> {
         self.execute(
             id,
             HarnessCommand::EditQueued {
@@ -209,7 +206,7 @@ where
         id: AgentSessionId,
         action_id: AgentActionId,
         actor: Option<MacroUserIdStr<'static>>,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.execute(id, HarnessCommand::RemoveQueued { action_id, actor })
             .await
             .map(drop)
@@ -221,7 +218,7 @@ where
         id: AgentSessionId,
         action_id: AgentActionId,
         actor: Option<MacroUserIdStr<'static>>,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.execute(id, HarnessCommand::SteerQueued { action_id, actor })
             .await
             .map(drop)
@@ -232,7 +229,7 @@ where
         &self,
         id: AgentSessionId,
         size: SandboxSize,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.execute(id, HarnessCommand::SetSandboxSize(size))
             .await
             .map(drop)
@@ -242,7 +239,7 @@ where
     async fn session_harness(
         &self,
         id: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Option<harness_id::HarnessId>> {
+    ) -> agent_session_core::error::Result<Option<harness_id::HarnessId>> {
         // The row is the source of truth for which bot the session runs, and
         // the binding resolves the bot's current harness the same way `bind`
         // does at delivery time.
@@ -269,7 +266,7 @@ impl<
     Egress,
     Lifecycle,
     Notifier,
-> agent_session::domain::ports::SessionTurnObserver
+> agent_session_core::ports::SessionTurnObserver
     for AgentHarnessService<
         Sessions,
         Containers,
@@ -399,7 +396,7 @@ where
         &self,
         session: AgentSessionId,
         bot: BotId,
-    ) -> agent_session::domain::error::Result<PermissionPolicy> {
+    ) -> agent_session_core::error::Result<PermissionPolicy> {
         if let Some(policy) = &self.conversations
             && policy.is_conversation_session(session).await?
             && let Some(store) = &self.conversation_turns

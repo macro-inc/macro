@@ -6,7 +6,7 @@
 
 use std::sync::OnceLock;
 
-use agent_session::domain::model::SandboxSize;
+use agent_session_core::model::SandboxSize;
 use serde::Deserialize;
 
 #[cfg(test)]

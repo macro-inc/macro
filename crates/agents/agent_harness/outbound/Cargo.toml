@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+rustls = { workspace = true }
 agent-client-protocol = { workspace = true }
 agent_egress = { workspace = true }
 agent_fold = { workspace = true, default-features = true }
@@ -58,11 +59,13 @@ trigger_context = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+entity_registry = { workspace = true }
+entity_registry_db_utils = { workspace = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-bots = { workspace = true, features = ["test-utils"] }
+bots = { workspace = true, features = ["outbound", "test-utils"] }
 channels = { workspace = true, default-features = true }
 channels_outbound = { workspace = true, default-features = true }
 connectors = { workspace = true, features = ["test-fakes"] }

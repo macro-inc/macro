@@ -2,7 +2,7 @@ mod final_reply;
 mod notifications;
 
 use super::*;
-use crate::model::ReplyPlacement;
+use agent_harness::domain::model::ReplyPlacement;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 fn direct_command() -> OpenSession {
@@ -14,8 +14,8 @@ fn direct_command() -> OpenSession {
 fn conversation(
     channel: macro_uuid::Uuid,
     command: &OpenSession,
-) -> agent_session::domain::agent_conversation::AgentConversation {
-    agent_session::domain::agent_conversation::AgentConversation {
+) -> agent_session_core::agent_conversation::AgentConversation {
+    agent_session_core::agent_conversation::AgentConversation {
         channel_id: channel,
         bot_id: command.bot_id,
     }
@@ -25,12 +25,12 @@ fn conversation(
 async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_running_turn(
     pool: sqlx::PgPool,
 ) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::agent_dm::AgentDmRepo;
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
 
     let journal = Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let ((service, _, containers, announcer, _), _) = harness_with_ports_and_journal(
         PromptContextMock::default(),
@@ -47,7 +47,7 @@ async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_ru
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -71,11 +71,10 @@ async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_ru
         );
     }
     service
-        .inner
-        .reject_waiting_on_denial(
+        .reject_waiting_on_denial_for_test(
             session,
-            &HarnessError::Admission(ai_billing::AiAdmissionError::Denied(
-                ai_billing::DenyReason::AllowanceExhausted,
+            &HarnessError::Admission(ai_billing_core::AiAdmissionError::Denied(
+                ai_billing_core::DenyReason::AllowanceExhausted,
             )),
         )
         .await
@@ -95,12 +94,11 @@ async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_ru
             .state,
         ConversationTurnState::Running
     );
-    assert!(service.inner.busy.turn(session).is_some());
-    assert!(service.inner.queues.snapshot(session).is_empty());
+    assert!(service.busy_for_test().turn(session).is_some());
+    assert!(service.queues_for_test().snapshot(session).is_empty());
     assert!(
         service
-            .inner
-            .sessions
+            .sessions_for_test()
             .list_queued_actions(session)
             .await
             .unwrap()
@@ -116,21 +114,21 @@ async fn quota_denial_finishes_queued_conversation_turns_without_stopping_the_ru
 async fn a_message_whose_conversation_was_deleted_is_acknowledged_instead_of_redelivered(
     pool: sqlx::PgPool,
 ) {
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::{agent_dm::AgentDmRepo, ports::ChannelRepo};
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::{agent_dm::AgentDmRepo, ports::ChannelRepo};
     let journal = Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let policy = Arc::new(
-        crate::conversations::AgentConversationsService::new(
+        agent_harness::domain::conversations::AgentConversationsService::new(
             channels_outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
-            bots::domain::service::BotServiceImpl::new(
+            bots_core::service::BotServiceImpl::new(
                 bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
                 macro_event_broker::NoopMacroEventBroker,
                 harnesses::domain::ports::MockHarnessTeamAgents::new(),
             ),
             bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
-            crate::testing::postgres_sessions(pool.clone()),
+            crate::support::postgres_sessions(pool.clone()),
         )
         .with_turns(journal.clone()),
     );
@@ -154,7 +152,7 @@ async fn a_message_whose_conversation_was_deleted_is_acknowledged_instead_of_red
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -271,7 +269,7 @@ fn answers(announcer: &AnnouncerMock) -> Vec<String> {
 
 #[tokio::test]
 async fn a_private_reply_posts_each_passage_with_the_steps_before_it_and_only_the_answer_is_news() {
-    use agent_fold::domain::model::{SegmentKind, TurnPhase};
+    use agent_fold_core::model::{SegmentKind, TurnPhase};
     let ((service, _, containers, announcer, _), turns) =
         harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
     let id = AgentSessionId::new();
@@ -413,11 +411,11 @@ async fn an_external_persona_conversation_binds_the_connected_runtime_without_sp
 async fn a_completed_conversation_message_never_runs_again_when_the_broker_replays_it(
     pool: sqlx::PgPool,
 ) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::agent_dm::AgentDmRepo;
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
     let journal = Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let ((service, _, containers, announcer, _), signals) = harness_with_ports_and_journal(
         PromptContextMock::default(),
@@ -434,7 +432,7 @@ async fn a_completed_conversation_message_never_runs_again_when_the_broker_repla
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -465,11 +463,11 @@ async fn a_completed_conversation_message_never_runs_again_when_the_broker_repla
 async fn recovered_messages_dispatch_in_durable_order_even_when_delivered_in_reverse(
     pool: sqlx::PgPool,
 ) {
-    use crate::conversation_turns::ConversationTurnStore;
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::agent_dm::AgentDmRepo;
+    use agent_harness::domain::conversation_turns::ConversationTurnStore;
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
     let journal = Arc::new(
-        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let ((service, _, containers, announcer, _), signals) = harness_with_ports_and_journal(
         PromptContextMock::default(),
@@ -486,7 +484,7 @@ async fn recovered_messages_dispatch_in_durable_order_even_when_delivered_in_rev
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &first))
         .await
         .unwrap();
@@ -545,7 +543,7 @@ fn prompt_text(agent: &FakeAgent, index: usize) -> String {
 /// to a running agent.
 async fn journaled_conversation(
     pool: sqlx::PgPool,
-    journal: Arc<dyn crate::conversation_turns::ConversationTurnStore>,
+    journal: Arc<dyn agent_harness::domain::conversation_turns::ConversationTurnStore>,
 ) -> (
     TestHarness,
     AnnouncerMock,
@@ -553,8 +551,8 @@ async fn journaled_conversation(
     ContainerMock,
     OpenSession,
 ) {
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::agent_dm::AgentDmRepo;
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
     let ((service, _, containers, announcer, _), signals) = harness_with_ports_and_journal(
         PromptContextMock::default(),
         PromptComposerMock::default(),
@@ -570,7 +568,7 @@ async fn journaled_conversation(
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -581,13 +579,15 @@ async fn journaled_conversation(
 
 fn pg_journal(
     pool: &sqlx::PgPool,
-) -> Arc<agent_harness_outbound::conversation_turns::PgConversationTurnStore> {
-    Arc::new(agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()))
+) -> Arc<agent_harness::outbound::conversation_turns::PgConversationTurnStore> {
+    Arc::new(
+        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+    )
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_answer_that_could_not_be_posted_is_posted_by_recovery(pool: sqlx::PgPool) {
-    use crate::conversation_turns::ConversationTurnStore;
+    use agent_harness::domain::conversation_turns::ConversationTurnStore;
     let journal = pg_journal(&pool);
     let (service, announcer, signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -648,7 +648,7 @@ async fn an_answer_that_could_not_be_posted_is_posted_by_recovery(pool: sqlx::Pg
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_answer_whose_turn_ended_unwatched_is_still_posted(pool: sqlx::PgPool) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -662,15 +662,14 @@ async fn an_answer_whose_turn_ended_unwatched_is_still_posted(pool: sqlx::PgPool
     says(&container.agent(), "Answered after a restart.");
     eventually("the reply reserves its message", || {
         service
-            .inner
-            .busy
+            .busy_for_test()
             .turn(session)
             .is_some_and(|turn| !turn.presented.is_empty())
     })
     .await;
     // As after a restart: nothing in memory says which turn runs here.
-    service.inner.busy.take(session);
-    service.inner.projections.clear();
+    service.busy_for_test().take(session);
+    service.clear_projections_for_test();
     container.agent().completes_prompt().await;
     let finished = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
@@ -698,47 +697,50 @@ async fn an_answer_whose_turn_ended_unwatched_is_still_posted(pool: sqlx::PgPool
 
 /// A journal whose writes of a turn's end fail while `fail_finish` is set.
 struct FlakyJournal {
-    inner: agent_harness_outbound::conversation_turns::PgConversationTurnStore,
+    inner: agent_harness::outbound::conversation_turns::PgConversationTurnStore,
     fail_finish: std::sync::atomic::AtomicBool,
     fail_reply_flight: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait::async_trait]
-impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
+impl agent_harness::domain::conversation_turns::ConversationTurnStore for FlakyJournal {
     async fn claim_delivery(
         &self,
         session: AgentSessionId,
-    ) -> agent_session::domain::error::Result<
-        Option<Box<dyn crate::conversation_turns::ConversationLease>>,
+    ) -> agent_session_core::error::Result<
+        Option<Box<dyn agent_harness::domain::conversation_turns::ConversationLease>>,
     > {
         self.inner.claim_delivery(session).await
     }
     async fn claim_context(
         &self,
         session: AgentSessionId,
-    ) -> agent_session::domain::error::Result<
-        Option<Box<dyn crate::conversation_turns::ConversationLease>>,
+    ) -> agent_session_core::error::Result<
+        Option<Box<dyn agent_harness::domain::conversation_turns::ConversationLease>>,
     > {
         self.inner.claim_context(session).await
     }
     async fn cancel_queued(
         &self,
         session: AgentSessionId,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.inner.cancel_queued(session).await
     }
     async fn settings(
         &self,
         session: AgentSessionId,
-    ) -> agent_session::domain::error::Result<Option<crate::conversation_turns::ConversationSettings>>
-    {
+    ) -> agent_session_core::error::Result<
+        Option<agent_harness::domain::conversation_turns::ConversationSettings>,
+    > {
         self.inner.settings(session).await
     }
     async fn pin_settings(
         &self,
         session: AgentSessionId,
-        settings: crate::conversation_turns::ConversationSettings,
-    ) -> agent_session::domain::error::Result<crate::conversation_turns::ConversationSettings> {
+        settings: agent_harness::domain::conversation_turns::ConversationSettings,
+    ) -> agent_session_core::error::Result<
+        agent_harness::domain::conversation_turns::ConversationSettings,
+    > {
         self.inner.pin_settings(session, settings).await
     }
     async fn admit(
@@ -746,22 +748,26 @@ impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
         session: AgentSessionId,
         channel: macro_uuid::Uuid,
         command: OpenSession,
-    ) -> agent_session::domain::error::Result<crate::conversation_turns::ConversationTurn> {
+    ) -> agent_session_core::error::Result<
+        agent_harness::domain::conversation_turns::ConversationTurn,
+    > {
         self.inner.admit(session, channel, command).await
     }
     async fn get(
         &self,
         source: macro_uuid::Uuid,
         bot: BotId,
-    ) -> agent_session::domain::error::Result<Option<crate::conversation_turns::ConversationTurn>>
-    {
+    ) -> agent_session_core::error::Result<
+        Option<agent_harness::domain::conversation_turns::ConversationTurn>,
+    > {
         self.inner.get(source, bot).await
     }
     async fn by_action(
         &self,
         action: AgentActionId,
-    ) -> agent_session::domain::error::Result<Option<crate::conversation_turns::ConversationTurn>>
-    {
+    ) -> agent_session_core::error::Result<
+        Option<agent_harness::domain::conversation_turns::ConversationTurn>,
+    > {
         self.inner.by_action(action).await
     }
     async fn retry(
@@ -769,29 +775,29 @@ impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
         source: macro_uuid::Uuid,
         bot: BotId,
         expected: AgentActionId,
-    ) -> agent_session::domain::error::Result<bool> {
+    ) -> agent_session_core::error::Result<bool> {
         self.inner.retry(source, bot, expected).await
     }
     async fn claim(
         &self,
         action: AgentActionId,
-        turn: &crate::queue::InFlightTurn,
-    ) -> agent_session::domain::error::Result<bool> {
+        turn: &agent_harness::domain::queue::InFlightTurn,
+    ) -> agent_session_core::error::Result<bool> {
         self.inner.claim(action, turn).await
     }
     async fn record_flight(
         &self,
         action: AgentActionId,
-        turn: &crate::queue::InFlightTurn,
-    ) -> agent_session::domain::error::Result<()> {
+        turn: &agent_harness::domain::queue::InFlightTurn,
+    ) -> agent_session_core::error::Result<()> {
         self.inner.record_flight(action, turn).await
     }
     async fn record_reply_flight(
         &self,
         action: AgentActionId,
-        expected: &crate::queue::InFlightTurn,
-        turn: &crate::queue::InFlightTurn,
-    ) -> agent_session::domain::error::Result<bool> {
+        expected: &agent_harness::domain::queue::InFlightTurn,
+        turn: &agent_harness::domain::queue::InFlightTurn,
+    ) -> agent_session_core::error::Result<bool> {
         if self
             .fail_reply_flight
             .load(std::sync::atomic::Ordering::SeqCst)
@@ -803,51 +809,53 @@ impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
     async fn save_reply(
         &self,
         action: AgentActionId,
-        segments: &[agent_fold::domain::model::ProjectedSegment],
-    ) -> agent_session::domain::error::Result<()> {
+        segments: &[agent_fold_core::model::ProjectedSegment],
+    ) -> agent_session_core::error::Result<()> {
         self.inner.save_reply(action, segments).await
     }
     async fn finish(
         &self,
         action: AgentActionId,
-        state: crate::conversation_turns::ConversationTurnState,
+        state: agent_harness::domain::conversation_turns::ConversationTurnState,
         outcome: ReplyOutcome,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         if self.fail_finish.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(anyhow::anyhow!("the journal is unreachable").into());
         }
         self.inner.finish(action, state, outcome).await
     }
-    async fn fail_queued(&self, action: AgentActionId) -> agent_session::domain::error::Result<()> {
+    async fn fail_queued(&self, action: AgentActionId) -> agent_session_core::error::Result<()> {
         self.inner.fail_queued(action).await
     }
     async fn finalize_reply(
         &self,
         action: AgentActionId,
         outcome: &ReplyOutcome,
-    ) -> agent_session::domain::error::Result<()> {
+    ) -> agent_session_core::error::Result<()> {
         self.inner.finalize_reply(action, outcome).await
     }
     async fn claim_reply(
         &self,
         action: AgentActionId,
-    ) -> agent_session::domain::error::Result<
-        Option<Box<dyn crate::conversation_turns::ConversationLease>>,
+    ) -> agent_session_core::error::Result<
+        Option<Box<dyn agent_harness::domain::conversation_turns::ConversationLease>>,
     > {
         self.inner.claim_reply(action).await
     }
     async fn pending(
         &self,
         limit: u16,
-    ) -> agent_session::domain::error::Result<Vec<crate::conversation_turns::ConversationTurn>>
-    {
+    ) -> agent_session_core::error::Result<
+        Vec<agent_harness::domain::conversation_turns::ConversationTurn>,
+    > {
         self.inner.pending(limit).await
     }
     async fn running(
         &self,
         limit: u16,
-    ) -> agent_session::domain::error::Result<Vec<crate::conversation_turns::ConversationTurn>>
-    {
+    ) -> agent_session_core::error::Result<
+        Vec<agent_harness::domain::conversation_turns::ConversationTurn>,
+    > {
         self.inner.running(limit).await
     }
     async fn for_conversation(
@@ -855,15 +863,17 @@ impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
         channel: macro_uuid::Uuid,
         bot: BotId,
         recent: u16,
-    ) -> agent_session::domain::error::Result<Vec<crate::conversation_turns::ConversationTurnStatus>>
-    {
+    ) -> agent_session_core::error::Result<
+        Vec<agent_harness::domain::conversation_turns::ConversationTurnStatus>,
+    > {
         self.inner.for_conversation(channel, bot, recent).await
     }
     async fn pending_replies(
         &self,
         limit: u16,
-    ) -> agent_session::domain::error::Result<Vec<crate::conversation_turns::ConversationTurn>>
-    {
+    ) -> agent_session_core::error::Result<
+        Vec<agent_harness::domain::conversation_turns::ConversationTurn>,
+    > {
         self.inner.pending_replies(limit).await
     }
 }
@@ -871,7 +881,7 @@ impl crate::conversation_turns::ConversationTurnStore for FlakyJournal {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_turn_end_the_journal_cannot_record_still_frees_the_session(pool: sqlx::PgPool) {
     let journal = Arc::new(FlakyJournal {
-        inner: agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(
+        inner: agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(
             pool.clone(),
         ),
         fail_finish: std::sync::atomic::AtomicBool::new(false),
@@ -880,14 +890,15 @@ async fn a_turn_end_the_journal_cannot_record_still_frees_the_session(pool: sqlx
     let (service, announcer, _signals, container, _) =
         journaled_conversation(pool, journal.clone()).await;
     let agent = container.agent();
-    let session = service.inner.busy.running()[0].0;
+    let session = service.busy_for_test().running()[0].0;
     journal
         .fail_finish
         .store(true, std::sync::atomic::Ordering::SeqCst);
     says(&agent, "First answer.");
     agent.completes_prompt().await;
     eventually("the session is free for its next command", || {
-        service.inner.busy.turn(session).is_none() && !service.inner.busy.is_pending(session)
+        service.busy_for_test().turn(session).is_none()
+            && !service.busy_for_test().is_pending(session)
     })
     .await;
     // The turn's mark is released before its reply is resolved, so the reply
@@ -900,7 +911,7 @@ async fn a_turn_end_the_journal_cannot_record_still_frees_the_session(pool: sqlx
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_turn_whose_runtime_dies_fails_once_and_frees_the_conversation(pool: sqlx::PgPool) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -935,12 +946,12 @@ async fn a_turn_whose_runtime_dies_fails_once_and_frees_the_conversation(pool: s
 /// two more messages queued behind it.
 async fn two_queued_behind_a_running_turn(
     pool: sqlx::PgPool,
-    journal: Arc<agent_harness_outbound::conversation_turns::PgConversationTurnStore>,
+    journal: Arc<agent_harness::outbound::conversation_turns::PgConversationTurnStore>,
     prompt_context: PromptContextMock,
     prompt_composer: PromptComposerMock,
 ) -> (TestHarness, ContainerMock, OpenSession, OpenSession) {
-    use agent_session::domain::agent_conversation::AgentConversationRepo;
-    use channels::domain::agent_dm::AgentDmRepo;
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
     let ((service, _, containers, _, _), _) = harness_with_ports_and_journal(
         prompt_context,
         prompt_composer,
@@ -956,7 +967,7 @@ async fn two_queued_behind_a_running_turn(
         .unwrap()
         .dm
         .channel_id;
-    let session = crate::testing::postgres_sessions(pool)
+    let session = crate::support::postgres_sessions(pool)
         .current_or_create(conversation(channel, &command))
         .await
         .unwrap();
@@ -987,7 +998,7 @@ async fn two_queued_behind_a_running_turn(
 /// blocking the conversation, and the message behind it runs.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_message_deleted_while_it_waited_fails_and_the_next_one_runs(pool: sqlx::PgPool) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
     let journal = pg_journal(&pool);
     let prompt_context = PromptContextMock::default();
     let (service, container, deleted, next) = two_queued_behind_a_running_turn(
@@ -1020,7 +1031,12 @@ async fn a_message_deleted_while_it_waited_fails_and_the_next_one_runs(pool: sql
         .unwrap()
         .unwrap();
     assert_eq!(running.state, ConversationTurnState::Running);
-    assert!(service.inner.queues.snapshot(running.session_id).is_empty());
+    assert!(
+        service
+            .queues_for_test()
+            .snapshot(running.session_id)
+            .is_empty()
+    );
 }
 
 /// A waiting message whose turn the journal already ended - failed by an
@@ -1028,7 +1044,7 @@ async fn a_message_deleted_while_it_waited_fails_and_the_next_one_runs(pool: sql
 /// is dropped without being composed, and the message behind it runs.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_waiting_message_whose_turn_already_ended_is_dropped(pool: sqlx::PgPool) {
-    use crate::conversation_turns::ConversationTurnStore;
+    use agent_harness::domain::conversation_turns::ConversationTurnStore;
     let journal = pg_journal(&pool);
     let prompt_composer = PromptComposerMock::default();
     let (_service, container, ended, _next) = two_queued_behind_a_running_turn(
@@ -1067,7 +1083,7 @@ async fn a_waiting_message_whose_turn_already_ended_is_dropped(pool: sqlx::PgPoo
 /// the replica's only lease, instead of waiting for it and then for recovery.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_open_conversation_answers_while_another_one_bootstraps(pool: sqlx::PgPool) {
-    use crate::conversation_turns::ConversationTurnStore;
+    use agent_harness::domain::conversation_turns::ConversationTurnStore;
     // The harness service's pool, where each kind of lease has one slot.
     let small = sqlx::postgres::PgPoolOptions::new()
         .max_connections(5)
@@ -1075,7 +1091,7 @@ async fn an_open_conversation_answers_while_another_one_bootstraps(pool: sqlx::P
         .await
         .unwrap();
     let journal =
-        Arc::new(agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(small));
+        Arc::new(agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(small));
     let (service, _announcer, signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
     let session = journal
@@ -1119,8 +1135,8 @@ async fn an_open_conversation_answers_while_another_one_bootstraps(pool: sqlx::P
 /// passages, with how the turn ended.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn recovery_posts_the_steps_a_lost_replica_left_running(pool: sqlx::PgPool) {
-    use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
-    use agent_fold::domain::model::{ActivityStatus, SegmentKind};
+    use agent_fold_core::model::{ActivityStatus, SegmentKind};
+    use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
     let journal = pg_journal(&pool);
     let (service, announcer, _signals, container, command) =
         journaled_conversation(pool, journal.clone()).await;
@@ -1140,8 +1156,8 @@ async fn recovery_posts_the_steps_a_lost_replica_left_running(pool: sqlx::PgPool
 
     // The replica is gone, and with it what it remembered of the turn;
     // recovery finds the turn running and interrupts it.
-    service.inner.busy.take(turn.session_id);
-    service.inner.projections.clear();
+    service.busy_for_test().take(turn.session_id);
+    service.clear_projections_for_test();
     journal
         .finish(
             turn.action_id,

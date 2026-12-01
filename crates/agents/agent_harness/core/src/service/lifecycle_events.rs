@@ -1,9 +1,9 @@
 //! Publishing a session's lifecycle facts: who the session is.
 
-use agent_session::domain::events::{
+use agent_session_core::events::{
     AgentSessionLifecycleEvent, SessionIdentity, SessionOpenedMetadata,
 };
-use agent_session::domain::lifecycle::session_identity;
+use agent_session_core::lifecycle::session_identity;
 
 use crate::model::{ReplyPersona, is_coding_agent};
 use crate::notifications::plan;

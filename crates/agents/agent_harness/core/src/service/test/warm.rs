@@ -1,11 +1,11 @@
 use super::*;
-use agent_session::domain::model::{SessionSource, SessionVisibility};
-use agent_session::domain::warm::{WarmClaim, WarmMissReason};
+use agent_session_core::model::{SessionSource, SessionVisibility};
+use agent_session_core::warm::{WarmClaim, WarmMissReason};
 
 struct WarmLifecycleStub {
     claim: WarmClaim,
 }
-impl agent_session::domain::warm::WarmSessionLifecycle for WarmLifecycleStub {
+impl agent_session_core::warm::WarmSessionLifecycle for WarmLifecycleStub {
     fn claim<'a>(
         &'a self,
         _id: AgentSessionId,
@@ -16,7 +16,7 @@ impl agent_session::domain::warm::WarmSessionLifecycle for WarmLifecycleStub {
         _origin: &'a trigger_context::TriggerOrigin,
     ) -> std::pin::Pin<
         Box<
-            dyn std::future::Future<Output = agent_session::domain::error::Result<WarmClaim>>
+            dyn std::future::Future<Output = agent_session_core::error::Result<WarmClaim>>
                 + Send
                 + 'a,
         >,
@@ -27,9 +27,8 @@ impl agent_session::domain::warm::WarmSessionLifecycle for WarmLifecycleStub {
         &self,
     ) -> std::pin::Pin<
         Box<
-            dyn std::future::Future<
-                    Output = agent_session::domain::error::Result<Vec<AgentSessionId>>,
-                > + Send
+            dyn std::future::Future<Output = agent_session_core::error::Result<Vec<AgentSessionId>>>
+                + Send
                 + '_,
         >,
     > {
@@ -44,7 +43,7 @@ async fn warming_rejects_bot_owners_and_bounds_speculation_per_user() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Missed(WarmMissReason::NotFound),
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     assert!(matches!(
         service
@@ -77,16 +76,12 @@ async fn warming_rejects_bot_owners_and_bounds_speculation_per_user() {
 
 struct GatedWarmTools(tokio::sync::Semaphore);
 
-impl agent_session::domain::ports::SessionToolCatalog for GatedWarmTools {
+impl agent_session_core::ports::SessionToolCatalog for GatedWarmTools {
     fn tool_definitions(
         &self,
         _servers: Vec<agent_client_protocol::schema::v1::McpServer>,
     ) -> std::pin::Pin<
-        Box<
-            dyn Future<Output = Vec<agent_session::domain::ports::SessionToolDefinition>>
-                + Send
-                + '_,
-        >,
+        Box<dyn Future<Output = Vec<agent_session_core::ports::SessionToolDefinition>> + Send + '_>,
     > {
         Box::pin(async {
             self.0.acquire().await.expect("test gate is open").forget();
@@ -143,7 +138,7 @@ async fn warming_initializes_without_a_prompt_or_visible_created_event() {
             repo_branch: None,
             instructions: None,
             model: None,
-            profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            profile: Some(agent_session_core::ports::SelectedManagedPersona {
                 bot_id: bot_id::MACRO_NEW_BOT_ID,
                 profile: None,
             }),
@@ -176,7 +171,7 @@ async fn a_warm_claim_delivers_its_first_prompt_under_the_callers_id() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Claimed,
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     let id = AgentSessionId::new();
     let warm = service.warm_session(model_owner::Owner::User(sender()), id);
@@ -190,7 +185,7 @@ async fn a_warm_claim_delivers_its_first_prompt_under_the_callers_id() {
     assert_eq!(warmed.unwrap().unwrap().id, id);
 
     let action_id = AgentActionId::mint();
-    let tab = agent_session::domain::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
+    let tab = agent_session_core::model::UiClientId::from_uuid(Uuid::from_u128(0xc1));
     service
         .open_managed_session(OpenManagedSession {
             billing: Default::default(),
@@ -202,13 +197,13 @@ async fn a_warm_claim_delivers_its_first_prompt_under_the_callers_id() {
                 prompt: "inspect".to_owned(),
                 attachments: Vec::new(),
                 client: Some(tab),
-                prompter: agent_session::domain::model::PrompterKind::User,
+                prompter: agent_session_core::model::PrompterKind::User,
             }),
             repo_url: None,
             repo_branch: None,
             instructions: None,
             model: None,
-            profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            profile: Some(agent_session_core::ports::SelectedManagedPersona {
                 bot_id: bot_id::MACRO_NEW_BOT_ID,
                 profile: None,
             }),
@@ -274,7 +269,7 @@ async fn a_missed_warm_claim_records_why_on_the_open_span() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Missed(WarmMissReason::ModelMismatch),
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     let session = service
         .open_managed_session(OpenManagedSession {
@@ -287,7 +282,7 @@ async fn a_missed_warm_claim_records_why_on_the_open_span() {
             repo_branch: None,
             instructions: None,
             model: Some("composer-model".to_owned()),
-            profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            profile: Some(agent_session_core::ports::SelectedManagedPersona {
                 bot_id: bot_id::MACRO_NEW_BOT_ID,
                 profile: None,
             }),
@@ -329,7 +324,7 @@ async fn an_open_without_a_client_id_records_that_no_warm_id_was_sent() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Missed(WarmMissReason::NotFound),
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     let session = service
         .open_managed_session(OpenManagedSession {
@@ -342,7 +337,7 @@ async fn an_open_without_a_client_id_records_that_no_warm_id_was_sent() {
             repo_branch: None,
             instructions: None,
             model: None,
-            profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            profile: Some(agent_session_core::ports::SelectedManagedPersona {
                 bot_id: bot_id::MACRO_NEW_BOT_ID,
                 profile: None,
             }),
@@ -376,7 +371,7 @@ async fn warming_past_the_owner_cap_records_the_refusal() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Claimed,
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     let owner = model_owner::Owner::User(sender());
     {
@@ -413,7 +408,7 @@ async fn a_routine_run_opens_its_own_session_instead_of_claiming_a_warm_one() {
         Arc::new(WarmLifecycleStub {
             claim: WarmClaim::Claimed,
         }),
-        Arc::new(agent_session::domain::ports::NoOpToolCatalog),
+        Arc::new(agent_session_core::ports::NoOpToolCatalog),
     );
     let session = service
         .open_managed_session(OpenManagedSession {
@@ -426,7 +421,7 @@ async fn a_routine_run_opens_its_own_session_instead_of_claiming_a_warm_one() {
             repo_branch: None,
             instructions: None,
             model: None,
-            profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+            profile: Some(agent_session_core::ports::SelectedManagedPersona {
                 bot_id: bot_id::MACRO_NEW_BOT_ID,
                 profile: None,
             }),
@@ -464,7 +459,7 @@ async fn a_session_asked_for_out_of_sight_is_hidden_and_notifies_nobody() {
         repo_branch: None,
         instructions: None,
         model: None,
-        profile: Some(agent_session::domain::ports::SelectedManagedPersona {
+        profile: Some(agent_session_core::ports::SelectedManagedPersona {
             bot_id: bot_id::MACRO_NEW_BOT_ID,
             profile: None,
         }),
@@ -493,10 +488,10 @@ async fn a_session_asked_for_out_of_sight_is_hidden_and_notifies_nobody() {
             .inner
             .publish_lifecycle(id, |identity| {
                 AgentSessionLifecycleEvent::Settled(
-                    agent_session::domain::events::SessionSettledMetadata {
+                    agent_session_core::events::SessionSettledMetadata {
                         identity,
-                        last_turn: Some(agent_session::domain::events::TurnSummary {
-                            turn: agent_session::domain::model::TurnId(0),
+                        last_turn: Some(agent_session_core::events::TurnSummary {
+                            turn: agent_session_core::model::TurnId(0),
                             action_id: AgentActionId::mint(),
                             actor: Some(sender()),
                             announcement_message_id: None,

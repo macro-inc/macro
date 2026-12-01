@@ -5,12 +5,12 @@ async fn codex_session(
     containers: &MockContainerManager,
 ) -> AgentSessionId {
     let id = AgentSessionId::new();
-    agent_session::domain::ports::AgentSessionRepo::create(
+    agent_session_core::ports::AgentSessionRepo::create(
         repo,
         CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: model_owner::Owner::User(sender()),

@@ -1,10 +1,10 @@
 use super::*;
 use crate::model::ReplyOutcome;
-use agent_fold::domain::ports::FoldedMessageRepo as _;
-use agent_runtime_protocol::domain::notification::{
+use agent_fold_core::ports::FoldedMessageRepo as _;
+use agent_runtime_protocol_core::notification::{
     ImportPlan, NotificationEvent, input_from_runtime,
 };
-use agent_session::domain::notifications::*;
+use agent_session_core::notifications::*;
 use macro_uuid::Uuid;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -250,7 +250,7 @@ async fn events_behind_busy_turn_coalesce_with_system_authority_and_no_user_mess
     let prompter = repo.turn_prompter(id).await.unwrap().unwrap();
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
     assert!(prompter.acting_user().is_none());
     let requests = container.agent().received_frames();
@@ -266,10 +266,7 @@ async fn events_behind_busy_turn_coalesce_with_system_authority_and_no_user_mess
     assert_eq!(
         messages
             .iter()
-            .filter(|message| matches!(
-                message.author,
-                agent_fold::domain::model::Author::User { .. }
-            ))
+            .filter(|message| matches!(message.author, agent_fold_core::model::Author::User { .. }))
             .count(),
         1
     );
@@ -293,10 +290,7 @@ async fn quiet_event_waits_for_user_prompt_and_keeps_the_user_as_prompter() {
         .unwrap();
     container.agent().wait_for_requests(4).await;
     let prompter = repo.turn_prompter(id).await.unwrap().unwrap();
-    assert_eq!(
-        prompter.kind,
-        agent_session::domain::model::PrompterKind::User
-    );
+    assert_eq!(prompter.kind, agent_session_core::model::PrompterKind::User);
     assert_eq!(prompter.user, actor);
     let input = container
         .agent()
@@ -353,7 +347,7 @@ async fn recovery_waits_for_running_delivery_without_reprompting() {
     assert_eq!(prompts(&container.agent()).len(), 2);
     assert_eq!(
         repo.turn_prompter(id).await.unwrap().unwrap().kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
     container.agent().completes_prompt().await;
     turns.settled(id).await;
@@ -388,8 +382,8 @@ async fn recovered_system_identity_overrides_a_legacy_wire_owner() {
     // PostgreSQL's legacy claim already conditionally demoted this action.
     repo.set_turn_prompter(
         id,
-        &agent_session::domain::model::TurnPrompter {
-            kind: agent_session::domain::model::PrompterKind::System,
+        &agent_session_core::model::TurnPrompter {
+            kind: agent_session_core::model::PrompterKind::System,
             action_id: action,
             user: None,
             client: None,
@@ -449,10 +443,7 @@ async fn quiet_batch_recovery_keeps_its_real_prompt_identity() {
         assert_eq!(prompter.action_id, original_id);
         assert_eq!(prompter.user, original_actor);
         assert_eq!(service.inner.busy.turn(id).unwrap().actor, original_actor);
-        assert_eq!(
-            prompter.kind,
-            agent_session::domain::model::PrompterKind::User
-        );
+        assert_eq!(prompter.kind, agent_session_core::model::PrompterKind::User);
         container.agent().completes_prompt().await;
         turns.settled(id).await;
         container.agent().wait_for_requests(5).await;
@@ -534,7 +525,7 @@ async fn background_recovery_reconciles_a_quiet_user_turn_before_new_waking_even
     assert_eq!(prompts(&container.agent()).len(), 3);
     assert_eq!(
         repo.turn_prompter(id).await.unwrap().unwrap().kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
 }
 
@@ -569,7 +560,7 @@ async fn an_unaccepted_quiet_attempt_defers_without_waking_until_a_real_prompt()
     assert!(!input.system_turn);
     assert_eq!(
         repo.turn_prompter(id).await.unwrap().unwrap().kind,
-        agent_session::domain::model::PrompterKind::User
+        agent_session_core::model::PrompterKind::User
     );
 }
 
@@ -611,7 +602,7 @@ async fn active_leases_reconcile_lost_completion_callbacks_and_late_noop_stays_s
             HarnessCommand::Turn(TurnSignal::TurnEnded {
                 turn,
                 action_id: Some(action),
-                stop: agent_fold::domain::model::StopReason::EndTurn,
+                stop: agent_fold_core::model::StopReason::EndTurn,
                 last_text: None,
                 notification_noop: true,
             }),
@@ -662,7 +653,7 @@ async fn recovering_a_real_prompt_completion_resolves_its_reply_and_deduplicates
             HarnessCommand::Turn(TurnSignal::TurnEnded {
                 turn,
                 action_id: Some(action),
-                stop: agent_fold::domain::model::StopReason::EndTurn,
+                stop: agent_fold_core::model::StopReason::EndTurn,
                 last_text: Some("All done.".into()),
                 notification_noop: false,
             }),
@@ -739,7 +730,7 @@ async fn a_blocked_worker_does_not_block_discovery_or_renewal_or_queue_duplicate
 
 #[tokio::test]
 async fn a_settled_import_wakes_an_idle_session_with_its_final_report() {
-    use agent_runtime_protocol::domain::notification::{
+    use agent_runtime_protocol_core::notification::{
         ImportOutcome, ImportSettlement, ImportWorkspace, ReviewSettlement,
     };
     let outbox = Arc::new(Outbox::default());
@@ -812,7 +803,7 @@ async fn a_settled_import_wakes_an_idle_session_with_its_final_report() {
     let prompter = repo.turn_prompter(id).await.unwrap().unwrap();
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
 }
 
@@ -879,7 +870,7 @@ async fn woken_prompter(
     container: &ContainerMock,
     id: AgentSessionId,
     requests: usize,
-) -> agent_session::domain::model::TurnPrompter {
+) -> agent_session_core::model::TurnPrompter {
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(requests).await;
     let input = container
@@ -913,7 +904,7 @@ async fn an_app_connected_after_the_owners_turn_acts_for_the_owner() {
     let prompter = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::Program,
+        agent_session_core::model::PrompterKind::Program,
         "the owner's access, never the owner's word"
     );
     assert_eq!(prompter.acting_user(), Some(&owner));
@@ -932,10 +923,7 @@ async fn an_interrupted_continuation_resent_still_acts_for_the_owner() {
     turns.settled(id).await;
     app_connected(&outbox, id).await;
     let first = woken_prompter(&service, &repo, &container, id, 4).await;
-    assert_eq!(
-        first.kind,
-        agent_session::domain::model::PrompterKind::Program
-    );
+    assert_eq!(first.kind, agent_session_core::model::PrompterKind::Program);
     repo.extend_log(agent_fold::testing::parse_log_as(
         id,
         r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
@@ -950,7 +938,7 @@ async fn an_interrupted_continuation_resent_still_acts_for_the_owner() {
     );
     assert_eq!(
         resent.kind,
-        agent_session::domain::model::PrompterKind::Program
+        agent_session_core::model::PrompterKind::Program
     );
     assert_eq!(resent.acting_user(), Some(&sender()));
     assert_eq!(service.inner.busy.turn(id).unwrap().actor, Some(sender()));
@@ -984,7 +972,7 @@ async fn an_app_connected_after_someone_elses_turn_acts_for_nobody() {
     let prompter = woken_prompter(&service, &repo, &container, id, 5).await;
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
     assert!(prompter.acting_user().is_none());
 }
@@ -1003,7 +991,7 @@ async fn an_app_connected_batched_with_another_event_acts_for_nobody() {
     let prompter = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
     assert!(prompter.acting_user().is_none());
 }
@@ -1026,7 +1014,7 @@ async fn an_app_connected_the_owners_latest_turn_did_not_ask_for_acts_for_nobody
     let prompter = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         prompter.kind,
-        agent_session::domain::model::PrompterKind::System
+        agent_session_core::model::PrompterKind::System
     );
     assert!(prompter.acting_user().is_none());
 }

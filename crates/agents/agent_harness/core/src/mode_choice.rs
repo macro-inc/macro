@@ -3,8 +3,8 @@
 
 use std::{sync::Arc, time::Duration};
 
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext};
+use ai_billing_core::{AiAdmissionError, AiAdmissionService};
+use ai_usage_core::{AiFeature, UsageContext};
 use feature_flags::FeatureFlags;
 use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
 use macro_user_id::user_id::MacroUserIdStr;

@@ -1,12 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::auto_archive::{
+use agent_session_core::auto_archive::{
     AutoArchive, AutoArchiveOverrides, AutoArchivePreferences, SessionAutoArchive,
 };
-use agent_session::domain::error::Result;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::ports::SessionTurnObserver;
-use agent_session::domain::session::{CloseReason, StopReason};
+use agent_session_core::error::Result;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::ports::SessionTurnObserver;
+use agent_session_core::session::{CloseReason, StopReason};
 use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::task::TaskTracker;

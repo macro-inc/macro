@@ -1,19 +1,19 @@
 //! An agent's conversation in a channel: the channel holds the transcript,
 //! and the conversation's sessions hold the agent's context.
 
-use agent_session::domain::agent_conversation::{
+use agent_session_core::agent_conversation::{
     AgentConversation, AgentConversationRepo, ConversationSession,
 };
-use agent_session::domain::{
+use agent_session_core::{
     error::{AgentSessionError, Result as SessionResult},
     model::AgentSessionId,
 };
 use bot_id::BotId;
-use bots::domain::{
+use bots_core::{
     models::BotProfile,
     ports::{AgentDmEligibility, BotError, BotRepo},
 };
-use channels::domain::channel_agents::{ChannelAgent, ChannelAgentKind, ChannelAgentRepo};
+use channels_core::channel_agents::{ChannelAgent, ChannelAgentKind, ChannelAgentRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
@@ -112,7 +112,7 @@ pub trait AgentConversations: Send + Sync + 'static {
         caller: MacroUserIdStr<'static>,
         conversation: AgentConversation,
         source: Uuid,
-        expected: agent_runtime_protocol::domain::action::AgentActionId,
+        expected: agent_runtime_protocol_core::action::AgentActionId,
     ) -> impl Future<Output = Result<(), ConversationError>> + Send;
 }
 
@@ -383,7 +383,7 @@ impl<C: ChannelAgentRepo, P: AgentDmEligibility, B: BotRepo, S: AgentConversatio
         store: &dyn super::conversation_turns::ConversationTurnStore,
         conversation: AgentConversation,
         source: Uuid,
-        expected: agent_runtime_protocol::domain::action::AgentActionId,
+        expected: agent_runtime_protocol_core::action::AgentActionId,
         session: AgentSessionId,
     ) -> Result<(), ConversationError> {
         if self
@@ -442,7 +442,7 @@ impl<C: ChannelAgentRepo, P: AgentDmEligibility, B: BotRepo, S: AgentConversatio
         caller: MacroUserIdStr<'static>,
         conversation: AgentConversation,
         source: Uuid,
-        expected: agent_runtime_protocol::domain::action::AgentActionId,
+        expected: agent_runtime_protocol_core::action::AgentActionId,
     ) -> Result<(), ConversationError> {
         let agent = self.joined(&caller, conversation).await?;
         match self

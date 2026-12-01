@@ -1,6 +1,6 @@
 use super::*;
-use crate::conversation_turns::{ConversationTurnState, ConversationTurnStore};
-use agent_fold::domain::model::{ProjectedSegment, Segment, SegmentKind};
+use agent_fold_core::model::{ProjectedSegment, Segment, SegmentKind};
+use agent_harness::domain::conversation_turns::{ConversationTurnState, ConversationTurnStore};
 
 fn passage(index: u32, text: &str) -> ProjectedSegment {
     ProjectedSegment {
@@ -49,11 +49,10 @@ async fn committed_reply_recovery(pool: sqlx::PgPool, extra_passage: bool) {
         )
         .await
         .unwrap();
-    service.inner.busy.take(record.session_id);
+    service.busy_for_test().take(record.session_id);
     announcer.fails_after_presenting("committed, but response was lost");
     service
-        .inner
-        .resolve_reply(record.session_id, Some(&stale), outcome.clone())
+        .resolve_reply_for_test(record.session_id, Some(&stale), outcome.clone())
         .await;
     let reserved = journal.by_action(record.action_id).await.unwrap().unwrap();
     let ids = reserved.in_flight.unwrap().presented;
@@ -81,7 +80,7 @@ async fn committed_reply_recovery(pool: sqlx::PgPool, extra_passage: bool) {
             .retryable
     );
     assert!(
-        service.inner.busy.turn(record.session_id).is_none(),
+        service.busy_for_test().turn(record.session_id).is_none(),
         "final reservation must not make a finished turn busy again"
     );
 
@@ -102,12 +101,8 @@ async fn committed_reply_recovery(pool: sqlx::PgPool, extra_passage: bool) {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             tokio::join!(
-                service
-                    .inner
-                    .resolve_reply(record.session_id, Some(&stale), outcome.clone()),
-                replica
-                    .inner
-                    .resolve_reply(record.session_id, Some(&stale), outcome.clone()),
+                service.resolve_reply_for_test(record.session_id, Some(&stale), outcome.clone()),
+                replica.resolve_reply_for_test(record.session_id, Some(&stale), outcome.clone()),
             );
             if journal
                 .by_action(record.action_id)
@@ -156,8 +151,7 @@ async fn committed_reply_recovery(pool: sqlx::PgPool, extra_passage: bool) {
     // An old terminal snapshot cannot post after retry changed its action ID.
     let before = announcer.presented().len();
     service
-        .inner
-        .resolve_reply(record.session_id, Some(&stale), ReplyOutcome::Failed)
+        .resolve_reply_for_test(record.session_id, Some(&stale), ReplyOutcome::Failed)
         .await;
     assert_eq!(announcer.presented().len(), before);
 }
@@ -182,7 +176,7 @@ async fn failed_final_id_persistence_posts_nothing_until_recovery_can_reserve_id
 ) {
     use std::sync::atomic::{AtomicBool, Ordering};
     let journal = Arc::new(FlakyJournal {
-        inner: agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(
+        inner: agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(
             pool.clone(),
         ),
         fail_finish: AtomicBool::new(false),
@@ -202,10 +196,9 @@ async fn failed_final_id_persistence_posts_nothing_until_recovery_can_reserve_id
         )
         .await
         .unwrap();
-    service.inner.busy.take(record.session_id);
+    service.busy_for_test().take(record.session_id);
     service
-        .inner
-        .resolve_reply(
+        .resolve_reply_for_test(
             record.session_id,
             record.in_flight.as_ref(),
             ReplyOutcome::Failed,

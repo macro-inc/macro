@@ -1,6 +1,5 @@
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod bench;
 pub mod helpers;
-
-#[cfg(test)]
-mod postgres;
-#[cfg(test)]
-pub(crate) use postgres::postgres_sessions;
