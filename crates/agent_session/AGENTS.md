@@ -216,6 +216,11 @@ skips the turn before any model call; unset or unreadable, summaries run.
   origin), and a runtime's claim never sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
+  The row's `depth` counts the agent sessions between the session and the
+  person or routine whose work it is: 0 when they opened it, the acting
+  session's depth plus one when an agent did from a recorded session, and 1
+  for an agent whose session was not recorded or a dispatch. The insert reads
+  it from the acting session's own row, so it cannot disagree with the chain.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).
