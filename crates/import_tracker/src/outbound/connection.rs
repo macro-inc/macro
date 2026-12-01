@@ -173,7 +173,9 @@ impl<S: ApiConnectionsService> Session<S> {
                             == Some("RATELIMITED")
                     })
                 });
-            if rate_limited(response.status, response.body.as_bytes()) || graphql_limited {
+            if rate_limited(response.status, response.body.as_bytes(), self.provider)
+                || graphql_limited
+            {
                 if attempt < ATTEMPTS - 1 {
                     self.pacer
                         .hold(retry_delay(&response.headers, attempt, self.provider))
@@ -202,8 +204,7 @@ impl<S: ApiConnectionsService> Session<S> {
 
     /// Download a fixed provider resource (a file's contents or an export)
     /// byte for byte, with the same pacing and retries as [`read`](Self::read).
-    /// `accept` is the media type asked for. Returns the body and the
-    /// provider's `Content-Type`, if any. A body longer than `limit` bytes is
+    /// `accept` is the media type asked for. A body longer than `limit` bytes is
     /// not read to the end: the download is [`Download::over_limit`].
     #[tracing::instrument(skip_all, fields(attempts, status, bytes), err)]
     pub async fn read_bytes(
@@ -239,11 +240,10 @@ impl<S: ApiConnectionsService> Session<S> {
             if response.status.is_success() && response.over_limit {
                 return Ok(Download {
                     bytes: Vec::new(),
-                    content_type: None,
                     over_limit: true,
                 });
             }
-            if rate_limited(response.status, &response.body) {
+            if rate_limited(response.status, &response.body, self.provider) {
                 if attempt < ATTEMPTS - 1 {
                     self.pacer
                         .hold(retry_delay(&response.headers, attempt, self.provider))
@@ -252,14 +252,8 @@ impl<S: ApiConnectionsService> Session<S> {
                 }
             } else if response.status.is_success() {
                 tracing::Span::current().record("bytes", response.body.len());
-                let content_type = response
-                    .headers
-                    .get(http::header::CONTENT_TYPE)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned);
                 return Ok(Download {
                     bytes: response.body,
-                    content_type,
                     over_limit: false,
                 });
             }
@@ -285,7 +279,7 @@ impl<S: ApiConnectionsService> Session<S> {
                 rootcause::Report::new(error).into_dynamic(),
             )),
             Err(_) => {
-                self.pacer.hold(Duration::from_secs(1 << attempt)).await;
+                self.pacer.hold(backoff(attempt, self.provider)).await;
                 Ok(None)
             }
         }
@@ -297,8 +291,6 @@ impl<S: ApiConnectionsService> Session<S> {
 pub struct Download {
     /// The body, byte for byte.
     pub bytes: Vec<u8>,
-    /// The provider's `Content-Type`, if it sent one.
-    pub content_type: Option<String>,
     /// The body was longer than the caller's limit; `bytes` is empty.
     pub over_limit: bool,
 }
@@ -306,15 +298,82 @@ pub struct Download {
 /// Requests per read before giving up.
 const ATTEMPTS: u32 = 5;
 
-/// Whether an answer asks the caller to slow down: 429, a 5xx, or Google's
-/// 403 rate-limit reasons (Drive answers `userRateLimitExceeded` and
-/// `rateLimitExceeded` with 403 as well as 429).
-fn rate_limited(status: StatusCode, body: &[u8]) -> bool {
+/// Whether an answer asks the caller to slow down: 429, a 5xx, or a 403
+/// rate limit (Drive answers `userRateLimitExceeded` and `rateLimitExceeded`
+/// with 403 as well as 429). Google's are read from its structured reasons;
+/// a daily project quota (`dailyLimitExceeded`) is not retried.
+fn rate_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
     status == StatusCode::TOO_MANY_REQUESTS
         || status.is_server_error()
         || (status == StatusCode::FORBIDDEN
-            && (contains(body, b"\"userRateLimitExceeded\"")
-                || contains(body, b"\"rateLimitExceeded\"")))
+            && match provider {
+                Provider::Default => {
+                    contains(body, b"\"userRateLimitExceeded\"")
+                        || contains(body, b"\"rateLimitExceeded\"")
+                }
+                Provider::Google => GoogleFacts::read(body).reasons.iter().any(|reason| {
+                    matches!(
+                        reason,
+                        GoogleReason::UserRateLimit | GoogleReason::RateLimit
+                    )
+                }),
+            })
+}
+
+/// The text of a Google answer that rejected a paging token, the only
+/// provider text a Google error keeps: callers restart their listing on it.
+pub const GOOGLE_CURSOR_REJECTED: &str = "Google rejected the paging token";
+
+/// A reason Google gives in `error.errors[].reason` or an `ErrorInfo` detail,
+/// among those the importers act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GoogleReason {
+    UserRateLimit,
+    RateLimit,
+    DailyLimit,
+    InsufficientPermissions,
+    ScopeInsufficient,
+    ExportSizeLimit,
+}
+
+/// What a Google error envelope says, as known reasons only; the rest of the
+/// envelope (messages, which can name files) is dropped.
+#[derive(Debug, Default)]
+struct GoogleFacts {
+    reasons: Vec<GoogleReason>,
+    /// An error located at `pageToken`.
+    cursor: bool,
+}
+
+impl GoogleFacts {
+    fn read(body: &[u8]) -> Self {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+            return Self::default();
+        };
+        let error = &value["error"];
+        let mut facts = Self::default();
+        let items = error["errors"]
+            .as_array()
+            .into_iter()
+            .chain(error["details"].as_array())
+            .flatten();
+        for item in items {
+            if item["location"].as_str() == Some("pageToken") {
+                facts.cursor = true;
+            }
+            let reason = match item["reason"].as_str() {
+                Some("userRateLimitExceeded") => GoogleReason::UserRateLimit,
+                Some("rateLimitExceeded") => GoogleReason::RateLimit,
+                Some("dailyLimitExceeded" | "quotaExceeded") => GoogleReason::DailyLimit,
+                Some("insufficientPermissions") => GoogleReason::InsufficientPermissions,
+                Some("ACCESS_TOKEN_SCOPE_INSUFFICIENT") => GoogleReason::ScopeInsufficient,
+                Some("exportSizeLimitExceeded") => GoogleReason::ExportSizeLimit,
+                _ => continue,
+            };
+            facts.reasons.push(reason);
+        }
+        facts
+    }
 }
 
 /// How long to hold the account before retrying: `Retry-After`, else the
@@ -338,26 +397,38 @@ fn retry_delay(headers: &HeaderMap, attempt: u32, provider: Provider) -> Duratio
                 .ok()
         })
         .max();
-    retry_after.or(reset).unwrap_or_else(|| {
-        let exponential = Duration::from_secs(1 << attempt);
-        match provider {
-            Provider::Default => exponential,
-            Provider::Google => exponential + Duration::from_millis(rand::random_range(0..1000)),
-        }
-    })
+    retry_after
+        .or(reset)
+        .unwrap_or_else(|| backoff(attempt, provider))
+}
+
+/// Exponential backoff, jittered by up to a second for Google as its backoff
+/// guide asks.
+fn backoff(attempt: u32, provider: Provider) -> Duration {
+    let exponential = Duration::from_secs(1 << attempt);
+    match provider {
+        Provider::Default => exponential,
+        Provider::Google => exponential + Duration::from_millis(rand::random_range(0..1000)),
+    }
 }
 
 /// The error for a final non-success answer. The provider's text is kept
-/// only for an upstream failure, bounded, and never for Google; refusals are
-/// classified here so no caller ever holds text that can name people or
-/// projects.
+/// only for an upstream failure, bounded, and never for Google, whose
+/// structured reasons are read instead; refusals are classified here so no
+/// caller ever holds text that can name people or projects.
 fn refusal(status: StatusCode, body: &[u8], provider: Provider) -> TrackerError {
+    match provider {
+        Provider::Default => default_refusal(status, body),
+        Provider::Google => google_refusal(status, body),
+    }
+}
+
+fn default_refusal(status: StatusCode, body: &[u8]) -> TrackerError {
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         return TrackerError::Forbidden {
             status: status.as_u16(),
-            // HubSpot says MISSING_SCOPES; Google says insufficientPermissions
-            // or ACCESS_TOKEN_SCOPE_INSUFFICIENT.
-            reason: if rate_limited(status, body) {
+            // HubSpot says MISSING_SCOPES.
+            reason: if rate_limited(status, body, Provider::Default) {
                 // Still limited after every retry.
                 ForbiddenReason::RateLimited
             } else if contains(body, b"MISSING_SCOPES")
@@ -374,9 +445,40 @@ fn refusal(status: StatusCode, body: &[u8], provider: Provider) -> TrackerError 
     }
     TrackerError::Upstream {
         status: status.as_u16(),
-        message: match provider {
-            Provider::Default => String::from_utf8_lossy(body).chars().take(500).collect(),
-            Provider::Google => String::new(),
+        message: String::from_utf8_lossy(body).chars().take(500).collect(),
+    }
+}
+
+fn google_refusal(status: StatusCode, body: &[u8]) -> TrackerError {
+    let facts = GoogleFacts::read(body);
+    let has = |wanted: &[GoogleReason]| facts.reasons.iter().any(|reason| wanted.contains(reason));
+    if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+        return TrackerError::Forbidden {
+            status: status.as_u16(),
+            reason: if has(&[
+                GoogleReason::UserRateLimit,
+                GoogleReason::RateLimit,
+                GoogleReason::DailyLimit,
+            ]) {
+                ForbiddenReason::RateLimited
+            } else if has(&[
+                GoogleReason::InsufficientPermissions,
+                GoogleReason::ScopeInsufficient,
+            ]) {
+                ForbiddenReason::MissingScopes
+            } else if has(&[GoogleReason::ExportSizeLimit]) {
+                ForbiddenReason::TooLarge
+            } else {
+                ForbiddenReason::Other
+            },
+        };
+    }
+    TrackerError::Upstream {
+        status: status.as_u16(),
+        message: if facts.cursor {
+            GOOGLE_CURSOR_REJECTED.to_owned()
+        } else {
+            String::new()
         },
     }
 }

@@ -438,8 +438,10 @@ impl PipedreamClient {
     /// Call `connection`'s app API with the account's credentials, which
     /// Pipedream injects server-side. A non-2xx answer from the app is a
     /// response, not an error, so callers can read its status and back off.
-    /// Never log the body: some apps return secrets.
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// Never log the body: some apps return secrets. The span records the
+    /// app and method only: the user id is an email, and transport errors
+    /// lose their URL (it names the user and the app's resource).
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method))]
     pub(crate) async fn proxy(
         &self,
         connection: &PipedreamConnection,
@@ -451,6 +453,7 @@ impl PipedreamClient {
         let body = response
             .text()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("reading the Pipedream Connect proxy response")?;
         Ok(ApiResponse {
             status,
@@ -480,6 +483,7 @@ impl PipedreamClient {
             && let Some(chunk) = response
                 .chunk()
                 .await
+                .map_err(reqwest::Error::without_url)
                 .context("reading the Pipedream Connect proxy response")?
         {
             if (body.len() + chunk.len()) as u64 > limit {
@@ -534,6 +538,7 @@ impl PipedreamClient {
         request
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("calling the Pipedream Connect proxy")
     }
 }

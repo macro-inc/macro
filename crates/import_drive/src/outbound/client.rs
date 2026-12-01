@@ -36,9 +36,11 @@ const CURRENT_FIELDS: &str = "size,capabilities/canDownload";
 /// How many times a listing starts over from its first page when Google
 /// rejects a paging token or says a page is incomplete.
 const LISTING_RESTARTS: usize = 2;
-/// Spacing between requests on one account. Drive allows 12,000 queries per
-/// minute per user; this stays far below it and leaves room for the user's
-/// other Drive apps.
+/// Spacing between requests on one account: at most 20 a second. Drive
+/// charges quota units (325,000 per user per project per minute; a media
+/// download or an export costs 200), so this stays well inside the per-user
+/// budget even when every request is a download, and leaves room for the
+/// user's other Drive apps.
 const INTERVAL: Duration = Duration::from_millis(50);
 
 /// Every request an import may issue. Paths are fixed; callers supply only a
@@ -120,15 +122,19 @@ impl DriveRead {
 /// Map the shared transport's failure to a typed, text-free Drive error.
 fn map_error(error: TrackerError) -> DriveError {
     match error {
-        TrackerError::NotConnected | TrackerError::Forbidden { status: 401, .. } => {
-            DriveError::NotConnected
-        }
+        TrackerError::NotConnected => DriveError::NotConnected,
+        TrackerError::Forbidden { status: 401, .. } => DriveError::AccessLost,
         TrackerError::Forbidden { reason, .. } => match reason {
             ForbiddenReason::MissingScopes => DriveError::MissingScope,
             ForbiddenReason::TooLarge => DriveError::ExportTooLarge,
             ForbiddenReason::RateLimited => DriveError::RateLimited,
             ForbiddenReason::Other => DriveError::AccessDenied,
         },
+        TrackerError::Upstream { message, .. }
+            if message == import_tracker::outbound::connection::GOOGLE_CURSOR_REJECTED =>
+        {
+            DriveError::CursorRejected
+        }
         TrackerError::Upstream { status, .. } => match StatusCode::from_u16(status) {
             Ok(StatusCode::NOT_FOUND) => DriveError::NotFound,
             Ok(StatusCode::TOO_MANY_REQUESTS) => DriveError::RateLimited,
@@ -288,12 +294,11 @@ async fn list_files<S: ApiConnectionsService>(
         loop {
             let page: WirePage = match get(session, &DriveRead::Files, token.as_deref()).await {
                 Ok(page) => page,
-                Err(DriveError::Upstream { status: 400 } | DriveError::NotFound)
-                    if token.is_some() && paging.restarts < LISTING_RESTARTS =>
-                {
+                Err(DriveError::CursorRejected) if paging.restarts < LISTING_RESTARTS => {
                     paging.restarts += 1;
                     continue 'listing;
                 }
+                Err(DriveError::CursorRejected) => return Err(DriveError::ListingIncomplete),
                 Err(error) => return Err(error),
             };
             paging.pages += 1;
@@ -302,7 +307,7 @@ async fn list_files<S: ApiConnectionsService>(
                     paging.restarts += 1;
                     continue 'listing;
                 }
-                return Err(DriveError::Unavailable);
+                return Err(DriveError::ListingIncomplete);
             }
             for file in page.files {
                 match item(file) {

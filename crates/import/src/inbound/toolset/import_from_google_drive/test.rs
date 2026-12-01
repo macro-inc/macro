@@ -51,3 +51,34 @@ fn the_tool_names_its_review_source_and_asks_only_when_ready() {
         "{schema}"
     );
 }
+
+#[test]
+fn an_import_not_rolled_out_is_an_answer_that_hands_back_to_the_connector_import() {
+    let answer = respond(
+        NotionImportAction::Plan,
+        Err(ImportError::NotRolledOut(ImportSource::GoogleDrive)),
+    )
+    .unwrap();
+
+    assert!(!answer.available);
+    assert!(
+        answer
+            .message
+            .contains("nothing was read from Google Drive")
+    );
+    assert!(answer.message.contains("Do not retry"));
+    assert!(answer.message.contains("connected Google Drive tools"));
+    assert_eq!(answer.report.status, None);
+}
+
+#[test]
+fn a_failure_stays_an_error() {
+    let failed = respond(
+        NotionImportAction::Plan,
+        Err(ImportError::Drive(
+            import_drive::domain::DriveError::NotConnected,
+        )),
+    );
+
+    assert!(failed.is_err());
+}

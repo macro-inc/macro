@@ -713,7 +713,11 @@ pub async fn build_tool_service_context_from_env(
             )
             .with_drive(
                 Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
-                Arc::new(crate::DriveDocumentWriter::new(entity_creator)),
+                Arc::new(crate::DriveDocumentWriter::new(
+                    entity_creator,
+                    document_tool_context.awaited_creator(),
+                    sync_client.as_ref().clone(),
+                )),
             )
             .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_admission(admission.clone())

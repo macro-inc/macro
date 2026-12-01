@@ -20,6 +20,7 @@ clap = { workspace = true, features = ["derive"] }
 favorites = { path = "../favorites", features = ["ai_tools", "postgres"] }
 forms = { path = "../forms", features = ["ai_tools", "gateway", "postgres", "scheduling", "static_files"] }
 routines = { path = "../routines" }
+agent_correlation = { path = "../agent_correlation" }
 macro_auth = { path = "../macro_auth" }
 agent_code_mode = { path = "../agent_code_mode" }
 dynamic_ui = { path = "../dynamic_ui" }

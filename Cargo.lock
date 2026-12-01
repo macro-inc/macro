@@ -1255,6 +1255,7 @@ dependencies = [
  "activity",
  "agent",
  "agent_code_mode",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_toolset",

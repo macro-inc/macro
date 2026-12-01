@@ -115,8 +115,9 @@ pub struct Inventory {
     pub root: FileId,
     /// Items reachable from the root, breadth first, siblings by name.
     pub items: Vec<Item>,
-    /// Items the account can see that are not in My Drive (shared with the
-    /// user but never added, or in shared drives): counted, not imported.
+    /// Items of the user's corpus (`corpora=user`, which leaves shared drives
+    /// out) that are not under My Drive's root, such as files shared with
+    /// the user but never added: counted, not imported.
     pub outside_my_drive: usize,
     /// Items skipped, with a reason. Never names.
     pub warnings: Vec<String>,
@@ -166,6 +167,17 @@ pub enum DriveError {
     /// The connection's grant does not cover reading the Drive.
     #[error("The Google Drive connection may not read files; reconnect it with Drive access")]
     MissingScope,
+    /// Google no longer accepts the connection's credentials (401): it
+    /// needs reconnecting.
+    #[error("The Google Drive connection stopped working; reconnect it")]
+    AccessLost,
+    /// Google rejected a paging token (it expired or the listing changed).
+    #[error("Google Drive rejected a paging token")]
+    CursorRejected,
+    /// The listing could not be completed: Google kept rejecting its paging
+    /// token or marking pages incomplete after every fresh start.
+    #[error("Google Drive could not list the whole Drive; try again later")]
+    ListingIncomplete,
     /// Google refuses this item to the user (403 without a quota or scope
     /// reason).
     #[error("Google Drive does not let this account read the file")]

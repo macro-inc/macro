@@ -603,18 +603,31 @@ Writes walk the ledger's parent links (`parent_first`), folders, then
 documents, then files: an item goes into its folder when that folder is in
 Macro, at the top when the owner left it out, and waits for the next run
 (failed, "Its folder could not be imported") when it failed in this write.
-Filing is owner-only, checked at every filing: a destination folder that is
-(or is inside) a folder granted to anyone else is replaced by a private twin
-of the same name, kept on the folder's row as a `private_twin:<folder>`
-written object, so an import never adds to what the owner shared. Documents
-and files take `Uuid::new_v5(ledger row, "drive-document")`; before reading
-Drive for one, `DriveImportWriter::prepare_target` reports a ready document
-the user owns as done (Drive is not read again) and removes one whose content
-never became ready, so it is written again under the same id; a create under
-a taken id fails. Folders resume through a `WrittenKind::Folder` marker; a
+Filing is owner-only. A destination folder that is (or is inside) a folder
+granted to anyone else is replaced by a private twin of the same name, kept on
+the folder's row as the latest `private_twin:<generation>` written object and
+reused while it is live and private (one per folder per write; a deleted or
+shared twin gets a new generation). The writer files under a scope that may
+not share (`NoSend`), so the filing guard refuses, in the filing transaction,
+a folder shared after the check (`PrivateFilingRefused`); the item is then
+filed in a new twin. Documents and files take
+`Uuid::new_v5(ledger row, "drive-document")`. Before anything else for one,
+`DriveImportWriter::prepare_target` settles a live, ready document the user
+owns without reading Drive, removes one whose content never became ready (and
+any snapshot an earlier attempt stored), and refuses a trashed copy; a create
+under a taken id fails. Markdown is created with an awaited snapshot write
+(`DocumentToolContext::awaited_creator`), so a document is Ready only once
+sync-service holds it. Folder names are cut to the project service's limit and
+document names to the document service's (`DriveImportWriter::name_limit`).
+Word files and native spreadsheets are typed skips (they use other creation
+lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
 crash between creating a folder and recording its marker still duplicates
 that one folder. A resumed write with no claimed and no imported rows for its
-review fails ("never started") instead of completing. Left open (shared with
+review fails (`ImportError::WriteNeverStarted`, shown as interrupted)
+instead of completing. With the rollout flag off, `ImportFromGoogleDrive`
+answers `available: false` (not an error) and points the agent at the
+connector-based import; the tool is still listed (per-user tool listing is a
+shared follow-up). Left open (shared with
 every reviewed importer): approval claims rows after admitting the write, and
 settles are not fenced on a lease generation, so a stale worker that outlives
 its lease can still settle a row the adopter is writing; Drive's deterministic

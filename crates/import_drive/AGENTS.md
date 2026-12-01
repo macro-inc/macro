@@ -43,13 +43,21 @@ belong to `connectors`.
   capability first (`DriveRead::Current`): `Restricted`, `SizeUnknown` and
   `TooLarge` are refused before any bytes, and the body itself is read only up
   to the limit (`call_bytes` with a limit), so a file that grew is never held.
-- The transport is `Connections::google`: Google's text is never kept in an
-  error, and holds without `Retry-After` are jittered. Drive answers rate
-  limits with 403 as well as 429; the transport retries both and, once
-  retries run out, a quota 403 or a 429 is `RateLimited` and a 5xx
-  `Unavailable`. `insufficientPermissions` is `MissingScope`,
-  `exportSizeLimitExceeded` is `ExportTooLarge`, any other 403 `AccessDenied`,
-  404 `NotFound`, 401 `NotConnected`.
-- `DriveError` carries no provider text, file name or id (its `Decode`
-  messages are static), so it is safe in rows, spans and logs. Spans carry
-  counts and bytes only.
+- The transport is `Connections::google`: errors are classified from
+  Google's structured reasons (`error.errors[].reason`, `ErrorInfo.reason`,
+  `location: pageToken`) and the rest of the envelope is dropped; holds
+  without `Retry-After`, and after transport failures, are jittered.
+  `userRateLimitExceeded`/`rateLimitExceeded` (403) and 429 are retried and
+  stay `RateLimited` once retries run out; `dailyLimitExceeded` is
+  `RateLimited` without retrying; a 5xx is `Unavailable`;
+  `insufficientPermissions` or `ACCESS_TOKEN_SCOPE_INSUFFICIENT` is
+  `MissingScope` and a 401 `AccessLost` (both reconnect on the card); any
+  other 403 `AccessDenied`; 404 `NotFound`. Only a token error restarts a
+  listing (`CursorRejected`); restarts running out is `ListingIncomplete`.
+- What is recorded: `DriveError` carries no provider text, file name or id
+  (its `Decode` messages are static), so it is safe in rows, spans and logs;
+  the reader's spans carry counts, bytes, pages and restarts; the Pipedream
+  proxy spans carry the app and method, never the user id, and transport
+  errors are stripped of their URL. Not this crate's: shared ledger spans
+  record opaque Drive file ids (`foreign_id`), and the document service's row
+  insert records the document name, as for every importer.

@@ -52,7 +52,8 @@ mod purge_owned;
 #[cfg(test)]
 mod tests;
 
-const MAX_PROJECT_NAME_GRAPHEMES: usize = 100;
+/// The longest folder name, in graphemes.
+pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 100;
 
 /// Record how large a trashed, restored or purged folder tree was on the
 /// current `project.trash` / `project.restore` / `project.purge` span.

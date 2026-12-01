@@ -741,3 +741,40 @@ async fn failed_native_canvas_creation_removes_its_metadata() {
         vec!["create", "canvas_ready", "cleanup"]
     );
 }
+
+#[cfg(feature = "markdown_init")]
+#[tokio::test(start_paused = true)]
+async fn an_awaited_markdown_creation_never_reads_ready_without_its_snapshot() {
+    use crate::domain::ports::markdown::{MockLexicalSnapshotPort, MockSyncInitializeSnapshotPort};
+    use crate::outbound::markdown_init::LexicalSyncMarkdownInitializer;
+
+    let mut lexical = MockLexicalSnapshotPort::new();
+    lexical
+        .expect_markdown_to_loro_snapshot()
+        .returning(|_, _| Box::pin(async { Ok(vec![1, 2, 3]) }));
+    let mut sync = MockSyncInitializeSnapshotPort::new();
+    sync.expect_initialize_from_snapshot()
+        .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("sync-service unavailable")) }));
+    let service = FakeCreationService::default();
+    let lifecycle = service.lifecycle.clone();
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        service,
+        LexicalSyncMarkdownInitializer::new(lexical, sync),
+        FakeBytesUploader,
+        &tracker,
+    );
+    let document = NewMarkdownTextDocument {
+        metadata: NewDocumentMetadata::new("Launch plan"),
+        markdown: "# Launch plan".to_string(),
+        subtype: MarkdownSubtype::Note,
+    };
+
+    let created = creator
+        .create_markdown_text(&CreationPrincipal::User(owner()), document)
+        .await;
+
+    assert!(created.is_err());
+    // The row is removed and never marked ready.
+    assert_eq!(*lifecycle.lock().unwrap(), ["create", "cleanup"]);
+}

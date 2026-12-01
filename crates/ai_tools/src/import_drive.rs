@@ -1,6 +1,13 @@
 //! The Google Drive import's writes: folders through the project service,
 //! Docs as markdown documents and files as file documents through the
 //! document creator, as Macro AI acting for the importing user.
+//!
+//! Every filing runs under a scope that may not share
+//! ([`agent_correlation::scope::SessionScope::NoSend`]), so the filing guard
+//! refuses, in the transaction that files, a destination whose grants would
+//! reach anyone else; the refusal comes back as
+//! [`PrivateFilingRefused`]. Markdown is created with an awaited snapshot
+//! write, so a document reads Ready only once sync-service holds it.
 
 use std::str::FromStr as _;
 use std::sync::Arc;
@@ -18,18 +25,62 @@ use model::document::DocumentBasic;
 use model::document::FileType;
 use uuid::Uuid;
 
+use import::domain::ports::PrivateFilingRefused;
+use sync_service_client::SyncServiceClient;
+
 use crate::ToolEntityCreator;
 use crate::tool_context::{ImportedContent, imported_link_share};
 
-/// [`DriveImportWriter`] over the same entity creator the other imports use.
+/// [`DriveImportWriter`] over the entity creator the other imports use, with
+/// an awaited markdown creator in place of the tools' detached one.
 pub struct DriveDocumentWriter {
     creator: Arc<ToolEntityCreator>,
+    sync: SyncServiceClient,
 }
 
 impl DriveDocumentWriter {
-    /// Writes through `creator`.
-    pub fn new(creator: Arc<ToolEntityCreator>) -> Self {
-        Self { creator }
+    /// Writes through `creator`, creating documents with `documents`, a
+    /// creator whose markdown snapshot write is awaited
+    /// ([`documents::inbound::toolset::DocumentToolContext::awaited_creator`]);
+    /// `sync` clears a snapshot an interrupted attempt left.
+    pub fn new(
+        creator: Arc<ToolEntityCreator>,
+        documents: documents::inbound::toolset::DefaultDocumentToolCreator<
+            crate::tool_context::ToolDocumentService,
+        >,
+        sync: SyncServiceClient,
+    ) -> Self {
+        let creator = Arc::new(ToolEntityCreator {
+            document_creator: documents,
+            ..(*creator).clone()
+        });
+        Self { creator, sync }
+    }
+}
+
+/// Run a filing under a scope that may not share, so the guard that files
+/// refuses a destination reachable by anyone else. A refusal is
+/// [`PrivateFilingRefused`].
+async fn filed_privately<T>(
+    filing: impl std::future::Future<Output = anyhow::Result<T>>,
+) -> anyhow::Result<T> {
+    use agent_correlation::context;
+    let scope = context::current_scope()
+        .filter(|scope| !scope.allows_sharing())
+        .unwrap_or(agent_correlation::scope::SessionScope::NoSend);
+    let attribution = context::Attribution {
+        correlation_id: context::current(),
+        routine_id: context::current_routine(),
+        program: context::by_program(),
+        session_id: context::current_session(),
+        scope: Some(scope),
+        verb: context::current_verb(),
+    };
+    let (filed, refused) =
+        context::recording_sharing_refusals(context::scope_attribution(attribution, filing)).await;
+    match filed {
+        Err(_) if refused => Err(PrivateFilingRefused.into()),
+        filed => filed,
     }
 }
 
@@ -45,6 +96,9 @@ enum Earlier {
     Unfinished,
     /// Someone else's document holds the id; never touched.
     Foreign,
+    /// The user's finished copy is in the trash; it is left there and the
+    /// row fails, so the next plan (a new id) imports it again.
+    Trashed,
 }
 
 /// Classify a document found under the import's id.
@@ -55,6 +109,9 @@ fn earlier(
     match found {
         None => Earlier::Nothing,
         Some((basic, _)) if !basic.owner.is_user(user) => Earlier::Foreign,
+        Some((basic, DocumentContentState::Ready)) if basic.deleted_at.is_some() => {
+            Earlier::Trashed
+        }
         Some((_, DocumentContentState::Ready)) => Earlier::Done,
         Some((_, DocumentContentState::Pending | DocumentContentState::Unknown)) => {
             Earlier::Unfinished
@@ -97,14 +154,24 @@ impl DriveImportWriter for DriveDocumentWriter {
         let earlier = earlier(user, found);
         tracing::Span::current().record("earlier", tracing::field::debug(&earlier));
         match earlier {
-            Earlier::Nothing => Ok(DriveTarget::Free),
             Earlier::Done => Ok(DriveTarget::Complete),
-            Earlier::Unfinished => {
-                // Its row was made by an attempt that died before the
-                // content was ready; nothing else refers to it yet.
-                documents.cleanup_created_document(&key).await;
+            Earlier::Nothing | Earlier::Unfinished => {
+                if earlier == Earlier::Unfinished {
+                    // Its row was made by an attempt that died before the
+                    // content was ready; nothing else refers to it yet.
+                    documents.cleanup_created_document(&key).await;
+                    if documents.internal_get_basic_document(&key).await.is_ok() {
+                        anyhow::bail!("an unfinished earlier copy could not be removed");
+                    }
+                }
+                // A snapshot an earlier attempt stored before it died would
+                // refuse the new one; the id is this import's alone.
+                if self.sync.exists(&key).await? {
+                    self.sync.delete(&key).await?;
+                }
                 Ok(DriveTarget::Free)
             }
+            Earlier::Trashed => anyhow::bail!("the earlier copy is in the trash"),
             Earlier::Foreign => {
                 anyhow::bail!("another owner's document already has this import's id")
             }
@@ -114,11 +181,27 @@ impl DriveImportWriter for DriveDocumentWriter {
     fn file_type(&self, name: &str) -> Option<FileType> {
         let (_, extension) = name.rsplit_once('.')?;
         let file_type = FileType::from_str(extension).ok()?;
-        // A Doc is exported to markdown; an uploaded `.md` is a file like any other
-        // text, but Macro only stores markdown as a document.
-        NonMarkdownFileType::new(file_type)
-            .ok()
-            .map(|file_type| file_type.as_file_type())
+        match file_type {
+            // A Doc is exported to markdown; Macro only stores markdown as a
+            // document, not as an uploaded file.
+            FileType::Md
+            // Native workbooks are created blank, never from uploaded bytes.
+            | FileType::Spreadsheet
+            // Word files go through a conversion whose readiness this writer
+            // cannot vouch for.
+            | FileType::Docx => None,
+            other => NonMarkdownFileType::new(other)
+                .ok()
+                .map(|file_type| file_type.as_file_type()),
+        }
+    }
+
+    fn name_limit(&self, folder: bool) -> usize {
+        if folder {
+            projects::domain::service::MAX_PROJECT_NAME_GRAPHEMES
+        } else {
+            model::document::MAX_DOCUMENT_NAME_GRAPHEMES
+        }
     }
 
     async fn create_folder(
@@ -128,7 +211,14 @@ impl DriveImportWriter for DriveDocumentWriter {
         parent: Option<Uuid>,
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
-        WorkspaceWriter::create_folder(self.creator.as_ref(), user, name, parent, visibility).await
+        filed_privately(WorkspaceWriter::create_folder(
+            self.creator.as_ref(),
+            user,
+            name,
+            parent,
+            visibility,
+        ))
+        .await
     }
 
     async fn folder_has_explicit_grant(
@@ -163,19 +253,17 @@ impl DriveImportWriter for DriveDocumentWriter {
         dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> anyhow::Result<Uuid> {
-        let created = self
-            .creator
-            .create_doc(
-                user,
-                Some(id),
-                name,
-                ImportedContent::Markdown(markdown.to_owned()),
-                MarkdownSubtype::Note,
-                folder,
-                dates,
-                visibility,
-            )
-            .await?;
+        let created = filed_privately(self.creator.create_doc(
+            user,
+            Some(id),
+            name,
+            ImportedContent::Markdown(markdown.to_owned()),
+            MarkdownSubtype::Note,
+            folder,
+            dates,
+            visibility,
+        ))
+        .await?;
         Ok(created.document_id().parse()?)
     }
 
@@ -209,23 +297,52 @@ impl DriveImportWriter for DriveDocumentWriter {
             self.creator.authorize_folder(user, folder).await?;
             metadata = metadata.project_id(folder);
         }
-        let created = self
-            .creator
-            .document_creator
-            .create_file(
-                &ToolEntityCreator::creation_principal(user),
-                metadata.build(),
-                kind,
-                bytes,
-            )
-            .await;
-        Ok(created?.document_id().parse()?)
+        let created = filed_privately(async {
+            Ok(self
+                .creator
+                .document_creator
+                .create_file(
+                    &ToolEntityCreator::creation_principal(user),
+                    metadata.build(),
+                    kind,
+                    bytes,
+                )
+                .await?)
+        })
+        .await?;
+        Ok(created.document_id().parse()?)
     }
 }
 
 #[cfg(test)]
 mod test {
-    use super::{Earlier, earlier, without_extension};
+    use super::{Earlier, earlier, filed_privately, without_extension};
+    use import::domain::ports::PrivateFilingRefused;
+
+    #[tokio::test]
+    async fn a_filing_runs_where_nothing_may_be_shared_and_a_refusal_is_typed() {
+        assert!(agent_correlation::context::may_share());
+
+        let inside = filed_privately(async { Ok(agent_correlation::context::may_share()) })
+            .await
+            .unwrap();
+        // What the filing guard does when the destination would add access.
+        let refused = filed_privately(async {
+            agent_correlation::context::refuse_sharing(true)?;
+            Ok(())
+        })
+        .await
+        .unwrap_err();
+        let other = filed_privately(async { anyhow::bail!("project service down") })
+            .await
+            .map(|(): ()| ())
+            .unwrap_err();
+
+        assert!(!inside);
+        assert!(refused.downcast_ref::<PrivateFilingRefused>().is_some());
+        assert!(other.downcast_ref::<PrivateFilingRefused>().is_none());
+        assert!(agent_correlation::context::may_share());
+    }
     use documents::domain::content::DocumentContentState;
     use macro_user_id::user_id::MacroUserIdStr;
     use model::document::DocumentBasic;
@@ -276,6 +393,20 @@ mod test {
         assert_eq!(
             earlier(&me, Some((&theirs, DocumentContentState::Pending))),
             Earlier::Foreign
+        );
+        // A finished copy the user trashed is left alone; a trashed
+        // unfinished one is removed like any other.
+        let trashed = DocumentBasic {
+            deleted_at: Some(chrono::Utc::now()),
+            ..mine.clone()
+        };
+        assert_eq!(
+            earlier(&me, Some((&trashed, DocumentContentState::Ready))),
+            Earlier::Trashed
+        );
+        assert_eq!(
+            earlier(&me, Some((&trashed, DocumentContentState::Pending))),
+            Earlier::Unfinished
         );
     }
 

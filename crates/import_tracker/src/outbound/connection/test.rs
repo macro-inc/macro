@@ -197,7 +197,7 @@ fn bytes(status: StatusCode, body: &[u8], content_type: &str) -> connectors::Api
 }
 
 #[tokio::test]
-async fn a_download_keeps_the_body_byte_for_byte_with_its_type() {
+async fn a_download_keeps_the_body_byte_for_byte() {
     let pdf = b"%PDF-1.7\n\xff\xfe\x00\x80".to_vec();
     let fake = FakeConnectors::new()
         .with_catalog_app("google_drive")
@@ -222,7 +222,6 @@ async fn a_download_keeps_the_body_byte_for_byte_with_its_type() {
         .unwrap();
 
     assert_eq!(download.bytes, pdf);
-    assert_eq!(download.content_type.as_deref(), Some("application/pdf"));
     let calls = fake.api_calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].headers[http::header::ACCEPT], "*/*");

@@ -1014,6 +1014,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmAccessRequired
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
+        ImportError::WriteNeverStarted => RunErrorKind::Interrupted,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {
@@ -1053,9 +1054,10 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
     use import_drive::domain::DriveError;
     match error {
         DriveError::NotConnected => RunErrorKind::NotConnected,
-        DriveError::MissingScope | DriveError::AccessDenied | DriveError::Restricted => {
-            RunErrorKind::Forbidden
-        }
+        // A grant that no longer reads Drive: reconnecting fixes it.
+        DriveError::MissingScope | DriveError::AccessLost => RunErrorKind::AccessLost,
+        DriveError::AccessDenied | DriveError::Restricted => RunErrorKind::Forbidden,
+        DriveError::CursorRejected | DriveError::ListingIncomplete => RunErrorKind::Unreachable,
         DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
         DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
         DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,

@@ -733,7 +733,11 @@ pub async fn build(
             Arc::new(import_drive::outbound::client::DriveApi::new(Arc::clone(
                 &connections,
             ))),
-            Arc::new(ai_tools::DriveDocumentWriter::new(entity_creator)),
+            Arc::new(ai_tools::DriveDocumentWriter::new(
+                entity_creator,
+                document_tool_context.awaited_creator(),
+                document_tool_context.sync_service_client.as_ref().clone(),
+            )),
         )
         .with_import_rollout(ai_tools::import_rollout(
             side_effect_clients.feature_flags.clone(),

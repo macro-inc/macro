@@ -70,6 +70,10 @@ pub enum ImportError {
     /// for this user (see [`ImportRollout`]).
     #[error("the {} import is not turned on for this account yet", .0.label())]
     NotRolledOut(crate::domain::models::ImportSource),
+    /// A resumed write whose approved items were never claimed: its process
+    /// stopped between admitting the write and claiming them.
+    #[error("the approved import was never started; start it again")]
+    WriteNeverStarted,
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
@@ -1593,6 +1597,13 @@ pub trait WrittenObjects: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
 }
 
+/// A Drive filing the guard refused because its destination would reach
+/// someone besides the owner (granted between the check and the write). The
+/// import files the item in a private folder instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the destination folder is shared, so a private import cannot be filed there")]
+pub struct PrivateFilingRefused;
+
 /// Where an earlier attempt left the document a Drive row writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveTarget {
@@ -1625,6 +1636,10 @@ pub trait DriveImportWriter: Send + Sync + 'static {
     /// `None` when Macro cannot store it (markdown included: Docs are the
     /// only markdown an import makes).
     fn file_type(&self, name: &str) -> Option<model_file_type::FileType>;
+
+    /// The longest name, in graphemes, the service that makes a folder
+    /// (`folder`) or a document takes.
+    fn name_limit(&self, folder: bool) -> usize;
 
     /// Create a folder, inside `parent` when given. Returns its id.
     async fn create_folder(

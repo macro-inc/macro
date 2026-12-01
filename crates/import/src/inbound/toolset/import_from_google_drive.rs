@@ -29,11 +29,18 @@ pub struct ImportFromGoogleDrive {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GoogleDriveImportResponse {
+    /// Whether the Google Drive import is available to this user. `false`
+    /// while it is not rolled out to them: nothing was read, and `message`
+    /// says to use the connector-based import instead.
+    pub available: bool,
     /// Ledger report with Drive counts, sizes and losses.
     pub report: NotionImportReport,
     /// Guidance on presenting or approving the current plan.
     pub message: String,
 }
+
+/// What the agent is told when the Drive import is not rolled out to the user.
+const NOT_AVAILABLE: &str = "This Google Drive import is not available for this account yet, and nothing was read from Google Drive. Do not retry it. Import from Google Drive the way you would without it: use the user's connected Google Drive tools to find their recent documents and files, ask which ones to bring over, and create them in Macro.";
 
 impl ToolAnnotated for ImportFromGoogleDrive {
     const ANNOTATIONS: ToolAnnotations =
@@ -60,30 +67,55 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromGoogleD
                     .await
             }
             NotionImportAction::Status => service.workspace_import_report(user, source).await,
-            NotionImportAction::Cancel => match service.cancel_workspace_import(user, source).await {
+            NotionImportAction::Cancel => match service.cancel_workspace_import(user, source).await
+            {
                 Ok(_) => service.workspace_import_report(user, source).await,
                 Err(error) => Err(error),
             },
+        };
+        respond(self.action, report)
+    }
+}
+
+/// The tool's answer to `action`'s outcome. The import not being rolled out
+/// to the user is an answer, not a failure: the agent goes on with the
+/// connector-based import.
+fn respond(
+    action: NotionImportAction,
+    report: Result<NotionImportReport, ImportError>,
+) -> ToolResult<GoogleDriveImportResponse> {
+    let report = match report {
+        Err(ImportError::NotRolledOut(ImportSource::GoogleDrive)) => {
+            return Ok(GoogleDriveImportResponse {
+                available: false,
+                report: NotionImportReport::default(),
+                message: NOT_AVAILABLE.to_owned(),
+            });
         }
-        .map_err(|error| match error {
-            ImportError::NotRolledOut(source) => {
-                tool_error(super::not_rolled_out_message(source), error)
-            }
+        report => report,
+    }
+    .map_err(|error| match error {
             ImportError::Drive(import_drive::domain::DriveError::NotConnected) => tool_error(
                 "Google Drive is not connected. Ask the user to connect Google Drive, then plan again."
                     .into(),
                 error,
             ),
-            ImportError::Drive(import_drive::domain::DriveError::MissingScope) => tool_error(
+            ImportError::Drive(
+                import_drive::domain::DriveError::MissingScope
+                | import_drive::domain::DriveError::AccessLost,
+            ) => tool_error(
                 "The Google Drive connection may not read files. Ask the user to reconnect Google Drive, then plan again."
                     .into(),
                 error,
             ),
             other => import_error("Google Drive import failed", other),
         })?;
-        let message = message(self.action, &report);
-        Ok(GoogleDriveImportResponse { report, message })
-    }
+    let message = message(action, &report);
+    Ok(GoogleDriveImportResponse {
+        available: true,
+        report,
+        message,
+    })
 }
 
 fn counts(drive: Option<&DriveReport>) -> String {

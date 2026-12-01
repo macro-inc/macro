@@ -335,7 +335,7 @@ async fn refusals_map_to_typed_drive_errors_that_carry_no_google_text() {
     assert!(matches!(scope, Err(DriveError::MissingScope)));
     assert!(matches!(too_large, Err(DriveError::ExportTooLarge)));
     assert!(matches!(item_denied, Err(DriveError::AccessDenied)));
-    assert!(matches!(expired, Err(DriveError::NotConnected)));
+    assert!(matches!(expired, Err(DriveError::AccessLost)));
     assert!(matches!(gone, Err(DriveError::NotFound)));
     for error in [item_denied, gone] {
         let error = error.unwrap_err();
@@ -415,7 +415,7 @@ async fn an_empty_page_in_the_middle_is_followed_to_the_next() {
 }
 
 #[tokio::test]
-async fn a_listing_google_keeps_marking_incomplete_fails_as_unavailable() {
+async fn a_listing_google_keeps_marking_incomplete_fails_as_incomplete() {
     let partial = answer(StatusCode::OK, r#"{"incompleteSearch":true,"files":[]}"#);
     let (fake, service) = connected(vec![
         fixture("root"),
@@ -426,7 +426,10 @@ async fn a_listing_google_keeps_marking_incomplete_fails_as_unavailable() {
 
     let read = connections(service).inventory(&user(), &|_| {}).await;
 
-    assert!(matches!(read, Err(DriveError::Unavailable)), "{read:?}");
+    assert!(
+        matches!(read, Err(DriveError::ListingIncomplete)),
+        "{read:?}"
+    );
     // The first page and two fresh starts.
     assert_eq!(fake.api_calls().len(), 4);
 }
@@ -471,4 +474,77 @@ async fn a_user_without_drive_is_not_connected() {
         drive.inventory(&user(), &|_| {}).await,
         Err(DriveError::NotConnected)
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn googles_structured_reasons_decide_not_the_text_around_them() {
+    // Google's documented daily project quota body: not retried, still a
+    // quota failure.
+    let daily = answer(
+        StatusCode::FORBIDDEN,
+        r#"{"error":{"errors":[{"domain":"usageLimits","reason":"dailyLimitExceeded","message":"Daily Limit Exceeded"}],"code":403,"message":"Daily Limit Exceeded"}}"#,
+    );
+    // An item refusal whose message happens to quote a rate-limit reason.
+    let denied = answer(
+        StatusCode::FORBIDDEN,
+        r#"{"error":{"errors":[{"domain":"global","reason":"insufficientFilePermissions","message":"Not userRateLimitExceeded: no access to the file"}],"code":403,"message":"The user does not have sufficient permissions for this file."}}"#,
+    );
+    // Google's scope failure carries an ErrorInfo detail.
+    let scope = answer(
+        StatusCode::FORBIDDEN,
+        r#"{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT","domain":"googleapis.com"}]}}"#,
+    );
+    let (fake, service) = connected(vec![daily, denied, scope]);
+    let drive = connections(service);
+
+    let daily = drive.inventory(&user(), &|_| {}).await;
+    let denied = drive.inventory(&user(), &|_| {}).await;
+    let scope = drive.inventory(&user(), &|_| {}).await;
+
+    assert!(matches!(daily, Err(DriveError::RateLimited)), "{daily:?}");
+    assert!(
+        matches!(denied, Err(DriveError::AccessDenied)),
+        "{denied:?}"
+    );
+    assert!(matches!(scope, Err(DriveError::MissingScope)), "{scope:?}");
+    // None of the three was retried.
+    assert_eq!(fake.api_calls().len(), 3);
+}
+
+#[tokio::test]
+async fn a_paging_error_that_is_not_about_the_token_is_not_restarted() {
+    let bad = answer(
+        StatusCode::BAD_REQUEST,
+        r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalid","location":"q","locationType":"parameter"}]}}"#,
+    );
+    let (fake, service) = connected(vec![fixture("root"), fixture("files_page1"), bad]);
+
+    let read = connections(service).inventory(&user(), &|_| {}).await;
+
+    assert!(
+        matches!(read, Err(DriveError::Upstream { status: 400 })),
+        "{read:?}"
+    );
+    assert_eq!(fake.api_calls().len(), 3);
+}
+
+#[tokio::test]
+async fn a_token_google_keeps_rejecting_fails_the_listing_as_incomplete() {
+    let rejected = answer(
+        StatusCode::BAD_REQUEST,
+        r#"{"error":{"code":400,"message":"Invalid Value","errors":[{"reason":"invalid","location":"pageToken","locationType":"parameter"}]}}"#,
+    );
+    let mut answers = vec![fixture("root")];
+    for _ in 0..3 {
+        answers.push(fixture("files_page1"));
+        answers.push(rejected.clone());
+    }
+    let (_, service) = connected(answers);
+
+    let read = connections(service).inventory(&user(), &|_| {}).await;
+
+    assert!(
+        matches!(read, Err(DriveError::ListingIncomplete)),
+        "{read:?}"
+    );
 }

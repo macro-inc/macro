@@ -685,14 +685,6 @@ pub struct ApiBytesResponse {
     pub over_limit: bool,
 }
 
-impl ApiBytesResponse {
-    /// How long the app asked callers to wait, from a `Retry-After` header
-    /// in seconds.
-    pub fn retry_after(&self) -> Option<std::time::Duration> {
-        retry_after(&self.headers)
-    }
-}
-
 impl From<ApiResponse> for ApiBytesResponse {
     fn from(response: ApiResponse) -> Self {
         Self {

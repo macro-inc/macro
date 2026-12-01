@@ -12,7 +12,9 @@ use import_drive::domain::{
 
 use super::*;
 use crate::domain::models::{DriveLoss, DriveLossCount, NotionImportReport};
-use crate::domain::ports::{DriveImportWriter, DriveTarget, ImportError, ImportVisibility};
+use crate::domain::ports::{
+    DriveImportWriter, DriveTarget, ImportError, ImportVisibility, PrivateFilingRefused,
+};
 use crate::domain::service::WorkspaceImporter;
 use model_file_type::FileType;
 
@@ -268,9 +270,49 @@ struct Macro {
     shared: Mutex<HashSet<Uuid>>,
     /// Folders with these names fail to be created, once each.
     failing_folders: Mutex<HashSet<String>>,
+    /// Right before filing the item with the first name (after the import's
+    /// own check), the owner shares the folder with the second name.
+    share_before_filing: Mutex<Option<(String, String)>>,
 }
 
 impl Macro {
+    /// The filing guard: the owner may share right before `name` is filed;
+    /// filing into a folder anyone else can reach is refused.
+    fn file(&self, name: &str, folder: Option<Uuid>) -> anyhow::Result<()> {
+        let share = self
+            .share_before_filing
+            .lock()
+            .unwrap()
+            .take_if(|(item, _)| item == name);
+        if let Some((_, shared)) = share {
+            let shared = self.folder(&shared).id;
+            self.shared.lock().unwrap().insert(shared);
+        }
+        if let Some(folder) = folder
+            && self.reachable(folder)
+        {
+            return Err(PrivateFilingRefused.into());
+        }
+        Ok(())
+    }
+
+    /// Whether `folder` or a folder above it is shared.
+    fn reachable(&self, folder: Uuid) -> bool {
+        let folders = self.folders.lock().unwrap();
+        let shared = self.shared.lock().unwrap();
+        let mut current = Some(folder);
+        while let Some(id) = current {
+            if shared.contains(&id) {
+                return true;
+            }
+            current = folders
+                .iter()
+                .find(|folder| folder.id == id)
+                .and_then(|folder| folder.parent);
+        }
+        false
+    }
+
     fn crash(&self, name: &str) -> anyhow::Result<()> {
         if self.crash_after_create.lock().unwrap().remove(name) {
             anyhow::bail!("the process stopped");
@@ -300,6 +342,7 @@ impl Macro {
     /// Store `made` under `id`, as the document service's create does.
     fn create(&self, id: Uuid, mut made: Made) -> anyhow::Result<Uuid> {
         let name = made.name.clone();
+        self.file(&name, made.folder)?;
         let stop = self
             .stop_before_ready
             .lock()
@@ -354,19 +397,7 @@ impl DriveImportWriter for Macro {
         _: &MacroUserIdStr<'static>,
         folder: Uuid,
     ) -> anyhow::Result<bool> {
-        let folders = self.folders.lock().unwrap();
-        let shared = self.shared.lock().unwrap();
-        let mut current = Some(folder);
-        while let Some(id) = current {
-            if shared.contains(&id) {
-                return Ok(true);
-            }
-            current = folders
-                .iter()
-                .find(|folder| folder.id == id)
-                .and_then(|folder| folder.parent);
-        }
-        Ok(false)
+        Ok(self.reachable(folder))
     }
     async fn folder_exists(
         &self,
@@ -379,6 +410,9 @@ impl DriveImportWriter for Macro {
             .unwrap()
             .iter()
             .any(|made| made.id == folder))
+    }
+    fn name_limit(&self, folder: bool) -> usize {
+        if folder { 100 } else { 200 }
     }
     fn file_type(&self, name: &str) -> Option<FileType> {
         let extension = name.rsplit_once('.')?.1.to_lowercase();
@@ -397,6 +431,11 @@ impl DriveImportWriter for Macro {
         if self.failing_folders.lock().unwrap().remove(name) {
             anyhow::bail!("the project service is unavailable");
         }
+        // The project service refuses longer names.
+        if name.chars().count() > 100 {
+            anyhow::bail!("the folder name is too long");
+        }
+        self.file(name, parent)?;
         let id = Uuid::now_v7();
         self.folders.lock().unwrap().push(MadeFolder {
             id,
@@ -1263,7 +1302,125 @@ async fn a_resumed_write_that_never_claimed_its_rows_fails_instead_of_completing
         .await;
 
     assert!(
-        matches!(written, Err(ImportError::NotReady(reason)) if reason.contains("never started")),
+        matches!(written, Err(ImportError::WriteNeverStarted)),
         "{written:?}"
     );
+    let error = written.unwrap_err();
+    assert_eq!(
+        crate::domain::service::notion_workspace::failure_kind(&error),
+        RunErrorKind::Interrupted
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_folder_shared_between_the_check_and_the_filing_never_gets_the_item(pool: PgPool) {
+    let owner = teammate(&pool, "drive-shared-race", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    // The owner shares Projects after the import checked it, right before
+    // the PDF is filed there.
+    *writer.share_before_filing.lock().unwrap() =
+        Some(("Brief.pdf".to_owned(), "Projects".to_owned()));
+
+    let report = import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let brief = writer.made("Brief.pdf");
+    assert_ne!(brief.folder, Some(writer.folder("Projects").id));
+    assert!(!writer.reachable(brief.folder.unwrap()));
+    // What was filed before the share stays where it was.
+    assert_eq!(
+        writer.made("Launch plan").folder,
+        Some(writer.folder("Projects").id)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deleted_private_folder_is_replaced_once_for_every_new_item(pool: PgPool) {
+    let owner = teammate(&pool, "drive-twin-deleted", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects").id;
+    writer.shared.lock().unwrap().insert(projects);
+    let mut grown = reader();
+    grown.inventory.items.push(item(
+        "1DocNotes000000001",
+        "Kickoff notes",
+        ItemKind::Document,
+        "application/vnd.google-apps.document",
+        Some("1FolderProjects0001"),
+    ));
+    grown.exports.insert(
+        ("1DocNotes000000001".to_owned(), ExportFormat::Markdown),
+        b"# Kickoff notes\n".to_vec(),
+    );
+    import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+    let first_twin = writer.made("Kickoff notes").folder.unwrap();
+    // The owner deletes the private folder.
+    writer
+        .folders
+        .lock()
+        .unwrap()
+        .retain(|folder| folder.id != first_twin);
+
+    let mut more = reader();
+    for (file, name) in [
+        ("1DocMore0000000001", "Agenda"),
+        ("1DocMore0000000002", "Minutes"),
+    ] {
+        more.inventory.items.push(item(
+            file,
+            name,
+            ItemKind::Document,
+            "application/vnd.google-apps.document",
+            Some("1FolderProjects0001"),
+        ));
+        more.exports.insert(
+            (file.to_owned(), ExportFormat::Markdown),
+            format!("# {name}\n").into_bytes(),
+        );
+    }
+    let report = import(&pool, Arc::new(more), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let agenda = writer.made("Agenda").folder.unwrap();
+    assert_eq!(writer.made("Minutes").folder, Some(agenda));
+    assert_ne!(agenda, first_twin);
+    assert!(!writer.reachable(agenda));
+    let twins = writer
+        .folders
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|folder| folder.name == "Projects" && folder.id != projects)
+        .count();
+    // The deleted twin and exactly one replacement.
+    assert_eq!(twins, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_folder_name_longer_than_folders_take_is_cut_and_its_items_follow(pool: PgPool) {
+    let owner = teammate(&pool, "drive-long-folder", Uuid::now_v7()).await;
+    let long = "Quarterly planning ".repeat(6);
+    let mut reader = reader();
+    for item in &mut reader.inventory.items {
+        if item.name == "Projects" {
+            item.name = long.clone();
+        }
+    }
+    let writer = Arc::new(Macro::default());
+
+    let report = import(&pool, Arc::new(reader), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    let folder = writer
+        .folders
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|folder| folder.name.starts_with("Quarterly"))
+        .cloned()
+        .unwrap();
+    assert_eq!(folder.name.chars().count(), 100);
+    assert_eq!(writer.made("Launch plan").folder, Some(folder.id));
 }
