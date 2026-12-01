@@ -8,7 +8,14 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { err, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
+import {
+  err,
+  errAsync,
+  ok,
+  okAsync,
+  type Result,
+  ResultAsync,
+} from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncDialog } from '../component/SyncDialog';
 import { SyncedDatabaseDialog } from './SyncedDatabaseDialog';
@@ -20,6 +27,12 @@ const world = vi.hoisted(() => ({
   /** Sync creates held until the test settles them; others succeed at once. */
   heldSyncCreates: 0,
   settle: [] as ((outcome: 'ok' | 'lost') => void)[],
+  /** Syncs the stand-in cognition has made, as GET lists them. */
+  made: [] as object[],
+  /** Ids of stopped syncs, which cognition never accepts again. */
+  stopped: new Set<string>(),
+  /** Sync creates that commit but whose response is lost. */
+  lostResponses: 0,
 }));
 
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
@@ -49,9 +62,21 @@ vi.mock('@service-cognition/database-syncs', async (original) => ({
         granola: { connected: true },
         notion: { connected: false, dataSources: [] },
       }),
-    list: () => okAsync({ syncs: [] }).map(({ syncs }) => syncs),
+    list: () => okAsync([...world.made]),
+    delete: (_databaseId: string, syncId: string) => {
+      world.made = world.made.filter(
+        (sync) => (sync as { id: string }).id !== syncId
+      );
+      world.stopped.add(syncId);
+      return okAsync(undefined);
+    },
     create: (databaseId: string, request: { id: string }) => {
       world.syncCreates.push({ databaseId, id: request.id });
+      if (world.stopped.has(request.id)) {
+        return errAsync([
+          { code: 'SYNC_ID_TAKEN', message: 'The sync id is taken' },
+        ]);
+      }
       const sync = {
         id: request.id,
         databaseId,
@@ -61,8 +86,18 @@ vi.mock('@service-cognition/database-syncs', async (original) => ({
         columns: [],
         detachedColumns: [],
         lastSyncedAt: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        createdBy: 'user-1',
       };
-      if (world.heldSyncCreates === 0) return okAsync(sync);
+      if (world.lostResponses > 0) {
+        world.lostResponses -= 1;
+        world.made.push(sync);
+        return errAsync([{ code: 'NETWORK_ERROR', message: 'lost' }]);
+      }
+      if (world.heldSyncCreates === 0) {
+        world.made.push(sync);
+        return okAsync(sync);
+      }
       world.heldSyncCreates -= 1;
       return new ResultAsync(
         new Promise<Result<typeof sync, { code: string; message: string }[]>>(
@@ -121,6 +156,9 @@ beforeEach(() => {
   world.syncCreates = [];
   world.heldSyncCreates = 0;
   world.settle = [];
+  world.made = [];
+  world.stopped = new Set();
+  world.lostResponses = 0;
   sessionStorage.clear();
   queryClient.clear();
 });
@@ -190,5 +228,46 @@ describe('sync pickers while a choice is pending', () => {
 
     expect(world.syncCreates[1]).toEqual(world.syncCreates[0]);
     world.settle[0]?.('ok');
+  });
+
+  it('adds with a new id after a sync whose response was lost is stopped', async () => {
+    world.lostResponses = 1;
+    const first = syncDialog();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+
+    syncDialog();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Stop syncing' })
+    );
+    await waitFor(() => expect(world.made).toHaveLength(0));
+    await chooseGranola();
+    await waitFor(() => expect(world.made).toHaveLength(1));
+
+    expect(world.syncCreates).toHaveLength(2);
+    expect(world.syncCreates[1]?.id).not.toBe(world.syncCreates[0]?.id);
+  });
+
+  it('renews a saved id cognition refuses as taken, and adds the table', async () => {
+    world.lostResponses = 1;
+    const first = syncDialog();
+    await chooseGranola();
+    await waitFor(() => expect(world.syncCreates).toHaveLength(1));
+    first.unmount();
+    // Stopped elsewhere, before this tab saw it listed.
+    const lostId = world.syncCreates[0]?.id ?? '';
+    world.made = [];
+    world.stopped.add(lostId);
+
+    syncDialog();
+    await chooseGranola();
+    await waitFor(() => expect(world.made).toHaveLength(1));
+
+    expect(world.syncCreates.map(({ id }) => id)).toEqual([
+      lostId,
+      lostId,
+      expect.not.stringMatching(lostId),
+    ]);
   });
 });

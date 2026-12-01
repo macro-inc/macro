@@ -17,6 +17,7 @@ import {
   createSyncedDatabase,
   discardSyncedDatabaseAttempt,
   keepSyncedDatabaseAttempt,
+  renewSyncedDatabaseAttemptSync,
   type SyncedDatabaseAttempt,
   type SyncedDatabaseFailure,
   useDatabaseSyncSources,
@@ -81,13 +82,31 @@ export function SyncedDatabaseDialog(
         span.setAttr('database.id', attempt.databaseId);
         span.setAttr('database_sync.id', attempt.syncId);
         span.setAttr('database_sync.source', source.kind);
-        const created = await createSyncedDatabase(
+        const name = syncSourceName(source, loadedSources());
+        let created = await createSyncedDatabase(
           attempt,
           source,
-          syncSourceName(source, loadedSources()),
+          name,
           props.createdFrom,
           span
         );
+        // A taken sync id (the sync was stopped meanwhile) never succeeds:
+        // retry once under a new one, in the same database.
+        if (
+          created.isErr() &&
+          created.error.idTaken &&
+          renewSyncedDatabaseAttemptSync(user, key, attempt)
+        ) {
+          span.setAttr('database_sync.id', attempt.syncId);
+          span.setAttr('database_sync.id_renewed', true);
+          created = await createSyncedDatabase(
+            attempt,
+            source,
+            name,
+            props.createdFrom,
+            span
+          );
+        }
         if (created.isErr()) span.error('Could not create a synced database');
         return created;
       }

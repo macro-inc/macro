@@ -5,6 +5,8 @@ import {
   beginSyncedDatabaseAttempt,
   createSyncedDatabase,
   discardSyncedDatabaseAttempt,
+  forgetAttemptsForSync,
+  renewSyncedDatabaseAttemptSync,
   type SyncedDatabaseAttempt,
 } from './database-syncs';
 
@@ -14,6 +16,10 @@ vi.stubGlobal('sessionStorage', {
   getItem: (key: string) => tabStorage.get(key) ?? null,
   setItem: (key: string, value: string) => tabStorage.set(key, value),
   removeItem: (key: string) => tabStorage.delete(key),
+  key: (index: number) => [...tabStorage.keys()][index] ?? null,
+  get length() {
+    return tabStorage.size;
+  },
 });
 
 /** What the stand-in services saw and will answer, in order. */
@@ -167,6 +173,7 @@ describe('createSyncedDatabase', () => {
       rateLimited: false,
       retryAfterSeconds: undefined,
       conflict: false,
+      idTaken: false,
       stale: false,
     });
     expect(attempt.databaseMade).toBe(true);
@@ -207,6 +214,7 @@ describe('createSyncedDatabase', () => {
       rateLimited: true,
       retryAfterSeconds: 20,
       conflict: false,
+      idTaken: false,
       stale: false,
     });
   });
@@ -301,5 +309,27 @@ describe('createSyncedDatabase', () => {
     expect(world.syncCreates.map(({ databaseId }) => databaseId)).toEqual([
       fresh.databaseId,
     ]);
+  });
+
+  it('forgets an attempt once its sync is listed or stopped, and renews only the saved one', () => {
+    const attempt = beginSyncedDatabaseAttempt('user-1', 'granola');
+    const takenSync = attempt.syncId;
+
+    expect(renewSyncedDatabaseAttemptSync('user-1', 'granola', attempt)).toBe(
+      true
+    );
+    expect(attempt.syncId).not.toBe(takenSync);
+    expect(beginSyncedDatabaseAttempt('user-1', 'granola')).toMatchObject({
+      databaseId: attempt.databaseId,
+      syncId: attempt.syncId,
+    });
+
+    forgetAttemptsForSync(attempt.syncId);
+    expect(beginSyncedDatabaseAttempt('user-1', 'granola').databaseId).not.toBe(
+      attempt.databaseId
+    );
+    expect(renewSyncedDatabaseAttemptSync('user-1', 'granola', attempt)).toBe(
+      false
+    );
   });
 });

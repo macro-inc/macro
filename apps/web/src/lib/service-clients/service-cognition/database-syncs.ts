@@ -22,7 +22,7 @@ import type { ListDatabaseSyncsResponse } from './generated/schemas/listDatabase
 
 /** Why a sync request failed. A rate limit says when to try again. */
 export type DatabaseSyncError = ResultError<
-  FetchWithTokenErrorCode | 'RATE_LIMITED'
+  FetchWithTokenErrorCode | 'RATE_LIMITED' | 'SYNC_ID_TAKEN'
 > & {
   /** Seconds the source asked to wait, from `Retry-After`. */
   retryAfterSeconds?: number;
@@ -41,9 +41,38 @@ export function rateLimit(
 }
 
 /** 429 keeps its `Retry-After`; anything else is classified by status. */
+/**
+ * The message cognition answers a create with when its id names another
+ * sync, a stopped one included (`DatabaseSyncError::IdTaken`): only a new id
+ * can succeed, unlike its other 409s, which a retry may clear.
+ */
+const ID_TAKEN_MESSAGE = 'the id names another sync';
+
+/** Whether a create was refused because its sync id is taken. */
+export function isIdTaken(error: ResultError<string>): boolean {
+  return error.code === 'SYNC_ID_TAKEN';
+}
+
+async function errorMessage(response: Response): Promise<unknown> {
+  try {
+    const body: unknown = await response.json();
+    return body && typeof body === 'object' && 'message' in body
+      ? body.message
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function syncErrorResponse(
   response: Response
 ): Promise<DatabaseSyncError> {
+  if (
+    response.status === 409 &&
+    (await errorMessage(response)) === ID_TAKEN_MESSAGE
+  ) {
+    return { code: 'SYNC_ID_TAKEN', message: 'The sync id is taken' };
+  }
   if (response.status !== 429) return statusError(response.status);
   const seconds = Number(response.headers.get('Retry-After'));
   return {
@@ -61,10 +90,13 @@ function syncFetch<Response extends object>(
   init: RequestInit & { trace?: SafeFetchTraceOptions }
 ): ResultAsync<Response, DatabaseSyncErrors> {
   return new ResultAsync(
-    fetchWithToken<Response, 'RATE_LIMITED'>(`${cognitionHost}${path}`, {
-      ...init,
-      errorResponseHandler: syncErrorResponse,
-    })
+    fetchWithToken<Response, 'RATE_LIMITED' | 'SYNC_ID_TAKEN'>(
+      `${cognitionHost}${path}`,
+      {
+        ...init,
+        errorResponseHandler: syncErrorResponse,
+      }
+    )
   );
 }
 

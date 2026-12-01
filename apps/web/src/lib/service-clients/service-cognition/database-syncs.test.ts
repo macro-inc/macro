@@ -53,4 +53,17 @@ describe('database sync errors', () => {
       undefined
     );
   });
+
+  it('tells a taken sync id apart from conflicts a retry may clear', async () => {
+    expect(
+      await errorFor(
+        Response.json({ message: 'the id names another sync' }, { status: 409 })
+      )
+    ).toMatchObject({ code: 'SYNC_ID_TAKEN' });
+    expect(
+      await errorFor(
+        Response.json({ message: 'connect the source first' }, { status: 409 })
+      )
+    ).toMatchObject({ code: 'CONFLICT' });
+  });
 });

@@ -8,7 +8,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import NotionIcon from '@icon/mcp-notion.svg';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { rateLimit } from '@service-cognition/database-syncs';
+import { isIdTaken, rateLimit } from '@service-cognition/database-syncs';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
 import type { DatabaseSyncFailure } from '@service-cognition/generated/schemas/databaseSyncFailure';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
@@ -30,6 +30,7 @@ import {
   createTableSync,
   deleteTableSync,
   finishTableSyncAttempt,
+  renewTableSyncAttempt,
   runTableSync,
   useDatabaseSyncSources,
   useDatabaseSyncs,
@@ -91,7 +92,7 @@ export function SyncDialog(props: {
     const key = syncSourceKey(source);
     const forDatabase = databaseId();
     const user = userId() ?? '';
-    const id = beginTableSyncAttempt(user, forDatabase, key);
+    let id = beginTableSyncAttempt(user, forDatabase, key);
     setPendingKey(key);
     const result = await Telemetry.span(
       'database.sync.create',
@@ -99,7 +100,19 @@ export function SyncDialog(props: {
         span.setAttr('database.id', forDatabase);
         span.setAttr('database_sync.id', id);
         span.setAttr('database_sync.source', source.kind);
-        const created = await createTableSync(forDatabase, id, source, span);
+        let created = await createTableSync(forDatabase, id, source, span);
+        // A taken id (a stopped sync's, say) never succeeds: retry once
+        // under a new one.
+        const renewed =
+          created.isErr() && created.error.some(isIdTaken)
+            ? renewTableSyncAttempt(user, forDatabase, key, id)
+            : undefined;
+        if (renewed) {
+          id = renewed;
+          span.setAttr('database_sync.id', id);
+          span.setAttr('database_sync.id_renewed', true);
+          created = await createTableSync(forDatabase, id, source, span);
+        }
         if (created.isErr()) span.error('Could not create a synced table');
         return created;
       }

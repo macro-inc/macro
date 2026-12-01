@@ -13,6 +13,7 @@ import { invalidateDatabase } from '@queries/storage/databases';
 import { databasesKeys } from '@queries/storage/keys';
 import {
   databaseSyncsClient,
+  isIdTaken,
   rateLimit,
 } from '@service-cognition/database-syncs';
 import type { DatabaseSync } from '@service-cognition/generated/schemas/databaseSync';
@@ -101,7 +102,14 @@ function databaseSyncsQueryOptions(databaseId: string) {
     refetchOnMount: 'always',
     refetchInterval: pollSyncList,
     reconcile: 'id',
-    queryFn: () => throwOnErr(() => databaseSyncsClient.list(databaseId)),
+    queryFn: async () => {
+      const syncs = await throwOnErr(() =>
+        databaseSyncsClient.list(databaseId)
+      );
+      // A listed sync was made, so an attempt that made it is done.
+      for (const sync of syncs) forgetAttemptsForSync(sync.id);
+      return syncs;
+    },
   });
 }
 
@@ -307,6 +315,60 @@ export function finishTableSyncAttempt(
   if (readStorage(storageKey) === id) removeStorage(storageKey);
 }
 
+/**
+ * Forget every saved attempt that made the sync `syncId`: the sync exists
+ * (a list shows it) or was stopped, so its id must never be sent again.
+ */
+export function forgetAttemptsForSync(syncId: string) {
+  try {
+    for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+      const storageKey = sessionStorage.key(index);
+      if (storageKey === null) continue;
+      const made = storageKey.startsWith(TABLE_SYNC_ATTEMPT_STORAGE_PREFIX)
+        ? readStorage(storageKey) === syncId
+        : storageKey.startsWith(ATTEMPT_STORAGE_PREFIX) &&
+          storedAttempt(storageKey)?.syncId === syncId;
+      if (made) sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // No storage: nothing kept.
+  }
+}
+
+/**
+ * Replace a saved add-table sync id the server refused as taken (a stopped
+ * sync's id is never reused) with a new one, unless another was saved since.
+ */
+export function renewTableSyncAttempt(
+  userId: string,
+  databaseId: string,
+  sourceKey: string,
+  takenId: string
+): string | undefined {
+  const storageKey = tableSyncAttemptStorageKey(userId, databaseId, sourceKey);
+  if (readStorage(storageKey) !== takenId) return undefined;
+  const id = uuidv7();
+  writeStorage(storageKey, id);
+  return id;
+}
+
+/**
+ * Give a saved synced-database attempt a new sync id after the server
+ * refused its id as taken, keeping its database; false when another attempt
+ * was saved since.
+ */
+export function renewSyncedDatabaseAttemptSync(
+  userId: string,
+  sourceKey: string,
+  attempt: SyncedDatabaseAttempt
+): boolean {
+  const storageKey = attemptStorageKey(userId, sourceKey);
+  if (!sameAttempt(storedAttempt(storageKey), attempt)) return false;
+  attempt.syncId = uuidv7();
+  writeStorage(storageKey, attempt);
+  return true;
+}
+
 /** Why a synced database was not finished. */
 export type SyncedDatabaseFailure = {
   /** The step that failed: making the database, or adding its sync. */
@@ -320,6 +382,8 @@ export type SyncedDatabaseFailure = {
    * connected, or the database changed meanwhile.
    */
   conflict: boolean;
+  /** Whether the attempt's sync id is taken, so only a new id can succeed. */
+  idTaken: boolean;
   /**
    * Whether the attempt's database can no longer be used (trashed, moved
    * into a project, or gone), so retrying it can't succeed.
@@ -337,6 +401,7 @@ function failure(
     rateLimited: limited !== undefined,
     retryAfterSeconds: limited?.retryAfterSeconds,
     conflict: errors.some((error) => error.code === 'CONFLICT'),
+    idTaken: step === 'sync' && errors.some(isIdTaken),
     stale:
       step === 'database' &&
       errors.some((error) =>
@@ -425,6 +490,7 @@ export function runTableSync(databaseId: string, syncId: string) {
 export function deleteTableSync(databaseId: string, syncId: string) {
   return databaseSyncsClient.delete(databaseId, syncId).map(() => {
     awaitedRuns.delete(syncId);
+    forgetAttemptsForSync(syncId);
     updateList(databaseId, (syncs) =>
       syncs.filter((sync) => sync.id !== syncId)
     );
