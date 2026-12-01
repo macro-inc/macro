@@ -562,6 +562,28 @@ fn agents_a_task_inherits_from_its_project_say_so() {
     );
 }
 
+#[test]
+fn an_inherited_task_s_reply_says_how_to_stop_project_work() {
+    let project = Uuid::now_v7();
+    let inherited = TaskAssignment::from_update(
+        Uuid::now_v7(),
+        &EntityPropertyUpdatedMetadata {
+            inherited_from_project: Some(project),
+            ..update()
+        },
+        None,
+    )
+    .unwrap();
+    let assigned = TaskAssignment::from_update(Uuid::now_v7(), &update(), None).unwrap();
+
+    assert_eq!(
+        working_reply(&inherited.origin),
+        "Working on this task… I'm assigned to its project, so every task added there \
+         starts my work. Remove me from the project's assignees to stop that."
+    );
+    assert_eq!(working_reply(&assigned.origin), "Working on this task…");
+}
+
 #[tokio::test]
 async fn an_agent_s_assignment_too_deep_in_a_chain_is_declined_in_the_task_discussion() {
     use crate::domain::service::*;

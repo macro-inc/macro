@@ -243,7 +243,7 @@ where
             discussion_id,
             invocation.access().clone(),
             messages,
-            WORKING_REPLY.to_owned(),
+            working_reply(&assignment.origin).to_owned(),
         )
         .await?
         else {
@@ -383,8 +383,24 @@ fn task_reference(parent: &MessageParent, title: &str) -> String {
     format!("<m-document-mention>{task_reference}</m-document-mention>")
 }
 
-/// What the agent says in the task's discussion when it starts on it.
-const WORKING_REPLY: &str = "Working on this task…";
+/// What the agent says in the task's discussion when it starts on it. A task
+/// it inherited from a project says why, since nobody assigned it this one:
+/// every task added to a project its agents are assigned to starts their work.
+fn working_reply(origin: &TriggerOrigin) -> &'static str {
+    match origin {
+        TriggerOrigin::ProjectInherited { .. } => {
+            "Working on this task… I'm assigned to its project, so every task added \
+             there starts my work. Remove me from the project's assignees to stop that."
+        }
+        TriggerOrigin::Mentioned { .. }
+        | TriggerOrigin::Conversation { .. }
+        | TriggerOrigin::TaskAssigned { .. }
+        | TriggerOrigin::Requested { .. }
+        | TriggerOrigin::Dispatched { .. }
+        | TriggerOrigin::Routine { .. }
+        | TriggerOrigin::Unknown => "Working on this task…",
+    }
+}
 
 /// What the agent says instead when an agent assigned the task from a chain of
 /// agent runs already as deep as allowed.
