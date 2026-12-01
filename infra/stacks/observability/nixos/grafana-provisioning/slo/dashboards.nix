@@ -214,12 +214,15 @@ let
     {
       type = "timeseries";
       title = "Burn rate, last hour";
-      description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The load balancer's counts reach Mimir 10 to 15 minutes late.";
+      description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The graph ends 15 minutes ago, as the load balancer's counts reach Mimir 10 to 15 minutes late; the alerts read CloudWatch and are not delayed.";
       datasource = prometheus;
       # A point every 5 minutes at most, the buckets' size, and close enough
       # on 30 days (Mimir's retention) that each bucket is in some point's hour.
       interval = "5m";
       maxDataPoints = 2000;
+      # Ends 15 minutes ago: the load balancer's counts reach Mimir 10 to 15
+      # minutes late, so a later point would count an hour still arriving.
+      timeShift = "15m";
       inherit gridPos;
       targets = [
         (burn "aburn" "Availability" "availability")

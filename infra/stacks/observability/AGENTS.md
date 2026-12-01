@@ -59,7 +59,8 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   to `"spans"` once its prod traces arrive. A new service, a moved target group or
   a changed latency bound also needs its target group tagged `project = alb.project`
   and `nix run .#backfill-alb` (infra/k8s/observability/cluster) after the render
-  is live, or its dashboards start empty. The response steps are in
+  is live, or its dashboards show no history for it (a new latency bound: a
+  budget that looks spent). The response steps are in
   `docs/runbooks/slo.md`.
 - Change an Email Focus rollout check: edit `grafana-provisioning/email-focus.nix`;
   its rules and the `Email Focus rollout` dashboard both read it. No Datadog copy.
