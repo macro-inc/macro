@@ -129,6 +129,7 @@ word docs, Illustrator/Photoshop files).
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
+- Task creates share `inbound::axum_router::create_task::create_task` (REST `POST /documents/create_task` and GraphQL `createTask`). `create_task_once` takes a client-chosen UUIDv7 and, when the id is in use, succeeds only for a live task of the same owner (a retried create), refusing anything else as a conflict.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`

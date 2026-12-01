@@ -53,6 +53,7 @@ use super::{
     create_document::create_document_internal_handler, documents_router,
 };
 
+mod create_task_once;
 #[cfg(feature = "ai_tools")]
 mod design_files;
 #[cfg(feature = "ai_tools")]
@@ -167,6 +168,14 @@ struct FakeDocumentService {
     upload_url: Mutex<Option<String>>,
     /// The file type documents report; PDF when unset.
     file_type: Mutex<Option<FileType>>,
+    /// The subtype documents report.
+    document_sub_type: Mutex<Option<document_sub_type::DocumentSubType>>,
+    /// When documents report they were deleted.
+    document_deleted_at: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
+    /// Whether basic document reads find nothing.
+    document_missing: Mutex<bool>,
+    /// Whether creating a document answers that its id is in use.
+    create_conflict: Mutex<bool>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -261,6 +270,9 @@ impl DocumentService for FakeDocumentService {
             .lock()
             .expect("internal get calls lock poisoned")
             .push(document_id.to_string());
+        if *self.document_missing.lock().unwrap() {
+            return Err(DocumentError::NotFound(document_id.to_string()));
+        }
 
         Ok(DocumentBasic {
             document_id: document_id.to_string(),
@@ -281,12 +293,12 @@ impl DocumentService for FakeDocumentService {
                     .as_str()
                     .to_string(),
             ),
-            sub_type: None,
+            sub_type: *self.document_sub_type.lock().unwrap(),
             branched_from_id: None,
             branched_from_version_id: None,
             document_family_id: None,
             project_id: None,
-            deleted_at: None,
+            deleted_at: self.document_deleted_at.lock().unwrap().clone(),
         })
     }
 
@@ -391,6 +403,11 @@ impl DocumentService for FakeDocumentService {
                 file_type: document.file_type,
                 project_id: document.project_id,
             });
+        if *self.create_conflict.lock().unwrap() {
+            return Err(DocumentError::Conflict(
+                "document id is already in use".into(),
+            ));
+        }
 
         let mut response = create_document_response(principal.owner());
         response.document_response.presigned_url = self
