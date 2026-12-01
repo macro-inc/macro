@@ -688,6 +688,7 @@ dependencies = [
  "base64 0.22.1",
  "bot_id",
  "bots",
+ "brain_gateway",
  "calendar_events",
  "call",
  "capsolver_emulator",
@@ -3817,6 +3818,34 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "brain_gateway"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "ai_usage",
+ "axum",
+ "axum-extra",
+ "bytes",
+ "chrono",
+ "futures",
+ "lazy-regex",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tower 0.5.3",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -7879,6 +7908,7 @@ dependencies = [
  "redis",
  "reqwest 0.13.4",
  "rootcause",
+ "rustls",
  "schemars 1.2.1",
  "scraper",
  "serde",
@@ -7892,6 +7922,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
@@ -10907,6 +10938,7 @@ name = "hosted_runtimes"
 version = "0.1.0"
 dependencies = [
  "async-stripe",
+ "aws-sdk-s3",
  "axum",
  "bot_id",
  "chrono",
@@ -10920,6 +10952,7 @@ dependencies = [
  "harness_id",
  "harnesses",
  "macro_authorization",
+ "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
  "macro_user_id",
@@ -10931,6 +10964,7 @@ dependencies = [
  "pairing_id",
  "proptest",
  "rootcause",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",
