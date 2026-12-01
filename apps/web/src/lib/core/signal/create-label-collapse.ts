@@ -108,11 +108,27 @@ function rowItems(element: Element): Element[] {
   );
 }
 
+/** An item's laid-out size, unaffected by transforms. */
+function boxSize(item: Element): string {
+  if (item instanceof HTMLElement)
+    return `${item.offsetWidth}x${item.offsetHeight}`;
+  const rect = item.getBoundingClientRect();
+  return `${rect.width}x${rect.height}`;
+}
+
 /**
- * Calls `onChange` when an item of the row resizes, or elements come and go
+ * Calls `onChange` when an item of the row resizes, or items come and go
  * anywhere in it (a control a group shows only on some tabs). Returns a
  * function that drops the changes made since the last call, so the caller's
  * own collapsing does not report itself.
+ *
+ * Only what can change the fit counts: an item whose size differs from the
+ * one last seen, or a changed set of items. Observing an item reports its
+ * size once, and a control the collapse remounts (a Button whose tooltip
+ * comes and goes with its label) is a new item after every measure; other
+ * nodes come and go without moving anything (the marker a tooltip's portal
+ * leaves in the row while it is open). Counting either measured again every
+ * frame, remounting the control each time.
  */
 function watchChildren(
   row: Accessor<HTMLElement | undefined>,
@@ -122,30 +138,40 @@ function watchChildren(
   createEffect(
     on(row, (element) => {
       if (!element) return;
-      const sizes = new ResizeObserver(onChange);
+      const seen = new WeakMap<Element, string>();
+      const sizes = new ResizeObserver((entries) => {
+        let changed = false;
+        for (const { target } of entries) {
+          const size = boxSize(target);
+          if (seen.get(target) === size) continue;
+          seen.set(target, size);
+          changed = true;
+        }
+        if (changed) onChange();
+      });
       let observed: Element[] = [];
-      // Observing reports each item's size once, which measures again, so
-      // only a changed set of items is observed anew.
+      /** Observes the row's items anew when they changed, and says whether they did. */
       const observeChildren = () => {
         const items = rowItems(element);
         if (
           items.length === observed.length &&
           items.every((item, index) => item === observed[index])
         )
-          return;
+          return false;
         observed = items;
         sizes.disconnect();
         for (const item of items) sizes.observe(item);
+        return true;
       };
       const children = new MutationObserver(() => {
-        observeChildren();
-        onChange();
+        if (observeChildren()) onChange();
       });
       observeChildren();
       children.observe(element, { childList: true, subtree: true });
       skipPending = () => {
         children.takeRecords();
         observeChildren();
+        for (const item of observed) seen.set(item, boxSize(item));
       };
       onCleanup(() => {
         sizes.disconnect();

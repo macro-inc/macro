@@ -65,7 +65,10 @@ header, which hides Sort and then Filter, CRM's list header, which hides its
 view options, Visibility's label, Visibility, its filters and then its title
 before New or Search would leave the pane, Calendar's
 period controls, which show Today as its icon first, Email's phone reply buttons) or the split header's
-`PriorityCollapse`, never a new measurement. Preserve specialized editor toolbars. A touch header
+`PriorityCollapse`, never a new measurement. A control that drops its label
+keeps one element: give its Button a tooltip that is disabled while the label
+shows (`{ content, disabled: !iconOnly }`), not one that appears on collapse,
+since a Button that gains or loses a tooltip remounts. Preserve specialized editor toolbars. A touch header
 belongs to its view's mobile view, which lists every island it shows. A new one
 shows Back, the title (tap it for the title menu), and Info, with other actions
 in the title menu, as the email thread's does. A header split from a shared one

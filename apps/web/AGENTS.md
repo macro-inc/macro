@@ -278,6 +278,14 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
+`createLabelCollapse` settles: the CRM `header-collapse` fixture (a real
+`ListHeader` laid out like Companies, with the real Visibility filter) checks
+that a narrowed header stops changing once collapsed, with Visibility as its
+icon alone and with a control the collapse remounts, that their tooltips show
+and stay open, and that labels come back and go again as the pane widens and
+narrows; backend-free:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts header-collapse.browser.e2e.ts`.
+
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
 that leave it as written, while a typed name searches by name and an address
