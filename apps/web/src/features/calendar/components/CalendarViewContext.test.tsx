@@ -7,11 +7,14 @@ import {
   OCCURRENCE_FOCUS_TIMEOUT_MS,
   useCalendarFocus,
 } from '@app/features/calendar-view/calendar-focus-target';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import type { CalendarOccurrenceMove } from '@queries/calendar/graphql/mutations';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCalendarComposerSession } from '../primitives/create-calendar-composer-session';
+import { createCalendarPanelState } from '../primitives/create-calendar-panel-state';
 import type { CalendarEvent } from '../types';
 import {
   CalendarViewContextProvider,
@@ -32,6 +35,21 @@ const moves = vi.hoisted(() => ({
   listeners: new Set<(move?: CalendarOccurrenceMove) => void>(),
 }));
 
+const entry = vi.hoisted(() => ({
+  saved: {} as Record<string, unknown>,
+  captors: new Map<string, () => unknown>(),
+}));
+vi.mock('@components/app/split-layout/layoutUtils', () => ({
+  useSplitPanelOrThrow: () => ({
+    handle: {
+      currentEntryState: () => entry.saved,
+      registerEntryStateCaptor: (key: string, captor: () => unknown) => {
+        entry.captors.set(key, captor);
+        return () => entry.captors.delete(key);
+      },
+    },
+  }),
+}));
 vi.mock('@queries/calendar/team-cache', () => ({
   subscribeToTeamCalendarReset: (onReset: () => void) => {
     teamReset.fire = onReset;
@@ -624,5 +642,199 @@ describe('details opened on an event that was just moved', () => {
     view().refreshSelectedEventFromPage(page(movedInstance), true);
 
     expect(view().selectedEvent()).toBe(movedInstance);
+  });
+});
+
+// Exercise the real split entry captor with the same adapter the composer host uses.
+describe('pinned event entry restoration', () => {
+  const first = {
+    ...EVENT,
+    id: 'first',
+    eventId: 'first',
+    occurrenceKey: 'first-key',
+    start: '2026-11-19T10:00:00+00:00',
+    end: '2026-11-19T11:00:00+00:00',
+    allDay: false,
+    sourceCalendarIds: ['visible'],
+  };
+  const second = {
+    ...first,
+    id: 'second',
+    eventId: 'first',
+    occurrenceKey: 'second-key',
+  };
+  const range = {
+    start: new Date('2026-11-19T00:00:00+00:00'),
+    end: new Date('2026-11-20T00:00:00+00:00'),
+  };
+  const page = (...events: CalendarEvent[]) =>
+    new Map(events.map((event) => [event.id, event]));
+  let view!: ReturnType<typeof useCalendarView>;
+  let panels!: ReturnType<typeof createCalendarPanelState>;
+  const mount = () => {
+    render(() => (
+      <CalendarFocusContextProvider>
+        <CalendarViewContextProvider>
+          <Probe />
+        </CalendarViewContextProvider>
+      </CalendarFocusContextProvider>
+    ));
+  };
+  function Probe() {
+    view = useCalendarView();
+    const [pinnedOccurrence, setPinnedOccurrence] = useEntryState<
+      { eventId: string; occurrenceKey: string } | undefined
+    >('calendar.pinnedOccurrence', { default: undefined });
+    panels = createCalendarPanelState({
+      event: view.selectedEvent,
+      sessions: createCalendarComposerSession({
+        confirmDiscard: async () => true,
+      }),
+      open: async () => undefined,
+      pinnedOccurrence,
+      setPinnedOccurrence,
+      invalidatedOccurrence: view.invalidatedOccurrence,
+    });
+    return null;
+  }
+  const capture = () => {
+    entry.saved = Object.fromEntries(
+      [...entry.captors].map(([key, captor]) => [key, captor()])
+    );
+    cleanup();
+  };
+  beforeEach(() => {
+    entry.saved = {};
+    entry.captors.clear();
+    creates.creating.clear();
+    moves.moving.clear();
+  });
+  afterEach(() => cleanup());
+
+  it('restores an occurrence only after selection matches and then follows live selection', () => {
+    mount();
+    view.selectEvent(first, document.createElement('a'));
+    panels.setCardPinned(true);
+    expect(panels.leftPanelPinned()).toBe(true);
+    capture();
+    expect(entry.saved['calendar.pinnedOccurrence']).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+
+    mount();
+    expect(panels.leftPanelPinned()).toBe(false);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(false);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+    view.closeEventDetails();
+    view.selectEvent(first, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(true);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(true);
+    capture();
+    expect(entry.saved['calendar.pinnedOccurrence']).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'second-key',
+    });
+  });
+
+  it('keeps intent through non-authoritative closure and clears it when ready page data proves absence', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    view.selectEvent(first, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), false);
+    expect(panels.leftPanelPinned()).toBe(true);
+    view.closeEventDetails();
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(view.invalidatedOccurrence()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'first-key',
+    });
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toBeUndefined();
+  });
+
+  it.each([
+    undefined,
+    {
+      start: new Date('2026-12-01T00:00:00+00:00'),
+      end: new Date('2026-12-02T00:00:00+00:00'),
+    },
+  ])(
+    'retains pin intent when a ready page cannot prove this occurrence is missing: %s',
+    (otherRange) => {
+      entry.saved = {
+        'calendar.pinnedOccurrence': {
+          eventId: 'first',
+          occurrenceKey: 'first-key',
+        },
+      };
+      mount();
+      view.selectEvent(first, document.createElement('a'));
+      view.refreshSelectedEventFromPage(page(), true, undefined, otherRange);
+      expect(view.invalidatedOccurrence()).toBeUndefined();
+      expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+        entry.saved['calendar.pinnedOccurrence']
+      );
+    }
+  );
+
+  it('keeps the restored occurrence when a different selection disappears or an agenda row closes', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    view.selectEvent(second, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(view.invalidatedOccurrence()).toEqual({
+      eventId: 'first',
+      occurrenceKey: 'second-key',
+    });
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('button'), 'agenda');
+    view.refreshSelectedEventFromPage(page(), true);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+  });
+  it('does not invalidate intent for team projection shortcuts or explicit unpin followed by selection', () => {
+    entry.saved = {
+      'calendar.pinnedOccurrence': {
+        eventId: 'first',
+        occurrenceKey: 'first-key',
+      },
+    };
+    mount();
+    const projected = {
+      ...first,
+      teamProjection: { ownerId: 'one', kind: 'details' as const },
+    };
+    view.selectEvent(projected, document.createElement('a'));
+    view.refreshSelectedEventFromPage(page(), true, undefined, range);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toEqual(
+      entry.saved['calendar.pinnedOccurrence']
+    );
+    view.selectEvent(first, document.createElement('a'));
+    panels.setCardPinned(false);
+    view.selectEvent(second, document.createElement('a'));
+    expect(panels.leftPanelPinned()).toBe(false);
+    expect(entry.captors.get('calendar.pinnedOccurrence')?.()).toBeUndefined();
   });
 });

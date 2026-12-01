@@ -622,8 +622,12 @@ function CalendarPageHost(props: {
         // metadata are ready to render.
         calendarView.refreshSelectedEventFromPage(
           eventsById,
-          props.data.occurrencesQuery.isSuccess && !props.data.isLoading(),
-          (id) => props.grid.eventElements.get(id)
+          props.data.occurrencesQuery.isSuccess &&
+            !props.data.occurrencesQuery.isPlaceholderData &&
+            !props.data.isLoading() &&
+            !props.data.isSyncing(),
+          (id) => props.grid.eventElements.get(id),
+          props.grid.dateInfo()
         );
       }
     )

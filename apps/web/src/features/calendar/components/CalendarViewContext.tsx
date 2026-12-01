@@ -1,6 +1,7 @@
 import { useCalendarFocus } from '@app/features/calendar-view/calendar-focus-target';
 import { beginInteraction } from '@app/observability/flow';
 import { createAssertedContextProvider } from '@core/context/createContext';
+import { parseLocalDate } from '@core/util/local-date';
 import {
   type CalendarOccurrenceMove,
   type CalendarOccurrenceRef,
@@ -20,6 +21,7 @@ import {
   onCleanup,
   type ParentProps,
 } from 'solid-js';
+import type { CalendarDateRange } from '../context/calendar-navigation-context';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
 import {
   type CalendarEvent,
@@ -231,6 +233,31 @@ export function selectionOnPage<Shown extends OccurrenceRef>(
   );
 }
 
+function occurrenceIntersectsRange(
+  event: CalendarEvent,
+  range: CalendarDateRange
+) {
+  const start = event.allDay
+    ? parseLocalDate(event.start)?.getTime()
+    : Date.parse(event.start);
+  const end = event.allDay
+    ? parseLocalDate(event.end)?.getTime()
+    : Date.parse(event.end);
+  if (
+    start === undefined ||
+    end === undefined ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end < start ||
+    (event.allDay && end === start)
+  )
+    return false;
+  return (
+    start < range.end.getTime() &&
+    (end > range.start.getTime() ||
+      (start === end && start >= range.start.getTime()))
+  );
+}
 export const [CalendarViewContextProvider, useCalendarView] =
   createAssertedContextProvider(
     'CalendarViewContext',
@@ -249,6 +276,10 @@ export const [CalendarViewContextProvider, useCalendarView] =
       const selection = createCalendarEventSelection(
         props.onFocusedEventIdChange
       );
+      // Only a ready page's missing grid occurrence can revoke saved pin intent.
+      const [invalidatedOccurrence, setInvalidatedOccurrence] = createSignal<
+        CalendarOccurrenceRef | undefined
+      >();
       const calendarFocus = useCalendarFocus();
       // A selection made while a row waits for its chip wins over that row.
       const selectEvent: typeof selection.select = (...args) => {
@@ -338,7 +369,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
       const refreshSelectedEventFromPage = (
         eventsById: ReadonlyMap<string, CalendarEvent>,
         rangeIsCurrent: boolean,
-        chipFor?: (id: string) => HTMLElement | undefined
+        chipFor?: (id: string) => HTMLElement | undefined,
+        currentRange?: CalendarDateRange
       ) => {
         const selected = selection.event();
         if (!selected) return;
@@ -372,6 +404,19 @@ export const [CalendarViewContextProvider, useCalendarView] =
           selection.origin() === 'grid'
         ) {
           // Agenda selections can be outside the visible grid's date range.
+          // A team projection shortcut is not authoritative about its source.
+          if (
+            rangeIsCurrent &&
+            !selected.teamProjection &&
+            currentRange &&
+            occurrenceIntersectsRange(selected, currentRange) &&
+            isCalendarEventVisible(selected, isSourceVisible)
+          ) {
+            setInvalidatedOccurrence({
+              eventId: selected.eventId,
+              occurrenceKey: selected.occurrenceKey,
+            });
+          }
           closeEventDetails();
         }
       };
@@ -414,6 +459,7 @@ export const [CalendarViewContextProvider, useCalendarView] =
         setSourceVisibility,
         setSourcesVisibility,
         selectedEvent: selection.event,
+        invalidatedOccurrence,
         selectedEventAnchor: selection.anchor,
         setPeriodView: (periodView: CalendarPeriodView) => {
           setPreferences('periodView', periodView);
