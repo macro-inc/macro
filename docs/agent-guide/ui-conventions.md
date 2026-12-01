@@ -102,7 +102,12 @@ retain the open menu and focused row; the explicit icon blurs and fades to a pla
 green check after the clipboard write succeeds, then resets after the last copy.
 Labels remain unchanged and success toasts do not appear. A failed copy keeps the
 original icon and reports the error. The same behavior applies to mobile action
-sheets. Ordinary actions close immediately without waiting; desktop Change icon
+sheets and to every copy button that stays on screen (share dialogs, the header
+Copy Share Link button, settings, popovers). Only a copy whose control
+disappears (a keyboard shortcut, the command menu, a menu or sheet that closes)
+confirms with a `Link copied to clipboard` toast. On desktop, the header Copy
+Share Link tooltip explains that sending the link in a Macro message updates
+recipients' access. Ordinary actions close immediately without waiting; desktop Change icon
 and Add tag open the existing pickers inside submenus instead.
 
 ## Entity icons and colors

@@ -447,7 +447,7 @@ and tablet.
 Their information panel starts closed and opens as a floating bubble at every
 width, without shrinking the record content. Click outside the bubble or use
 the toggle to dismiss it; the open state is not restored on a later visit.
-It copies the record's direct URL and shows a confirmation toast; this is also
+It copies the record's direct URL and its icon turns into a check (no toast); this is also
 available in the embedded company and contact breadcrumb header.
 
 The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
