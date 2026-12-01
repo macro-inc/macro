@@ -4264,6 +4264,102 @@
         }
       }
     },
+    "/call/settings": {
+      "get": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `GET /call/settings`.",
+        "operationId": "get_call_recording_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `PUT /call/settings`. Calls already running keep the choices\nthey started with.",
+        "operationId": "set_call_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/webhook": {
       "post": {
         "tags": ["call::inbound::axum_router"],
@@ -37257,6 +37353,21 @@
           }
         }
       },
+      "CallRecordingSettings": {
+        "type": "object",
+        "description": "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started.",
+        "required": ["recordingEnabled", "participantNotice"],
+        "properties": {
+          "participantNotice": {
+            "type": "boolean",
+            "description": "Tell everyone else who joins that the call is recorded. Has no effect\nwhile recording is off."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Record and transcribe calls. Off starts no recording, transcript or\nAI summary."
+          }
+        }
+      },
       "CallStatus": {
         "type": "string",
         "description": "Viewer-relative attendance status for a call record.\nSerializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.",
@@ -37271,7 +37382,8 @@
           "callId",
           "token",
           "roomName",
-          "serverUrl"
+          "serverUrl",
+          "recordingNotice"
         ],
         "properties": {
           "callId": {
@@ -37287,6 +37399,10 @@
           "participantId": {
             "type": "string",
             "description": "RTC participant identity."
+          },
+          "recordingNotice": {
+            "type": "boolean",
+            "description": "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
           },
           "roomName": {
             "type": "string",

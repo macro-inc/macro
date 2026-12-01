@@ -245,6 +245,7 @@ impl PgCallRepo {
         &self,
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
+        recording: CallRecordingSettings,
     ) -> Result<(Call, bool), CallError> {
         let mut tx = self.pool.begin().await?;
         let meeting = sqlx::query!(
@@ -279,10 +280,11 @@ impl PgCallRepo {
         )
         .await?;
         let call = sqlx::query!(
-            r#"INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id)
-               VALUES ($1, NULL, $2, $3, $4, FALSE, $5)
+            r#"INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id, recording_enabled, participant_notice)
+               VALUES ($1, NULL, $2, $3, $4, FALSE, $5, $6, $7)
                RETURNING id, channel_id, room_name, created_by, created_at, egress_id"#,
             call_id, room_name, meeting.user_id, share_permission_id, meeting_id,
+            recording.recording_enabled, recording.participant_notice,
         ).fetch_one(tx.as_mut()).await?;
         sqlx::query!(
             "UPDATE call_meetings SET active_call_id = $1 WHERE id = $2",

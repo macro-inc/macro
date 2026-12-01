@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO call_recording_settings (user_id, recording_enabled, participant_notice)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (user_id) DO UPDATE\n            SET recording_enabled = EXCLUDED.recording_enabled,\n                participant_notice = EXCLUDED.participant_notice,\n                updated_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1ef0535fc1125732bd6b2ab78924123a1e5cdcea10333f3432d6f52f28d2d09"
+}
