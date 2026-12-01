@@ -204,17 +204,33 @@ it('keeps the mobile reply open when saving its working copy fails', async () =>
   expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
 });
 
-it('leaves a phone reply from Back while its draft is still loading', () => {
-  const context = createComposeContext();
-  context.drafts.readDraft = () => new Promise(() => {});
-  const state = mount('draft', 'Unsent reply', context);
+it.each([
+  {
+    load: 'still loading',
+    read: () => new Promise<never>(() => {}),
+    shown: () => screen.findByRole('status', { name: 'Loading draft' }),
+  },
+  {
+    load: 'failed',
+    read: async () => {
+      throw new Error('cache worker timeout: read');
+    },
+    shown: () => screen.findByRole('alert'),
+  },
+])(
+  'leaves a phone reply from Back when its draft load is $load',
+  async ({ read, shown }) => {
+    const context = createComposeContext();
+    context.drafts.readDraft = read;
+    const state = mount('draft', 'Unsent reply', context);
 
-  expect(screen.getByRole('status', { name: 'Loading draft' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+    await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
 
-  expect(state.onClose).toHaveBeenCalledOnce();
-  expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
-});
+    expect(state.onClose).toHaveBeenCalledOnce();
+    expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
+  }
+);
 
 it('opens a phone reply draft from Retry after its load failed', async () => {
   const context = createComposeContext();

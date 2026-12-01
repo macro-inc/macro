@@ -13,7 +13,7 @@ import { ComposerSurface } from '@ui';
 import { createResource, createSignal, type JSX, Show } from 'solid-js';
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { DraftBackMenu } from '../components/draft-back-menu';
-import { DraftLoadError } from '../components/draft-load-error';
+import { DraftLoadError } from '../components/draft-load-states';
 import { DraftSyncStatus } from '../components/draft-sync-status';
 import { EmailScheduleBar } from '../components/email-schedule-summary';
 import { SignaturePreview } from '../components/signature-preview';
@@ -344,8 +344,8 @@ function LoadedEmailComposeView(
 }
 
 /**
- * The composer's card: the chat composer's surface on desktop, the full frame
- * on touch. `footer` sits under the card.
+ * The composer's card, the chat composer's surface, with `footer` under it.
+ * Phones have no card: the composer fills the frame.
  */
 function ComposeCard(props: { children: JSX.Element; footer?: JSX.Element }) {
   return (
@@ -393,7 +393,7 @@ function ComposeDraftSkeleton() {
     <ListSkeleton.Root label="Loading draft">
       <div class="flex flex-col gap-4">
         <div class="flex flex-col">
-          <div class="flex min-h-12 items-center border-b border-edge-muted touch:hidden">
+          <div class="flex min-h-12 items-center border-b border-edge-muted mobile:hidden">
             <ListSkeleton.Bar class="h-6 w-40" />
           </div>
           <div class="flex min-h-12 items-center border-b border-edge-muted">
