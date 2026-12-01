@@ -44,13 +44,14 @@ const released = () =>
     window.addEventListener('release-held', () => resolve(), { once: true });
   });
 
-// Focus comes back to a record's row once the dialog closes.
-const returnFocus = (recordId: string) => {
-  const row = document.querySelector<HTMLElement>(
-    `[data-record-row="${recordId}"]`
-  );
-  row?.focus();
-  return !!row;
+// Focus comes back once the dialog closes: to the row of the record kept, or
+// else to the first record's, where the merge was opened.
+const returnFocus = (keptId: string | undefined) => {
+  document
+    .querySelector<HTMLElement>(
+      `[data-record-row="${keptId ?? RECORDS[recordType][0]!.id}"]`
+    )
+    ?.focus();
 };
 
 const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {

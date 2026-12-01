@@ -61,14 +61,16 @@ export type MergeDialogProps = {
   /** Why a merge closed while it waited didn't finish, once it answers. */
   onClosedMergeFailed: (message: string) => void;
   /**
-   * Once the dialog has closed, focus goes back to a record's row: the one
-   * that stays after a merge, else the one the merge was opened from. Answers
-   * whether it took focus.
+   * Puts focus back once the dialog has closed, with the record that stays
+   * when it closed on a merge.
    */
-  returnFocus?: (recordId: string) => boolean;
+  returnFocus?: (keptId: string | undefined) => void;
 };
 
 type Step = 'pick' | 'keep' | 'review';
+
+/** A confirm runs, and the mutation queue may hold it to send later. */
+type CommitState = 'idle' | 'sending' | 'held';
 
 /**
  * How long a merge held while online waits before the dialog says so and can
@@ -233,13 +235,13 @@ export function MergeDialog(props: MergeDialogProps) {
   // to send the same command, so the choice stays until a new review.
   const [attempted, setAttempted] = createSignal<MergeSharingChoice>();
   const [notice, setNotice] = createSignal<string>();
-  const [pending, setPending] = createSignal(false);
   // A merge the mutation queue holds (offline, during a cache owner handoff,
   // behind other queued writes) is sent later and runs once. The dialog can
   // close meanwhile; the answer still reaches the person.
-  const [held, setHeld] = createSignal(false);
+  const [commit, setCommit] = createSignal<CommitState>('idle');
+  const pending = () => commit() !== 'idle';
   const heldAWhile = deferredGate(
-    () => pending() && held(),
+    () => commit() === 'held',
     HELD_ONLINE_NOTICE_MS
   );
   const browserOffline = createBrowserOfflineSignal();
@@ -362,8 +364,7 @@ export function MergeDialog(props: MergeDialogProps) {
     const current = review();
     if (current.t !== 'ready' || pending()) return;
     closedWhileWaiting = false;
-    setHeld(false);
-    setPending(true);
+    setCommit('sending');
     setNotice(undefined);
     // The confirm is disabled while it runs, so focus waits on the dialog.
     focusSoon(() => shell);
@@ -376,10 +377,9 @@ export function MergeDialog(props: MergeDialogProps) {
         requestKey: current.requestKey,
         sharingRules,
       },
-      () => setHeld(true)
+      () => setCommit('held')
     );
-    setPending(false);
-    setHeld(false);
+    setCommit('idle');
     // Closed while it waited for the connection: the host announces the
     // answer, as it announces every finished merge.
     if (closedWhileWaiting) {
@@ -453,12 +453,13 @@ export function MergeDialog(props: MergeDialogProps) {
     <Dialog
       open={props.open}
       onOpenChange={(open) => !open && close()}
-      // The control that opened the merge, a menu item or a toolbar button,
-      // may be gone by now, and focus would fall to the page.
+      // A modal dialog returns focus only to its trigger, and a merge opens
+      // from a menu item or a toolbar button: without this, focus falls to the
+      // page.
       onCloseAutoFocus={(event) => {
-        if (isMobile()) return;
-        const target = mergedInto ?? props.records[0]?.id;
-        if (target && props.returnFocus?.(target)) event.preventDefault();
+        if (isMobile() || !props.returnFocus) return;
+        event.preventDefault();
+        props.returnFocus(mergedInto);
       }}
       position="center"
       visibleScrim

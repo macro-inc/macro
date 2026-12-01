@@ -92,7 +92,7 @@ export function createCrmEntityActionItems() {
         onClick: () =>
           openMerge(merging, {
             onMerged: () => soup.selection.clear(),
-            returnFocus: (id) => returnFocusToRow(soup, id),
+            returnFocus: returnFocusToRow(soup, merging),
           }),
       });
     }

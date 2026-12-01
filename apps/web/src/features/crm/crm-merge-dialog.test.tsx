@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   failure: vi.fn(),
   account: 'account-1' as string | undefined,
   openWithSplit: vi.fn(),
-  returnFocus: vi.fn((_recordId: string) => true),
+  returnFocus: vi.fn((_keptId: string | undefined) => {}),
 }));
 vi.mock('./crm-adapter', () => ({ createAppCrmContext: () => ({}) }));
 vi.mock('./context/crm-context', () => ({
@@ -39,7 +39,7 @@ vi.mock('./views/merge-dialog', () => ({
     }) => void;
     onClosedWhileHeld?: () => void;
     onClosedMergeFailed: (message: string) => void;
-    returnFocus?: (recordId: string) => boolean;
+    returnFocus?: (keptId: string | undefined) => void;
   }) => (
     <>
       <button type="button" onClick={() => props.returnFocus?.('kept')}>

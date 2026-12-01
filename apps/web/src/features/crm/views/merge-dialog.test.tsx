@@ -1508,7 +1508,7 @@ it('returns focus to the search when Show more runs out of pages', async () => {
 /** The dialog as the app shows it: it goes away once the merge closes it. */
 function openClosable(
   records: MergeCandidate[],
-  returnFocus: (recordId: string) => boolean
+  returnFocus: (keptId: string | undefined) => void
 ) {
   const [shown, setShown] = createSignal(true);
   render(() => (
@@ -1528,7 +1528,7 @@ function openClosable(
   ));
 }
 
-it('after a merge, puts focus on the row of the company kept, not the one it was opened from', async () => {
+it('after a merge, hands focus to the opener with the company kept', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({ ok: true as const, value: review() })),
     commit: vi.fn(async () => ({
@@ -1536,7 +1536,7 @@ it('after a merge, puts focus on the row of the company kept, not the one it was
       value: { survivorId: 'kept', mergedIds: ['old'] },
     })),
   };
-  const returnFocus = vi.fn(() => true);
+  const returnFocus = vi.fn();
   // Opened from Old Co's row, which the merge takes away.
   openClosable([OLD, KEPT], returnFocus);
   await reviewKeeping('Kept Co');
@@ -1547,28 +1547,18 @@ it('after a merge, puts focus on the row of the company kept, not the one it was
   expect(fixture.closeFocusTaken).toEqual([true]);
 });
 
-it('closed without merging, puts focus back on the row it was opened from', () => {
+it('closed without merging, hands focus to the opener with no company kept', () => {
   fixture.commands = {
     review: vi.fn(async () => ({ ok: true as const, value: review() })),
     commit: vi.fn(),
   };
-  const returnFocus = vi.fn(() => true);
+  const returnFocus = vi.fn();
   openClosable([OLD], returnFocus);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-  expect(returnFocus).toHaveBeenCalledExactlyOnceWith('old');
+  // No record stays: the opener puts focus back on the row it came from.
+  expect(returnFocus).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(fixture.closeFocusTaken).toEqual([true]);
-});
-
-it('leaves focus to the dialog when the row isn’t there to take it', () => {
-  fixture.commands = {
-    review: vi.fn(async () => ({ ok: true as const, value: review() })),
-    commit: vi.fn(),
-  };
-  openClosable([OLD], () => false);
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-  expect(fixture.closeFocusTaken).toEqual([false]);
 });
 
 it('says so once a merge held online has waited a while, and closes; the merge still runs once', async () => {

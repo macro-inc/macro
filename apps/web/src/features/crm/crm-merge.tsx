@@ -75,20 +75,29 @@ export function mergeActionLabel(selection: MergeSelection): string {
 /** A list a merge returns focus to: its rows by record ID and its focus. */
 type MergeList = {
   items: { get(id: string): unknown };
-  focus: { set(id: string): void };
+  focus: { id(): string | undefined; set(id: string): void };
 };
 
 /**
- * Puts focus back on a record's row in a list, as the list's own search
- * hands it back: the list's focus on the row, keyboard focus on its split.
+ * Notes the row a merge opens from (the list's focused row, where a right
+ * click or the keyboard left it) and, once the dialog closes, puts the list's
+ * focus on the row of the record that stays, else on that row, with the
+ * keyboard on the list's split, as the list's own search hands it back.
  */
 export function useReturnFocusToRow() {
   const panel = useSplitPanel();
-  return (list: MergeList, recordId: string) => {
-    if (!list.items.get(recordId)) return false;
-    list.focus.set(recordId);
-    panel?.panelRef()?.focus({ preventScroll: true });
-    return true;
+  return (list: MergeList, selection: MergeSelection) => {
+    const focused = list.focus.id();
+    const openedFrom =
+      selection.records.find((record) => record.id === focused)?.id ??
+      selection.records[0]?.id;
+    return (keptId: string | undefined) => {
+      const row = [keptId, openedFrom].find(
+        (id): id is string => !!id && !!list.items.get(id)
+      );
+      if (row) list.focus.set(row);
+      panel?.panelRef()?.focus({ preventScroll: true });
+    };
   };
 }
 
@@ -101,8 +110,8 @@ export function useCanMerge() {
 
 type MergeOpenOptions = {
   onMerged?: () => void;
-  /** Puts focus back on a record's row once the dialog closes, if it's there. */
-  returnFocus?: (recordId: string) => boolean;
+  /** Puts focus back once the dialog closes, with the record kept if merged. */
+  returnFocus?: (keptId: string | undefined) => void;
 };
 
 type MergeRequest = MergeSelection & MergeOpenOptions;
@@ -159,7 +168,7 @@ export function CrmMergeSelectionButton(props: {
           onClick={() =>
             openMerge(current(), {
               onMerged: props.onMerged,
-              returnFocus: soup && ((id) => returnFocusToRow(soup, id)),
+              returnFocus: soup && returnFocusToRow(soup, current()),
             })
           }
         >

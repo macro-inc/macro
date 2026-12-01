@@ -1,5 +1,5 @@
 import type { EntityData } from '@entity';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
   mergeActionLabel,
   mergeCandidates,
@@ -126,24 +126,51 @@ it('opens nothing once CRM access is denied', () => {
   expect(recordMerge.open()).toBe(false);
 });
 
-it('puts focus back on a record’s row, and the keyboard on its list, when the list has it', () => {
+it('puts focus back on the row a merge was opened from, or on the company kept', () => {
   const panel = document.createElement('div');
   panel.tabIndex = -1;
   document.body.append(panel);
+  onTestFinished(() => panel.remove());
+  split.panel = panel;
+  const set = vi.fn();
+  const listed = ['a', 'b', 'x'];
+  // A right click on X, one of three selected rows, left the list's focus there.
+  const list = {
+    items: { get: (id: string) => (listed.includes(id) ? { id } : undefined) },
+    focus: { id: () => 'x', set },
+  };
+  const selection = mergeCandidates([
+    company('a'),
+    company('b'),
+    company('x'),
+  ])!;
+  const returnFocusToRow = useReturnFocusToRow();
+
+  returnFocusToRow(list, selection)(undefined);
+  expect(set).toHaveBeenLastCalledWith('x');
+  expect(document.activeElement).toBe(panel);
+
+  panel.blur();
+  returnFocusToRow(list, selection)('a');
+  expect(set).toHaveBeenLastCalledWith('a');
+  expect(document.activeElement).toBe(panel);
+});
+
+it('gives the keyboard back to the list even when neither row is in it', () => {
+  const panel = document.createElement('div');
+  panel.tabIndex = -1;
+  document.body.append(panel);
+  onTestFinished(() => panel.remove());
   split.panel = panel;
   const set = vi.fn();
   const list = {
-    items: { get: (id: string) => (id === 'kept' ? { id } : undefined) },
-    focus: { set },
+    items: { get: () => undefined },
+    focus: { id: () => undefined, set },
   };
-  const returnFocus = useReturnFocusToRow();
+  const selection = mergeCandidates([company('a')])!;
 
-  expect(returnFocus(list, 'gone')).toBe(false);
+  useReturnFocusToRow()(list, selection)('elsewhere');
+
   expect(set).not.toHaveBeenCalled();
-  expect(document.activeElement).not.toBe(panel);
-
-  expect(returnFocus(list, 'kept')).toBe(true);
-  expect(set).toHaveBeenCalledWith('kept');
   expect(document.activeElement).toBe(panel);
-  panel.remove();
 });
