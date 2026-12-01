@@ -7,12 +7,12 @@ import {
 import { useChannelDirectory } from '@core/context/channels';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
-import { useNamedPeople } from '@queries/contacts/named-people';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import {
   joinedChannelNamesQueryOptions,
   resetJoinedChannelNames,
 } from '@queries/channel/joined-names';
+import { useNamedPeople } from '@queries/contacts/named-people';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { queryReadyGate } from '@queries/gate';
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/solid-query';
