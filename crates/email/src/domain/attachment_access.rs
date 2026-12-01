@@ -133,8 +133,9 @@ impl<R: AttachmentReadRepository, P: AttachmentBytes, S: AttachmentFiles, A: Ent
         Ok(record.attachment)
     }
     /// The Drive document an attachment opens as. A first open downloads the
-    /// bytes from the provider and stores them, which the span records as
-    /// `attachment.document_created` with its own timed phases.
+    /// bytes from the provider and stores them, timed as their own phases; the
+    /// span records `attachment.document_created` once it knows whether a copy
+    /// existed or one was stored.
     #[tracing::instrument(
         name = "email.attachment.document",
         skip_all,
@@ -161,20 +162,22 @@ impl<R: AttachmentReadRepository, P: AttachmentBytes, S: AttachmentFiles, A: Ent
             }
             return Ok(document.id);
         }
-        tracing::Span::current().record("attachment.document_created", true);
         let bytes = self
             .provider
             .bytes(&record)
             .instrument(tracing::info_span!("email.attachment.provider_download"))
             .await?;
         let size = bytes.len();
-        self.files
+        let document_id = self
+            .files
             .store_document(&record, bytes)
             .instrument(tracing::info_span!(
                 "email.attachment.store_document",
                 attachment.size_bytes = size
             ))
-            .await
+            .await?;
+        tracing::Span::current().record("attachment.document_created", true);
+        Ok(document_id)
     }
 
     /// Stores the bytes again for a document whose upload never finished. Its

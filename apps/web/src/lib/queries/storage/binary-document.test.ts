@@ -125,3 +125,28 @@ it('loads the file again after a prefetch no viewer took was discarded', async (
 
   expect(mocks.getDocumentMetadata).toHaveBeenCalledTimes(2);
 });
+
+it('stops a discarded prefetch before it downloads the file', async () => {
+  let locationReady!: () => void;
+  const waiting = new Promise<void>((started) => {
+    mocks.waitForLocation.mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => {
+        locationReady = () =>
+          resolve({
+            type: 'presignedUrl',
+            content: { state: 'ready' },
+            presignedUrl: 'https://files.example.com/doc',
+          });
+      });
+    });
+  });
+  prefetchDocumentFile('doc');
+  await waiting;
+
+  discardPrefetchedDocumentFile('doc');
+  locationReady();
+  await loadDocumentFile('doc');
+
+  expect(mocks.fetchBinary).toHaveBeenCalledOnce();
+});

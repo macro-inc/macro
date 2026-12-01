@@ -33,7 +33,8 @@ function loadPhase<T>(
 
 export async function fetchBinaryDocumentData(
   documentId: string,
-  span?: Span
+  span?: Span,
+  signal?: AbortSignal
 ): Promise<Result<BinaryDocumentData, ResultError<BinaryDocumentError>[]>> {
   const maybeDocument = await loadPhase(
     span,
@@ -42,6 +43,7 @@ export async function fetchBinaryDocumentData(
       phase?.setAttr('document.id', documentId);
       const result = await storageServiceClient.getDocumentMetadata({
         documentId,
+        init: { signal },
       });
       if (result.isErr()) phase?.error('Document metadata unavailable');
       return result;
@@ -102,15 +104,18 @@ export type DocumentFile = Omit<BinaryDocumentData, 'blobUrl'> & {
 
 async function fetchDocumentFile(
   documentId: string,
-  span?: Span
+  span?: Span,
+  signal?: AbortSignal
 ): Promise<DocumentFile> {
   const { blobUrl, ...data } = await throwOnErr(() =>
-    fetchBinaryDocumentData(documentId, span)
+    fetchBinaryDocumentData(documentId, span, signal)
   );
+  // A discarded prefetch stops here at the latest, before the download.
+  signal?.throwIfAborted();
   const blob = await throwOnErr(() =>
     loadPhase(span, 'file.transfer', async (phase) => {
       phase?.setAttr('document.id', documentId);
-      const result = await fetchBinary(blobUrl, 'blob');
+      const result = await fetchBinary(blobUrl, 'blob', { signal });
       if (result.isErr()) phase?.error('File transfer failed');
       else phase?.setAttr('file.size', result.value.size);
       return result;
@@ -131,9 +136,16 @@ type PrefetchedDocumentFile = {
 function prefetchedFileQueryOptions(documentId: string, span?: Span) {
   return {
     queryKey: binaryDocumentKeys.prefetchedFile(documentId).queryKey,
-    queryFn: async (): Promise<PrefetchedDocumentFile> => {
+    queryFn: async ({
+      signal,
+    }: {
+      signal: AbortSignal;
+    }): Promise<PrefetchedDocumentFile> => {
       const generation = cacheSessionGeneration.capture();
-      return { generation, file: await fetchDocumentFile(documentId, span) };
+      return {
+        generation,
+        file: await fetchDocumentFile(documentId, span, signal),
+      };
     },
     staleTime: PREFETCHED_FILE_TTL,
     gcTime: PREFETCHED_FILE_TTL,
@@ -153,6 +165,7 @@ export function prefetchDocumentFile(documentId: string, span?: Span) {
 /**
  * Drops a prefetched file that no viewer will take, such as one whose viewer
  * was already open in a split, so a later load can't pick up its metadata.
+ * A prefetch still running is cancelled before it downloads the file.
  */
 export function discardPrefetchedDocumentFile(documentId: string) {
   queryClient.removeQueries({

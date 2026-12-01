@@ -79,15 +79,19 @@ export function EmailMessageView(props: EmailMessageViewProps) {
   const [calendarFile, setCalendarFile] = createSignal<EmailAttachment>();
   // Closing the dialog returns focus to the chip that opened it.
   let calendarFileChip: HTMLElement | undefined;
-  // The chip shows the file opening until its viewer opens; clicking it again
-  // meanwhile does not start a second open.
-  const [openingAttachment, setOpeningAttachment] = createSignal<string>();
+  // Each chip shows its file opening until its viewer opens; clicking it again
+  // meanwhile does not start a second open. Several files can open at once.
+  const [openingAttachments, setOpeningAttachments] = createSignal<string[]>(
+    []
+  );
+  const isOpening = (attachmentId: string) =>
+    openingAttachments().includes(attachmentId);
   const showOpening = async (attachmentId: string, open: Promise<void>) => {
-    setOpeningAttachment(attachmentId);
+    setOpeningAttachments((ids) => [...ids, attachmentId]);
     try {
       await open;
     } finally {
-      if (openingAttachment() === attachmentId) setOpeningAttachment(undefined);
+      setOpeningAttachments((ids) => ids.filter((id) => id !== attachmentId));
     }
   };
   const openAttachment = (attachment: EmailAttachment, chip: HTMLElement) => {
@@ -101,7 +105,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
       return;
     }
     if (!props.onOpenAttachment) return;
-    if (openingAttachment() === attachment.db_id) return;
+    if (isOpening(attachment.db_id)) return;
     fireAndForget(
       showOpening(attachment.db_id, props.onOpenAttachment(attachment)),
       'email-attachment'
@@ -293,7 +297,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
                         ? (chip) => openAttachment(attachment(), chip)
                         : undefined
                     }
-                    opening={openingAttachment() === attachment().db_id}
+                    opening={isOpening(attachment().db_id)}
                     onDownload={
                       props.onDownloadAttachment && !attachment().reference_url
                         ? () => props.onDownloadAttachment?.(attachment())

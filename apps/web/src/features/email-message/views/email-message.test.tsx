@@ -165,6 +165,31 @@ it('shows a file opening until its viewer opens, without opening it twice meanwh
   expect(onOpenAttachment).toHaveBeenCalledTimes(2);
 });
 
+it('keeps each file opening on its own chip while another opens', () => {
+  const onOpenAttachment = vi.fn(() => new Promise<void>(() => {}));
+  render(() => (
+    <EmailMessageView
+      message={message([])}
+      onOpenAttachment={onOpenAttachment}
+      isTouch={false}
+      isPersonal={false}
+      isSelected={false}
+      allowHover={false}
+      isExpanded
+    />
+  ));
+  const pdf = screen.getByRole('button', { name: /^Agenda\.pdf$/ });
+  const calendar = screen.getByRole('button', { name: /^Planning\.ics$/ });
+
+  fireEvent.click(pdf);
+  fireEvent.click(calendar);
+  fireEvent.click(pdf);
+
+  expect(onOpenAttachment).toHaveBeenCalledTimes(2);
+  expect(pdf.getAttribute('aria-busy')).toBe('true');
+  expect(calendar.getAttribute('aria-busy')).toBe('true');
+});
+
 it('tells the card when it is shown inside its calendar file', () => {
   render(() => (
     <EmailMessageView
