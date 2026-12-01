@@ -7,7 +7,10 @@ use crate::domain::agent::ComputerAgents;
 use crate::domain::lifecycle::Phase;
 use crate::domain::models::ComputerRecord;
 use crate::domain::moves::ComputerMoves;
-use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
+use crate::domain::ports::{
+    ComputerRepo, Fleets, Harnesses, OvercommitRepo, RuntimeUpdateFailedNotice,
+    RuntimeUpdateFailure, RuntimeUpdateNotices, SetupNotices,
+};
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
     GuestRuntimeUpdate, RuntimeUpdate, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
@@ -26,7 +29,7 @@ where
     Machines::Fleet: GuestRuntimeUpdate,
     Registry: Harnesses,
     Time: Clock,
-    SetupNotifier: SetupNotices,
+    SetupNotifier: SetupNotices + RuntimeUpdateNotices,
 {
     /// Advance one recorded request: the CLI's, or a release rollout's.
     #[tracing::instrument(name = "computer.runtime_update.pass", skip_all, err)]
@@ -131,6 +134,8 @@ where
                         .map_err(internal)?
                     {
                         tracing::warn!(update_id = %request.id, computer_id = %request.computer, "runtime update requires operator image recovery");
+                        self.tell_inviter(&request, RuntimeUpdateFailure::Held)
+                            .await;
                     }
                     return Ok(());
                 }
@@ -167,8 +172,51 @@ where
             if let Some(rollout) = &request.rollout {
                 self.log_exclusion(&request, rollout, outcome).await;
             }
+            let failure = match outcome {
+                RuntimeUpdateOutcome::RolledBack => Some(RuntimeUpdateFailure::RolledBack),
+                RuntimeUpdateOutcome::RollbackFailed => Some(RuntimeUpdateFailure::RollbackFailed),
+                RuntimeUpdateOutcome::NeedsOperator => Some(RuntimeUpdateFailure::Held),
+                RuntimeUpdateOutcome::Applied
+                | RuntimeUpdateOutcome::Refused
+                | RuntimeUpdateOutcome::Expired
+                | RuntimeUpdateOutcome::NeedsMigration
+                | RuntimeUpdateOutcome::Busy
+                | RuntimeUpdateOutcome::Incompatible => None,
+            };
+            if let Some(failure) = failure {
+                self.tell_inviter(&request, failure).await;
+            }
         }
         Ok(())
+    }
+
+    /// Tell the agent's inviter, once per update, that a release rollout's
+    /// update needs them to know. Only a rollout's updates: the CLI's are an
+    /// operator's own. Best effort: a notice that can't be read or sent is
+    /// logged and never changes the outcome.
+    #[tracing::instrument(name = "computer.runtime_update.failure_notice", skip_all, fields(update_id = %request.id, computer_id = %request.computer, failure = ?failure))]
+    async fn tell_inviter(&self, request: &RuntimeUpdate, failure: RuntimeUpdateFailure) {
+        let Some(rollout) = &request.rollout else {
+            return;
+        };
+        let agent = match self.repo.agent_of(request.computer).await {
+            Ok(Some(agent)) => agent,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(error = ?error, "runtime update failure notice could not read the agent");
+                return;
+            }
+        };
+        let notice = RuntimeUpdateFailedNotice {
+            update_id: request.id,
+            computer_id: request.computer,
+            agent,
+            version: rollout.version.clone(),
+            failure,
+        };
+        if let Err(error) = RuntimeUpdateNotices::send(&self.notices, notice).await {
+            tracing::warn!(error = ?error, "runtime update failure notice could not be sent");
+        }
     }
 
     /// Log once, as the outcome that does it is published, when a rollout's

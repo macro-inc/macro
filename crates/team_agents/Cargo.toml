@@ -55,6 +55,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+semver = { workspace = true }
 model_user = { path = "../model_user" }
 bot_id = { path = "../bot_id" }
 team_agents = { path = ".", features = ["inbound"] }

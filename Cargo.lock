@@ -21477,6 +21477,7 @@ dependencies = [
  "model_user",
  "notification",
  "rootcause",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",

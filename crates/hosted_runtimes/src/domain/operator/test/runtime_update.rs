@@ -219,3 +219,116 @@ async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
     assert!(stored.deferred);
     assert!(operator.fleet.calls.lock().unwrap().is_empty());
 }
+
+/// Make the pending update a release rollout's update to 1.1.0.
+fn from_the_rollout(
+    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
+) {
+    operator.repo.runtime_updates.lock().unwrap()[0].rollout =
+        Some(crate::domain::release_rollout::RolloutBatch {
+            channel: crate::domain::release_channel::ChannelName::try_new("stable").unwrap(),
+            version: semver::Version::parse("1.1.0").unwrap(),
+            batch: 1,
+        });
+}
+
+async fn update_failures_after(
+    outcome: RuntimeUpdateOutcome,
+    rollout: bool,
+) -> Vec<crate::domain::ports::RuntimeUpdateFailedNotice> {
+    let operator = operator(FakeFleet {
+        runtime_progress: vec![RuntimeUpdateProgress::Replacing(FROM.to_owned())],
+        runtime_outcome: Some(outcome),
+        ..FakeFleet::default()
+    })
+    .await;
+    computer_with_a_pending_update(&operator).await;
+    if rollout {
+        from_the_rollout(&operator);
+    }
+    operator.advance_runtime_update().await.unwrap();
+    assert_eq!(
+        operator.repo.runtime_updates.lock().unwrap()[0].outcome,
+        Some(outcome)
+    );
+    operator.notices.update_failures.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_rollout_update_that_needs_its_inviter_tells_them_once() {
+    use crate::domain::ports::{RuntimeUpdateFailedNotice, RuntimeUpdateFailure};
+
+    for (outcome, failure) in [
+        (
+            RuntimeUpdateOutcome::RolledBack,
+            RuntimeUpdateFailure::RolledBack,
+        ),
+        (
+            RuntimeUpdateOutcome::RollbackFailed,
+            RuntimeUpdateFailure::RollbackFailed,
+        ),
+        (
+            RuntimeUpdateOutcome::NeedsOperator,
+            RuntimeUpdateFailure::Held,
+        ),
+    ] {
+        let sent = update_failures_after(outcome, true).await;
+        assert_eq!(
+            sent,
+            vec![RuntimeUpdateFailedNotice {
+                update_id: UPDATE,
+                computer_id: sent[0].computer_id,
+                agent: MacroUserIdStr::try_from("macro|ada-1@agents.macro.invalid".to_owned())
+                    .unwrap(),
+                version: semver::Version::parse("1.1.0").unwrap(),
+                failure,
+            }],
+            "{outcome:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_applied_or_retried_update_or_one_outside_a_rollout_tells_no_one() {
+    for outcome in [
+        RuntimeUpdateOutcome::Applied,
+        RuntimeUpdateOutcome::Refused,
+        RuntimeUpdateOutcome::Busy,
+        RuntimeUpdateOutcome::Incompatible,
+    ] {
+        assert!(
+            update_failures_after(outcome, true).await.is_empty(),
+            "{outcome:?}"
+        );
+    }
+    // The CLI's update is an operator's own; it has no release to name.
+    assert!(
+        update_failures_after(RuntimeUpdateOutcome::RolledBack, false)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_failure_notice_that_cannot_be_sent_does_not_change_the_outcome() {
+    let operator = operator(FakeFleet {
+        runtime_progress: vec![RuntimeUpdateProgress::Replacing(FROM.to_owned())],
+        runtime_outcome: Some(RuntimeUpdateOutcome::RolledBack),
+        ..FakeFleet::default()
+    })
+    .await;
+    operator
+        .notices
+        .fail
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    computer_with_a_pending_update(&operator).await;
+    from_the_rollout(&operator);
+
+    operator.advance_runtime_update().await.unwrap();
+
+    assert_eq!(operator.notices.update_failures.lock().unwrap().len(), 1);
+    assert_eq!(
+        operator.repo.runtime_updates.lock().unwrap()[0].outcome,
+        Some(RuntimeUpdateOutcome::RolledBack)
+    );
+}

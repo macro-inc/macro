@@ -209,6 +209,12 @@ read it before changing behaviour.
   `removal_key` and the subscription guard in `crates/teams/AGENTS.md`.
 - `PageOperator` is the log event `computer needs an operator` (error level);
   alerts key on it.
+- The runtime update pass tells an agent's inviter when a release rollout's
+  update ends `rolled_back`, `rollback_failed` or `needs_operator` (including
+  a settlement given up past the deadline) through `ports::RuntimeUpdateNotices`
+  (adapter: team_agents `outbound/setup_notices.rs`), once per update id;
+  applied updates send nothing (the guest's lifecycle log shows them), CLI
+  updates never notify, and a failed send is logged, never fatal.
 - `NotifySetup` tells the buyer how first setup ended through the
   `ports::SetupNotices` port (adapter: team_agents
   `outbound/setup_notices.rs`): `Ready` on the first macrod connection,

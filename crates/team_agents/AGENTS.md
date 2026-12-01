@@ -82,7 +82,11 @@ notification for both senders: the auth service's `AgentReadyNotices` and the
 computer operator's `SetupNotices` in agent_harness_service, which sends nothing
 on macrod connect for an agent's computer unless the agent already counts as
 online (one invited before reports, backfilled; its workspace never reports). Not tied to the starter agent: any
-agent runtime reports the same way.
+agent runtime reports the same way. The same adapter is the computer
+operator's `RuntimeUpdateNotices`: a release rollout's update that rolled
+back, failed to roll back or is held sends the inviter one
+`teammate_runtime_update_failed` notification (pushed and live, like a failed
+setup; id derived from the update).
 
 ## Start here
 

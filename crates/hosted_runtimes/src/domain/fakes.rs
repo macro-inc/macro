@@ -986,12 +986,29 @@ impl crate::domain::enrollment::DeploymentSource for FixedDeployment {
     }
 }
 
-/// Records every setup notice sent; `fail` refuses every send after
-/// recording it.
+/// Records every setup and runtime update failure notice sent; `fail`
+/// refuses every send after recording it.
 #[derive(Default)]
 pub struct FakeSetupNotices {
     pub sent: Mutex<Vec<crate::domain::ports::SetupNotice>>,
+    /// Every runtime update failure notice sent.
+    pub update_failures: Mutex<Vec<crate::domain::ports::RuntimeUpdateFailedNotice>>,
     pub fail: AtomicBool,
+}
+
+impl crate::domain::ports::RuntimeUpdateNotices for FakeSetupNotices {
+    type Err = FakeError;
+
+    async fn send(
+        &self,
+        notice: crate::domain::ports::RuntimeUpdateFailedNotice,
+    ) -> Result<(), FakeError> {
+        self.update_failures.lock().unwrap().push(notice);
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(FakeError::Storage);
+        }
+        Ok(())
+    }
 }
 
 impl crate::domain::ports::SetupNotices for FakeSetupNotices {

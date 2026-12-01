@@ -893,6 +893,48 @@ pub trait SetupNotices: Send + Sync + 'static {
     fn send(&self, notice: SetupNotice) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
+/// How a release rollout's update of an agent teammate failed in a way its
+/// inviter should hear about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeUpdateFailure {
+    /// The guest undid the update: the teammate runs what it ran before.
+    RolledBack,
+    /// The update failed and the guest could not undo it.
+    RollbackFailed,
+    /// The update is held for operator recovery (`needs_operator`).
+    Held,
+}
+
+/// What an agent teammate's inviter hears when a release rollout could not
+/// update the teammate. An applied update sends nothing: the guest's own
+/// lifecycle log reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeUpdateFailedNotice {
+    /// The failed update; its notice is sent once however often it is
+    /// delivered.
+    pub update_id: Uuid,
+    /// The agent's computer.
+    pub computer_id: ComputerId,
+    /// The agent teammate the computer runs.
+    pub agent: macro_user_id::user_id::MacroUserIdStr<'static>,
+    /// The runtime release the update was for.
+    pub version: semver::Version,
+    /// How it failed.
+    pub failure: RuntimeUpdateFailure,
+}
+
+/// Telling an agent teammate's inviter that its runtime update failed.
+pub trait RuntimeUpdateNotices: Send + Sync + 'static {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Deliver `notice`. Delivering it again must not notify twice.
+    fn send(
+        &self,
+        notice: RuntimeUpdateFailedNotice,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
 /// The harness registry macrod pairs with.
 pub trait Harnesses: Send + Sync + 'static {
     /// Adapter failure type.

@@ -264,3 +264,79 @@ async fn a_removed_agent_or_a_deleted_inviter_has_no_one_to_tell() {
         Vec::<serde_json::Value>::new()
     );
 }
+
+fn ada_update_failed(update: u128, failure: RuntimeUpdateFailure) -> RuntimeUpdateFailedNotice {
+    RuntimeUpdateFailedNotice {
+        update_id: Uuid::from_u128(update),
+        computer_id: ready().computer_id,
+        agent: agent_ready().agent.unwrap(),
+        version: semver::Version::parse("1.4.2").unwrap(),
+        failure,
+    }
+}
+
+async fn sent_update_failures(
+    notices: Vec<RuntimeUpdateFailedNotice>,
+    agents: Vec<TeamAgentRecord>,
+) -> Vec<serde_json::Value> {
+    let ingress = Arc::new(CapturingIngress::default());
+    let sender = IngressSetupNotices::new(Arc::clone(&ingress), Agents(agents));
+    for notice in notices {
+        RuntimeUpdateNotices::send(&sender, notice).await.unwrap();
+    }
+    ingress.0.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_failed_teammate_update_tells_the_agents_inviter_once_per_update() {
+    let sent = sent_update_failures(
+        vec![
+            ada_update_failed(7, RuntimeUpdateFailure::RolledBack),
+            ada_update_failed(7, RuntimeUpdateFailure::RolledBack),
+            ada_update_failed(8, RuntimeUpdateFailure::Held),
+        ],
+        vec![ada(Some("macro|inviter@example.com"))],
+    )
+    .await;
+
+    assert_eq!(sent.len(), 3);
+    assert_eq!(
+        sent[0]["req"]["recipient_ids"],
+        json!(["macro|inviter@example.com"])
+    );
+    assert_eq!(
+        sent[0]["req"]["notification"],
+        json!({
+            "tag": "teammate_runtime_update_failed",
+            "content": {
+                "computerId": "00000000-0000-0000-0000-000000000001",
+                "agent": { "userId": "macro|ada@agents.macro.invalid", "name": "Ada" },
+                "version": "1.4.2",
+                "outcome": "rolled_back",
+            },
+        })
+    );
+    assert_eq!(
+        sent[2]["req"]["notification"]["content"]["outcome"],
+        json!("held")
+    );
+    // Delivered like a failed computer setup: live, and pushed.
+    assert_eq!(sent[0]["send_conn_gateway"], json!(true));
+    assert_ne!(sent[0]["build_apns"], json!(null));
+    // One notification per update, however often it is delivered.
+    assert_eq!(sent[0]["uuid_to_write"], sent[1]["uuid_to_write"]);
+    assert_ne!(sent[0]["uuid_to_write"], sent[2]["uuid_to_write"]);
+}
+
+#[tokio::test]
+async fn a_failed_update_of_a_removed_agent_or_one_with_no_inviter_tells_no_one() {
+    let failed = || ada_update_failed(7, RuntimeUpdateFailure::RollbackFailed);
+    assert_eq!(
+        sent_update_failures(vec![failed()], vec![]).await,
+        Vec::<serde_json::Value>::new()
+    );
+    assert_eq!(
+        sent_update_failures(vec![failed()], vec![ada(None)]).await,
+        Vec::<serde_json::Value>::new()
+    );
+}
