@@ -696,22 +696,30 @@ imported is settled later, never copied twice; a failure to mark it is
 `ImportError::CopyNotRecorded`, whose row says the copy is in Macro. Losing
 the connection mid-write (401, missing scope, the connection removed or
 needing reauthorization) stops it and fails the run as AccessLost
-(reconnect), keeping that reason even when the row cannot be marked; item
+(reconnect), and Macro's daily quota running out stops it as `project_quota`
+(try tomorrow), keeping that reason even when the row cannot be marked; item
 permissions and export limits stay row-level. A trashed earlier copy waits
-for the owner (restore or empty the trash). The plan's totals
-(`driveSummary`: outside My Drive, already imported, when it was planned) are
-written on the root row after staging, whatever its state; the report takes
-the latest planned root's, so a rerun with nothing new (of this Drive or
-another account's) reports this plan's. Documents and files take
-`Uuid::new_v5(ledger row, "drive-document")`. Before anything else for one,
-`DriveImportWriter::prepare_target` reads, never removes: a live, ready
-document the user owns is settled without reading Drive; a markdown copy
-whose snapshot is stored but never marked ready is finished in place
-(`finish_stored`); a copy with no stored content, or a snapshot left for a
-removed document, is `Unfinished`, and `clear_unfinished` removes it (only
-the user's own, untrashed, not-ready document) after Drive gave its
-replacement, right before the new copy is created, so a failed read keeps
-it; a trashed copy is refused; a create under a taken id fails. Markdown is created with an awaited snapshot write
+for the owner (restore or empty the trash). The plan's totals (outside My
+Drive, already imported) are kept with the run (`import_run.plan_summary`),
+written once the plan is staged and cleared when the next plan starts, so a
+plan still listing, or one that failed before staging, shows none of an
+earlier plan's. A Doc or file row's copy has generations: the first is
+`Uuid::new_v5(ledger row, "drive-document")`, later ones
+`Uuid::new_v5(ledger row, "drive-document:N")`, each recorded as a
+`WrittenKind::Document` marker (object `generation:N`) before it is created.
+`DriveImportWriter::prepare_target` reads the latest generation, never
+removes: a live, ready document the user owns is settled without reading
+Drive; a markdown copy whose snapshot is stored but never marked ready is
+finished in place (`finish_stored`, one conditional statement: the user's,
+untrashed, not ready; if it changes nothing the import looks again); a
+trashed copy is refused; nothing at all there is written under that id;
+anything else (a pending copy, a pending file, a snapshot whose document was
+removed) is written again as the next generation. `mark_imported` points
+the row at the new copy in its settling transaction; only then are earlier
+generations removed (`remove_superseded`, conditional: the user's own,
+untrashed, not-ready document, and a snapshot no document holds), best
+effort, so a stop or failure at any point leaves at most an unreachable
+leftover, never a loss. Left open: no sweeper removes such leftovers yet. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
 lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
