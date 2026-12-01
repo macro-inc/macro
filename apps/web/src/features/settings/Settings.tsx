@@ -12,7 +12,10 @@ import {
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
 import { PillTabs } from '@components/app/mobile/PillTabs';
 import { SplitPanel } from '@components/app/split-panel';
-import { enableAgentNotifications } from '@core/constant/featureFlags';
+import {
+  enableAgentNotifications,
+  enableArtifacts,
+} from '@core/constant/featureFlags';
 import {
   type SettingsTab,
   useSettingsState,
@@ -114,6 +117,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   // from people without a team.
   const navTabs = createMemo(() => navGroups().flatMap((group) => group.items));
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
+  const artifacts = useFeatureFlag(enableArtifacts);
   const outlook = useOutlookAvailable();
   const macroComputers = useMacroComputersRollout();
 
@@ -126,6 +130,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
     searchSettings(searchGroups(), searchQuery(), {
       outlook: outlook(),
       macroComputers: macroComputers().enabled,
+      artifacts: artifacts().enabled,
       desktopDownload: !isPlatform('desktop'),
       agentNotifications: agentNotifications().enabled,
     })

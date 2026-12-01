@@ -39,6 +39,8 @@ type MobileSettingsSheetProps = {
   outlook?: boolean;
   /** Whether search lists Macro computer settings; see `searchSettings`. */
   macroComputers?: boolean;
+  /** Whether search lists artifact settings; see `searchSettings`. */
+  artifacts?: boolean;
   /** Whether search lists the Agent pings setting; see `searchSettings`. */
   agentNotifications?: boolean;
   name: string;
@@ -59,6 +61,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       emailRowStyle: props.emailRowStyle,
       outlook: props.outlook,
       macroComputers: props.macroComputers,
+      artifacts: props.artifacts,
       agentNotifications: props.agentNotifications,
     })
   );

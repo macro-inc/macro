@@ -16,6 +16,8 @@ type Setting = {
   keywords: string;
   /** Listed only with `enable-macro-computers` on. */
   macroComputers?: true;
+  /** Listed only with `enable-artifacts` on. */
+  artifacts?: true;
   /** The notification event this setting toggles. */
   eventType?: string;
 };
@@ -254,6 +256,13 @@ const SETTINGS: Setting[] = [
     keywords: 'access public private permission',
   },
   {
+    tab: 'Team',
+    title: 'Allow public artifact links',
+    target: 'Allow public artifact links',
+    keywords: 'artifacts public link anyone visitors share',
+    artifacts: true,
+  },
+  {
     tab: 'Tags',
     title: 'Personal tags',
     target: 'Personal',
@@ -431,6 +440,8 @@ export function searchSettings(
     emailRowStyle?: boolean;
     outlook?: boolean;
     macroComputers?: boolean;
+    /** Whether search lists artifact settings (`enable-artifacts`). */
+    artifacts?: boolean;
     /** The desktop app's Downloads page has no installers to find. */
     desktopDownload?: boolean;
     /** Whether search lists the Agent pings notification setting. */
@@ -458,6 +469,7 @@ export function searchSettings(
           setting.title !== 'Email row style') &&
         (options.outlook !== false || setting.title !== 'Outlook') &&
         (options.macroComputers !== false || !setting.macroComputers) &&
+        (options.artifacts !== false || !setting.artifacts) &&
         (options.desktopDownload !== false ||
           setting.title !== 'Download the desktop app') &&
         (options.agentNotifications !== false ||
