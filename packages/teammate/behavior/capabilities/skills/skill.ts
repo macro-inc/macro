@@ -26,6 +26,8 @@ export type Needs = {
   readonly secrets?: readonly ('copy' | 'write')[];
   readonly mailbox?: readonly ('read' | 'send')[];
   readonly chat?: readonly 'post'[];
+  /** The teammate itself: `read` its record and schedules, `note` to memory, `think` with a model, `propose` changes. */
+  readonly self?: readonly ('read' | 'note' | 'think' | 'propose')[];
 };
 
 /**
@@ -200,6 +202,21 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
       link: guard(read, 'mailbox read', kit.mailbox.link),
     },
     chat: kit.chat,
+    self: {
+      history: guard(has(needs.self, 'read'), 'self read', kit.self.history),
+      note: guard(has(needs.self, 'note'), 'self note', kit.self.note),
+      think: guard(has(needs.self, 'think'), 'self think', kit.self.think),
+      schedules: guard(
+        has(needs.self, 'read'),
+        'self read',
+        kit.self.schedules
+      ),
+      propose: guard(
+        has(needs.self, 'propose'),
+        'self propose',
+        kit.self.propose
+      ),
+    },
     verify: (claim, proof, output) =>
       browser
         ? kit.verify(claim, proof, output)

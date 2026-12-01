@@ -32,6 +32,8 @@ export type KitPorts = {
   };
   readonly mailbox: Mailbox;
   readonly clock: Clock;
+  /** The teammate itself, built in the area's context. */
+  readonly self: Kit['self'];
 };
 
 /** How many times to look for mail that should come, and how far apart. */
@@ -239,6 +241,7 @@ export const realKit = (ports: KitPorts): Kit => {
         );
       return output;
     },
+    self: ports.self,
     now: () => clock.now().toString(),
   };
 };

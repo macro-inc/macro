@@ -179,6 +179,7 @@ export const assistant = (
     },
     claude,
     decide: chat.decorations.chat.decide,
+    schedules: scheduled.decorations.schedules,
   });
   const built = behavior()
     .decorate(base)

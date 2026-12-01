@@ -124,7 +124,7 @@ const needsText = (listed: Listed): string => {
   const { needs } = listed.skill;
   const parts = [
     ...(needs.browser === true ? ['browser'] : []),
-    ...(['secrets', 'mailbox', 'chat'] as const).flatMap((area) => {
+    ...(['secrets', 'mailbox', 'chat', 'self'] as const).flatMap((area) => {
       const grants = needs[area];
       return grants === undefined || grants.length === 0
         ? []
