@@ -1042,7 +1042,6 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("airtable_oauth", ImportSurface::Mcp),
         ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
-        ("clickup", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),
         ("dropbox", ImportSurface::Mcp),
