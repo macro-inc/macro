@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                (\n                    SELECT COUNT(*)\n                    FROM agent_session_fanout_slot slot\n                    JOIN agent_session session ON session.id = slot.session_id\n                    WHERE slot.user_id = $1\n                    AND slot.session_id <> $2\n                    AND slot.claimed_at IS NOT NULL\n                    AND (\n                        session.turn_state IN ('starting', 'running', 'stopping')\n                        OR slot.claimed_at > now() - make_interval(secs => $3)\n                    )\n                ) AS \"running!\",\n                (\n                    SELECT COUNT(*)\n                    FROM agent_session_fanout_slot slot\n                    JOIN agent_session session ON session.id = slot.session_id\n                    WHERE slot.user_id = $1\n                    AND slot.session_id <> $2\n                    AND slot.waiting_since IS NOT NULL\n                    AND session.archived_by IS NULL\n                    AND slot.waiting_since < COALESCE(\n                        (SELECT mine.waiting_since FROM agent_session_fanout_slot mine\n                         WHERE mine.session_id = $2),\n                        now()\n                    )\n                ) AS \"ahead!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "running!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "ahead!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "fd1f98bf3d58a02fe1def2a5cc11cf5b62bdbe8217f68292cc9af44d1652559b"
+}

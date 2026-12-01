@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_session_fanout_slot SET claimed_at = NULL\n            WHERE session_id = $1 AND claimed_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b5759b44dc2659755474eb114f6853d3a58d66f19bd42e806ff8be7cf2ccf7d"
+}

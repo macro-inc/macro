@@ -19,6 +19,7 @@ mod test;
 mod admission;
 mod deliver;
 mod external_replies;
+mod fanout;
 mod idle;
 mod lifecycle;
 mod lifecycle_events;
@@ -125,6 +126,9 @@ impl<S: CodingAgentSource> ErasedCodingAgentSource for S {
     }
 }
 
+/// How many people's waiting sessions one fan-out sweep wakes.
+const FANOUT_SWEEP_USERS: u16 = 64;
+
 struct AgentHarnessInner<
     Sessions,
     Containers,
@@ -138,6 +142,8 @@ struct AgentHarnessInner<
 > {
     sessions: Sessions,
     admission: Arc<dyn ai_billing::AiAdmissionService>,
+    /// Running slots for sessions agents opened, held to a number per person.
+    fanout: Arc<dyn crate::domain::fanout::FanoutSlots>,
     agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
     containers: Containers,
     announcer: Announcer,
@@ -370,6 +376,7 @@ where
             inner: Arc::new(AgentHarnessInner {
                 sessions,
                 admission: Arc::new(ai_billing::DisabledAiAdmissionService),
+                fanout: Arc::new(crate::domain::fanout::UncappedFanout),
                 agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
                 containers,
                 announcer,
@@ -673,6 +680,50 @@ where
             .expect("configure admission before sharing the harness")
             .admission = admission;
         self
+    }
+
+    /// Hold the sessions agents open for one person to a number running at
+    /// once. Configure before sharing the harness.
+    pub fn with_fanout(mut self, fanout: Arc<dyn crate::domain::fanout::FanoutSlots>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure fan-out slots before sharing the harness")
+            .fanout = fanout;
+        self
+    }
+
+    /// Wake the sessions waiting for a fan-out slot: for each person with a
+    /// line, the oldest few, as many as the cap. Each wake is a command on
+    /// that session's own worker, wherever it is managed, which claims a
+    /// slot again before dispatching; one that finds no slot free stays
+    /// where it was in line. The host runs this every few seconds.
+    #[tracing::instrument(
+        name = "agent.fanout.sweep",
+        err,
+        skip(self),
+        fields(agent.fanout.users = tracing::field::Empty, agent.fanout.woken = tracing::field::Empty)
+    )]
+    pub async fn wake_waiting_sessions(&self) -> Result<()> {
+        let fanout = &self.inner.fanout;
+        let users = fanout.waiting_users(FANOUT_SWEEP_USERS).await?;
+        let mut woken = 0_usize;
+        for user in &users {
+            for session in fanout.waiting(user, fanout.max_live().get()).await? {
+                woken += 1;
+                let wake = self.enqueue(session, HarnessCommand::DispatchWaiting, true);
+                tokio::spawn(
+                    async move {
+                        if let Err(error) = wake.await {
+                            tracing::warn!(?error, %session, "a fan-out wake will be retried");
+                        }
+                    }
+                    .in_current_span(),
+                );
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("agent.fanout.users", users.len());
+        span.record("agent.fanout.woken", woken);
+        Ok(())
     }
 
     /// Let in-memory sessions of agents with their own usable API key past

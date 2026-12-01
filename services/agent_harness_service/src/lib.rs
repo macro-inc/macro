@@ -205,6 +205,9 @@ use runtime_commands::consume_runtime_commands;
 struct AgentHarnessConsumerGroup;
 
 const RUNTIME_COMMAND_CONSUMER_ATTEMPTS: usize = 5;
+
+/// How often sessions waiting for a fan-out slot are woken.
+const FANOUT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Routine code programs the harness runs at once. Steps beyond it wait for a
 /// slot before their credential is minted, so they never queue in the executor.
 const ROUTINE_CODE_SLOTS: usize = 4;
@@ -1796,6 +1799,12 @@ pub async fn run() -> anyhow::Result<()> {
         // Kill switch for retrying idle releases that kept their session.
         .with_idle_release_flags(feature_flags.clone())
         .with_admission(admission.clone())
+        .with_fanout(Arc::new(
+            agent_harness::outbound::fanout_slots::PgFanoutSlots::new(
+                pool.clone(),
+                agent_harness::domain::fanout::MAX_LIVE_FANOUT,
+            ),
+        ))
         .with_agent_keys(agent_keys)
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
@@ -2538,6 +2547,20 @@ pub async fn run() -> anyhow::Result<()> {
         },
     );
 
+    // Sessions agents opened that wait for a fan-out slot start as their
+    // person's running ones end their turns.
+    let fanout_harness = harness.clone();
+    let fanout_sweep = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(FANOUT_SWEEP_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            if let Err(error) = fanout_harness.wake_waiting_sessions().await {
+                tracing::warn!(?error, "failed to wake sessions waiting for a fan-out slot");
+            }
+        }
+    });
+
     let recovery_harness = harness.clone();
     let dm_recovery = tokio::spawn(async move {
         let mut ticker = tokio::time::interval(std::time::Duration::from_secs(10));
@@ -2808,7 +2831,8 @@ pub async fn run() -> anyhow::Result<()> {
                                 | HarnessCommand::PresentTool { .. }
                                 | HarnessCommand::SessionStopped { .. }
                                 | HarnessCommand::Reattach
-                                | HarnessCommand::DrainNotifications => "agent_trigger.unexpected",
+                                | HarnessCommand::DrainNotifications
+                                | HarnessCommand::DispatchWaiting => "agent_trigger.unexpected",
                             };
                             tracing::Span::current().record("macro.event.type", event_type);
                             let execution_span = tracing::info_span!(
@@ -2924,6 +2948,7 @@ pub async fn run() -> anyhow::Result<()> {
     heartbeat.abort();
     presence_renewal.abort();
     dm_recovery.abort();
+    fanout_sweep.abort();
     typing_heartbeat.abort();
     recovery.abort();
     runtime_commands.abort();

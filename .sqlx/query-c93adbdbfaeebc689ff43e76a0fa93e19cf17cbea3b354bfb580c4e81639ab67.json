@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT slot.session_id\n            FROM agent_session_fanout_slot slot\n            JOIN agent_session session ON session.id = slot.session_id\n            WHERE slot.user_id = $1\n            AND slot.waiting_since IS NOT NULL\n            AND session.archived_by IS NULL\n            ORDER BY slot.waiting_since, slot.session_id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c93adbdbfaeebc689ff43e76a0fa93e19cf17cbea3b354bfb580c4e81639ab67"
+}

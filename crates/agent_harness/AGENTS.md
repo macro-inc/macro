@@ -134,6 +134,31 @@ their next prompt or delivery reconnects them like any lazy session. Dormancy
 is invisible to users. A per-runtime cap on live sessions counts
 `ListedSessions::live` only.
 
+A session an agent's action opened (`TriggerOrigin::opened_by_agent`: an
+agent's mention or assignment, or a dispatch) runs a turn only while its owner
+holds fewer than `MAX_LIVE_FANOUT` (3) such sessions running
+(`domain/fanout.rs`, `service/fanout.rs`). `dispatch_next` claims a slot from
+`FanoutSlots` (`outbound/fanout_slots.rs`, `agent_session_fanout_slot`) before
+it takes the next queued action; a session that gets none keeps its queue,
+durable and visible, and waits in line behind older waiters. A claimed slot
+counts until its session releases it; past `CLAIM_GRACE_SECONDS` (5 minutes,
+longer than a cold start) only while its projected turn state is `starting`,
+`running` or `stopping`, so a slot a stopped replica abandoned stops counting.
+Claims for one owner are serialized by an advisory lock. The host runs
+`wake_waiting_sessions` every 5 seconds, which sends
+`HarnessCommand::DispatchWaiting` to the oldest waiters, as many as the cap;
+each claims again on its own worker. A session whose queue empties releases
+its slot, or its place in line; so does an archived one, and archived waiters
+are skipped by the line and the sweep. A woken session whose dispatch fails
+gives back a slot it claimed but keeps a place it still has, so a failed
+claim is tried again by the next sweep. The gate is at dispatch: a managed
+sandbox is still provisioned when its session opens; every turn of an
+agent-opened session counts, a person's follow-ups included; and a
+notification turn, or a blocked turn that resumes, runs without a claim.
+Sessions people or routines opened never claim a slot. Search the
+`agent.fanout.admit` span's `agent.fanout.outcome` (`running`, `waiting`) and
+`agent.fanout.sweep`.
+
 Each session's commands run one at a time on its command worker
 (`service/queue.rs`). After `WORKER_IDLE_TIMEOUT` with nothing queued, the
 worker tries to release its session (`service/idle.rs`) and exits only when

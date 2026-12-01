@@ -20,6 +20,8 @@ pub(super) enum Dispatch {
     Dispatched,
     /// Nothing was queued: the session is idle.
     QueueEmpty,
+    /// Something is queued, and waits for a fan-out slot.
+    Waiting,
 }
 
 pub(super) type SessionWorkers = DashMap<AgentSessionId, mpsc::UnboundedSender<QueuedCommand>>;
@@ -484,6 +486,7 @@ where
                 }
             }
             HarnessCommand::DrainNotifications
+            | HarnessCommand::DispatchWaiting
             | HarnessCommand::Open(_)
             | HarnessCommand::ConversationMessage(_)
             | HarnessCommand::Turn(_)
@@ -563,6 +566,29 @@ where
                 self.restore_queue(session_id).await?;
                 if !self.busy.is_pending(session_id) {
                     self.dispatch_next(session_id).await?;
+                }
+                Ok(CommandOutcome::Completed)
+            }
+            HarnessCommand::DispatchWaiting => {
+                self.restore_queue(session_id).await?;
+                if !self.busy.is_pending(session_id) {
+                    self.busy.admit(session_id);
+                    let dispatched = self.dispatch_next(session_id).await;
+                    if let Err(error) = &dispatched {
+                        self.busy.clear(session_id);
+                        // A slot it claimed but cannot use goes back. If the
+                        // claim itself failed, the session is still in line
+                        // and the next sweep tries it again.
+                        tracing::warn!(
+                            ?error,
+                            %session_id,
+                            "a session woken for a fan-out slot could not run"
+                        );
+                        let session = self.sessions.get_session(session_id).await?;
+                        self.give_back_fanout_slot(&session).await?;
+                    }
+                    self.publish_queue(session_id).await;
+                    dispatched?;
                 }
                 Ok(CommandOutcome::Completed)
             }
@@ -1448,6 +1474,7 @@ where
             self.queues.drop_session(session_id);
             self.write_queue(session_id).await?;
             self.publish_queue(session_id).await;
+            self.release_fanout_slot(&session).await?;
             return Ok(Dispatch::QueueEmpty);
         }
         if self.notification_completions.contains_key(&session_id) {
@@ -1464,9 +1491,17 @@ where
         }
         if self.queues.list(session_id).is_empty() {
             self.busy.clear(session_id);
+            self.release_fanout_slot(&session).await?;
             return Ok(Dispatch::QueueEmpty);
         }
         self.revalidate_queue(session_id).await?;
+        // A turn of a session an agent opened waits behind its person's
+        // fan-out cap. Its queue stays as it is, durable and visible, until
+        // the sweep finds it a slot.
+        if self.fanout_holds(&session).await? {
+            self.busy.clear(session_id);
+            return Ok(Dispatch::Waiting);
+        }
         loop {
             let Some(mut entry) = self.queues.claim_next(session_id) else {
                 self.busy.clear(session_id);

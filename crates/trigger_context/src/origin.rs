@@ -82,6 +82,13 @@ impl TriggerOrigin {
         matches!(self, Self::Unknown)
     }
 
+    /// Whether an agent's action opened the session: an agent's mention or
+    /// assignment, or work a tool handed an agent.
+    #[must_use]
+    pub fn opened_by_agent(&self) -> bool {
+        self.acting_agent().is_some() || matches!(self, Self::Dispatched { .. })
+    }
+
     /// The agent whose action opened the session, when an agent's did.
     #[must_use]
     pub fn acting_agent(&self) -> Option<&AgentActor> {
