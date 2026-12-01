@@ -218,6 +218,12 @@ tools/HTTP/GraphQL surfaces over them.
   covers every pipeline while `storage_tables_rows` reads their columns and
   cells. Never start it from the viewer's pipelines or lock them one at a time:
   that cost grew with every pipeline the viewer can see.
+- A project's Referenced by (`PipelineService::rows_referencing`) reads the
+  rows of live pipelines, tracked or generic, whose cell in any column names
+  the project, through the same partial GIN index and guarded uuid cast as
+  `referencing_rows`, then keeps the pipelines the viewer has grants on
+  (`pipelines_access`, which follows CRM access). A tracked row carries its
+  primary record, a generic one its primary text.
 - Pipeline board-position reads require a pipeline View receipt, hold its live
   lifecycle guard, and scope the view to its backing table/database through
   `DatabaseStorage::storage_view_positions`.

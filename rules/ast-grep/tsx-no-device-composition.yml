@@ -38,6 +38,7 @@ ignores:
   - apps/web/src/features/block-code/component/Block.tsx
   # The regions of the database page: its header, view toolbar, records and no-tables state.
   - apps/web/src/features/block-database/database-page-controls.tsx
+  - apps/web/src/features/block-database/database-project-picker.tsx
   - apps/web/src/features/block-email/EmailBlockAdapter.tsx
   - apps/web/src/features/block-fig/fig-block.tsx
   - apps/web/src/features/block-form/form-block.tsx
