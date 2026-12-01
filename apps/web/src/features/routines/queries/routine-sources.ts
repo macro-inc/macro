@@ -218,8 +218,9 @@ export function createRoutineDetailSource(
       if (body && !duplicate.isPending) duplicate.mutate({ body });
     },
     duplicationPending: () => duplicate.isPending,
+    // A failed refetch keeps the runs already shown, under its error.
     history: createMemo(() =>
-      history.isSuccess ? (history.data ?? []).map(toHistoryRecord) : []
+      history.isPending ? [] : (history.data ?? []).map(toHistoryRecord)
     ),
     historyLoading: () => history.isPending,
     historyError: () => history.isError,

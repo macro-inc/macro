@@ -267,13 +267,14 @@ describe('runs list', () => {
     expect(rowNames()).toHaveLength(4);
   });
 
-  it('keeps the chosen run listed when a fold forms around it', () => {
+  it('keeps the chosen run in place, above the fold, when a newer skip arrives', () => {
     const source = sources();
-    const [skip1, skip2, skip3] = SKIPS;
+    const [skip1, skip2, skip3, skip4] = SKIPS;
     const [records, setRecords] = createSignal<HistoryRecord[]>([
       TRIAGE,
       skip2!,
       skip3!,
+      skip4!,
       ASK_ONLY,
     ]);
     render(() => (
@@ -286,24 +287,19 @@ describe('runs list', () => {
         }
       />
     ));
-    // Two skips in a row both show; choose the second.
-    expect(rowNames()).toHaveLength(4);
-    const second = runs().getAllByRole('listitem')[2]!;
-    fireEvent.click(within(second).getByRole('button'));
-    expect(
-      within(second).getByRole('button').getAttribute('aria-current')
-    ).toBe('true');
-    // A newer skip folds the two older ones, but the chosen one stays listed.
-    setRecords([TRIAGE, skip1!, skip2!, skip3!, ASK_ONLY]);
     const more = rowButton('2 more skipped');
-    expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(rowNames()).toHaveLength(6);
-    // Closing that fold still hides it.
-    fireEvent.click(more);
+    const chosen = within(runs().getAllByRole('listitem')[1]!).getByRole(
+      'button'
+    );
+    fireEvent.click(chosen);
+    // The newer skip leads now; the chosen one stays listed under it, and
+    // the older skips stay folded on the same row.
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, skip4!, ASK_ONLY]);
+    expect(rowNames()).toHaveLength(5);
+    expect(runs().getAllByRole('listitem')[2]!.contains(chosen)).toBe(true);
+    expect(chosen.getAttribute('aria-current')).toBe('true');
+    expect(rowButton('2 more skipped')).toBe(more);
     expect(more.getAttribute('aria-expanded')).toBe('false');
-    expect(rowNames()).toHaveLength(4);
-    fireEvent.click(more);
-    expect(rowNames()).toHaveLength(6);
   });
 
   it('keeps a closed fold closed, and its row, when a newer skip arrives', () => {
@@ -336,7 +332,7 @@ describe('runs list', () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it('keeps the run focus is on listed when a fold forms around it', () => {
+  it('keeps the focused run in place when newer skips arrive', () => {
     const source = sources();
     const [skip1, skip2, skip3] = SKIPS;
     const [records, setRecords] = createSignal<HistoryRecord[]>([
@@ -352,11 +348,11 @@ describe('runs list', () => {
       'button'
     );
     focused.focus();
+    // Three skips in a row would fold the older two; the focused one holds
+    // them listed instead.
     setRecords([TRIAGE, skip1!, skip2!, skip3!, ASK_ONLY]);
-    expect(rowButton('2 more skipped').getAttribute('aria-expanded')).toBe(
-      'true'
-    );
-    expect(focused.isConnected).toBe(true);
+    expect(rowNames()).toHaveLength(5);
+    expect(screen.queryByRole('listitem', { name: /more skipped/ })).toBeNull();
     expect(document.activeElement).toBe(focused);
   });
 
@@ -398,6 +394,114 @@ describe('runs list', () => {
     expect(document.activeElement).toBe(
       within(runs().getAllByRole('listitem')[50]!).getByRole('button')
     );
+  });
+
+  it('keeps a focused run above a closed fold when a newer skip arrives', () => {
+    const source = sources();
+    const [skip1, skip2, skip3, skip4] = SKIPS;
+    const [records, setRecords] = createSignal<HistoryRecord[]>([
+      TRIAGE,
+      skip2!,
+      skip3!,
+      skip4!,
+      ASK_ONLY,
+    ]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('2 more skipped');
+    fireEvent.click(more);
+    fireEvent.click(more);
+    const focused = within(runs().getAllByRole('listitem')[1]!).getByRole(
+      'button'
+    );
+    focused.focus();
+    setRecords([TRIAGE, skip1!, skip2!, skip3!, skip4!, ASK_ONLY]);
+    expect(document.activeElement).toBe(focused);
+    expect(rowButton('2 more skipped')).toBe(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(rowNames()).toHaveLength(5);
+  });
+
+  it('keeps a focused fold on its row when the page boundary cuts it', () => {
+    const source = sources();
+    const run = (index: number): HistoryRecord => ({
+      ...ASK_ONLY,
+      id: `run-${index}`,
+      resource: { type: 'chat' as const, id: `chat-${index}` },
+    });
+    const ran = Array.from({ length: 46 }, (_, index) => run(index + 1));
+    const [records, setRecords] = createSignal([...ran, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('3 more skipped');
+    more.focus();
+    setRecords([run(0), ...ran, ...SKIPS]);
+    // The oldest skip is past the page now; the fold keeps its row and focus.
+    expect(rowButton('2 more skipped')).toBe(more);
+    expect(document.activeElement).toBe(more);
+    expect(screen.getByRole('button', { name: 'Load more runs' })).toBeTruthy();
+  });
+
+  it('keeps the rows still when focus leaves the list for Load more', () => {
+    const source = sources();
+    const [skip1, skip2, skip3] = SKIPS;
+    const run = (index: number): HistoryRecord => ({
+      ...ASK_ONLY,
+      id: `run-${index}`,
+      resource: { type: 'chat' as const, id: `chat-${index}` },
+    });
+    const newer = Array.from({ length: 48 }, (_, index) => run(index));
+    const older = Array.from({ length: 10 }, (_, index) => run(100 + index));
+    const [records, setRecords] = createSignal([
+      ...newer,
+      skip2!,
+      skip3!,
+      ...older,
+    ]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const focused = within(runs().getAllByRole('listitem')[49]!).getByRole(
+      'button'
+    );
+    focused.focus();
+    setRecords([...newer, skip1!, skip2!, skip3!, ...older]);
+    const shown = rowNames();
+    // A press on Load more takes focus before its click lands; nothing may
+    // move under the pointer in between.
+    const loadMore = screen.getByRole('button', { name: 'Load more runs' });
+    loadMore.focus();
+    expect(rowNames()).toEqual(shown);
+    expect(focused.isConnected).toBe(true);
+    fireEvent.click(loadMore);
+    expect(runs().getAllByRole('listitem')).toHaveLength(61);
+  });
+
+  it('moves focus to the closed fold the last page adds a run to', () => {
+    const source = sources();
+    const ran = Array.from({ length: 47 }, (_, index) => ({
+      ...ASK_ONLY,
+      id: `run-${index}`,
+      resource: { type: 'chat' as const, id: `chat-${index}` },
+    }));
+    render(() => (
+      <RoutineHistory
+        {...source}
+        records={[...ran, ...SKIPS]}
+        isPending={false}
+      />
+    ));
+    const more = rowButton('2 more skipped');
+    fireEvent.click(more);
+    fireEvent.click(more);
+    const loadMore = screen.getByRole('button', { name: 'Load more runs' });
+    loadMore.focus();
+    fireEvent.click(loadMore);
+    expect(rowButton('3 more skipped')).toBe(more);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(more);
   });
 
   it('filters by how runs ended, with a count on each filter', () => {
