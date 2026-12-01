@@ -58,7 +58,7 @@ it('copies the clone command and says, in the open menu, how long it works', asy
   fireEvent.keyDown(await openMenu(), { key: 'Enter' });
 
   expect(
-    await screen.findByRole('menuitem', { name: 'Copied, expires in 10 min' })
+    await screen.findByRole('menuitem', { name: 'Copied · expires in 10 min' })
   ).toBeTruthy();
   expect(mocks.mint).toHaveBeenCalledWith(AGENT.userId);
   expect(mocks.write).toHaveBeenCalledWith(`git clone ${URL} ada-brain`);
@@ -66,7 +66,7 @@ it('copies the clone command and says, in the open menu, how long it works', asy
   // The minutes count down, and the item forgets the token once it expires.
   await vi.advanceTimersByTimeAsync(3 * 60_000);
   expect(
-    await screen.findByRole('menuitem', { name: 'Copied, expires in 7 min' })
+    await screen.findByRole('menuitem', { name: 'Copied · expires in 7 min' })
   ).toBeTruthy();
   await vi.advanceTimersByTimeAsync(7 * 60_000);
   expect(
@@ -96,7 +96,7 @@ it('says it could not copy when minting fails, and copies on the next try', asyn
   );
   await waitFor(() =>
     expect(
-      screen.getByRole('menuitem', { name: 'Copied, expires in 10 min' })
+      screen.getByRole('menuitem', { name: 'Copied · expires in 10 min' })
     ).toBeTruthy()
   );
 });

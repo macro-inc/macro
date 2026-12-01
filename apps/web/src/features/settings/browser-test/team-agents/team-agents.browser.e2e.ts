@@ -1877,7 +1877,7 @@ test("an owner copies a one-time clone of the agent's brain from its row", async
     rowAction(menu, testInfo, "Couldn't copy. Try again")
   ).toBeVisible();
   await rowAction(menu, testInfo, "Couldn't copy. Try again").click();
-  const copied = rowAction(menu, testInfo, 'Copied, expires in 10 min');
+  const copied = rowAction(menu, testInfo, 'Copied · expires in 10 min');
   await expect(copied).toBeVisible();
   await expect(menu).toBeVisible();
   expect(await clipboardText(page)).toBe(CLONE_COMMAND);
@@ -1933,7 +1933,7 @@ test("an owner copies the agent's brain from its DM's ⋯", async ({
   const menu = page.getByRole('menu');
   await menu.getByRole('menuitem', { name: 'Clone brain' }).click();
   await expect(
-    menu.getByRole('menuitem', { name: 'Copied, expires in 10 min' })
+    menu.getByRole('menuitem', { name: 'Copied · expires in 10 min' })
   ).toBeVisible();
   expect(await clipboardText(page)).toBe(CLONE_COMMAND);
   expect(backend.cloneTokens).toEqual([ADA]);

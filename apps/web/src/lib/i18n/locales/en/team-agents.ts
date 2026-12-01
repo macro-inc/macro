@@ -17,7 +17,7 @@ export default {
   changeVoice: 'Change voice',
   cloneBrain: 'Clone brain',
   cloneBrainCopying: 'Copying…',
-  cloneBrainCopied: 'Copied, expires in {{minutes}} min',
+  cloneBrainCopied: 'Copied · expires in {{minutes}} min',
   cloneBrainFailed: "Couldn't copy. Try again",
   voiceTitle: 'Voice for {{name}}',
   voiceNextCall: 'The new voice is used from its next call.',
