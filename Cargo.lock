@@ -5335,6 +5335,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer_wake_client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_auth",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "concolor"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

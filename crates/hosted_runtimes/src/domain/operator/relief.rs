@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures::StreamExt;
+use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 
 use super::*;
@@ -142,6 +143,24 @@ pub enum Wake {
     /// It is not hibernated; nothing to wake.
     Awake,
     /// It was restored now.
+    Woken,
+    /// Its host has no room yet; the overcommit pass wakes it once it has.
+    Waiting,
+}
+
+/// What waking an agent teammate's computer for an event found. Nobody
+/// waits for its macrod: the teammate catches up once it is back.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, serde::Serialize, serde::Deserialize,
+)]
+#[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum AgentWake {
+    /// No live computer runs this user as its agent.
+    NotAComputer,
+    /// The computer was not hibernated.
+    Awake,
+    /// The computer was restored now.
     Woken,
     /// Its host has no room yet; the overcommit pass wakes it once it has.
     Waiting,
@@ -485,6 +504,33 @@ where
             tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         }
         outcome
+    }
+
+    /// Wake the computer that runs `agent` as its agent teammate, for
+    /// something it must hear about. Doesn't wait for its macrod.
+    #[tracing::instrument(name = "computer.overcommit.agent_wake", skip_all, fields(computer_id = tracing::field::Empty, outcome = tracing::field::Empty), err)]
+    pub async fn wake_agent(&self, agent: &MacroUserIdStr<'_>) -> Result<AgentWake, ComputerError> {
+        let Some(computer_id) = self
+            .repo
+            .live_computer_of_agent(agent)
+            .await
+            .map_err(internal)?
+        else {
+            tracing::Span::current()
+                .record("outcome", <&'static str>::from(AgentWake::NotAComputer));
+            return Ok(AgentWake::NotAComputer);
+        };
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        let outcome = match self.wake(computer_id, WakeReason::Event).await {
+            Ok(Wake::Awake) => AgentWake::Awake,
+            Ok(Wake::Woken) => AgentWake::Woken,
+            Ok(Wake::Waiting) => AgentWake::Waiting,
+            // Failed or gone since the lookup: nothing to wake, now or later.
+            Err(ComputerError::NotFound) => AgentWake::NotAComputer,
+            Err(error) => return Err(error),
+        };
+        tracing::Span::current().record("outcome", <&'static str>::from(outcome));
+        Ok(outcome)
     }
 
     /// Wake a hibernated computer now if its host has room; otherwise its
