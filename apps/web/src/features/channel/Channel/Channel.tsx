@@ -211,6 +211,7 @@ export type ChannelHandle = {
   goToLatest: (behavior?: ScrollBehavior) => void;
   getMessagesStateSnapshot: () => MessageTimelineStateSnapshot | undefined;
   focusInput: () => void;
+  openFind: () => void;
 };
 
 /** A composer that stays where it is, for a surface with no floating chrome. */
@@ -918,6 +919,7 @@ export function Channel(props: ChannelProps) {
       goToLatest,
       getMessagesStateSnapshot,
       focusInput: () => channelInputHandle()?.focus(),
+      openFind: findBar.open,
     });
   });
 

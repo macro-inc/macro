@@ -5,6 +5,11 @@ import { $selectAll } from 'lexical';
 import { onCleanup } from 'solid-js';
 import { CHANNEL_FIND_SCOPE } from './channel-find-query';
 
+const FIND_LABEL = 'Find';
+
+/** The find field's editor, for focusing it as it mounts. */
+export const CHANNEL_FIND_FIELD_SELECTOR = `[data-channel-message-list] [contenteditable="true"][aria-label="${FIND_LABEL}"]`;
+
 /**
  * The channel find bar's field: the Search field's editor, drawing and
  * offering `from:` as the Search view does, with the find bar's keys.
@@ -27,8 +32,8 @@ export function ChannelFindField() {
       scope={CHANNEL_FIND_SCOPE}
       keys={keys}
       autoFocus
-      placeholder="Find"
-      label="Find"
+      placeholder={FIND_LABEL}
+      label={FIND_LABEL}
       value={controller.query()}
       initialValue={controller.query()}
       onChange={controller.setQuery}

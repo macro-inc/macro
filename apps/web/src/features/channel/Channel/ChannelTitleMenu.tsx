@@ -10,9 +10,11 @@ import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { MenuItem } from '@core/component/ContextMenu';
+import { TOKENS } from '@core/hotkey/tokens';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Check from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { TabOption } from '@ui';
 import { type ComponentProps, For, type JSX, Show } from 'solid-js';
 import { CHANNEL_ACTION_VIEW_CONTEXT } from './channel-actions';
@@ -42,6 +44,8 @@ function useChannelTitleActions(channelId: () => string) {
 
 type ChannelTitleMenuProps = {
   channelId: string;
+  /** Opens find in the channel; the menu offers Find in channel with it. */
+  onFind?: () => void;
   children?: JSX.Element;
   triggerProps?: ComponentProps<
     typeof SoupEntityActionsDropdown
@@ -74,13 +78,25 @@ export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
           viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
           triggerProps={props.triggerProps ?? DEFAULT_TRIGGER_PROPS}
           extraItems={
-            <Show when={actions.askMacroEntity()}>
-              <MenuItem
-                text={t('entityActions.askMacro')}
-                icon={ChatWithAgentIcon}
-                onClick={actions.askMacro}
-              />
-            </Show>
+            <>
+              <Show when={props.onFind}>
+                {(find) => (
+                  <MenuItem
+                    text={t('entityActions.findInChannel')}
+                    icon={MagnifyingGlassIcon}
+                    hotkeyToken={TOKENS.channel.findInChannel}
+                    onClick={find()}
+                  />
+                )}
+              </Show>
+              <Show when={actions.askMacroEntity()}>
+                <MenuItem
+                  text={t('entityActions.askMacro')}
+                  icon={ChatWithAgentIcon}
+                  onClick={actions.askMacro}
+                />
+              </Show>
+            </>
           }
         >
           {props.children ?? <DotsThreeIcon class="size-4 shrink-0" />}
@@ -106,8 +122,18 @@ export function ChannelTitleSheet(
           list={actions.list}
           viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
           triggerProps={props.triggerProps ?? DEFAULT_TRIGGER_PROPS}
-          extraActions={
-            actions.askMacroEntity()
+          extraActions={[
+            ...(props.onFind
+              ? [
+                  {
+                    id: 'find-in-channel',
+                    label: t('entityActions.findInChannel'),
+                    icon: MagnifyingGlassIcon,
+                    onClick: props.onFind,
+                  },
+                ]
+              : []),
+            ...(actions.askMacroEntity()
               ? [
                   {
                     id: 'ask-macro',
@@ -115,8 +141,8 @@ export function ChannelTitleSheet(
                     onClick: actions.askMacro,
                   },
                 ]
-              : []
-          }
+              : []),
+          ]}
           leading={(close) => (
             <Show when={props.views}>
               {(views) => <ViewChoices views={views()} onChosen={close} />}

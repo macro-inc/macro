@@ -82,6 +82,7 @@ import {
   ChannelMessages,
   ChannelSurface,
   type ChannelTargetRequest,
+  useChannelFind,
 } from './ChannelSurface';
 import { ChannelTabProvider, useChannelTab } from './ChannelTabContext';
 import { ChannelLiveIndicators } from './ChannelTopBarLiveIndicators';
@@ -315,6 +316,7 @@ function DesktopChannelDetailTopBar(
   props: ChannelDetailHeaderProps & { leading?: JSX.Element }
 ) {
   const collapse = createPriorityCollapseController();
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -343,7 +345,7 @@ function DesktopChannelDetailTopBar(
             </Show>
           </DebugSuspense>
           <DebugSuspense name="ChannelDetail.title-menu">
-            <ChannelTitleMenu channelId={props.channelId} />
+            <ChannelTitleMenu channelId={props.channelId} onFind={find} />
           </DebugSuspense>
         </div>
         <DebugSuspense name="ChannelDetail.tab-strip">
@@ -372,6 +374,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
   const call = useCall(() => props.channelId);
   const { activeTab, setActiveTab } = useChannelTab();
   const tabs = useChannelTabItems(props.channelId);
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -382,6 +385,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         <DebugSuspense name="ChannelDetail.touch-title-menu">
           <ChannelTitleSheet
             channelId={props.channelId}
+            onFind={find}
             triggerProps={{
               class: 'min-w-0 max-w-full gap-2',
               'aria-label': 'Channel actions',
