@@ -384,6 +384,21 @@ fn accept_submission(
     Ok(())
 }
 
+/// The provider's Sent copy of an app-sent draft arrived. The exact Message-ID
+/// stays for later association; frozen content is retired.
+pub(super) fn accept_sent_copy(draft: &mut DraftState) {
+    let newly_accepted = draft.submission != Some(SubmissionOutcome::Accepted);
+    draft.submission = Some(SubmissionOutcome::Accepted);
+    draft.draft.is_draft = false;
+    if newly_accepted {
+        draft.answered_pending = draft.input.reply_to.is_some();
+    }
+    if newly_accepted || draft.sent_copy_pending || draft.frozen_content.is_some() {
+        draft.sent_copy_pending = false;
+        retain_sent_identity(draft);
+    }
+}
+
 pub(super) fn retain_sent_identity(draft: &mut DraftState) {
     let frozen = draft.frozen_content.take();
     let message_id = frozen

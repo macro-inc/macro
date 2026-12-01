@@ -198,22 +198,20 @@ impl Engine {
                     a.state
                         .locations
                         .retain(|l| !(l.message_id == id && l.folder_id == source.folder.id));
-                    a.state.locations.push(Location {
-                        folder_id: destination.folder.id.clone(),
-                        uid_validity: epoch,
+                    let mut moved = Location::new(
+                        destination.folder.id.clone(),
+                        epoch,
                         uid,
-                        message_id: id.clone(),
-                        fingerprint: location.fingerprint,
-                    });
+                        id.clone(),
+                        location.fingerprint,
+                    );
+                    moved.flags = message.flags.clone();
+                    moved.modseq = facts.modseq;
+                    moved.gmail_labels = facts.gmail_labels.clone();
+                    a.state.locations.push(moved.clone());
                     if facts.gmail_labels.is_some() {
                         a.state.messages.insert(id.clone(), message);
-                        let physical = Location {
-                            folder_id: destination.folder.id.clone(),
-                            uid_validity: epoch,
-                            uid,
-                            message_id: id.clone(),
-                            fingerprint: location.fingerprint,
-                        };
+                        let physical = moved;
                         sync::gmail_projection(&mut a.state, &id, &facts, &physical)?;
                         let version = a.state.messages.get(&id).map(|m| m.version.clone());
                         a.state.mark_notification_pending();
@@ -230,13 +228,13 @@ impl Engine {
                         .iter()
                         .any(|l| l.message_id == id && l.folder_id == destination.folder.id)
                     {
-                        a.state.locations.push(Location {
-                            folder_id: destination.folder.id.clone(),
-                            uid_validity: destination.uid_validity,
-                            uid: 0,
-                            message_id: id.clone(),
-                            fingerprint: location.fingerprint,
-                        });
+                        a.state.locations.push(Location::new(
+                            destination.folder.id.clone(),
+                            destination.uid_validity,
+                            0,
+                            id.clone(),
+                            location.fingerprint,
+                        ));
                     }
                     if current.gmail_labels.is_some() && destination.folder.id != source.folder.id {
                         push_change(&mut a.state, &source.folder.id, &id, true)?;
@@ -256,6 +254,14 @@ impl Engine {
                     .await?
                     .ok_or(Error::ConnectionUnavailable)?;
                 apply_facts(&mut message, &facts)?;
+                if let Some(stored) = a.state.locations.iter_mut().find(|l| {
+                    l.folder_id == location.folder_id
+                        && l.uid_validity == location.uid_validity
+                        && l.uid == location.uid
+                }) {
+                    stored.flags = message.flags.clone();
+                    stored.modseq = facts.modseq;
+                }
                 observed_version = Some(message.version.clone());
                 push_change(&mut a.state, &source.folder.id, &id, false)?;
             }

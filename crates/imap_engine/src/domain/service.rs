@@ -61,9 +61,10 @@ pub struct Engine {
     ingestion_waiting: std::sync::atomic::AtomicUsize,
     import_capacity: tokio::sync::Semaphore,
     import_waiting: std::sync::atomic::AtomicUsize,
-    wakeups: std::sync::Mutex<BTreeMap<Uuid, (Uuid, Arc<tokio::sync::Notify>)>>,
+    wakeups: std::sync::Mutex<BTreeMap<Uuid, (Uuid, Arc<actor::AccountWake>)>>,
     synchronization_capacity: tokio::sync::Semaphore,
     synchronization_waiting: std::sync::atomic::AtomicUsize,
+    sync_limits: folder_sync::SyncLimits,
 }
 impl Engine {
     /// Construct the engine with all runtime adapters.
@@ -109,6 +110,13 @@ impl Engine {
         )
     }
 
+    /// Smaller pass budgets, so tests reach a yield with a few thousand messages.
+    #[cfg(test)]
+    pub(crate) fn with_sync_limits(mut self, limits: folder_sync::SyncLimits) -> Self {
+        self.sync_limits = limits;
+        self
+    }
+
     fn build(
         verification_key: VerificationScopeKey,
         repository: Arc<dyn Repository>,
@@ -136,6 +144,7 @@ impl Engine {
                 SyncConcurrency::DEFAULT.get(),
             )),
             synchronization_waiting: Default::default(),
+            sync_limits: folder_sync::SyncLimits::default(),
             idle_policy: std::sync::Mutex::new(super::adaptive_idle::IdlePolicy::new()),
             cipher,
             transport,
@@ -389,15 +398,21 @@ impl Engine {
         binding: Binding,
         owner: Uuid,
         stopped: &tokio_util::sync::CancellationToken,
-    ) -> Result<(), Error> {
-        self.execute_with_owner(
-            binding,
-            Operation::Sync,
-            OperationClass::Interactive,
-            Some((owner, stopped.clone())),
-        )
-        .await
-        .map(|_| ())
+        scope: SyncScope,
+    ) -> Result<folder_sync::PassOutcome, Error> {
+        let complete = self
+            .execute_with_owner(
+                binding,
+                Operation::Sync { scope },
+                OperationClass::Interactive,
+                Some((owner, stopped.clone())),
+            )
+            .await?;
+        Ok(if complete == Value::Bool(false) {
+            folder_sync::PassOutcome::Yielded
+        } else {
+            folder_sync::PassOutcome::Complete
+        })
     }
 
     #[tracing::instrument(skip_all, name = "execute", fields(link_id = %binding.link_id), err)]
@@ -408,7 +423,7 @@ impl Engine {
         class: OperationClass,
         owner: Option<(Uuid, tokio_util::sync::CancellationToken)>,
     ) -> Result<Value, Error> {
-        let synchronizing = matches!(operation, Operation::Sync);
+        let synchronizing = matches!(operation, Operation::Sync { .. });
         let submitting = matches!(operation, Operation::Submit { .. });
         let reading = operation.access() == OperationAccess::Read;
         let submission_deadline = tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET;
@@ -517,136 +532,38 @@ impl Engine {
         self.execute_in_class(binding, operation, OperationClass::Interactive)
             .await
     }
-    async fn refresh(&self, a: &mut Account) -> Result<(), Error> {
-        self.refresh_at(a, Utc::now()).await
+    /// Run one pass under an already admitted lease at a chosen time (tests drive timers).
+    #[cfg(test)]
+    pub(crate) async fn sync_at(
+        &self,
+        binding: Binding,
+        scope: SyncScope,
+        now: DateTime<Utc>,
+    ) -> Result<(), Error> {
+        let mut account = self
+            .repository
+            .acquire_scoped(binding, StateSelection::Sync)
+            .await?;
+        let result = self.sync_pass(&mut account, &scope, now).await;
+        self.repository.release(&account).await?;
+        result.map(|_| ())
     }
 
-    #[tracing::instrument(skip_all, name = "imap.sync.refresh", fields(
-        link_id = %a.binding.link_id,
-        sync.state_changed = tracing::field::Empty,
-        sync.mailbox_changed = tracing::field::Empty,
-        sync.health_changed = tracing::field::Empty,
-        sync.fingerprint_count = tracing::field::Empty,
-        sync.fingerprint_lookups = tracing::field::Empty,
-        sync.fingerprint_max_batch_size = tracing::field::Empty,
-        sync.fingerprint_lookup_error = tracing::field::Empty,
-        sync.fingerprint_match_count = tracing::field::Empty,
-        otel.status_code = tracing::field::Empty,
-    ))]
-    async fn refresh_at(&self, a: &mut Account, now: DateTime<Utc>) -> Result<(), Error> {
-        if a.state.sync_retry_at.is_some_and(|retry_at| retry_at > now) {
-            return Err(Error::SnapshotTooLarge);
-        }
-        let c = self
-            .cipher
-            .decrypt(a.binding.link_id, &a.user_id, &a.ciphertext)
+    /// Like `sync_at`, reporting whether the pass yielded.
+    #[cfg(test)]
+    pub(crate) async fn sync_outcome_at(
+        &self,
+        binding: Binding,
+        scope: SyncScope,
+        now: DateTime<Utc>,
+    ) -> Result<folder_sync::PassOutcome, Error> {
+        let mut account = self
+            .repository
+            .acquire_scoped(binding, StateSelection::Sync)
             .await?;
-        let remote = match self.transport.snapshot(&c, &a.state).await {
-            Ok(remote) => remote,
-            Err(Error::SnapshotTooLarge) => {
-                // A truncated snapshot would make omitted mail look deleted.
-                // Persist only health; retain the last complete index for reads.
-                a.state.mailbox_issue =
-                    Some(models_email::service::link::MailboxIssue::SnapshotTooLarge);
-                a.state.sync_size_failures = a.state.sync_size_failures.saturating_add(1);
-                let hours = 1i64 << u32::from(a.state.sync_size_failures.saturating_sub(1).min(5));
-                a.state.sync_retry_at = Some(now + Duration::hours(hours.min(24)));
-                a.state.mark_notification_pending();
-                self.repository.save_health(a).await?;
-                return Err(Error::SnapshotTooLarge);
-            }
-            Err(error) => return Err(error),
-        };
-        let health_changed = a.state.mailbox_issue.is_some()
-            || a.state.sync_retry_at.is_some()
-            || a.state.sync_size_failures != 0;
-        a.state.mailbox_issue = None;
-        a.state.sync_retry_at = None;
-        a.state.sync_size_failures = 0;
-        let fingerprints = sync::new_fingerprints(&a.state, &remote);
-        let requested = fingerprints
-            .values()
-            .copied()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>();
-        let span = tracing::Span::current();
-        span.record(
-            "sync.fingerprint_count",
-            i64::try_from(requested.len()).unwrap_or(i64::MAX),
-        );
-        span.record("sync.fingerprint_lookups", 0i64);
-        span.record(
-            "sync.fingerprint_max_batch_size",
-            i64::try_from(
-                requested
-                    .len()
-                    .min(super::fingerprint::FINGERPRINT_LOOKUP_BATCH),
-            )
-            .unwrap_or(i64::MAX),
-        );
-        span.record("sync.fingerprint_match_count", 0i64);
-        let mut matches = Vec::new();
-        for (index, batch) in requested
-            .chunks(super::fingerprint::FINGERPRINT_LOOKUP_BATCH)
-            .enumerate()
-        {
-            span.record(
-                "sync.fingerprint_lookups",
-                i64::try_from(index + 1).unwrap_or(i64::MAX),
-            );
-            let lookup = tracing::info_span!(
-                "imap.sync.fingerprint_lookup",
-                batch_size = batch.len(),
-                match_count = tracing::field::Empty,
-                error = tracing::field::Empty,
-                otel.status_code = tracing::field::Empty,
-            );
-            let result = self
-                .repository
-                .lookup_locations(a, batch)
-                .instrument(lookup.clone())
-                .await;
-            match result {
-                Ok(locations) => {
-                    lookup.record(
-                        "match_count",
-                        i64::try_from(locations.len()).unwrap_or(i64::MAX),
-                    );
-                    matches.extend(locations);
-                    span.record(
-                        "sync.fingerprint_match_count",
-                        i64::try_from(matches.len()).unwrap_or(i64::MAX),
-                    );
-                }
-                Err(error) => {
-                    lookup.record("error", tracing::field::debug(&error));
-                    lookup.record("otel.status_code", "ERROR");
-                    span.record(
-                        "sync.fingerprint_lookup_error",
-                        tracing::field::debug(&error),
-                    );
-                    span.record("otel.status_code", "ERROR");
-                    return Err(error);
-                }
-            }
-        }
-        let changes = merge_snapshot(&mut a.state, remote, &fingerprints, &matches)?;
-        let span = tracing::Span::current();
-        span.record("sync.state_changed", changes.state_changed);
-        span.record("sync.mailbox_changed", changes.mailbox_changed);
-        span.record("sync.health_changed", health_changed);
-        if changes.mailbox_changed || health_changed {
-            a.state.mark_notification_pending();
-        }
-        if changes.state_changed {
-            self.repository.save(a).await?;
-        } else if health_changed {
-            self.repository.save_health(a).await?;
-        }
-        // A quiet scan must not bypass the independent hint worker's retry
-        // backoff or turn an earlier pending notification into a new revision.
-        Ok(())
+        let result = self.sync_pass(&mut account, &scope, now).await;
+        self.repository.release(&account).await?;
+        result
     }
 
     async fn read_message(&self, a: &Account, id: &str) -> Result<Option<Message>, Error> {
@@ -657,12 +574,19 @@ impl Engine {
             if message.size > MAX_MESSAGE_SOURCE_BYTES {
                 return Err(Error::MessageTooLarge);
             }
+            // The canonical folder's copy, else any other live copy: every hydrated
+            // locator names its own message in the mailbox it was indexed from, so
+            // a canonical folder being rebuilt does not make the message unreadable.
+            let live = |l: &&Location| {
+                l.message_id == id && l.uid > 0 && a.state.folders.contains_key(&l.folder_id)
+            };
             let location = a
                 .state
                 .locations
                 .iter()
-                .find(|l| l.message_id == id && l.folder_id == message.folder_id)
-                .filter(|l| l.uid > 0)
+                .filter(live)
+                .find(|l| l.folder_id == message.folder_id)
+                .or_else(|| a.state.locations.iter().find(live))
                 .ok_or(Error::ConnectionUnavailable)?;
             let folder = a
                 .state
@@ -712,10 +636,10 @@ impl Engine {
                         .collect::<Vec<_>>(),
                 )
             }
-            Operation::Sync => {
-                self.refresh(a).await?;
-                Ok(Value::Null)
-            }
+            // `true` when the pass finished its scope; `false` when it yielded work.
+            Operation::Sync { scope } => Ok(Value::Bool(
+                self.sync_pass(a, &scope, Utc::now()).await? == folder_sync::PassOutcome::Complete,
+            )),
             Operation::Changes { folder, position } => {
                 value(changes(&a.state, &folder, position.as_deref())?)
             }
@@ -1000,12 +924,13 @@ fn new_draft(state: &AccountState, id: String, input: DraftInput) -> Result<Draf
 
 mod actor;
 mod admission;
+pub(crate) mod folder_sync;
 mod organization;
 mod send;
 mod sync;
 pub(crate) mod verification;
 mod watchers;
-use sync::{changes, merge_snapshot};
+use sync::changes;
 pub use verification::VerificationScopeKey;
 
 #[cfg(test)]

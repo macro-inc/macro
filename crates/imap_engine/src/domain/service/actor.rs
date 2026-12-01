@@ -4,9 +4,55 @@ use std::time::Duration;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 
-const FULL_WALK_INTERVAL: Duration = Duration::from_secs(30 * 60);
+/// STATUS pass over every folder; each folder's own full-scan timer decides
+/// whether a pass also compares it in full.
+const FOLDER_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 const UNREADABLE_CONFIRMATION: Duration = Duration::from_secs(30);
+
+/// Why an owned account woke: a watched folder changed (that folder's pass), or
+/// anything else (every folder).
+#[derive(Default)]
+pub(super) struct AccountWake {
+    notify: tokio::sync::Notify,
+    scope: std::sync::Mutex<Option<SyncScope>>,
+}
+impl AccountWake {
+    /// Check every folder.
+    pub(super) fn all(&self) {
+        self.request(SyncScope::All);
+    }
+    /// Check one folder.
+    pub(super) fn folder(&self, id: String) {
+        self.request(SyncScope::Folders { ids: vec![id] });
+    }
+    fn request(&self, scope: SyncScope) {
+        if let Ok(mut pending) = self.scope.lock() {
+            *pending = Some(match (pending.take(), scope) {
+                (None, scope) => scope,
+                (Some(SyncScope::Folders { mut ids }), SyncScope::Folders { ids: more }) => {
+                    ids.extend(more);
+                    ids.sort();
+                    ids.dedup();
+                    SyncScope::Folders { ids }
+                }
+                _ => SyncScope::All,
+            });
+        }
+        self.notify.notify_one();
+    }
+    /// The scope requested since the last call; a wake without one checks every folder.
+    pub(super) fn take(&self) -> SyncScope {
+        self.scope
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.take())
+            .unwrap_or_default()
+    }
+    async fn notified(&self) {
+        self.notify.notified().await;
+    }
+}
 
 struct AccountWatchers {
     tasks: TaskTracker,
@@ -20,7 +66,7 @@ impl Engine {
         if let Ok(wakeups) = self.wakeups.lock()
             && let Some((_, wake)) = wakeups.get(&link)
         {
-            wake.notify_one();
+            wake.all();
         }
     }
     /// Own a primary and optional watcher until shutdown or permanent credential refusal.
@@ -30,7 +76,7 @@ impl Engine {
         cancellation: CancellationToken,
     ) -> Result<(), Error> {
         let owner = Uuid::now_v7();
-        let wake = Arc::new(tokio::sync::Notify::new());
+        let wake = Arc::new(AccountWake::default());
         self.wakeups
             .lock()
             .map_err(|_| Error::ConnectionUnavailable)?
@@ -97,7 +143,7 @@ impl Engine {
         binding: Binding,
         owner: Uuid,
         cancellation: &CancellationToken,
-        wake: &Arc<tokio::sync::Notify>,
+        wake: &Arc<AccountWake>,
         hints_changed: &Arc<tokio::sync::Notify>,
         watchers: &mut AccountWatchers,
     ) -> Result<(), Error> {
@@ -107,9 +153,13 @@ impl Engine {
         let mut unreadable_attempts = 0u8;
         let mut healthy_since = tokio::time::Instant::now();
         let mut scan_required = true;
+        let mut scope = SyncScope::All;
         let mut baseline_failures = 0u8;
         let mut rescan_after = None;
-        let mut next_full_walk = tokio::time::Instant::now() + FULL_WALK_INTERVAL;
+        let mut next_poll = tokio::time::Instant::now() + FOLDER_POLL_INTERVAL;
+        let mut idled = None;
+        let mut woken = None;
+        let mut resume = None;
         loop {
             if cancellation.is_cancelled() {
                 return Ok(());
@@ -131,8 +181,17 @@ impl Engine {
                             _ = tokio::time::sleep_until(deadline) => {},
                         }
                     }
-                    self.execute_owned_sync(binding, owner, &round_stop).await?;
-                    next_full_walk = tokio::time::Instant::now() + FULL_WALK_INTERVAL;
+                    let round = std::mem::take(&mut scope);
+                    if round == SyncScope::All {
+                        next_poll = tokio::time::Instant::now() + FOLDER_POLL_INTERVAL;
+                    }
+                    if self.execute_owned_sync(binding, owner, &round_stop, round.clone()).await?
+                        == super::folder_sync::PassOutcome::Yielded
+                    {
+                        // A budget cut the pass short; continue at once rather than idling.
+                        resume = Some(round);
+                        return Ok(WaitOutcome::Changed);
+                    }
                 }
                 // Prompt one independent delivery attempt before IDLE without
                 // making provider progress wait for callback availability.
@@ -156,6 +215,7 @@ impl Engine {
                 .await?;
                 let committed = self.repository.read_scoped(binding, StateSelection::Catalog)
                     .await?.state.folders.into_values().collect::<Vec<_>>();
+                idled = crate::domain::folder_health::idle_target(&committed).map(|f| f.folder.id.clone());
                 let host = credentials.imap.endpoint.host.clone();
                 let host_hash = format!("{:x}", Sha256::digest(host.as_bytes()));
                 let previous = self.repository.idle_state(&host_hash).await?;
@@ -174,8 +234,15 @@ impl Engine {
                 let result = tokio::select! {
                     biased;
                     _ = round_stop.cancelled() => return Err(Error::Conflict),
-                    _ = wake.notified() => Ok(WaitOutcome::Changed),
-                    _ = tokio::time::sleep_until(next_full_walk) => Ok(WaitOutcome::Changed),
+                    _ = wake.notified() => {
+                        idled = None;
+                        woken = Some(wake.take());
+                        Ok(WaitOutcome::Changed)
+                    },
+                    _ = tokio::time::sleep_until(next_poll) => {
+                        idled = None;
+                        Ok(WaitOutcome::Changed)
+                    },
                     result = self.transport.wait_change(&credentials, &committed, interval) => result,
                 };
                 drop(credentials);
@@ -260,12 +327,23 @@ impl Engine {
                 &outcome,
                 Ok(WaitOutcome::Restarted | WaitOutcome::IdleCompleted)
             );
+            // An IDLE change wakes only the IDLE'd folder's pass; anything else checks all.
+            scope = match (&outcome, idled.take(), woken.take()) {
+                (Ok(WaitOutcome::Changed), _, _) if resume.is_some() => {
+                    resume.take().unwrap_or_default()
+                }
+                (Ok(WaitOutcome::Changed), _, Some(requested)) => requested,
+                (Ok(WaitOutcome::Changed), Some(folder), None) => {
+                    SyncScope::Folders { ids: vec![folder] }
+                }
+                _ => SyncScope::All,
+            };
             match outcome {
                 Ok(WaitOutcome::BaselineUnavailable) => {
                     baseline_failures = baseline_failures.saturating_add(1);
                     let seconds = (30
                         * 2u64.pow(u32::from(baseline_failures.saturating_sub(1).min(6))))
-                    .min(FULL_WALK_INTERVAL.as_secs());
+                    .min(30 * 60);
                     rescan_after = Some(tokio::time::Instant::now() + Duration::from_secs(seconds));
                     credential_refusals = 0;
                     continue;
@@ -276,28 +354,6 @@ impl Engine {
                     if healthy_since.elapsed() >= Duration::from_secs(300) {
                         failures = 0;
                     }
-                }
-                Err(Error::SnapshotTooLarge) => {
-                    // The persisted deadline also protects provider bandwidth if
-                    // this owner expires or another replica starts an actor.
-                    let retry_at = self
-                        .repository
-                        .read_scoped(binding, StateSelection::Catalog)
-                        .await
-                        .ok()
-                        .and_then(|account| account.state.sync_retry_at);
-                    let delay = retry_at
-                        .and_then(|retry_at| (retry_at - Utc::now()).to_std().ok())
-                        .unwrap_or(Duration::from_secs(3600));
-                    tracing::warn!(link_id = %binding.link_id, retry_after_seconds = delay.as_secs_f64(),
-                        "Mailbox exceeds sync budget; waiting before retry");
-                    tokio::select! {
-                        biased;
-                        _ = cancellation.cancelled() => return Ok(()),
-                        _ = wake.notified() => {},
-                        _ = tokio::time::sleep(delay) => {},
-                    }
-                    continue;
                 }
                 Err(Error::CredentialsRejected) => {
                     credential_refusals = credential_refusals.saturating_add(1);
@@ -412,7 +468,6 @@ impl Engine {
         if !account.state.needs_reauth || account.state.mailbox_issue != issue {
             account.state.needs_reauth = true;
             account.state.mailbox_issue = issue;
-            account.state.sync_retry_at = None;
             account.state.mark_notification_pending();
             self.repository.save_health(account).await?;
         }

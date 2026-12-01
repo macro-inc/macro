@@ -92,7 +92,7 @@ impl Engine {
     ) -> Result<SemaphorePermit<'_>, Error> {
         // A sync never reserves an interactive or ingestion permit while queued.
         let (capacity, waiting, class): (&Semaphore, &AtomicUsize, AdmissionClass) =
-            if matches!(operation, Operation::Sync) {
+            if matches!(operation, Operation::Sync { .. }) {
                 (
                     &self.synchronization_capacity,
                     &self.synchronization_waiting,

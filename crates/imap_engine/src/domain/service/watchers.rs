@@ -16,7 +16,7 @@ impl Engine {
         &self,
         binding: Binding,
         owner: Uuid,
-        wake: &Arc<tokio::sync::Notify>,
+        wake: &Arc<super::actor::AccountWake>,
         tasks: &TaskTracker,
         stopped: &CancellationToken,
         current: &mut Option<Watcher>,
@@ -41,7 +41,12 @@ impl Engine {
                 .folders
                 .get(&id)
                 .filter(|folder| folder.folder.role != FolderRole::Inbox)
-                .map(|folder| (id, folder.path.clone()))
+                // A Gmail label feed reads All Mail: watch and wake the physical folder,
+                // whose checkpoint is the baseline.
+                .and_then(|folder| {
+                    crate::domain::folder_health::physical_folder(&account.state.folders, folder)
+                })
+                .map(|folder| (folder.folder.id.clone(), folder.path.clone()))
         } else {
             None
         };
@@ -92,7 +97,7 @@ impl Engine {
                     }
                     Ok(WaitOutcome::BaselineUnavailable) => {
                         failures = failures.saturating_add(1);
-                        if failures == 1 { changed.notify_one(); }
+                        if failures == 1 { changed.folder(watched_id.clone()); }
                         let seconds = (30 * 2u64.pow(failures.saturating_sub(1).min(6))).min(1800);
                         tokio::select! {
                             biased;
@@ -107,7 +112,7 @@ impl Engine {
                             _ = done.cancelled() => return,
                             _ = tokio::time::sleep(Duration::from_millis(450)) => {},
                         }
-                        changed.notify_one();
+                        changed.folder(watched_id.clone());
                     }
                     Err(Error::CredentialsRejected | Error::Forbidden | Error::NotFound | Error::Conflict) => return,
                     Ok(WaitOutcome::IdleDisconnected { .. }) | Err(_) => {

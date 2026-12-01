@@ -20,7 +20,7 @@ pub(super) fn notification(account: &Account) -> Notification {
             && account.state.mailbox_issue
                 != Some(models_email::service::link::MailboxIssue::CredentialsUnreadable),
         mailbox_issue: account.state.mailbox_issue,
-        sync_retry_at: account.state.sync_retry_at,
+        unreadable_messages: account.state.unreadable_messages,
     }
 }
 

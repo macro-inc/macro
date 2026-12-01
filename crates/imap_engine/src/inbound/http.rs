@@ -109,7 +109,7 @@ impl IntoResponse for ApiError {
             Error::Throttled | Error::RateLimited { .. } | Error::AccountBusy => {
                 StatusCode::TOO_MANY_REQUESTS
             }
-            Error::MessageTooLarge | Error::SnapshotTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Error::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         };
         let code = match self.0 {
             Error::RateLimited { .. } => Error::Throttled,
