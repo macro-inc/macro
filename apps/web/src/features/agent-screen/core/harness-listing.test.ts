@@ -19,7 +19,7 @@ describe('harnessListing', () => {
     ).toBe('unknown');
   });
 
-  it('calls a computer deleted only when a list fetched since the view opened lacks it', () => {
+  it('calls a computer absent only when a list fetched since the view opened lacks it', () => {
     const others = [{ id: 'harness-2' }, { id: 'harness-3' }];
     // Cached before the view opened: it may predate a new computer.
     expect(
@@ -45,7 +45,7 @@ describe('harnessListing', () => {
         'harness-1',
         OPENED_AT
       )
-    ).toBe('deleted');
+    ).toBe('absent');
     expect(
       harnessListing(
         {

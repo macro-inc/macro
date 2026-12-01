@@ -54,13 +54,14 @@ the harness list.
   retried on its own.
 - A deleted computer (one a restored pane or `screen/<harnessId>` URL still
   names) ends the view with "This computer was deleted" and **Close**, which
-  closes the pane. It shows when the harness list, fetched since the view
-  opened, no longer has the computer (no ticket is minted; a list still
-  loading, or cached from before, shows Connecting until it is fetched
-  again), when the list drops it while watching, and when a ticket comes back
-  404. It is not retried. Its trace carries `computer.screen.outcome`
-  `deleted` (on `view.agent_screen`, or on the connection it ended); a 404
-  ticket records `ticket_notFound` as before.
+  closes the pane. The harness list holds only computers the viewer may run,
+  so a computer it never had still gets a ticket: a 404 means deleted, a 403
+  the access message. Only a computer the list had and then dropped while the
+  view is open ends as deleted without a ticket (closing its connection). At
+  open, a list cached from before that lacks the computer is fetched again
+  first, and the view shows Connecting meanwhile. It is not retried. Both
+  ways record `computer.screen.outcome` `deleted` on `view.agent_screen`; the
+  connection's own outcome is `deleted` or `ticket_notFound`.
 - The ticket rate limit (a 429 with `too_many_tickets`, or with no code)
   shows "Reconnecting is paused for a minute", retries once after the
   minute, and if still limited ends with **Try again**.
