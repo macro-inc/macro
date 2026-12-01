@@ -108,6 +108,26 @@ it('ends an operator still being typed so the Search key shows its results', () 
   expect(SearchState.mode()).toBe('full-text');
 });
 
+it('keeps Projects to names on the Search key', () => {
+  flags.typedSearch = false;
+  SearchState.open();
+  SearchState.session().setCategory('projects');
+  render(() => <MobileSearchInput />);
+  const input = screen.getByPlaceholderText('Search…');
+  input.focus();
+  fireEvent.input(input, { target: { value: 'launch' } });
+  fireEvent(
+    input,
+    new InputEvent('beforeinput', {
+      inputType: 'insertLineBreak',
+      bubbles: true,
+      cancelable: true,
+    })
+  );
+  expect(SearchState.mode()).toBe('name');
+  expect(document.activeElement).not.toBe(input);
+});
+
 it('leaves the text as typed when the field reads no operators', () => {
   flags.typedSearch = false;
   SearchState.open();

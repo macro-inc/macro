@@ -105,7 +105,10 @@ export function MobileSearchInput() {
     const text = SearchState.query();
     if (typedSearch() && searchTokenAtEnd(text)?.includes(':'))
       SearchState.setQuery(`${text} `);
-    SearchState.searchFullText();
+    // The category the results show: typed search reads its own from `type:`.
+    SearchState.searchFullText(
+      typedSearch() ? 'all' : SearchState.session().category()
+    );
     inputRef?.blur();
   };
 
