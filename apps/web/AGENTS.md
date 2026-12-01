@@ -916,8 +916,8 @@ feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
 
 A channel message's preview is its own words (`channelMessagePreview` in
-`features/notifications/notification-metadata.ts`): it leaves out the
-`<m-reply-target>` quote a reply starts with, which `StaticMarkdown` otherwise
+`features/notifications/notification-metadata.ts`): `withoutReplyQuotes` leaves
+out the `<m-reply-target>` quotes a reply opens with, which `StaticMarkdown` otherwise
 draws as a raw chip once a sender name or "Reacted to:" precedes it, and a
 message of only attachments (`hasAttachments`) says "Sent an attachment", as
 pushes and the digest do. The same suite's `message-previews.browser.e2e.ts`
