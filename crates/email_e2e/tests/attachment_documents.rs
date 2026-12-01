@@ -82,6 +82,75 @@ fn documents_asked_for(stack: &Stack) -> usize {
         .count()
 }
 
+/// The copy an open makes is marked ready as soon as its bytes are uploaded,
+/// instead of when the upload finalizer gets to it.
+///
+/// When it fails: the first open of an attachment waits a second or two for
+/// its copy.
+async fn opened_attachment_copy_is_marked_ready_after_its_upload(
+    provider: Provider,
+) -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link(provider, ada.email()).await?;
+
+    // A CSV file: the sync leaves it out of the Drive import, so the open
+    // makes the copy.
+    inbox.deliver(
+        &Mail::new("Grace <grace@example.com>", "The numbers", "Attached.").with_attachment(
+            "numbers.csv",
+            "text/csv",
+            b"month,total\n1,2\n",
+        ),
+    )?;
+    let preview = inbox.wait_for_preview("inbox", "The numbers").await?;
+    let thread = inbox
+        .wait_for_thread(
+            preview["id"].as_str().unwrap_or_default(),
+            "the message to list its attachment",
+            |thread| thread["messages"][0]["attachments"][0]["db_id"].is_string(),
+        )
+        .await?;
+    let id = thread["messages"][0]["attachments"][0]["db_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+
+    let opened = inbox
+        .get(&format!("/email/attachments/{id}/document_id"))
+        .await?;
+    assert_eq!(opened.status, 200, "{}", opened.text);
+    let document = opened.json["document_id"].as_str().unwrap_or_default();
+    let asked: Vec<String> = stack
+        .service_requests()
+        .into_iter()
+        .filter(|request| request.service == "document-storage")
+        .map(|request| format!("{} {}", request.method, request.path))
+        .collect();
+    let created = asked
+        .iter()
+        .position(|request| request == &format!("POST {CREATE_DOCUMENT}"));
+    let marked = asked.iter().position(|request| {
+        request == &format!("POST /internal/documents/{document}/upload-ready")
+    });
+    assert!(
+        created.is_some() && marked > created,
+        "the copy was never marked ready after it was made: {asked:?}"
+    );
+
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_opened_attachment_copy_is_marked_ready_after_its_upload() -> Result<(), Report> {
+    opened_attachment_copy_is_marked_ready_after_its_upload(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_opened_attachment_copy_is_marked_ready_after_its_upload() -> Result<(), Report> {
+    opened_attachment_copy_is_marked_ready_after_its_upload(Provider::Outlook).await
+}
+
 /// A draft with a PDF attached, as Gmail's own composer stores it.
 const DRAFT: &str = concat!(
     "From: ada@example.com\r\n",
