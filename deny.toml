@@ -225,6 +225,7 @@ deny = [
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
+    "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup
     "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
@@ -243,6 +244,7 @@ deny = [
     "fusionauth",                # Credential log leak tests only (dev-dependency)
     "genai_telemetry",           # GenAI span tests
     "gmail_emulator",            # Google Calendar adapter span-field redaction test only (dev-dependency)
+    "granola_sync",              # Backfill span parenting and error-status tests only (dev-dependency)
     "graphql_email",             # Unavailable-thread warning field and span tests only
     "graphql_entity_mutation",   # Batch failure span field tests only
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)

@@ -705,6 +705,11 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_key = config.service_internal_auth_key.to_string();
     let harness_url = macro_service_urls::AgentHarnessServiceUrl::new()?.to_string();
     let scheduled_action_url = macro_service_urls::ScheduledActionServiceUrl::new()?.to_string();
+    let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
+        &macro_service_urls::EmailServiceUrl::new()?,
+        internal_key.clone(),
+    )
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let team_owned_entity_cleanup = TeamOwnedEntityCleanupAdapter::new(
         Arc::new(
             passwords::outbound::postgres::PgRepository::new(db.clone())
@@ -797,6 +802,7 @@ async fn run_server() -> anyhow::Result<()> {
             notification_ingress_service.clone(),
             team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         ),
+        agent_mailboxes.clone(),
         crate::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
         },
@@ -939,6 +945,7 @@ async fn run_server() -> anyhow::Result<()> {
             internal_key,
             harness_url,
             scheduled_action_url,
+            agent_mailboxes,
         )
         .map_err(|error| anyhow::anyhow!("{error:?}"))?,
     );

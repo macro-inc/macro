@@ -14,8 +14,13 @@ import {
   type CalendarViewTarget,
 } from '@app/features/calendar-view/types';
 import { callsHostedContent } from '@app/features/calls-view/calls-hosted-content';
+import { crmRecordContent } from '@app/features/crm/crm-hosted-content';
+import {
+  crmRecordSearch,
+  crmRecordSearchCodec,
+} from '@app/features/crm/crm-route';
 import { driveHostedContent } from '@app/features/drive-view/drive-hosted-content';
-import { projectHostedContent } from '@app/features/projects/open-project';
+import { projectHostedContent } from '@app/features/projects/project-content';
 import { reviewsHostedContent } from '@app/features/reviews-view/reviews-hosted-content';
 import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState';
 import { withListNavigationSource } from '@app/features/soup/collection/list-navigation-source';
@@ -48,11 +53,11 @@ import {
   ENTITY_ID_DATA_ATTRIBUTE,
   entityIdSelector,
 } from '@core/dom-selectors';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
 import { waitForFrames } from '@core/util/sleep';
 import { openExternalUrl } from '@core/util/url';
 import {
@@ -82,6 +87,7 @@ import {
   compositeEntity,
   documentCommentLocation,
   getChannelNotificationParams,
+  getCrmDiscussionMessage,
   getDocumentCommentLocation,
   getDocumentCommentNotification,
   type NotificationSource,
@@ -89,17 +95,18 @@ import {
   type UnifiedNotification,
 } from '@notifications';
 import { openRuntimesSettings } from '@notifications/notification-navigation';
+import { newestRowNotification } from '@notifications/row-notification';
 import {
   isTopLevelChannelNotification,
   isUnseenChannelInvite,
 } from '@notifications/top-level-channel-notification';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { queryClient } from '@queries/client';
-import { updateEmailThreadState } from '@queries/email/cache-cleanup';
 import {
   archiveEmailThreads,
   type EmailArchiveDisposition,
 } from '@queries/email/integration';
+import { setEmailMailboxFolderStates } from '@queries/email/mailbox-state';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -109,7 +116,6 @@ import {
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
 import { invalidateSoupEntity, removeSoupEntities } from '@queries/soup/cache';
-import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -530,6 +536,20 @@ export function getDocumentCommentTarget(entity: {
 }
 
 /**
+ * The discussion message a project row opens at: the one its newest
+ * outstanding notification names, as a document row opens at its comment.
+ */
+export function getProjectDiscussionId(entity: {
+  type: string;
+}): string | undefined {
+  if (entity.type !== 'initiative' || !isWithNotification(entity)) return;
+  const metadata = newestRowNotification(entity)?.notification_metadata;
+  return metadata?.tag === 'initiative_discussion'
+    ? metadata.content.messageId
+    : undefined;
+}
+
+/**
  * Activate a channel row's target message in its (already-open) channel block.
  *
  * Callable imperatively per click: re-selecting the same row leaves the preview
@@ -573,6 +593,43 @@ export async function navigateDocumentEntityToComment(
     resolveBlockAlias(target.blockName)
   );
   await handle?.goToLocationFromParams(target.params);
+}
+
+/**
+ * A company or contact row opened at the Discussion message its newest
+ * notification names, as a channel row is, on touch too: the message sits on
+ * a person's page, and a company's page opens its Discussion sheet at it.
+ * Desktop shows records in Customers, which takes the message from its route
+ * search. Sent as a search, the open goes through the router, which hands it
+ * to a split already showing the record; matched by its Customers shell, it
+ * would reuse any split showing Customers. A touch record page reads it from
+ * its params, and one already open is sent it (`revisit`).
+ */
+function crmMessageOpen(entity: EntityData, content: SplitContent) {
+  if (content.type !== 'contact' && content.type !== 'company') return;
+  const messageId = getCrmDiscussionMessage(entity);
+  if (!messageId) return;
+  const record = { type: content.type, id: content.id };
+  if (!isTouchDevice())
+    return {
+      content: crmRecordContent(record),
+      search: {
+        [crmRecordSearch.namespace]: crmRecordSearchCodec.serialize({
+          commentId: messageId,
+          seek: crypto.randomUUID(),
+        }),
+      },
+    };
+  return {
+    content: { ...content, params: { [COMMENT_LINK_PARAM]: messageId } },
+    revisit: async (blockOrchestrator: BlockOrchestrator) => {
+      const handle = await blockOrchestrator.getBlockHandle(
+        record.id,
+        record.type
+      );
+      await handle?.goToLocationFromParams({ [COMMENT_LINK_PARAM]: messageId });
+    },
+  };
 }
 
 export type CalendarPreviewSelection = WithNotification<
@@ -756,6 +813,7 @@ const openEntity = async (
     !target && entity.type === 'document' && !isTouchDevice()
       ? getDocumentCommentTarget(entity)?.params
       : undefined;
+  const crmOpen = target ? undefined : crmMessageOpen(entity, content);
 
   const sourceContent =
     splitHandle?.content() ?? splitManager.activeSplit()?.content();
@@ -774,10 +832,11 @@ const openEntity = async (
     driveHostedContent(content, {
       allowDocuments: !isTouchDevice() && !commentParams,
     });
-  let splitContent: SplitContent = hostedContent ?? {
-    ...content,
-    params: commentParams,
-  };
+  let splitContent: SplitContent = hostedContent ??
+    crmOpen?.content ?? {
+      ...content,
+      params: commentParams,
+    };
   if (splitHandle && referredFrom && isListViewID(referredFrom)) {
     splitContent = withListNavigationSource(splitContent, splitHandle);
   }
@@ -843,7 +902,9 @@ const openEntity = async (
     });
   };
   const result = splitManager.openWithSplit(splitContent, {
-    search: target ? searchLocationUpdates(content.id, target) : undefined,
+    search:
+      crmOpen?.search ??
+      (target ? searchLocationUpdates(content.id, target) : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
@@ -871,6 +932,9 @@ const openEntity = async (
     if (commentParams && entity.type === 'document') {
       // An already-open document ignores new split params.
       await navigateDocumentEntityToComment(entity, blockOrchestrator);
+    } else if (crmOpen?.revisit && result.status === 'reused') {
+      // So does an already-open record page; a new one reads its params.
+      await crmOpen.revisit(blockOrchestrator);
     } else if (!target && openChannelAtLatest) {
       // Force the scroll-to-bottom even when the channel is already open in a
       // (preview) split, where reopen: 'latest' only reactivates the parked
@@ -989,9 +1053,14 @@ function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
     match(entity)
       // The Tasks-hosted route carries the project's own identity, so an open
       // project split is reused; the legacy component would mount a redirect
-      // shim beside it.
+      // shim beside it. Like a document row's comment (`commentParams` in
+      // `openEntity`), the discussion message is a desktop target only.
       .with({ type: 'initiative' }, (entity) =>
-        projectHostedContent(entity.id, 'overview')
+        projectHostedContent(
+          entity.id,
+          'overview',
+          isTouchDevice() ? undefined : getProjectDiscussionId(entity)
+        )
       )
       .with({ type: 'document' }, (entity) => {
         const { id, fileType, subType } = entity;
@@ -1053,7 +1122,7 @@ export type TrashEmailTarget = { id: string; linkId?: string };
  * Returns synchronously so the caller can show the undo toast immediately.
  */
 export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
-  const ids = targets.map((t) => t.id);
+  const ids = [...new Set(targets.map((t) => t.id))];
   queryClient.cancelQueries({ queryKey: queryKeys.all.email });
 
   const previousEmail = queryClient.getQueriesData<{
@@ -1087,38 +1156,18 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   const done = (async () => {
     try {
       // Settle every request so a partial failure can be compensated.
-      const outcomes = await Promise.allSettled(
-        ids.map((id) =>
-          throwOnErr(() =>
-            updateEmailThreadState({
-              thread_id: id,
-              field: 'trashed',
-              value: true,
-            })
-          )
-        )
-      );
+      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true);
 
       const failure = outcomes.find((o) => o.status === 'rejected');
       if (failure) {
         // Revert the threads that did trash so the server matches the rollback
         // below; best effort, so a failed revert can't mask the original error.
-        await Promise.allSettled(
-          ids.flatMap((id, i) =>
-            outcomes[i]?.status === 'fulfilled'
-              ? [
-                  throwOnErr(() =>
-                    updateEmailThreadState({
-                      thread_id: id,
-                      field: 'trashed',
-                      value: false,
-                    })
-                  ),
-                ]
-              : []
-          )
+        await setEmailMailboxFolderStates(
+          ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
+          'TRASHED',
+          false
         );
-        throw (failure as PromiseRejectedResult).reason;
+        throw failure.reason;
       }
     } catch (err) {
       rollback();
@@ -1127,7 +1176,6 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
         ...ids.map((id) => invalidateSoupEntity(id)),
-        refreshActiveGraphqlSoupQueries(),
       ]);
     }
   })();
@@ -1147,25 +1195,21 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       rollback();
 
       try {
-        await Promise.all(
-          ids.map((id) => {
-            return throwOnErr(() =>
-              updateEmailThreadState({
-                thread_id: id,
-                field: 'trashed',
-                value: false,
-              })
-            );
-          })
+        const outcomes = await setEmailMailboxFolderStates(
+          ids,
+          'TRASHED',
+          false
         );
+        const failure = outcomes.find(
+          (outcome) => outcome.status === 'rejected'
+        );
+        if (failure) throw failure.reason;
       } finally {
-        // The rollback restores REST lists, but GraphQL membership must be
-        // reconciled with the server after undo (including partial failures).
+        // The legacy lists take their restored rows from the rollback.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.all.email,
           refetchType: 'none',
         });
-        await refreshActiveGraphqlSoupQueries();
       }
     },
   };

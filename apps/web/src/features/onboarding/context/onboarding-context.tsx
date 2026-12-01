@@ -77,12 +77,18 @@ export type ConnectedToolsSource = {
   retry(): void;
 };
 
-export type Team = { name: string };
+/** `ownerId` is the owner's user id, comparable with `Viewer.id`. */
+export type Team = { name: string; ownerId: string };
 export type TeamInvite = { id: string; invitedBy: string };
 /** The team that lets people on the viewer's email domain join. */
 export type DomainTeam = { name: string };
 
 export type TeamDirectorySource = {
+  /** Read from the server for this onboarding entry, account and sign-in,
+   * and shared by every directory: a list cached before an invite or domain
+   * join never stands in for it. A failed refresh keeps the list already
+   * read; with none read yet, a failed read or being offline is an error.
+   * A team created or joined here is in the list once that succeeds. */
   teams: Accessor<Loadable<readonly Team[]>>;
   invites: Accessor<Loadable<readonly TeamInvite[]>>;
   /** Null when no team lets people on the viewer's email domain join. */

@@ -5,6 +5,7 @@ export const teamKeys = createQueryKeys('team', {
   userInvites: null,
   domainTeam: null,
   currentTeam: null,
+  currentTeamRead: (readId: string) => [readId],
   acceptInvite: null,
   rejectInvite: null,
   detail: (teamId: string) => [teamId],

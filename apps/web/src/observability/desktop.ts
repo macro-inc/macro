@@ -16,9 +16,18 @@ import type {
 } from './generated/bundle-updater';
 import type { EventSnapshot } from './generated/native-diagnostics';
 
+const PROCESS_ROLES = [
+  'native',
+  'web_content',
+  'gpu',
+  'network',
+  'utility',
+] as const;
+
 export type ProcessMemory = {
   pid: number;
-  role: 'native' | 'web_content' | 'gpu' | 'network';
+  /** `utility` comes only from Chromium (CEF) builds. */
+  role: (typeof PROCESS_ROLES)[number];
   residentBytes: number;
   footprintBytes: number;
 };
@@ -66,10 +75,9 @@ type SampleSink = {
 export function memoryAttributes(sample: MemorySample): Attributes {
   const attributes: Attributes = {
     'macro.memory.timestamp_ms': sample.timestampMs,
-    'macro.memory.sequence': sample.sequence,
     'macro.memory.frontend.status': sample.frontendStatus,
   };
-  for (const role of ['native', 'web_content', 'gpu', 'network'] as const) {
+  for (const role of PROCESS_ROLES) {
     const processes = sample.processes.filter(
       (process) => process.role === role
     );
@@ -174,7 +182,10 @@ export function createMemoryRecording(
       latest = sample;
       sink.recordSample(
         'app.memory.sample',
-        memoryAttributes(sample),
+        {
+          ...memoryAttributes(sample),
+          'macro.memory.sequence': sample.sequence,
+        },
         sample.timestampMs
       );
       if (sample.error && sample.error !== lastError) {
@@ -222,6 +233,7 @@ export function createMemoryRecording(
       }
       return {
         ...memoryAttributes(latest),
+        'macro.memory.sequence': latest.sequence,
         'macro.memory.status': 'current',
         'macro.memory.sample_age_ms': age,
       };
@@ -257,6 +269,45 @@ export async function readNativeBuildAttribute(): Promise<number | undefined> {
 
 async function lookupNativeBuild(): Promise<Result<unknown, undefined>> {
   return await ResultAsync.fromPromise(installedNativeBuild(), () => undefined);
+}
+
+/**
+ * Native memory for the periodic runtime sample of a launch that is not
+ * recording: one sample taken on request. A binary without the command leaves
+ * the attributes out.
+ */
+export async function sampleNativeMemory(): Promise<Attributes> {
+  // A hung call would hold every later runtime sample, so it gives up.
+  const sample = await raceTimeout(requestNativeMemorySample(), 3000);
+  if (!sample) return { 'macro.memory.status': 'timeout' };
+  if (sample.isErr() || !sample.value) return {};
+  return {
+    ...memoryAttributes(sample.value),
+    'macro.memory.status': 'current',
+    ...(sample.value.error && { 'macro.memory.error': sample.value.error }),
+  };
+}
+
+async function requestNativeMemorySample(): Promise<
+  Result<MemorySample | null, undefined>
+> {
+  return await ResultAsync.fromPromise(
+    invoke<MemorySample | null>('sample_desktop_memory'),
+    () => undefined
+  );
+}
+
+/**
+ * Native memory for the runtime sample: a recording's latest sample, else one
+ * taken on request on macOS, else none.
+ */
+export function nativeMemoryReader(
+  snapshot: DesktopSnapshot | undefined,
+  recording: { attributes(): Attributes } | undefined
+): (() => Attributes | Promise<Attributes>) | undefined {
+  if (recording) return () => recording.attributes();
+  if (snapshot?.identity.os === 'macos') return sampleNativeMemory;
+  return undefined;
 }
 
 export async function readDesktopDiagnostics(): Promise<

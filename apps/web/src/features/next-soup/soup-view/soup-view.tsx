@@ -452,7 +452,9 @@ export const SoupView = (props: SoupViewProps) => {
                   <div class="flex items-center gap-1">
                     <span class="text-sm font-semibold">{props.viewName}</span>
                     <Show
-                      when={isComponentListView('search')}
+                      when={
+                        isComponentListView('search') && soupView.typedSearch()
+                      }
                       fallback={
                         <Show when={docsUrl()}>
                           {(url) => (

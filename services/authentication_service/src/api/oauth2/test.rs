@@ -444,6 +444,29 @@ fn a_lapsed_link_keeps_the_error_body_without_an_inbox_return() {
 }
 
 #[test]
+fn an_unreadable_pending_link_returns_to_the_app_as_failed() {
+    let link = link_state(LinkProvider::Microsoft, NOW);
+
+    let response = pending_link_unavailable_response(&link);
+
+    assert_eq!(
+        redirect_query(response),
+        vec![
+            ("link_id".into(), link.link_id.to_string()),
+            ("email_link_error".into(), "failed".into()),
+            ("provider".into(), "outlook".into()),
+        ]
+    );
+}
+
+#[test]
+fn an_unreadable_pending_link_without_an_inbox_return_keeps_the_error_body() {
+    let response = pending_link_unavailable_response(&link_state(LinkProvider::Github, NOW));
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[test]
 fn consent_failure_during_sign_in_keeps_the_error_body() {
     let response = consent_failure_response(None, &params("state=s&error=access_denied"));
 

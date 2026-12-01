@@ -3,6 +3,8 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
 import {
@@ -22,6 +24,45 @@ import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupAstItemsQuery } from '@queries/soup/items';
 import { type Accessor, createMemo } from 'solid-js';
+import { getCategorySearchFilters } from '../category-search-filters';
+import type { EntitySearchCategory } from './entity-search';
+
+/**
+ * The phone's full-text search without typed search: the field's text as
+ * typed, in the category its pills picked. It never reads saved view facets
+ * or mailbox selections.
+ */
+export function createMobileCategoryFullTextSearch(
+  text: Accessor<string>,
+  category: Accessor<EntitySearchCategory>
+) {
+  const search = createSearchState({
+    surface: () => 'mobile_search',
+    text,
+    disableLocalSearch: () => true,
+    enabled: () => category() !== 'projects' && !!text().trim(),
+    buildRequest: (search) =>
+      buildSoupSearchRequest(
+        queryStateFrom(
+          getCategorySearchFilters(category())?.filters ??
+            getViewPreset('search')?.filters ??
+            {}
+        ),
+        search
+      ),
+  });
+  return {
+    data: search.data,
+    isSettling: () =>
+      search.isSettling() ||
+      (search.searchQuery.isEnabled && search.searchQuery.isPending),
+    error: search.error,
+    refetch: search.refetch,
+    hasNextPage: search.hasNextPage,
+    isFetchingNextPage: search.isFetchingNextPage,
+    fetchNextPage: search.fetchNextPage,
+  };
+}
 
 /**
  * The phone's full-text search of its field: typed operators beside a word
@@ -52,11 +93,12 @@ export function createMobileFullTextSearch(
       searchOperatorQuery(searchOperatorFilters(bound, operatorLookup()))
     );
   };
+  const serviceText = () => searchServiceText(parts(), operatorLookup());
   const search = createSearchState({
     surface: () => 'mobile_search',
-    text: () => parts().serviceText,
+    text: serviceText,
     disableLocalSearch: () => true,
-    enabled: () => !!parts().serviceText.trim(),
+    enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
   });
   // The feed can't tell messages or calls by sender, so a sender alone, with
@@ -64,9 +106,7 @@ export function createMobileFullTextSearch(
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
-    !parts().serviceText.trim() &&
-    operatorFilters() !== undefined &&
-    !needsWord();
+    !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
   const browse = useSoupAstItemsQuery(
     () => {
       const operators = operatorFilters();
@@ -84,10 +124,15 @@ export function createMobileFullTextSearch(
     },
     () => ({ enabled: browsing(), keepPreviousData: false })
   );
-  // The types `type:` and the other operators leave are alternatives.
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
   const matches = createMemo(() => {
     const preset = query();
-    const inTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, preset)
     );
     return (entity: EntityData) =>

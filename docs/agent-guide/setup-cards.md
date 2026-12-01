@@ -11,18 +11,21 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 [Dismissing cards](#dismissing-cards).
 
 The button opens a dialog listing that category's apps (Files: Notion, Google
-Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, GitHub,
-Trello, monday.com; Customers: HubSpot, Salesforce, Close, Airtable). A
+Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
+GitHub, Trello, monday.com; Customers: HubSpot, Salesforce, Close, Airtable). A
 disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
 the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
-**Import** (`Import from <App>`).
+**Import** (`Import from <App>`). The ClickUp row shows only while the
+`enable-clickup-import` flag is on for the user (off by default, dev
+included).
 
 - Every **Import** closes the dialog and opens an agent chat beside the current
-  view with an unsent prompt. Notion, Linear and Jira open workspace importers
-  (`ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`) with “Import my
+  view with an unsent prompt. Notion, Linear, Jira and ClickUp open workspace
+  importers (`ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`,
+  `ImportFromClickup`) with “Import my
   <Provider> workspace into Macro.” They read only, ask who should see the import
   when needed, and present a review before creating anything. HubSpot opens
   the CRM importer (`ImportFromHubspot`) with “Import my HubSpot CRM into

@@ -51,10 +51,19 @@ function resultSource<T>(
 afterEach(() => {
   vi.useRealTimers();
   setVisibility('visible');
+  queryClient.removeQueries({ queryKey: soupKeys.search._def });
 });
 
+import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
+import {
+  type InfiniteData,
+  InfiniteQueryObserver,
+} from '@tanstack/solid-query';
 import { registerActivityRevalidator } from '../../queries/activity/push-registry';
+import { channelNotificationRefresh } from '../../queries/channel/notification-refresh';
+import { queryClient } from '../../queries/client';
 import { registerActiveGraphqlSoupQuery } from '../../queries/soup/graphql/active-queries';
+import { soupKeys } from '../../queries/soup/keys';
 import {
   ActivityUpdatesDocument,
   NotificationUpdatesDocument,
@@ -72,6 +81,9 @@ import {
   subscribeToGraphqlNotificationPatches,
   waitToRetryGraphqlSoupWebSocket,
 } from './graphql-soup-websocket';
+
+type SearchPage = { results: UnifiedSearchResponseItem[] };
+type SearchCache = InfiniteData<SearchPage, unknown>;
 
 describe('GraphQL Soup websocket auth', () => {
   it('maps HTTP protocols and appends encoded bearer auth', () => {
@@ -234,11 +246,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
   it('keeps notification and activity updates active with or without a cache host', () => {
     const unsubscribes: Array<ReturnType<typeof vi.fn>> = [];
-    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    type SubscriptionResult = { data?: unknown; hasNext?: boolean };
+    const receive = new Map<unknown, (result: SubscriptionResult) => void>();
     const client = {
       query: vi.fn(),
       subscription: vi.fn((document) =>
-        resultSource((next: (result: { data?: unknown }) => void) => {
+        resultSource((next: (result: SubscriptionResult) => void) => {
           receive.set(document, next);
           const unsubscribe = vi.fn();
           unsubscribes.push(unsubscribe);
@@ -264,6 +277,14 @@ describe('GraphQL Soup subscription lifecycle', () => {
       expect(documents.includes(SoupUpdatesDocument)).toBe(
         host?.disabled === false
       );
+      expect(lifecycle.receivesSoupUpdates()).toBe(host?.disabled === false);
+      expect(Boolean(lifecycle.soupSubscription())).toBe(
+        host?.disabled === false
+      );
+      if (host?.disabled === false) {
+        receive.get(SoupUpdatesDocument)?.({ hasNext: false });
+        expect(lifecycle.soupSubscription()).toBeUndefined();
+      }
       const patch = {
         __typename: 'GraphqlNewNotification',
         notification: { id: 'one' },
@@ -278,6 +299,38 @@ describe('GraphQL Soup subscription lifecycle', () => {
     unregister();
     for (const unsubscribe of unsubscribes)
       expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('catches up after a lagged Soup stream ends and reattaches', () => {
+    const receive = new Map<unknown, (result: { hasNext: boolean }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { hasNext: boolean }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+    expect(lifecycle.receivesSoupUpdates()).toBe(true);
+    const reconnect = vi.spyOn(
+      channelNotificationRefresh(client as never),
+      'reconnect'
+    );
+
+    receive.get(SoupUpdatesDocument)?.({ hasNext: false });
+    expect(lifecycle.receivesSoupUpdates()).toBe(false);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    setVisibility('visible');
+    expect(lifecycle.receivesSoupUpdates()).toBe(true);
+    expect(reconnect).toHaveBeenCalledTimes(2);
+    lifecycle.dispose();
+    expect(lifecycle.receivesSoupUpdates()).toBe(false);
   });
   it('refetches mounted call lists when a Soup update carries a call', async () => {
     const receive = new Map<unknown, (result: { data?: unknown }) => void>();
@@ -318,17 +371,297 @@ describe('GraphQL Soup subscription lifecycle', () => {
     unregister();
   });
 
+  it('drops an item deleted elsewhere from cached search results, matched by type', () => {
+    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { data?: unknown }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'work left', match_type: 'partial' },
+    }).queryKey;
+    queryClient.setQueryData<SearchCache>(searchKey, {
+      pages: [
+        {
+          results: [
+            {
+              type: 'document',
+              document_id: 'trashed',
+            } as UnifiedSearchResponseItem,
+            {
+              type: 'document',
+              document_id: 'replacement',
+            } as UnifiedSearchResponseItem,
+            { type: 'chat', chat_id: 'trashed' } as UnifiedSearchResponseItem,
+          ],
+        },
+      ],
+      pageParams: [null],
+    });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+
+    receive.get(SoupUpdatesDocument)?.({
+      data: {
+        soupUpdates: [
+          {
+            __typename: 'GraphqlCacheDeletion',
+            graphqlTypeName: 'GraphqlSoupDocument',
+            entityId: 'trashed',
+          },
+        ],
+      },
+    });
+
+    expect(
+      queryClient
+        .getQueryData<SearchCache>(searchKey)
+        ?.pages.flatMap((page) => page.results)
+    ).toEqual([
+      {
+        type: 'document',
+        document_id: 'replacement',
+      } as UnifiedSearchResponseItem,
+      { type: 'chat', chat_id: 'trashed' } as UnifiedSearchResponseItem,
+    ]);
+
+    lifecycle.dispose();
+  });
+
+  it('leaves a search with nothing to remove untouched, invalidation included', () => {
+    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { data?: unknown }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'budget', match_type: 'partial' },
+    }).queryKey;
+    queryClient.setQueryData<SearchCache>(searchKey, {
+      pages: [
+        {
+          results: [
+            {
+              type: 'document',
+              document_id: 'budget',
+            } as UnifiedSearchResponseItem,
+          ],
+        },
+      ],
+      pageParams: [null],
+    });
+    queryClient.invalidateQueries({ queryKey: searchKey, refetchType: 'none' });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+
+    receive.get(SoupUpdatesDocument)?.({
+      data: {
+        soupUpdates: [
+          {
+            __typename: 'GraphqlCacheDeletion',
+            graphqlTypeName: 'GraphqlSoupDocument',
+            entityId: 'trashed',
+          },
+        ],
+      },
+    });
+
+    expect(queryClient.getQueryState(searchKey)).toMatchObject({
+      isInvalidated: true,
+      dataUpdateCount: 1,
+    });
+
+    lifecycle.dispose();
+  });
+
+  it('keeps a search in flight running and drops the item from its answer', async () => {
+    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { data?: unknown }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'draft plan', match_type: 'partial' },
+    }).queryKey;
+    let answer: (page: SearchPage) => void = () => {};
+    const searching = queryClient.fetchInfiniteQuery({
+      queryKey: searchKey,
+      queryFn: () =>
+        new Promise<SearchPage>((resolve) => {
+          answer = resolve;
+        }),
+      initialPageParam: null,
+    });
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+
+    receive.get(SoupUpdatesDocument)?.({
+      data: {
+        soupUpdates: [
+          {
+            __typename: 'GraphqlCacheDeletion',
+            graphqlTypeName: 'GraphqlSoupDocument',
+            entityId: 'trashed',
+          },
+        ],
+      },
+    });
+    // The answer was read before the deletion reached the index.
+    answer({
+      results: [
+        {
+          type: 'document',
+          document_id: 'trashed',
+        } as UnifiedSearchResponseItem,
+        { type: 'document', document_id: 'live' } as UnifiedSearchResponseItem,
+      ],
+    });
+    await searching;
+
+    expect(
+      queryClient
+        .getQueryData<SearchCache>(searchKey)
+        ?.pages.flatMap((page) => page.results)
+    ).toEqual([
+      { type: 'document', document_id: 'live' } as UnifiedSearchResponseItem,
+    ]);
+
+    lifecycle.dispose();
+  });
+
+  it('keeps an item deleted elsewhere out of a search whose next page was loading', async () => {
+    const receive = new Map<unknown, (result: { data?: unknown }) => void>();
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { data?: unknown }) => void) => {
+          receive.set(document, next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const searchKey = soupKeys.search({
+      params: { page_size: 20 },
+      body: { query: 'quarterly', match_type: 'partial' },
+    }).queryKey;
+    let answerNextPage: (page: SearchPage) => void = () => {};
+    const observer = new InfiniteQueryObserver(queryClient, {
+      queryKey: searchKey,
+      queryFn: ({ pageParam }: { pageParam: string | null }) =>
+        pageParam === null
+          ? Promise.resolve<SearchPage>({
+              results: [
+                {
+                  type: 'document',
+                  document_id: 'trashed',
+                } as UnifiedSearchResponseItem,
+                {
+                  type: 'document',
+                  document_id: 'kept',
+                } as UnifiedSearchResponseItem,
+              ],
+            })
+          : new Promise<SearchPage>((resolve) => {
+              answerNextPage = resolve;
+            }),
+      initialPageParam: null as string | null,
+      getNextPageParam: (_lastPage: SearchPage, pages: SearchPage[]) =>
+        pages.length === 1 ? 'page-2' : undefined,
+    });
+    const stopObserving = observer.subscribe(() => {});
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().isSuccess).toBe(true)
+    );
+    const loadingMore = observer.fetchNextPage();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
+    lifecycle.replace(
+      client as never,
+      { disabled: false, onCacheGenerationChanged: () => () => {} } as never
+    );
+
+    receive.get(SoupUpdatesDocument)?.({
+      data: {
+        soupUpdates: [
+          {
+            __typename: 'GraphqlCacheDeletion',
+            graphqlTypeName: 'GraphqlSoupDocument',
+            entityId: 'trashed',
+          },
+        ],
+      },
+    });
+    answerNextPage({
+      results: [
+        {
+          type: 'document',
+          document_id: 'page-two',
+        } as UnifiedSearchResponseItem,
+      ],
+    });
+    await loadingMore;
+
+    expect(
+      queryClient
+        .getQueryData<SearchCache>(searchKey)
+        ?.pages.flatMap((page) => page.results)
+    ).toEqual([
+      { type: 'document', document_id: 'kept' } as UnifiedSearchResponseItem,
+      {
+        type: 'document',
+        document_id: 'page-two',
+      } as UnifiedSearchResponseItem,
+    ]);
+
+    stopObserving();
+    lifecycle.dispose();
+  });
+
   it('refetches mounted attachment-filtered Mail lists after a reconnect, not on the first connection', async () => {
     const client = {
       query: vi.fn(),
       subscription: vi.fn(() => resultSource(() => ({ unsubscribe: vi.fn() }))),
     };
     const attachmentList = vi.fn(async () => {});
+    const maintainedList = vi.fn(async () => {});
     const otherList = vi.fn(async () => {});
     const unregisterAttachments = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh: attachmentList,
       body: () => ({ ef: { l: { Attachment: 'pdf' } } }),
+    });
+    // The cache missed the pushes too, so a list it maintains refetches.
+    const unregisterMaintained = registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh: maintainedList,
+      body: () => ({ ef: { l: { Attachment: 'image' } } }),
+      cacheMaintained: () => true,
     });
     const unregisterOther = registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
@@ -347,10 +680,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
     lifecycle.connected();
     await vi.waitFor(() => expect(attachmentList).toHaveBeenCalledOnce());
+    expect(maintainedList).toHaveBeenCalledOnce();
     expect(otherList).not.toHaveBeenCalled();
 
     lifecycle.dispose();
     unregisterAttachments();
+    unregisterMaintained();
     unregisterOther();
   });
 

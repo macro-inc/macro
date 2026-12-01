@@ -59,6 +59,16 @@ export type ProjectsContext = {
    * `enable-task-start-date`. A host without it shows the due date alone.
    */
   startDatesEnabled?: Accessor<boolean>;
+  /**
+   * Companies and Contacts in a project's Properties panel: empty rows for
+   * people who can use CRM, and the definitions the panel leaves out, set or
+   * not, for everyone else. A host without CRM supplies none, and its panel
+   * shows neither.
+   */
+  crmRecordRows?: {
+    defaults: Accessor<Property[]>;
+    hiddenDefinitionIds: Accessor<readonly string[]>;
+  };
   createCollectionSource(
     filters?: Accessor<ProjectFilters>,
     enabled?: Accessor<boolean>

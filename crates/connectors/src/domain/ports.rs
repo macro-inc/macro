@@ -199,6 +199,11 @@ pub(crate) trait McpConnection: Send + Sync {
 /// A connection that can call its app's REST API.
 #[async_trait::async_trait]
 pub(crate) trait ApiConnection: Send + Sync {
+    /// Opaque vendor credential identity when the source exposes one.
+    fn credential_identity(&self) -> Option<&str> {
+        None
+    }
+
     /// Send `request` with the connection's credentials. A non-2xx answer is
     /// a response, not an error.
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report>;

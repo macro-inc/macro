@@ -158,6 +158,12 @@ struct JsQueryRegistration {
 struct JsWriteResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     unchanged_views: Option<Vec<String>>,
+    /// How long proving `unchanged_views` took, whether or not it succeeded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proof_ms: Option<f64>,
+    /// Set when the proof ran and failed, so every view reads again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    proof_failed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     field_changes: Option<Vec<cache_core::field_changes::RecordFieldChange>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -540,6 +546,8 @@ enum JsRollbackOptimisticWriteResult {
 fn js_write_result(result: WriteResult, ops: &OpInterner) -> JsWriteResult {
     JsWriteResult {
         unchanged_views: None,
+        proof_ms: None,
+        proof_failed: false,
         field_changes: result.field_changes,
         identity_errors: result.identity_errors,
         unwritable_response: result.unwritable_response,
@@ -945,6 +953,14 @@ struct JsWalCheckpoint {
     ran: bool,
     wal_frames: u64,
     backfilled_frames: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JsAttachmentFactsStep {
+    documents: u64,
+    done: bool,
+    ran: bool,
 }
 
 #[wasm_bindgen]
@@ -2033,6 +2049,46 @@ impl CacheEngine {
         })
     }
 
+    /// Writes the next batch of the Mail attachment facts a cache stored before
+    /// it had them, in a transaction of its own. The worker calls it between
+    /// requests, when its queue is empty, until it resolves `done`; until then,
+    /// and while a shadow composed before them is left, the lists that read
+    /// the facts are answered from the server. Resolves to
+    /// `{documents, done, ran}`, where `ran` is false for a cache that already
+    /// had its facts, for which no batch ran; a failed batch rejects, writes
+    /// nothing, and the next call tries it again.
+    #[wasm_bindgen(js_name = writeAttachmentFacts)]
+    pub fn write_attachment_facts(&self) -> js_sys::Promise {
+        let state = self.state.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            let storage = turso_storage(state.engine_mut()?.storage());
+            let ran = storage.attachment_facts_pending();
+            let result = storage.write_attachment_facts();
+            let step = state.engine_result(result.map_err(EngineError::Storage))?;
+            to_js(&JsAttachmentFactsStep {
+                documents: step.documents,
+                done: step.done,
+                ran,
+            })
+        })
+    }
+
+    /// Flushes the WAL when a COMMIT appended to it since the last flush, so
+    /// every write so far survives an OS crash or power loss. Cache COMMITs
+    /// do not flush; the worker calls this once writes go quiet and before it
+    /// lets the database go. Resolves to whether it flushed.
+    #[wasm_bindgen(js_name = flushWal)]
+    pub fn flush_wal(&self) -> js_sys::Promise {
+        let state = self.state.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            let result = turso_storage(state.engine_mut()?.storage()).flush_wal();
+            let flushed = state.engine_result(result.map_err(EngineError::Storage))?;
+            Ok(JsValue::from_bool(flushed))
+        })
+    }
+
     /// Returns the current in-memory cache revision as an unsigned decimal string.
     #[wasm_bindgen(js_name = currentRevision)]
     pub fn current_revision(&self) -> js_sys::Promise {
@@ -2292,6 +2348,8 @@ impl CacheEngine {
                             .map(|revision| revision.parse::<cache_core::revision::CacheRevision>())
                             .transpose()
                             .map_err(err_js)?;
+                        let row =
+                            soup_filter_cache_adapter::channel_list_row::live_row_shape(live.row);
                         let result = state
                             .engine_mut()?
                             .read_live_query(
@@ -2300,6 +2358,7 @@ impl CacheEngine {
                                     query,
                                     baseline,
                                     selection,
+                                    row,
                                 },
                                 since,
                             )
@@ -2468,8 +2527,21 @@ impl CacheEngine {
                 }
             };
             let result = state.engine_result(result)?;
-
-            to_js(&js_write_result(result, &ops.borrow()))
+            let mut written = js_write_result(result, &ops.borrow());
+            // The live views this write left as they were, which a hydrate
+            // already reports, so their readers skip a read. Optional: a
+            // failed proof leaves every view to read again.
+            if written.revision_advanced
+                && !written.reset
+                && let Ok(engine) = state.engine_mut()
+            {
+                let started = crate::query_telemetry::now_ms();
+                let proof = engine.unchanged_observed_windows().await;
+                written.proof_failed = proof.is_err();
+                written.unchanged_views = proof.ok();
+                written.proof_ms = Some(crate::query_telemetry::now_ms() - started);
+            }
+            to_js(&written)
         })
     }
 

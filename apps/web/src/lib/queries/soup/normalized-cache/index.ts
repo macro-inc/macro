@@ -3,6 +3,7 @@ export { initSoupNormalizer } from './normalizer';
 export {
   bumpSoupEntityNotifiedAt,
   bumpSoupEntityTouchedAt,
+  dropSearchEntities,
   getSoupEntityById,
   hasSoupEntity,
   hydrateSoupEntity,

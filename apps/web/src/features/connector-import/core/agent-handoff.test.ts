@@ -51,6 +51,15 @@ describe('agent import handoff', () => {
       'ImportFromJira'
     );
   });
+
+  it('uses the reviewed ClickUp importer', () => {
+    const tasks = IMPORT_CATEGORIES.tasks;
+    const clickup = tasks.providers.find((p) => p.appSlug === 'clickup')!;
+    const { instructions } = agentImportHandoff(tasks, clickup);
+    expect(instructions).toContain('ImportFromClickup');
+    expect(instructions).not.toContain('ListImportEntities');
+    expect(instructions).not.toContain('CreateDocument');
+  });
 });
 
 describe('import catalog', () => {

@@ -90,6 +90,7 @@ use agent_harness::inbound::repositories::AgentRepositoriesRouterState;
 use agent_harness::inbound::runtime_gateway::RuntimeGatewayState;
 use agent_harness::inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
 use agent_harness::outbound::agent_prompt_composer::LexicalAgentPromptComposer;
+use agent_harness::outbound::calendar_time_zones::CalendarTimeZones;
 use agent_harness::outbound::channel_announcer::MessageAnnouncer;
 use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter;
 use agent_harness::outbound::containers::HarnessContainers;
@@ -104,7 +105,6 @@ use agent_harness::outbound::github_branches::GithubRepositoryBranches;
 use agent_harness::outbound::github_repositories::GithubReachableRepositories;
 use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
 use agent_harness::outbound::notifications::IngressAgentSessionNotifier;
-use agent_harness::outbound::primary_calendar_time_zones::PrimaryCalendarTimeZones;
 use agent_harness::outbound::routing::RoutedContainerManager;
 use agent_harness::outbound::runtime_registry::{HarnessKeyedConnections, RuntimeRegistry};
 use agent_harness::outbound::tool_approvals::{
@@ -285,6 +285,8 @@ pub async fn run() -> anyhow::Result<()> {
         .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
         .await
         .context("failed to resolve agent harness service secrets")?;
+    // Both CAPTCHA keys are required and non-blank: solving is never off.
+    config.validate_captcha_keys()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -1119,11 +1121,10 @@ pub async fn run() -> anyhow::Result<()> {
     .with_admission(admission.clone())
     .with_agent_keys(Arc::clone(&agent_keys))
     .with_dev_commands(enable_dev_commands);
-    if gemini_4_key.is_some() {
-        inmem_manager = inmem_manager.with_gemini_4_replays(Arc::new(
-            agent_inmem::outbound::gemini_replay::PgGemini4ReplayStore(pool.clone()),
-        ));
-    }
+    // Every Gemini model replays its thought signatures through this store.
+    inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
+        agent_inmem::outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
+    ));
     let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
         manager: Arc::clone(&inmem_manager),
@@ -1424,7 +1425,7 @@ pub async fn run() -> anyhow::Result<()> {
         MessagePromptContextAdapter::new(message_service.clone(), Arc::clone(&entity_access));
     let prompt_composer = LexicalAgentPromptComposer::new(
         lexical,
-        PrimaryCalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
+        CalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
             calendar_events::outbound::pg::PgCalendarRepository::new(pool.clone()),
         )),
     );
@@ -1578,21 +1579,10 @@ pub async fn run() -> anyhow::Result<()> {
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
-    // No CapSolver key turns CAPTCHA solving off: every solve answers
-    // `notConfigured`; no Fireworks key makes every model call a 503. Either
-    // missing, a solver run answers `notConfigured`.
-    let capsolver = match config.capsolver_api_key.value().map(str::trim) {
-        Some(key) if !key.is_empty() => Some(captcha_gateway::Capsolver::new(
-            key,
-            macro_service_urls::CapsolverApiUrl::new()?.as_str(),
-        )?),
-        _ => None,
-    };
-    let firework_api_key = config
-        .firework_api_key
-        .value()
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let capsolver = captcha_gateway::Capsolver::new(
+        config.capsolver_api_key.as_ref(),
+        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+    )?;
     // CAPTCHA solves and Fireworks slot releases outlive their requests;
     // shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
@@ -1601,7 +1591,6 @@ pub async fn run() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
         capsolver,
-        firework_api_key.is_some(),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
@@ -1616,7 +1605,7 @@ pub async fn run() -> anyhow::Result<()> {
         recorder.clone(),
         solver_runs,
         fireworks_gateway::FIREWORKS_API_URL,
-        firework_api_key,
+        config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
     let anthropic_gateway = anthropic_gateway::router(
