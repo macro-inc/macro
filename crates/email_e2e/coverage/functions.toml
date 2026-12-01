@@ -1245,9 +1245,11 @@ also = ["queue gmail-ops:UnblockSender"]
 by = [
   "http PATCH /email/threads/{id}/state where /field=junk, /value=true",
   "graphql CompleteMutationRoot.setEmailThreadState where /input/field=JUNK, /input/value=true",
+  "graphql CompleteMutationRoot.setEmailThreadFolderStates where /input/field=JUNK, /input/value=true",
 ]
 gmail = ["provider gmail:messages.modify"]
 outlook = ["provider outlook:messages.move"]
+also = ["graphql EmailThreadFolderOutcome.effect"]
 
 # --------------------------------------------------------------- plumbing
 
