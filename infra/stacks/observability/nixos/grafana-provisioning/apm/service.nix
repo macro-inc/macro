@@ -393,6 +393,7 @@ let
     }
     {
       title = "Calls it makes";
+      collapsed = true;
       lines = [
         [
           (at 0 24 10 (table {
@@ -419,6 +420,7 @@ let
     }
     {
       title = "Where the time goes";
+      collapsed = true;
       lines = [
         (split 10 [
           (stacked "Time spent by kind"
@@ -474,6 +476,7 @@ let
     }
     {
       title = "Services around it";
+      collapsed = true;
       lines = [
         [
           (at 0 12 14 {
@@ -509,6 +512,7 @@ let
     }
     {
       title = "ECS tasks";
+      collapsed = true;
       lines = [
         (split 8 [
           (series "CPU by task" "Of the task's reserved CPU." "percent" [
@@ -579,6 +583,7 @@ let
     }
     {
       title = "Versions";
+      collapsed = true;
       lines = [
         (split 7 [
           (stacked "Requests by version"
@@ -603,6 +608,7 @@ let
     }
     {
       title = "Traces";
+      collapsed = true;
       lines = [
         (split 9 [
           (traces "Errors"
@@ -618,6 +624,7 @@ let
     }
     {
       title = "Logs";
+      collapsed = true;
       lines = [
         [
           (at 0 24 6 {
@@ -708,10 +715,15 @@ in
       env = "$env";
     })
   ];
-  templating.list = [
+  # Every panel waits for the variables it uses, and a variable for those it
+  # reads. `service` doesn't read `env`, so the two load together and the
+  # panels wait for two lookups, not three. All load once with the page, not
+  # again on every time range change; the lists are of the range the page
+  # opened with.
+  templating.list = map (v: v // lib.optionalAttrs (v.type == "query") { refresh = 1; }) [
     l.envVariable
     (l.queryVariable "service" "Service"
-      ''label_values(${calls}{deployment_environment="$env"}, service)''
+      ''label_values(${calls}{deployment_environment!~"ci|local"}, service)''
     )
     (
       l.queryVariable "endpoint" "Endpoint"

@@ -27,12 +27,12 @@ windows end three minutes ago, as CloudWatch publishes a minute or two late.
 
 ## When one fires
 
-1. Open the **SLOs** dashboard (the alert's `dashboard_url`) at the service's
+1. Open the **SLOs** dashboard (the alert's `dashboard_url`) and open the service's
    row: the burn-rate graph shows when it started and whether it is
    availability or latency.
 2. Open the service page (the alert's `apm_url`) for which endpoints fail or
    slow down, and their traces.
-3. Check **Deploys** on the **On call** home dashboard: a burn that starts
+3. Open **Deploys** on the **On call** home dashboard: a burn that starts
    with a deploy is most often that deploy. Roll it back first, investigate
    after.
 4. Availability burns count the service's own 5xx at the load balancer

@@ -295,9 +295,38 @@ rec {
     h: panels: lib.imap0 (i: at (i * (24 / lib.length panels)) (24 / lib.length panels) h) panels;
   whole = h: panel: [ (at 0 24 h panel) ];
 
+  # Give each panel an id, in order, a collapsed row's panels right after it.
+  number =
+    panels:
+    (lib.foldl'
+      (
+        acc: panel:
+        let
+          inner = lib.imap1 (i: p: p // { id = acc.next + 1 + i; }) (panel.panels or [ ]);
+        in
+        {
+          next = acc.next + 1 + lib.length inner;
+          panels = acc.panels ++ [
+            (
+              panel
+              // {
+                id = acc.next + 1;
+              }
+              // lib.optionalAttrs (panel ? panels) { panels = inner; }
+            )
+          ];
+        }
+      )
+      {
+        next = 0;
+        panels = [ ];
+      }
+      panels
+    ).panels;
+
   layout =
     rows:
-    lib.imap1 (id: panel: panel // { inherit id; }) (
+    number (
       (lib.foldl'
         (
           { y, panels }:
@@ -344,8 +373,9 @@ rec {
                 row.lines;
           in
           {
-            inherit (placed) y;
-            # A collapsed row holds its panels; an open one is followed by them.
+            # A collapsed row takes one line and holds its panels, placed just
+            # below it for when it opens; an open one is followed by them.
+            y = if row.collapsed or false then y + 1 else placed.y;
             panels =
               if row.collapsed or false then
                 panels ++ [ (header // { panels = placed.panels; }) ]
