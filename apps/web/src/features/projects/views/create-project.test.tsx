@@ -476,3 +476,52 @@ it('keeps the project name focused after the popover applies initial focus', asy
     screen.getByRole('textbox', { name: 'Project name' })
   );
 });
+
+it('keeps the record a project starts from through Clear Draft', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const linked = [
+    {
+      property: companies,
+      value: {
+        valueType: 'ENTITY' as const,
+        refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+      },
+    },
+  ];
+  setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: linked,
+      preset: linked,
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  const clearDraft = () =>
+    screen.queryByRole('button', { name: 'Clear Draft' });
+  expect(clearDraft()).toBeNull();
+
+  const name = screen.getByRole('textbox', {
+    name: 'Project name',
+  }) as HTMLInputElement;
+  fireEvent.input(name, { target: { value: 'Launch' } });
+  fireEvent.click(clearDraft() as HTMLElement);
+
+  expect(name.value).toBe('');
+  expect(screen.getByRole('button', { name: 'Set companies' })).toBeTruthy();
+  expect(clearDraft()).toBeNull();
+});

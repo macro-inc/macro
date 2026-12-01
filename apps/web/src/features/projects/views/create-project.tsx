@@ -154,13 +154,7 @@ export function CreateProject(props: {
               </Button>
             </Show>
           </div>
-          <Show
-            when={
-              composer.name() ||
-              composer.description().trim() ||
-              composer.drafts().size > 0
-            }
-          >
+          <Show when={composer.edited()}>
             <Button
               tabIndex={-1}
               tooltip="Clear Draft"

@@ -386,7 +386,8 @@ CRM persistence scope, and every query, including search and grouped continuatio
 retains the mandatory CRM association. Record-detail Tasks stay unchanged.
 A record's Projects tab (`record-projects-adapter.tsx`, `CrmContext.RecordProjects`)
 mounts the production project rows from `CrmRecordProjectsList` in the projects
-feature, scoped with Soup's `crmAssociation` (the same association as Tasks), in
+feature, scoped with Soup's `crmAssociation` (Tasks' association, without custom entity
+properties), in
 `RecordSection` with search and New project. Customers nests no projects, so a row
 opens through the projects feature's `openProject`, which reuses a split already
 showing it and takes Shift as a new split. New project opens the project composer

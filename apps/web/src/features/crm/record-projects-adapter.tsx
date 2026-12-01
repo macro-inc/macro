@@ -18,14 +18,16 @@ import { crmRecordPropertyValues } from './task-composer';
 /** A project created from a record starts linked to it, as a task does. */
 function crmProjectComposerDraft(scope: CrmRecordScope): ProjectComposerDraft {
   const values = crmRecordPropertyValues(scope);
+  const properties = buildCrmRecordDefaultProperties().flatMap((property) => {
+    const value = values[property.propertyDefinitionId];
+    return value ? [{ property, value }] : [];
+  });
   return {
     name: '',
     description: '',
     shareWithTeam: true,
-    properties: buildCrmRecordDefaultProperties().flatMap((property) => {
-      const value = values[property.propertyDefinitionId];
-      return value ? [{ property, value }] : [];
-    }),
+    properties,
+    preset: properties,
   };
 }
 
@@ -88,7 +90,11 @@ function RecordProjectsBody(props: { scope: CrmRecordScope }) {
             <CrmListEmpty
               title="No projects yet"
               graphic={EmptyStateTasksGraphic}
-              description={`Create a project, or link one to this ${props.scope.type} through its Companies or Contacts property.`}
+              description={
+                props.scope.type === 'company'
+                  ? 'Create a project, or link one to this company through its Companies property.'
+                  : 'Create a project, or link one to this contact through its Contacts property.'
+              }
               action={{ label: 'New project', onClick: composeProject }}
             />
           )
