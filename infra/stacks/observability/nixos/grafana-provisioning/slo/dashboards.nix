@@ -16,6 +16,13 @@ let
     type = "prometheus";
     uid = "prometheus";
   };
+  # The load balancer's counts: one series per query, which Mimir would
+  # otherwise split into 16 shards. On a load of every panel that is
+  # thousands of shard queries queued behind each other (datasources.nix).
+  albSource = {
+    type = "prometheus";
+    uid = "prometheus-one-shard";
+  };
   loki = {
     type = "loki";
     uid = "loki";
@@ -46,7 +53,7 @@ let
       sli = albSli service kind "$__range";
       target = refId: expr: {
         inherit refId expr;
-        datasource = prometheus;
+        datasource = albSource;
         instant = true;
         range = false;
       };
@@ -104,7 +111,7 @@ let
     attrs:
     {
       type = "stat";
-      datasource = prometheus;
+      datasource = albSource;
       # Grafana ignores it when the dashboard's range is absolute (zoomed to
       # fixed dates); the SLOs dashboard's text says so. Hidden from the
       # header, which would cut the objective in the title.
@@ -208,7 +215,7 @@ let
     let
       burn = refId: legendFormat: kind: {
         inherit refId legendFormat;
-        datasource = prometheus;
+        datasource = albSource;
         expr = "(1 - (${albSli service kind "1h"})) / ${slo.budgetOf service kind} and on () (count(${slo.albMetrics.series.requests.name}{job=\"${slo.albMetrics.job}\"} offset ${toString slo.albMetrics.bucket}s) > 0)";
         range = true;
         instant = false;
@@ -218,7 +225,7 @@ let
       type = "timeseries";
       title = "Burn rate, last hour";
       description = "How fast each objective spends its budget over the hour before each point: at 1 it lasts exactly ${toString windowDays} days. Fast-burn alerts fire above 14.4 (one hour) and 6 (six hours), slow-burn above 3 (one day) and 1 (three days), each only while its short window agrees. The load balancer's counts reach Mimir 10 to 15 minutes late, so the newest points appear that late; the alerts read CloudWatch and are not delayed.";
-      datasource = prometheus;
+      datasource = albSource;
       # A point every 5 minutes at most, the buckets' size, and close enough
       # on 30 days (Mimir's retention) that each bucket is in some point's hour.
       interval = "5m";

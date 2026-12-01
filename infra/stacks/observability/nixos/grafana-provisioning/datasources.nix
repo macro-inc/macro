@@ -37,6 +37,26 @@
       };
     }
     {
+      # The same Mimir, asking it not to shard (`Sharding-Control: 1`), for
+      # queries that read a few known series, such as the SLO load balancer
+      # counts (slo/dashboards.nix). Mimir splits every sum into 16 shard
+      # queries: for one series that is 16 times the work, and a dashboard of
+      # them queues for seconds behind its own shards. Leave aggregations over
+      # many series on `prometheus`, which shards them in parallel.
+      name = "Prometheus, one shard";
+      uid = "prometheus-one-shard";
+      type = "prometheus";
+      access = "proxy";
+      url = urls.prometheus;
+      editable = false;
+      jsonData = {
+        timeInterval = "30s";
+        httpHeaderName1 = "Sharding-Control";
+      };
+      # Not a secret: Grafana keeps every custom header value here.
+      secureJsonData.httpHeaderValue1 = "1";
+    }
+    {
       name = "Loki";
       uid = "loki";
       type = "loki";
