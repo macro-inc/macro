@@ -166,3 +166,86 @@ async fn an_oversized_record_is_refused_while_it_is_read() {
     };
     assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
 }
+
+#[tokio::test]
+async fn presigns_a_bundle_download_the_guest_accepts() {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+    let catalog =
+        S3RuntimeReleaseCatalog::from_client(Client::from_conf(config), "teammate-runtime");
+    let release = read_release(
+        &parse_version("1.1.0").unwrap(),
+        record("1.1.0", 1).as_bytes(),
+    )
+    .unwrap();
+
+    let url = catalog
+        .bundle_url(&release, std::time::Duration::from_secs(2 * 60 * 60))
+        .await
+        .unwrap();
+
+    assert!(url.starts_with(&format!(
+        "https://teammate-runtime.s3.us-east-1.amazonaws.com/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(url.contains("X-Amz-Expires=7200"));
+    let bundle = crate::domain::runtime_update::RuntimeBundle {
+        version: SHA.to_owned(),
+        digest: DIGEST.to_owned(),
+        url,
+    };
+    assert!(bundle.valid());
+}
+
+#[tokio::test]
+async fn a_record_denied_for_lack_of_listing_is_missing_only_if_unlisted() {
+    // Listing is limited to the runtime's prefix, so S3 answers a missing
+    // record with 403 rather than 404; a listing of the key settles it.
+    let server = MockServer::start().await;
+    let denied = || {
+        ResponseTemplate::new(403).set_body_raw(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>"#,
+            "application/xml",
+        )
+    };
+    for version in ["0.2.0", "0.3.0"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/{BUCKET}/{RELEASES_PREFIX}{version}.json")))
+            .respond_with(denied())
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param(
+            "prefix",
+            format!("{RELEASES_PREFIX}0.2.0.json"),
+        ))
+        .respond_with(listing(&[], None))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param(
+            "prefix",
+            format!("{RELEASES_PREFIX}0.3.0.json"),
+        ))
+        .respond_with(listing(&[&format!("{RELEASES_PREFIX}0.3.0.json")], None))
+        .mount(&server)
+        .await;
+    let catalog = catalog(&server);
+
+    let missing = parse_version("0.2.0").expect("version");
+    assert!(catalog.get(&missing).await.expect("catalog").is_none());
+
+    // Listed but denied: a real denial, not a missing record.
+    let denied_record = parse_version("0.3.0").expect("version");
+    assert!(matches!(
+        catalog.get(&denied_record).await,
+        Err(RuntimeCatalogError::Unavailable(_))
+    ));
+}
