@@ -374,10 +374,11 @@ async fn an_agent_purchase_answers_before_its_charge() {
 }
 
 /// The invite has answered by the time the card refuses, so the refusal
-/// releases the computer, takes the agent back and tells the buyer.
+/// releases the computer and queues the agent's hold; its DM tells the team,
+/// not a notice.
 #[tokio::test]
-async fn an_agent_purchase_refused_by_the_card_takes_the_agent_back() {
-    let (service, clock) = moving_service(
+async fn an_agent_purchase_refused_by_the_card_holds_the_agent_without_a_notice() {
+    let (service, _clock) = moving_service(
         FakeRepo {
             sold_units: 9,
             ..FakeRepo::default()
@@ -407,12 +408,6 @@ async fn an_agent_purchase_refused_by_the_card_takes_the_agent_back() {
             Effect::Destroy { host: HOST },
             Effect::RevokeHarness,
             Effect::UndoAgentInvite,
-            Effect::NotifySetup {
-                outcome: SetupOutcome::Failed {
-                    failure: Failure::Payment,
-                    failed_at: clock.now(),
-                },
-            },
         ]),
         "{effects:?}"
     );

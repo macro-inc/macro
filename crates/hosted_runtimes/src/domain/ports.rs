@@ -118,6 +118,10 @@ pub enum ReserveError<Err> {
     /// No host that can run the size awake has enough sale capacity.
     #[error("no host has room for this size")]
     SoldOut,
+    /// The agent already has a computer, or a purchase of one confirming;
+    /// only one released for a refused charge gives way to a new one.
+    #[error("the agent already has a computer")]
+    AgentHasComputer,
     /// Reservation storage failed.
     #[error(transparent)]
     Storage(Err),

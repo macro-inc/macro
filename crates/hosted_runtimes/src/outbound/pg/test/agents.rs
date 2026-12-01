@@ -181,8 +181,94 @@ async fn an_agent_gets_only_one_computer(pool: PgPool) {
     assert!(matches!(
         repo.reserve(second, now(), now() + Duration::minutes(15))
             .await,
-        Err(ReserveError::Storage(_))
+        Err(ReserveError::AgentHasComputer)
     ));
+}
+
+/// A computer bought for the agent refuses a second purchase too, so two
+/// purchases with different keys can't both pass and one be charged for a
+/// computer that can never link.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_with_a_computer_gets_no_second_reservation(pool: PgPool) {
+    insert_team(&pool).await;
+    let agent = insert_agent(&pool).await;
+    let repo = PgComputerRepo::new(pool, policy());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let mut first = standard(1);
+    first.agent = Some(agent.clone());
+    let reservation = reserve(&repo, first).await;
+    repo.convert_reservation(reservation.id, active(1), now())
+        .await
+        .unwrap();
+
+    let mut second = standard(2);
+    second.agent = Some(agent);
+    assert!(matches!(
+        repo.reserve(second, now(), now() + Duration::minutes(15))
+            .await,
+        Err(ReserveError::AgentHasComputer)
+    ));
+}
+
+/// A computer released for a refused charge gives the agent way: a new
+/// purchase reserves, reads as the agent's computer while confirming, and
+/// takes the agent's link when it converts. The declined one settles first.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_declined_computer_gives_its_agent_to_the_next_purchase(pool: PgPool) {
+    insert_team(&pool).await;
+    let agent = insert_agent(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone(), policy());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let declined = ComputerId::new_from_uuid(Uuid::from_u128(1));
+    let mut first = standard(1);
+    first.agent = Some(agent.clone());
+    let reservation = reserve(&repo, first).await;
+    repo.convert_reservation(
+        reservation.id,
+        Billing::Charging {
+            extra_items: vec![],
+            charger: crate::domain::lifecycle::Charger::Worker,
+        },
+        now(),
+    )
+    .await
+    .unwrap();
+    changed(
+        &repo,
+        declined,
+        Event::ChargeFailed {
+            seen: crate::domain::lifecycle::DeclineSeen::Later,
+        },
+        now(),
+    )
+    .await;
+    // Its agent's hold is still queued.
+    assert!(repo.declined_settling(&agent).await.unwrap());
+    sqlx::query!(
+        "DELETE FROM hosted_runtime_effect WHERE computer_id = $1",
+        declined.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!repo.declined_settling(&agent).await.unwrap());
+
+    let mut again = standard(2);
+    again.agent = Some(agent.clone());
+    let reservation = reserve(&repo, again).await;
+    assert_eq!(
+        repo.computer_for_agent(TEAM, &agent).await.unwrap(),
+        Some(reservation.id)
+    );
+    repo.convert_reservation(reservation.id, active(2), now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.computer_for_agent(TEAM, &agent).await.unwrap(),
+        Some(reservation.id)
+    );
+    assert_eq!(repo.agent_of(declined).await.unwrap(), None);
 }
 
 /// The agent's hand-off and start are timed in Postgres too: a finished

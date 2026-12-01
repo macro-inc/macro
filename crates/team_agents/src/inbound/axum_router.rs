@@ -358,7 +358,7 @@ where
         (status = 402, body = TeamAgentErrorBody, description = "A retry of a purchase whose card was declined (`payment_declined`)"),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
-        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), or the agent already has a computer"),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), the agent already has a computer, or its declined computer is still settling (try again shortly)"),
         (status = 500, body = ErrorResponse),
     )
 )]

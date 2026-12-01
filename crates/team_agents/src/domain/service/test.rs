@@ -339,8 +339,17 @@ impl Computers for FakeComputers {
         {
             return Ok(*id);
         }
-        // As hosted_runtimes does: an agent buying again gives up its
-        // declined computer's link, and the new computer is another.
+        // As hosted_runtimes does: one computer per agent, unless its last
+        // was released for a refused charge.
+        let declined = self.declined.load(Ordering::SeqCst);
+        if links.iter().any(|(_, id, agent)| {
+            agent.as_ref() == purchase.agent.as_ref()
+                && !(declined && *id == ComputerId::new_from_uuid(COMPUTER))
+        }) {
+            return Err(TeamAgentError::HasComputer);
+        }
+        // An agent buying again gives up its declined computer's link, and
+        // the new computer is another.
         let bought_before = links.len();
         links.retain(|(_, _, agent)| agent.as_ref() != purchase.agent.as_ref());
         let id =
@@ -1525,9 +1534,8 @@ async fn a_declined_agent_is_bought_a_computer_again_at_its_last_size() {
 
 #[tokio::test]
 async fn an_agent_with_a_live_computer_is_not_bought_another() {
-    let (service, journal) = service(true, FakeComputers::default());
+    let (service, _journal) = service(true, FakeComputers::default());
     let agent = service.create(receipt(), request()).await.unwrap();
-    let before = journal.entries().len();
 
     let result = service
         .buy_computer(
@@ -1544,5 +1552,32 @@ async fn an_agent_with_a_live_computer_is_not_bought_another() {
         matches!(result, Err(TeamAgentError::HasComputer)),
         "{result:?}"
     );
-    assert_eq!(journal.entries().len(), before);
+    let listed = service.list(receipt()).await.unwrap();
+    assert_eq!(listed.agents[0].computer_id, agent.computer_id);
+}
+
+/// Try again pressed twice, or retried after a lost answer: the same key
+/// answers with the agent and the computer the first press bought.
+#[tokio::test]
+async fn a_retried_buy_answers_with_the_computer_it_bought() {
+    let computers = FakeComputers::default();
+    let declined = computers.declined.clone();
+    let (service, _journal) = service(true, computers);
+    let agent = service.create(receipt(), request()).await.unwrap();
+    declined.store(true, Ordering::SeqCst);
+    let buy = || BuyAgentComputer {
+        purchase_key: "try-again-1".to_owned(),
+        size: None,
+    };
+
+    let first = service
+        .buy_computer(receipt(), &agent.user_id, buy())
+        .await
+        .unwrap();
+    let retried = service
+        .buy_computer(receipt(), &agent.user_id, buy())
+        .await
+        .unwrap();
+
+    assert_eq!(retried.computer_id, first.computer_id);
 }

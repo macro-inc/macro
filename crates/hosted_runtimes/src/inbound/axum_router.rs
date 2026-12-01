@@ -706,6 +706,7 @@ impl IntoResponse for ComputersHttpError {
             ComputerError::SoldOut(_)
             | ComputerError::NotPurchased
             | ComputerError::PurchaseKeyConflict
+            | ComputerError::AgentHasComputer
             | ComputerError::NeedsAttention
             | ComputerError::Rejected(_) => StatusCode::CONFLICT,
             ComputerError::BadRequest(_)

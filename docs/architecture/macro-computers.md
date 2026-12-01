@@ -287,8 +287,8 @@ attempt, so a busy database never fails a computer or abandons a removal.
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
   agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
   so the agent starts while Stripe invoices, and may report online and greet
-  before a decline takes it back: its inviter can see ready, then failed). A
-  decline revokes them: an agent's computer queues `UndoAgentInvite` whether
+  before a decline holds it: its inviter can see ready, then payment
+  declined). A decline revokes them: an agent's computer queues `UndoAgentInvite` whether
   the buyer saw the decline (beside the request's own undo, which also
   revokes the keys and mailbox, in case that request dies) or it was found
   later, and enrollment issues nothing to a released computer and revokes the

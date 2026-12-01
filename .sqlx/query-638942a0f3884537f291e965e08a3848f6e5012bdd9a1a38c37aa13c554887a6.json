@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id AS \"id!\" FROM (\n                SELECT id, 0 AS rank FROM computer_reservation\n                WHERE team_id = $1 AND agent_user_id = $2\n                UNION ALL\n                SELECT id, 1 FROM hosted_runtime WHERE team_id = $1 AND agent_user_id = $2\n            ) linked\n            ORDER BY rank\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "638942a0f3884537f291e965e08a3848f6e5012bdd9a1a38c37aa13c554887a6"
+}

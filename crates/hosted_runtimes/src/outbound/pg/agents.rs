@@ -138,12 +138,18 @@ impl ComputerAgents for PgComputerAgents {
         team_id: Uuid,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Option<ComputerId>, PgComputerError> {
-        // A purchase still confirming counts: its id is the future computer's.
+        // A purchase still confirming counts, ahead of a computer released
+        // for a refused charge that it replaces: its id is the future
+        // computer's.
         let id = sqlx::query_scalar!(
             r#"
-            SELECT id AS "id!" FROM hosted_runtime WHERE team_id = $1 AND agent_user_id = $2
-            UNION ALL
-            SELECT id AS "id!" FROM computer_reservation WHERE team_id = $1 AND agent_user_id = $2
+            SELECT id AS "id!" FROM (
+                SELECT id, 0 AS rank FROM computer_reservation
+                WHERE team_id = $1 AND agent_user_id = $2
+                UNION ALL
+                SELECT id, 1 FROM hosted_runtime WHERE team_id = $1 AND agent_user_id = $2
+            ) linked
+            ORDER BY rank
             LIMIT 1
             "#,
             team_id,
@@ -178,13 +184,16 @@ impl ComputerAgents for PgComputerAgents {
     #[tracing::instrument(skip(self, agent), err)]
     async fn declined_settling(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, PgComputerError> {
         // One computer per agent (unique index); its outbox rows are
-        // deleted as they finish, so the effect table stays small.
+        // deleted as they finish, so the effect table stays small. Only the
+        // agents worker's hold reads the link: the fleet's teardown doesn't,
+        // and an agent's payment failure queues no notice.
         Ok(sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT 1 FROM hosted_runtime runtime
                 JOIN hosted_runtime_effect effect ON effect.computer_id = runtime.id
                 WHERE runtime.agent_user_id = $1 AND runtime.state->>'failure' = 'payment'
+                  AND effect.worker = 'agents'
             ) AS "settling!"
             "#,
             agent.as_ref(),

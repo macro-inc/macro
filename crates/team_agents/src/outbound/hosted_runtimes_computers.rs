@@ -47,6 +47,7 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
         ),
         ComputerError::RolloutDisabled => TeamAgentError::NotEnabled,
         ComputerError::SoldOut(size) => TeamAgentError::NoRoom(size),
+        ComputerError::AgentHasComputer => TeamAgentError::HasComputer,
         ComputerError::Billing(BillingError::PaymentFailed) => TeamAgentError::PaymentDeclined,
         ComputerError::SizeNotOffered => {
             TeamAgentError::ComputerUnavailable("this computer size isn't offered".to_owned())

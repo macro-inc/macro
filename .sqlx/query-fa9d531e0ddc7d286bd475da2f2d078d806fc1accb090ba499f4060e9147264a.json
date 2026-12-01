@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS (\n                    SELECT 1 FROM hosted_runtime\n                    WHERE agent_user_id = $1 AND (state->>'failure') IS DISTINCT FROM 'payment'\n                    UNION ALL\n                    SELECT 1 FROM computer_reservation WHERE agent_user_id = $1\n                ) AS \"taken!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fa9d531e0ddc7d286bd475da2f2d078d806fc1accb090ba499f4060e9147264a"
+}

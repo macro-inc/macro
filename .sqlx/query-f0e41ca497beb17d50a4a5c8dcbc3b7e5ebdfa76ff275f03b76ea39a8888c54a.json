@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM hosted_runtime runtime\n                JOIN hosted_runtime_effect effect ON effect.computer_id = runtime.id\n                WHERE runtime.agent_user_id = $1 AND runtime.state->>'failure' = 'payment'\n                  AND effect.worker = 'agents'\n            ) AS \"settling!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "settling!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f0e41ca497beb17d50a4a5c8dcbc3b7e5ebdfa76ff275f03b76ea39a8888c54a"
+}

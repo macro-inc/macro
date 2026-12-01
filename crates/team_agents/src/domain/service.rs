@@ -738,7 +738,7 @@ where
         let record = self.team_record(&receipt, agent).await?;
         let team_id = record.team_id;
         self.computers.require_purchase_rollout(&created_by).await?;
-        let Some(declined) = self
+        let Some(current) = self
             .computers
             .computer_for_agent(team_id, &record.user_id)
             .await?
@@ -746,12 +746,18 @@ where
             // Every agent keeps a link to its last computer.
             return Err(TeamAgentError::HasComputer);
         };
-        if self.computers.state(team_id, declined).await? != ComputerState::PaymentDeclined {
-            return Err(TeamAgentError::HasComputer);
-        }
-        let size = match request.size {
-            Some(size) => size,
-            None => self.computers.details(team_id, declined).await?.size,
+        let size = match self.computers.state(team_id, current).await? {
+            // Its purchase is under way: this request's, answered once and
+            // retried, or another one's.
+            ComputerState::Purchasing => return self.team_agent(record).await,
+            ComputerState::PaymentDeclined => match request.size {
+                Some(size) => size,
+                None => self.computers.details(team_id, current).await?.size,
+            },
+            // A retry of this request after its answer was lost: the
+            // purchase key leads hosted_runtimes to the computer it bought.
+            // Any other key is refused there (`HasComputer`).
+            _ => self.computers.details(team_id, current).await?.size,
         };
         let name = AgentName::try_new(&record.persona_seed.name)?;
         let computer_id = self

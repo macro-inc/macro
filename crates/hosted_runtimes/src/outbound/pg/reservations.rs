@@ -83,6 +83,29 @@ impl PgComputerRepo {
         {
             return Ok(Reserved::Pending(pending));
         }
+        // One computer per agent: under the host lock, which conversion takes
+        // too, so two purchases for one agent can't both get past here. A
+        // computer released for a refused charge gives way (conversion
+        // unlinks it).
+        if let Some(agent) = &reservation.agent {
+            let taken = sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM hosted_runtime
+                    WHERE agent_user_id = $1 AND (state->>'failure') IS DISTINCT FROM 'payment'
+                    UNION ALL
+                    SELECT 1 FROM computer_reservation WHERE agent_user_id = $1
+                ) AS "taken!"
+                "#,
+                agent.as_ref(),
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|error| storage(error.into()))?;
+            if taken {
+                return Err(ReserveError::AgentHasComputer);
+            }
+        }
         // Read holdings in a new statement after any host-lock wait.
         let host = sqlx::query_scalar!(
             r#"

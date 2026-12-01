@@ -65,6 +65,9 @@ pub enum ComputerError {
     /// The purchase key belongs to another team's or another size's purchase.
     #[error("this purchase key was used for a different purchase")]
     PurchaseKeyConflict,
+    /// The agent already has a computer, or a purchase of one confirming.
+    #[error("the agent already has a computer")]
+    AgentHasComputer,
     /// Stored data requires operator repair.
     #[error("computer needs attention; contact support")]
     NeedsAttention,

@@ -226,10 +226,38 @@ fn a_decline_the_buyer_was_answered_releases_the_computer_quietly() {
 }
 
 #[test]
-fn a_decline_found_later_tells_the_buyer_and_takes_back_the_agent() {
+fn a_decline_found_later_holds_the_agent_without_a_notice() {
     let state = ComputerState {
         billing: charging_by(Charger::Worker),
         awaiting_agent: true,
+        ..charging(Phase::Booting)
+    };
+
+    let (next, effects) = transition(
+        &state,
+        &Event::ChargeFailed {
+            seen: DeclineSeen::Later,
+        },
+        context(true),
+    )
+    .unwrap();
+
+    assert!(next.declined());
+    // The agent's DM shows the decline, so no setup notice goes out.
+    assert_eq!(
+        effects,
+        vec![
+            Effect::Destroy { host: HOST },
+            Effect::RevokeHarness,
+            Effect::UndoAgentInvite,
+        ]
+    );
+}
+
+#[test]
+fn a_decline_found_later_on_a_plain_computer_tells_the_buyer() {
+    let state = ComputerState {
+        billing: charging_by(Charger::Worker),
         ..charging(Phase::Booting)
     };
 
