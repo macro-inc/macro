@@ -678,6 +678,11 @@ async fn the_dry_run_answers_every_menu_target_for_a_viewer() {
                 "Only an empty column can become a reference column."
             ),
             never(
+                Some(PropertyEntityType::Initiative),
+                false,
+                "Only an empty column can become a reference column."
+            ),
+            never(
                 None,
                 true,
                 "Only an empty column can become a relation: existing values aren't rows."
