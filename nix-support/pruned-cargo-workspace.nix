@@ -10,8 +10,10 @@
 # - only the given member dirs, with their dev-dependencies removed (a
 #   `cargo build --bin` never compiles them, and they may name crates outside
 #   the closure);
-# - an empty hakari crate, so third-party features are only what the members ask
-#   for;
+# - the hakari crate (workspace-hack) cut down to the third-party packages the
+#   members already depend on, so each of those keeps the features the full
+#   workspace unifies (the binaries match a full-workspace build) without
+#   compiling packages the members never use;
 # - a root manifest with only the workspace dependencies, [patch] entries and
 #   release profile the members use;
 # - a Cargo.lock with only the packages reachable from the members' normal and
@@ -180,6 +182,19 @@ let
     }
   );
 
+  reachableKeys = lib.genAttrs (map packageKey reachable) (_: true);
+
+  # The hakari crate's edges do not widen the closure, but its pruned manifest
+  # still names the reachable packages it unifies.
+  lockDependenciesOf =
+    package:
+    if isHakari package then
+      filter (dependency: reachableKeys ? ${packageKey dependency}) (
+        map resolve (package.dependencies or [ ])
+      )
+    else
+      dependenciesOf package;
+
   dependencyString =
     dependency:
     if length packagesByName.${dependency.name} == 1 then
@@ -194,7 +209,7 @@ let
       map (
         package:
         let
-          dependencies = map dependencyString (dependenciesOf package);
+          dependencies = map dependencyString (lockDependenciesOf package);
         in
         removeAttrs package [ "dependencies" ]
         // lib.optionalAttrs (dependencies != [ ]) { inherit dependencies; }
@@ -233,12 +248,55 @@ let
 
   lockFile = craneLib.writeTOML "Cargo.lock" prunedLock;
 
-  hakariStubManifest = craneLib.writeTOML "Cargo.toml" {
-    package = {
-      inherit (hakariManifest.package) name version edition;
-      publish = false;
+  # Whether a locked version satisfies a hakari requirement ("1", "0.13",
+  # "=1.2.3"): the components up to the first nonzero one must be equal. A
+  # prerelease requirement ("2.0.0-rc.25") matches prereleases of that version.
+  satisfies =
+    requirement: version:
+    let
+      bare = lib.removePrefix "=" (lib.removePrefix "^" requirement);
+      release = text: head (lib.splitString "-" (head (lib.splitString "+" text)));
+      wanted = lib.splitString "." (release bare);
+      locked = lib.splitString "." (release version);
+      firstNonzero = lib.lists.findFirstIndex (part: part != "0") null wanted;
+      significant =
+        if lib.hasPrefix "=" requirement || firstNonzero == null then length wanted else firstNonzero + 1;
+    in
+    if builtins.match "[=^]?[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?" requirement == null then
+      throw "pruned-cargo-workspace: unsupported hakari requirement '${requirement}'"
+    else if lib.hasInfix "-" bare then
+      release bare == release version && lib.hasInfix "-" version
+    else
+      lib.take significant wanted == lib.take significant locked;
+
+  reachableRegistry = filter (package: package ? source) reachable;
+
+  hakariKeeps =
+    key: spec:
+    let
+      packageName = if isAttrs spec then spec.package or key else key;
+      candidates = filter (package: package.name == packageName) reachableRegistry;
+    in
+    if isAttrs spec && spec ? git then
+      builtins.any (package: lib.hasPrefix "git+${spec.git}" package.source) candidates
+    else
+      builtins.any (package: satisfies (if isAttrs spec then spec.version else spec) package.version) candidates;
+
+  pruneHakariTable = lib.filterAttrs hakariKeeps;
+  pruneHakariTables =
+    table:
+    lib.mapAttrs (
+      section: value:
+      if section == "dependencies" || section == "build-dependencies" then pruneHakariTable value else value
+    ) table;
+
+  prunedHakariManifest =
+    pruneHakariTables hakariManifest
+    // lib.optionalAttrs (hakariManifest ? target) {
+      target = lib.mapAttrs (_: pruneHakariTables) hakariManifest.target;
     };
-  };
+
+  hakariManifestFile = craneLib.writeTOML "Cargo.toml" prunedHakariManifest;
 
   memberManifestFiles = lib.mapAttrs (
     dir: manifest: craneLib.writeTOML "Cargo.toml" manifest
@@ -275,7 +333,7 @@ let
     cp -f ${lockFile} $out/Cargo.lock
     rm -rf $out/${hakariDir}
     mkdir -p $out/${hakariDir}/src
-    cp ${hakariStubManifest} $out/${hakariDir}/Cargo.toml
+    cp ${hakariManifestFile} $out/${hakariDir}/Cargo.toml
     touch $out/${hakariDir}/src/lib.rs
     ${lib.optionalString (usedPatchDirs != [ ]) ''
       cp -rfT ${patchesSrc} $out
