@@ -143,6 +143,17 @@ function isPersistedAssignmentId(id: string, definitionId: string): boolean {
 
 type PropertyTarget = { entityType: string; entityId: string };
 
+/**
+ * The temporary id of `definitionId`'s assignment on `target` until the
+ * server answers with its own.
+ */
+export function temporaryGraphqlPropertyId(
+  target: PropertyTarget,
+  definitionId: string
+): string {
+  return `${TEMPORARY_PROPERTY_PREFIX}${target.entityType}:${target.entityId}:${definitionId}`;
+}
+
 function optimisticPropertyId(
   property: Property | PropertyDefinitionDomain,
   target?: PropertyTarget,
@@ -155,9 +166,7 @@ function optimisticPropertyId(
     assignmentId ??
     (isInstantiatedProperty(property) ? property.propertyId : undefined);
   if (id && isPersistedAssignmentId(id, definitionId)) return id;
-  return target
-    ? `${TEMPORARY_PROPERTY_PREFIX}${target.entityType}:${target.entityId}:${definitionId}`
-    : undefined;
+  return target ? temporaryGraphqlPropertyId(target, definitionId) : undefined;
 }
 
 /**

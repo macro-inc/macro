@@ -1,0 +1,316 @@
+/**
+ * Creating a task through GraphQL under a client-chosen UUIDv7.
+ *
+ * The optimistic record is the task as Soup lists it, keyed by the id the
+ * server will create it under, so mounted lists show it at once and the
+ * server's answer replaces it in place. Sending the same create again (the
+ * durable queue after a reload, or a recovered draft) returns the task the
+ * first send made, so a replay never makes a second task.
+ */
+
+import {
+  executeOptimisticMutation,
+  type OptimisticUpdate,
+  optimisticMutationDispositionOf,
+  select,
+  upsertEmbeddedLink,
+} from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { PropertyApiValues } from '@property/types';
+import type { CombinedError } from '@urql/core';
+import { err, ok, type Result } from 'neverthrow';
+import { v7 as uuidv7, validate, version } from 'uuid';
+import {
+  CreateTaskDocument,
+  type CreateTaskMutation,
+  type CreateTaskPropertyInput,
+  type GraphqlPropertyDataType,
+  type GraphqlPropertyEntityType,
+  type GraphqlSetPropertyValue,
+  GroupSoupDocument,
+  GroupSoupMembershipDocument,
+  type GroupSoupQueryVariables,
+  type SoupItemFieldsFragment,
+  type SoupPropertyFieldsFragment,
+} from '../service-clients/service-storage/graphql/generated/graphql';
+import {
+  getGraphqlSoupCacheHost,
+  getGraphqlSoupClient,
+} from '../service-clients/service-storage/graphql-soup';
+import { cachedUserId } from './auth/cached-user-id';
+import {
+  apiValuesToGraphqlPropertyValue,
+  temporaryGraphqlPropertyId,
+} from './properties/graphql-optimistic';
+import { refetchSoupEntity } from './soup/cache';
+import {
+  getActiveGraphqlSoupRevalidations,
+  getUnmaintainedGraphqlSoupRevalidations,
+} from './soup/graphql/active-queries';
+import { localSoupGroupKeys } from './soup/graphql/grouped-local-projection';
+
+/** What the optimistic record says about a property's definition. */
+export type TaskPropertyDefinition = {
+  displayName: string;
+  dataType: GraphqlPropertyDataType;
+  isMultiSelect: boolean;
+  specificEntityType: GraphqlPropertyEntityType | null;
+  isSystem: boolean;
+  isMetadata: boolean;
+};
+
+/** One property value the task is created with. */
+export type NewTaskProperty = {
+  definitionId: string;
+  /** The value as the composer holds it; the optimistic record shows it. */
+  value: PropertyApiValues;
+  /** The value as the server takes it. */
+  input: GraphqlSetPropertyValue;
+  /** Missing when the definition has not loaded; the server's answer fills it. */
+  definition: TaskPropertyDefinition | undefined;
+};
+
+export type NewTask = {
+  /** A UUIDv7; the same id sent again returns the same task. */
+  id: string;
+  title: string;
+  content: string;
+  properties: readonly NewTaskProperty[];
+  pinnedPropertyDefinitionIds?: string[];
+  shareWithTeam?: boolean;
+};
+
+/** A create the server made, or one the offline queue holds to send later. */
+export type TaskCreateOutcome =
+  | { kind: 'committed'; task: SoupItemFieldsFragment }
+  | { kind: 'queued' };
+
+/** Why a create did not land; the optimistic task is gone by then. */
+export type TaskCreateError =
+  /** The server refused it; `code` is its reason (`FORBIDDEN`, `INVALID`, `CONFLICT`). */
+  | { kind: 'refused'; code: string | undefined; message: string }
+  /** The request did not complete. */
+  | { kind: 'failed'; error: Error };
+
+const TASK_TYPENAME = 'GraphqlSoupDocument';
+
+/** A UUIDv7 task id: `candidate` when it is one, otherwise a new one. */
+export function taskCreateId(candidate?: string): string {
+  return candidate && validate(candidate) && version(candidate) === 7
+    ? candidate
+    : uuidv7();
+}
+
+/** Status starts at Not started unless the create sets it. */
+function withDefaultStatus(
+  properties: readonly NewTaskProperty[]
+): readonly NewTaskProperty[] {
+  if (
+    properties.some(
+      (property) => property.definitionId === SYSTEM_PROPERTY_IDS.STATUS
+    )
+  )
+    return properties;
+  return [
+    ...properties,
+    {
+      definitionId: SYSTEM_PROPERTY_IDS.STATUS,
+      value: {
+        valueType: 'SELECT_STRING',
+        values: [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED],
+      },
+      input: { selectOption: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED },
+      definition: {
+        displayName: 'Status',
+        dataType: 'SELECT_STRING',
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: true,
+        isMetadata: false,
+      },
+    },
+  ];
+}
+
+function optimisticProperty(
+  taskId: string,
+  property: NewTaskProperty
+): SoupPropertyFieldsFragment {
+  const { value } = property;
+  const count =
+    ('values' in value ? value.values?.length : undefined) ??
+    ('refs' in value ? value.refs?.length : undefined) ??
+    0;
+  const definition = property.definition ?? {
+    displayName: '',
+    dataType: value.valueType,
+    isMultiSelect: count > 1,
+    specificEntityType: null,
+    isSystem: Object.values<string>(SYSTEM_PROPERTY_IDS).includes(
+      property.definitionId
+    ),
+    isMetadata: false,
+  };
+  return {
+    id: temporaryGraphqlPropertyId(
+      { entityType: 'DOCUMENT', entityId: taskId },
+      property.definitionId
+    ),
+    propertyDefinitionId: property.definitionId,
+    ...definition,
+    value: apiValuesToGraphqlPropertyValue(property.value),
+  };
+}
+
+/** The task as Soup will list it once the server has made it. */
+export function optimisticTaskRecord(
+  task: NewTask,
+  ownerId: string,
+  now: Date
+): CreateTaskMutation['createTask'] {
+  const timestamp = now.toISOString();
+  return {
+    __typename: TASK_TYPENAME,
+    id: task.id,
+    entityType: 'DOCUMENT',
+    appearance: null,
+    ownerId,
+    fileType: 'md',
+    projectId: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    viewedAt: null,
+    deletedAt: null,
+    cacheProjection: null,
+    frecencyScore: null,
+    displayName: task.title,
+    documentName: task.title,
+    isFavorited: false,
+    notifications: [],
+    subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+    properties: withDefaultStatus(task.properties).map((property) =>
+      optimisticProperty(task.id, property)
+    ),
+  };
+}
+
+/**
+ * Link the task into the group it falls in on every mounted grouped list.
+ * A list sorted by time drops it again when its filters do not match; one
+ * sorted otherwise shows it until the read after commit.
+ */
+export function groupedTaskLinks(
+  record: SoupItemFieldsFragment,
+  now: Date
+): OptimisticUpdate[] {
+  return getActiveGraphqlSoupRevalidations().flatMap((query) => {
+    if (query.document !== GroupSoupDocument) return [];
+    const { input } = query.variables as GroupSoupQueryVariables;
+    if (!input.initial) return [];
+    const keys = localSoupGroupKeys(record, input.initial, now);
+    if (!keys) return [];
+    const bins = select(GroupSoupMembershipDocument, { input })
+      .field('user')
+      .field('groupSoup')
+      .field('bins');
+    return keys.map((key) =>
+      upsertEmbeddedLink(bins, {
+        listItem: { whereField: 'key', equals: key },
+        linkField: 'items',
+        countField: 'totalCount',
+        entity: { __typename: TASK_TYPENAME, id: record.id },
+        insertFields: { nextCursor: null },
+      })
+    );
+  });
+}
+
+function createError(error: CombinedError): TaskCreateError {
+  const [first] = error.graphQLErrors;
+  if (!first) return { kind: 'failed', error };
+  const code = first.extensions?.code;
+  return {
+    kind: 'refused',
+    code: typeof code === 'string' ? code : undefined,
+    message: first.message,
+  };
+}
+
+function createInput(task: NewTask) {
+  const properties: CreateTaskPropertyInput[] = withDefaultStatus(
+    task.properties
+  ).map((property) => ({
+    propertyDefinitionId: property.definitionId,
+    value: property.input,
+  }));
+  return {
+    id: task.id,
+    name: task.title,
+    markdown: task.content,
+    properties,
+    pinnedPropertyDefinitionIds: task.pinnedPropertyDefinitionIds,
+    shareWithTeam: task.shareWithTeam,
+  };
+}
+
+/**
+ * Create `task`: it shows in mounted lists at once, the server's answer
+ * replaces it in place, and a refused create rolls it back.
+ */
+export function createTask(
+  task: NewTask
+): Promise<Result<TaskCreateOutcome, TaskCreateError>> {
+  return Telemetry.span(
+    'task.create',
+    async (span): Promise<Result<TaskCreateOutcome, TaskCreateError>> => {
+      span.setAttr('document.id', task.id);
+      span.setAttr('task.property_count', task.properties.length);
+      const now = new Date();
+      const record = optimisticTaskRecord(task, cachedUserId() ?? '', now);
+      const cached = getGraphqlSoupCacheHost() !== undefined;
+      span.setAttr('cache.enabled', cached);
+      const result = await executeOptimisticMutation(
+        getGraphqlSoupClient(),
+        CreateTaskDocument,
+        { input: createInput(task) },
+        { createTask: record },
+        {
+          uuid: task.id,
+          updates: cached ? groupedTaskLinks(record, now) : [],
+          revalidations: getUnmaintainedGraphqlSoupRevalidations(),
+        }
+      ).toPromise();
+      const disposition = optimisticMutationDispositionOf(result);
+      if (disposition?.kind === 'queued') {
+        span.setAttr('task.create_outcome', 'queued');
+        return ok({ kind: 'queued' as const });
+      }
+      const error =
+        disposition?.kind === 'permanently-failed'
+          ? disposition.error
+          : result.error;
+      if (error || !result.data) {
+        const failure: TaskCreateError = error
+          ? createError(error)
+          : {
+              kind: 'failed',
+              error: new Error('createTask returned no data'),
+            };
+        span.setAttr('task.create_outcome', failure.kind);
+        if (failure.kind === 'refused' && failure.code)
+          span.setAttr('task.create_error_code', failure.code);
+        span.error(failure.kind === 'failed' ? failure.error : failure.message);
+        return err(failure);
+      }
+      span.setAttr('task.create_outcome', 'committed');
+      // Touched feeds take the task from one by-id read; without the cache the
+      // lists read again, since nothing put the task in them.
+      refetchSoupEntity(task.id, 'document', {
+        ownTouch: true,
+        refreshGraphql: !cached,
+      });
+      return ok({ kind: 'committed' as const, task: result.data.createTask });
+    }
+  );
+}

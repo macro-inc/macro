@@ -125,6 +125,8 @@ const policies = {
   StopTimer:
     'authoritative: the server clock decides the length, and a long timer needs a choice',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  CreateTask:
+    'custom: client task id, grouped bin links, and a complete Soup record',
 } satisfies Record<
   string,
   | 'resolver'
