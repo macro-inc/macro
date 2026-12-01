@@ -166,6 +166,7 @@ they do not show a success toast.
 
 Embedded code files, canvases, and PDFs in Markdown documents show their content
 below the card header, including when the document opens in a drive detail view.
+Artifacts embed as live pages; see [Artifacts](artifacts.md#in-a-document).
 Project cards remain header-only. To verify, reopen a document with existing
 embeds and check that their preview bodies load; also check that a code or canvas
 mention offers **Convert to Embed** in its preview menu.

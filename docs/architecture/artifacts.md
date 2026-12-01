@@ -374,6 +374,45 @@ popups; relative URLs) and never to write workspace data into a page's files.
 `POST /view` is the web frame's and is skipped there. There is no AI tool for
 the channel bot yet: an agent in a channel publishes through code mode.
 
+## Embeds
+
+A Markdown document embeds an artifact as a document card
+(`DocumentCardNode`), and a canvas as a `document` node; both show the page
+through `ArtifactSurface` with `host="embed"`. What an embed sets is saved
+with the host document and never on the server.
+
+- **Settings.** The card's `blockParams` hold `scene` (a scene id; absent is
+  `index.html`), `props` (a JSON object of name → string, number or boolean;
+  an entity prop holds the entity id) and `title: hidden`
+  (`block-artifact/core/embed-settings.ts`). A canvas node keeps the scene in
+  `subpath` and the props in `props`.
+- **Validation.** Before the page gets them, props are filtered to those the
+  current version declares, each of its declared type, and a scene the
+  version no longer has opens the main page. `declares.props` is read from
+  the wire, where an entity declaration's field is `entityType`.
+- **Nesting.** `artifact` nests in `md` (`ValidNestingCombinations`), and the
+  card passes its `blockParams` to the block it embeds. Nested, the artifact
+  block is only the page. The card owns that preview instead of caching it on
+  the editor: a moved frame reloads anyway, and a changed `blockParams`
+  remounts the card. Resizing does not remount it: an artifact card's
+  decorator signature leaves out `previewBox`.
+- **Height.** The page reports its content height through `onContentHeight`
+  (`PreviewState.onContentHeight` to the card), which the card fits between
+  48 and 1600px, 320px until reported (`core/embed-height.ts`). A resize by
+  hand saves the height in pixels as a number; the default string box means
+  fit.
+- **Insert.** `EMBED_ARTIFACT_COMMAND` is handled only by Markdown documents
+  (`block-artifact/embed-in-markdown.ts`): `/artifact` picks then inserts,
+  a pasted link inserts, and a mention turned into a card skips to the last
+  step, which asks for declared props.
+- **Touch.** On touch the page takes no input (`interactive={false}`) and a
+  tap opens the artifact block.
+- **Access.** A reader who cannot open the artifact gets the card's existing
+  no-access state; the embed never loads.
+
+Everything here is behind `enable-artifacts`; off, an artifact card is a plain
+document card again.
+
 ## Traces
 
 `artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.get`,

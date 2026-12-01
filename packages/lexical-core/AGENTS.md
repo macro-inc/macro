@@ -44,6 +44,11 @@ name, and agents routinely omit it. A date mention body is the JSON object or,
 as models sometimes write it, a bare ISO date or timestamp;
 `parseDateMentionBody` in `nodes/DateMentionNode.ts` reads both.
 
+`DocumentCardNode.decorate` remounts the card when its signature changes. A
+database card's signature leaves out `blockParams` (its editor follows them
+itself) and an artifact card's leaves out `previewBox` (its card holds a
+resize itself, and remounting reloads the page's frame).
+
 Collaboration applies in-place edits through `updateFromJSON`. Restore the
 node's editable serialized fields there and keep viewer-resolved label caches
 local, since clients with different access or cached data can otherwise keep
