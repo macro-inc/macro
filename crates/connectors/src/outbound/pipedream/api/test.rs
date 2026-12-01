@@ -205,7 +205,7 @@ async fn a_misshapen_token_answer_leaves_its_values_out_of_traces() {
     Mock::given(method("POST"))
         .and(path("/v1/oauth/token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            serde_json::json!({"access_token": 1, "expires_in": "sensitive-token-value"}),
+            serde_json::json!({"access_token": "dummy-access-token", "expires_in": "sensitive-token-value"}),
         ))
         .mount(&server)
         .await;

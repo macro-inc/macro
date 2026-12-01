@@ -118,7 +118,9 @@ to `https://api.clickup.com` and adds the OAuth token. Every request is a
     the date ("Due: <date> (approximate; due in the source at
     2024-03-10T18:00:07.123Z)"). A due time too far out to shift onto a
     calendar day leaves the date empty, adds one warning to the import, and
-    the body keeps the instant alone ("Due in the source at <instant>").
+    the body keeps the instant alone ("Due in the source at <instant>"). An
+    instant whose year is outside RFC 3339's 0000 to 9999 is written in
+    Chrono's ISO 8601 expanded-year form, e.g. `+262142-12-31T23:59:59.999Z`.
   - `points` (nullable number): the estimate.
 - Comment (`comments[]`): `id`, `comment_text` (plain text of the `comment`
   segments), `user`, `date` (Unix milliseconds, string).
