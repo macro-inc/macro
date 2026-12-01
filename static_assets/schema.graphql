@@ -4935,7 +4935,8 @@ input GraphqlCrmCompanyLiteral @oneOf {
 	"""
 	hidden: Boolean
 	"""
-	Text the company's name or a domain contains, case-insensitively.
+	Text the company's name or a domain contains, case-insensitively. A
+	website address matches by its host.
 	"""
 	search: String
 }
