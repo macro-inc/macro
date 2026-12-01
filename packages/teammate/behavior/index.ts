@@ -132,9 +132,9 @@ export const assistant = (
   // A task handed over from a reply or a call is a wake of its own, later.
   const later = laterContext(
     base,
-    scheduled.decorations.schedules,
     chat.decorations.chat,
-    chat.decorations.receipts
+    chat.decorations.receipts,
+    heartbeat.decorations.heartbeat.lock
   );
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {
@@ -154,6 +154,7 @@ export const assistant = (
     .use(failureHandlers())
     .use(booted)
     .use(lifecycleHandlers(booted))
+    .decorate({ commits })
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
@@ -162,12 +163,11 @@ export const assistant = (
     .use(identityCapabilities)
     .use(later)
     .use(laterCapabilities)
-    .use(laterHandlers(chatEvents, scheduled))
+    .use(laterHandlers(chatEvents, scheduled, booted, later.sources.digests))
     .use(people)
     .use(peopleCapabilities)
     .use(peopleHandlers())
     .use(heartbeat)
-    .decorate({ commits })
     .use(heartbeatCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)

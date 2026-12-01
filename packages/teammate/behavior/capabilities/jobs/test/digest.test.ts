@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  answeredWhileRunning,
   claim,
   created,
   type Digest,
@@ -232,6 +233,7 @@ describe('resume on an answer', () => {
     const found = matchAnswer([a, b], {
       channelId: 'dm',
       messageId: 'm1',
+      at: after(10).toString(),
       root: 'mb-b',
     });
     expect(found.kind === 'resume' && [found.job.id, found.match]).toEqual([
@@ -245,6 +247,7 @@ describe('resume on an answer', () => {
     const found = matchAnswer([a, elsewhere], {
       channelId: 'dm',
       messageId: 'm1',
+      at: after(10).toString(),
     });
     expect(found.kind === 'resume' && [found.job.id, found.match]).toEqual([
       'a',
@@ -254,14 +257,23 @@ describe('resume on an answer', () => {
   test('two blocked jobs and no thread: the reply run decides', () => {
     const a = blockedJob('a', { channelId: 'dm' }, 'mb-a');
     const b = blockedJob('b', { channelId: 'dm' }, 'mb-b');
-    expect(matchAnswer([a, b], { channelId: 'dm', messageId: 'm1' }).kind).toBe(
-      'ambiguous'
-    );
+    expect(
+      matchAnswer([a, b], {
+        channelId: 'dm',
+        messageId: 'm1',
+        at: after(10).toString(),
+      }).kind
+    ).toBe('ambiguous');
   });
   test('a reply in an unrelated thread resumes nothing', () => {
     const a = blockedJob('a', { channelId: 'dm' }, 'mb-a');
     expect(
-      matchAnswer([a], { channelId: 'dm', messageId: 'm1', root: 'zzz' }).kind
+      matchAnswer([a], {
+        channelId: 'dm',
+        messageId: 'm1',
+        at: after(10).toString(),
+        root: 'zzz',
+      }).kind
     ).toBe('none');
   });
   test('a job asked in a thread is answered in that thread', () => {
@@ -269,6 +281,7 @@ describe('resume on an answer', () => {
     const found = matchAnswer([a], {
       channelId: 'team',
       messageId: 'm1',
+      at: after(10).toString(),
       root: 't1',
     });
     expect(found.kind).toBe('resume');
@@ -314,5 +327,100 @@ describe('statusText', () => {
     const done = ended(claim(job('a'), boot, t0), 'done', after(1));
     expect(statusText([done], after(30))).toContain('done 29 min ago');
     expect(statusText([done], after(120))).toBe('None.');
+  });
+});
+
+describe('waiting is only for a blocker someone can answer', () => {
+  test('a blocker that failed to post, or with nobody asking, fails the run', () => {
+    const unposted = reported(
+      claim(job('a'), boot, t0),
+      { ...blockerReport(after(1)), delivery: { status: 'failed' } },
+      after(1)
+    );
+    expect(endingOf(unposted, 'done')).toBe('failed');
+    const nobody = reported(
+      claim(created({ id: 'b', label: 'b', request: 'r', now: t0 }), boot, t0),
+      blockerReport(after(1)),
+      after(1)
+    );
+    expect(endingOf(nobody, 'done')).toBe('failed');
+  });
+
+  test('a blocker kept back as a repeat still waits on the one posted before', () => {
+    const once = reported(
+      claim(job('a'), boot, t0),
+      blockerReport(after(1)),
+      after(1)
+    );
+    const again = reported(
+      once,
+      { ...blockerReport(after(2)), delivery: { status: 'coalesced' } },
+      after(2)
+    );
+    expect(again.blocker?.messageId).toBe('m-blocker');
+    // When the post it waits on went out: an answer between the two counts.
+    expect(again.blocker?.at).toBe(after(1).toString());
+    expect(endingOf(again, 'done')).toBe('blocked');
+  });
+
+  test('an answer that came while the run was ending puts it straight back in line', () => {
+    const blocking = reported(
+      claim(job('a'), boot, t0),
+      blockerReport(after(1)),
+      after(1)
+    );
+    const answered = answeredWhileRunning(blocking, 'm-answer', after(2));
+    expect(answeredWhileRunning(answered, 'm-answer', after(3))).toBe(answered);
+    const settled = ended(answered, 'blocked', after(3));
+    expect(settled.status).toBe('queued');
+    expect(settled.blocker).toBeUndefined();
+  });
+
+  test('only a message after the blocker, and never the same one twice, answers it', () => {
+    const blocked = ended(
+      reported(claim(job('a'), boot, t0), blockerReport(after(5)), after(5)),
+      'blocked',
+      after(6)
+    );
+    const message = { channelId: 'dm', messageId: 'm1', root: 'm-blocker' };
+    expect(
+      matchAnswer([blocked], { ...message, at: after(4).toString() }).kind
+    ).toBe('none');
+    expect(
+      matchAnswer([blocked], { ...message, at: after(7).toString() }).kind
+    ).toBe('resume');
+    const back = resumed(blocked, 'm1', after(7));
+    const blockedAgain = ended(
+      reported(
+        claim(back, boot, after(8)),
+        blockerReport(after(9), 'm-b2'),
+        after(9)
+      ),
+      'blocked',
+      after(9)
+    );
+    // The first answer, replayed, doesn't resume it again.
+    expect(
+      matchAnswer([blockedAgain], {
+        channelId: 'dm',
+        messageId: 'm1',
+        at: after(7).toString(),
+      }).kind
+    ).toBe('none');
+  });
+
+  test('a job still running on a posted blocker can take its answer', () => {
+    const running = reported(
+      claim(job('a'), boot, t0),
+      blockerReport(after(1)),
+      after(1)
+    );
+    const found = matchAnswer([running], {
+      channelId: 'dm',
+      messageId: 'm1',
+      at: after(2).toString(),
+      root: 'm-blocker',
+    });
+    expect(found.kind).toBe('resume');
   });
 });

@@ -107,6 +107,7 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
     private: dirname(state.private(owner)),
     run: dirname(state.run(owner)),
     log: dirname(state.log(owner)),
+    jobs: state.jobs,
   };
   return behavior<Base>().decorate({
     heartbeat: {

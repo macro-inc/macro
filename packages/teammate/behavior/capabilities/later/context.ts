@@ -1,16 +1,53 @@
+import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
-import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { source } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
+import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { Receipts } from '../chat/receipts.ts';
+import type { Lock } from '../jobs/store.ts';
+import { jobStore } from '../jobs/store.ts';
 import { later, type Post } from './index.ts';
-import { tasks as taskRecords } from './tasks.ts';
 
-/** The owner of the later area's state. */
-const owner = 'later';
-const tasksDirectory = 'tasks';
+/**
+ * A directory's changes as a stream, for the job runner: any file written,
+ * renamed or removed in it says "look again". Changes that come while the
+ * last one is being handled fold into one: the reader lists it anyway.
+ */
+const directoryChanges = (directory: string): AsyncIterable<void> => ({
+  [Symbol.asyncIterator]: () => {
+    let pending = false;
+    let wake: (() => void) | undefined;
+    let started = false;
+    const start = (): void => {
+      if (started) return;
+      started = true;
+      mkdirSync(directory, { recursive: true });
+      // A watch that errors (the directory went, say) stops quietly: the
+      // runner's one-minute scan still finds every change.
+      watch(directory, { persistent: false }, () => {
+        pending = true;
+        wake?.();
+      }).on('error', () => undefined);
+    };
+    return {
+      next: async () => {
+        start();
+        while (!pending)
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+        pending = false;
+        return { done: false, value: undefined };
+      },
+    };
+  },
+});
 
-/** The later area's context: `work`, which the chat and calls areas hand tasks to, and the tasks' records. */
+/** The owner of the job locks, in the never-committed run bucket. */
+const locksOwner = 'jobs';
+
+/** The later area's context: `work`, which the chat and calls areas hand jobs to, and the job digests. */
 export const laterContext = (
   {
     clock,
@@ -19,20 +56,20 @@ export const laterContext = (
     join,
     state,
   }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join'> & {
-    readonly state: Pick<Base['state'], 'run'>;
+    readonly state: Pick<Base['state'], 'run' | 'jobs'>;
   },
-  schedules: Pick<Schedules, 'set' | 'list'>,
   chat: Pick<Chat, 'send' | 'reply'>,
-  receipts: Pick<Receipts, 'record'>
+  receipts: Pick<Receipts, 'record'>,
+  lock: Lock
 ) => {
-  const tasks = taskRecords({
+  const jobs = jobStore({
     disk,
     join,
-    directory: join(state.run(owner), tasksDirectory),
-    clock,
-    id: () => crypto.randomUUID(),
+    directory: state.jobs,
+    locks: state.run(locksOwner),
+    lock,
   });
-  // A thread's reply, or a top-level post: where the task was asked. Its
+  // A thread's reply, or a top-level post: where the job was asked. Its
   // receipt is the wake's like any other send, so a reply run whose only
   // answer was the acknowledgement counts as having answered.
   const post: Post = async ({ channelId, root }, text) => {
@@ -48,20 +85,34 @@ export const laterContext = (
     });
     return posted;
   };
-  return behavior().decorate({
-    tasks,
-    running: new Set<string>(),
-    locks: new Map<string, Promise<unknown>>(),
-    post,
-    work: later({
-      schedules,
-      clock,
-      id: () => crypto.randomUUID(),
-      tasks,
-      post,
-      trace,
-    }),
-  });
+  const startup: { pending?: { readonly bootId: string } } = {};
+  return (
+    behavior()
+      .decorate({
+        jobs,
+        post,
+        slot: { busy: false },
+        /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
+        startup,
+        /** Each digest's last change as the runner saw it, to tell what changed. */
+        seen: new Map<string, string>(),
+        work: later({
+          jobs,
+          clock,
+          id: () => crypto.randomUUID(),
+          post,
+          trace,
+        }),
+      })
+      // Read only by the agent's own process (sources are lazy): a script's
+      // never watches anything.
+      .source({
+        digests: maintenanceSource(
+          source(directoryChanges(state.jobs)),
+          'dependent'
+        ),
+      })
+  );
 };
 
 export type LaterArea = ContextOf<ReturnType<typeof laterContext>>;
