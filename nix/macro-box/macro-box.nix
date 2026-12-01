@@ -132,8 +132,10 @@ in
               modules = [ { macro.box.agentMode = true; } ];
             };
             groups = agent.config.users.users.macro.extraGroups;
+            # macro may become coder, to run coding sessions
+            # (_coder-sessions.nix), and nobody else.
             macroSudo = builtins.filter (
-              rule: builtins.elem "macro" rule.users
+              rule: builtins.elem "macro" rule.users && rule.runAs != "coder"
             ) agent.config.security.sudo.extraRules;
           in
           assert lib.assertMsg (

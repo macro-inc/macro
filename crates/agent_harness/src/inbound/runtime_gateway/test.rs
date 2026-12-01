@@ -344,6 +344,12 @@ fn only_a_runtime_that_lists_apply_agent_can_run_an_agent_teammate() {
         RuntimeAccepts {
             agents_changed: true,
             apply_agent: true,
+            isolated_sessions: false,
         }
     );
+    headers.insert(
+        RUNTIME_ACCEPTS_HEADER,
+        HeaderValue::from_static("agents-changed, apply-agent, isolated-sessions"),
+    );
+    assert!(super::runtime_accepts(&headers).isolated_sessions);
 }

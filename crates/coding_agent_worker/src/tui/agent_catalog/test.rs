@@ -33,6 +33,7 @@ fn harness(command: &str, args: &[&str]) -> Harness {
         command: command.to_owned(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
         env: BTreeMap::new(),
+        launcher: Vec::new(),
     }
 }
 

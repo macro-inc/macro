@@ -74,6 +74,7 @@ fn unpaired_config_prefills_recognized_agent_and_workspace() {
         command: "hermes".to_owned(),
         args: vec!["acp".to_owned()],
         env: Default::default(),
+        launcher: Vec::new(),
     });
     let agents = vec![DetectedAgent {
         kind: AgentKind::Hermes,
@@ -100,6 +101,7 @@ fn unpaired_config_prefills_custom_command_with_all_arguments() {
         command: "my-agent".to_owned(),
         args: vec!["--mode".to_owned(), "acp bridge".to_owned()],
         env: Default::default(),
+        launcher: Vec::new(),
     });
 
     let quickstart = Quickstart::from_config_with_agents(&config, Vec::new());
@@ -136,6 +138,7 @@ fn quickstart_renders_the_form_at_small_sizes() {
             command: "hermes".to_owned(),
             args: vec!["acp".to_owned()],
             env: Default::default(),
+            launcher: Vec::new(),
         }),
         Vec::new(),
     );
@@ -236,6 +239,7 @@ fn quickstart_wraps_a_long_install_error_instead_of_clipping_it() {
             command: "hermes".to_owned(),
             args: vec!["acp".to_owned()],
             env: Default::default(),
+            launcher: Vec::new(),
         }),
         Vec::new(),
     );

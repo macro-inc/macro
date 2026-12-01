@@ -137,6 +137,13 @@ pub const ACCEPTS_AGENTS_CHANGED: &str = "agents-changed";
 /// a runtime that doesn't list it can't run an agent teammate.
 pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
 
+/// The [`RUNTIME_ACCEPTS_HEADER`] entry a runtime lists when it starts its
+/// sessions as a user that can't read what the runtime's own user can (on an
+/// agent teammate's computer: the agent's key, browser and state). Not a
+/// message: the service binds a coding agent to an agent teammate's computer
+/// only when its runtime lists it.
+pub const ACCEPTS_ISOLATED_SESSIONS: &str = "isolated-sessions";
+
 /// Agent Service to Agent Runtime traffic on the logical protocol stream.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]

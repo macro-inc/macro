@@ -44,6 +44,28 @@ pub struct ServiceOptions {
     pub agent: Option<String>,
     /// Workspace directory sessions run in; created when missing.
     pub workspace: Option<PathBuf>,
+    /// For this run, the program every session's harness is started through
+    /// and the directory sessions run in, over the config's. A Macro
+    /// computer's image names them, so they follow the image, not the file.
+    pub sessions: Option<SessionsOverride>,
+}
+
+/// Where and how sessions run, as the computer's image says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionsOverride {
+    /// Started with the harness command and its arguments after it.
+    pub launcher: PathBuf,
+    /// The directory sessions run in.
+    pub workspace: PathBuf,
+}
+
+impl SessionsOverride {
+    /// The config with sessions started through the launcher, in the workspace.
+    pub fn apply(&self, mut config: Config) -> Config {
+        config.harness.launcher = vec![self.launcher.display().to_string()];
+        config.workspace.path = self.workspace.clone();
+        config
+    }
 }
 
 impl ServiceOptions {
@@ -195,8 +217,13 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
         Some(credentials) => credentials,
         None => pair(selection, &config).await?,
     };
-    // Pairing persisted into the file; serve what is actually on disk.
+    // Pairing persisted into the file; serve what is actually on disk, with
+    // the image's say over where and how sessions run.
     let config = Config::load(path)?;
+    let config = match &options.sessions {
+        Some(sessions) => sessions.apply(config),
+        None => config,
+    };
     let harness_id = credentials.harness_id.to_string();
     let daemon = Daemon::start(config, credentials, path, None).await?;
     crate::update::log::startup(

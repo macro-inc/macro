@@ -46,6 +46,7 @@ fn creates_a_config_from_setup_flags() {
             profile: None,
             agent: Some("custom".to_owned()),
             workspace: Some(workspace.clone()),
+            sessions: None,
         },
         Some(agent),
     )
@@ -73,6 +74,7 @@ fn reconfigures_without_dropping_credentials() {
             profile: None,
             agent: Some("custom".to_owned()),
             workspace: Some(workspace),
+            sessions: None,
         },
         Some(agent),
     )
@@ -97,6 +99,7 @@ fn reconfigures_without_dropping_credentials() {
             profile: None,
             agent: None,
             workspace: Some(moved.clone()),
+            sessions: None,
         },
         None,
     )
@@ -151,6 +154,7 @@ path = "{workspace}"
             profile: None,
             agent: Some("custom".to_owned()),
             workspace: Some(workspace.clone()),
+            sessions: None,
         },
         Some(agent_catalog::custom("hermes acp").expect("custom agent")),
     )
@@ -180,6 +184,7 @@ fn creating_a_config_requires_an_agent() {
             profile: None,
             agent: None,
             workspace: Some(directory.path().to_owned()),
+            sessions: None,
         },
         None,
     )
@@ -194,4 +199,23 @@ fn fatal_root_message_keeps_the_root_line() {
         "the pairing code expired"
     );
     assert_eq!(fatal_root_message("plain failure"), "plain failure");
+}
+
+#[test]
+fn the_image_says_where_and_how_sessions_run_without_touching_the_file() {
+    let config: Config =
+        toml::from_str(include_str!("../../config.example.toml")).expect("example config parses");
+    let file = config.clone();
+    let sessions = SessionsOverride {
+        launcher: PathBuf::from("/run/current-system/sw/bin/macro-coder-session"),
+        workspace: PathBuf::from("/home/coder/work"),
+    };
+    let served = sessions.apply(config);
+    assert_eq!(
+        served.harness.launcher,
+        vec!["/run/current-system/sw/bin/macro-coder-session".to_owned()]
+    );
+    assert_eq!(served.workspace.path, PathBuf::from("/home/coder/work"));
+    assert_eq!(served.harness.command, file.harness.command);
+    assert_eq!(served.harness.args, file.harness.args);
 }

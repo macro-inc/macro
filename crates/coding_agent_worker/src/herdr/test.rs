@@ -6,6 +6,7 @@ fn harness(args: &[&str]) -> Harness {
         command: "/bin/macrod".to_owned(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
         env: Default::default(),
+        launcher: Vec::new(),
     }
 }
 
