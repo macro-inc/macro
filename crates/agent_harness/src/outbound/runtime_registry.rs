@@ -187,7 +187,10 @@ where
     /// Send `RunTeammate`, carrying the sender's `traceparent`, down
     /// `harness`'s runtime on `connection`. Whether
     /// it was sent: false when that dial is gone or can't host teammates.
-    #[expect(clippy::too_many_arguments, reason = "the RunTeammate message's whole content")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the RunTeammate message's whole content"
+    )]
     pub async fn run_teammate(
         &self,
         harness: HarnessId,
