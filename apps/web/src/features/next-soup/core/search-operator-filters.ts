@@ -201,14 +201,13 @@ export function searchOperatorFilters(
   const from = narrowed(
     groupsOf('from').map((group) => userIds(group, lookup.userId))
   );
-  const channels = narrowed(
-    groupsOf('in').map((group) =>
-      unique([
-        ...names(group).flatMap(lookup.channels),
-        ...boundChannels(group),
-      ])
-    )
+  const inGroups = groupsOf('in').map((group) =>
+    unique([...names(group).flatMap(lookup.channels), ...boundChannels(group)])
   );
+  const channels = shared(inGroups) ?? [];
+  // `in:` reaching no channel leaves channels and calls out, as on the
+  // service, and nothing else: a name without a `#` still names a Mail label.
+  const namesNoChannel = inGroups.length > 0 && channels.length === 0;
   const inboxes = narrowed(
     groupsOf('inbox').map((group) =>
       unique([...names(group).flatMap(lookup.inboxes), ...boundInboxes(group)])
@@ -231,7 +230,9 @@ export function searchOperatorFilters(
   const labelsMail = groupsOf('in').some((group) =>
     group.values.some((value) => value.kind === 'channel-or-label')
   );
-  const indexes = searchOperatorIndexes(read);
+  const indexes = searchOperatorIndexes(read).filter(
+    (index) => !namesNoChannel || (index !== 'channels' && index !== 'calls')
+  );
   if (indexes.length === 0) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
@@ -326,7 +327,9 @@ export function searchOperatorQuery({
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
   const include = {
-    ...(indexes && indexes.length > 1 ? searchIndexesFilters(indexes) : {}),
+    ...(indexes && (indexes.length > 1 || state.type === 'all')
+      ? searchIndexesFilters(indexes)
+      : {}),
     ...query.include,
   };
   // A tag narrows every kind that carries tags, as on the service, while a

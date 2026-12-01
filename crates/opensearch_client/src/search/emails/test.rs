@@ -1406,7 +1406,7 @@ fn a_label_matches_only_in_inboxes_whose_labels_the_caller_reads() -> anyhow::Re
 
 #[test]
 fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result<()> {
-    let addresses = vec!["ana@example.com".to_string(), "ana@example.org".to_string()];
+    let addresses = vec!["Ana@example.com".to_string(), "ana@example.org".to_string()];
     let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
         .inbox_link_ids(vec!["own-link".to_string()])
         .sender_condition(Some(EmailSenderCondition {
@@ -1422,18 +1422,10 @@ fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result
         .iter()
         .find(|clause| clause.to_string().contains("ana@example.org"))
         .expect("one clause any of the addresses meets");
-    let should = from_any["bool"]["should"].as_array().unwrap();
-    assert_eq!(should.len(), 2, "{json}");
-    for address in &addresses {
-        assert!(
-            should
-                .iter()
-                .any(|clause| clause.to_string().contains(address.as_str()))
-        );
-    }
-    assert!(
-        !from_any.to_string().contains("sender_name"),
-        "an own address never matches a sender's display name: {from_any}"
+    assert_eq!(
+        from_any,
+        &serde_json::json!({ "terms": { "sender": ["ana@example.com", "ana@example.org"] } }),
+        "the whole sender address, never a run of its parts or a display name"
     );
 
     let json = EmailQueryBuilder::new(vec!["invoice".to_string()])

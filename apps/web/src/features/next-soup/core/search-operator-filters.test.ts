@@ -6,6 +6,7 @@ import {
   NIL_UUID,
   queryStateFrom,
 } from '../filters/filter-store';
+import { searchIndexesFilters } from './search-query';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -208,6 +209,14 @@ describe('searchOperatorFilters', () => {
 });
 
 describe('in: without a #', () => {
+  it('keeps the feed to the kinds left once it leaves the labelled mail out', () => {
+    const filters = compile('type:email OR type:channel in:Launch');
+    expect(filters.indexes).toEqual(['email', 'channels']);
+    const channelsOnly = searchIndexesFilters(['channels']);
+    expect(Object.keys(channelsOnly).length).toBeGreaterThan(0);
+    expect(searchOperatorQuery(filters).include).toMatchObject(channelsOnly);
+  });
+
   it('lists a channel of that name through the feed, without the mail label it can’t check', () => {
     const filters = compile('in:Launch');
     expect(filters.state.channels.in).toEqual(['channel-launch']);
@@ -224,6 +233,19 @@ describe('in: without a #', () => {
   });
 
   it('searches mail with that label when no channel has the name', () => {
+    const filters = compile('in:travel');
+    expect(
+      filters.matchesNothing,
+      'the service’s results keep the mail the label matched'
+    ).toBe(false);
+    expect(filters.indexes).toEqual(['email']);
+    expect(
+      searchOperatorQuery(filters),
+      'the feed, which can’t check a label, lists nothing'
+    ).toEqual(searchOperatorQuery(compile('in:#ops')));
+    expect(compile('in:#ops').matchesNothing).toBe(true);
+    expect(compile('in:launch in:#ops').matchesNothing).toBe(true);
+
     expect(searchServiceText(searchQueryParts('in:travel'), LOOKUP)).toBe(
       'in:travel'
     );

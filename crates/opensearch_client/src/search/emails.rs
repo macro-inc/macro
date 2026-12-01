@@ -119,8 +119,8 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
-/// Messages sent from any of `addresses`, each matched as a whole address in
-/// the sender's address fields, never its display name; or, with `exclude`,
+/// Messages whose sender's address is one of `addresses`, exactly, never one
+/// that only contains it or a display name holding it; or, with `exclude`,
 /// from none of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmailSenderCondition {
@@ -410,13 +410,7 @@ impl EmailQueryBuilder {
             .text_conditions
             .iter()
             .map(|condition| (&condition.text, condition.fields));
-        let (sender_fields, _) = EmailTextFields::From.fields();
-        let sender_clauses: usize = self
-            .sender_condition
-            .iter()
-            .flat_map(|condition| &condition.addresses)
-            .map(|address| clauses(address, sender_fields, &[]))
-            .sum();
+        let sender_clauses = usize::from(self.sender_condition.is_some());
         let term_clauses: usize = terms
             .chain(conditions)
             .map(|(text, fields)| {
@@ -472,22 +466,19 @@ impl EmailQueryBuilder {
         }
 
         if let Some(condition) = &self.sender_condition {
-            let (address_fields, _) = EmailTextFields::From.fields();
-            let mut from_any = BoolQueryBuilder::new();
-            from_any.minimum_should_match(1);
-            for address in &condition.addresses {
-                from_any.should(terms_query(
-                    std::slice::from_ref(address),
-                    &self.inner.match_type,
-                    address_fields,
-                    &[],
-                    compact,
-                ));
-            }
+            // The whole address, which is indexed lowercased: a phrase on its
+            // `.parts` would also meet an address that only contains it.
+            let from_any = QueryType::terms(
+                "sender",
+                condition
+                    .addresses
+                    .iter()
+                    .map(|address| address.to_lowercase()),
+            );
             if condition.exclude {
-                content_bool_query.must_not(from_any.build().into());
+                content_bool_query.must_not(from_any);
             } else {
-                content_bool_query.filter(from_any.build().into());
+                content_bool_query.filter(from_any);
             }
         }
 
