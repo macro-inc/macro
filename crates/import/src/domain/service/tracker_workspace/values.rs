@@ -74,7 +74,7 @@ pub(in crate::domain::service) fn task_body(issue: &Issue) -> String {
     // instant goes beside it, and alone when no day could be derived.
     let due_at = issue
         .due_at
-        .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+        .map(|at| at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
     match (&issue.due_date, due_at) {
         (Some(due), Some(at)) => details.push(format!(
             "Due: {due} (approximate; due in the source at {at})"

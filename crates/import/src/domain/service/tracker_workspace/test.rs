@@ -179,7 +179,7 @@ fn tracker_failures_are_classified_by_status() {
 }
 
 /// A due date derived from a source instant says it is approximate and keeps
-/// the exact instant, to the millisecond, in the body; an instant no day
+/// the exact instant, to the precision the source gave, in the body; an instant no day
 /// could be derived from is kept alone.
 #[test]
 fn an_approximate_due_date_keeps_its_exact_source_instant_in_the_body() {
@@ -208,4 +208,14 @@ fn an_approximate_due_date_keeps_its_exact_source_instant_in_the_body() {
         "{body}"
     );
     assert_eq!(values::properties(&issue).due_date, None);
+
+    // A finer instant keeps every digit the source gave.
+    issue.due_at = chrono::DateTime::parse_from_rfc3339("2024-03-10T18:00:07.123456Z")
+        .ok()
+        .map(|at| at.to_utc());
+    let body = values::task_body(&issue);
+    assert!(
+        body.contains("Due in the source at 2024-03-10T18:00:07.123456Z"),
+        "{body}"
+    );
 }
