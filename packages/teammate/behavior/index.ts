@@ -54,6 +54,7 @@ import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
+  storeSecret,
 } from './capabilities/secrets/index.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
@@ -187,9 +188,12 @@ export const assistant = (
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
-  const browser = browserContext(base);
-  const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  // A value the browser reads in this process (saveToVault) is stored here.
+  const browser = browserContext(base, (input) =>
+    storeSecret({ ...base, ...secrets.decorations }, input)
+  );
+  const captcha = captchaContext(base, browser.decorations.browser);
   const mailbox = mailboxContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
