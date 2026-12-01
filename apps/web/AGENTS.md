@@ -652,7 +652,10 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+processing says the page updates by itself. Its receipt cases: one that can't be
+read offers Try again, and a cancellation whose answer was lost reads
+Cancelling your booking until the booking reads cancelled, then drops the
+private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
