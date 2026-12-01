@@ -255,11 +255,52 @@ test('objects other than plain ones are masked as their JSON', () => {
   });
 });
 
+test('each masked piece of a slash-separated run counts', () => {
+  expect(
+    maskSecrets('R7tKq2LmZ8vXw3NpBj6YcHs1/Q2xhdWRlUmVkYWN0aW9u7Tst')
+  ).toEqual({
+    value: '…[redacted 24 chars]/…[redacted 24 chars]',
+    count: 2,
+  });
+});
+
+test("an object's key labels the hex under it as a secret, or not", () => {
+  expect(
+    maskSecretsIn({
+      api_key: '8f14e45fceea167a5a36dedd4bea2543',
+      commit: '8f14e45fceea167a5a36dedd4bea2543',
+    })
+  ).toEqual({
+    value: {
+      api_key: '…[redacted 32 chars]',
+      commit: '8f14e45fceea167a5a36dedd4bea2543',
+    },
+    count: 1,
+  });
+});
+
+test('text nested under a media block is still masked; only its bytes are kept', () => {
+  expect(
+    maskSecretsIn({
+      type: 'document',
+      meta: { type: 'text', data: `${'xoxb-'}1234567890-abcdefghij` },
+    })
+  ).toEqual({
+    value: {
+      type: 'document',
+      meta: { type: 'text', data: 'xoxb-…[redacted 21 chars]' },
+    },
+    count: 1,
+  });
+});
+
 test('long texts made to be slow are scanned in linear time', () => {
   const texts: readonly string[] = [
     `${'a-'.repeat(200_000)}${'Ab3'.repeat(100_000)}`,
     'sk- sk_live_ Bearer eyJ. '.repeat(20_000),
     `-----BEGIN ${'PRIVATE KEY'}-----\n`.repeat(20_000),
+    // No URL, but every letter could start a scheme.
+    'a.'.repeat(200_000),
   ];
   for (const text of texts) {
     const started = performance.now();

@@ -136,9 +136,10 @@ const tokenCharacter = 'A-Za-z0-9_+/-';
 
 /**
  * A URL up to its query: its path names pages (a document's id), so it
- * stays whole and works; the query, where tokens go, is scanned.
+ * stays whole and works; the query, where tokens go, is scanned. The
+ * scheme is bounded, so a long dotted run isn't rescanned from each letter.
  */
-const urlToQuery = '[a-z][a-z0-9+.-]*://[^\\s?#"\'<>()\\[\\]{}|\\\\^`]*';
+const urlToQuery = '[a-z][a-z0-9+.-]{0,31}://[^\\s?#"\'<>()\\[\\]{}|\\\\^`]*';
 
 /** A run of token characters long enough to be a secret, with base64's padding. */
 const randomPattern = new RegExp(
@@ -152,12 +153,13 @@ const publicIds =
 
 /**
  * `text` with each match of `pattern` (global) replaced by what `replace`
- * returns, or kept when it returns undefined; and how many were replaced.
+ * returns, or kept when it returns undefined; and how many secrets the
+ * replacements masked.
  */
 const replaceMatches = (
   text: string,
   pattern: RegExp,
-  replace: (match: RegExpExecArray) => string | undefined
+  replace: (match: RegExpExecArray) => Masked<string> | undefined
 ): Masked<string> => {
   const parts: string[] = [];
   let count = 0;
@@ -171,9 +173,9 @@ const replaceMatches = (
   ) {
     const replacement = replace(match);
     if (replacement === undefined) continue;
-    parts.push(text.slice(from, match.index), replacement);
+    parts.push(text.slice(from, match.index), replacement.value);
     from = match.index + match[0].length;
-    count++;
+    count += replacement.count;
   }
 
   if (count === 0) return { value: text, count };
@@ -238,36 +240,54 @@ const labelled = (text: string, at: number): boolean => {
 
 /**
  * A run of token characters at `at` in `text`, with its secret pieces
- * masked: a random one always, hex (a hash, an object id or a secret) only
- * after a secret's label. A run with `/` in it is a path more often than
- * base64: each piece between the slashes is judged on its own, and the
- * whole run is masked only when it reads as base64 (a `+` or `=` padding,
- * not starting at a `/`).
+ * masked and counted: a random one always, hex (a hash, an object id or a
+ * secret) only after a secret's label, on the line or in `labelledAll`. A
+ * run with `/` in it is a path more often than base64: each piece between
+ * the slashes is judged on its own, and the whole run is masked only when
+ * it reads as base64 (a `+` or `=` padding, not starting at a `/`).
  */
-const maskRun = (run: string, text: string, at: number): string | undefined => {
+const maskRun = (
+  run: string,
+  text: string,
+  at: number,
+  labelledAll: boolean
+): Masked<string> | undefined => {
   if (publicIds.test(run)) return undefined;
   const secret = (piece: string): boolean => {
     const kind = kindOf(piece);
-    return kind === 'random' || (kind === 'hex' && labelled(text, at));
+    return (
+      kind === 'random' ||
+      (kind === 'hex' && (labelledAll || labelled(text, at)))
+    );
   };
 
-  if (!run.includes('/')) return secret(run) ? masked('', run) : undefined;
+  if (!run.includes('/'))
+    return secret(run) ? { value: masked('', run), count: 1 } : undefined;
 
   const pieces = run.split('/');
-  if (pieces.some(secret))
-    return pieces
-      .map((piece) => (secret(piece) ? masked('', piece) : piece))
-      .join('/');
+  const count = pieces.filter(secret).length;
+  if (count > 0)
+    return {
+      value: pieces
+        .map((piece) => (secret(piece) ? masked('', piece) : piece))
+        .join('/'),
+      count,
+    };
 
   const base64 =
     !run.startsWith('/') &&
     (run.includes('+') || run.endsWith('=')) &&
     kindOf(run.replaceAll('/', '')) === 'random';
-  return base64 ? masked('', run) : undefined;
+  return base64 ? { value: masked('', run), count: 1 } : undefined;
 };
 
-/** `text` with the secrets in it masked: known token shapes first, then random-looking strings. */
-export const maskSecrets = (text: string): Masked<string> => {
+/**
+ * `text` with the secrets in it masked: known token shapes first, then
+ * random-looking strings. `label` names what the text is (an object's key,
+ * `api_key`): when it is a secret's label, hex in the text is masked too.
+ */
+export const maskSecrets = (text: string, label = ''): Masked<string> => {
+  const labelledAll = secretLabel.test(label);
   const known = replaceMatches(text, knownPattern, (match) => {
     // Group 1 is a data URL; then each shape is a pair: its hint, its secret.
     if (match[1] !== undefined) return undefined;
@@ -276,14 +296,14 @@ export const maskSecrets = (text: string): Masked<string> => {
       const secret = match[3 + index * 2];
       if (hint === undefined || secret === undefined) continue;
       if (shape.holds !== undefined && !shape.holds(secret)) return undefined;
-      return masked(hint, secret);
+      return { value: masked(hint, secret), count: 1 };
     }
     return undefined;
   });
 
   const random = replaceMatches(known.value, randomPattern, (match) =>
     match[1] === undefined
-      ? maskRun(match[0], known.value, match.index)
+      ? maskRun(match[0], known.value, match.index, labelledAll)
       : undefined
   );
 
@@ -295,15 +315,28 @@ const mediaTypes: readonly unknown[] = ['image', 'document', 'audio'];
 /** Fields that hold a media block's bytes, which are no text and would break masked. */
 const mediaData: readonly string[] = ['data', 'base64'];
 
+/** A media block's child that carries its bytes: `{ type: 'image', source: { data } }`. */
+const byteCarriers: readonly string[] = ['source', 'file'];
+
 /** An image, a PDF or a sound in a tool's result: `{ type: 'image', ... }`, or a `base64` field. */
 const isMedia = (object: object): boolean =>
   ('type' in object && mediaTypes.includes(object.type)) || 'base64' in object;
 
-const maskWithin = (value: unknown, inMedia: boolean): Masked<unknown> => {
-  if (typeof value === 'string') return maskSecrets(value);
+/**
+ * `value` masked, through arrays and plain objects. `label` is the key it
+ * sits under, which can make hex in it a secret. `holdsBytes` says the
+ * object is a media block or its byte-carrying child, whose `data` or
+ * `base64` string is kept; anything else under a media block is masked.
+ */
+const maskWithin = (
+  value: unknown,
+  label: string,
+  holdsBytes: boolean
+): Masked<unknown> => {
+  if (typeof value === 'string') return maskSecrets(value, label);
 
   if (Array.isArray(value)) {
-    const items = value.map((item) => maskWithin(item, inMedia));
+    const items = value.map((item) => maskWithin(item, label, false));
     return {
       value: items.map((item) => item.value),
       count: items.reduce((sum, item) => sum + item.count, 0),
@@ -315,12 +348,13 @@ const maskWithin = (value: unknown, inMedia: boolean): Masked<unknown> => {
   if (prototype !== Object.prototype && prototype !== null)
     return { value, count: 0 };
 
-  const media = inMedia || isMedia(value);
+  const media = holdsBytes || isMedia(value);
   const entries = Object.entries(value).map(([key, item]) => {
     const keep = media && mediaData.includes(key) && typeof item === 'string';
+    const carrier = media && byteCarriers.includes(key);
     return [
       key,
-      keep ? { value: item, count: 0 } : maskWithin(item, media),
+      keep ? { value: item, count: 0 } : maskWithin(item, key, carrier),
     ] as const;
   });
   return {
@@ -335,7 +369,7 @@ const maskWithin = (value: unknown, inMedia: boolean): Masked<unknown> => {
  * objects are kept as they are. For a tool's result, which is parsed JSON.
  */
 export const maskSecretsIn = (value: unknown): Masked<unknown> =>
-  maskWithin(value, false);
+  maskWithin(value, '', false);
 
 /**
  * `value` as its JSON would read back, with the secrets in its strings
