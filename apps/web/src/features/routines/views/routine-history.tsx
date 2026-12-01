@@ -44,17 +44,31 @@ export type { HistoryRecord } from '../core/history';
 const PAGE_SIZE = 50;
 /** How long a released press waits for its click before the list moves on. */
 const CLICK_WAIT_MS = 1000;
+/**
+ * How far from a press's release its click can land, about a fingertip: a
+ * browser moves a tap's click onto the nearest thing that takes one.
+ */
+const CLICK_REACH_PX = 40;
 
 /** A pointer pressing in the runs list. */
 type Press = {
   pointer: number;
   /** When it went down, telling one press of a pointer from the next. */
   at: number;
-  /** What it went down on, which its click lands on, in or around. */
+  /** What it went down on. */
   target: Element;
-  /** Released, waiting for its click. */
-  up: boolean;
+  /** Where it was let go, once it was; its click lands there. */
+  release?: { x: number; y: number };
 };
+
+/** Whether `click` is the click that ends `press`. */
+function clickOf(press: Press, click: MouseEvent): boolean {
+  if (!press.release) return false;
+  if (click.target instanceof Node && press.target.contains(click.target))
+    return true;
+  const { x, y } = press.release;
+  return Math.hypot(click.clientX - x, click.clientY - y) <= CLICK_REACH_PX;
+}
 
 type RoutineHistoryProps = {
   records: readonly HistoryRecord[];
@@ -247,7 +261,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     seen: {} as Record<string, true>,
     /**
      * Presses in the list, one per pointer, from going down until the click
-     * after their release (`up`) lands.
+     * after their release lands.
      */
     presses: [] as Press[],
   });
@@ -262,8 +276,15 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     setState('presses', (presses) =>
       presses.filter((press) => press.pointer !== pointer || press.at !== at)
     );
-  const awaitClick = (press: Press) => {
-    setState('presses', (each) => each.pointer === press.pointer, 'up', true);
+  /** Lets go of `press` at `event`, then waits a while for its click. */
+  const awaitClick = (press: Press, event: MouseEvent) => {
+    const release = { x: event.clientX, y: event.clientY };
+    setState(
+      'presses',
+      (each) => each.pointer === press.pointer,
+      'release',
+      release
+    );
     setTimeout(() => endPress(press.pointer, press.at), CLICK_WAIT_MS);
   };
   const hold = (event: PointerEvent) => {
@@ -272,7 +293,6 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       pointer: event.pointerId,
       at: event.timeStamp,
       target: event.target,
-      up: false,
     };
     setState('presses', (presses) => [
       ...presses.filter((each) => each.pointer !== press.pointer),
@@ -286,25 +306,31 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     if (!press) return;
     if (event.type === 'pointercancel')
       return endPress(press.pointer, press.at);
-    if (!press.up) awaitClick(press);
+    if (!press.release) awaitClick(press, event);
   };
-  // A pointer's click ends the released presses it lands with: on the element
-  // a press went down on, inside it, or around it (where a press dragged off
-  // its row ends). Window listeners hear it after the list's own handlers.
+  // A pointer's click (not a key's) ends the released presses it belongs to.
+  // Window listeners hear it after the list's own handlers.
   const clicked = (event: MouseEvent) => {
-    const target = event.target;
-    if (event.detail === 0 || !(target instanceof Node)) return;
+    if (event.detail === 0) return;
     setState('presses', (presses) =>
-      presses.filter(
-        (press) =>
-          !press.up ||
-          !(press.target.contains(target) || target.contains(press.target))
-      )
+      presses.filter((press) => !clickOf(press, event))
     );
   };
-  // A context menu can take a press's release and click with it.
-  const menuOpened = () => {
-    for (const press of state.presses) if (!press.up) awaitClick(press);
+  // A context menu can take the release and click of the press that opened
+  // it: the press of its pointer, or, when it names none, the one it is over.
+  const menuOpened = (event: MouseEvent) => {
+    const opener =
+      event instanceof PointerEvent && event.pointerId >= 0
+        ? event.pointerId
+        : undefined;
+    const target = event.target;
+    for (const press of state.presses) {
+      const opened =
+        opener === undefined
+          ? target instanceof Node && press.target.contains(target)
+          : press.pointer === opener;
+      if (opened && !press.release) awaitClick(press, event);
+    }
   };
   const blurred = () => setState('presses', []);
   window.addEventListener('pointerup', pressEnded);
