@@ -25,6 +25,21 @@ fn step<'a>(job: &'a serde_yaml::Value, name: &str) -> &'a serde_yaml::Value {
 }
 
 #[test]
+fn offers_only_stacks_that_exist() {
+    let root = workflow();
+    let env = &root["on"]["workflow_dispatch"]["inputs"]["env"];
+    assert_eq!(
+        env["options"]
+            .as_sequence()
+            .expect("options")
+            .iter()
+            .filter_map(serde_yaml::Value::as_str)
+            .collect::<Vec<_>>(),
+        vec!["dev"]
+    );
+}
+
+#[test]
 fn started_by_hand_with_oidc_and_no_aws_key() {
     let root = workflow();
     let on = root["on"].as_mapping().expect("on");
@@ -96,9 +111,13 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
             .find(|step| step["env"]["PULUMI_ACCESS_TOKEN"].is_string())
             .expect("the Pulumi step");
         assert_eq!(pulumi["env"]["AWS_PROFILE"].as_str(), Some("main"));
-        assert_eq!(
-            step(job, "Remove the AWS profiles")["if"].as_str(),
-            Some("always()")
+        let cleanup = step(job, "Remove the credentials");
+        assert_eq!(cleanup["if"].as_str(), Some("always()"));
+        assert!(
+            cleanup["run"]
+                .as_str()
+                .expect("run")
+                .contains("~/.docker/config.json")
         );
         let names: Vec<&str> = job["steps"]
             .as_sequence()
@@ -106,7 +125,7 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
             .iter()
             .filter_map(|step| step["name"].as_str())
             .collect();
-        assert_eq!(names.last(), Some(&"Remove the AWS profiles"));
+        assert_eq!(names.last(), Some(&"Remove the credentials"));
     }
 }
 
