@@ -1758,6 +1758,7 @@ async fn an_external_open_carries_its_instructions() {
     );
 }
 
+mod agent_defaults;
 mod coding_preferences;
 mod owned_purge;
 mod read;

@@ -27,6 +27,7 @@ use agent_session::domain::pull_request_links::{
     PullRequestLinkSource, PullRequestLinkedSession, PullRequestSessions, SessionPullRequestLink,
 };
 use agent_session::domain::updates::{AgentUpdate, AgentUpdateKind, AgentUpdates};
+use agent_session::inbound::axum_router::agent_defaults::{AgentDefaultBody, AgentDefaultsBody};
 use agent_session::inbound::axum_router::auto_archive::{
     AutoArchiveOverridesBody, AutoArchivePreferencesBody, SessionAutoArchiveResponse,
 };
@@ -115,6 +116,8 @@ impl Modify for SecurityAddon {
         axum_router::put_agent_sandbox_size_handler,
         axum_router::get_agent_coding_preferences_handler,
         axum_router::put_agent_coding_preferences_handler,
+        axum_router::agent_defaults::get_agent_defaults,
+        axum_router::agent_defaults::put_agent_defaults,
         axum_router::auto_archive::get_auto_archive_preferences,
         axum_router::auto_archive::put_auto_archive_preferences,
         axum_router::auto_archive::get_session_auto_archive,
@@ -190,6 +193,8 @@ impl Modify for SecurityAddon {
         SandboxSize,
         SandboxSizeBody,
         CodingPreferencesBody,
+        AgentDefaultsBody,
+        AgentDefaultBody,
         AutoArchivePreferencesBody,
         AutoArchiveOverridesBody,
         ArchiveCause,

@@ -79,6 +79,9 @@ pub mod sharing;
 /// Routes associating pull requests with sessions.
 pub mod pull_requests;
 
+/// The agent and model the caller's new conversations start on.
+pub mod agent_defaults;
+
 /// Auto-archive defaults and per-session choices.
 pub mod auto_archive;
 
@@ -401,7 +404,8 @@ impl IntoResponse for AgentSessionApiError {
                 .into_response(),
             Self::Domain(
                 AgentSessionError::InvalidSharing(message)
-                | AgentSessionError::InvalidActivityQuery(message),
+                | AgentSessionError::InvalidActivityQuery(message)
+                | AgentSessionError::InvalidAgentDefaults(message),
             ) => (StatusCode::BAD_REQUEST, message).into_response(),
             Self::Domain(AgentSessionError::SharingChanged) => (
                 StatusCode::CONFLICT,

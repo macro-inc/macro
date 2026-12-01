@@ -857,6 +857,49 @@ async fn user_coding_preferences_default_off_and_upsert_both_fields(pool: PgPool
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn user_agent_defaults_are_unset_until_saved_and_replace_both_modes(pool: PgPool) {
+    let repo = test_repo(&pool);
+    insert_user(&pool, OWNER).await;
+    let owner = user_id(OWNER);
+
+    assert_eq!(
+        repo.user_agent_defaults(&owner).await.expect("missing row"),
+        AgentDefaults::default()
+    );
+
+    let saved = AgentDefaults {
+        chat: Some(AgentDefault {
+            agent_id: "macro".to_owned(),
+            model: Some("anthropic/claude-opus-5-5".to_owned()),
+        }),
+        code: Some(AgentDefault {
+            agent_id: "7d2f1c3a-1e4b-4a8f-9c6d-5b3e2a1f0c9d".to_owned(),
+            model: None,
+        }),
+    };
+    repo.set_user_agent_defaults(&owner, saved.clone())
+        .await
+        .expect("insert");
+    assert_eq!(
+        repo.user_agent_defaults(&owner).await.expect("inserted"),
+        saved
+    );
+
+    // Clearing one mode keeps nothing of it behind.
+    let chat_only = AgentDefaults {
+        code: None,
+        ..saved
+    };
+    repo.set_user_agent_defaults(&owner, chat_only.clone())
+        .await
+        .expect("replace");
+    assert_eq!(
+        repo.user_agent_defaults(&owner).await.expect("replaced"),
+        chat_only
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn get_missing_session_errors(pool: PgPool) {
     let repo = test_repo(&pool);
     let missing = AgentSessionId::new();

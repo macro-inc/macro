@@ -2,6 +2,7 @@ use super::*;
 use crate::domain::sandbox::SandboxResizeEffect;
 use crate::testing::helpers::egress::test_egress;
 use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_session::domain::agent_defaults::AgentDefaults;
 use agent_session::domain::coding_preferences::CodingPreferences;
 use agent_session::domain::error::Result as SessionResult;
 use agent_session::domain::model::{
@@ -336,6 +337,21 @@ impl AgentSessionRepo for FixedBotSessions {
         _preferences: CodingPreferences,
     ) -> SessionResult<()> {
         unimplemented!("coding preferences are read when a session opens")
+    }
+
+    async fn user_agent_defaults(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+    ) -> SessionResult<AgentDefaults> {
+        unimplemented!("conversation defaults are read by the composer")
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _defaults: AgentDefaults,
+    ) -> SessionResult<()> {
+        unimplemented!("conversation defaults are read by the composer")
     }
 
     async fn list_queued_actions(

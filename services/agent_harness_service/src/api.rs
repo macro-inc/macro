@@ -19,6 +19,7 @@ use agent_session::domain::ports::{
     AgentSessionNotificationRecipient, BotDirectory, ExternalSessionRequester, SessionOpener,
 };
 use agent_session::domain::service::AgentSessionService;
+use agent_session::inbound::axum_router::agent_defaults::agent_defaults_router;
 use agent_session::inbound::axum_router::{
     AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
     agent_coding_preferences_router, agent_sandbox_size_router, agent_session_control_router,
@@ -464,7 +465,8 @@ where
         .nest("/agent-sessions", agent_sessions)
         .merge(tool_actions)
         .merge(agent_sandbox_size_router(states.read.clone()))
-        .merge(agent_coding_preferences_router(states.read))
+        .merge(agent_coding_preferences_router(states.read.clone()))
+        .merge(agent_defaults_router(states.read))
         .merge(states.auto_archive)
         .merge(states.work_registrations)
         .merge(agent_models_router(states.models))
