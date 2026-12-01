@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO usage_rollup_hour (\n                team_id, user_id, agent_user_id, sku, hour, events, quantity,\n                cost_micros, price_micros, billable_price_micros\n            )\n            VALUES ($1, $2, $3, $4, date_trunc('hour', $5::timestamptz), 1, $6::text::numeric, $7, $8, $9)\n            ON CONFLICT (\n                (COALESCE(team_id, '00000000-0000-0000-0000-000000000000'::uuid)),\n                user_id,\n                (COALESCE(agent_user_id, '')),\n                sku,\n                hour\n            ) DO UPDATE\n            SET events = usage_rollup_hour.events + 1,\n                quantity = usage_rollup_hour.quantity + EXCLUDED.quantity,\n                cost_micros = usage_rollup_hour.cost_micros + EXCLUDED.cost_micros,\n                price_micros = usage_rollup_hour.price_micros + EXCLUDED.price_micros,\n                billable_price_micros = usage_rollup_hour.billable_price_micros + EXCLUDED.billable_price_micros\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ffdde707de9702d5d0384b41bbd91bba37f4df574db8e346c9ecdfdc69fd9a6"
+}

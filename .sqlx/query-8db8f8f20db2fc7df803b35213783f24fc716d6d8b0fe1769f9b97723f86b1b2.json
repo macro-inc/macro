@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT event.sku, event.quantity::text AS \"quantity!\",\n                   event.user_id, event.cost_micros, event.price_micros, event.billable,\n                   sku.pool AS \"pool: Pool\"\n            FROM usage_event event\n            JOIN usage_sku sku ON sku.sku = event.sku\n            WHERE event.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost_micros",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "price_micros",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "billable",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "pool: Pool",
+        "type_info": {
+          "Custom": {
+            "name": "usage_pool",
+            "kind": {
+              "Enum": [
+                "teammate_bill",
+                "absorbed"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8db8f8f20db2fc7df803b35213783f24fc716d6d8b0fe1769f9b97723f86b1b2"
+}

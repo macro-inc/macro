@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT sku.pool AS \"pool: Pool\", sku.resellable, price.id AS \"price_row?\",\n                   ROUND($3::text::numeric * price.cost_micros_per_unit)::bigint AS cost_micros,\n                   ROUND($3::text::numeric * price.price_micros_per_unit)::bigint AS price_micros\n            FROM usage_sku sku\n            LEFT JOIN usage_price price\n                ON price.sku = sku.sku\n               AND (price.team_id = $2 OR price.team_id IS NULL)\n               AND price.effective_from <= $4\n               AND (price.effective_until IS NULL OR price.effective_until > $4)\n            WHERE sku.sku = $1\n            ORDER BY (price.team_id IS NULL)\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pool: Pool",
+        "type_info": {
+          "Custom": {
+            "name": "usage_pool",
+            "kind": {
+              "Enum": [
+                "teammate_bill",
+                "absorbed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "resellable",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "price_row?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost_micros",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "price_micros",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "80b72ce0b3dc1a9c5ace7b16f4e2db945e0877250e0a388c6701764698d0b878"
+}
