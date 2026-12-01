@@ -21,7 +21,6 @@ macro_service_urls = { path = "../../crates/macro_service_urls" }
 macro_tower_layers = { path = "../../crates/macro_tower_layers" }
 openbao_jwt_signer = { path = "../../crates/openbao_jwt_signer" }
 rootcause = { workspace = true }
-serde = { workspace = true }
 tokio = { workspace = true, features = ["net"] }
 tower = { workspace = true }
 tracing = { workspace = true }

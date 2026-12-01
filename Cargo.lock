@@ -15399,7 +15399,6 @@ dependencies = [
  "macro_tower_layers",
  "openbao_jwt_signer",
  "rootcause",
- "serde",
  "tokio",
  "tower 0.5.3",
  "tracing",
