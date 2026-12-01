@@ -5,11 +5,12 @@ export function elapsedSeconds(startedAt: string, nowMs: number): number {
 
 /**
  * How far the server's clock is ahead of this device's, in milliseconds,
- * from the server's time in a reply this device received at `receivedAtMs`.
+ * from the server's time in a reply and this device's time when the server
+ * read it, `readAtMs`.
  */
-export function serverOffset(serverNow: string, receivedAtMs: number): number {
+export function serverOffset(serverNow: string, readAtMs: number): number {
   const server = Date.parse(serverNow);
-  return Number.isNaN(server) ? 0 : server - receivedAtMs;
+  return Number.isNaN(server) ? 0 : server - readAtMs;
 }
 
 function twoDigits(value: number): string {
