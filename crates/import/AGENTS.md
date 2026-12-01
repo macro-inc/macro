@@ -596,7 +596,8 @@ counted into the report's source section (`hubspot`, a `CrmReport`) with the
 owner match summary kept on the first row (`hubspotSummary`, not `summary`,
 which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
-`WrittenKind::CrmRecord` marker from a stopped write, then a natural key
+`WrittenKind::CrmRecord` marker from a stopped write, then what CRM's
+receipt says its request made (`CrmImportWriter::requested`), then a natural key
 (company domain, the contact's primary address, the deal's source URL in
 the `Source link` of its company's entries in that pipeline, read once per
 company and pipeline per write), and only then creates. A deal's source URL
@@ -620,10 +621,13 @@ claim is still counted (a known overcount). Every CRM create (pipeline,
 company, contact, deal entry) carries a `CrmCreateRequest`: the team and
 `UUIDv5(team, "<source>:<ledger key>")` (pinned in `domain/ports/test.rs`;
 changing the source spelling, key format or derivation strands every receipt).
-`write_crm_object` (span `import.crm.write_object`, with `request_id`) asks
-CRM what the request made (`CrmImportWriter::requested`) before any natural
-key, so a record the request made is found again even after a merge, a
-rename or a moved address; an unfinished contact is finished; a record
-deleted in Macro since fails the object (`NotReady`) and is never made again.
+`write_crm_object` (span `import.crm.write_object`, with `request_id` and
+`outcome`; a failure records only its kind) asks CRM what the request made
+before any natural key, so a record the request made is found again even
+after a merge, a rename or a moved address; an unfinished contact is finished
+by its id, without resolving its company; a record deleted in Macro (or no
+longer visible) fails the object (`NotReady`) and is never made again; a
+user whose team changed since the plan gets `ImportError::CrmTeamChanged`
+and nothing is written.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
 whose marker was recorded are not re-imported (their targets read as live).

@@ -34,27 +34,36 @@ tools/HTTP/GraphQL surfaces over them.
   (`record_entries`, indexed by record), never by scanning the pipeline.
 - Import requests (`src/domain/import_requests.rs`, table
   `crm_import_requests`, SQL in `src/outbound/import_requests.rs`): every
-  import create names a request `{team, id}`. CRM reserves it first with a
-  fresh record id, stamps it made in the transaction that makes the record,
-  and completes it once the whole create is done. A caller whose team is not
-  the request's is refused. Receipts never expire; they go with the team.
-  Per kind, a replay of a made request returns:
-  - company or contact (`CrmService::import_company` / `import_contact`):
-    the record, or its merge survivor (`crm_*_aliases`), wherever it is filed
-    now; `Unavailable` once deleted. A contact is made with its primary
-    address and completed only after its further addresses, so
-    `CrmRecordImports::requested` reports it `Unfinished` and the next
-    `create_contact` finishes it. `requested` is read before any natural key.
-  - pipeline (`PipelineWorkflowService::import_pipeline`): made with its
-    stages and import fields in the one provisioning transaction (the
-    blueprint's `import` mark); a replay returns it untouched, whatever was
-    edited since; `Unavailable` once trashed or deleted. A concurrent create
-    for the same request loses on the pipeline id and reads the winner.
-  - deal entry (`import_entry` / `imported_entry`): the row gets the
-    reserved id; a duplicate-id insert reads the row back through a pipeline
-    of the request's team. `Unavailable` once the row is deleted. Residual:
-    a stop after the row insert and before the receipt is completed, then the
-    user deleting the row, makes the next replay add it again.
+  import create names a request `{team, id}`. In order: the caller's fresh
+  team must be the request's (else `CrmError::ImportTeamChanged`, nothing
+  read or written) and have CRM access; a made receipt is resolved as a
+  replay before this call's input is validated; otherwise the request is
+  reserved with a fresh UUIDv7 record id and the record's own transaction
+  stamps it made, only if still unmade for that id (a loser rolls back with
+  `ImportRequestAlreadyMade` and resolves the replay). A contact is
+  completed separately (checked: made, unfinished, its reserved id).
+  Receipts never expire; they go with the team. Per kind, a replay returns:
+  - company or contact (`CrmService::import_company` / `import_contact`,
+    `CrmRecordImports::create_*` / `requested`): the record, or its merge
+    survivor (`crm_*_aliases`), wherever it is filed now; `Unavailable` once
+    deleted or no longer visible to the viewer (hidden, or under a hidden
+    company). An unfinished contact is finished by its receipt's id with
+    this call's further addresses, without resolving its company again.
+  - pipeline (`PipelineWorkflowService::import_pipeline` /
+    `imported_pipeline`): made with its stages and import fields in the one
+    provisioning transaction (the blueprint's `import` mark); a replay
+    returns it untouched, whatever was edited since and whatever the
+    source's stages are now; `Unavailable` once trashed, deleted or not
+    visible.
+  - deal entry (`import_entry` / `imported_entry`): authorized on the
+    pipeline before reserving; the row (with its reserved id) and the stamp
+    commit in one transaction (`PipelineService::apply_import_entry`, the
+    pipeline write lock's transaction through
+    `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
+    locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  Import spans (`crm.import.*`) record `request_id` and `outcome`; failures
+  record only an error kind (`import_error_kind`), never the message, which
+  can quote a record's name, address or stage.
   The interactive `create_*_with_request_id` creates keep their own id space
   (`manual_create_id`) and are unchanged, as is `PipelineWorkflowService::create`.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
