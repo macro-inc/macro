@@ -665,9 +665,10 @@ export const useEntityActionHotkeys = (
     keyDownHandler: () => {
       const entities = getEntitiesForAction();
       if (!copyPrivateLinkAction.canExecute(entities[0])) return false;
-      copyPrivateLinkAction
-        .executeWithSoup(entities, list)
-        .catch(reportEntityActionError);
+      fireAndForget(
+        copyPrivateLinkAction.executeWithSoup(entities, list),
+        'entity-actions'
+      );
       return true;
     },
     condition: () => {

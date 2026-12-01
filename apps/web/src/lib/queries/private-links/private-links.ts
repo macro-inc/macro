@@ -10,7 +10,7 @@ import { privateLinkKeys } from './keys';
  * Makes (or finds) the private link for an item and path. The server answers
  * the same token for the same item and path, so a retry never makes another.
  */
-export function createPrivateLinkMutationOptions() {
+function createPrivateLinkMutationOptions() {
   return {
     gcTime: 0,
     mutationFn: (request: CreatePrivateLinkRequest) =>

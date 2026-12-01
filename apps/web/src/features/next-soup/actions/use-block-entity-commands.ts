@@ -498,7 +498,10 @@ export const useBlockEntityCommands = (
       keyDownHandler: () => {
         const entity = getEntity();
         if (!entity || !copyPrivateLinkAction.canExecute(entity)) return true;
-        copyPrivateLinkAction.execute([entity]).catch(reportEntityActionError);
+        fireAndForget(
+          copyPrivateLinkAction.execute([entity]),
+          'entity-actions'
+        );
         return true;
       },
       condition: () => copyPrivateLinkAction.canExecute(getEntity()),

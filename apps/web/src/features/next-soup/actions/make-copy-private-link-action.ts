@@ -5,7 +5,7 @@ import {
 import type { BlockAlias, BlockName } from '@core/block';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import type { EntityData } from '@entity';
-import { blockNameToItemType } from '@service-storage/client';
+import { blockNameToItemType } from '@service-storage/itemType';
 import type { EntityActionListState } from './entity-action-context';
 import { getEntityUrl, getEntityUrlId } from './make-copy-link-action';
 

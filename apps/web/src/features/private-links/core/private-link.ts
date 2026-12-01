@@ -24,7 +24,7 @@ export function privateLinkUrl(origin: string, token: string): string {
  * message actions name it. Types a private link can't be made for (forms,
  * external chats, runtimes, people, calendar events) have none.
  */
-export function privateLinkEntityType(
+function privateLinkEntityType(
   itemType: string
 ): PrivateLinkEntityType | undefined {
   return (
