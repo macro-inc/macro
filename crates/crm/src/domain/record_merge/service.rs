@@ -7,7 +7,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::EntityType as PropertyEntityType;
 use uuid::Uuid;
 
-use super::{MergeCommand, MergeError, MergeOutcome, MergePreview, MergeScope, MergeTargets};
+use super::{
+    MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType, MergeScope, MergeTargets,
+};
 use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
 
 /// One entity property a merge wrote, published after commit so search and
@@ -62,11 +64,13 @@ pub trait RecordMergeRepository: CrmMemberAccess + Send + Sync + 'static {
     ) -> impl Future<Output = Result<MergeCommitted, MergeError>> + Send;
 }
 
-/// The rollout gate. Missing or failed evaluations keep merging off.
+/// The rollout gate. A missing evaluation keeps merging off; a failed one is
+/// neither on nor off, so the caller can try again.
 #[async_trait::async_trait]
 pub trait MergeGate: std::fmt::Debug + Send + Sync {
-    /// Whether the user may merge records.
-    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> bool;
+    /// Whether the user may merge records, or
+    /// [`MergeError::AvailabilityUnknown`] when that couldn't be read.
+    async fn enabled_for(&self, user: MacroUserIdStr<'_>) -> Result<bool, MergeError>;
 }
 
 /// Publishes what a commit changed in other domains. Best effort: a failed
@@ -105,8 +109,14 @@ pub trait MergeReferenceAccess: Send + Sync {
 #[async_trait::async_trait]
 pub trait MergeNotices: Send + Sync {
     /// Tell each of `owners` once that their email sharing rules in `team_id`
-    /// changed because companies were merged.
-    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]);
+    /// changed because records of `record_type` were merged.
+    async fn sharing_rules_changed(
+        &self,
+        team_id: Uuid,
+        merge_id: Uuid,
+        record_type: MergeRecordType,
+        owners: &[String],
+    );
 }
 
 /// The merge operations inbound adapters call.
@@ -226,7 +236,7 @@ impl<R: RecordMergeRepository> RecordMergeService<R> {
             .cloned()
             .ok_or(MergeError::PermissionRequired)?;
         let enabled = match &self.gate {
-            Some(gate) => gate.enabled_for(actor.clone()).await,
+            Some(gate) => gate.enabled_for(actor.clone()).await?,
             None => false,
         };
         if !enabled {
@@ -336,6 +346,7 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
                 .sharing_rules_changed(
                     scope.team_id,
                     committed.outcome.merge_id,
+                    command.targets.record_type(),
                     &committed.sharing_owners,
                 )
                 .await;

@@ -24,6 +24,7 @@ import { createQueryAuthorization } from '../../queries/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../urql-solid/trace-parent-exchange';
 import {
   networkRevalidated,
+  networkRevalidationAfterAnswer,
   networkRevalidationExchange,
   registerNetworkRevalidation,
 } from './network-revalidation-exchange';
@@ -286,6 +287,62 @@ describe('networkRevalidationExchange', () => {
     await flush();
     expect(requests).toHaveLength(2);
     expect(networkRevalidated(await saved)).toBe(false);
+    list.unsubscribe();
+  });
+
+  it('answers a write first when asked, then reads the queries again', async () => {
+    const { client, requests, respond, flush } = setup();
+    const list = client.query(LIST, {}).subscribe(() => {});
+    respond(0);
+    const saved = client
+      .mutation(SAVE, {}, { networkRevalidationAfterAnswer: true })
+      .toPromise();
+    respond(1);
+    const result = await saved;
+    expect(networkRevalidated(result)).toBe(false);
+    await flush();
+    expect(
+      requests.filter(({ operation }) => operation.kind === 'query')
+    ).toHaveLength(2);
+    respond(2);
+    expect(await networkRevalidationAfterAnswer(result)).toBe(true);
+    list.unsubscribe();
+  });
+
+  it('reports a failed read behind an answered write', async () => {
+    const { client, respond, flush } = setup();
+    const list = client.query(LIST, {}).subscribe(() => {});
+    respond(0);
+    const saved = client
+      .mutation(SAVE, {}, { networkRevalidationAfterAnswer: true })
+      .toPromise();
+    respond(1);
+    const result = await saved;
+    await flush();
+    respond(2, {
+      data: undefined,
+      error: new CombinedError({ networkError: new Error('offline') }),
+    });
+    expect(await networkRevalidationAfterAnswer(result)).toBe(false);
+    list.unsubscribe();
+  });
+
+  it('reads queries again after a lost write that answers first', async () => {
+    const { client, requests, respond, flush } = setup();
+    const list = client.query(LIST, {}).subscribe(() => {});
+    respond(0);
+    const saved = client
+      .mutation(SAVE, {}, { networkRevalidationAfterAnswer: true })
+      .toPromise();
+    const error = new CombinedError({ networkError: new Error('dropped') });
+    respond(1, { data: undefined, error });
+    const result = await saved;
+    expect(result.error).toBe(error);
+    expect(networkRevalidationAfterAnswer(result)).toBeUndefined();
+    await flush();
+    expect(
+      requests.filter(({ operation }) => operation.kind === 'query')
+    ).toHaveLength(2);
     list.unsubscribe();
   });
 

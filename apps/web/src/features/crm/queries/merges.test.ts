@@ -182,7 +182,7 @@ it('after a merge of people, forgets them and drops their unopened reads', async
   });
   expect(client.getQueryState(merged)).toBeUndefined();
   expect(client.getQueryData(kept)).toEqual({ id: 'pat', name: 'Pat Lee' });
-  expect(effects.refresh).toHaveBeenCalled();
+  await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
 });
 
 it('uses committed tombstones and skips an already revalidated list', async () => {
@@ -216,10 +216,66 @@ it('uses committed tombstones and skips an already revalidated list', async () =
     },
     expect.anything()
   );
+  // The lists read again behind the answer.
+  await vi.waitFor(() =>
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys._def })
+  );
   expect(effects.forget).not.toHaveBeenCalled();
   expect(effects.contacts).toHaveBeenCalled();
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys._def });
   expect(effects.refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  [true, false],
+  [false, true],
+])(
+  'reads the lists itself only if the read behind the answer failed (read: %s)',
+  async (read, readsItself) => {
+    let finishRead: (read: boolean) => void = () => {};
+    effects.commit.mockResolvedValue({
+      ...committed('kept', ['old'], true),
+      listsRead: new Promise<boolean>((resolve) => {
+        finishRead = resolve;
+      }),
+    });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await commandsWith({}).commit({
+      survivorId: 'kept',
+      sourceIds: ['old'],
+      revision: 'r',
+      requestKey: 'key',
+      sharingRules: 'keep',
+    });
+    await vi.waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys._def })
+    );
+    expect(effects.refresh).not.toHaveBeenCalled();
+    finishRead(read);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(effects.refresh.mock.calls.length > 0).toBe(readsItself);
+  }
+);
+
+it('answers a commit once the server merged, while open lists still read again', async () => {
+  effects.commit.mockResolvedValue(committed('kept', ['old']));
+  const stale = crmKeys.company('old').queryKey;
+  client.setQueryData(stale, { id: 'old', name: 'Old Co' });
+  effects.refresh.mockImplementationOnce(() => new Promise<void>(() => {}));
+  const commands = commandsWith({});
+
+  const answer = await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+
+  expect(answer.ok).toBe(true);
+  expect(client.getQueryState(stale)).toBeUndefined();
+  await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
 });
 
 it('changes nothing locally when a commit is refused', async () => {
@@ -242,6 +298,28 @@ it('changes nothing locally when a commit is refused', async () => {
   });
   expect(effects.forget).not.toHaveBeenCalled();
   expect(effects.refresh).not.toHaveBeenCalled();
+});
+
+it('reads an unchecked rollout as its own refusal, not an unconfirmed merge', async () => {
+  effects.commit.mockRejectedValue(
+    new ThrownResultError([
+      { code: 'merge_availability_unknown', message: 'try again' },
+    ])
+  );
+  const commands = commandsWith({});
+
+  const answer = await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+
+  expect(answer).toMatchObject({
+    ok: false,
+    refusal: { code: 'merge_availability_unknown' },
+  });
 });
 
 it('drops the merged company’s unopened reads, so its next open fetches and moves', async () => {
@@ -274,7 +352,7 @@ it('drops the merged company’s unopened reads, so its next open fetches and mo
   expect(client.getQueryState(merged)).toBeUndefined();
   expect(client.getQueryState(mergedPeople)).toBeUndefined();
   expect(client.getQueryData(kept)).toEqual({ id: 'kept', name: 'Kept Co' });
-  expect(fetchOpen).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(fetchOpen).toHaveBeenCalledTimes(2));
   unsubscribe();
 });
 

@@ -6,6 +6,7 @@ pub(crate) mod test;
 mod association;
 mod company_contacts;
 mod company_domains;
+mod company_listing;
 mod contact_filing;
 mod contact_listing;
 #[cfg(feature = "merge")]
@@ -32,6 +33,7 @@ use crate::domain::{
 };
 use chrono::{DateTime, Utc};
 use company_contacts::VisibleCompany;
+use company_listing::{CompanySoupRow, fold_company_soup_rows};
 use contact_filing::ManualContactCompany;
 use sqlx::PgPool;
 use std::collections::BTreeMap;
@@ -2719,18 +2721,32 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             CrmCompanyListSort::CreatedAt => "created_at",
             CrmCompanyListSort::ViewedAt => "viewed_at",
             CrmCompanyListSort::ViewedUpdated => "viewed_updated",
+            CrmCompanyListSort::Name { ascending } => {
+                return self
+                    .list_companies_by_name(
+                        team_id,
+                        user_id,
+                        company_ids,
+                        hidden,
+                        ascending,
+                        cursor,
+                        limit,
+                    )
+                    .await;
+            }
         };
         // Keyset seek past the previous soup page's last row. Compared as
         // (sort_ts, id::text) to match the main soup query's tiebreak in
         // pg_soup_repo/expanded/by_cursor.rs. NULL = first page.
-        let cursor_ts = cursor.map(|c| c.last_sort_ts);
-        let cursor_id = cursor.map(|c| c.last_id.to_string());
+        let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
+        let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
 
         // Rows arrive contiguous per company with the primary domain first.
         // `$5` (`hidden`) defaults to visible-only when `NULL`; the
         // admin/owner role check for `Some(true)` is enforced upstream
         // in soup's axum router.
-        let rows = sqlx::query_file!(
+        let rows = sqlx::query_file_as!(
+            CompanySoupRow,
             "src/outbound/companies_repo/list_companies_for_soup.sql",
             team_id,
             company_ids,
@@ -2745,42 +2761,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        // First row per company carries the primary domain's directory
-        // metadata; remaining rows only contribute to `domains`.
-        let mut result: Vec<CrmCompanyForSoup> = Vec::new();
-        for row in rows {
-            let cid = row.company_id;
-            if result.last().is_none_or(|c| c.company.id != cid) {
-                result.push(CrmCompanyForSoup {
-                    company: CrmCompany {
-                        id: cid,
-                        team_id: row.company_team_id,
-                        email_sync: row.company_email_sync,
-                        hidden: row.company_hidden,
-                        created_at: row.company_created_at,
-                        updated_at: row.company_updated_at,
-                        domains: Vec::new(),
-                    },
-                    name: row.display_name,
-                    description: row.dir_description,
-                    viewed_at: row.viewed_at,
-                });
-            }
-            // LEFT JOIN gives an all-NULL domain row for companies with
-            // zero domains — skip the push then.
-            if let (Some(did), Some(domain), Some(created_at)) =
-                (row.domain_id, row.domain, row.domain_created_at)
-            {
-                result.last_mut().unwrap().company.domains.push(CrmDomain {
-                    id: did,
-                    company_id: cid,
-                    domain,
-                    created_at,
-                });
-            }
-        }
-
-        Ok(result)
+        Ok(fold_company_soup_rows(rows))
     }
 
     #[tracing::instrument(skip(self), err)]

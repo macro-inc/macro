@@ -104,6 +104,7 @@ import { createEmailPrivacySource } from './queries/email-privacy';
 import { fetchCrmExportCompanies } from './queries/export';
 import { useCrmLists } from './queries/lists';
 import { createMergeCommands } from './queries/merges';
+import { createPipelineEntriesQuery } from './queries/pipeline-entries';
 import { createPipelineTransfer } from './queries/pipeline-transfer';
 import { createPipelinesSource } from './queries/pipelines';
 import {
@@ -275,6 +276,14 @@ export function createAppCrmContext(): CrmContext {
       graphql: getGraphqlSoupClient,
       storage: deps.storage,
     }),
+    createPipelineEntriesLoading: (record) => {
+      const entries = createPipelineEntriesQuery(
+        getGraphqlSoupClient,
+        record,
+        'cache-first'
+      );
+      return entries.pending;
+    },
     createAddToPipeline: (record) =>
       createAddToPipelineSource(
         { ...deps, graphql: getGraphqlSoupClient },
