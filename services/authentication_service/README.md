@@ -37,7 +37,7 @@ or generated files.
 
 | Runtime environment | Doppler slug | Bypass | Effective signup policy |
 | --- | --- | --- | --- |
-| `Environment::Develop` | `dev` | Off | Allows `@macro.com` addresses and the addresses in `DEVELOPMENT_SIGNUP_ALLOWLIST_JSON`, which must be present, nonblank, valid, and non-empty. Denies every other signup. |
+| `Environment::Develop` | `dev` | Off | Allows `@macro.com` and `@wilsgaard.com` addresses and the addresses in `DEVELOPMENT_SIGNUP_ALLOWLIST_JSON`, which must be present, nonblank, valid, and non-empty. Denies every other signup. |
 | `Environment::Develop` | `dev` | On | Allows all public signups. The allowlist setting is ignored even if missing or malformed. |
 | `Environment::Production` | `prd` | No effect | Allows all public signups. The allowlist setting is ignored even if present or malformed. |
 | `Environment::Local` | `lcl` | No effect | Allows all public signups. The allowlist setting is ignored even if present or malformed. |
@@ -70,8 +70,8 @@ Matching rules:
 - Matching is exact after normalization.
 - Case differences do not matter.
 - `+` aliases remain distinct addresses.
-- Every `@macro.com` address is allowed without being listed; subdomains and
-  look-alike domains are not.
+- Every `@macro.com` and `@wilsgaard.com` address is allowed without being
+  listed; subdomains and look-alike domains are not.
 - Domains, wildcards, suffixes, patterns, and regular expressions are not
   supported in the allowlist.
 - Denial responses and policy errors must not disclose configured addresses.

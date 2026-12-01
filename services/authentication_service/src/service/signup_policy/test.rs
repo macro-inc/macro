@@ -60,7 +60,7 @@ fn plus_aliases_remain_distinct_addresses() {
 }
 
 #[test]
-fn allowlist_policy_accepts_macro_domain_addresses() {
+fn allowlist_policy_accepts_allowed_domain_addresses() {
     let policy =
         SignupPolicy::from_allowlist_json(r#"["person@example.test"]"#).expect("valid allowlist");
 
@@ -75,10 +75,20 @@ fn allowlist_policy_accepts_macro_domain_addresses() {
             .authorize_public_email("new.user+trial@macro.com")
             .is_ok()
     );
+    assert!(
+        policy
+            .authorize_public_email("new.user@wilsgaard.com")
+            .is_ok()
+    );
+    assert!(
+        policy
+            .authorize_public_email(" NEW.USER@WILSGAARD.COM ")
+            .is_ok()
+    );
 }
 
 #[test]
-fn macro_domain_match_does_not_include_subdomains_or_similar_domains() {
+fn allowed_domain_match_does_not_include_subdomains_or_similar_domains() {
     let policy =
         SignupPolicy::from_allowlist_json(r#"["person@example.test"]"#).expect("valid allowlist");
 
@@ -86,6 +96,9 @@ fn macro_domain_match_does_not_include_subdomains_or_similar_domains() {
         "person@dev.macro.com",
         "person@notmacro.com",
         "person@macro.com.example.test",
+        "person@mail.wilsgaard.com",
+        "person@notwilsgaard.com",
+        "person@wilsgaard.com.example.test",
     ] {
         assert_eq!(
             policy.authorize_public_email(email),
