@@ -1,12 +1,15 @@
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+type DownloadPhase = 'idle' | 'loading' | 'ready' | 'saving' | 'error';
 
 const mocks = vi.hoisted(() => ({
   metadata: { fileType: 'docx', documentName: 'Signed agreement' },
   waitForReady: vi.fn(),
   start: vi.fn(),
   source: undefined as Accessor<unknown> | undefined,
+  phase: undefined as Accessor<DownloadPhase> | undefined,
 }));
 vi.mock('@queries/storage/document-metadata', () => ({
   useDocumentMetadataQuery: () => ({
@@ -29,10 +32,14 @@ vi.mock('@core/util/createFileDownload', () => ({
     mocks.source = source;
     return {
       start: mocks.start,
-      busy: () => false,
-      phase: () => 'idle',
+      phase: () => mocks.phase?.() ?? 'idle',
     };
   },
+}));
+vi.mock('./FileDownload', () => ({
+  FileDownloadButton: (props: { download: { start: () => void } }) => (
+    <button onClick={() => props.download.start()}>Download</button>
+  ),
 }));
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
@@ -48,13 +55,15 @@ const pending = { type: 'presignedUrl', content: { state: 'pending' } };
 const ready = { type: 'presignedUrl', content: { state: 'ready' } };
 
 beforeEach(() => {
+  vi.useFakeTimers();
   mocks.metadata = { fileType: 'docx', documentName: 'Signed agreement' };
-  mocks.waitForReady.mockReturnValue(new Promise(() => {}));
-  mocks.start.mockResolvedValue(undefined);
+  mocks.phase = undefined;
+  mocks.waitForReady.mockResolvedValue(pending);
 });
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 it('offers a Word document’s original file while its preview is pending, and retries the preview', () => {
@@ -88,35 +97,87 @@ it('offers only Try again for a file without a stored original', () => {
   expect(retry).toHaveBeenCalledOnce();
 });
 
-it('shows the preview as soon as it becomes ready while the panel is open', async () => {
+it('shows the preview once a later check finds it ready', async () => {
+  mocks.waitForReady
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValueOnce(ready);
+  const retry = vi.fn();
+  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(mocks.waitForReady).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(mocks.waitForReady).toHaveBeenCalledTimes(2);
+  expect(mocks.waitForReady).toHaveBeenLastCalledWith({
+    documentId: 'doc-1',
+    timeoutMs: 0,
+  });
+  expect(retry).toHaveBeenCalledOnce();
+
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(mocks.waitForReady).toHaveBeenCalledTimes(2);
+});
+
+it('does not take a location that is ready but not a stored file as ready', async () => {
+  mocks.waitForReady.mockResolvedValue({
+    type: 'syncServiceContent',
+    content: { state: 'ready' },
+  });
+  const retry = vi.fn();
+  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(mocks.waitForReady).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
+});
+
+it('stops checking once the panel closes or the person retries', async () => {
+  mocks.waitForReady.mockResolvedValue(ready);
+  const closed = vi.fn();
+  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={closed} />);
+  cleanup();
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(mocks.waitForReady).not.toHaveBeenCalled();
+  expect(closed).not.toHaveBeenCalled();
+
+  const retried = vi.fn();
+  const view = render(() => (
+    <PreviewPendingPanel documentId="doc-2" onRetry={retried} />
+  ));
+  fireEvent.click(view.getByRole('button', { name: 'Try again' }));
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(mocks.waitForReady).not.toHaveBeenCalled();
+  expect(retried).toHaveBeenCalledOnce();
+});
+
+it('waits for a download in progress before showing the preview', async () => {
+  const [phase, setPhase] = createSignal<DownloadPhase>('loading');
+  mocks.phase = phase;
   mocks.waitForReady.mockResolvedValue(ready);
   const retry = vi.fn();
   render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
 
-  await vi.waitFor(() => expect(retry).toHaveBeenCalledOnce());
-  expect(mocks.waitForReady).toHaveBeenCalledWith(
-    expect.objectContaining({ documentId: 'doc-1' })
-  );
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(mocks.waitForReady).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
+
+  setPhase('idle');
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(retry).toHaveBeenCalledOnce();
 });
 
-it('leaves a preview that is still pending, or a closed panel, alone', async () => {
-  mocks.waitForReady.mockResolvedValueOnce(pending);
-  const stillPending = vi.fn();
-  render(() => (
-    <PreviewPendingPanel documentId="doc-1" onRetry={stillPending} />
-  ));
-  await vi.waitFor(() => expect(mocks.waitForReady).toHaveBeenCalledOnce());
-  cleanup();
+it('stops checking after two minutes', async () => {
+  const retry = vi.fn();
+  render(() => <PreviewPendingPanel documentId="doc-1" onRetry={retry} />);
 
-  const becameReady = Promise.withResolvers<typeof ready>();
-  mocks.waitForReady.mockReturnValueOnce(becameReady.promise);
-  const closed = vi.fn();
-  render(() => <PreviewPendingPanel documentId="doc-2" onRetry={closed} />);
-  cleanup();
-  becameReady.resolve(ready);
-  await becameReady.promise;
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(130_000);
+  const checks = mocks.waitForReady.mock.calls.length;
+  expect(checks).toBeGreaterThan(5);
+  expect(checks).toBeLessThan(20);
 
-  expect(stillPending).not.toHaveBeenCalled();
-  expect(closed).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(mocks.waitForReady).toHaveBeenCalledTimes(checks);
+  expect(retry).not.toHaveBeenCalled();
 });
