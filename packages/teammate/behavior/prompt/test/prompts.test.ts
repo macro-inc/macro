@@ -15,6 +15,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { requestedPrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
@@ -129,6 +130,20 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  const migration = {
+    number: 2,
+    title: 'config/screen.json: rename "size" to "resolution"',
+    why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
+    path: '/agent/.migrations/02',
+    askOwner: true,
+    touches: ['config/screen.json'],
+  };
+  expect(requestedPrompt(migration)).toMatchSnapshot(
+    'migration requested, ask the owner'
+  );
+  expect(requestedPrompt({ ...migration, askOwner: false })).toMatchSnapshot(
+    'migration requested, decide yourself'
+  );
 });
 
 test('people card', () => {

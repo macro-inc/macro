@@ -109,12 +109,12 @@ Macro asked of it, what it did, and why.
  the agent, guided by MIGRATIONS.md and the wake's prompt
    ask_owner: true → one short message to its owner (what it changes, why,
    its recommendation); then, on the answer:
-     bin/agent migrations.apply {number}
+     bin/agent applyMigration {number}
         runs main.ts on the brain; commits "migration 02: <title>"
         (trailer Macro-Migration: 2); then sets status applied, or adapted
         when main.ts was edited first, decided_at, decided_by, commit; pushes.
         A throw sets status failed with the error as reason.
-     bin/agent migrations.decline {number, reason}
+     bin/agent declineMigration {number, reason}
         │  push
         ▼
  agent_git, after every accepted push (beside the job index)
@@ -160,8 +160,8 @@ the brains' manifests, so a lost write heals on the next push.
   expects (you renamed something, the owner asked for another layout), edit
   `main.ts` first; the outcome is then `adapted`.
 - Decline with a reason when it would undo something your owner wants.
-- Change the manifest only through `migrations.apply` and
-  `migrations.decline`.
+- Change the manifest only through `applyMigration` and
+  `declineMigration`.
 
 ## Later (PR 2)
 
@@ -175,9 +175,9 @@ the brains' manifests, so a lost write heals on the next push.
 
 - No silent or forced migrations: Macro only commits the request.
 - A migration touches only its `touches`: never `packages/teammate`, never the
-  SOPS secrets file, never `.migrations/`; `migrations.apply` refuses a run
+  SOPS secrets file, never `.migrations/`; `applyMigration` refuses a run
   that changed anything else.
-- `migrations.apply` runs `main.ts` in a child process with the brain as its
+- `applyMigration` runs `main.ts` in a child process with the brain as its
   working directory and a timeout; the brain is the agent's own, and the agent
   already has a shell there.
 - One `agent_git.migration.request` span per request and one

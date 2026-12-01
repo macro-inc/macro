@@ -50,5 +50,9 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- A change to files every existing brain has (`AGENT.md` wording, a config
+  key, a state layout) is a brain migration in `.migrations/<NN>/` plus the
+  same change in `../starter-agent`, not code here: see
+  `docs/design/brain-migrations.md` and `.migrations/README.md`.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

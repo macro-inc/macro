@@ -19,6 +19,7 @@ This package:
 
 ```
 index.ts                       builds the real context, the agent and the behavior
+.migrations/<NN>/              brain migrations this release carries (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
 behavior/
   index.ts                     the whole behavior, composed from the areas
@@ -40,6 +41,7 @@ AGENT.md                       the owner's standing instructions, part of the ch
 config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
 secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
+MIGRATIONS.md, .migrations/    brain migrations Macro asked for: .migrations/<NN>/{MIGRATION.md,main.ts}, answered with applyMigration or declineMigration
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots

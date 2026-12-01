@@ -660,3 +660,27 @@ doesn't depend on the answer.
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
 `;
+
+exports[`wake requests: migration requested, ask the owner 1`] = `
+"Macro asks you to apply brain migration 02: config/screen.json: rename "size" to "resolution"
+
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Its folder: \`/agent/.migrations/02\`. \`MIGRATION.md\` explains it for your owner, \`main.ts\` is the change, and \`MIGRATIONS.md\` says how migrations work.
+
+It is a suggestion, and you decide. Ask your owner first, in one short message: what it changes, why, and what you recommend. You may show them the explanation in \`MIGRATION.md\`. Act on their answer.
+
+Read \`main.ts\` before you run it. If your repository differs from what it expects (you renamed something, your owner asked for another layout), edit \`main.ts\` first. Then apply it with \`bin/agent applyMigration '{"number": 2}'\`, or decline it with \`bin/agent declineMigration '{"number": 2, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
+`;
+
+exports[`wake requests: migration requested, decide yourself 1`] = `
+"Macro asks you to apply brain migration 02: config/screen.json: rename "size" to "resolution"
+
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Its folder: \`/agent/.migrations/02\`. \`MIGRATION.md\` explains it for your owner, \`main.ts\` is the change, and \`MIGRATIONS.md\` says how migrations work.
+
+It is a suggestion, and you decide. It doesn't need your owner's answer: decide yourself.
+
+Read \`main.ts\` before you run it. If your repository differs from what it expects (you renamed something, your owner asked for another layout), edit \`main.ts\` first. Then apply it with \`bin/agent applyMigration '{"number": 2}'\`, or decline it with \`bin/agent declineMigration '{"number": 2, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
+`;

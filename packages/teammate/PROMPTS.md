@@ -66,6 +66,7 @@ Per-function docs reach the model only on demand, through
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Brain migration requested | `migrationRequested` (`.migrations/` in the repository, rescanned at boot and on change) | `requestedPrompt` (`requested.md` + `ask-owner.md` or `decide-yourself.md`): what it changes and why, ask the owner when `ask_owner`, read and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `events/handlers/migrations.ts` | 200 |
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
