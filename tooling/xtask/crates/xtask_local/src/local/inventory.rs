@@ -9,8 +9,8 @@
 //! unrepresentable (`host_port: None` == portless worker).
 
 use super::Mode;
-use super::capsolver_emulator;
 use super::agent_mailbox_fake_vendor;
+use super::capsolver_emulator;
 use super::google_emulator;
 use super::instance::Port;
 use super::microsoft_emulator;
