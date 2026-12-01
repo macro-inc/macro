@@ -268,7 +268,7 @@ test("secrets are masked out of a script's result and other tools' output before
       const hooks = (params.options?.hooks?.PostToolUse ?? []).flatMap(
         ({ hooks }) => hooks
       );
-      for (const tool of ['Bash', 'Read'])
+      for (const tool of ['Bash', 'Read', 'Grep'])
         for (const hook of hooks)
           outputs.push(
             await hook(
@@ -322,7 +322,7 @@ test("secrets are masked out of a script's result and other tools' output before
       isError: false,
     },
   ]);
-  // A shell's output is rewritten; a file's content, which may be written back, isn't.
+  // A shell's output is rewritten; a file's content (Read, Grep), which may be written back, isn't.
   expect(outputs).toEqual([
     {
       hookSpecificOutput: {
@@ -332,6 +332,7 @@ test("secrets are masked out of a script's result and other tools' output before
         },
       },
     },
+    {},
     {},
   ]);
   expect(attributes).toMatchObject({

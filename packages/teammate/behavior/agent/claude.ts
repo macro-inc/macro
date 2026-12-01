@@ -36,11 +36,13 @@ export const scriptMaskedAttribute = 'agent.script_secrets_masked';
 export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
 
 /**
- * Tools whose output is a file's content, which the model may write back:
- * masked, a token in a file the agent edits would be replaced by its mask.
+ * Tools whose output is a file's content, which the model may write back
+ * or copy into an edit: masked, a token in a file the agent edits would be
+ * replaced by its mask, or an edit's text wouldn't match the file.
  */
 const fileTools: readonly string[] = [
   'Read',
+  'Grep',
   'Write',
   'Edit',
   'MultiEdit',
