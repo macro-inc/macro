@@ -129,10 +129,12 @@ export function useMobileNavNavigate(): (id: MobileDockNavId) => void {
     // Tapping the current view's button again leaves its open item for its
     // list, as the rail's second press does on desktop.
     const split = globalSplitManager()?.activeSplit();
+    // Projects belongs to the Tasks button, as the dock shows it.
+    const shown = foreground() === 'projects' ? 'tasks' : foreground();
     if (
       id !== 'search' &&
       split &&
-      foreground() === id &&
+      shown === id &&
       globalSplitManager()?.listReturns.returnToList(split.id)
     ) {
       return;

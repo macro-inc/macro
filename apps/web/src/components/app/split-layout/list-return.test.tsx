@@ -10,29 +10,37 @@ import type { SplitManager } from './layoutManager';
 import { createListReturns, useListReturn } from './list-return';
 
 describe('createListReturns', () => {
-  it("takes the split's latest view back to its list, and only while it shows an item", () => {
+  it("takes the split's newest answering view back to its list", () => {
     const returns = createListReturns();
-    const first = vi.fn();
-    const second = vi.fn();
-    const [open, setOpen] = createSignal(true);
-    returns.register('left', () => first);
+    const outer = vi.fn();
+    const nested = vi.fn();
+    const [outerOpen, setOuterOpen] = createSignal(true);
+    const [nestedOpen, setNestedOpen] = createSignal(true);
+    returns.register('left', () => (outerOpen() ? outer : undefined));
     const unregister = returns.register('left', () =>
-      open() ? second : undefined
+      nestedOpen() ? nested : undefined
     );
-    returns.register('right', () => first);
+    const right = vi.fn();
+    returns.register('right', () => right);
 
     expect(returns.returnToList('left')).toBe(true);
-    expect(second).toHaveBeenCalledOnce();
-    expect(first).not.toHaveBeenCalled();
+    expect(nested).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
 
-    // At its list the view has nothing to leave; an earlier view does not answer.
-    setOpen(false);
+    // A nested shell with nothing to leave leaves the answer to the view around it.
+    setNestedOpen(false);
+    expect(returns.returnToList('left')).toBe(true);
+    expect(outer).toHaveBeenCalledOnce();
+
+    // At its list the view has nothing to leave.
+    setOuterOpen(false);
     expect(returns.returnToList('left')).toBe(false);
-    expect(first).not.toHaveBeenCalled();
 
     unregister();
+    setOuterOpen(true);
     expect(returns.returnToList('left')).toBe(true);
-    expect(first).toHaveBeenCalledOnce();
+    expect(outer).toHaveBeenCalledTimes(2);
+    expect(right).not.toHaveBeenCalled();
     expect(returns.returnToList('elsewhere')).toBe(false);
   });
 

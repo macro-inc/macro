@@ -61,6 +61,15 @@ describe('useMobileNavNavigate', () => {
     expect(mocks.openWithSplit).toHaveBeenCalledOnce();
   });
 
+  it('takes an open project back to the Projects list from the Tasks button', () => {
+    mocks.shown = 'tasks-projects';
+    mocks.returnToList.mockImplementation(() => true);
+    tap('tasks');
+    mocks.shown = 'mail';
+    expect(mocks.returnToList).toHaveBeenCalledExactlyOnceWith('split');
+    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+  });
+
   it('opens another view without asking the shown one for its list', () => {
     mocks.returnToList.mockImplementation(() => true);
     tap('tasks');

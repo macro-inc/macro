@@ -19,7 +19,9 @@ export type ListReturns = {
 };
 
 export function createListReturns(): ListReturns {
-  // A split shows one view at a time; while views swap, the latest wins.
+  // A split shows one view at a time, but a view may nest another shell (or a
+  // loading skeleton) that has no list to return to: the newest one that
+  // answers wins.
   const registered: { splitId: string; back: () => ListReturn | undefined }[] =
     [];
   return {
@@ -34,9 +36,14 @@ export function createListReturns(): ListReturns {
     returnToList: (splitId) => {
       const span = Telemetry.span('navigation.view.return_to_list');
       try {
-        const back = untrack(() =>
-          registered.findLast((entry) => entry.splitId === splitId)?.back()
-        );
+        const back = untrack(() => {
+          for (let index = registered.length - 1; index >= 0; index--) {
+            const entry = registered[index];
+            if (entry.splitId !== splitId) continue;
+            const answer = entry.back();
+            if (answer) return answer;
+          }
+        });
         span.setAttr('view.returned', back !== undefined);
         if (!back) return false;
         fireAndForget(back(), 'return-to-list');

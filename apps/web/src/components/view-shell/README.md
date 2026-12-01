@@ -221,5 +221,8 @@ nothing, including at wide widths where the list stays beside the item.
 `ViewShell.Root` answers for `asideList` while Main fills a narrow shell, and
 `CollectionPanes` for its detail while the list is hidden, with
 `returnToList` (default `onBack`). A view with its own list and item layout
-calls `useListReturn` itself, as Email's desktop panes do. Inline previews
-register nothing.
+calls `useListReturn` itself, as Email's desktop panes and the Passwords item
+header do. The newest registration in the split that answers wins, so a nested
+shell or skeleton with nothing open defers to the view around it. Inline
+previews register nothing. A press that interrupts a pending navigation only
+cancels it.

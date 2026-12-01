@@ -681,8 +681,9 @@ when navigation commits; a pending preload or a refused leave guard does not
 select a destination that is not shown. Pressing the current workspace while
 an open item hides its list (a thread in Email, a conversation in a narrow
 Chat split, a preview in a narrow Notifications split, a task, project, file,
-record, review or call that replaced its list) returns to that list, as the
-item's Back does, keeping the list's tab and filters. Where the list stays on
+record, review, call or password item that replaced its list) returns to that
+list, as the item's Back does, keeping the list's tab and filters. Customers
+closes Settings and any record at once. Where the list stays on
 screen beside the item (wide Chat, Notifications and Email with the reading
 pane, Home, Agents, External), or at the list, the press preserves the
 workspace as it is; during a pending navigation, the same press cancels that

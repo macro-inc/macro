@@ -407,6 +407,8 @@ describe('ListNav', () => {
     allowLeave(true);
     await router.settled();
 
+    // The press only cancels: the shown detail stays.
+    expect(mocks.returnToList).not.toHaveBeenCalled();
     expect(history.read().path).toBe('/home/detail/document');
     expect(history.read().search).toBe('?s0.home.tab=signal');
     expectSelection('Home');
