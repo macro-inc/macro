@@ -57,7 +57,9 @@ const ownCapability = `import type { Context } from '../../context/index.ts';
 export const weather = async (context: Context) => context;
 `;
 
-const instruction = '- 2026-11-28: Post the launch summary every Friday.';
+/** What an owner asked for, with a heading of its own inside the section. */
+const instruction =
+  '- 2026-11-28: Post the launch summary every Friday.\n\n## From the owner\n\n- Never email clients.';
 
 /** A repository seeded from the template at `commit`, after some work. */
 const seededAt = async (commit: string, name: string): Promise<string> => {
@@ -137,6 +139,10 @@ for (const fixture of fixtures)
     );
     expect(dry.plan.problems).toEqual([]);
     expect(dry.plan.charterEdited).toBe(false);
+    // A dry run leaves even the object store alone.
+    await expect(
+      run(repository, 'git', 'cat-file', '-e', dry.commit ?? '')
+    ).rejects.toThrow();
     expect(dry.plan.standing).toBe(
       `## Standing instructions\n\n${instruction}\n`
     );
@@ -156,6 +162,15 @@ for (const fixture of fixtures)
       ]);
       // Registering it edited a template file, which is named, then dropped.
       expect(dry.plan.changed).toEqual(['behavior/index.ts']);
+      expect(dry.blockers).toEqual([
+        {
+          path: 'behavior/index.ts',
+          reason: 'changed from every template version; lost',
+        },
+      ]);
+      await expect(
+        migrate({ repository, template, apply: true })
+      ).rejects.toThrow('not applied');
       expect(dry.plan.porting).toEqual([
         {
           path: 'capabilities/weather',
@@ -166,9 +181,15 @@ for (const fixture of fixtures)
     } else {
       expect(dry.plan.kept).toContain('capabilities/weather/index.ts');
       expect(dry.plan.changed).toEqual([]);
+      expect(dry.blockers).toEqual([]);
     }
 
-    const applied = await migrate({ repository, template, apply: true });
+    const applied = await migrate({
+      repository,
+      template,
+      apply: true,
+      dropChanged: fixture.fat,
+    });
     expect(applied.applied).toBe(true);
     const files = (await run(repository, 'git', 'ls-files')).split('\n');
     expect(files.filter((path) => path.startsWith('behavior/'))).toEqual([]);
@@ -201,40 +222,22 @@ for (const fixture of fixtures)
     expect(again.commit).toBeUndefined();
   }, 60_000);
 
-test('on a bare repository it moves the branch, and only from what it read', async () => {
+test('on a bare repository it moves the branch it is given', async () => {
   const seeded = await seededAt('b368800bd4a', 'bare-source');
   const repository = join(scratch, 'bare.git');
   await run(scratch, 'git', 'clone', '-q', '--bare', seeded, repository);
-  const outcome = await migrate({ repository, template, apply: true });
+  const outcome = await migrate({
+    repository,
+    template,
+    ref: 'main',
+    apply: true,
+    dropChanged: true,
+  });
   expect(outcome.ref).toBe('refs/heads/main');
   expect((await run(repository, 'git', 'rev-parse', 'main')).trim()).toBe(
     outcome.commit ?? ''
   );
-
-  // A push that lands between the read and the write is never overwritten.
-  const moved = (
-    await run(
-      repository,
-      'git',
-      'commit-tree',
-      'main^{tree}',
-      '-p',
-      'main',
-      '-m',
-      'memory'
-    )
-  ).trim();
-  await run(repository, 'git', 'update-ref', 'refs/heads/main', moved);
-  await expect(
-    run(
-      repository,
-      'git',
-      'update-ref',
-      'refs/heads/main',
-      outcome.commit ?? '',
-      outcome.from
-    )
-  ).rejects.toThrow();
+  await expect(migrate({ repository, template, ref: 'v1' })).rejects.toThrow();
 }, 60_000);
 
 test('charter text an owner edited is reported, and only the standing instructions are kept', async () => {
@@ -253,6 +256,16 @@ test('charter text an owner edited is reported, and only the standing instructio
   ).toBe(true);
   expect(standingOf('## Standing instructions\n\n- Be brief.\n')).toEqual({
     standing: '## Standing instructions\n\n- Be brief.\n',
+    charterEdited: false,
+  });
+  // A thin AGENT.md is all the owner's, headings and all.
+  expect(
+    standingOf(
+      '## Standing instructions\n\n- Be brief.\n\n## Clients\n\n- No email.\n'
+    )
+  ).toEqual({
+    standing:
+      '## Standing instructions\n\n- Be brief.\n\n## Clients\n\n- No email.\n',
     charterEdited: false,
   });
   expect(standingOf('# Notes\n')).toBeUndefined();

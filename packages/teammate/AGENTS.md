@@ -36,8 +36,9 @@ keeps `AGENT.md`'s standing instructions, `agent.json`, `config/`, `state/`,
 what the template never had, and own capabilities (moved to
 `capabilities/<name>`, named when they need porting); it drops what any
 template version seeded (`migrate/starter-history.json`) and names dropped
-files someone changed. Dry run by default; `--apply` moves the ref only if it
-hasn't moved since. For a dev teammate,
+files someone changed, which `--apply` refuses to lose without
+`--drop-changed`. Dry run by default (nothing written, not even objects);
+`--apply` moves the branch only if it hasn't moved since. For a dev teammate,
 `MACRO_DEV_API_KEY=... tooling/scripts/teammate-thin-dry-run.sh <agent user id>`
 prints the plan from a read-only clone. When `../starter-agent` changes, run
 `bun migrate/starter-history.ts` (its test fails until you do).
