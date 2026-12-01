@@ -2,8 +2,8 @@ export { EntityKeyProperties } from './entity-key-properties';
 
 export {
   buildCompanyDefaultProperties,
-  buildStartDateDefaultProperty,
   buildCrmRecordDefaultProperties,
+  buildStartDateDefaultProperty,
   buildTaskProjectDefaultProperty,
   soupPropertyToProperty,
 } from './property-helpers';

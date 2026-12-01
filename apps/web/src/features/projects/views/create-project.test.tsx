@@ -322,6 +322,50 @@ it('keeps the one plain due date pill while start dates are off', () => {
   ).toBeNull();
 });
 
+it('shows a value the draft starts with that has no pill of its own, and creates with it', () => {
+  const companies: Property = {
+    propertyId: 'pending:companies',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    valueType: 'ENTITY',
+    specificEntityType: 'COMPANY',
+    value: null,
+    isMultiSelect: true,
+    owner: { scope: 'system' },
+    createdAt: '',
+    updatedAt: '',
+  };
+  const acme = {
+    valueType: 'ENTITY' as const,
+    refs: [{ entity_id: 'acme', entity_type: 'COMPANY' as const }],
+  };
+  const { service } = setup(
+    commands(),
+    {
+      name: '',
+      description: '',
+      shareWithTeam: true,
+      properties: [{ property: companies, value: acme }],
+    },
+    false,
+    { properties: [systemDueDate] }
+  );
+  expect(
+    screen
+      .getAllByRole('button', { name: /^Set / })
+      .map((button) => button.textContent)
+  ).toEqual(['Set due date', 'Set companies']);
+  fireEvent.input(screen.getByRole('textbox', { name: 'Project name' }), {
+    target: { value: 'Launch' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: [{ property: companies, value: acme }],
+    })
+  );
+});
+
 it('shows a reopened creation failure and resubmits the same draft', () => {
   const service = commands();
   const { onSubmit } = setup(service, {
