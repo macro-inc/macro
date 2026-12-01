@@ -244,7 +244,15 @@ test("the model gets the composer's system prompt, the wake's prompt and its too
     'agent.model': 'anthropic/claude-test',
     'agent.outcome': 'done',
     'agent.turns': 1,
+    'agent.cost_usd': 0,
   });
+  for (const field of [
+    'agent.tokens.input',
+    'agent.tokens.cached',
+    'agent.tokens.cache_write',
+    'agent.tokens.output',
+  ])
+    expect(typeof spans[0]?.fields[field]).toBe('number');
 });
 
 test('a script runs in the parent with the wake id', async () => {

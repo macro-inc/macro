@@ -274,7 +274,8 @@ export const agentPi = ({
 
       let costUsd = 0;
       let turns = 0;
-      const tokens = { input: 0, cached: 0, output: 0 };
+      // Input excludes what was read from or written to the cache, as each provider reports it.
+      const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
       let stopped: 'budget' | 'timeout' | undefined;
       let session: AgentSession | undefined;
       const stop = (why: 'budget' | 'timeout') => {
@@ -319,6 +320,7 @@ export const agentPi = ({
           costUsd += message.usage.cost.total;
           tokens.input += message.usage.input;
           tokens.cached += message.usage.cacheRead;
+          tokens.cacheWrite += message.usage.cacheWrite;
           tokens.output += message.usage.output;
           void currentTurn?.end((turn) => {
             turn.set('gen_ai.provider.name', message.provider);
@@ -406,6 +408,7 @@ export const agentPi = ({
         span.set('agent.turns', turns);
         span.set('agent.tokens.input', tokens.input);
         span.set('agent.tokens.cached', tokens.cached);
+        span.set('agent.tokens.cache_write', tokens.cacheWrite);
         span.set('agent.tokens.output', tokens.output);
         if (outcome.kind !== 'done') span.fail?.(outcome.kind);
         await record(
