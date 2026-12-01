@@ -4,7 +4,7 @@
  * shipped with each release) under the teammate's own `config/models.json`,
  * which may replace any role. `brain` runs the wakes; `deep` takes over a job
  * whose runs keep failing; `quick` answers side questions; `vision` reads
- * screens; `decide` is Jev, the batched action picker.
+ * screens; `decide` is Jev, the batched action picker; `call` serves voice sessions.
  */
 import { z } from 'zod';
 import { type ModelChoice, modelChoice, thinkingLevels } from './pi/models.ts';
@@ -33,21 +33,13 @@ const Decide = z.strictObject({
   thinking: z.literal('off'),
 });
 
-/** Calls still use the Claude SDK and its smaller set of effort levels. */
-const Call = z.strictObject({
-  model: Model.refine((model) => model.provider === 'anthropic', {
-    message: "a call's brain currently needs an anthropic/ model",
-  }),
-  thinking: z.enum(['low', 'medium', 'high', 'max']),
-});
-
 export const Roles = z.strictObject({
   brain: RoleModel,
   quick: RoleModel,
   vision: RoleModel,
   deep: RoleModel,
   decide: Decide,
-  call: Call,
+  call: RoleModel,
 });
 export type Roles = z.infer<typeof Roles>;
 

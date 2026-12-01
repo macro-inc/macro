@@ -78,7 +78,8 @@ in `packages/sdk`:
   child) and `behavior/context/sessions.ts` (the live session files, one
   writer each). Code asks for a model role, never a model
   (`behavior/agent/roles.ts`). See `ARCHITECTURE.md` for overrides, escalation,
-  and eval arms. Side questions (people, a call's judge and ask-weigher) are
+  and eval arms. Voice calls have their own Pi session on the `call` role.
+  Side questions (people, a call's judge and ask-weigher) are
   single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here

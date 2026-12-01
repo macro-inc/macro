@@ -1,9 +1,9 @@
 # Calls: design
 
-The agent on Macro calls: LiveKit Agents with Claude Code as its LLM,
+The agent on Macro calls: LiveKit Agents with a Pi session as its LLM,
 TypeScript on Bun, one process per call. LiveKit's `AgentSession` owns
 endpointing, turn detection, interruptions and playout, on its stock options.
-What is ours: joining the Macro room, Claude Code as the brain, the watcher
+What is ours: joining the Macro room, the Pi session as the brain, the watcher
 that decides which call to be on, and the tools that don't touch live audio
 (the event log, the report, the replay).
 
@@ -18,8 +18,7 @@ Only the agent's `MACRO_API_KEY`, and a call's process never holds it: it is
 started with the relay's environment (`base.relayed()`), and everything,
 speech included, goes through the agent's relay, which adds the key. On a
 computer it also runs under the agent's sandbox (`base.sandbox`), so neither
-it nor its brain's Claude Code (the image's `claude` wrapper) can read the
-enrollment's secrets.
+it nor its brain's tools can read the enrollment's secrets.
 
 - **Speech is LiveKit Inference through Macro** (`context/speech.ts`):
   Deepgram Nova-3 to hear, Aura-2 to speak, over
@@ -54,7 +53,7 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `retry.ts`                    | A deadline per attempt for the token request and the room connect, and how soon a failed join is tried again.                                                         |
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Claude Agent SDK session per call, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, and the share tools.                                          |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
