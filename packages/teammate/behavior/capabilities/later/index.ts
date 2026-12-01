@@ -235,7 +235,20 @@ const report = async (
     if (digest === undefined) throw new Error(`taskId: no task ${taskId}`);
     if (finalOf(digest) !== undefined || finished(digest))
       throw new Error(`${taskId} is already finished`);
-    decided.post = shouldPost(kind, line, digest.reports, clock.now());
+    // A blocker after an answer is news, even word for word: compare with
+    // what was said since the last answer only.
+    const since = digest.answers.at(-1)?.at;
+    const earlier =
+      since === undefined
+        ? digest.reports
+        : digest.reports.filter(
+            ({ at: when }) =>
+              Temporal.Instant.compare(
+                Temporal.Instant.from(when),
+                Temporal.Instant.from(since)
+              ) > 0
+          );
+    decided.post = shouldPost(kind, line, earlier, clock.now());
     return reported(
       digest,
       {

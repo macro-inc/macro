@@ -300,14 +300,29 @@ export const reported = (
       );
   const latest = reports.at(-1);
   const { blocker: _, ...rest } = digest;
+  // A blocker kept back as a repeat of the one posted before it is still
+  // waiting on that post: a reply in its thread answers it.
+  const postedAs = (blocker: Report): string | undefined => {
+    if (blocker.delivery.status === 'posted') return blocker.delivery.messageId;
+    const earlier = reports
+      .filter(
+        (report) =>
+          report.kind === 'blocker' &&
+          report.text === blocker.text &&
+          report.delivery.status === 'posted'
+      )
+      .at(-1);
+    return earlier?.delivery.status === 'posted'
+      ? earlier.delivery.messageId
+      : undefined;
+  };
+  const messageId = latest?.kind === 'blocker' ? postedAs(latest) : undefined;
   const blocker: Blocker | undefined =
     latest?.kind === 'blocker'
       ? {
           text: latest.text,
           at: latest.at,
-          ...(latest.delivery.status === 'posted'
-            ? { messageId: latest.delivery.messageId }
-            : {}),
+          ...(messageId === undefined ? {} : { messageId }),
         }
       : undefined;
   return {
@@ -324,8 +339,9 @@ export const finalOf = (digest: Digest): Report | undefined =>
 
 /**
  * How a run that has ended leaves the job: its final word decides; without
- * one, an open blocker means it waits on a person; otherwise it failed, and
- * the agent's process says so for it (`fallback`).
+ * one, an open blocker that was posted where someone asked means it waits on
+ * a person; otherwise it failed, and the agent's process says so for it
+ * (`fallback`).
  */
 export const endingOf = (
   digest: Digest,
@@ -333,8 +349,20 @@ export const endingOf = (
 ): Exclude<RunOutcome, 'lost'> => {
   const final = finalOf(digest);
   if (final !== undefined) return final.outcome ?? 'done';
-  if (digest.blocker !== undefined) return 'blocked';
+  // Waiting is only for a blocker someone saw and can answer: one nobody
+  // was told of would wait forever, so the run failed and says so.
+  if (digest.blocker?.messageId !== undefined && digest.asker !== undefined)
+    return 'blocked';
   return woke === 'done' ? 'failed' : woke;
+};
+
+/** Whether an answer came in after the open blocker was posted (while the run was still ending). */
+export const answeredSinceBlocker = (digest: Digest): boolean => {
+  const blocker = digest.blocker;
+  if (blocker === undefined) return false;
+  return digest.answers.some(
+    ({ at: when }) => Temporal.Instant.compare(at(when), at(blocker.at)) >= 0
+  );
 };
 
 /** Whether the agent's process must post the final word for a run ending this way. */
@@ -349,10 +377,19 @@ export const ended = (
   fallback?: Delivery
 ): Digest => {
   expect(digest, 'running');
+  // Answered while the run was still ending: no wait, back in its place.
+  const answered = outcome === 'blocked' && answeredSinceBlocker(digest);
   const status: Status =
-    outcome === 'done' ? 'done' : outcome === 'blocked' ? 'blocked' : 'failed';
+    outcome === 'done'
+      ? 'done'
+      : outcome === 'blocked'
+        ? answered
+          ? 'queued'
+          : 'blocked'
+        : 'failed';
+  const { blocker: _, ...unblocked } = digest;
   return {
-    ...digest,
+    ...(answered ? unblocked : digest),
     status,
     ...(digest.run === undefined
       ? {}
@@ -416,6 +453,25 @@ export const resumed = (
   };
 };
 
+/**
+ * Someone answered a running job's open blocker before its run ended: the
+ * answer is kept, and the run's end puts the job straight back in line.
+ */
+export const answeredWhileRunning = (
+  digest: Digest,
+  messageId: string,
+  now: Temporal.Instant
+): Digest => {
+  expect(digest, 'running');
+  if (digest.answers.some((answer) => answer.messageId === messageId))
+    return digest;
+  return {
+    ...digest,
+    answers: [...digest.answers, { messageId, at: iso(now) }],
+    updatedAt: iso(now),
+  };
+};
+
 /** The owner called it off. */
 export const cancelled = (digest: Digest, now: Temporal.Instant): Digest => {
   if (finished(digest)) return digest;
@@ -426,6 +482,8 @@ export const cancelled = (digest: Digest, now: Temporal.Instant): Digest => {
 export type Incoming = {
   readonly channelId: string;
   readonly messageId: string;
+  /** When it was posted: only a message after the blocker answers it. */
+  readonly at: string;
   /** The thread it is in, if any. */
   readonly root?: string;
 };
@@ -451,10 +509,19 @@ export const matchAnswer = (
   digests: readonly Digest[],
   message: Incoming
 ): Match => {
+  // Waiting on a person: blocked, or still running on an open blocker it
+  // has posted (the run is ending, and the answer must not be lost).
   const here = digests.filter(
     (digest) =>
-      digest.status === 'blocked' &&
-      digest.asker?.channelId === message.channelId
+      (digest.status === 'blocked' ||
+        (digest.status === 'running' &&
+          digest.blocker?.messageId !== undefined)) &&
+      digest.asker?.channelId === message.channelId &&
+      digest.blocker !== undefined &&
+      // Only what came after the blocker, and only once: a replayed or
+      // older message never resumes a job.
+      Temporal.Instant.compare(at(message.at), at(digest.blocker.at)) > 0 &&
+      !digest.answers.some(({ messageId }) => messageId === message.messageId)
   );
   if (here.length === 0) return { kind: 'none' };
   if (message.root !== undefined) {

@@ -405,7 +405,7 @@ test("a person's reply in the blocker's thread resumes the job, which picks up w
       dm: true,
       from: 'Ada',
       sender_id: 'u1',
-      at: start,
+      at: '2026-01-05T11:00:00Z',
       text: 'use ada@example.com',
     },
   });
@@ -456,7 +456,7 @@ test('with two jobs blocked in one conversation, the reply run resumes the one i
       dm: true,
       from: 'Ada',
       sender_id: 'u1',
-      at: start,
+      at: '2026-01-05T11:00:00Z',
       text: 'yes',
     },
   };
@@ -723,4 +723,91 @@ test('a rescue forgets the messages it answers only once its job is saved', asyn
   expect(answered).toEqual([]);
   await rescue(conversation, { work: context.work, history });
   expect(answered).toEqual(['m1']);
+});
+
+test('a run whose start or end throws still frees the slot for the next job', async () => {
+  const context = area();
+  const schedules = {
+    ...context.schedules,
+    set: async () => ({ kind: 'invalid' as const, error: 'store is full' }),
+  };
+  const broken = { ...context, schedules };
+  await context.work.start({
+    task: 'first',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.work.start({ task: 'second', label: 'b' });
+  await runNext(broken);
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+  expect((await digestOf(context, 'j2')).status).toBe('failed');
+  expect(context.logged).toContainEqual({
+    job: 'j1',
+    error: 'Error: store is full',
+  });
+});
+
+test('a run of this boot left running (its end went wrong) is settled before the next one starts', async () => {
+  const context = area();
+  await context.work.start({ task: 'stuck', label: 'a' });
+  await context.work.start({ task: 'next', label: 'b' });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-2', context.clock.now())
+  );
+  await runNext(context);
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+  expect(context.woken).toHaveLength(1);
+  expect(context.woken[0]).toContain('next');
+});
+
+test('after a restart, a run that had given its final word is done, not run again', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-1', context.clock.now())
+  );
+  await finishTask(context, { taskId: 'j1', outcome: 'done', text: 'Done.' });
+  await recover(context, { bootId: 'boot-2' });
+  const digest = await digestOf(context, 'j1');
+  expect(digest.status).toBe('done');
+  await runNext(context);
+  expect(context.woken).toEqual([]);
+  // Only the ack and the final word: nothing said over it.
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.', 'Done.']);
+});
+
+test('after a restart, a line that was being said for a run is not said again', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : {
+          ...claim(digest, 'boot-1', context.clock.now()),
+          attempts: maxAttempts,
+          run: {
+            bootId: 'boot-1',
+            startedAt: start,
+            fallback: { status: 'pending' },
+          },
+        }
+  );
+  await recover(context, { bootId: 'boot-2' });
+  expect((await digestOf(context, 'j1')).status).toBe('failed');
+  expect(context.posted.map(({ text }) => text)).toEqual(['On it.']);
 });

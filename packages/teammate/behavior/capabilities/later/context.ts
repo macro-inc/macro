@@ -23,10 +23,12 @@ const directoryChanges = (directory: string): AsyncIterable<void> => ({
       if (started) return;
       started = true;
       mkdirSync(directory, { recursive: true });
+      // A watch that errors (the directory went, say) stops quietly: the
+      // runner's one-minute scan still finds every change.
       watch(directory, { persistent: false }, () => {
         pending = true;
         wake?.();
-      });
+      }).on('error', () => undefined);
     };
     return {
       next: async () => {

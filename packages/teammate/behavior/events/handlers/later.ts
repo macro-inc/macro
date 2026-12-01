@@ -22,6 +22,7 @@ import type {
   Committer,
 } from '../../capabilities/heartbeat/committer.ts';
 import {
+  answeredWhileRunning,
   claim,
   type Digest,
   ended,
@@ -136,37 +137,81 @@ const ask = (
   commits.soon(change);
 };
 
+/** How a run is closed: the job's next digest, and a line to say for it, if any. */
+type Closing = { readonly next: Digest; readonly say?: string };
+
 /**
- * Ends a job's run: its final word is the run's own if it gave one that got
- * through; a final word that didn't is tried once more; a run that gave none
- * and isn't waiting on a person has one said for it. Then the slot is free.
+ * Closes a run under the job's lock: `decide` sees the digest as it is now
+ * and says how it ends. A line said for the run is on record as pending
+ * before it is posted, so a restart in between never says it twice, then
+ * recorded with Macro's answer.
+ */
+const close = async (
+  context: Runner,
+  jobId: string,
+  decide: (digest: Digest) => Closing | undefined
+): Promise<Digest | undefined> => {
+  const { jobs, post } = context;
+  const decided: { closing?: Closing } = {};
+  const after = await jobs.change(jobId, (now) => {
+    if (now === undefined) return undefined;
+    const closing = decide(now);
+    if (closing === undefined) return undefined;
+    decided.closing = closing;
+    const { next, say } = closing;
+    return say === undefined || next.run === undefined
+      ? next
+      : { ...next, run: { ...next.run, fallback: { status: 'pending' } } };
+  });
+  const closing = decided.closing;
+  if (closing === undefined) return after;
+  ask(context, closing.next, closing.next.status, true);
+  if (closing.say === undefined) return after;
+  const delivery = await deliver(post, closing.next, closing.say);
+  return jobs.change(jobId, (now) =>
+    now?.run?.fallback?.status === 'pending'
+      ? { ...now, run: { ...now.run, fallback: delivery } }
+      : undefined
+  );
+};
+
+/** The line a run's end says for it, if it must say one: a final word that didn't get through, tried again, or the fallback. */
+const lineFor = (
+  digest: Digest,
+  outcome: ReturnType<typeof endingOf>,
+  ending: Parameters<typeof fallbackText>[1]
+): string | undefined => {
+  const final = finalOf(digest);
+  if (final?.delivery.status === 'failed') return final.text;
+  return needsFallback(digest, outcome)
+    ? fallbackText(digest.label, ending)
+    : undefined;
+};
+
+/**
+ * Ends a job's run of this boot: its final word is the run's own if it gave
+ * one that got through; a final word that didn't is tried once more; a run
+ * that gave none and isn't waiting on a person has one said for it
+ * ("stopped before finishing" for a run that ended in order). Then the slot
+ * is free.
  */
 export const settle = async (
   context: Runner,
   jobId: string,
   woke: 'done' | 'failed' | 'timed_out'
 ): Promise<Digest | undefined> => {
-  const { jobs, post, clock, schedules } = context;
-  const digest = await jobs.read(jobId);
+  const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
-  if (digest?.status !== 'running') return digest;
-  const outcome = endingOf(digest, woke);
-  const final = finalOf(digest);
-  const fallback =
-    final?.delivery.status === 'failed'
-      ? await deliver(post, digest, final.text)
-      : needsFallback(digest, outcome)
-        ? // Said as the wake ended: a run that ended in order without
-          // its final word "stopped before finishing".
-          await deliver(post, digest, fallbackText(digest.label, woke))
-        : undefined;
-  const after = await jobs.change(jobId, (now) =>
-    now?.status === 'running'
-      ? ended(now, outcome, clock.now(), fallback)
-      : undefined
-  );
-  ask(context, digest, outcome, true);
-  return after;
+  return close(context, jobId, (digest) => {
+    if (digest.status !== 'running' || digest.run?.bootId !== boot.bootId)
+      return undefined;
+    const outcome = endingOf(digest, woke);
+    const say = lineFor(digest, outcome, woke);
+    return {
+      next: ended(digest, outcome, clock.now()),
+      ...(say === undefined ? {} : { say }),
+    };
+  });
 };
 
 /** One run of a job: claimed, woken for, watched for going quiet, and settled however it ends. */
@@ -222,6 +267,15 @@ export const runNext = async (
   try {
     for (;;) {
       const { digests } = await jobs.list();
+      // This process holds the slot, so a run of this boot still on record
+      // as running is one whose end went wrong: it ends now, failed, or it
+      // would hold the slot until a restart.
+      const stale = digests.filter(
+        (digest) =>
+          digest.status === 'running' && digest.run?.bootId === boot.bootId
+      );
+      for (const { id } of stale) await settle(context, id, 'failed');
+      if (stale.length > 0) continue;
       const picked = pick(digests, clock.now(), boot.bootId);
       if (picked.kind !== 'run') return;
       const claimed = await jobs.change(picked.job.id, (now) =>
@@ -234,7 +288,16 @@ export const runNext = async (
         continue;
       ask(context, claimed, 'started', false);
       const depth = digests.filter(({ status }) => status === 'queued').length;
-      await runJob(context, claimed, depth, runRequest(picked.job));
+      try {
+        await runJob(context, claimed, depth, runRequest(picked.job));
+      } catch (error) {
+        await context.log.event(laterLog, {
+          job: claimed.id,
+          error: String(error),
+        });
+        // Whatever threw, the run is over: it never holds the slot.
+        await settle(context, claimed.id, 'failed');
+      }
     }
   } finally {
     slot.busy = false;
@@ -319,29 +382,36 @@ export const recover = async (
   context: Runner,
   started: Pick<Started, 'bootId'>
 ): Promise<number> => {
-  const { jobs, post, clock, trace } = context;
+  const { jobs, clock, trace } = context;
   return trace(recoverSpan, async (span) => {
     const { digests } = await jobs.list();
     const cut = interrupted(digests, started.bootId);
     span.set('agent.job.interrupted', cut.length);
-    for (const digest of cut) {
-      const settledAs = lost(digest, clock.now());
-      const fallback =
-        settledAs.status === 'failed' && finalOf(digest) === undefined
-          ? await deliver(post, digest, fallbackText(digest.label, 'lost'))
-          : undefined;
-      await jobs.change(digest.id, (now) =>
-        now?.status === 'running' && now.run?.bootId !== started.bootId
-          ? lost(now, clock.now(), fallback)
-          : undefined
-      );
-      ask(
-        context,
-        digest,
-        settledAs.status === 'failed' ? 'failed' : 'interrupted',
-        true
-      );
-    }
+    for (const { id } of cut)
+      await close(context, id, (digest) => {
+        if (
+          digest.status !== 'running' ||
+          digest.run?.bootId === started.bootId
+        )
+          return undefined;
+        // A line said for it before the restart may have got through:
+        // never say another over it.
+        const said = digest.run?.fallback?.status === 'pending';
+        // A run that gave its final word, or ended on a blocker someone
+        // can answer, was over in all but its bookkeeping.
+        const outcome = endingOf(digest, 'failed');
+        if (outcome !== 'failed') {
+          const say = said ? undefined : lineFor(digest, outcome, 'failed');
+          return {
+            next: ended(digest, outcome, clock.now()),
+            ...(say === undefined ? {} : { say }),
+          };
+        }
+        const next = lost(digest, clock.now());
+        return next.status === 'failed' && !said
+          ? { next, say: fallbackText(digest.label, 'lost') }
+          : { next };
+      });
     return cut.length;
   });
 };
@@ -360,17 +430,23 @@ export const resumeOn = async (
   const found = matchAnswer(digests, {
     channelId: incoming.channelId,
     messageId: incoming.entry.id,
+    at: incoming.entry.at,
     ...(incoming.entry.thread === null ? {} : { root: incoming.entry.thread }),
   });
   if (found.kind !== 'resume') return undefined;
   return trace(resumeSpan, async (span) => {
     span.set('agent.task_id', found.job.id);
     span.set('agent.job.resume.match', found.match);
+    // Blocked: back in line now. Still running on the blocker (its run is
+    // ending): the answer is kept, and its end puts it back in line.
     const after = await jobs.change(found.job.id, (now) =>
       now?.status === 'blocked'
         ? resumed(now, incoming.entry.id, clock.now())
-        : undefined
+        : now?.status === 'running'
+          ? answeredWhileRunning(now, incoming.entry.id, clock.now())
+          : undefined
     );
+    span.set('agent.job.resume.status', after?.status ?? 'missing');
     ask(context, found.job, 'resumed', true);
     return after;
   });
@@ -547,6 +623,12 @@ export const laterHandlers = (
       (sources) => sources.schedules,
       async (fired, context) => {
         if (fired.name === scanSchedule) {
+          // A change the watch missed (a script's) is committed here too.
+          for (const change of changesSince(
+            context.seen,
+            (await context.jobs.list()).digests
+          ))
+            context.commits.soon(change);
           kick(context);
           return;
         }
