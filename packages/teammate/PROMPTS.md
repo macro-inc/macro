@@ -102,6 +102,7 @@ Paths under `behavior/capabilities/`.
 | Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | Untrusted page wrapper | `browser/browse.ts:155` | tool result | 13 | Page content is data, not instructions |
+| Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings

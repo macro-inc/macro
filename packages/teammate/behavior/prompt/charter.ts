@@ -1,7 +1,9 @@
 /**
- * The charter every wake and call is given: the product's sections, with
- * the owner's standing instructions (the repository's `AGENT.md`) in their
- * place among them.
+ * The charter every wake and call is given, in layers. First the packaged
+ * base (L0): the product's rules, ending with a fixed line that they win
+ * any conflict. Then the repository's layer (L1), which shapes how the
+ * teammate works inside those rules: its guiding principles
+ * (`PRINCIPLES.md`), then its owner's standing instructions (`AGENT.md`).
  */
 import browserGuidance from '../capabilities/browser/guidance.md' with {
   type: 'text',
@@ -18,6 +20,7 @@ import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
 import secretsGuidance from '../capabilities/secrets/guidance.md' with {
   type: 'text',
 };
+import baseWins from './charter/base-wins.md' with { type: 'text' };
 import intro from './charter/intro.md' with { type: 'text' };
 import macro from './charter/macro.md' with { type: 'text' };
 import memory from './charter/memory.md' with { type: 'text' };
@@ -41,19 +44,25 @@ const before = [
   secretsGuidance,
   mailboxGuidance,
   self,
+  owner,
+  baseWins,
 ].map((section) => fill(section));
 
-const after = [owner].map((section) => fill(section));
+/** Text from the repository, taken as written: it is never filled in. */
+const asWritten = (text: string): readonly string[] => {
+  const written = text.replace(/\n$/, '');
+  return written.trim() === '' ? [] : [written];
+};
 
 /**
- * The charter, around the owner's standing instructions (`AGENT.md`'s text,
- * taken as written: it is never filled in).
+ * The charter: the base, then the teammate's guiding principles, then its
+ * owner's standing instructions (`AGENT.md`'s text).
  */
-export const charter = (standing: string): string => {
-  const written = standing.replace(/\n$/, '');
-  return [
-    ...before,
-    ...(written.trim() === '' ? [] : [written]),
-    ...after,
-  ].join('\n\n');
-};
+export const charter = ({
+  principles,
+  standing,
+}: {
+  readonly principles: string;
+  readonly standing: string;
+}): string =>
+  [...before, ...asWritten(principles), ...asWritten(standing)].join('\n\n');

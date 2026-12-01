@@ -8,6 +8,7 @@ import {
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
+import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
@@ -230,11 +231,32 @@ test('side models', () => {
 const standing = '## Standing instructions\n\nNone yet.\n';
 
 test('charter', () => {
-  expect(charter(standing)).toMatchSnapshot('new teammate');
-  expect(charter('')).toBe(charter('\n'));
+  const principles = starterPrinciples(undefined);
+  expect(charter({ principles, standing })).toMatchSnapshot('new teammate');
+  expect(charter({ principles, standing: '' })).toBe(
+    charter({ principles, standing: '\n' })
+  );
   expect(
-    charter('## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n')
+    charter({
+      principles: '- I write {{that}} as is.',
+      standing:
+        '## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n',
+    })
   ).toContain('{{this}}');
+});
+
+test('the charter is the base, then the principles, then the standing instructions', () => {
+  const text = charter({
+    principles: 'MY-PRINCIPLES-TEXT',
+    standing: 'MY-STANDING-TEXT',
+  });
+  const wins = text.indexOf('Where they conflict, these rules win.');
+  expect(wins).toBeGreaterThan(0);
+  expect(text.indexOf('MY-PRINCIPLES-TEXT')).toBeGreaterThan(wins);
+  expect(text.indexOf('MY-STANDING-TEXT')).toBeGreaterThan(
+    text.indexOf('MY-PRINCIPLES-TEXT')
+  );
+  expect(text.endsWith('MY-STANDING-TEXT')).toBe(true);
 });
 
 test('fill', () => {
