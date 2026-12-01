@@ -1,8 +1,11 @@
 import {
   type SearchOperatorLookup,
   searchOperatorFilters,
+  searchOperatorKnownNames,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchResultIndexes,
+  searchServiceText,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
 import {
@@ -73,7 +76,14 @@ export function createMobileFullTextSearch(
   operatorLookup: Accessor<SearchOperatorLookup>,
   bindings: Accessor<readonly SearchOperatorBinding[]> = () => []
 ) {
-  const parts = createMemo(() => searchQueryParts(text(), bindings()));
+  const parts = createMemo(() =>
+    searchQueryParts(
+      text(),
+      bindings(),
+      undefined,
+      searchOperatorKnownNames(operatorLookup())
+    )
+  );
   const operatorFilters = createMemo(() =>
     parts().read.operators > 0
       ? searchOperatorFilters(parts().read, operatorLookup())
@@ -91,11 +101,12 @@ export function createMobileFullTextSearch(
       searchOperatorQuery(searchOperatorFilters(bound, operatorLookup()))
     );
   };
+  const serviceText = () => searchServiceText(parts(), operatorLookup());
   const search = createSearchState({
     surface: () => 'mobile_search',
-    text: () => parts().serviceText,
+    text: serviceText,
     disableLocalSearch: () => true,
-    enabled: () => !!parts().serviceText.trim(),
+    enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
   });
   // The feed can't tell messages or calls by sender, so a sender alone, with
@@ -103,9 +114,9 @@ export function createMobileFullTextSearch(
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
-    !parts().serviceText.trim() &&
-    operatorFilters() !== undefined &&
-    !needsWord();
+    !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
   const browse = useSoupAstItemsQuery(
     () => {
       const operators = operatorFilters();
@@ -121,12 +132,17 @@ export function createMobileFullTextSearch(
           : compileToAst(query()),
       };
     },
-    () => ({ enabled: browsing(), keepPreviousData: false })
+    () => ({ enabled: browsing() && !namesPending(), keepPreviousData: false })
   );
-  // The types `type:` and the other operators leave are alternatives.
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
   const matches = createMemo(() => {
     const preset = query();
-    const inTypes = (operatorFilters()?.indexes ?? []).map((index) =>
+    const indexes = browsing()
+      ? operatorFilters()?.indexes
+      : searchResultIndexes(parts().read);
+    const inTypes = (indexes ?? []).map((index) =>
       createSearchResultFilter(index, preset)
     );
     return (entity: EntityData) =>
@@ -136,7 +152,8 @@ export function createMobileFullTextSearch(
   const browsed = () =>
     queryReadyGate(browse) &&
     !browse.isPlaceholderData &&
-    !operatorFilters()?.matchesNothing
+    !operatorFilters()?.matchesNothing &&
+    !namesPending()
       ? browse.data.entities
       : [];
   return {
@@ -144,7 +161,7 @@ export function createMobileFullTextSearch(
     isSettling: () =>
       // A refetch keeps the rows already listed; only a first page settles.
       browsing()
-        ? browse.isPending
+        ? browse.isPending || namesPending()
         : search.isSettling() ||
           (search.searchQuery.isEnabled && search.searchQuery.isPending),
     error: () =>

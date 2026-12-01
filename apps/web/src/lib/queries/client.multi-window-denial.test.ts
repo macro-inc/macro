@@ -39,6 +39,7 @@ vi.mock('./persistence-scopes', () => ({
             if (wrote) profile.flushed.resolve();
           },
           clear: async () => profile.disk.clear(),
+          dispose: () => {},
           prune: async (keep: (entry: PersistedQueryEntry) => boolean) => {
             for (const [hash, entry] of profile.disk)
               if (!keep(entry as PersistedQueryEntry))

@@ -58,6 +58,10 @@ const MAX_OUTPUT_TOKENS: u64 = 2048;
 const DEFAULT_OUTPUT_TOKENS: u64 = 2048;
 /// The two names OpenAI-compatible clients send the output cap under.
 const OUTPUT_TOKEN_FIELDS: [&str; 2] = ["max_tokens", "max_completion_tokens"];
+/// Kimi K3's reasoning, always off: the solver only picks a tool and reads
+/// its answer, and with reasoning on Fireworks took 7-38 s to the first byte
+/// for a ~400-token prompt, against ~1 s without.
+const REASONING_EFFORT: &str = "none";
 
 const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
@@ -154,6 +158,7 @@ async fn chat(
         gen_ai.response.id = Empty,
         brain_fireworks.run_id = Empty,
         brain_fireworks.stream = Empty,
+        brain_fireworks.reasoning_effort = Empty,
         brain_fireworks.outcome = Empty,
         http.response.status_code = Empty,
         gen_ai.usage.input_tokens = Empty,
@@ -206,6 +211,7 @@ async fn forward(
     let (body, streaming) = pinned_request(&body)?;
     span.record("gen_ai.request.model", KIMI_K3);
     span.record("brain_fireworks.stream", streaming);
+    span.record("brain_fireworks.reasoning_effort", REASONING_EFFORT);
 
     gateway
         .runs
@@ -333,7 +339,8 @@ async fn track_begin(
 }
 
 /// The request as forwarded: Kimi K3 only, the output cap at most
-/// [`MAX_OUTPUT_TOKENS`] (or [`DEFAULT_OUTPUT_TOKENS`] when unset), and a
+/// [`MAX_OUTPUT_TOKENS`] (or [`DEFAULT_OUTPUT_TOKENS`] when unset),
+/// reasoning off ([`REASONING_EFFORT`], whatever the caller asked), and a
 /// stream asked to end with its usage. Returns whether it streams.
 fn pinned_request(body: &[u8]) -> Result<(Vec<u8>, bool), Rejection> {
     let mut request: Map<String, Value> = serde_json::from_slice(body)
@@ -367,6 +374,7 @@ fn pinned_request(body: &[u8]) -> Result<(Vec<u8>, bool), Rejection> {
     if !capped {
         request.insert("max_tokens".to_owned(), Value::from(DEFAULT_OUTPUT_TOKENS));
     }
+    request.insert("reasoning_effort".to_owned(), Value::from(REASONING_EFFORT));
 
     let streaming = request.get("stream").and_then(Value::as_bool) == Some(true);
     if streaming {

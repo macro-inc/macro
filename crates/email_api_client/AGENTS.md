@@ -162,6 +162,9 @@ Outlook (Microsoft Graph) outbound adapters.
   edit (`preserve_meeting_details`) removes that run the same way and writes
   Outlook's own block from the current body back in its place, so the block
   keeps its markers; a description it cannot separate is written as given.
+  Given no body, Exchange writes a new Teams meeting's block as text
+  converted to HTML, without the markers, so Outlook `create_event` always
+  sends an HTML body, empty when the draft has no description.
 - A replacement lays the editor's unsaved changes over the copied event
   with the same `patch_body` an Outlook update sends, so its create body holds
   no field the copy or an update does not already send. A series that moves

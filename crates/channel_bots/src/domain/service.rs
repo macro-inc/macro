@@ -252,8 +252,8 @@ const THINKING_MESSAGE: &str = r#"<m-await>{"text":"Macro is thinking…","inlin
 const EMPTY_RESPONSE_FALLBACK: &str = "I wasn't able to come up with a response.";
 const ERROR_FALLBACK: &str = "Sorry — I ran into an error while responding.";
 
-/// Render the `<current_time>` block: now in the user's primary calendar
-/// time zone when one is known and parseable, UTC otherwise.
+/// Render the `<current_time>` block: now in the user's time zone when one is
+/// known and parseable, UTC otherwise.
 fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str>) -> String {
     const FORMAT: &str = "%A, %B %-d, %Y, %-I:%M %p";
     let parsed = time_zone.map(|name| {
@@ -266,18 +266,19 @@ fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str
     });
     let line = match parsed {
         Some((name, Ok(tz))) => format!(
-            "{} — {name}, the time zone of the user's primary calendar",
+            "{} — {name}, the user's own time zone",
             now.with_timezone(&tz).format(FORMAT)
         ),
-        // A calendar IS connected here, so the no-calendar wording would
-        // mislead the model into denying the connection.
+        // A zone IS known here, so the none-known wording would mislead the
+        // model into telling the user they have none.
         Some((_, Err(_))) => format!(
-            "{} — UTC; the user's own time zone is unknown (their calendar's time \
-             zone could not be interpreted)",
+            "{} — UTC; the user's own time zone is unknown (their time zone could \
+             not be interpreted)",
             now.format(FORMAT)
         ),
         None => format!(
-            "{} — UTC; the user's own time zone is unknown (no connected calendar)",
+            "{} — UTC; the user's own time zone is unknown (none is set and no \
+             connected calendar names one)",
             now.format(FORMAT)
         ),
     };
@@ -464,8 +465,7 @@ where
                     Vec::new()
                 }
             },
-            self.time_zones
-                .primary_time_zone(event.requesting_user.as_ref()),
+            self.time_zones.time_zone(event.requesting_user.as_ref()),
         );
 
         let mut prompt = format!("Conversation parent: {}\n", serde_json::to_string(parent)?);

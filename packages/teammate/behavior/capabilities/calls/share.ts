@@ -50,7 +50,7 @@ export const shareSettings = {
 /** What the brain is told its share tools do. Whoever builds the brain's tools uses these. */
 export const shareToolDocs = {
   share_screen:
-    "Show your screen in this call: your desktop, with your browser, on request or when showing beats saying it. With a url, that page opens in your browser first, in front and full screen. Everyone on the call sees what your browser is signed in to, so don't share a page with anything private on it. Drive the browser while sharing with the browser capability (bin/agent openPage, clickOn, readPage). It's said out loud for you.",
+    "Show your screen in this call: your desktop, with your browser, on request or when showing beats saying it. With a url, that page opens in your browser first, in front and full screen. Everyone on the call sees what your browser is signed in to, so don't share a page with anything private on it. Drive the browser while sharing with the browser capability (openPage, snapshot, click). It's said out loud for you.",
   stop_share: 'Stop showing your screen in this call.',
 } as const;
 

@@ -60,6 +60,7 @@ const agentOptions: Omit<Parameters<typeof agentClaude>[0], 'query'> = {
   }),
   after: () => () => undefined,
   guards: [],
+  screenDriver: async () => 'agent',
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
 };
@@ -216,4 +217,26 @@ test('the main loop keeps headers it was given and adds its own mark', () => {
   expect(
     mainLoop({ ANTHROPIC_CUSTOM_HEADERS: 'x-one: 1' }).ANTHROPIC_CUSTOM_HEADERS
   ).toBe('x-one: 1\nx-macro-agent-loop: main');
+});
+
+test("a request that already shows its event's data isn't sent it twice", async () => {
+  const prompts: string[] = [];
+  const query = (params: { readonly prompt: string }) => {
+    prompts.push(params.prompt);
+    return (async function* (): AsyncGenerator<SDKMessage, void> {})();
+  };
+  const message = {
+    ...wake,
+    event: { name: 'conversations', payload: { id: 'm1' } },
+  };
+  await agentClaude({
+    ...agentOptions,
+    query,
+    shownInRequest: ['conversations'],
+  }).wake(message);
+  await agentClaude({ ...agentOptions, query }).wake(message);
+  expect(prompts).toEqual([
+    'say hello\n\nThis was prompted by a "conversations" event.',
+    'say hello\n\nThis was prompted by a "conversations" event:\n\n{\n  "id": "m1"\n}',
+  ]);
 });

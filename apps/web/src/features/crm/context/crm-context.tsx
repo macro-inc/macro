@@ -187,6 +187,8 @@ export type CrmContext = {
   ): ItemListSource;
   /** The record's Tasks tab, scoped to tasks associated with it. */
   RecordTasks: Component<{ scope: CrmRecordScope }>;
+  /** The record's Projects tab, scoped to projects linked to it. */
+  RecordProjects: Component<{ scope: CrmRecordScope }>;
   /** The record's Activity section in its side panel. */
   RecordActivity: Component<{
     record: { type: 'company' | 'contact'; id: string };
@@ -300,14 +302,15 @@ export type CrmContext = {
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;
-  createCompany(): CrmMutation<
-    { name: string; domain?: string },
-    { id: string }
-  >;
+  createCompany(
+    allowQueue?: boolean
+  ): CrmMutation<{ name: string; domain?: string }, { id?: string }>;
   createCompanyImporter(): CompanyImporter;
-  createContact(): CrmMutation<
+  createContact(
+    allowQueue?: boolean
+  ): CrmMutation<
     { companyId?: string; name: string; email?: string },
-    { id: string }
+    { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
   renameContact(): CrmMutation<{

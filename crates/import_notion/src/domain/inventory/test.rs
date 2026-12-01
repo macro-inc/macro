@@ -118,11 +118,15 @@ impl NotionApi for FakeWorkspace {
         self.queries.lock().unwrap().push(id.clone());
         if cursor.is_some() {
             return Ok(RowsPage {
+                unread: 0,
+                cut: Vec::new(),
                 rows: self.later_rows.get(id).cloned().unwrap_or_default(),
                 next: RowsNext::End,
             });
         }
         Ok(self.rows.get(id).cloned().unwrap_or(RowsPage {
+            unread: 0,
+            cut: Vec::new(),
             rows: Vec::new(),
             next: RowsNext::End,
         }))
@@ -187,6 +191,8 @@ async fn everything_lists_documents_and_data_sources_with_rows_counted_from_sear
         rows: HashMap::from([(
             roadmap.id.clone(),
             RowsPage {
+                unread: 0,
+                cut: Vec::new(),
                 rows: vec![row.clone()],
                 next: RowsNext::More {
                     cursor: "more".into(),
@@ -503,6 +509,8 @@ async fn a_data_source_search_shows_no_rows_for_is_queried_page_by_page() {
         rows: HashMap::from([(
             roadmap.id.clone(),
             RowsPage {
+                unread: 0,
+                cut: Vec::new(),
                 rows: vec![row.clone()],
                 next: RowsNext::More {
                     cursor: "more".into(),

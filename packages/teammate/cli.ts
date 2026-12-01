@@ -34,6 +34,7 @@ import {
 import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { z } from 'zod';
+import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
 import { refusal } from './behavior/agent/guard.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import {
@@ -56,8 +57,10 @@ import { charter } from './behavior/prompt/charter.ts';
 import {
   base,
   assistant as built,
+  childSandbox,
   claude,
   launcherFiles,
+  mcpServers,
   resultFlag,
   sandboxProgram,
   scripts,
@@ -117,6 +120,24 @@ const run = async (): Promise<void> => {
             await configured(claude);
             await configured(sandboxProgram);
           });
+          // The desktop server's readiness, beside the start rather than in
+          // its way: its own span under the start's trace, never failing it.
+          void startContext.run(async () => {
+            try {
+              await Telemetry.span('agent.start.desktop', async (span) => {
+                const found = await checkDesktop({
+                  servers: mcpServers,
+                  sandbox: childSandbox,
+                  shell: base.shell,
+                  sleep: (milliseconds) => Bun.sleep(milliseconds),
+                });
+                for (const [name, value] of Object.entries(found))
+                  span.setAttr(name, value);
+              });
+            } catch {
+              // checkDesktop never throws; a failure of telemetry itself never fails the start.
+            }
+          });
           // The package's behavior and the agent's own capabilities: one
           // that won't load fails the boot here, in the start's trace.
           const assistant = await phase('agent.start.capabilities', () =>
@@ -129,9 +150,13 @@ const run = async (): Promise<void> => {
             configured(() => base.credentials.get(macroKey))
           );
           process.on('SIGTERM', () => {
-            void Telemetry.flush().finally(() =>
-              process.exit(exitCodes.stopped)
-            );
+            // An orderly stop is on record first, so the next boot is a
+            // restart, not a crash, and work it cuts off is told apart.
+            void assistant.decorations.boot
+              .stopping()
+              .catch(() => undefined)
+              .then(() => Telemetry.flush())
+              .finally(() => process.exit(exitCodes.stopped));
           });
           // Once presence is open, the agent tells Macro it is up: its row turns
           // Running and its inviter hears it is ready.

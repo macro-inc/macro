@@ -565,7 +565,11 @@ test('one-shot preview lists read no items and never serve Mail views', async ()
   ] satisfies SoupInput[]) {
     const result = await request(input);
     expect(result.errors).toBeUndefined();
-    expect(result.data?.user.soup).toEqual({ items: [], nextCursor: null });
+    expect(result.data?.user.soup).toEqual({
+      items: [],
+      nextCursor: null,
+      stamps: [],
+    });
   }
   expect(server.requests.filter((request) => request.error)).toEqual([]);
   const mail = await request({ initial: { emailView: 'INBOX' } });

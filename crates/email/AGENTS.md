@@ -133,6 +133,12 @@ tools — hexagonal, heavily feature-gated.
 
 ## Gotchas
 
+- Sender filter upsert and delete commit their rule and recomputed
+  `email_threads.is_signal` together. The service publishes changed thread IDs
+  after commit in batches of 50, up to 250 IDs per write. Both replies report
+  overflow. Request `include_push_status=true` on DELETE for the JSON reply.
+  The sender filter update touches only `is_signal`, so an updated-time
+  watermark cannot replay omitted changes.
 - Gmail and Outlook decide new-email notifications separately: Gmail in
   `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
   Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
@@ -395,6 +401,10 @@ tools — hexagonal, heavily feature-gated.
   Synced Macro drafts in junk/trash must not advance All Mail timestamps.
   Filtered and unfiltered All Mail share the dynamic builder and its per-inbox
   ordered, limited scans; do not add a separate whole-mailbox sort.
+- A preview read with a CRM scope tag (`crm_scope`) matches only the scope's
+  records: `get_email_thread_previews_impl` ANDs the scope's any-direction tree
+  into the query (`item_filters::ast::email::require_crm_scope`) whatever tree
+  came with the tag. Keep that step ahead of every use of the tag.
 - A CRM record's Team view (team-scoped All Mail with one OR-tree of addresses)
   reads through `TeamRead` (`dynamic/query/team_scope.rs`): threads stream in
   page order from the record's address superset or from each contributing
@@ -407,9 +417,20 @@ tools — hexagonal, heavily feature-gated.
   set-based, and the contributing inboxes in `dynamic/resolve.rs` restate its
   mailbox conditions (`allowed_restates_the_privacy_function` and
   `contributing_inboxes_restate_the_privacy_function` compare them); change
-  them together. Selected mode also resolves the active policy's live targets
-  once per page, retaining bounded IDs for per-thread indexed probes. Its
-  positive-target probe runs before the record probe and
+  them together. `dynamic/query/hidden_veto.rs` restates the reader's part
+  of direct thread access (`crm_fut` in `entity_access`'s
+  `thread_access.rs`) for the optimized and the general Team read alike:
+  outside the reader's own inboxes, a participant of any message, drafts
+  included, who is a contact of a sync-off company, or a hidden contact or
+  one of a hidden company for a plain member, leaves the thread out; change
+  it with `crm_fut` (`test/crm_team_read/hidden.rs`). It resolves the vetoed
+  addresses once per page and tests each thread's participants against them by
+  hashed membership; per-thread CRM lookups cost several times the page, and
+  joining the addresses to every read inbox's contacts grows with hidden
+  contacts times inboxes. Selected mode also resolves the
+  active policy's live targets once per page, retaining bounded IDs for
+  per-thread indexed probes. Its positive-target probe runs before the
+  record probe and
   resolves live company domains once against each selected mailbox's
   contacts. All-mail-only reads skip selected-rule discovery.
   Keep selected-policy contact resolution within the requested mailboxes;
@@ -534,7 +555,10 @@ tools — hexagonal, heavily feature-gated.
   stops sync from offering it again. `AttachmentReadService::document` stores the
   bytes again when a linked document is still awaiting its upload, and DSS signs a
   new upload for that reuse; DOCX is left out because it stays pending while it
-  converts.
+  converts. After either upload the email service asks DSS to mark the copy
+  ready at once (`POST /internal/documents/{id}/upload-ready`) instead of
+  leaving the open waiting for the upload finalizer; a refusal leaves it to the
+  finalizer.
 - Forwarded attachments register through `domain/draft_attachments.rs` and resolve
   bytes through `domain/attachment_access.rs`; scheduled delivery also rechecks
   source inbox access in `domain/forwarded_attachments.rs`, including legacy jobs.

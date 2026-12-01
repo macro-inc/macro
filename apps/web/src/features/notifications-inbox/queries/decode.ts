@@ -1,5 +1,4 @@
-import { attentionFeedSoupItem } from '@queries/attention-feed/attention-feed-entity';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { attentionFeedEntity } from '@queries/attention-feed/attention-feed-entity';
 import type {
   NotificationInboxClearFieldsFragment,
   NotificationInboxClearStatus,
@@ -185,9 +184,10 @@ export function toInboxGroup(
   entry: NotificationInboxEntryFieldsFragment
 ): NotificationInboxGroup | null {
   const sortAt = Date.parse(entry.sortAt);
-  const soupItem = attentionFeedSoupItem(entry.entity);
-  if (!soupItem || Number.isNaN(sortAt)) return null;
-  const entity = mapApiSoupItemToEntity(soupItem);
+  if (Number.isNaN(sortAt)) return null;
+  // Mapping resolves the row's floors, so it runs only for a row kept.
+  const entity = attentionFeedEntity(entry.entity);
+  if (!entity) return null;
   return {
     groupId: entry.groupId,
     sortAt,

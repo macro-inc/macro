@@ -59,6 +59,66 @@ describe('searchDraftText', () => {
     expect(draft.unresolved).toEqual([]);
   });
 
+  it('writes a document author and a task assigned to the viewer as Search reads them', () => {
+    const task = { status: [], priority: [], assignees: [], createdBy: [] };
+    const doc = searchDraftText(
+      {
+        query: 'frogs',
+        searchFilters: JSON.stringify({
+          type: 'document-or-file',
+          task: { ...task, createdBy: ['Julia Jones'] },
+        }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(doc.text).toBe('type:doc author:julia@example.com frogs');
+    expect(doc.unresolved).toEqual([]);
+    const mine = searchDraftText(
+      {
+        query: '',
+        searchFilters: JSON.stringify({
+          type: 'task',
+          task: { ...task, assignees: ['me'] },
+        }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(mine.text).toBe('type:task assignee:me');
+    expect(mine.unresolved).toEqual([]);
+    const viewer: Recipient = {
+      id: lookups.names.userId,
+      label: 'Vi Ewer',
+      email: 'viewer@example.com',
+      kind: 'user',
+    };
+    const myDocs = searchDraftText(
+      {
+        query: 'Scope',
+        searchFilters: JSON.stringify({
+          type: 'document-or-file',
+          task: { ...task, createdBy: ['my'] },
+        }),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(myDocs.text).toBe('type:doc author:me Scope');
+    const twice = searchDraftText(
+      {
+        query: '',
+        searchFilters: JSON.stringify({
+          type: 'task',
+          task: { ...task, assignees: ['me', 'Vi Ewer'] },
+        }),
+        searchBindings: '',
+      },
+      { ...lookups, people: [JULIA, viewer] }
+    );
+    expect(twice.text).toBe('type:task assignee:me');
+  });
+
   it('writes a name no one was matched to as typed, binding nothing to it', () => {
     const draft = searchDraftText(
       {
@@ -129,6 +189,17 @@ describe('unresolvedSearchPeople', () => {
     ]);
     expect(
       unresolvedSearchPeople('type:channel from:me assignee:ana@example.com')
+    ).toEqual([]);
+  });
+
+  it('reads type: by every name it takes', () => {
+    expect(unresolvedSearchPeople('type:channels from:pat budget')).toEqual([
+      'pat',
+    ]);
+    expect(unresolvedSearchPeople('type:Calls from:pat')).toEqual(['pat']);
+    expect(
+      unresolvedSearchPeople('type:channels type:mail from:pat'),
+      'mail reads a name after from:'
     ).toEqual([]);
   });
 });

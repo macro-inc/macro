@@ -241,6 +241,8 @@ export * from './discoveryResultOneOfOperation';
 export * from './discoveryResultOneOfThree';
 export * from './discoveryResultOneOfThreeOperation';
 export * from './documentId';
+export * from './documentSearchSuggestions';
+export * from './documentSearchSuggestionsQuery';
 export * from './editQueuedActionRequest';
 export * from './elicitationAnswer';
 export * from './elicitationAnswerOneOf';
