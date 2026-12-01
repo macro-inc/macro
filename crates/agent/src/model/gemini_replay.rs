@@ -1,31 +1,52 @@
-//! Gemini 4's signatures are bound to their original parts. Keep only the
-//! signatures, the part boundaries, and a digest of the visible content.
+//! Gemini's thought signatures are bound to their original parts. Keep only
+//! the signatures, the part boundaries, and a digest of the visible content.
+//!
+//! Every native Gemini turn runs through one path: the transport strips
+//! signatures before Rig parses a response, records them here, and restores
+//! them on the next request. Replay fails open. A model message without
+//! matching state goes to the provider unsigned, as it did before.
 
 use crate::types::AssistantMessagePart;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
 mod test;
 
-const MAX_TURN_REPLAY_BYTES: usize = 1024 * 1024;
-/// Maximum private replay metadata hydrated for one Gemini 4 session.
-pub const MAX_GEMINI_4_SESSION_REPLAY_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum private replay state persisted for one turn.
+pub const MAX_GEMINI_TURN_REPLAY_BYTES: usize = 1024 * 1024;
+/// Maximum private replay state hydrated for one session. Older turns beyond
+/// it replay unsigned.
+pub const MAX_GEMINI_SESSION_REPLAY_BYTES: usize = 8 * 1024 * 1024;
 
-/// Private native replay state for one completed Gemini 4 turn.
+/// Whether a routed model runs on Gemini's native GenerateContent API, and so
+/// on the signed replay path.
+pub fn is_gemini_model(model: &str) -> bool {
+    model
+        .trim()
+        .split_once('/')
+        .is_some_and(|(provider, name)| provider == "google" && name.starts_with("gemini-"))
+}
+
+/// Private native replay state for one completed Gemini turn.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
-pub struct Gemini4Replay {
+pub struct GeminiReplay {
     model: String,
     responses: Vec<ReplayResponse>,
 }
 
-impl Gemini4Replay {
+impl GeminiReplay {
+    /// The routed model whose responses this state records.
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
     /// Whether this state belongs to the selected provider model.
     pub fn is_for_model(&self, model: &str) -> bool {
-        self.model == model && !self.responses.is_empty()
+        self.model == model.trim() && !self.responses.is_empty()
     }
 
     /// Validate persisted content and recover each model round's boundary.
@@ -39,24 +60,26 @@ impl Gemini4Replay {
         let mut parts = parts.iter().filter(|part| !matches!(part, Thinking { .. }));
         let mut rounds = Vec::new();
         for response in &self.responses {
-            let mut expected: HashSet<_> = response
+            let calls = response
                 .parts
                 .iter()
-                .filter_map(|part| match part {
-                    Part::Call { id, .. } => Some(call_alias(id)),
-                    Part::Text { .. } => None,
-                })
-                .collect();
+                .filter(|part| matches!(part, Part::Call { .. }))
+                .count();
+            let mut open = HashSet::new();
+            let mut seen = 0;
             let mut round = Vec::new();
             let mut visible = Vec::new();
             for part in parts.by_ref() {
-                let mut resolved = part.clone();
                 match part {
-                    Text { text } => visible.push(json!({ "text": text })),
+                    Text { text } => {
+                        visible.push(json!({ "text": text }));
+                        round.push(part.clone());
+                    }
                     ToolCall { name, json, id } => {
-                        visible.push(
-                            json!({ "functionCall": { "name": name, "args": json, "id": id } }),
-                        );
+                        visible.push(json!({ "functionCall": { "name": name, "args": json } }));
+                        open.insert(id.as_str());
+                        seen += 1;
+                        round.push(part.clone());
                     }
                     McpToolCall {
                         name,
@@ -66,30 +89,31 @@ impl Gemini4Replay {
                         ..
                     } => {
                         let name = format!("mcp__{service}__{name}");
-                        visible.push(
-                            json!({ "functionCall": { "name": name, "args": json, "id": id } }),
-                        );
-                        resolved = ToolCall {
+                        visible.push(json!({ "functionCall": { "name": name, "args": json } }));
+                        open.insert(id.as_str());
+                        seen += 1;
+                        round.push(ToolCall {
                             name,
                             json: json.clone(),
                             id: id.clone(),
-                        };
+                        });
                     }
                     ToolCallResponseJson { id, .. } | ToolCallErr { id, .. } => {
-                        if !expected.remove(id) {
+                        if !open.remove(id.as_str()) {
                             return None;
                         }
-                        round.push(resolved);
-                        if expected.is_empty() {
+                        round.push(part.clone());
+                        if open.is_empty() && seen == calls {
                             break;
                         }
-                        continue;
                     }
-                    Thinking { .. } => unreachable!("thinking was filtered"),
+                    Thinking { .. } => {}
                 }
-                round.push(resolved);
             }
-            if !expected.is_empty() || digest(&visible_parts(&visible)?)? != response.digest {
+            if !open.is_empty()
+                || seen != calls
+                || digest(&visible_parts(&visible)?)? != response.digest
+            {
                 return None;
             }
             rounds.push(round);
@@ -98,10 +122,10 @@ impl Gemini4Replay {
     }
 }
 
-impl std::fmt::Debug for Gemini4Replay {
+impl std::fmt::Debug for GeminiReplay {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Gemini4Replay")
+            .debug_struct("GeminiReplay")
             .finish_non_exhaustive()
     }
 }
@@ -118,182 +142,309 @@ enum Part {
         bytes: usize,
         signature: Option<String>,
     },
+    /// A function call, with the provider's call ID when it sent one.
     Call {
-        id: String,
+        id: Option<String>,
         signature: Option<String>,
     },
 }
 
-/// Replay state local to one turn. The dedicated transport adds each provider
-/// response and the tool hook checks its exact invocation before dispatch.
-#[derive(Clone)]
-pub struct Gemini4ReplaySession(Arc<Mutex<ReplaySession>>);
+/// A provider function call the turn may dispatch.
+struct CapturedCall {
+    id: Option<String>,
+    name: Value,
+    args: Value,
+}
 
-impl std::fmt::Debug for Gemini4ReplaySession {
+/// Replay state local to one turn. The transport adds each provider response
+/// and the tool hook checks a call before dispatch.
+#[derive(Clone)]
+pub struct GeminiReplaySession(Arc<Mutex<ReplaySession>>);
+
+impl std::fmt::Debug for GeminiReplaySession {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Gemini4ReplaySession")
+            .debug_struct("GeminiReplaySession")
             .finish_non_exhaustive()
     }
 }
 
+#[derive(Default)]
 struct ReplaySession {
-    model: String,
+    /// The model the turn runs on, once the engine has chosen it.
+    model: Option<String>,
+    /// History offered to the turn, before it chose a model.
+    offered: Vec<GeminiReplay>,
     historical: usize,
     historical_bytes: usize,
     responses: Vec<ReplayResponse>,
-    pending: Option<(ReplayResponse, Vec<Value>)>,
+    pending: Option<(ReplayResponse, Vec<CapturedCall>)>,
+    /// The latest response carried signatures it could not record.
+    lost: bool,
+    /// The turn's reply holds text the provider did not write, so its state
+    /// can never match it.
+    discarded: bool,
 }
 
-impl Gemini4ReplaySession {
-    /// Begin a turn with prior assistant parts from the same model.
-    pub fn new(model: &str, history: Vec<Gemini4Replay>) -> Option<Self> {
-        let historical_bytes = history.iter().try_fold(0usize, |sum, turn| {
-            if !turn.is_for_model(model) {
-                return None;
-            }
-            let sum = sum.checked_add(serde_json::to_vec(turn).ok()?.len())?;
-            (sum <= MAX_GEMINI_4_SESSION_REPLAY_BYTES).then_some(sum)
-        })?;
-        let responses: Vec<_> = history
-            .into_iter()
-            .flat_map(|turn| turn.responses)
-            .collect();
-        Some(Self(Arc::new(Mutex::new(ReplaySession {
-            model: model.to_owned(),
-            historical: responses.len(),
-            historical_bytes,
-            responses,
-            pending: None,
-        }))))
+/// How a turn's history paired with its replay state when it started.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GeminiReplayStart {
+    /// Earlier turns whose state replays on this model.
+    pub signed_turns: usize,
+    /// Earlier turns whose state belongs to another model.
+    pub other_model_turns: usize,
+    /// Earlier turns beyond the session's replay budget.
+    pub over_budget_turns: usize,
+}
+
+/// How one request's model messages paired with replay state.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GeminiReplayApplied {
+    /// Model messages restored with their original parts and signatures.
+    pub restored: usize,
+    /// Model messages sent unsigned.
+    pub unsigned: usize,
+}
+
+impl GeminiReplaySession {
+    /// Begin a turn with each earlier assistant turn's state, oldest first.
+    pub fn new(history: Vec<GeminiReplay>) -> Self {
+        Self(Arc::new(Mutex::new(ReplaySession {
+            offered: history,
+            ..ReplaySession::default()
+        })))
     }
 
-    pub(super) fn apply(&self, body: &mut Value) -> Option<()> {
-        let mut state = self.0.lock().ok()?;
-        let messages = body.get_mut("contents")?.as_array_mut()?;
-        let mut count = 0;
+    /// Bind the turn to the model that serves it. History from another model
+    /// or beyond the session budget is left out and replays unsigned.
+    pub fn start(&self, model: &str) -> GeminiReplayStart {
+        let Ok(mut state) = self.0.lock() else {
+            return GeminiReplayStart::default();
+        };
+        let model = model.trim().to_owned();
+        let offered = std::mem::take(&mut state.offered);
+        let mut start = GeminiReplayStart::default();
+        let mut kept = Vec::new();
+        let mut bytes = 0usize;
+        // Newest first, so the budget keeps the turns nearest the prompt.
+        for turn in offered.into_iter().rev() {
+            if !turn.is_for_model(&model) {
+                start.other_model_turns += 1;
+                continue;
+            }
+            let size = serde_json::to_vec(&turn).map_or(usize::MAX, |json| json.len());
+            match bytes.checked_add(size) {
+                Some(total) if total <= MAX_GEMINI_SESSION_REPLAY_BYTES => {
+                    bytes = total;
+                    kept.push(turn);
+                }
+                _ => start.over_budget_turns += 1,
+            }
+        }
+        kept.reverse();
+        start.signed_turns = kept.len();
+        state.responses = kept.into_iter().flat_map(|turn| turn.responses).collect();
+        state.historical = state.responses.len();
+        state.historical_bytes = bytes;
+        state.model = Some(model);
+        start
+    }
+
+    /// Whether the turn chose a Gemini model and started replay.
+    pub fn started(&self) -> bool {
+        self.0.lock().is_ok_and(|state| state.model.is_some())
+    }
+
+    /// Persist nothing for this turn: its reply holds text the provider did
+    /// not write. The turn's own requests still replay.
+    pub fn discard(&self) {
+        if let Ok(mut state) = self.0.lock() {
+            state.discarded = true;
+        }
+    }
+
+    /// Whether [`Self::discard`] was called.
+    pub fn discarded(&self) -> bool {
+        self.0.lock().is_ok_and(|state| state.discarded)
+    }
+
+    /// Restore each model message the state recognizes, in order. Messages it
+    /// does not recognize stay unsigned; this never fails the request.
+    pub(super) fn apply(&self, body: &mut Value) -> GeminiReplayApplied {
+        let mut applied = GeminiReplayApplied::default();
+        let Ok(mut state) = self.0.lock() else {
+            return applied;
+        };
+        let Some(messages) = body.get_mut("contents").and_then(Value::as_array_mut) else {
+            return applied;
+        };
+        let mut candidates: Vec<&ReplayResponse> = state.responses.iter().collect();
+        candidates.extend(state.pending.as_ref().map(|(response, _)| response));
+        let mut cursor = 0;
         for index in 0..messages.len() {
             if messages[index]["role"] != "model" {
                 continue;
             }
-            let replay = state.responses.get(count).or_else(|| {
-                (count == state.responses.len())
-                    .then_some(state.pending.as_ref()?)
-                    .map(|(replay, _)| replay)
-            })?;
-            let (earlier, later) = messages.split_at_mut(index + 1);
-            let parts = earlier[index].get_mut("parts")?.as_array_mut()?;
-            restore(parts, replay)?;
-            restore_result_ids(later, &replay.parts)?;
-            count += 1;
-        }
-        let expected = state.responses.len() + usize::from(state.pending.is_some());
-        if count != expected {
-            return None;
+            let restored = (|| {
+                let parts = messages[index].get("parts")?.as_array()?;
+                let digest = digest(&visible_parts(parts)?)?;
+                let offset = candidates[cursor..]
+                    .iter()
+                    .position(|response| response.digest == digest)?;
+                let replay = candidates[cursor + offset];
+                let mut parts = parts.clone();
+                let mut next = messages.get(index + 1).cloned();
+                let sent_ids = restore(&mut parts, replay)?;
+                restore_result_ids(next.as_mut(), sent_ids, &replay.parts)?;
+                messages[index]["parts"] = Value::Array(parts);
+                if let Some(next) = next {
+                    messages[index + 1] = next;
+                }
+                cursor += offset + 1;
+                Some(())
+            })();
+            if restored.is_some() {
+                applied.restored += 1;
+            } else {
+                applied.unsigned += 1;
+            }
         }
         if let Some((replay, _)) = state.pending.take() {
             state.responses.push(replay);
         }
-        Some(())
+        applied
     }
 
-    pub(crate) fn attests_tool_call(&self, id: &str, name: &str, args: &str) -> bool {
+    /// Whether a tool call must not run: its response carried signatures the
+    /// turn could not record, so Gemini would reject the request that
+    /// returns its result.
+    pub(crate) fn blocks_tool_call(&self, id: Option<&str>, name: &str, args: &str) -> bool {
+        let Ok(state) = self.0.lock() else {
+            return true;
+        };
+        if state.lost {
+            return true;
+        }
+        let Some((_, calls)) = state.pending.as_ref() else {
+            return false;
+        };
         let Ok(args) = serde_json::from_str::<Value>(args) else {
             return false;
         };
-        let Ok(state) = self.0.lock() else {
-            return false;
-        };
-        state.pending.as_ref().is_some_and(|(_, calls)| {
-            calls.iter().any(|call| {
-                call["id"]
-                    .as_str()
-                    .is_some_and(|native| call_alias(native) == id)
-                    && call["name"] == name
-                    && call["args"] == args
-            })
+        // A call the state recorded must match what Rig dispatches.
+        !calls.iter().any(|call| {
+            let same_id = match (&call.id, id) {
+                (Some(native), Some(id)) => call_alias(native) == id,
+                (None, _) => true,
+                (Some(_), None) => false,
+            };
+            same_id && call.name == name && call.args == args
         })
     }
 
-    /// Return the private metadata to persist after a successful turn.
-    pub fn complete(&self) -> Option<Gemini4Replay> {
+    /// The private state to persist after a successful turn, when it fits.
+    pub fn complete(&self) -> Option<GeminiReplay> {
         let state = self.0.lock().ok()?;
-        state.persistable(&state.pending.as_ref()?.0)
-    }
-}
-
-impl ReplaySession {
-    fn persistable(&self, next: &ReplayResponse) -> Option<Gemini4Replay> {
-        let mut responses = self.responses[self.historical..].to_vec();
-        responses.push(next.clone());
-        let replay = Gemini4Replay {
-            model: self.model.clone(),
-            responses,
-        };
+        if state.discarded {
+            return None;
+        }
+        let model = state.model.clone()?;
+        let mut responses = state.responses[state.historical..].to_vec();
+        responses.extend(state.pending.as_ref().map(|(response, _)| response.clone()));
+        if responses.is_empty() {
+            return None;
+        }
+        let replay = GeminiReplay { model, responses };
         let bytes = serde_json::to_vec(&replay).ok()?.len();
-        (bytes <= MAX_TURN_REPLAY_BYTES
-            && self.historical_bytes + bytes <= MAX_GEMINI_4_SESSION_REPLAY_BYTES)
+        (bytes <= MAX_GEMINI_TURN_REPLAY_BYTES
+            && state.historical_bytes + bytes <= MAX_GEMINI_SESSION_REPLAY_BYTES)
             .then_some(replay)
     }
 }
 
+/// Records one streamed provider response.
 pub(super) struct Capture {
-    session: Gemini4ReplaySession,
+    session: GeminiReplaySession,
     parts: Vec<Value>,
-    bytes: usize,
     valid: bool,
+    signed: bool,
+    finished: bool,
 }
 
 impl Capture {
-    pub(super) fn new(session: Gemini4ReplaySession) -> Self {
+    pub(super) fn new(session: GeminiReplaySession) -> Self {
+        if let Ok(mut state) = session.0.lock() {
+            state.lost = false;
+        }
         Self {
             session,
             parts: Vec::new(),
-            bytes: 0,
             valid: true,
+            signed: false,
+            finished: false,
         }
     }
 
+    /// The response can no longer be recorded. Its signatures, if any, are
+    /// lost.
     pub(super) fn invalidate(&mut self) {
         self.valid = false;
         self.parts.clear();
+        self.settle_lost();
     }
 
-    pub(super) fn event(&mut self, event: &Value, bytes: usize) -> bool {
-        if !self.valid {
-            return false;
-        }
-        self.bytes = self.bytes.saturating_add(bytes);
-        if self.bytes > MAX_TURN_REPLAY_BYTES {
+    /// The response body ended. A response that never finished loses the
+    /// signatures it carried.
+    pub(super) fn end(&mut self) {
+        if !self.finished {
+            self.finished = true;
             self.invalidate();
-            return false;
+        }
+    }
+
+    fn settle_lost(&self) {
+        if self.signed
+            && let Ok(mut state) = self.session.0.lock()
+        {
+            state.lost = true;
+        }
+    }
+
+    /// Record one parsed event. Signatures seen are lost unless the response
+    /// finishes in a form the state can replay.
+    pub(super) fn event(&mut self, event: &Value) {
+        if self.finished {
+            return;
         }
         if let Some(parts) = event
             .pointer("/candidates/0/content/parts")
             .and_then(Value::as_array)
         {
-            self.parts.extend(parts.iter().cloned());
+            self.signed |= parts
+                .iter()
+                .any(|part| part["thought"] != true && part.get("thoughtSignature").is_some());
+            if self.valid {
+                self.parts.extend(parts.iter().cloned());
+            }
         }
-        let Some(reason) = event
-            .pointer("/candidates/0/finishReason")
-            .and_then(Value::as_str)
-        else {
-            return true;
-        };
-        self.valid = false;
-        if reason == "STOP"
-            && let Some(replay) = capture_parts(&self.parts)
-            && let Ok(mut state) = self.session.0.lock()
-            && state.persistable(&replay.0).is_some()
-        {
-            state.pending = Some(replay);
-            return true;
+        if event.pointer("/candidates/0/finishReason").is_none() {
+            return;
         }
-        false
+        self.finished = true;
+        let captured = self.valid.then(|| capture_parts(&self.parts)).flatten();
+        self.parts.clear();
+        match captured {
+            Some(replay) => {
+                if let Ok(mut state) = self.session.0.lock() {
+                    state.pending = Some(replay);
+                }
+            }
+            None => self.settle_lost(),
+        }
     }
 }
 
-fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<Value>)> {
+fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)> {
     let mut layout = Vec::new();
     let mut calls = Vec::new();
     let mut ids = HashSet::new();
@@ -303,40 +454,42 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<Value>)> {
             None => None,
         };
         if part["thought"] == true {
-            // Summaries are not assistant text. A signed thought summary
-            // requires a different representation that keeps it private.
-            if signature.is_some() {
-                return None;
-            }
-        } else if let Some(text) = part["text"].as_str() {
+            // Thought summaries never replay, so neither does a signature
+            // on one.
+            continue;
+        }
+        if let Some(text) = part["text"].as_str() {
             layout.push(Part::Text {
                 bytes: text.len(),
                 signature,
             });
         } else if let Some(call) = part.get("functionCall") {
-            let id = call["id"].as_str().filter(|id| !id.is_empty())?;
-            if !ids.insert(id) || signature.is_some() != calls.is_empty() {
+            let id = match call.get("id") {
+                Some(id) => Some(id.as_str().filter(|id| !id.is_empty())?.to_owned()),
+                None => None,
+            };
+            if let Some(id) = &id
+                && !ids.insert(id.clone())
+            {
                 return None;
             }
-            layout.push(Part::Call {
-                id: id.to_owned(),
-                signature,
+            calls.push(CapturedCall {
+                id: id.clone(),
+                name: call["name"].clone(),
+                args: call["args"].clone(),
             });
-            calls.push(call.clone());
+            layout.push(Part::Call { id, signature });
         } else {
             return None;
         }
     }
-    let (text, mut visible_calls) = visible_parts(parts)?;
-    if text.is_empty() && visible_calls.is_empty() {
+    let visible = visible_parts(parts)?;
+    if visible.0.is_empty() && visible.1.is_empty() {
         return None;
-    }
-    for call in &mut visible_calls {
-        call["id"] = json!(call_alias(call["id"].as_str()?));
     }
     Some((
         ReplayResponse {
-            digest: digest(&(text, visible_calls))?,
+            digest: digest(&visible)?,
             parts: layout,
         },
         calls,
@@ -344,7 +497,8 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<Value>)> {
 }
 
 // Rig coalesces text deltas and places text before calls. Match both streams
-// independently before restoring the original interleaving.
+// independently before restoring the original interleaving. Call IDs are
+// checked when restoring, since Rig's replayed IDs differ from the provider's.
 fn visible_parts(parts: &[Value]) -> Option<(String, Vec<Value>)> {
     let mut text = String::new();
     let mut calls = Vec::new();
@@ -355,8 +509,7 @@ fn visible_parts(parts: &[Value]) -> Option<(String, Vec<Value>)> {
         if let Some(delta) = part["text"].as_str() {
             text.push_str(delta);
         } else if let Some(call) = part.get("functionCall") {
-            call["id"].as_str()?;
-            let mut call = call.clone();
+            let mut call = json!({ "name": call.get("name")?, "args": call.get("args")? });
             call.sort_all_objects();
             calls.push(call);
         } else {
@@ -375,15 +528,22 @@ fn digest(visible: &(String, Vec<Value>)) -> Option<[u8; 32]> {
     Some(Sha256::digest(serde_json::to_vec(visible).ok()?).into())
 }
 
-fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<()> {
-    let visible = visible_parts(parts)?;
-    if digest(&visible)? != replay.digest {
+/// Restore a model message's original parts and signatures. Returns the call
+/// IDs the request carried, in order, so its results can be renamed.
+fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<Option<String>>> {
+    let (text, calls) = visible_parts(parts)?;
+    let sent: Vec<_> = parts
+        .iter()
+        .filter_map(|part| part.get("functionCall"))
+        .cloned()
+        .collect();
+    if sent.len() != calls.len() {
         return None;
     }
-    let (text, calls) = visible;
     let mut remaining = text.as_str();
-    let mut calls = calls.into_iter();
+    let mut sent = sent.into_iter();
     let mut restored = Vec::with_capacity(replay.parts.len());
+    let mut sent_ids = Vec::new();
     for part in &replay.parts {
         let (mut value, signature) = match part {
             Part::Text { bytes, signature } => {
@@ -392,11 +552,18 @@ fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<()> {
                 (json!({"text": text}), signature)
             }
             Part::Call { id, signature } => {
-                let mut call = calls.next()?;
-                if call["id"] != call_alias(id) {
-                    return None;
+                let mut call = sent.next()?;
+                let sent_id = call
+                    .as_object_mut()?
+                    .remove("id")
+                    .and_then(|id| id.as_str().map(str::to_owned));
+                if let Some(native) = id {
+                    if sent_id.as_deref() != Some(call_alias(native).as_str()) {
+                        return None;
+                    }
+                    call["id"] = Value::from(native.clone());
                 }
-                call["id"] = Value::from(id.clone());
+                sent_ids.push(sent_id);
                 (json!({"functionCall": call}), signature)
             }
         };
@@ -405,30 +572,36 @@ fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<()> {
         }
         restored.push(value);
     }
-    if !remaining.is_empty() || calls.next().is_some() {
+    if !remaining.is_empty() || sent.next().is_some() {
         return None;
     }
     *parts = restored;
-    Some(())
+    Some(sent_ids)
 }
 
-fn restore_result_ids(messages: &mut [Value], parts: &[Part]) -> Option<()> {
-    let ids: Vec<_> = parts
+/// Give the results after a restored response the provider's call IDs, in
+/// the order of its calls.
+fn restore_result_ids(
+    next: Option<&mut Value>,
+    sent_ids: Vec<Option<String>>,
+    parts: &[Part],
+) -> Option<()> {
+    let native: Vec<_> = parts
         .iter()
         .filter_map(|part| match part {
             Part::Call { id, .. } => Some(id),
             Part::Text { .. } => None,
         })
         .collect();
-    if ids.is_empty() {
+    if native.is_empty() {
         return Some(());
     }
-    let next = messages.first_mut()?;
+    let next = next?;
     if next["role"] != "user" {
         return None;
     }
     let parts = next.get_mut("parts")?.as_array_mut()?;
-    let mut results = std::collections::HashMap::new();
+    let mut results = HashMap::new();
     let mut other_parts = Vec::new();
     for part in parts.drain(..) {
         if let Some(response) = part.get("functionResponse") {
@@ -440,9 +613,17 @@ fn restore_result_ids(messages: &mut [Value], parts: &[Part]) -> Option<()> {
             other_parts.push(part);
         }
     }
-    for id in ids {
-        let mut part = results.remove(&call_alias(id))?;
-        part["functionResponse"]["id"] = Value::from(id.clone());
+    for (native, sent) in native.into_iter().zip(sent_ids) {
+        let mut part = results.remove(&sent?)?;
+        let response = part.get_mut("functionResponse")?.as_object_mut()?;
+        match native {
+            Some(native) => {
+                response.insert("id".to_owned(), Value::from(native.clone()));
+            }
+            None => {
+                response.remove("id");
+            }
+        }
         parts.push(part);
     }
     parts.extend(other_parts);

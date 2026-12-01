@@ -134,10 +134,13 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   whenever Jev is unavailable). Capability lookups go through
   `models::resolve`.
 - Gemini 4 Neon and Carbon appear in the paid catalog only when the
-  runtime has a dedicated client. The runtime requires complete private
-  same-model replay metadata for each prior assistant turn and rejects
-  compacted or incompatible histories. It skips compaction while either
-  model is selected.
+  runtime has a dedicated client.
+- Every Gemini turn, Auto's included, replays the session's private
+  signature state (`domain/gemini_replay.rs`, stored by
+  `outbound/gemini_replay.rs` for 7 days and at most
+  `MAX_GEMINI_SESSION_REPLAY_BYTES` per session). Turns without valid state
+  (older, expired, compacted, another model's, or opened by the opener's line)
+  replay unsigned; nothing refuses a turn for replay.
 - Owners with the `auto-skills` flag route each turn's request to their skills
   (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per

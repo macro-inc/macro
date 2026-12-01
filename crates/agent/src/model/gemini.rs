@@ -1,4 +1,4 @@
-use super::gemini_replay::Gemini4ReplaySession;
+use super::gemini_replay::GeminiReplaySession;
 use crate::model::types::Model;
 use rig_core::completion::{
     CompletionError, CompletionModel, CompletionRequest, CompletionResponse,
@@ -53,7 +53,7 @@ impl Gemini4Client {
 
     pub(crate) fn bind(
         &self,
-        replay: Gemini4ReplaySession,
+        replay: GeminiReplaySession,
     ) -> Result<gemini::Client<super::metering_http::MeteredHttpClient>, crate::AgentError> {
         gemini_4_client(
             self.http.clone(),
@@ -82,15 +82,18 @@ pub(super) fn gemini_4_client<H: HttpClientExt + Clone + 'static>(
     http: H,
     key: HeaderValue,
     models: &'static [&'static str],
-    replay: Option<Gemini4ReplaySession>,
+    replay: Option<GeminiReplaySession>,
 ) -> Result<gemini::Client<super::metering_http::MeteredHttpClient<H>>, crate::AgentError> {
     use super::metering::WireProtocol;
     use super::metering_http::MeteredHttpClient;
 
     // The shared Gemini override may point at a local emulator.
     let base_url = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
-    let transport = MeteredHttpClient::new(http, "google", WireProtocol::Gemini)
-        .with_gemini_4_key(key, models, replay);
+    let mut transport =
+        MeteredHttpClient::new(http, "google", WireProtocol::Gemini).with_gemini_4_key(key, models);
+    if let Some(replay) = replay {
+        transport = transport.with_gemini_replay(replay);
+    }
     Ok(gemini::Client::builder()
         // Rig puts this literal in the URL. The transport removes it and sends
         // the dedicated credential as a sensitive header.

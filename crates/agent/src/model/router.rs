@@ -38,6 +38,7 @@ use tracing::Instrument as _;
 use super::anthropic::{AnthropicModel, DeferredTools, LaidOutModel, SessionLayout};
 use super::anthropic_prompt_layout::AnthropicPromptLayout;
 use super::gemini::{GeminiCompletionModel, GeminiModel, requires_gemini_4_client};
+use super::gemini_replay::GeminiReplaySession;
 use super::metering::{MeteringContext, WireProtocol};
 use super::metering_http::MeteredHttpClient;
 use super::openai::{CompatibleCompletionModel, OpenAiChatCompletionsModel, OpenAiResponsesModel};
@@ -395,8 +396,14 @@ pub struct ModelRouter<H = ReqwestClient> {
     gemini: Option<Arc<gemini::Client<H>>>,
     gemini_4: Option<Arc<gemini::Client<H>>>,
     gemini_4_models: &'static [&'static str],
+    /// Builds the shared Gemini client again for one turn's signature replay.
+    gemini_replay: Option<GeminiReplayClient<H>>,
     openai_compatible: HashMap<String, Arc<openai::CompletionsClient<H>>>,
 }
+
+/// Builds a shared-credential Gemini client bound to one turn's replay state.
+type GeminiReplayClient<H> =
+    Arc<dyn Fn(GeminiReplaySession) -> Result<gemini::Client<H>, AgentError> + Send + Sync>;
 
 impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
     /// Build a router over native Anthropic and OpenAI Responses clients, with
@@ -412,6 +419,7 @@ impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
             gemini: None,
             gemini_4: None,
             gemini_4_models: &[],
+            gemini_replay: None,
             openai_compatible: HashMap::new(),
         }
     }
@@ -455,17 +463,26 @@ impl ModelRouter {
         // so tool-call thought signatures survive the multi-step tool loop.
         // Google's host unless `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` names
         // `crates/model_emulator`, which a local stack runs in its place.
-        let gemini = gemini::Client::builder()
-            .api_key(env.google_generative_ai_api_key.to_string())
-            .base_url(GoogleGenerativeAiApiUrl::new()?.as_str())
-            .http_client(MeteredHttpClient::new(
-                http.clone(),
-                GOOGLE_PROVIDER,
-                WireProtocol::Gemini,
-            ))
-            .build()?;
+        let gemini_key = env.google_generative_ai_api_key.to_string();
+        let gemini_url = GoogleGenerativeAiApiUrl::new()?;
+        let gemini_http = http.clone();
+        let build_gemini = move |replay: Option<GeminiReplaySession>| {
+            let mut transport =
+                MeteredHttpClient::new(gemini_http.clone(), GOOGLE_PROVIDER, WireProtocol::Gemini);
+            if let Some(replay) = replay {
+                transport = transport.with_gemini_replay(replay);
+            }
+            gemini::Client::builder()
+                .api_key(gemini_key.clone())
+                .base_url(gemini_url.as_str())
+                .http_client(transport)
+                .build()
+                .map_err(AgentError::from)
+        };
+        let gemini = build_gemini(None)?;
         ModelRouter::new(anthropic, openai)
             .with_gemini_client(gemini)
+            .with_gemini_replay_client(Arc::new(move |replay| build_gemini(Some(replay))))
             .with_openai_provider(CEREBRAS_PROVIDER, CEREBRAS_BASE_URL, &env.cerebras_api_key)?
             .with_openai_provider(
                 FIREWORKS_PROVIDER,
@@ -493,6 +510,26 @@ impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
     pub fn with_gemini_client(mut self, client: gemini::Client<H>) -> Self {
         self.gemini = Some(Arc::new(client));
         self
+    }
+
+    /// Let turns rebuild the shared Gemini client around their replay state.
+    pub(crate) fn with_gemini_replay_client(mut self, build: GeminiReplayClient<H>) -> Self {
+        self.gemini_replay = Some(build);
+        self
+    }
+
+    /// This router with the shared Gemini client bound to one turn's replay.
+    pub(crate) fn with_gemini_replay(
+        &self,
+        replay: GeminiReplaySession,
+    ) -> Result<Self, AgentError> {
+        let build = self
+            .gemini_replay
+            .as_ref()
+            .ok_or_else(|| AgentError::UnknownModel(GOOGLE_PROVIDER.to_owned()))?;
+        let mut router = self.clone();
+        router.gemini = Some(Arc::new(build(replay)?));
+        Ok(router)
     }
 
     /// Bind the separate native client used exclusively by the Gemini 4 catalog.

@@ -177,7 +177,7 @@ async fn record<Engine: TurnEngine, Out>(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -1939,7 +1939,7 @@ async fn serve_with_mcp(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2000,7 +2000,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2094,7 +2094,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2203,7 +2203,7 @@ where
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2904,7 +2904,7 @@ async fn effort_is_validated_and_model_changes_return_complete_options() {
 }
 
 #[tokio::test]
-async fn gemini_4_turns_require_the_paid_enabled_catalog_and_replayable_history() {
+async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
     use crate::domain::model_access::ModelAccess;
 
     struct CatalogEngine(ScriptedEngine, Vec<&'static str>);
@@ -2962,7 +2962,8 @@ async fn gemini_4_turns_require_the_paid_enabled_catalog_and_replayable_history(
                     .block_task()
                     .await;
                 assert_eq!(selection.is_ok(), allowed);
-                assert_eq!(summary_cancel.is_cancelled(), allowed);
+                // Compaction runs on Gemini like any other model.
+                assert!(!summary_cancel.is_cancelled());
                 if allowed {
                     state
                         .store
@@ -2970,40 +2971,26 @@ async fn gemini_4_turns_require_the_paid_enabled_catalog_and_replayable_history(
                         .unwrap()
                         .history
                         .push(HistoryEntry::Summary("A prior Hydrogen summary".to_owned()));
-                    let compacted = connection
-                        .send_request(text_prompt(&session, "prior compacted history"))
-                        .block_task()
-                        .await;
-                    assert!(compacted.is_err());
-                    assert!(engine.0.requests().is_empty());
-                    state
-                        .store
-                        .get_mut(&state.session_id)
-                        .unwrap()
-                        .history
-                        .clear();
-
-                    let incomplete = connection
-                        .send_request(text_prompt(
-                            &session,
-                            "text-only response missing its capture",
-                        ))
-                        .block_task()
-                        .await
-                        .unwrap_err();
-                    assert!(format!("{incomplete:?}").contains("Unable to capture Gemini 4"));
-                    assert_eq!(engine.0.requests()[0].model, agent::GEMINI_4_NEON);
+                    // Compacted history replays unsigned instead of refusing.
+                    prompt(&connection, &session, "prior compacted history").await;
+                    let request = &engine.0.requests()[0];
+                    assert_eq!(request.model, agent::GEMINI_4_NEON);
+                    assert!(request.gemini);
+                    // A turn whose engine never captured replay state still
+                    // stands; the next turn replays it unsigned.
+                    prompt(&connection, &session, "response missing its capture").await;
+                    assert_eq!(engine.0.requests().len(), 2);
                 } else {
                     // A cold attach can restore a previously selected model.
                     state.store.get_mut(&state.session_id).unwrap().model =
                         agent::GEMINI_4_NEON.to_owned();
                 }
                 let result = connection
-                    .send_request(text_prompt(&session, "refused"))
+                    .send_request(text_prompt(&session, "refused unless paid"))
                     .block_task()
                     .await;
-                assert!(result.is_err());
-                assert_eq!(engine.0.requests().len(), usize::from(allowed));
+                assert_eq!(result.is_ok(), allowed);
+                assert_eq!(engine.0.requests().len(), 3 * usize::from(allowed));
                 if allowed {
                     *access.result.lock().unwrap() = Ok(ModelAccess::Free);
                     let resumed = connection
@@ -3023,7 +3010,7 @@ async fn gemini_4_turns_require_the_paid_enabled_catalog_and_replayable_history(
                         .block_task()
                         .await;
                     assert!(refused.is_err());
-                    assert_eq!(engine.0.requests().len(), 1);
+                    assert_eq!(engine.0.requests().len(), 3);
 
                     connection
                         .send_request(SetSessionConfigOptionRequest::new(
@@ -3035,9 +3022,12 @@ async fn gemini_4_turns_require_the_paid_enabled_catalog_and_replayable_history(
                         .await
                         .unwrap();
                     prompt(&connection, &session, "explicitly changed").await;
+                    let changed = &engine.0.requests()[3];
+                    assert_eq!(changed.model, chat::domain::models::FREE_MODEL);
+                    // The free model is Gemini too, so it gets replay history.
                     assert_eq!(
-                        engine.0.requests()[1].model,
-                        chat::domain::models::FREE_MODEL
+                        changed.gemini,
+                        agent::is_gemini_model(chat::domain::models::FREE_MODEL)
                     );
                 }
             },
@@ -3389,7 +3379,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
-        gemini_4_replays: None,
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,

@@ -35,8 +35,10 @@ pub struct AgentIdentity {
 
 /// Everything one conversational turn needs.
 pub struct TurnRequest {
-    /// Native signed history for a Gemini 4 turn.
-    pub gemini_4_replay: Option<agent::Gemini4ReplaySession>,
+    /// The history as a Gemini model replays it, when the turn may run on
+    /// one. The engine uses it in place of `messages` once it has chosen a
+    /// Gemini model.
+    pub gemini: Option<crate::domain::gemini_replay::GeminiTurn>,
     /// Whether the turn answers the user or condenses their conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.

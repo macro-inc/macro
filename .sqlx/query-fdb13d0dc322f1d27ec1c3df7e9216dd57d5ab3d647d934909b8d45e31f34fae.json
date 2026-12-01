@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM agent_session_gemini_4_replay\n            WHERE agent_session_id = $1 AND request_id IN (\n                SELECT request_id FROM (\n                    SELECT request_id, sum(octet_length(replay::text)) OVER (\n                        ORDER BY created_at DESC, request_id DESC\n                    ) AS newer_bytes\n                    FROM agent_session_gemini_4_replay\n                    WHERE agent_session_id = $1\n                ) AS ranked\n                WHERE newer_bytes > $2\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fdb13d0dc322f1d27ec1c3df7e9216dd57d5ab3d647d934909b8d45e31f34fae"
+}
