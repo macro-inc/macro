@@ -8,6 +8,7 @@ import {
   useViewTabHotkeys,
   ViewShell,
 } from '@app/components/view-shell';
+import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
 import { projectClaim } from '@app/features/projects/project-content';
@@ -256,6 +257,8 @@ export function NotificationsView(props: NotificationsViewProps) {
       : undefined;
 
   const orchestrator = useGlobalBlockOrchestrator();
+  // Desktop and wide touch show a row beside the list; a phone opens it.
+  const previewsInline = useInlinePreviewLayout();
   const guard = createPreviewSelectionGuard();
   const selection = createInboxSelection(rows, props.shownRow);
   // A live update rebuilds the target; an unchanged one keeps its identity,
@@ -334,13 +337,13 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   // Back and forward change the shown row too; the preview claims what it
-  // shows, and yields to another split that already shows it. Touch has no
+  // shows, and yields to another split that already shows it. A phone has no
   // preview to claim for.
   createEffect(
     on(
       previewTarget,
       (target, previous) => {
-        if (isTouchDevice()) return;
+        if (!previewsInline()) return;
         if (
           target?.blockType === previous?.blockType &&
           target?.blockId === previous?.blockId
@@ -358,6 +361,22 @@ export function NotificationsView(props: NotificationsViewProps) {
   /** Leave what the content area shows for the list. */
   const closePreview = (history: HistoryOptions = {}) =>
     selection.clear(history);
+  // Folding a wide touch screen leaves one pane: the row shown beside the
+  // list opens in its place, as a phone opens it, and Back returns here.
+  createEffect(
+    on(
+      previewsInline,
+      (inline, wasInline) => {
+        if (inline || !wasInline || !isTouchDevice()) return;
+        const row = selection.selected();
+        if (!row) return;
+        const notification = selection.selectedNotification();
+        closePreview({ replace: true });
+        props.onOpen(row, { newSplit: false, notification });
+      },
+      { defer: true }
+    )
+  );
   // A click or Enter on a conversation's row hands its composer focus, also
   // when the preview already shows it; browsing the list keeps focus here.
   const [composerFocus, setComposerFocus] = createSignal<{
@@ -400,7 +419,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       const notification = notificationOf(item);
       previewAfterMove.clear();
       // Phones show one pane: open in place.
-      if (isTouchDevice()) {
+      if (!previewsInline()) {
         markSeen(row);
         props.onOpen(row, { newSplit: false, notification });
         return;
@@ -975,70 +994,141 @@ export function NotificationsView(props: NotificationsViewProps) {
     </>
   );
 
-  const touchLayout = () => (
-    <ViewShell.Root aside={false} main={{ min: 224 }}>
-      <ViewShell.Main>
-        <div
-          ref={setListFrame}
-          class="relative flex size-full min-h-0 min-w-0 flex-col"
-          style={{
-            '--mobile-content-inset-top':
-              'calc(var(--safe-top, 0px) + 3.75rem)',
-          }}
-        >
-          <header class="pointer-events-none absolute inset-x-0 top-0 z-split-panel-chrome flex shrink-0 flex-col px-(--mobile-chrome-gutter) pt-[calc(var(--safe-top,0px)+0.5rem)]">
-            <InboxStatusPills
-              status={filters.filters().status}
-              onChange={filters.setStatus}
-              leading={
-                <>
-                  <InboxFilterDrawer {...filterControls} />
-                  <InboxClearDrawer
-                    unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
-                    onClear={clear}
+  /** What a row shows beside the list: its block, a project, or an event. */
+  const previewPane = () => (
+    <NotificationsCalendarPaneProvider
+      value={{ refocus: props.calendarPreview.refocus }}
+    >
+      {/* A calendar event shows under the view's calendar route,
+        which loads lazily: suspend only this pane, so the list
+        keeps its place. */}
+      <Suspense>
+        <SplitRouter.Outlet
+          fallback={() => (
+            <Switch fallback={<NotificationsNoneSelected />}>
+              <Match
+                when={
+                  previewTarget()?.blockType === 'initiative' && previewTarget()
+                }
+              >
+                {(target) => (
+                  <InboxProjectPreview
+                    target={target()}
+                    navigationRequest={selection.navigationRequest()}
+                    splitPanelContext={panel}
+                    onDelete={() => closePreview()}
                   />
-                </>
-              }
-            />
-          </header>
-          <PullToRefresh
-            scrollContainer={() => viewport() ?? listFrame()}
-            onRefresh={inbox.refresh}
-          />
-          <SwipableRowProvider
-            container={viewport}
-            setCollapseEntity={setCollapseCard}
-            setExpandEntity={setExpandCard}
-            canSwipeLeft={(id) =>
-              rowsById().has(id) || stackItemOf(id) !== undefined
-            }
-            onSwipeLeft={(id) => {
-              const row = rowsById().get(id);
-              if (row) {
-                markDone([row]);
-                return;
-              }
-              const place = stackItemOf(id);
-              const stackRow = rowOf(place);
-              const notification = notificationOf(place);
-              if (stackRow && notification) {
-                markNotificationDone(stackRow, notification);
-              }
-            }}
-          >
-            <div
-              role="grid"
-              aria-label={t('nav.notifications')}
-              class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-            >
-              {listBody()}
-            </div>
-          </SwipableRowProvider>
-          <MobileTopEdgeFade />
+                )}
+              </Match>
+              <Match when={previewTarget()}>
+                <PreviewPanel
+                  target={previewTarget()}
+                  navigationRequest={selection.navigationRequest()}
+                  focusRequest={previewComposerFocus()}
+                  onEscapeToList={focusList}
+                  orchestrator={orchestrator}
+                  splitPanelContext={panel}
+                />
+              </Match>
+            </Switch>
+          )}
+        />
+      </Suspense>
+    </NotificationsCalendarPaneProvider>
+  );
+
+  const touchList = () => (
+    <div
+      ref={setListFrame}
+      class="relative flex size-full min-h-0 min-w-0 flex-col"
+      style={{
+        '--mobile-content-inset-top': 'calc(var(--safe-top, 0px) + 3.75rem)',
+      }}
+    >
+      <header class="pointer-events-none absolute inset-x-0 top-0 z-split-panel-chrome flex shrink-0 items-center gap-2 px-(--mobile-chrome-gutter) pt-[calc(var(--safe-top,0px)+0.5rem)]">
+        <InboxStatusPills
+          status={filters.filters().status}
+          onChange={filters.setStatus}
+          leading={
+            <>
+              <ViewShell.PaneTitle>
+                {t('nav.notifications')}
+              </ViewShell.PaneTitle>
+              <InboxFilterDrawer {...filterControls} />
+              <InboxClearDrawer
+                unreadOnly={filters.filters().status === 'unread'}
+                isShown={filters.isShown}
+                onClear={clear}
+              />
+            </>
+          }
+        />
+        <ViewShell.HidePaneButton />
+      </header>
+      <PullToRefresh
+        scrollContainer={() => viewport() ?? listFrame()}
+        onRefresh={inbox.refresh}
+      />
+      <SwipableRowProvider
+        container={viewport}
+        setCollapseEntity={setCollapseCard}
+        setExpandEntity={setExpandCard}
+        canSwipeLeft={(id) =>
+          rowsById().has(id) || stackItemOf(id) !== undefined
+        }
+        onSwipeLeft={(id) => {
+          const row = rowsById().get(id);
+          if (row) {
+            markDone([row]);
+            return;
+          }
+          const place = stackItemOf(id);
+          const stackRow = rowOf(place);
+          const notification = notificationOf(place);
+          if (stackRow && notification) {
+            markNotificationDone(stackRow, notification);
+          }
+        }}
+      >
+        <div
+          role="grid"
+          aria-label={t('nav.notifications')}
+          class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          {listBody()}
         </div>
-      </ViewShell.Main>
-    </ViewShell.Root>
+      </SwipableRowProvider>
+      <MobileTopEdgeFade />
+    </div>
+  );
+
+  // A phone shows the list alone and opens a row in place; wide touch shows
+  // the row beside the list, which collapses as other wide-touch lists do.
+  const touchLayout = () => (
+    <Show
+      when={previewsInline()}
+      fallback={
+        <ViewShell.Root aside={false} main={{ min: 224 }}>
+          <ViewShell.Main>{touchList()}</ViewShell.Main>
+        </ViewShell.Root>
+      }
+    >
+      <ViewShell.Root
+        asidePreferenceKey="notifications"
+        titledLeftPane
+        mainEmpty={
+          previewTarget() === undefined && !props.calendarPreview.isOpen()
+        }
+        aside={{ preserveDuringResize: false }}
+        main={{ preferredWidth: 640, min: 224 }}
+        resizable
+      >
+        <ViewShell.Aside class="flex flex-col bg-panel">
+          {touchList()}
+        </ViewShell.Aside>
+        <ViewShell.Main class="overflow-hidden">{previewPane()}</ViewShell.Main>
+      </ViewShell.Root>
+    </Show>
   );
 
   // One editor renders every card's text; without it each line of each card
@@ -1100,46 +1190,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                   </div>
                 </ViewShell.Aside>
                 <ViewShell.Main class="overflow-hidden">
-                  <NotificationsCalendarPaneProvider
-                    value={{ refocus: props.calendarPreview.refocus }}
-                  >
-                    {/* A calendar event shows under the view's calendar route,
-                      which loads lazily: suspend only this pane, so the list
-                      keeps its place. */}
-                    <Suspense>
-                      <SplitRouter.Outlet
-                        fallback={() => (
-                          <Switch fallback={<NotificationsNoneSelected />}>
-                            <Match
-                              when={
-                                previewTarget()?.blockType === 'initiative' &&
-                                previewTarget()
-                              }
-                            >
-                              {(target) => (
-                                <InboxProjectPreview
-                                  target={target()}
-                                  navigationRequest={selection.navigationRequest()}
-                                  splitPanelContext={panel}
-                                  onDelete={() => closePreview()}
-                                />
-                              )}
-                            </Match>
-                            <Match when={previewTarget()}>
-                              <PreviewPanel
-                                target={previewTarget()}
-                                navigationRequest={selection.navigationRequest()}
-                                focusRequest={previewComposerFocus()}
-                                onEscapeToList={focusList}
-                                orchestrator={orchestrator}
-                                splitPanelContext={panel}
-                              />
-                            </Match>
-                          </Switch>
-                        )}
-                      />
-                    </Suspense>
-                  </NotificationsCalendarPaneProvider>
+                  {previewPane()}
                 </ViewShell.Main>
               </ViewShell.Root>
             </div>

@@ -372,7 +372,21 @@ render(
             notificationSource={
               { mutedEntities: () => [] } as unknown as NotificationSource
             }
-            blockOrchestrator={{} as BlockOrchestrator}
+            // A previewed row shows a stand-in for its block.
+            blockOrchestrator={
+              {
+                createBlockInstance: (type: string, id: string) => ({
+                  type,
+                  id,
+                  element: () => (
+                    <p data-testid="preview-block">
+                      {type} {id}
+                    </p>
+                  ),
+                }),
+                getBlockHandle: async () => undefined,
+              } as unknown as BlockOrchestrator
+            }
           >
             <EntityProvider>
               <UserContextProvider>

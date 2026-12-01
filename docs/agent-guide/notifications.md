@@ -175,16 +175,21 @@ Notifications**, which decides what is delivered at all (including push and
 email). Touch has no Display options and always shows full rows.
 
 On touch devices the dock's bell (**Notifications**) opens this view with the
-flag on, as the list alone under the floating controls Home, Email, Tasks and Drive
-use: the filter drawer (Type), then All and Unread pills. Rows keep the same anatomy with 44px targets
+flag on, as a list under the floating controls Home, Email, Tasks and Drive
+use: the filter drawer (Type), then All and Unread pills. Above 720px on touch
+(a tablet, an unfolded foldable) the list docks beside a preview pane, as on
+desktop: the row's header names **Notifications** and, once a row shows, ends
+with **Hide side pane** (see [navigation](navigation.md)). Folding with a row
+shown opens it in place, as a phone does. Rows keep the same anatomy with 44px targets
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
-out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
+out. A tablet keeps the desktop's sizes. Above 720px, tapping a row or an unfolded
+notification previews it beside the list; at phone width it opens
 full-screen in place (a company's or contact's Discussion row at its message, as the
 desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
-so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
+so the rows below slide up; with reduced motion it leaves at once. Hover controls are desktop-only, and the preview pane needs a desktop or a touch screen wider than 720px. The
 dock keeps the bell active while the view shows.
 
 The list updates live, without a reload, and a live change never remounts a row:
