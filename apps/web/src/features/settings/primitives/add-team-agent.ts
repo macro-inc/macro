@@ -74,7 +74,9 @@ export function useAddTeamAgent(options: {
     span: Span,
     ending: AddAgentEnding,
     agent: TeamAgent,
-    attempt: number
+    attempt: number,
+    /** On the admin's own machine: nothing was bought, nothing to undo. */
+    own = false
   ) => {
     span.setAttr('add.waits_for', ADD_AGENT_WAITS_FOR);
     span.setAttr('add.observed', !disposed);
@@ -85,6 +87,21 @@ export function useAddTeamAgent(options: {
       return;
     }
     span.setAttr('add.outcome', ending);
+    if (own) {
+      match(ending)
+        // Its DM's setup card says where it is, including a failed start
+        // on the machine, which the machine retries or the admin fixes.
+        .with('online', 'slow', 'failed', () =>
+          options.onAdded({ agent, online: ending === 'online' })
+        )
+        // Removed while it started: there is nothing of it to show.
+        .with('gone', () => {
+          setPurchaseKey(crypto.randomUUID());
+          setState({ kind: 'refused', reason: 'unknown' });
+        })
+        .exhaustive();
+      return;
+    }
     match(ending)
       .with('online', 'slow', () =>
         options.onAdded({ agent, online: ending === 'online' })
@@ -156,7 +173,7 @@ export function useAddTeamAgent(options: {
         })
       );
       phase = 'idle';
-      finish(span, ending, agent, 1);
+      finish(span, ending, agent, 1, !!request.computer);
       await recordAgentTelemetryId(span, agent.userId);
     });
   };

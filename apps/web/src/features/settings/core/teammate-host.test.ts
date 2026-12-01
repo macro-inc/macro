@@ -45,9 +45,12 @@ describe('pickedHost', () => {
     expect(pickedHost(hosts, 'b')).toBe('b');
   });
 
-  it('falls back to the first machine that can', () => {
+  it('starts on the first machine that can when none was chosen', () => {
     expect(pickedHost(hosts, undefined)).toBe('a');
-    expect(pickedHost(hosts, 'off')).toBe('a');
+  });
+
+  it('never swaps a chosen machine that stopped being able for another', () => {
+    expect(pickedHost(hosts, 'off')).toBe(undefined);
   });
 
   it('picks nothing when none can', () => {

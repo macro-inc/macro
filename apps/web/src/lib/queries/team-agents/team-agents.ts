@@ -89,15 +89,22 @@ export function useTeammateHostsQuery(teamId: Accessor<string>) {
     enabled: !!teamId(),
     retry: false,
     refetchInterval: HOSTS_POLL_MS,
-    queryFn: async () => {
-      const result = await teamAgentsClient.hosts();
-      if (
-        result.isErr() &&
-        result.error.some((error) => error.code === 'FORBIDDEN')
-      )
-        return [];
-      return (await throwOnErr(() => Promise.resolve(result))).hosts;
-    },
+    queryFn: () =>
+      Telemetry.span('team-agent.hosts', async (span) => {
+        const result = await teamAgentsClient.hosts();
+        if (result.isOk()) {
+          span.setAttr('hosts.count', result.value.hosts.length);
+          return result.value.hosts;
+        }
+        // Not enabled for this admin: only a Macro computer is offered.
+        if (result.error.some((error) => error.code === 'FORBIDDEN')) {
+          span.setAttr('hosts.enabled', false);
+          return [];
+        }
+        // Anything else is a failure the dialog shows, with Try again.
+        span.error("Couldn't read the admin's machines");
+        return (await throwOnErr(() => Promise.resolve(result))).hosts;
+      }),
   }));
 }
 

@@ -40,6 +40,8 @@ export function InviteAgentPanel(props: {
       offersFailed={offers.isError}
       onRetryOffers={() => fireAndForget(offers.refetch(), 'team-agent.offers')}
       hosts={hosts.data}
+      hostsFailed={hosts.isError}
+      onRetryHosts={() => fireAndForget(hosts.refetch(), 'team-agent.hosts')}
       state={add.state()}
       purchaseKey={add.purchaseKey()}
       initialName={draft.initial?.name}

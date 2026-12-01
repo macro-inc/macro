@@ -129,3 +129,32 @@ it('finishes Add even when the agent id cannot be hashed', async () => {
   expect(mocks.attributes.get('add.outcome')).toBe('online');
   expect(mocks.attributes.has('agent.user_id')).toBe(false);
 });
+
+it('closes into the DM when an agent on your own machine fails to start, with nothing to refund', async () => {
+  const own = { ...AGENT, computerId: null };
+  mocks.mutateAsync.mockResolvedValue(own);
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...own, status: 'failed' }],
+  });
+  const onAdded = vi.fn();
+
+  let state: (() => { kind: string }) | undefined;
+  await createRoot((dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
+    state = hook.state;
+    return hook
+      .add(
+        {
+          name: 'Sam Rivera',
+          purchaseKey: 'invite-1',
+          computer: { kind: 'own', harnessId: 'desktop' },
+        },
+        undefined
+      )
+      .finally(dispose);
+  });
+
+  expect(onAdded).toHaveBeenCalledWith({ agent: own, online: false });
+  expect(state?.().kind).not.toBe('refunded');
+  expect(mocks.attributes.get('computer.own')).toBe(true);
+});

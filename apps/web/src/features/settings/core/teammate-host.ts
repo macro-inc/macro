@@ -35,12 +35,16 @@ export function hostStatusText(
   );
 }
 
-/** The machine to start on: the chosen one while it can host, else the first that can. */
+/**
+ * The machine to start on: the one the admin chose while it can host, never
+ * another in its place; with none chosen, the first that can.
+ */
 export function pickedHost(
   hosts: readonly Pick<TeammateHost, 'harnessId' | 'eligibility'>[],
   chosen: string | undefined
 ): string | undefined {
   const ready = hosts.filter((host) => host.eligibility.ok);
-  if (chosen && ready.some((host) => host.harnessId === chosen)) return chosen;
+  if (chosen)
+    return ready.some((host) => host.harnessId === chosen) ? chosen : undefined;
   return ready[0]?.harnessId;
 }

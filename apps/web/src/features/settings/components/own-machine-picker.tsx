@@ -16,12 +16,7 @@ export function OwnMachinePicker(props: {
   return (
     <fieldset class="flex min-w-0 flex-col gap-2">
       <legend class="sr-only">{t('teamAgents.ownMachineLegend')}</legend>
-      <For
-        each={props.hosts}
-        fallback={
-          <p class="text-sm text-ink-muted">{t('teamAgents.noOwnMachines')}</p>
-        }
-      >
+      <For each={props.hosts}>
         {(host) => (
           <ChoiceRow
             name="macro-agent-own-machine"

@@ -34,9 +34,9 @@ export default {
   ownMachineLegend: 'Your computers',
   ownMachineTrust:
     "The agent runs on your computer, in a locked-down container that can't read your files or reach your local network. It uses your computer's CPU, memory and internet while it works, and is offline when the computer is.",
-  noOwnMachine: 'Pick one of your computers.',
-  noOwnMachines:
-    'No paired computers yet. Pair one with macrod, then come back.',
+  noOwnMachine:
+    "Pick one of your computers that's ready. The one you picked can't run the agent right now.",
+  hostsFailed: "Couldn't check your own computers.",
   hostOffline: 'Offline',
   hostNotReported: "Hasn't reported yet",
   hostNoEngine: 'Needs Docker or Podman',

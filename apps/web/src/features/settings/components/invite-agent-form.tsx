@@ -58,6 +58,9 @@ export function InviteAgentForm(props: {
    * Macro computer.
    */
   hosts?: readonly TeammateHost[];
+  /** The machines couldn't be read; the dialog still offers a Macro computer. */
+  hostsFailed?: boolean;
+  onRetryHosts?: () => void;
   state: AddAgentState;
   purchaseKey: string;
   onCancel: () => void;
@@ -91,7 +94,16 @@ export function InviteAgentForm(props: {
   // Add was pressed on My own computer with none that can run it.
   const [hostAsked, setHostAsked] = createSignal(false);
   const hosts = () => props.hosts ?? [];
-  const own = () => where() === 'own' && hosts().length > 0;
+  // While a Macro computer that didn't start can be started again at no
+  // charge, the agent stays on it: Add retries it.
+  const canChooseWhere = () =>
+    hosts().length > 0 && props.state.kind !== 'not_started';
+  const own = () => where() === 'own' && canChooseWhere();
+  // With no machines left, it goes back to a Macro computer for good, so a
+  // later poll that lists one again doesn't flip the choice under the admin.
+  createEffect(() => {
+    if (hosts().length === 0) setWhere('macro');
+  });
   const host = () => pickedHost(hosts(), chosenHost());
   let nameInput: HTMLInputElement | undefined;
 
@@ -238,7 +250,7 @@ export function InviteAgentForm(props: {
 
   // Offered only when the admin has paired machines and may use them.
   const whereChoice = (
-    <Show when={hosts().length > 0}>
+    <Show when={canChooseWhere()}>
       <fieldset class="flex min-w-0 flex-col gap-2">
         <legend class="sr-only">{t('teamAgents.whereLegend')}</legend>
         <ChoiceRow
@@ -328,6 +340,22 @@ export function InviteAgentForm(props: {
       <Show when={own()} fallback={macroComputer}>
         {ownMachine}
       </Show>
+      <Show when={props.hostsFailed && !canChooseWhere()}>
+        <div
+          role="alert"
+          class="flex flex-wrap items-center gap-2 text-xs text-ink-muted"
+        >
+          <span>{t('teamAgents.hostsFailed')}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => props.onRetryHosts?.()}
+          >
+            {t('teamAgents.tryAgain')}
+          </Button>
+        </div>
+      </Show>
     </div>
   );
 
@@ -339,7 +367,8 @@ export function InviteAgentForm(props: {
       class="flex flex-col gap-3 empty:hidden"
     >
       <Switch>
-        <Match when={props.state.kind === 'declined'}>
+        {/* A declined card is about a Macro computer; it isn't shown for one's own. */}
+        <Match when={props.state.kind === 'declined' && !own()}>
           <FailureNotice
             actions={
               <Button

@@ -407,3 +407,80 @@ it('offers only a Macro computer when you have no machines to offer', () => {
   ));
   expect(screen.queryByRole('radio', { name: /My own computer/ })).toBeNull();
 });
+
+it('keeps a Macro computer that did not start, and hides a declined card on your own computer', () => {
+  const noop = () => {};
+  Element.prototype.scrollIntoView = vi.fn();
+  const [state, setState] = createSignal<
+    Parameters<typeof InviteAgentForm>[0]['state']
+  >({ kind: 'declined' });
+  const hosts = [
+    {
+      harnessId: 'desktop',
+      name: 'Desktop',
+      connected: true,
+      experimental: false,
+      eligibility: { ok: true },
+    },
+  ];
+  render(() => (
+    <InviteAgentForm
+      offers={[]}
+      offersFailed={false}
+      onRetryOffers={noop}
+      hosts={hosts}
+      state={state()}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={noop}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+  expect(screen.getByText(/Your card was declined/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('radio', { name: /My own computer/ }));
+  expect(screen.queryByText(/Your card was declined/)).toBeNull();
+
+  // A computer that didn't start is started again by Add, so the choice
+  // of where it runs is gone until then.
+  setState({
+    kind: 'not_started',
+    agent: {
+      userId: 'macro|a@agents.macro.invalid',
+      teamId: 'team-1',
+      name: 'Ada',
+      jobDescription: '',
+      personality: '',
+      createdBy: 'macro|admin@example.com',
+      computerId: 'computer-1',
+      status: 'failed',
+      createdAt: '2026-11-30T16:22:03Z',
+    },
+  });
+  expect(screen.queryByRole('radio', { name: /My own computer/ })).toBeNull();
+});
+
+it("says when your own computers couldn't be checked, with Try again", () => {
+  const noop = () => {};
+  const onRetryHosts = vi.fn();
+  render(() => (
+    <InviteAgentForm
+      offers={[]}
+      offersFailed={false}
+      onRetryOffers={noop}
+      hostsFailed
+      onRetryHosts={onRetryHosts}
+      state={{ kind: 'editing' }}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={noop}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+  expect(screen.getByText("Couldn't check your own computers.")).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(onRetryHosts).toHaveBeenCalled();
+});
