@@ -49,16 +49,24 @@ impl PgComputerRepo {
     }
 
     /// Record `bundle` for `computer` when it is an eligible, unheld
-    /// teammate, tagged with `rollout` when a rollout starts it.
+    /// teammate, tagged with `rollout` when a rollout starts it. A rollout
+    /// start also needs the computer still on the rollout's channel
+    /// (`is_default`: the channel is the default one, which also has the
+    /// computers without a channel); the CLI's does not.
     async fn insert_runtime_update(
         tx: &mut Tx<'_>,
         computer: ComputerId,
         bundle: &RuntimeBundle,
-        rollout: Option<&RolloutBatch>,
+        rollout: Option<(&RolloutBatch, bool)>,
     ) -> Result<Option<Uuid>, PgComputerError> {
-        // The row lock is shared with move creation and the image pass's
-        // transition into its held phase. Read competing operations in the
-        // next statement to see commits from other holders of that lock.
+        let (rollout, is_default) = match rollout {
+            Some((rollout, is_default)) => (Some(rollout), is_default),
+            None => (None, false),
+        };
+        // The row lock is shared with move creation, the image pass's
+        // transition into its held phase and pinning the computer to a
+        // channel. Read competing operations in the next statement to see
+        // commits from other holders of that lock.
         let eligible = sqlx::query_scalar!(
             r#"
             SELECT computer.id FROM hosted_runtime computer
@@ -66,9 +74,13 @@ impl PgComputerRepo {
             WHERE computer.id = $1 AND computer.agent_user_id IS NOT NULL
               AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL
               AND computer.state->'phase'->>'phase' = 'running'
+              AND ($2::text IS NULL OR computer.runtime_channel = $2
+                   OR ($3 AND computer.runtime_channel IS NULL))
             FOR UPDATE OF computer
             "#,
             computer.as_uuid(),
+            rollout.map(|rollout| rollout.channel.as_str()),
+            is_default,
         )
         .fetch_optional(&mut **tx)
         .await?;
@@ -155,9 +167,9 @@ impl RuntimeUpdates for PgComputerRepo {
         // UPDATE leaves the KEY SHARE that pinning a computer to the channel
         // takes free, so a pin (computer row, then channel) cannot deadlock
         // with this (channel, then computer rows).
-        let rolling = sqlx::query_scalar!(
+        let is_default = sqlx::query_scalar!(
             r#"
-            SELECT channel FROM release_channel
+            SELECT is_default FROM release_channel
             WHERE channel = $1 AND paused_at IS NULL
               AND COALESCE(candidate_runtime_version, runtime_version) = $2
             FOR NO KEY UPDATE
@@ -167,13 +179,16 @@ impl RuntimeUpdates for PgComputerRepo {
         )
         .fetch_optional(&mut *tx)
         .await?;
-        if rolling.is_none() {
+        // Membership follows the locked row, not the plan's read: the
+        // default may have moved since.
+        let Some(is_default) = is_default else {
             return Ok(Vec::new());
-        }
+        };
         // Read once per pass: computers of the channel the rollout holds
-        // (one that left the channel no longer fills a batch), its
-        // unsettled updates, which of these computers it already holds, and
-        // which are still on the channel (only those start).
+        // (one that left the channel or is being destroyed no longer fills
+        // a batch), its unsettled updates and which of these computers it
+        // already holds. Each insert rechecks membership under the
+        // computer's row lock.
         let computers: Vec<Uuid> = starts
             .iter()
             .map(|start| start.computer.as_uuid())
@@ -185,20 +200,19 @@ impl RuntimeUpdates for PgComputerRepo {
                  FROM agent_runtime_update attempt
                  JOIN hosted_runtime computer ON computer.id = attempt.computer_id
                  WHERE attempt.channel = $1 AND attempt.release_version = $2
+                   AND computer.agent_user_id IS NOT NULL
+                   AND computer.state->'phase'->>'phase' <> 'destroying'
                    AND (computer.runtime_channel = $1
                         OR ($3 AND computer.runtime_channel IS NULL))) AS "members!",
                 (SELECT count(*) FROM agent_runtime_update
                  WHERE channel = $1 AND release_version = $2 AND outcome IS NULL) AS "in_flight!",
                 (SELECT array_agg(DISTINCT computer_id) FROM agent_runtime_update
                  WHERE channel = $1 AND release_version = $2
-                   AND computer_id = ANY($4)) AS "held_computers",
-                (SELECT array_agg(id) FROM hosted_runtime
-                 WHERE id = ANY($4)
-                   AND (runtime_channel = $1 OR ($3 AND runtime_channel IS NULL))) AS "on_channel"
+                   AND computer_id = ANY($4)) AS "held_computers"
             "#,
             scope.channel.as_str(),
             version,
-            scope.is_default,
+            is_default,
             &computers,
         )
         .fetch_one(&mut *tx)
@@ -210,8 +224,6 @@ impl RuntimeUpdates for PgComputerRepo {
             .unwrap_or_default()
             .into_iter()
             .collect();
-        let on_channel: std::collections::HashSet<Uuid> =
-            counts.on_channel.unwrap_or_default().into_iter().collect();
 
         let mut started = Vec::new();
         for start in starts {
@@ -219,9 +231,7 @@ impl RuntimeUpdates for PgComputerRepo {
                 break;
             }
             let new = !holds.contains(&start.computer.as_uuid());
-            let refused = (new && members >= i64::from(through))
-                || !on_channel.contains(&start.computer.as_uuid())
-                || !start.bundle.valid();
+            let refused = (new && members >= i64::from(through)) || !start.bundle.valid();
             if refused {
                 continue;
             }
@@ -230,9 +240,13 @@ impl RuntimeUpdates for PgComputerRepo {
                 version: scope.version.clone(),
                 batch: start.batch,
             };
-            let id =
-                Self::insert_runtime_update(&mut tx, start.computer, &start.bundle, Some(&rollout))
-                    .await?;
+            let id = Self::insert_runtime_update(
+                &mut tx,
+                start.computer,
+                &start.bundle,
+                Some((&rollout, is_default)),
+            )
+            .await?;
             if id.is_some() {
                 in_flight += 1;
                 if new {
@@ -257,10 +271,16 @@ impl RuntimeUpdates for PgComputerRepo {
         // domain orders them.
         let rows = sqlx::query!(
             r#"
-            SELECT id, computer_id, batch AS "batch!", kind, outcome, finished_at,
-                   fenced_at, back_online_at, deferred_at IS NOT NULL AS "deferred!"
-            FROM agent_runtime_update
-            WHERE channel = $1 AND release_version = $2
+            SELECT attempt.id, attempt.computer_id, attempt.batch AS "batch!", attempt.kind,
+                   attempt.outcome, attempt.finished_at, attempt.fenced_at,
+                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS "deferred!",
+                   EXISTS (
+                       SELECT 1 FROM agent_runtime_update later
+                       WHERE later.computer_id = attempt.computer_id
+                         AND later.id > attempt.id AND later.outcome = 'applied'
+                   ) AS "superseded!"
+            FROM agent_runtime_update attempt
+            WHERE attempt.channel = $1 AND attempt.release_version = $2
             "#,
             channel.as_str(),
             version.to_string(),
@@ -293,6 +313,7 @@ impl RuntimeUpdates for PgComputerRepo {
                     fenced_at: row.fenced_at,
                     back_online_at: row.back_online_at,
                     deferred: row.deferred,
+                    superseded: row.superseded,
                 })
             })
             .collect()

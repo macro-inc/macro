@@ -7,9 +7,11 @@
 //! computers that do not run it yet (a new computer keeps its image's
 //! runtime until then). Each computer belongs to the batch of its first
 //! attempt. A batch starts only once every computer of the batch before it
-//! runs the release, was excluded or is deferred, and its downtime stayed
-//! within the channel's limit; a busy computer is retried in its own batch
-//! after a backoff. A sleeping (hibernated or stopped) computer is deferred:
+//! runs the release, was excluded or is deferred, the batch holds as many
+//! computers as the plan gives it (or no running computer is left to add),
+//! and its downtime stayed within the channel's limit; a busy computer is
+//! retried in its own batch after a backoff, and its update is judged with
+//! that batch's downtime when it lands. A sleeping (hibernated or stopped) computer is deferred:
 //! it blocks no batch and no promotion, and is updated on a later pass once
 //! it runs. A rollback, or a computer held for operator recovery, halts the
 //! channel. When every running computer runs the candidate, or cannot, the
@@ -74,11 +76,9 @@ pub struct ChannelComputer {
 /// A channel's rollout of one release, as storage serializes its starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RolloutScope {
-    /// The channel.
+    /// The channel; storage reads whether it is the default under its
+    /// lock.
     pub channel: ChannelName,
-    /// Whether it is the default channel, which also has the computers
-    /// without a channel of their own.
-    pub is_default: bool,
     /// The release it rolls.
     pub version: Version,
 }
@@ -117,6 +117,10 @@ pub struct RolloutAttempt {
     /// at the claim (it slept between the plan and the claim): no try of
     /// the guest. Every other refusal is the guest's.
     pub deferred: bool,
+    /// A later update of the same computer (another channel's, or the
+    /// CLI's) applied after this one: the computer no longer runs what this
+    /// one applied.
+    pub superseded: bool,
 }
 
 /// What an attempt's outcome means for the rollout.
@@ -241,6 +245,9 @@ pub struct RolloutPlan {
     pub through: u32,
     /// Make the candidate the target.
     pub promote: bool,
+    /// An applied update's agent may still report back, and the channel
+    /// limits downtime: its batch is not judged yet.
+    pub downtime_pending: bool,
     /// The newest batch with an attempt, 0 before the first.
     pub batch: u8,
     /// Where the computers stand.
@@ -289,6 +296,10 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         return Standing::Excluded;
     }
     match disposition {
+        // Another release applied since: roll this one to it again.
+        Disposition::Applied if latest.superseded && !runs_release => {
+            Standing::Due(RuntimeUpdateKind::Update)
+        }
         Disposition::Applied => Standing::Done,
         // Unreachable: `exclusion` takes these.
         Disposition::Excluded => Standing::Excluded,
@@ -351,6 +362,22 @@ pub fn p95(mut values: Vec<i64>) -> Option<i64> {
     values.sort_unstable();
     let rank = (values.len() * 95).div_ceil(100);
     values.get(rank.saturating_sub(1)).copied()
+}
+
+/// Whether `attempt` applied after the channel last resumed and its agent
+/// may still report back within [`BACK_ONLINE_WINDOW`].
+fn awaiting_online(
+    attempt: &RolloutAttempt,
+    resumed_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> bool {
+    attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
+        && new_evidence(attempt, resumed_at)
+        && attempt.fenced_at.is_some()
+        && attempt.back_online_at.is_none()
+        && attempt
+            .finished_at
+            .is_some_and(|finished| now - finished < BACK_ONLINE_WINDOW)
 }
 
 /// A finished batch's downtime, judged against the channel's limit.
@@ -482,10 +509,11 @@ pub fn plan_rollout(
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {
-        let applied = member
-            .attempts
-            .last()
-            .is_some_and(|attempt| attempt.outcome == Some(RuntimeUpdateOutcome::Applied));
+        // Applied and not recorded yet; one another release superseded
+        // since is history, not what the computer runs.
+        let applied = member.attempts.last().is_some_and(|attempt| {
+            attempt.outcome == Some(RuntimeUpdateOutcome::Applied) && !attempt.superseded
+        });
         if applied && member.computer.runtime_version.as_ref() != Some(version) {
             plan.record_applied.push(member.computer.id);
         }
@@ -500,6 +528,11 @@ pub fn plan_rollout(
         }
     }
     plan.counts.computers = members.len();
+    plan.downtime_pending = channel.settings.max_unavailable.is_some()
+        && members
+            .iter()
+            .flat_map(|member| member.attempts.iter())
+            .any(|attempt| awaiting_online(attempt, resumed_at, now));
 
     let current = members.iter().filter_map(Member::batch).max().unwrap_or(0);
     plan.batch = current;
@@ -554,45 +587,54 @@ pub fn plan_rollout(
             .filter(|member| member.batch() == Some(batch))
             .all(Member::settled)
     };
+    // The cumulative number of computers through `batch`, by the plan; past
+    // the plan's last batch (computers that joined later), every computer.
+    let sizes = channel.settings.batches.batch_sizes(members.len());
+    let cumulative = |batch: u8| -> usize { sizes.iter().take(usize::from(batch)).sum() };
+    let assigned = members
+        .iter()
+        .filter(|member| !member.attempts.is_empty())
+        .count();
+    // A batch is full once it holds its share, or once no running computer
+    // is left to add (sleeping ones join a later batch when they wake).
+    let addable = members
+        .iter()
+        .any(|member| member.standing == Standing::Unstarted && member.computer.ready);
+    let full = |batch: u8| assigned >= cumulative(batch) || !addable;
 
-    // The next batch starts once the newest one is complete and its
-    // downtime held.
+    // Every finished batch is judged, the newest and any earlier one whose
+    // late update (a retry after a deferral) landed since. The next batch
+    // starts once the newest is full, finished and within the limit.
     let mut next = current.max(1);
-    let mut judged = current == 0;
-    if current > 0 && complete(current) {
-        match downtime(channel, &batch_attempts(current), resumed_at, now) {
+    let mut newest_judged = false;
+    let mut pending = false;
+    for batch in 1..=current {
+        if !complete(batch) || !full(batch) {
+            continue;
+        }
+        match downtime(channel, &batch_attempts(batch), resumed_at, now) {
             Downtime::Over(p95) => {
                 let limit = channel
                     .settings
                     .max_unavailable
                     .map_or(0, |limit| limit.get());
                 plan.halt = Some(format!(
-                    "p95 unavailable {p95} ms > {limit} ms in batch {current}"
+                    "p95 unavailable {p95} ms > {limit} ms in batch {batch}"
                 ));
                 return plan;
             }
-            Downtime::Pending => {}
-            Downtime::Within => {
-                judged = true;
+            Downtime::Pending => pending = true,
+            Downtime::Within if batch == current => {
+                newest_judged = true;
                 next = current.saturating_add(1);
             }
+            Downtime::Within => {}
         }
     }
+    let judged = current == 0 || (newest_judged && !pending);
 
-    // The cumulative number of computers through `next`, by the plan; past
-    // the plan's last batch (computers that joined later), every computer.
-    let through: usize = channel
-        .settings
-        .batches
-        .batch_sizes(members.len())
-        .iter()
-        .take(usize::from(next))
-        .sum();
+    let through = cumulative(next);
     plan.through = u32::try_from(through).unwrap_or(u32::MAX);
-    let assigned = members
-        .iter()
-        .filter(|member| !member.attempts.is_empty())
-        .count();
     let mut slots = through.saturating_sub(assigned);
     let in_flight = u32::try_from(plan.counts.in_flight).unwrap_or(u32::MAX);
     let mut free = usize::try_from(MAX_IN_FLIGHT.saturating_sub(in_flight)).unwrap_or(0);

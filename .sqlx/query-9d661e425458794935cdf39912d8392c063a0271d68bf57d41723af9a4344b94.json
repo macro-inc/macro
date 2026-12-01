@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, computer_id, batch AS \"batch!\", kind, outcome, finished_at,\n                   fenced_at, back_online_at, deferred_at IS NOT NULL AS \"deferred!\"\n            FROM agent_runtime_update\n            WHERE channel = $1 AND release_version = $2\n            ",
+  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\", attempt.kind,\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\"\n            FROM agent_runtime_update attempt\n            WHERE attempt.channel = $1 AND attempt.release_version = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,11 @@
         "ordinal": 8,
         "name": "deferred!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "superseded!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -64,8 +69,9 @@
       true,
       true,
       true,
+      null,
       null
     ]
   },
-  "hash": "cc21a21a8718f507c473e1c77cee7e5314c5997411b4998f8c3b7d3f963b3d71"
+  "hash": "9d661e425458794935cdf39912d8392c063a0271d68bf57d41723af9a4344b94"
 }

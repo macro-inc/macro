@@ -165,6 +165,20 @@ fn channel(rollout: &Rollout) -> ReleaseChannel {
 struct Pages(Arc<std::sync::Mutex<Vec<String>>>);
 
 impl Pages {
+    /// Capture this thread's pages until the guard drops.
+    fn capture() -> (Self, tracing::subscriber::DefaultGuard) {
+        // With a single live dispatcher, tracing caches a callsite's
+        // interest from whichever thread meets it first, which may be
+        // another test's with no subscriber. A dispatcher that lives for
+        // the whole run keeps every callsite's interest from all of them.
+        static SHARED: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+        SHARED.get_or_init(|| tracing::Dispatch::new(tracing_subscriber::registry()));
+        let pages = Self::default();
+        let guard =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+        (pages, guard)
+    }
+
     fn messages(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
     }
@@ -232,9 +246,7 @@ async fn a_paused_channel_starts_nothing() {
         .await
         .unwrap();
 
-    let pages = Pages::default();
-    let _default =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+    let (pages, _default) = Pages::capture();
 
     rollout.pass().await.unwrap();
     rollout.pass().await.unwrap();
@@ -499,9 +511,7 @@ async fn a_rollback_pauses_the_channel_and_pages_once() {
         now(),
     );
 
-    let pages = Pages::default();
-    let _default =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+    let (pages, _default) = Pages::capture();
     for _ in 0..5 {
         clock.advance(Duration::hours(2));
         rollout.pass().await.unwrap();
@@ -695,9 +705,7 @@ async fn a_held_computer_pauses_the_channel_and_pages_once() {
         .get_mut(&computer(2))
         .unwrap()
         .held_since = Some(now());
-    let pages = Pages::default();
-    let _default =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
+    let (pages, _default) = Pages::capture();
 
     rollout.pass().await.unwrap();
     rollout.pass().await.unwrap();
@@ -894,4 +902,266 @@ async fn the_channel_span_names_the_releases_the_pass_acts_on() {
     assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
     assert_eq!(field("started").as_deref(), Some("1"));
     assert_eq!(field("halted"), None);
+}
+
+#[tokio::test]
+async fn a_batch_larger_than_the_in_flight_cap_fills_before_the_next_starts() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            ..ChannelSettings::default()
+        },
+        10,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+
+    // The first batch has 5; at most 4 run at once.
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), (1..=4).map(computer).collect::<Vec<_>>());
+    let first: Vec<ComputerId> = (1..=4).map(computer).collect();
+    finish(&rollout, &first, RuntimeUpdateOutcome::Applied, now());
+
+    // The fifth still belongs to the first batch: the second waits for it.
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(5)]);
+    assert_eq!(
+        updates(&rollout)
+            .last()
+            .unwrap()
+            .rollout
+            .as_ref()
+            .unwrap()
+            .batch,
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_late_update_of_an_earlier_batch_is_judged_for_downtime() {
+    let (rollout, clock) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            max_unavailable: Some(MaxUnavailableMs::try_new(30_000).unwrap()),
+            ..ChannelSettings::default()
+        },
+        4,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    let stamp = |computer_id: ComputerId, down: i64| {
+        for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
+            if update.computer == computer_id && update.outcome.is_none() {
+                update.fenced_at = Some(clock.now());
+                update.back_online_at = Some(clock.now() + Duration::seconds(down));
+            }
+        }
+    };
+
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1), computer(2)]);
+    // The second slept before its claim: deferred, it holds no batch.
+    for update in rollout.updates.runtime_updates.lock().unwrap().iter_mut() {
+        update.deferred = update.computer == computer(2);
+    }
+    finish(
+        &rollout,
+        &[computer(2)],
+        RuntimeUpdateOutcome::Refused,
+        clock.now(),
+    );
+    set_ready(&rollout, computer(2), false);
+    stamp(computer(1), 20);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        clock.now() + Duration::seconds(30),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(3), computer(4)]);
+
+    // It wakes and is retried in its own batch while the second runs.
+    set_ready(&rollout, computer(2), true);
+    clock.advance(Duration::minutes(5));
+    rollout.pass().await.unwrap();
+    assert_eq!(
+        running(&rollout),
+        vec![computer(3), computer(4), computer(2)]
+    );
+    stamp(computer(2), 45);
+    stamp(computer(3), 20);
+    stamp(computer(4), 20);
+    let all: Vec<ComputerId> = (2..=4).map(computer).collect();
+    finish(
+        &rollout,
+        &all,
+        RuntimeUpdateOutcome::Applied,
+        clock.now() + Duration::seconds(50),
+    );
+
+    rollout.pass().await.unwrap();
+
+    assert_eq!(channel(&rollout).target, None);
+    assert_eq!(
+        channel(&rollout).pause.unwrap().reason.as_str(),
+        "p95 unavailable 45000 ms > 30000 ms in batch 1"
+    );
+}
+
+#[tokio::test]
+async fn an_update_superseded_by_another_release_is_not_recorded_again() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // On another channel it applies 1.2.0, then comes back.
+    let beta = ChannelName::try_new("beta").unwrap();
+    {
+        let mut later = updates(&rollout)[0].clone();
+        later.id = Uuid::now_v7();
+        later.rollout = Some(RolloutBatch {
+            channel: beta,
+            version: version("1.2.0"),
+            batch: 1,
+        });
+        rollout.updates.runtime_updates.lock().unwrap().push(later);
+    }
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(1))
+        .unwrap()
+        .version = Some(version("1.2.0"));
+
+    rollout.pass().await.unwrap();
+
+    // It runs 1.2.0, so the channel rolls its 1.1.0 to it again.
+    assert_eq!(
+        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
+        Some(version("1.2.0"))
+    );
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout).last().unwrap().bundle.version, NEW_SHA);
+}
+
+#[tokio::test]
+async fn a_new_candidate_waits_for_the_targets_updates() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    rollout.pass().await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // A computer joins and gets the target.
+    rollout.channels.add_computer(computer(2));
+    set_ready(&rollout, computer(2), true);
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+
+    // A newer release waits until the target's update finished.
+    publish(&rollout.catalog, "1.2.0", OLD_SHA);
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, None);
+    assert_eq!(running(&rollout), vec![computer(2)]);
+
+    finish(
+        &rollout,
+        &[computer(2)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
+    assert_eq!(
+        rollout.channels.computers.lock().unwrap()[&computer(2)].version,
+        Some(version("1.1.0"))
+    );
+}
+
+#[tokio::test]
+async fn a_followed_candidate_is_replaced_only_once_its_downtime_is_judged() {
+    let (rollout, clock) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            max_unavailable: Some(MaxUnavailableMs::try_new(60_000).unwrap()),
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    rollout.pass().await.unwrap();
+    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    // Applied, but its agent has not reported back yet.
+    publish(&rollout.catalog, "1.2.0", OLD_SHA);
+    clock.advance(Duration::minutes(1));
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+
+    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
+        Some(now() + Duration::seconds(10));
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
+}
+
+#[tokio::test]
+async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::NeedsOperator,
+        now(),
+    );
+    let bundle = updates(&rollout)[0].bundle.clone();
+
+    assert_eq!(
+        rollout
+            .updates
+            .request_runtime_update(computer(1), &bundle)
+            .await
+            .unwrap(),
+        None
+    );
+
+    rollout.updates.runtime_updates.lock().unwrap()[0].cleared = true;
+    assert!(
+        rollout
+            .updates
+            .request_runtime_update(computer(1), &bundle)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

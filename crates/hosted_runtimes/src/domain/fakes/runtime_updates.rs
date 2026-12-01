@@ -42,6 +42,8 @@ pub struct StoredRuntimeUpdate {
     pub finished_at: Option<DateTime<Utc>>,
     /// Refused because its computer was not running at the claim.
     pub deferred: bool,
+    /// A `needs_operator` hold an image upgrade cleared.
+    pub cleared: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -61,6 +63,19 @@ impl StoredRuntimeUpdate {
             rollout: None,
             finished_at: None,
             deferred: false,
+            cleared: false,
+        }
+    }
+}
+
+impl StoredRuntimeUpdate {
+    /// Holds its computer, as Postgres's unique index on unsettled rows:
+    /// while it runs, or while a `needs_operator` hold is not cleared.
+    fn holds(&self) -> bool {
+        match self.outcome {
+            None => true,
+            Some(RuntimeUpdateOutcome::NeedsOperator) => !self.cleared,
+            Some(_) => false,
         }
     }
 }
@@ -93,7 +108,7 @@ impl RuntimeUpdates for FakeRepo {
         let mut updates = self.runtime_updates.lock().unwrap();
         if updates
             .iter()
-            .any(|update| update.computer == computer && update.outcome.is_none())
+            .any(|update| update.computer == computer && update.holds())
         {
             return Ok(None);
         }
@@ -138,7 +153,7 @@ impl RuntimeUpdates for FakeRepo {
             let full = computers.len() >= usize::try_from(through).unwrap_or(usize::MAX);
             let unsettled = updates
                 .iter()
-                .any(|update| update.computer == start.computer && update.outcome.is_none());
+                .any(|update| update.computer == start.computer && update.holds());
             if (new && full) || unsettled || !start.bundle.valid() {
                 continue;
             }
@@ -161,6 +176,13 @@ impl RuntimeUpdates for FakeRepo {
         version: &semver::Version,
     ) -> Result<Vec<RolloutAttempt>, FakeError> {
         let updates = self.runtime_updates.lock().unwrap();
+        let superseded = |update: &StoredRuntimeUpdate| {
+            updates.iter().any(|later| {
+                later.computer == update.computer
+                    && later.id > update.id
+                    && later.outcome == Some(RuntimeUpdateOutcome::Applied)
+            })
+        };
         let mut attempts: Vec<RolloutAttempt> = updates
             .iter()
             .filter_map(|update| {
@@ -176,6 +198,7 @@ impl RuntimeUpdates for FakeRepo {
                         fenced_at: update.fenced_at,
                         back_online_at: update.back_online_at,
                         deferred: update.deferred,
+                        superseded: superseded(update),
                     },
                 )
             })

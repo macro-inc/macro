@@ -29,6 +29,7 @@ fn attempt(n: u128, outcome: RuntimeUpdateOutcome, deferred: bool) -> RolloutAtt
         fenced_at: None,
         back_online_at: None,
         deferred,
+        superseded: false,
     }
 }
 

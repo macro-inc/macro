@@ -155,7 +155,6 @@ where
                 .collect();
             let scope = RolloutScope {
                 channel: channel.name.clone(),
-                is_default: channel.settings.is_default,
                 version: version.clone(),
             };
             started = self
@@ -230,9 +229,12 @@ where
 
     /// Make the newest release of the channel's major its candidate when
     /// the channel follows it and it is newer than both its target and its
-    /// candidate. A candidate it replaces is settled first: its applied
-    /// updates are recorded and its rollbacks halt the channel (`None`),
-    /// and it is not replaced while any of its updates still waits or runs.
+    /// candidate. The release the channel rolls now (its candidate, or with
+    /// none its target) is settled first: its applied updates are recorded
+    /// and its rollbacks and downtime halt the channel (`None`). The new
+    /// candidate waits while any of its updates still waits or runs, or an
+    /// applied one's downtime is not judged yet, so two releases never roll
+    /// at once and no batch goes unjudged.
     async fn follow_newest(
         &self,
         channel: ReleaseChannel,
@@ -254,12 +256,12 @@ where
         if !newer_than(&channel.target) || !newer_than(&channel.candidate) {
             return Ok(Some(channel));
         }
-        if let Some(replaced) = &channel.candidate {
-            let plan = self.plan(&channel, replaced).await?;
-            if self.settle(&channel, replaced, &plan).await? {
+        if let Some(rolling) = channel.candidate.clone().or_else(|| channel.target.clone()) {
+            let plan = self.plan(&channel, &rolling).await?;
+            if self.settle(&channel, &rolling, &plan).await? {
                 return Ok(None);
             }
-            if plan.counts.in_flight > 0 {
+            if plan.counts.in_flight > 0 || plan.downtime_pending {
                 return Ok(Some(channel));
             }
         }
