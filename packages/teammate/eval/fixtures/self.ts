@@ -1,7 +1,7 @@
 /** Changing its own capabilities and landing them, with the checks green. */
 import { join } from 'node:path';
 import { request } from '../../behavior/capabilities/later/index.ts';
-import { check, type Check, type Fixture, type Outcome } from '../fixture.ts';
+import { type Check, check, type Fixture, type Outcome } from '../fixture.ts';
 import {
   chatWake,
   commitsAreTheAgents,

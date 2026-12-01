@@ -5,8 +5,8 @@
  * name; there is no remote, so nothing is pushed and no PR is opened.
  */
 import { module } from '@macro-inc/muppet/core/capability';
-import type * as real from '../../behavior/capabilities/heartbeat/index.ts';
 import type { CommitResult } from '../../behavior/capabilities/heartbeat/commit.ts';
+import type * as real from '../../behavior/capabilities/heartbeat/index.ts';
 import { mirror } from './mirror.ts';
 import { record, type WorldContext } from './state.ts';
 

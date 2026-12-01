@@ -3,13 +3,14 @@
  * from (channels, messages, email, tasks, people), and every effect the
  * brain had on it. Graders read the effects; nothing here talks to Macro.
  */
+
+import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../behavior/agent/claude.ts';
 import type { BrowserPorts } from '../../behavior/capabilities/browser/context.ts';
 import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
-import type { Trace } from '../../behavior/agent/claude.ts';
-import type { Clock } from '@macro-inc/muppet/utilities/time';
 
 /** A message in the fixture's Macro, with where it is. */
 export type Message = Line & {

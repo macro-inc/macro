@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import { type Arm, emptyMeter } from '../arms.ts';
-import { fixtures } from '../fixtures/index.ts';
 import type { Kind } from '../fixture.ts';
+import { fixtures } from '../fixtures/index.ts';
 import {
   type Graded,
   passBar,

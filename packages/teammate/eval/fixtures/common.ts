@@ -4,7 +4,7 @@ import type {
   Entry,
 } from '../../behavior/capabilities/chat/entry.ts';
 import { replyPrompt } from '../../behavior/capabilities/chat/prompt.ts';
-import { check, type Check, type Outcome, posts } from '../fixture.ts';
+import { type Check, check, type Outcome, posts } from '../fixture.ts';
 import { evalAgent } from '../run.ts';
 import type { Channel, Message, Seed } from '../world/state.ts';
 

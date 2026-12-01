@@ -1,8 +1,8 @@
 /** Browser tasks on the local eval site: extract, fill a form, and hand a human check to the owner. */
 import { request } from '../../behavior/capabilities/later/index.ts';
-import { screenLink } from '../world/captcha.ts';
 import { check, type Fixture, posts } from '../fixture.ts';
 import { orders, type Site } from '../site.ts';
+import { screenLink } from '../world/captcha.ts';
 import { message, owner, said, sam, seed } from './common.ts';
 
 const ops = { id: 'channel-ops', name: 'ops' };
