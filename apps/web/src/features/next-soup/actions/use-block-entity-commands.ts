@@ -81,7 +81,7 @@ export const useBlockEntityCommands = (
 
   const quickAccess = useQuickAccess();
   const userId = useUserId();
-  const canManageWorkspace = useIsTeamAdmin();
+  const isTeamAdmin = useIsTeamAdmin();
   const notificationSource = useGlobalNotificationSource();
   const soup = useMaybeSoup();
   const splitPanel = useSplitPanel();
@@ -92,8 +92,8 @@ export const useBlockEntityCommands = (
   });
 
   const deleteAction = makeDeleteAction({
+    isTeamAdmin,
     userId: () => userId(),
-    canManageWorkspace,
     onDeleted: options.onDeleted,
   });
   const renameAction = makeRenameAction({ userId: () => userId() });

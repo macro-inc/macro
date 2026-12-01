@@ -1,6 +1,9 @@
 import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { LiveQuery } from '../../../graphql-cache/exchange/live-query';
+import {
+  LiveQuery,
+  querySnapshot,
+} from '../../../graphql-cache/exchange/live-query';
 import { applyQueryPatches } from '../../../graphql-cache/exchange/query-patches';
 import type { GroupSoupQuery } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
@@ -17,11 +20,11 @@ const mapItem = vi.hoisted(() =>
       .join(','),
   }))
 );
-vi.mock('../../../service-clients/service-storage/graphql-soup', () => ({
-  mapGraphqlSoupItem: mapItem,
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: mapItem,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => (a: { key: string }, b: { key: string }) =>
@@ -41,6 +44,7 @@ function row(
 > {
   return {
     __typename: 'GraphqlSoupDocument',
+    appearance: null,
     id: String(id),
     entityType: 'DOCUMENT',
     displayName: String(id),
@@ -84,12 +88,20 @@ function page(count: number): GroupSoupQuery {
         bins: [
           {
             key: 'a',
+            displayOrder: null,
             label: null,
             totalCount: count,
             nextCursor: null,
             items: Array.from({ length: count }, (_, id) => row(id)),
           },
-          { key: 'b', label: null, totalCount: 0, nextCursor: null, items: [] },
+          {
+            key: 'b',
+            displayOrder: null,
+            label: null,
+            totalCount: 0,
+            nextCursor: null,
+            items: [],
+          },
         ],
       },
     },
@@ -104,7 +116,7 @@ describe('grouped Soup projections', () => {
         const initial = page(1000);
         const view = new LiveQuery(initial);
         const projected = createGraphqlGroupedSoupProjection(
-          () => view.data as GroupSoupQuery,
+          () => querySnapshot(view.data) as GroupSoupQuery,
           () => ({ type: 'property', propertyDefinitionId: 'status' }),
           () => ({})
         );

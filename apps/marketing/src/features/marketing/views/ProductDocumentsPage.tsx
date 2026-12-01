@@ -1,22 +1,11 @@
 import { setPageSeo } from '../../../app/utils/utilSeo';
 import { FeatureComparisons } from '../components/comparisons/FeatureComparisons';
-import { DemoInteractionBoundary } from '../components/DemoInteractionBoundary';
-import { DocumentOrganizationDemo } from '../components/documents/DocumentOrganizationDemo';
-import { DocumentProjectDemo } from '../components/documents/DocumentProjectDemo';
-import {
-  DocumentAgentDemo,
-  DocumentMentionsDemo,
-} from '../components/documents/DocumentStories';
 import { FeaturePageFaq, FeaturePageSection } from '../components/FeaturePage';
+import { FeaturePhoneScreens } from '../components/FeatureScreenshot';
 import { HomepageClosing } from '../components/HomepageClosing';
-import {
-  EditingGraphic,
-  LinkedWorkGraphic,
-  ThreadGraphic,
-} from '../components/product/ProductGraphics';
 import { ProductHero, ProductPage } from '../components/product/ProductPage';
-import { WorkspaceDesktopDemo } from '../components/WorkspaceDesktopDemo';
 import { documentComparisons } from '../core/feature-comparisons';
+import { featureScreens, phoneScreens } from '../core/feature-screens';
 
 const documentsFaq = [
   {
@@ -28,8 +17,8 @@ const documentsFaq = [
     a: (
       <>
         Import Notion pages or upload files. Export native Macro documents as
-        Markdown. See <a href="/migrate">migration options</a> for your current
-        tools.
+        Markdown. See <a href="/docs/switch-to-macro">migration options</a> for
+        your current tools.
       </>
     ),
   },
@@ -37,7 +26,7 @@ const documentsFaq = [
     q: 'Can my team and agents edit together?',
     a: (
       <>
-        Yes. People and agents can edit the same document in real time, and
+        Yes. People and agents can edit the same document in real time and
         teammates can comment on specific text. Ask an agent to update the
         document while you keep writing. See <a href="/agents">Macro Agents</a>.
       </>
@@ -49,7 +38,11 @@ const documentsFaq = [
   },
   {
     q: 'Can I share a document outside my team?',
-    a: 'Yes. Share by email address, or enable a public link for a document preview people can view without an account. Check the sharing settings before making private work public.',
+    a: 'Yes. Share by email address or turn on a public link so anyone with the link can view a preview without an account.',
+  },
+  {
+    q: 'Does mentioning someone notify them?',
+    a: 'Mention them in a comment to send a notification. A mention in the document body does not notify them.',
   },
   {
     q: 'Can I keep writing offline?',
@@ -60,8 +53,7 @@ const documentsFaq = [
     a: (
       <>
         Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> before choosing a plan for your
-        team.
+        <a href="/pricing">plans and limits</a> for details.
       </>
     ),
   },
@@ -71,7 +63,7 @@ export function RouteDocuments() {
   setPageSeo({
     title: 'Macro Docs | Write With Your Team and Your Agents',
     description:
-      'Write in Markdown and collaborate live with people and agents. Link emails and tasks, open them beside your doc, and organize your work with folders and tags.',
+      'The local-first simplicity of Markdown with mentioning and live collaboration with agents. Edit offline and sync your changes when you reconnect.',
     path: '/documents',
   });
   return (
@@ -79,63 +71,39 @@ export function RouteDocuments() {
       <div class="docs-page">
         <ProductHero
           product="Docs"
-          title={['Fast collaborative docs', 'for your team and agents.']}
-          description="Link emails, chats, tasks, and files to your documents."
+          title="High speed agentic documents."
+          description="Docs gives you collaborative plain markdown with version history, multiplayer cursors, and live AI agent editing."
           cta="documents_hero_get_started"
+          tutorial="docs"
         />
-        <WorkspaceDesktopDemo
-          heroFrame
-          view="documents"
-          label="Explore Macro Docs"
-          render={() => <DocumentProjectDemo teamEditing />}
-        />
-        <nav
-          class="feature-page-jump-links docs-jump-links"
-          aria-label="On this page"
-        >
-          <a href="#document-agents">
-            <EditingGraphic />
-            <span>Write with agents</span>
-          </a>
-          <a href="#document-links">
-            <LinkedWorkGraphic />
-            <span>Link your work</span>
-          </a>
-          <a href="#document-organization">
-            <ThreadGraphic />
-            <span>Folders and tags</span>
-          </a>
-        </nav>
         <FeaturePageSection
           id="document-agents"
-          title={['Edit docs with your', 'agent in real time.']}
-          description="Ask your agent to update a doc and watch it update in real time. You and your team can continue editing the document while the agent writes."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <DocumentAgentDemo />}
-          />
-        </FeaturePageSection>
+          title="Macro Agents get a live cursor in the doc."
+          description="Macro Agents edit right beside you with a live cursor instead of making you review markdown diffs. If you go offline, CRDT sync merges everyone’s edits automatically when you reconnect."
+          screen={featureScreens['document-agents']}
+        />
         <FeaturePageSection
           id="document-links"
-          title={['Tag emails, files,', 'and chats in your docs.']}
-          description="Link to the work you’re writing about and open it beside your document. Read the original email, task, or conversation while you write."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual docs-wide-demo"
-            render={() => <DocumentMentionsDemo />}
-          />
-        </FeaturePageSection>
+          title="@mention anything in your workspace."
+          description="Type @ to mention Macro Mail, Macro Tasks, Macro Calls, or another doc. Click any pill and it opens side by side in split screen."
+          screen={featureScreens['document-links']}
+        />
         <FeaturePageSection
           id="document-organization"
-          title={['Organize docs', 'with folders and tags.']}
-          description="Keep documents in folders and use tags to find them across projects. A brief can stay in its home folder while appearing beside related emails and tasks under the tags your team uses."
-        >
-          <DemoInteractionBoundary
-            class="feature-page-visual"
-            render={() => <DocumentOrganizationDemo />}
-          />
-        </FeaturePageSection>
+          title="Linked both ways."
+          description="Every @mention works both ways: the emails, tasks, and calls you reference automatically link back to the doc so nothing gets orphaned."
+          screen={featureScreens['document-organization']}
+        />
+        <FeaturePageSection
+          id="document-version-control"
+          title="Version control for every edit."
+          description="Track changes by people and agents over time and scrub back through earlier versions. Docs are just plain markdown so you can export to a markdown file and import one just as easily."
+          screen={featureScreens['document-version-control']}
+        />
+        <FeaturePhoneScreens
+          screens={phoneScreens['documents']}
+          product="Docs"
+        />
         <section
           id="documents-comparison"
           aria-label="Compare Macro and Notion"
@@ -147,6 +115,7 @@ export function RouteDocuments() {
         </section>
         <div>
           <FeaturePageFaq
+            guide={{ href: '/documents#guide', label: 'documents' }}
             id="documents-faq-title"
             title="Questions about Macro Docs"
             items={documentsFaq}

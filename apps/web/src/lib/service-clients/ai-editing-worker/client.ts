@@ -1,7 +1,6 @@
 import type { DocumentOp } from '@ai-ops/editor';
-import { resumeDocumentSpan } from '@block-md/observability';
 import { MACRO_AGENT_NAME } from '@core/constant/macroAgent';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { getDocumentPermissionToken } from '@service-storage/client';
 import { createSignal } from 'solid-js';
 import { developmentProxyUrl } from '../../core/constant/developmentProxy';
@@ -43,13 +42,11 @@ const MODELS = {
   ],
   // The fast path's single model: whole doc in, `runCode` out, no supervisor.
   // Mirrors the chain the backend EditDocument tool sends for `fast: true`.
-  // Benched on a real inline request (10k-token prompt, one runCode step):
-  // 3.8 Flash 1.5-5 s with no thinking tokens, 3.7 Flash 3.8-5.4 s (~450
-  // thinking tokens even at `low`), 3.5 Flash Lite 0.8-1.1 s with identical
-  // code on three requests. 3.8 leads for headroom on harder edits; Haiku is
-  // the provider-error fallback.
+  // Benched on a 12.7k-token inline request at `low` thinking, one runCode
+  // step, 11 runs each: Gemini 4 Hydrogen a median 2.8 s (100-230 thinking
+  // tokens), Gemini 3.8 Flash 4.9 s. Haiku is the provider-error fallback.
   fast: [
-    { provider: 'google', model: 'gemini-3.8-flash' },
+    { provider: 'google', model: 'gemini-4-hydrogen' },
     { provider: 'anthropic', model: 'claude-haiku-4-5' },
   ],
 } as const;
@@ -108,6 +105,7 @@ export function cancelAiEdit(documentId: string): void {
 export async function requestAiEdit(args: {
   documentId: string;
   prompt: string;
+  parentSpan?: Span;
   /** Defaults to the worker's `supervised` pipeline. */
   mode?: AiEditMode;
   onOps?: (ops: DocumentOp[]) => void;
@@ -115,13 +113,11 @@ export async function requestAiEdit(args: {
   const controller = new AbortController();
   editControllers.set(args.documentId, controller);
   syncActiveEditDocs();
-  // Parent under the document's long-lived span when one exists, so the
-  // worker's whole edit trace joins the user's editing session; the injected
-  // traceparent makes the worker's request span a child of this one.
-  const documentSpan = resumeDocumentSpan(args.documentId);
-  const span = documentSpan
-    ? documentSpan.run(() => Telemetry.clientSpan('http POST /edit'))
-    : Telemetry.clientSpan('http POST /edit');
+  const span = args.parentSpan
+    ? args.parentSpan.run(() =>
+        Telemetry.span('http POST /edit', { kind: 'client' })
+      )
+    : Telemetry.span('http POST /edit', { kind: 'client' });
   span.setAttr('http.method', 'POST');
   span.setAttr('http.url', `${AI_EDITING_WORKER_HOST}/edit`);
   span.setAttr('document.id', args.documentId);

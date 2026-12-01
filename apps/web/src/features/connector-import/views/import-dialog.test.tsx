@@ -80,22 +80,44 @@ describe('connector import dialog', () => {
     expect(screen.getByText(/Encrypted in transit and at rest/)).toBeTruthy();
   });
 
-  it('connects an agent provider, then hands its import to a chat', async () => {
-    const { context, open } = setup('tasks');
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Jira' }));
-    expect(context.connect).toHaveBeenCalledWith(
-      { appSlug: 'jira', name: 'Jira', mcpUrl: undefined },
-      expect.anything()
+  it.each([
+    {
+      appSlug: 'jira',
+      name: 'Jira',
+      input: 'Import my Jira workspace into Macro.',
+    },
+    {
+      appSlug: 'clickup',
+      name: 'ClickUp',
+      input: 'Import my ClickUp workspace into Macro.',
+    },
+  ])(
+    'connects $name, then hands its import to a chat',
+    async ({ appSlug, name, input }) => {
+      const { context, open } = setup('tasks');
+      fireEvent.click(screen.getByRole('button', { name: `Connect ${name}` }));
+      expect(context.connect).toHaveBeenCalledWith(
+        { appSlug, name },
+        expect.anything()
+      );
+      const importButton = await screen.findByRole('button', {
+        name: `Import from ${name}`,
+      });
+      fireEvent.click(importButton);
+      await waitFor(() => expect(open()).toBe(false));
+      expect(context.startAgentImport).toHaveBeenCalledWith(
+        expect.objectContaining({ input })
+      );
+    }
+  );
+
+  it('offers no import when the connection cannot provide one', () => {
+    setup('files', { connected: ['dropbox'], withoutImport: ['dropbox'] });
+    expect(screen.queryByRole('button', { name: 'Import from Dropbox' })).toBe(
+      null
     );
-    const importButton = await screen.findByRole('button', {
-      name: 'Import from Jira',
-    });
-    fireEvent.click(importButton);
-    await waitFor(() => expect(open()).toBe(false));
-    expect(context.startAgentImport).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: 'Import my Jira workspace into Macro.',
-      })
+    expect(screen.queryByRole('button', { name: 'Connect Dropbox' })).toBe(
+      null
     );
   });
 
@@ -125,16 +147,12 @@ describe('connector import dialog', () => {
     );
   });
 
-  it('connects GitHub through its native MCP server, not Pipedream', async () => {
+  it('waits for a connection that finishes in another tab', async () => {
     const fake = setup('tasks');
-    fake.setConnectOutcome('started');
+    fake.setConnectOutcome('closed');
     fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
     expect(fake.context.connect).toHaveBeenCalledWith(
-      {
-        appSlug: 'github',
-        name: 'GitHub',
-        mcpUrl: 'https://api.githubcopilot.com/mcp',
-      },
+      { appSlug: 'github', name: 'GitHub' },
       expect.anything()
     );
     // Authorization finishes in another tab; the row waits for the result.

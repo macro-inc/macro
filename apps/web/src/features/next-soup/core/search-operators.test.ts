@@ -1,0 +1,640 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import type { SearchIndexId } from './search-filters';
+import {
+  isUnfinishedSearchOperator,
+  leavesOutName,
+  readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
+  type SearchOperatorKnownNames,
+  type SearchOperatorScope,
+  type SearchOperatorType,
+  searchBindingsIn,
+  searchOperatorIndexes,
+  searchOperatorSpans,
+  searchQueryParts,
+  splitSearchTerms,
+} from './search-operators';
+
+type TypedQuery = {
+  typed: string;
+  operators: number;
+  /** The kinds the query reaches, by the names `type:` gives them. */
+  kinds?: SearchOperatorType[];
+  /** The words left to search for. */
+  terms?: string[];
+};
+
+// The search service's tests read the same cases, so the field reads exactly
+// the operators the service reads.
+const repositoryRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../../..'
+);
+const TYPED_QUERIES: TypedQuery[] = JSON.parse(
+  readFileSync(
+    resolve(
+      repositoryRoot,
+      'crates/search_service/src/api/search/search_operators/typed_operators.json'
+    ),
+    'utf8'
+  )
+);
+
+/** The Search view's type for each kind `type:` names. */
+const TYPE_INDEX: Record<SearchOperatorType, SearchIndexId> = {
+  task: 'task',
+  doc: 'document-or-file',
+  email: 'email',
+  channel: 'channels',
+  call: 'calls',
+  folder: 'folders',
+  agent: 'agent',
+  calendar: 'calendar',
+};
+
+const read = (query: string, reachesChannels = true) =>
+  readSearchOperators(splitSearchTerms(query), reachesChannels);
+
+describe('readSearchOperators', () => {
+  it.each(TYPED_QUERIES)(
+    '$typed: $operators',
+    ({ typed, operators, kinds, terms }) => {
+      const query = read(typed);
+      expect(query.operators).toBe(operators);
+      if (kinds)
+        expect(searchOperatorIndexes(query)).toEqual(
+          SEARCH_OPERATOR_TYPES.filter((type) => kinds.includes(type)).map(
+            (type) => TYPE_INDEX[type]
+          )
+        );
+      if (terms) expect(query.terms).toEqual(terms);
+    }
+  );
+
+  it('leaves the words around operators in order, dropping an OR that joins nothing', () => {
+    expect(read('launch type:task OR notes tag:a OR').terms).toEqual([
+      'launch',
+      'notes',
+    ]);
+    expect(read('tea OR coffee').terms).toEqual(['tea', 'OR', 'coffee']);
+  });
+
+  it('joins values with OR and keeps repeated operators apart', () => {
+    const joined = read('tag:finance OR tag:legal');
+    expect(joined.groups).toHaveLength(1);
+    expect(joined.groups[0]?.values).toEqual([
+      { kind: 'name', name: 'finance' },
+      { kind: 'name', name: 'legal' },
+    ]);
+    expect(read('tag:finance tag:legal').groups).toHaveLength(2);
+  });
+
+  it('reads a person as me or the user an address names', () => {
+    expect(read('assignee:me').groups[0]?.values).toEqual([
+      { kind: 'person', person: { me: true } },
+    ]);
+    expect(read('author:Ana@Example.com').groups[0]?.values).toEqual([
+      {
+        kind: 'person',
+        person: { me: false, userId: 'macro|ana@example.com' },
+      },
+    ]);
+  });
+
+  it('reads from: as who sent it on every kind with a sender', () => {
+    const sender = read('from:Ana@Example.com in:#launch test');
+    expect(sender.groups.map((group) => group.name)).toEqual(['from', 'in']);
+    expect(sender.terms).toEqual(['test']);
+    expect(searchOperatorIndexes(read('from:me launch'))).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    expect(searchOperatorIndexes(sender)).toEqual(['channels', 'calls']);
+    expect(
+      searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
+      'mail meets one sender, not either of two'
+    ).toEqual(['channels', 'calls']);
+    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(read('-from:me launch').terms).toContain('-from:me');
+    expect(read('type:email from:me launch').terms).toContain('from:me');
+    expect(read('from:me launch', false).terms).toContain('from:me');
+  });
+
+  it('reads in: without a # as the channel and the Mail label of that name', () => {
+    const named = read('in:Roadmap test');
+    expect(named.groups[0]?.values).toEqual([
+      { kind: 'channel-or-label', name: 'Roadmap' },
+    ]);
+    expect(searchOperatorIndexes(named)).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    for (const view of ['in:inbox', 'in:sent', 'in:focus'])
+      expect(read(`${view} lunch`).terms, view).toContain(view);
+    expect(read('in:travel lunch', false).terms).toContain('in:travel');
+    expect(read('type:email in:travel lunch').terms).toContain('in:travel');
+  });
+
+  it('leaves in:# to Mail where the search or its other operators reach no channel', () => {
+    expect(read('in:#travel lunch', false).terms).toContain('in:#travel');
+    expect(read('type:email in:#travel lunch').terms).toContain('in:#travel');
+    expect(read('inbox:ana@example.com in:#travel').terms).toContain(
+      'in:#travel'
+    );
+    expect(read('in:#launch notes').terms).toEqual(['notes']);
+  });
+});
+
+describe('splitSearchTerms', () => {
+  it('splits by whitespace outside quotes and drops the quotes', () => {
+    expect(
+      splitSearchTerms('tag:"team offsite"  in:#“q3 launch” notes')
+    ).toEqual(['tag:team offsite', 'in:#q3 launch', 'notes']);
+  });
+});
+
+describe('searchOperatorIndexes', () => {
+  it('names the types the operators leave', () => {
+    expect(searchOperatorIndexes(read('status:in_progress launch'))).toEqual([
+      'task',
+    ]);
+    expect(searchOperatorIndexes(read('type:doc author:me launch'))).toEqual([
+      'document-or-file',
+    ]);
+    expect(
+      searchOperatorIndexes(read('type:channel OR type:call from:me launch'))
+    ).toEqual(['channels', 'calls']);
+    expect(searchOperatorIndexes(read('tag:finance launch'))).not.toContain(
+      'channels'
+    );
+    expect(
+      searchOperatorIndexes(read('type:task type:email')),
+      'an item has one type, so repeated types are alternatives'
+    ).toEqual(['task', 'email']);
+  });
+});
+
+describe('searchQueryParts', () => {
+  it('sends the service the query once it has a word, holding back half-typed operators', () => {
+    expect(searchQueryParts('launch status:').serviceText).toBe('launch');
+    expect(searchQueryParts('launch type:ta').serviceText).toBe('launch');
+    expect(searchQueryParts('"q3 plan" tag:finance').serviceText).toBe(
+      '"q3 plan" tag:finance'
+    );
+  });
+
+  it('sends nothing when only operators are left, for the view to list', () => {
+    const parts = searchQueryParts('assignee:me status:in_progress');
+    expect(parts.serviceText).toBe('');
+    expect(parts.read.operators).toBe(2);
+  });
+
+  it('sends a sender or an in: name alone, which searches the mail it reaches', () => {
+    expect(searchQueryParts('from:me').serviceText).toBe('from:me');
+    expect(searchQueryParts('in:travel').serviceText).toBe('in:travel');
+    expect(searchQueryParts('in:travel').channelNamesAlone).toEqual(['travel']);
+    expect(
+      searchQueryParts('from:me in:travel').channelNamesAlone,
+      'a sender keeps it to mail'
+    ).toEqual([]);
+    expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
+    expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
+    expect(
+      searchQueryParts('from:me -draft').waitsForWord,
+      'mail is searched by a sender and minus words alone'
+    ).toBe(false);
+    expect(searchQueryParts('in:#launch -draft').waitsForWord).toBe(true);
+  });
+
+  it('needs a word with a letter or digit, as the service drops the rest', () => {
+    expect(searchQueryParts('assignee:me -').serviceText).toBe('');
+    expect(searchQueryParts('tag:finance 🎉').serviceText).toBe('');
+    expect(searchQueryParts('status:in_progress &').serviceText).toBe('');
+    expect(searchQueryParts('status:in_progress & launch').serviceText).toBe(
+      'status:in_progress & launch'
+    );
+  });
+
+  it('leaves out the words a minus names and waits for a word beside them', () => {
+    const beside = searchQueryParts('budget -draft -"team lunch"');
+    expect(beside.serviceText).toBe('budget -draft -"team lunch"');
+    expect(beside.nameText).toBe('budget');
+    expect(beside.leftOutWords).toEqual(['draft', 'team lunch']);
+    expect(beside.waitsForWord).toBe(false);
+
+    expect(searchQueryParts('-draft').waitsForWord).toBe(true);
+    expect(searchQueryParts('-draft').nameText).toBe('');
+    expect(searchQueryParts('type:doc -draft').waitsForWord).toBe(true);
+    // Mail's search runs on the words it leaves out alone.
+    expect(searchQueryParts('type:email -draft').waitsForWord).toBe(false);
+    expect(searchQueryParts('from:ana -draft').waitsForWord).toBe(false);
+
+    const words = searchQueryParts('e-mail --force');
+    expect(words.leftOutWords).toEqual([]);
+    expect(words.nameText).toBe('e-mail --force');
+    expect(words.waitsForWord).toBe(false);
+  });
+
+  it('leaves out a name holding a word a minus names, ignoring case', () => {
+    expect(leavesOutName('Budget Draft v2', ['draft'])).toBe(true);
+    expect(leavesOutName('Q3 redrafts', ['DRAFT'])).toBe(true);
+    expect(leavesOutName('Budget plan', ['draft'])).toBe(false);
+    expect(leavesOutName('Budget plan', [])).toBe(false);
+  });
+
+  it('sends bound tokens with the request by id, not in the service’s text', () => {
+    const bindings = [
+      { token: 'tag:🔥', tags: [{ propertyId: 'tags-1', optionId: 'fire-1' }] },
+      { token: 'in:#"Ana Lima"', channelIds: ['dm-ana'] },
+    ];
+    const parts = searchQueryParts(
+      'type:channel in:#"Ana Lima" budget',
+      bindings
+    );
+    expect(parts.serviceText).toBe('type:channel budget');
+    expect(parts.bound.groups.map((group) => group.terms)).toEqual([
+      ['in:#Ana Lima'],
+    ]);
+
+    const alone = searchQueryParts('tag:🔥', bindings);
+    expect(alone.serviceText).toBe('');
+    expect(alone.read.operators).toBe(1);
+
+    // An `OR` left beside a bound token isn't a word to the service.
+    expect(searchQueryParts('budget tag:🔥 OR', bindings).serviceText).toBe(
+      'budget'
+    );
+    expect(searchQueryParts('budget OR tag:🔥', bindings).serviceText).toBe(
+      'budget'
+    );
+
+    // Edited, a token is read as typed.
+    expect(searchQueryParts('in:#"Ana Lim" budget', bindings).serviceText).toBe(
+      'in:#"Ana Lim" budget'
+    );
+  });
+
+  it('leaves bound tags the request can’t hold as one group to the service by name', () => {
+    const tag = (name: string) => ({
+      token: `tag:${name}`,
+      tags: [{ propertyId: 'tags-1', optionId: `${name}-1` }],
+    });
+    const bindings = [tag('🦋'), tag('legal'), tag('q3')];
+    // Two tags that must both hold: one group, sent by id.
+    const both = searchQueryParts('budget tag:🦋 tag:legal', bindings);
+    expect(both.serviceText).toBe('budget');
+    expect(both.bound.groups).toHaveLength(2);
+    // An OR group beside another tag: the service reads them as typed.
+    const mixed = searchQueryParts(
+      'budget tag:🦋 OR tag:legal tag:q3',
+      bindings
+    );
+    expect(mixed.serviceText).toBe('budget tag:🦋 OR tag:legal tag:q3');
+    // A word's own OR stays with its words.
+    expect(
+      searchQueryParts('black OR white tag:🦋 OR tag:legal', bindings)
+        .serviceText
+    ).toBe('black OR white');
+    expect(mixed.bound.groups).toEqual([]);
+    // Other bound tokens still go by id.
+    const channel = { token: 'in:#launch', channelIds: ['launch-1'] };
+    const withChannel = searchQueryParts(
+      'budget tag:🦋 OR tag:legal tag:q3 in:#launch',
+      [...bindings, channel]
+    );
+    expect(withChannel.serviceText).toBe('budget tag:🦋 OR tag:legal tag:q3');
+    expect(withChannel.bound.groups.map((group) => group.name)).toEqual(['in']);
+    // Two same-named tags picked from different tag sets are alternatives.
+    const twoLegal = [
+      tag('legal'),
+      {
+        token: 'tag:legal',
+        tags: [{ propertyId: 'tags-2', optionId: 'legal-2' }],
+      },
+      tag('q3'),
+    ];
+    const sameName = searchQueryParts('budget tag:legal tag:q3', twoLegal);
+    expect(sameName.serviceText).toBe('budget tag:legal tag:q3');
+    expect(sameName.bound.groups).toEqual([]);
+  });
+
+  it('reads Mail’s operators as words where email isn’t searched', () => {
+    expect(searchQueryParts('type:task newer_than:2 roadmap').serviceText).toBe(
+      'type:task newer_than:2 roadmap'
+    );
+    expect(searchQueryParts('newer_than:2 roadmap').serviceText).toBe(
+      'roadmap'
+    );
+    expect(searchQueryParts('type:task subject:roadmap').nameText).toBe(
+      'subject:roadmap'
+    );
+  });
+
+  it('reads two bindings of one token as the ids of both', () => {
+    const parts = searchQueryParts('tag:work', [
+      {
+        token: 'tag:work',
+        tags: [{ propertyId: 'set-1', optionId: 'work-1' }],
+      },
+      {
+        token: 'tag:work',
+        tags: [{ propertyId: 'set-2', optionId: 'work-2' }],
+      },
+    ]);
+    expect(parts.read.groups[0]?.values).toEqual([
+      {
+        kind: 'tags',
+        tags: [
+          { propertyId: 'set-1', optionId: 'work-1' },
+          { propertyId: 'set-2', optionId: 'work-2' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps only the bindings whose token is still in the text', () => {
+    const bindings = [
+      { token: 'tag:🔥', tags: [{ propertyId: 'tags-1', optionId: 'fire-1' }] },
+      { token: 'in:#"Ana Lima"', channelIds: ['dm-ana'] },
+    ];
+    expect(searchBindingsIn('in:#"Ana Lima" budget', bindings)).toEqual([
+      bindings[1],
+    ]);
+    expect(searchBindingsIn('', bindings)).toEqual([]);
+  });
+
+  it('keeps email operators for the service, which reads them alone', () => {
+    expect(searchQueryParts('is:unread').serviceText).toBe('is:unread');
+  });
+
+  it('matches names with the words beside type: alone', () => {
+    expect(searchQueryParts('type:task launch').nameText).toBe('launch');
+    expect(searchQueryParts('status:in_progress launch').nameText).toBe('');
+    expect(searchQueryParts('subject:lunch notes').nameText).toBe('');
+  });
+});
+
+describe('OR beside a repeated operator', () => {
+  const groups = (text: string) =>
+    readSearchOperators(splitSearchTerms(text), true).groups.map((group) => [
+      group.name,
+      group.values.length,
+    ]);
+
+  it('reads the operators beside it as typed', () => {
+    expect(groups('type:task tag:a type:doc OR tag:b budget')).toEqual([
+      ['type', 2],
+      ['tag', 1],
+      ['tag', 1],
+    ]);
+    expect(groups('type:task tag:a type:doc OR type:email budget')).toEqual([
+      ['type', 3],
+      ['tag', 1],
+    ]);
+    expect(
+      readSearchOperators(
+        splitSearchTerms('type:task budget OR type:doc'),
+        true
+      ).terms
+    ).toEqual(['budget']);
+  });
+});
+
+describe('status names in the field', () => {
+  const status = (text: string) =>
+    searchQueryParts(text).read.groups.flatMap((group) =>
+      group.name === 'status' ? group.values : []
+    );
+
+  it.each([
+    ['status:in progress budget', 'in_progress'],
+    ['status:In Review budget', 'in_review'],
+    ['status:not started budget', 'not_started'],
+    ['status:to do budget', 'not_started'],
+  ])('reads %s across its words', (text, id) => {
+    expect(status(text)).toEqual([{ kind: 'task-status', status: id }]);
+    expect(searchQueryParts(text).read.terms).toEqual(['budget']);
+    expect(
+      searchOperatorSpans(text, []).map(({ start, end }) =>
+        text.slice(start, end)
+      )
+    ).toEqual([text.slice(0, text.lastIndexOf(' '))]);
+  });
+
+  it('leaves out a status still being typed', () => {
+    expect(searchQueryParts('status:in').read.operators).toBe(0);
+    expect(searchQueryParts('budget status:in').serviceText).toBe('budget');
+  });
+
+  it('reads a name only a plain object holds as words', () => {
+    for (const text of ['status:constructor x', 'status:__proto__ x']) {
+      expect(searchQueryParts(text).read.terms).toHaveLength(2);
+    }
+  });
+});
+
+describe('isUnfinishedSearchOperator', () => {
+  it.each([
+    ['status:', true],
+    ['type:ta', true],
+    ['in:#', true],
+    ['assignee:ana@', true],
+    ['author:an', true],
+    ['inbox:ana@', true],
+    ['assignee:me', false],
+    ['assignee:ana@example', true],
+    ['from:ana', false],
+    ['tag:fin', false],
+    ['type:tasks', false],
+    ['type:docu', true],
+    ['status:ope', true],
+    ['launch', false],
+  ])('%s: %s', (term, unfinished) => {
+    expect(isUnfinishedSearchOperator(term)).toBe(unfinished);
+  });
+});
+
+describe('searchOperatorSpans', () => {
+  const drawn = (text: string) =>
+    searchOperatorSpans(text).map(({ start, end }) => text.slice(start, end));
+
+  it('marks whole operators, the service’s and Mail’s', () => {
+    expect(drawn('launch type:task tag:"q3 plan"')).toEqual([
+      'type:task',
+      'tag:"q3 plan"',
+    ]);
+    expect(drawn('launch is:unread from:ana')).toEqual([
+      'is:unread',
+      'from:ana',
+    ]);
+    expect(drawn('tag:finance OR tag:legal')).toEqual([
+      'tag:finance',
+      'tag:legal',
+    ]);
+  });
+
+  it('draws a bound token as an operator', () => {
+    // A tag named with ASCII punctuation alone reads as a word when typed.
+    const bindings = [
+      { token: 'tag:--', tags: [{ propertyId: 'tags-1', optionId: 'dash-1' }] },
+    ];
+    expect(
+      searchOperatorSpans('launch tag:--', bindings).map(({ start, end }) =>
+        'launch tag:--'.slice(start, end)
+      )
+    ).toEqual(['tag:--']);
+    expect(drawn('launch tag:--')).toEqual([]);
+  });
+
+  it('reads a tag or channel named by an emoji alone', () => {
+    expect(drawn('launch tag:🔥 in:#🚀')).toEqual(['tag:🔥', 'in:#🚀']);
+    expect(drawn('launch tag:- in:#-')).toEqual([]);
+  });
+
+  it('draws an operator the rest of the query lets it be', () => {
+    expect(drawn('type:channel from:me roadmap')).toEqual([
+      'type:channel',
+      'from:me',
+    ]);
+  });
+
+  it('leaves Mail’s operators plain where email isn’t searched', () => {
+    expect(drawn('type:task is:unread')).toEqual(['type:task']);
+  });
+
+  it('leaves words, invalid values and half-typed operators plain', () => {
+    expect(drawn('type:tsk status: assignee:ana@ launch')).toEqual([]);
+  });
+
+  it('draws the names type: takes beside its kinds, and file types', () => {
+    expect(drawn('type:tasks type:PDFs launch')).toEqual([
+      'type:tasks',
+      'type:PDFs',
+    ]);
+  });
+});
+
+describe('a field that searches channel messages only', () => {
+  const CHANNELS: SearchOperatorScope = {
+    kinds: ['channel'],
+    operators: ['from'],
+  };
+  const drawn = (text: string, scope?: SearchOperatorScope) =>
+    searchOperatorSpans(text, [], scope).map(({ start, end }) =>
+      text.slice(start, end)
+    );
+
+  it('reads from: as their sender, as the Search view does', () => {
+    const scoped = readSearchOperators(
+      splitSearchTerms('from:me launch'),
+      true,
+      [],
+      CHANNELS
+    );
+    expect(scoped.groups.map((group) => group.name)).toEqual(['from']);
+    expect(scoped.terms).toEqual(['launch']);
+    expect(read('type:channel from:me launch').groups).toHaveLength(2);
+    expect(read('from:me launch').groups.map((group) => group.name)).toEqual([
+      'from',
+    ]);
+  });
+
+  it('searches only channels, and nothing once an operator leaves them out', () => {
+    const indexes = (text: string) =>
+      searchOperatorIndexes(searchQueryParts(text, [], CHANNELS).read);
+    expect(indexes('launch')).toEqual(['channels']);
+    expect(indexes('type:channel from:me')).toEqual(['channels']);
+    expect(indexes('status:completed launch')).toEqual([]);
+    expect(indexes('type:doc')).toEqual([]);
+    expect(indexes('tag:finance')).toEqual([]);
+  });
+
+  it('draws a person by address and a bare name as the Search view does', () => {
+    expect(drawn('from:ana@example.com launch', CHANNELS)).toEqual([
+      'from:ana@example.com',
+    ]);
+    expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
+    // A bare name names nobody a channel can match: a word, left plain.
+    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
+    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch')).toEqual(['from:ana']);
+  });
+});
+
+describe('a tag or channel named across words', () => {
+  const KNOWN: SearchOperatorKnownNames = (operator, name) =>
+    operator === 'tag'
+      ? ['big man', 'q3 plan', 'q3 plan review'].includes(name.toLowerCase())
+      : name.toLowerCase() === 'gab test3';
+  const drawn = (text: string) =>
+    searchOperatorSpans(text, [], undefined, KNOWN).map(({ start, end }) =>
+      text.slice(start, end)
+    );
+
+  it('reads a known name whole, draws it whole and sends it quoted', () => {
+    const parts = searchQueryParts('tag:big man budget', [], undefined, KNOWN);
+    expect(parts.read.groups[0]?.values).toEqual([
+      { kind: 'name', name: 'big man' },
+    ]);
+    expect(parts.read.terms).toEqual(['budget']);
+    expect(parts.serviceText).toBe('tag:"big man" budget');
+    expect(drawn('tag:big man budget')).toEqual(['tag:big man']);
+    expect(
+      searchQueryParts('in:#Gab Test3 launch', [], undefined, KNOWN).serviceText
+    ).toBe('in:#"Gab Test3" launch');
+  });
+
+  it('takes the longest name it knows', () => {
+    expect(
+      searchQueryParts('tag:q3 plan review notes', [], undefined, KNOWN).read
+        .groups[0]?.values
+    ).toEqual([{ kind: 'name', name: 'q3 plan review' }]);
+  });
+
+  it('reads as typed a name it does not know, or knows only through the lookup still loading', () => {
+    const parts = searchQueryParts('tag:big boat', [], undefined, KNOWN);
+    expect(parts.read.terms).toEqual(['boat']);
+    expect(searchQueryParts('tag:big man').read.terms).toEqual(['man']);
+  });
+
+  it('joins no OR', () => {
+    const known: SearchOperatorKnownNames = (operator, name) =>
+      operator === 'tag' && ['sales or', 'sales'].includes(name.toLowerCase());
+    const parts = searchQueryParts(
+      'tag:Sales OR tag:Legal budget',
+      [],
+      undefined,
+      known
+    );
+    expect(parts.read.groups).toHaveLength(1);
+    expect(parts.read.groups[0]?.values).toHaveLength(2);
+  });
+
+  it('joins no token picked by id', () => {
+    const bindings = [
+      { token: 'tag:big', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ];
+    const parts = searchQueryParts('tag:big man', bindings, undefined, KNOWN);
+    expect(parts.bound.groups[0]?.values).toEqual([
+      { kind: 'tags', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ]);
+    expect(parts.read.terms).toEqual(['man']);
+  });
+
+  it('joins no quoted word, operator or in: without a #', () => {
+    expect(
+      searchQueryParts('tag:big "man"', [], undefined, KNOWN).read.terms
+    ).toEqual(['man']);
+    expect(
+      searchQueryParts('tag:q3 tag:plan', [], undefined, KNOWN).read.groups
+    ).toHaveLength(2);
+    expect(
+      searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
+    ).toEqual(['test3']);
+  });
+});

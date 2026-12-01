@@ -16,7 +16,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { $getNodeByKey, $getRoot } from 'lexical';
-import { createResource, type JSX, onCleanup } from 'solid-js';
+import { createResource, createSignal, type JSX, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -44,7 +44,9 @@ const mocks = vi.hoisted(() => {
   return {
     disposed: 0,
     created: [] as string[],
+    canvasParams: [] as unknown[],
     read: undefined as (() => void) | undefined,
+    access: 'access' as 'access' | 'no_access' | 'does_not_exist',
   };
 });
 
@@ -52,26 +54,36 @@ vi.mock('@core/component/ItemPreview', () => ({
   useItemPreviewData: () => ({
     item: () => {
       mocks.read?.();
+      if (mocks.access !== 'access')
+        return {
+          id: 'form-1',
+          type: 'form',
+          loading: false,
+          access: mocks.access,
+        };
       return {
         id: 'form-1',
         name: 'Lunch?',
         type: 'form',
         loading: false,
-        access: 'view',
+        access: 'access',
       };
     },
     ItemEntityIcon: () => null,
     documentProperties: () => undefined,
   }),
 }));
-vi.mock('@queries/preview', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@queries/preview')>()),
-  isAccessiblePreviewItem: () => true,
-}));
 vi.mock('@core/orchestrator', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/orchestrator')>()),
-  createBlockInstance: (blockName: string, id: string) => {
+  createBlockInstance: (
+    blockName: string,
+    id: string,
+    options?: Parameters<
+      typeof import('@core/orchestrator').createBlockInstance
+    >[2]
+  ) => {
     mocks.created.push(`${blockName} ${id}`);
+    if (blockName === 'canvas') mocks.canvasParams.push(options?.params);
     return {
       element: () => {
         onCleanup(() => {
@@ -98,6 +110,11 @@ vi.mock('@ui', async (importOriginal) => {
         <div role="menu">{props.children}</div>
       ),
       Group: (props: { children?: JSX.Element }) => <div>{props.children}</div>,
+      CopyItem: (props: { children?: JSX.Element; onCopy: () => unknown }) => (
+        <div role="menuitem" onClick={props.onCopy}>
+          {props.children}
+        </div>
+      ),
       Item: (props: { children?: JSX.Element; onSelect?: () => void }) => (
         <div role="menuitem" onClick={() => props.onSelect?.()}>
           {props.children}
@@ -111,6 +128,47 @@ vi.mock('@ui', async (importOriginal) => {
 afterEach(() => {
   cleanup();
   mocks.read = undefined;
+  mocks.access = 'access';
+  mocks.canvasParams.length = 0;
+});
+
+it('tells a channel member without access to a posted poll that they have no access, instead of an empty card', async () => {
+  mocks.access = 'no_access';
+  render(() => (
+    <MarkdownHostContext.Provider value="channel">
+      <DocumentCard
+        key="node-1"
+        documentId="form-1"
+        documentName="Lunch?"
+        blockName="form"
+        blockParams={{}}
+        previewData={{ poll: { optionCount: 2 } }}
+        theme={{}}
+      />
+    </MarkdownHostContext.Provider>
+  ));
+  expect(
+    await screen.findByText('You don’t have access to this poll')
+  ).toBeTruthy();
+  expect(mocks.created).not.toContain('form form-1');
+});
+
+it('says a deleted poll was deleted, instead of an empty card', async () => {
+  mocks.access = 'does_not_exist';
+  render(() => (
+    <MarkdownHostContext.Provider value="channel">
+      <DocumentCard
+        key="node-1"
+        documentId="form-1"
+        documentName="Lunch?"
+        blockName="form"
+        blockParams={{}}
+        previewData={{ poll: { optionCount: 2 } }}
+        theme={{}}
+      />
+    </MarkdownHostContext.Provider>
+  ));
+  expect(await screen.findByText('This poll was deleted')).toBeTruthy();
 });
 
 it('mounts a form card’s body in a channel message, with no block and no editor around it, and disposes it with the card', async () => {
@@ -186,16 +244,43 @@ it('reserves a poll’s height across suspended metadata loading', async () => {
       </MarkdownHostContext.Provider>
     );
   });
+  // The suspended card shows the question, so it wraps as the loaded header
+  // does, above a body of the reserved height.
   const placeholder = await screen.findByRole('status');
+  expect(placeholder.style.minHeight).toBe('16.375rem');
   expect(
-    placeholder.closest<HTMLElement>('[data-slot="card"]')?.style.height
-  ).toBe('21.5rem');
+    placeholder.closest('[data-slot="card"].rounded-xl')?.textContent
+  ).toContain('Lunch?');
   release?.();
   const content = await screen.findByText('form-1');
+  // The loaded body keeps the reservation as a floor and grows to its content.
+  const body = content.closest<HTMLElement>('.rounded-lg');
+  expect(body?.style.minHeight).toBe('16.375rem');
   expect(content.closest<HTMLElement>('.rounded-xl')?.style.height).toBe(
-    '21.5rem'
+    'auto'
   );
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('reserves no poll height once the form turns out to be unavailable', async () => {
+  mocks.access = 'no_access';
+  render(() => (
+    <MarkdownHostContext.Provider value="channel">
+      <DocumentCard
+        key="poll-node"
+        documentId="form-1"
+        documentName="Lunch?"
+        blockName="form"
+        blockParams={{}}
+        previewData={{ poll: { optionCount: 3 } }}
+        theme={{}}
+      />
+    </MarkdownHostContext.Provider>
+  ));
+  const message = await screen.findByText('You don’t have access to this poll');
+  const card = message.closest<HTMLElement>('.rounded-xl');
+  expect(card?.style.minHeight).toBe('');
+  expect(card?.querySelector('.rounded-lg')).toBeNull();
 });
 
 it.each(['code', 'canvas', 'pdf'] as const)(
@@ -312,6 +397,29 @@ it.each(['code', 'canvas'] as const)(
     expect(card.style.height).toBe('560px');
   }
 );
+
+it('uses the stored canvas view only to seed a newly mounted preview', async () => {
+  const initial = { view: { x: 10, y: 20, scale: 125 } };
+  const [previewData, setPreviewData] = createSignal(initial);
+  render(() => (
+    <MarkdownHostContext.Provider value="md">
+      <DocumentCard
+        key="canvas-node"
+        documentId="form-1"
+        documentName="Canvas"
+        blockName="canvas"
+        previewData={previewData()}
+        theme={{}}
+      />
+    </MarkdownHostContext.Provider>
+  ));
+  const preview = await screen.findByText('form-1');
+  expect(mocks.canvasParams).toEqual([initial]);
+
+  setPreviewData({ view: { x: 50, y: 60, scale: 150 } });
+  expect(screen.getByText('form-1')).toBe(preview);
+  expect(mocks.canvasParams).toEqual([initial]);
+});
 
 it('shows convert back to mention when the editor becomes editable and preserves the reference', async () => {
   const wrapper = createLexicalWrapper({

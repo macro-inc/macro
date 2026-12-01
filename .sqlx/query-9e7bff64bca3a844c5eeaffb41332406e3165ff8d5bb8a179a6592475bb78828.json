@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1\n                FROM comms_channels c\n                JOIN team_user manager\n                  ON manager.user_id = $2\n                 AND manager.team_role IN ('owner'::team_role, 'admin'::team_role)\n                WHERE c.id = $1\n                  AND c.channel_type <> 'direct_message'::comms_channel_type\n                  AND NOT EXISTS (\n                      SELECT 1\n                      FROM comms_channel_agents agent\n                      WHERE agent.channel_id = c.id\n                        AND agent.kind = 'direct'\n                  )\n                  AND (\n                      (\n                          c.channel_type = 'team'::comms_channel_type\n                          AND c.team_id = manager.team_id\n                      )\n                      OR (\n                          c.channel_type IN (\n                              'private'::comms_channel_type,\n                              'public'::comms_channel_type\n                          )\n                          AND EXISTS (\n                              SELECT 1\n                              FROM team_user owner_membership\n                              WHERE owner_membership.user_id = c.owner_id\n                                AND owner_membership.team_id = manager.team_id\n                          )\n                      )\n                  )\n            ) AS \"manages!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manages!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9e7bff64bca3a844c5eeaffb41332406e3165ff8d5bb8a179a6592475bb78828"
+}

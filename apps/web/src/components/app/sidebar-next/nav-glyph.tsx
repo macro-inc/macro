@@ -25,7 +25,6 @@ export const NavGlyph = (props: {
   class: string;
 }) => (
   <div
-    data-icon-motion-target
     class={cn(
       'pointer-events-none relative flex shrink-0 items-center justify-center',
       props.class
@@ -33,7 +32,9 @@ export const NavGlyph = (props: {
   >
     <Show
       when={props.iconActive}
-      fallback={<Dynamic component={props.icon} class="size-full" />}
+      fallback={
+        <Dynamic component={props.icon} aria-hidden="true" class="size-full" />
+      }
     >
       {(iconActive) => (
         <>

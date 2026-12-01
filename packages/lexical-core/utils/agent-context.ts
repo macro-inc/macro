@@ -142,6 +142,8 @@ export type AddressedBy = 'mention' | 'explicit_reply' | 'inferred';
 /** A message for a session that is already running. */
 export type FollowUpContext = {
   addressed_by: AddressedBy;
+  /** For an inferred message, the judge's confidence as a whole percentage. */
+  confidence?: number;
   discussion: DiscussionContext;
 };
 
@@ -162,6 +164,7 @@ export type TaskSnapshot = {
   markdown: string;
   status?: string;
   priority?: string;
+  start?: string;
   due?: string;
   /** Absent when empty. */
   assignees?: ContextPerson[];
@@ -203,6 +206,7 @@ export type RoutineContext = {
 /** One of the ways a routine runs. */
 export type RoutineTrigger =
   | { type: 'schedule'; cron: string; timezone: string }
+  | { type: 'once'; at: string }
   | {
       type: 'events';
       events: string[];
@@ -256,7 +260,13 @@ export type RoutineEvent =
   | { event: 'task_priority_changed'; task: TaskSnapshot }
   /** The event does not record which property changed. */
   | { event: 'task_property_changed'; task: TaskSnapshot }
+  /** Its due time, or 9:00 on its due day in its owner's zone without one. */
+  | { event: 'task_due'; task: TaskSnapshot }
+  /** Its start date arrived, the same way. */
+  | { event: 'task_starting'; task: TaskSnapshot }
   | { event: 'email_received'; email: EmailSnapshot }
+  /** The labels are the ones the thread gained, by name. */
+  | { event: 'email_labeled'; email: EmailSnapshot; labels: string[] }
   | { event: 'channel_created'; id: string; name?: string }
   | { event: 'channel_message_posted'; discussion: DiscussionContext }
   | { event: 'channel_mentioned'; discussion: DiscussionContext }
@@ -425,15 +435,39 @@ export type AgentContextPerson = {
   name: string;
 };
 
+/** The agent reading a prompt, as people in its discussions name it. */
+export type AgentContextAgent = {
+  /** Its sender id, `bot|{id}`. */
+  id: string;
+  /** Display name. */
+  name: string;
+  /** `@` handle, without the `@`. */
+  handle: string;
+};
+
+/** When a prompt was sent, as the person reading the reply keeps time. */
+export type AgentContextCurrentTime = {
+  /** ISO 8601 timestamp carrying the time zone's UTC offset. */
+  iso: string;
+  /** The same instant written out, e.g. "Thursday, September 24, 2026, 4:03 PM". */
+  local: string;
+  /** IANA zone of the user's primary calendar; absent when unknown, and `iso` is UTC. */
+  timeZone?: string;
+};
+
 /** Input used to compose an agent prompt with private conversation context. */
 export type AgentContextPrompt = {
   promptMarkdown: string;
   /** Trusted session instructions supplied by the agent harness. */
   instructions?: string;
+  /** The agent reading the prompt, so it knows its own name. Supplied by the harness. */
+  agent?: AgentContextAgent;
   /** Whose access the session runs with. Supplied by the harness. */
   owner?: AgentContextPerson;
   /** Who sent the prompt; absent when a bot sent it on nobody's behalf. */
   sender?: AgentContextPerson;
+  /** Now, so relative dates and date chips resolve. Supplied by the harness. */
+  currentTime?: AgentContextCurrentTime;
   /**
    * Why the agent was called. Supplied by the trigger pipeline, never by the
    * prompt's author. Cannot be combined with the legacy fields below.
@@ -1073,6 +1107,16 @@ function discussionNode(
   ]);
 }
 
+function emailNode(email: EmailSnapshot): FxpNode {
+  return el('email', [el('body', [text(email.body)])], {
+    thread: email.thread_id,
+    subject: email.subject,
+    from: email.from,
+    to: email.to.join(', '),
+    received_at: email.received_at,
+  });
+}
+
 function taskNode(task: TaskSnapshot): FxpNode {
   const assignees = task.assignees ?? [];
   const description = readable(task.markdown);
@@ -1097,6 +1141,7 @@ function taskNode(task: TaskSnapshot): FxpNode {
       title: task.title,
       status: task.status,
       priority: task.priority,
+      start: task.start,
       due: task.due,
     })
   );
@@ -1207,7 +1252,15 @@ function mentionedNode(discussion: DiscussionContext): FxpNode {
   );
 }
 
-function followUpNode({ addressed_by, discussion }: FollowUpContext): FxpNode {
+function followUpNode({
+  addressed_by,
+  confidence,
+  discussion,
+}: FollowUpContext): FxpNode {
+  const judged =
+    confidence === undefined
+      ? 'a model judged'
+      : `a model judged, ${confidence}% confident,`;
   const { marker, explanation } = match(addressed_by)
     .with('mention', () => ({
       marker: 'mentioned_you',
@@ -1220,8 +1273,7 @@ function followUpNode({ addressed_by, discussion }: FollowUpContext): FxpNode {
     }))
     .with('inferred', () => ({
       marker: 'addressed_to_you',
-      explanation:
-        'It neither mentions you nor quote-replies to you: a model judged from the discussion that it was meant for you. That judgment can be wrong, so if the message reads as meant for someone else, say so briefly instead of acting on it.',
+      explanation: `It neither mentions you nor quote-replies to you: ${judged} from the discussion that it was meant for you. That judgment can be wrong, so if the message reads as meant for someone else, say so briefly instead of acting on it.`,
     }))
     .exhaustive();
   return el(
@@ -1236,7 +1288,11 @@ function followUpNode({ addressed_by, discussion }: FollowUpContext): FxpNode {
         repliesHere: true,
       }),
     ],
-    { kind: 'follow_up', addressed_by }
+    present({
+      kind: 'follow_up',
+      addressed_by,
+      confidence: confidence === undefined ? undefined : String(confidence),
+    })
   );
 }
 
@@ -1366,14 +1422,21 @@ function routineEventChildren(event: RoutineEvent): FxpNode[] {
       ]),
       taskNode(task),
     ])
-    .with({ event: 'email_received' }, ({ email }) => [
-      el('email', [el('body', [text(email.body)])], {
-        thread: email.thread_id,
-        subject: email.subject,
-        from: email.from,
-        to: email.to.join(', '),
-        received_at: email.received_at,
-      }),
+    .with({ event: 'task_due' }, ({ task }) => [
+      el('arrived', [], { date: 'due' }),
+      taskNode(task),
+    ])
+    .with({ event: 'task_starting' }, ({ task }) => [
+      el('arrived', [], { date: 'start' }),
+      taskNode(task),
+    ])
+    .with({ event: 'email_received' }, ({ email }) => [emailNode(email)])
+    .with({ event: 'email_labeled' }, ({ email, labels }) => [
+      el(
+        'labels',
+        labels.map((label) => el('label', [text(label)]))
+      ),
+      emailNode(email),
     ])
     .with({ event: 'channel_created' }, ({ id, name }) => [
       el('channel', [], present({ id, name })),
@@ -1456,6 +1519,7 @@ function routineTriggerNode(trigger: RoutineTrigger): FxpNode {
     .with({ type: 'schedule' }, ({ cron, timezone }) =>
       el('schedule', [], { cron, timezone })
     )
+    .with({ type: 'once' }, ({ at }) => el('once', [], { at }))
     .with(
       { type: 'events' },
       ({ events, entity_ids, github, payload_match, condition }) =>
@@ -1528,6 +1592,23 @@ function triggerNode(trigger: TriggerContext): FxpNode {
 }
 
 /**
+ * Tell the agent who it is. Nothing else in its prompt names it, so without
+ * this it cannot tell a message calling it by name from one calling someone
+ * else.
+ */
+function agentNode(agent: AgentContextAgent): FxpNode {
+  return el(
+    'you',
+    [
+      note(
+        `You are ${agent.name}, an agent in Macro. People address you as ${agent.name} or @${agent.handle}. A message that names another person or agent is meant for them, not you.`
+      ),
+    ],
+    { name: agent.name, handle: agent.handle, id: agent.id }
+  );
+}
+
+/**
  * Name who the session acts for and who is asking. The agent runs with the
  * owner's access, so a prompt from anyone else must not be able to spend it
  * on things only the owner should see or do.
@@ -1557,6 +1638,27 @@ function sessionNode(
   );
 }
 
+/**
+ * Now, in the user's time zone. Models do not know the date, and a date chip
+ * written as UTC midnight reads as the previous day west of Greenwich.
+ */
+function currentTimeNode(time: AgentContextCurrentTime): FxpNode {
+  const today = time.iso.slice(0, 10);
+  const zone = time.timeZone
+    ? `in ${time.timeZone}, the time zone of the primary calendar of the user`
+    : 'in UTC, because the time zone of the user is unknown (no connected calendar)';
+  return el(
+    'current_time',
+    [
+      text(time.local),
+      note(
+        `The time this prompt was sent, ${zone}. Today is the date above; resolve today, yesterday, this week and other relative dates from it, never from a guess or a web search. A date chip for a whole day takes the local calendar date alone as its date, ${today} for today; a chip with a clock time takes a full ISO timestamp with this UTC offset.`
+      ),
+    ],
+    { iso: time.iso, time_zone: time.timeZone ?? 'UTC' }
+  );
+}
+
 /** Legacy conversation fields the input sets. */
 export function legacyConversationFieldsIn(
   input: Partial<Record<(typeof LEGACY_CONVERSATION_FIELDS)[number], unknown>>
@@ -1571,7 +1673,9 @@ function renderContext(input: AgentContextPrompt): string | undefined {
     ? triggerNode(input.trigger)
     : renderConversation(input);
   const nodes = [
+    ...(input.agent ? [agentNode(input.agent)] : []),
     ...(input.owner ? [sessionNode(input.owner, input.sender)] : []),
+    ...(input.currentTime ? [currentTimeNode(input.currentTime)] : []),
     ...(body ? [body] : []),
   ];
   if (nodes.length === 0) return undefined;

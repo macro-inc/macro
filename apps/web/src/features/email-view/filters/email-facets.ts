@@ -15,6 +15,7 @@ import {
 import type { EntityIconSelector } from '@core/component/EntityIcon';
 import type { EmailEntity, EmailFocus, EntityData } from '@entity';
 import type { EmailFilterGroupId, EmailFilterOptionId } from '../types';
+import { LABEL_FACET_ID, labelFacetOption } from './email-label-facet';
 
 type EmailFilterOption = {
   id: EmailFilterOptionId;
@@ -54,10 +55,19 @@ function doneOption(
   };
 }
 
-// Attachments have no server filter: the page is refined client-side from
-// each thread's attachment mime types, as the legacy mail view did.
+/** The server's attachment kind for each attachment filter. */
+export const EMAIL_ATTACHMENT_KINDS = {
+  'attachment-pdf': 'pdf',
+  'attachment-image': 'image',
+  'attachment-document': 'document',
+} as const;
+
+// Mail's lists send the selected kinds to the server (`email-query.ts`), which
+// matches its thread flags. The predicate applies the same MIME prefixes to a
+// row's attachments, so it agrees with the flags and only refines lists that
+// do not send them (Focus, Reminders, a CRM record's emails).
 function attachmentOption(
-  id: EmailFilterOptionId,
+  id: keyof typeof EMAIL_ATTACHMENT_KINDS,
   label: string,
   iconType: EntityIconSelector,
   predicate: (entity: EntityData) => boolean
@@ -94,7 +104,7 @@ const EMAIL_ATTACHMENT_OPTIONS: EmailFacetOption[] = [
 const EMAIL_CALENDAR_OPTIONS: EmailFacetOption[] = [
   {
     id: 'has-calendar-invite',
-    label: 'Has calendar invite',
+    label: 'Calendar invite',
     iconType: 'calendar',
     clause: { ef: clause.eq('emailCalendarOnly', true) },
     predicate: hasCalendarInviteFilter,
@@ -135,6 +145,11 @@ export const EMAIL_FACETS: Facet<EmailEntity, EmailFacetContext>[] = [
     options: (optionId, context) =>
       tagFacetOption<EmailEntity>(optionId, context),
   },
+  {
+    id: LABEL_FACET_ID,
+    mode: 'or',
+    options: (optionId) => labelFacetOption<EmailFacetContext>(optionId),
+  },
 ];
 
 type EmailFilterGroup = {
@@ -165,7 +180,7 @@ export const EMAIL_FOCUS_FILTER_GROUP: EmailFilterGroup = {
 export const EMAIL_FILTER_GROUPS: EmailFilterGroup[] = [
   {
     id: 'read',
-    label: 'Status',
+    label: 'Read status',
     selectionMode: 'single',
     defaultOptionId: 'all',
     options: [
@@ -183,14 +198,20 @@ export const EMAIL_FILTER_GROUPS: EmailFilterGroup[] = [
       { id: 'all', label: 'All' },
     ],
   },
+  // Ticked items must all hold; a view's Starred joins them where it applies.
+  {
+    id: 'has',
+    label: 'Has',
+    options: toGroupOptions(EMAIL_CALENDAR_OPTIONS),
+  },
   {
     id: 'attachments',
     label: 'Attachments',
     options: toGroupOptions(EMAIL_ATTACHMENT_OPTIONS),
   },
-  {
-    id: 'calendar',
-    label: 'Calendar',
-    options: toGroupOptions(EMAIL_CALENDAR_OPTIONS),
-  },
 ];
+
+/** The calendar facet's options, which the "Has" group writes. */
+export const EMAIL_CALENDAR_OPTION_IDS = EMAIL_CALENDAR_OPTIONS.map(
+  ({ id }) => id
+);

@@ -3,9 +3,6 @@
 /// Axum routes for authenticated calendar queries.
 #[cfg(feature = "inbound")]
 pub mod axum_router;
-/// Markdown meeting-note links.
-#[cfg(all(feature = "inbound", feature = "notes"))]
-pub mod notes_router;
 
 /// Queue worker driving calendar reminder dispatch.
 #[cfg(feature = "dispatch")]
@@ -21,6 +18,9 @@ pub mod mutation_router;
 /// Read-only team sharing and personal availability settings.
 #[cfg(feature = "inbound")]
 pub mod team_router;
+/// A person's own default time zone and device-zone prompt switch.
+#[cfg(feature = "inbound")]
+pub mod time_zone_router;
 
 /// AI toolset adapter exposing calendar CRUD to agents.
 #[cfg(feature = "ai_tools")]

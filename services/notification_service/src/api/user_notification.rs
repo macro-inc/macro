@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::LazyLock};
 
-use ::notification::domain::models::UserNotificationRow;
+use ::notification::domain::models::{MobilePushPreference, UserNotificationRow};
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use email_formatting::EmailDigestNotification;
@@ -33,6 +33,8 @@ use crate::api::context::AuthorizationService;
 pub(crate) static BLOCKABLE_NOTIFICATIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
         EmailDigestNotification::TYPE_NAME,
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        model_notifications::ColleagueJoinedMacro::TYPE_NAME,
         NewEmailMetadata::TYPE_NAME,
         AiResponseMetadata::TYPE_NAME,
         ChannelMessageSendMetadata::TYPE_NAME,
@@ -51,13 +53,20 @@ pub(crate) static BLOCKABLE_NOTIFICATIONS: LazyLock<HashSet<&'static str>> = Laz
         CommentedOnDocumentMetadata::TYPE_NAME,
         model_notifications::EntityAccessRequestedMetadata::TYPE_NAME,
         model_notifications::EntityAccessGrantedMetadata::TYPE_NAME,
+        model_notifications::ChannelAccessRequestedMetadata::TYPE_NAME,
         InitiativeDiscussionMetadata::TYPE_NAME,
         CrmDiscussionMetadata::TYPE_NAME,
         CalendarEventReminderMetadata::TYPE_NAME,
         model_notifications::CalendarEventJoinRequestMetadata::TYPE_NAME,
+        model_notifications::PasswordAccessRequestedMetadata::TYPE_NAME,
         AgentSessionSettledMetadata::TYPE_NAME,
         AgentSessionWaitingForInputMetadata::TYPE_NAME,
         AgentSessionMentionedMetadata::TYPE_NAME,
+        model_notifications::RoutineRunFinishedMetadata::TYPE_NAME,
+        model_notifications::AgentSignInExpiryMetadata::TYPE_NAME,
+        model_notifications::ComputerSetupMetadata::TYPE_NAME,
+        model_notifications::PingMetadata::TYPE_NAME,
+        model_notifications::RuntimeAccessRemovedMetadata::TYPE_NAME,
     ])
 });
 

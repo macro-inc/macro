@@ -1,11 +1,11 @@
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import { type Accessor, createContext, useContext } from 'solid-js';
-import type { MobileWelcomeResult } from '../core/mobile-welcome';
 
 export type AuthUser = {
   id: string;
   email: string | undefined;
   tutorialComplete: boolean;
+  isAgent: boolean;
 };
 
 export type AuthSession =
@@ -13,8 +13,8 @@ export type AuthSession =
   | { t: 'signed-out' }
   | { t: 'signed-in'; user: AuthUser };
 
-export type SsoProvider = 'google' | 'apple';
-export type AuthIntent = 'login' | 'signup';
+export type SsoProvider = 'google' | 'microsoft' | 'apple';
+export type AuthIntent = 'login' | 'signup' | 'agent-signup';
 
 export type SendCodeResult =
   /** `autoCode`: local backends return the code so dev logins are one click. */
@@ -34,12 +34,7 @@ export type VerifyCodeResult =
   | { t: 'rate-limited' }
   | { t: 'failed' };
 
-type AuthEventName =
-  | 'login'
-  | 'sign_up_click'
-  | 'mobile_web_welcome_viewed'
-  | 'mobile_web_signup_sent_viewed'
-  | 'login_from_onboarding';
+type AuthEventName = 'login' | 'sign_up_click';
 type TrackAuth = <E extends AuthEventName>(
   event: E,
   data?: E extends keyof AppEvents ? AppEvents[E] : Record<string, unknown>
@@ -53,6 +48,7 @@ export type AuthContext = {
   sendEmailCode(input: {
     email: string;
     password?: string;
+    isAgent: boolean;
   }): Promise<SendCodeResult>;
   verifyEmailCode(input: {
     email: string;
@@ -62,11 +58,8 @@ export type AuthContext = {
   redeemSessionToken(token: string): Promise<boolean>;
   /** Refreshes everything that depends on who is signed in. */
   completeLogin(): Promise<void>;
-  sendMobileWelcomeEmail(email: string): Promise<MobileWelcomeResult>;
   identify(user: { id: string; email: string | undefined }): void;
-  /** Ad conversions for a mobile-web lead, deduplicated by email. */
-  trackMobileSignupLead(email: string): void;
-  pageView(name: 'login' | 'signup'): void;
+  pageView(name: AuthIntent): void;
   track: TrackAuth;
   notifyFailure(message: string): void;
 };

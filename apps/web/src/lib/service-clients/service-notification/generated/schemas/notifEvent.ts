@@ -23,7 +23,15 @@ import type { NotifEventOneOfOneone } from './notifEventOneOfOneone';
 import type { NotifEventOneOfOneseven } from './notifEventOneOfOneseven';
 import type { NotifEventOneOfOnethree } from './notifEventOneOfOnethree';
 import type { NotifEventOneOfSeven } from './notifEventOneOfSeven';
+import type { NotifEventOneOfSevenfive } from './notifEventOneOfSevenfive';
+import type { NotifEventOneOfSevennine } from './notifEventOneOfSevennine';
+import type { NotifEventOneOfSevenone } from './notifEventOneOfSevenone';
+import type { NotifEventOneOfSevenseven } from './notifEventOneOfSevenseven';
+import type { NotifEventOneOfSeventhree } from './notifEventOneOfSeventhree';
+import type { NotifEventOneOfSixfive } from './notifEventOneOfSixfive';
+import type { NotifEventOneOfSixnine } from './notifEventOneOfSixnine';
 import type { NotifEventOneOfSixone } from './notifEventOneOfSixone';
+import type { NotifEventOneOfSixseven } from './notifEventOneOfSixseven';
 import type { NotifEventOneOfSixthree } from './notifEventOneOfSixthree';
 import type { NotifEventOneOfThree } from './notifEventOneOfThree';
 import type { NotifEventOneOfThreefive } from './notifEventOneOfThreefive';
@@ -77,4 +85,12 @@ export type NotifEvent =
   | NotifEventOneOfFiveseven
   | NotifEventOneOfFivenine
   | NotifEventOneOfSixone
-  | NotifEventOneOfSixthree;
+  | NotifEventOneOfSixthree
+  | NotifEventOneOfSixfive
+  | NotifEventOneOfSixseven
+  | NotifEventOneOfSixnine
+  | NotifEventOneOfSevenone
+  | NotifEventOneOfSeventhree
+  | NotifEventOneOfSevenfive
+  | NotifEventOneOfSevenseven
+  | NotifEventOneOfSevennine;

@@ -1,11 +1,12 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use calendar_events::domain::{
+    calendar_color::CalendarColor,
     changes::{CalendarChangeQueryService, CalendarEventChange},
-    meeting_links::CreateEventWithMacroCallError,
+    meeting_links::MacroCallEventError,
     models::{
         AttendeeResponseStatus, CalendarAttendeeInput, CalendarEvent, CalendarEventDraft,
-        CalendarEventPatch,
+        CalendarEventPatch, VisibleCalendar,
     },
     ports::{
         CalendarDeletionScope, CalendarMacroCallService, CalendarMutationError,
@@ -36,7 +37,7 @@ pub(crate) trait CalendarGraphqlWrites: Send + Sync {
         email_link_id: Option<Uuid>,
         calendar_id: Option<Uuid>,
         draft: CalendarEventDraft,
-    ) -> WriteFuture<'_, CalendarEvent, CreateEventWithMacroCallError>;
+    ) -> WriteFuture<'_, CalendarEvent, MacroCallEventError>;
 
     fn update_event(
         &self,
@@ -79,6 +80,19 @@ pub(crate) trait CalendarGraphqlWrites: Send + Sync {
         viewer: String,
         event_id: Uuid,
     ) -> ReadFuture<'_, Option<CalendarEventChange>>;
+
+    fn set_calendar_color(
+        &self,
+        viewer: String,
+        calendar_id: Uuid,
+        color: Option<CalendarColor>,
+    ) -> WriteFuture<'_, ()>;
+
+    fn calendar(
+        &self,
+        viewer: String,
+        calendar_id: Uuid,
+    ) -> ReadFuture<'_, Option<VisibleCalendar>>;
 }
 
 /// Type-erased calendar mutation service stored in GraphQL request data.
@@ -135,7 +149,7 @@ where
         email_link_id: Option<Uuid>,
         calendar_id: Option<Uuid>,
         draft: CalendarEventDraft,
-    ) -> WriteFuture<'_, CalendarEvent, CreateEventWithMacroCallError> {
+    ) -> WriteFuture<'_, CalendarEvent, MacroCallEventError> {
         Box::pin(async move {
             self.mutations
                 .create_event_with_macro_call(&viewer, email_link_id, calendar_id, draft)
@@ -216,5 +230,26 @@ where
         event_id: Uuid,
     ) -> ReadFuture<'_, Option<CalendarEventChange>> {
         Box::pin(async move { self.committed_changes.event_change(&viewer, event_id).await })
+    }
+
+    fn set_calendar_color(
+        &self,
+        viewer: String,
+        calendar_id: Uuid,
+        color: Option<CalendarColor>,
+    ) -> WriteFuture<'_, ()> {
+        Box::pin(async move {
+            self.mutations
+                .set_calendar_color(&viewer, calendar_id, color)
+                .await
+        })
+    }
+
+    fn calendar(
+        &self,
+        viewer: String,
+        calendar_id: Uuid,
+    ) -> ReadFuture<'_, Option<VisibleCalendar>> {
+        Box::pin(async move { self.committed_changes.calendar(&viewer, calendar_id).await })
     }
 }

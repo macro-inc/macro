@@ -1,17 +1,22 @@
-import { clearMcpAuthAttempts } from '@app/features/settings/mcp-auth-attempt';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { clearNativeDiagnostics } from '@app/observability/native-diagnostics';
 import { reloadApp } from '@app/observability/reload';
 import { SERVER_HOSTS } from '@core/constant/servers';
+import { clearRecentBackgrounds } from '@core/media/recent-background-state';
 import { clearPipedreamCallbacks } from '@core/pipedream/connect-callback';
 import { syncLoginStorage } from '@core/util/cookies';
 import { isTauri } from '@core/util/platform';
 import { clearPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { clearRegisteredCaches } from '@graphql-cache/lifecycle';
-import { rotateCacheScope } from '@graphql-cache/scope';
+import { getOrCreateCacheScope, rotateCacheScope } from '@graphql-cache/scope';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { clearTeamCalendarQueries } from '@queries/calendar/team-cache';
-import { queryClient, queryPersistence } from '@queries/client';
+import {
+  queryClient,
+  queryPersistence,
+  queryPersistenceScope,
+} from '@queries/client';
 import {
   clearLocalDrafts,
   flushLocalDrafts,
@@ -22,7 +27,9 @@ import {
   readEmailSendIntents,
   settledSendAttempt,
 } from '@queries/email/send-queue';
+import { deleteRetiredScopeStores } from '@queries/persistence/account-scoped-stores';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
+import { resetSoupFeedInserts } from '@queries/soup/graphql/feed-inserts';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
@@ -32,7 +39,6 @@ import {
 } from '@service-storage/graphql-soup';
 import { raceTimeout } from '@solid-primitives/promise';
 import { createCallback } from '@solid-primitives/rootless';
-import { useNavigate } from '@solidjs/router';
 import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { clearComposerStorage } from './clear-composer-storage';
@@ -45,6 +51,7 @@ const unauthenticatedUserInfo: UserInfoData = {
   name: null,
   licenseStatus: 'inactive',
   tutorialComplete: false,
+  isAgent: false,
   group: null,
   hasChromeExt: false,
   authenticated: false,
@@ -55,41 +62,115 @@ const unauthenticatedUserInfo: UserInfoData = {
   createdAt: undefined,
 };
 
-export async function clearLocalAuthSession(
+/** Bounds the deletion of retired scopes' stores; the next session never reads them. */
+const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
+/** Bounds emptying the recent background list behind its queued writes. */
+const RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS = 5000;
+
+export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
-) {
-  await clearNativeDiagnostics();
-  clearPipedreamCallbacks();
-  document.cookie =
-    'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
-  setEmailOutboxSession(undefined);
-  syncLoginStorage(false);
-  const documentContextsCleared = clearOfflineDocumentContexts();
-  clearDocumentQueryCache(queryClient);
-  clearTeamCalendarQueries();
-  // Start every wipe before waiting, including stores not hydrated this session.
-  const results = await Promise.allSettled([
-    // Reads the queue before the cache wipe below deletes it.
-    recordGraphqlMutationQueueCleared(cause),
-    Promise.resolve().then(clearComposerStorage),
-    documentContextsCleared,
-    clearRegisteredCaches(),
-    queryPersistence.clear(),
-    clearLocalDrafts(),
-  ]);
-  if (results.some((result) => result.status === 'rejected')) {
-    await rotateCacheScope();
-  }
-  // Only after the wipes: clearing the cache needs its registered host.
-  setGraphqlSoupSessionActive(false);
-  resetGraphqlSoupDoneSession();
-  queryClient.setQueryData(authKeys.userInfo.queryKey, unauthenticatedUserInfo);
-  clearMcpAuthAttempts();
+): Promise<void> {
+  return Telemetry.span('auth.logout.clear_local', async (span) => {
+    span.setAttr('auth.logout.cause', cause);
+    try {
+      await clearLocalSession(span, cause);
+    } catch (error) {
+      span.error(error);
+      throw error;
+    }
+  });
+}
+
+function clearLocalSession(
+  span: Span,
+  cause: 'logout' | 'session-expired'
+): Promise<void> {
+  return clearRegisteredCaches(async (clearCaches) => {
+    const diagnosticsCleared = clearNativeDiagnostics();
+    clearPipedreamCallbacks();
+    document.cookie =
+      'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
+    setEmailOutboxSession(undefined);
+    syncLoginStorage(false);
+    const documentContextsCleared = clearOfflineDocumentContexts();
+    clearDocumentQueryCache(queryClient);
+    clearTeamCalendarQueries();
+    // Device-wide, not per account; settles whether or not storage took it.
+    const backgroundsCleared = raceTimeout(
+      clearRecentBackgrounds(),
+      RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS
+    );
+    // Start every wipe before waiting, including stores not hydrated this session.
+    const results = await Promise.allSettled([
+      diagnosticsCleared,
+      // Reads the queue before the cache wipe below deletes it.
+      recordGraphqlMutationQueueCleared(cause),
+      Promise.resolve().then(clearComposerStorage),
+      documentContextsCleared,
+      // Publishing a signed-out query can retire the physical cache host.
+      // Keep that publication behind its write drain and storage cleanup.
+      (async () => {
+        try {
+          await clearCaches();
+        } finally {
+          span.setAttr(
+            'auth.logout.scopes_cleared',
+            await queryPersistence.clear()
+          );
+        }
+      })(),
+      clearLocalDrafts(),
+    ]);
+    const failedSteps = results.filter(
+      (result) => result.status === 'rejected'
+    ).length;
+    span.setAttr('auth.logout.failed_steps', failedSteps);
+    span.setAttr(
+      'auth.logout.recent_backgrounds_cleared',
+      (await backgroundsCleared) === true
+    );
+    if (failedSteps > 0) await rotateCacheScope();
+    const nextScope = getOrCreateCacheScope();
+    // After a rotation this page's stores are retired: no later write may
+    // recreate one, including the signed-out marker set below.
+    if (nextScope !== queryPersistenceScope) queryPersistence.dispose();
+    // A rotated scope is never read again: delete its stores, and those of
+    // scopes earlier logouts rotated, so none of their records stay behind.
+    await span.span('auth.logout.delete_retired_stores', async (deletion) => {
+      const retired = await raceTimeout(
+        deleteRetiredScopeStores(nextScope, queryPersistenceScope),
+        RETIRED_STORE_DELETE_TIMEOUT_MS
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_deleted',
+        retired?.deleted ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_blocked',
+        retired?.blocked ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_failed',
+        retired?.failed ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_timed_out',
+        retired === undefined
+      );
+    });
+    // Only after the wipes: clearing the cache needs its registered host.
+    setGraphqlSoupSessionActive(false);
+    resetGraphqlSoupDoneSession();
+    resetSoupFeedInserts();
+    queryClient.setQueryData(
+      authKeys.userInfo.queryKey,
+      unauthenticatedUserInfo
+    );
+  });
 }
 
 export function useLogout() {
   const analytics = useAnalytics();
-  const navigate = useNavigate();
   const owner = getOwner();
 
   return createCallback(async () => {
@@ -145,8 +226,7 @@ export function useLogout() {
     // Must run before the session is torn down — the unregister call is
     // authenticated. Time-boxed so a hung request can't block logout.
     await raceTimeout(unregisterPushRegistrationsForLogout(), 3000);
-    await clearLocalAuthSession();
-    await authServiceClient.logout();
+    await Promise.all([clearLocalAuthSession(), authServiceClient.logout()]);
     analytics.track('sign_out');
     analytics.reset();
 
@@ -161,7 +241,10 @@ export function useLogout() {
         mode: 'no-cors',
         redirect: 'manual',
       }).catch(() => {});
-      navigate('/login');
+      // Write the login URL directly: the router commits a navigation only
+      // after its transition settles, which lands after the reload has
+      // already restarted the signed-in route with no session to load.
+      window.history.replaceState(null, '', '#/login');
       // Native login reuses this WebView. End the document lifetime so queued
       // editor callbacks can never adopt the next account's draft session.
       reloadApp('logout');

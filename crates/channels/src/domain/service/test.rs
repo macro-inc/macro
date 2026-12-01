@@ -14,12 +14,15 @@ use crate::domain::{
     },
 };
 use chrono::Utc;
-use entity_access::domain::models::ParticipantRole as AccessRole;
+use entity_access::domain::models::{ParticipantRole as AccessRole, TeamRole};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
+
+mod auto_join;
+mod deletion;
 
 fn empty_repo() -> MockChannelRepo {
     let mut repo = MockChannelRepo::new();
@@ -43,7 +46,7 @@ struct FakeMutationRepoState {
     channel_type: ChannelType,
     channel_team_id: Option<Uuid>,
     direct_agent: bool,
-    manages_workspace: bool,
+    team_roles: HashMap<(String, Uuid), TeamRole>,
     deleted_channels: Vec<Uuid>,
     user_team_id: Option<Uuid>,
     user_team_id_lookups: usize,
@@ -56,6 +59,8 @@ struct FakeMutationRepoState {
     fail_channel_touches: bool,
     removed_participants: Vec<String>,
     channel_patches: Vec<(PatchChannelRequest, Option<Uuid>)>,
+    /// The team roster an auto-join adds to the channel.
+    team_members: Vec<String>,
 }
 
 impl FakeMutationRepo {
@@ -70,7 +75,7 @@ impl FakeMutationRepo {
                 channel_type: ChannelType::Private,
                 channel_team_id: None,
                 direct_agent: false,
-                manages_workspace: false,
+                team_roles: HashMap::new(),
                 deleted_channels: vec![],
                 user_team_id: None,
                 user_team_id_lookups: 0,
@@ -100,6 +105,7 @@ impl FakeMutationRepo {
                 fail_channel_touches: false,
                 removed_participants: vec![],
                 channel_patches: vec![],
+                team_members: vec![],
             })),
         }
     }
@@ -192,6 +198,7 @@ impl ChannelRepo for FakeMutationRepo {
         Ok(ChannelMetadata {
             channel_type: ChannelType::Private,
             channel_name: "Project".to_string(),
+            named: true,
         })
     }
 
@@ -260,9 +267,25 @@ impl ChannelRepo for FakeMutationRepo {
     async fn auto_join_by_team_id(
         &self,
         _team_id: &Uuid,
-        _user_id: &MacroUserIdStr<'_>,
-    ) -> Result<(), Self::Err> {
-        Ok(())
+        user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        if state
+            .participants
+            .iter()
+            .any(|participant| participant.user_id == user_id.as_ref())
+        {
+            return Ok(Vec::new());
+        }
+        let channel_id = state.channel_id;
+        state.participants.push(ChannelParticipant {
+            channel_id,
+            user_id: user_id.as_ref().to_string(),
+            role: ParticipantRole::Member,
+            joined_at: Utc::now(),
+            left_at: None,
+        });
+        Ok(vec![channel_id])
     }
 
     async fn leave_by_team_id(
@@ -314,13 +337,49 @@ impl ChannelRepo for FakeMutationRepo {
         _user_id: String,
         team_id: Option<Uuid>,
         req: PatchChannelRequest,
-    ) -> Result<(), Self::Err> {
-        self.state
+    ) -> Result<Vec<String>, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        let enables_auto_join = req.auto_join_team == Some(true);
+        state.channel_patches.push((req, team_id));
+        if !enables_auto_join {
+            return Ok(Vec::new());
+        }
+        let channel_id = state.channel_id;
+        let added: Vec<String> = state
+            .team_members
+            .iter()
+            .filter(|member| {
+                !state
+                    .participants
+                    .iter()
+                    .any(|participant| &participant.user_id == *member)
+            })
+            .cloned()
+            .collect();
+        for user_id in &added {
+            state.participants.push(ChannelParticipant {
+                channel_id,
+                user_id: user_id.clone(),
+                role: ParticipantRole::Member,
+                joined_at: Utc::now(),
+                left_at: None,
+            });
+        }
+        Ok(added)
+    }
+
+    async fn user_is_team_admin(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+    ) -> Result<bool, Self::Err> {
+        Ok(self
+            .state
             .lock()
             .unwrap()
-            .channel_patches
-            .push((req, team_id));
-        Ok(())
+            .team_roles
+            .get(&(user_id.to_string(), team_id))
+            .is_some_and(|role| *role >= TeamRole::Admin))
     }
 
     async fn delete_channel(&self, channel_id: Uuid) -> Result<(), Self::Err> {
@@ -331,9 +390,34 @@ impl ChannelRepo for FakeMutationRepo {
     async fn user_manages_channel_workspace(
         &self,
         _channel_id: Uuid,
-        _user_id: &str,
+        user_id: &str,
     ) -> Result<bool, Self::Err> {
-        Ok(self.state.lock().unwrap().manages_workspace)
+        let state = self.state.lock().unwrap();
+        if state.direct_agent || state.channel_type == ChannelType::DirectMessage {
+            return Ok(false);
+        }
+        let administers = |team_id: Uuid| {
+            state
+                .team_roles
+                .get(&(user_id.to_string(), team_id))
+                .is_some_and(|role| *role >= TeamRole::Admin)
+        };
+        if state.channel_type == ChannelType::Team {
+            return Ok(state.channel_team_id.is_some_and(administers));
+        }
+        let Some(owner_id) = state
+            .participants
+            .iter()
+            .find(|participant| participant.role == ParticipantRole::Owner)
+            .map(|participant| participant.user_id.clone())
+        else {
+            return Ok(false);
+        };
+        Ok(state.team_roles.iter().any(|((user, team_id), role)| {
+            user == user_id
+                && *role >= TeamRole::Admin
+                && state.team_roles.contains_key(&(owner_id.clone(), *team_id))
+        }))
     }
 
     async fn add_participant(
@@ -431,6 +515,14 @@ impl ChannelRepo for FakeMutationRepo {
     ) -> Result<(), Self::Err> {
         self.state.lock().unwrap().activity_upserts += 1;
         Ok(())
+    }
+
+    async fn get_viewed_at(
+        &self,
+        _user_id: MacroUserIdStr<'_>,
+        _channel_id: Uuid,
+    ) -> Result<Option<chrono::DateTime<Utc>>, Self::Err> {
+        Ok(None)
     }
 
     async fn get_activities(&self, _user_id: String) -> Result<Vec<Activity>, Self::Err> {
@@ -1101,6 +1193,70 @@ async fn get_or_create_dm_returns_get_for_existing_pair() {
 }
 
 #[tokio::test]
+async fn find_direct_message_reads_the_dm_get_or_create_would_reuse() {
+    let channel_id = Uuid::new_v4();
+    let actor = macro_id("macro|actor@example.com");
+    let recipient = macro_id("macro|recipient@example.com");
+    let mut repo = MockChannelRepo::new();
+    // The same lookup get-or-create runs first; a mock with no `ensure_dm`
+    // expectation fails the test if anything tries to create one.
+    repo.expect_maybe_get_dm()
+        .once()
+        .withf(|user, other| {
+            user.as_ref() == "macro|actor@example.com"
+                && other.as_ref() == "macro|recipient@example.com"
+        })
+        .returning(move |_, _| Box::pin(async move { Ok(Some(channel_id)) }));
+    let events = FakeEvents::default();
+    let service = ChannelServiceImpl::with_dependencies(
+        repo,
+        events.clone(),
+        FakeReferenceSharing::default(),
+    );
+
+    let found = service.find_direct_message(actor, recipient).await.unwrap();
+
+    assert_eq!(found, Some(channel_id));
+    assert!(events.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn find_direct_message_with_yourself_is_none() {
+    let user = macro_id("macro|same@example.com");
+    let mut repo = MockChannelRepo::new();
+    repo.expect_maybe_get_dm().never();
+    let service = ChannelServiceImpl::new(repo);
+
+    let found = service
+        .find_direct_message(user.clone(), user)
+        .await
+        .unwrap();
+
+    assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn channel_viewed_at_reads_the_viewers_own_activity_row() {
+    let channel_id = Uuid::new_v4();
+    let viewed_at = chrono::DateTime::parse_from_rfc3339("2026-11-20T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let viewer = macro_id("macro|viewer@example.com");
+    let mut repo = MockChannelRepo::new();
+    repo.expect_get_viewed_at()
+        .once()
+        .withf(move |user, channel| {
+            user.as_ref() == "macro|viewer@example.com" && *channel == channel_id
+        })
+        .returning(move |_, _| Box::pin(async move { Ok(Some(viewed_at)) }));
+    let service = ChannelServiceImpl::new(repo);
+
+    let found = service.channel_viewed_at(viewer, channel_id).await.unwrap();
+
+    assert_eq!(found, Some(viewed_at));
+}
+
+#[tokio::test]
 async fn create_private_channel_allows_no_invited_participants() {
     let channel_id = Uuid::new_v4();
     let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
@@ -1228,7 +1384,7 @@ async fn team_membership_operations_delegate_to_repo() {
             }
         })
         .once()
-        .returning(|_, _| Box::pin(async { Ok(()) }));
+        .returning(|_, _| Box::pin(async { Ok(vec![]) }));
     repo.expect_leave_by_team_id()
         .withf({
             let user_id = user_id.clone();
@@ -1321,6 +1477,45 @@ async fn patch_channel_dispatches_channel_updated() {
         [ChannelEvent::ChannelUpdated { previous_name: Some(previous), channel_name: Some(new), actor, .. }]
             if previous == "Project" && new == "Renamed" && actor == &macro_id("macro|sender@test.com")
     ));
+}
+
+#[tokio::test]
+async fn patch_channel_announces_settings_changes_that_keep_the_name() {
+    let team_id = Uuid::new_v4();
+    for request in [
+        PatchChannelRequest {
+            channel_name: None,
+            convert_to_team_channel: Some(true),
+            auto_join_team: None,
+        },
+        PatchChannelRequest {
+            channel_name: None,
+            convert_to_team_channel: None,
+            auto_join_team: Some(false),
+        },
+    ] {
+        let channel_id = Uuid::new_v4();
+        let repo = FakeMutationRepo::new(channel_id, "macro|sender@example.com");
+        repo.state.lock().unwrap().user_team_id = Some(team_id);
+        let events = FakeEvents::default();
+        let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
+
+        svc.patch_channel(
+            patch_receipt("macro|sender@example.com", channel_id, AccessRole::Admin),
+            request,
+        )
+        .await
+        .unwrap();
+
+        // Members' cached copies follow the change; the equal names tell
+        // consumers such as the activity timeline that it was no rename.
+        let events = events.events.lock().unwrap();
+        assert!(matches!(
+            events.as_slice(),
+            [ChannelEvent::ChannelUpdated { channel_id: updated, previous_name: Some(previous), channel_name: Some(current), .. }]
+                if *updated == channel_id && previous == "Project" && current == "Project"
+        ));
+    }
 }
 
 #[tokio::test]
@@ -2147,108 +2342,4 @@ async fn channel_picture_removal_does_not_require_static_file_availability() {
     assert_eq!(*repo.picture_updates.lock().unwrap(), [(channel_id, None)]);
 }
 
-fn deletion_service(
-    channel_id: Uuid,
-    owner: &str,
-) -> (
-    FakeMutationRepo,
-    ChannelServiceImpl<FakeMutationRepo, FakeEvents, FakeReferenceSharing>,
-) {
-    let repo = FakeMutationRepo::new(channel_id, owner);
-    let svc = mutation_service(
-        repo.clone(),
-        FakeEvents::default(),
-        FakeReferenceSharing::default(),
-    );
-    (repo, svc)
-}
-
-#[tokio::test]
-async fn channel_owner_can_delete_the_channel() {
-    let channel_id = Uuid::new_v4();
-    let (repo, svc) = deletion_service(channel_id, "macro|owner@example.com");
-
-    svc.delete_channel(sender("macro|owner@example.com"), channel_id)
-        .await
-        .unwrap();
-
-    assert_eq!(
-        repo.state.lock().unwrap().deleted_channels,
-        vec![channel_id]
-    );
-}
-
-#[tokio::test]
-async fn channel_member_cannot_delete_the_channel() {
-    let channel_id = Uuid::new_v4();
-    let (repo, svc) = deletion_service(channel_id, "macro|owner@example.com");
-    repo.state.lock().unwrap().participants[1].user_id = "macro|member@example.com".to_string();
-
-    let error = svc
-        .delete_channel(sender("macro|member@example.com"), channel_id)
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, ChannelMutationErr::Forbidden(_)));
-    assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
-}
-
-#[tokio::test]
-async fn workspace_manager_can_delete_a_channel_they_do_not_own() {
-    let channel_id = Uuid::new_v4();
-    let (repo, svc) = deletion_service(channel_id, "macro|owner@example.com");
-    {
-        let mut state = repo.state.lock().unwrap();
-        state.manages_workspace = true;
-        state.participants[1].user_id = "macro|member@example.com".to_string();
-    }
-
-    svc.delete_channel(sender("macro|member@example.com"), channel_id)
-        .await
-        .unwrap();
-
-    assert_eq!(
-        repo.state.lock().unwrap().deleted_channels,
-        vec![channel_id]
-    );
-}
-
-#[tokio::test]
-async fn workspace_manager_cannot_delete_a_direct_message() {
-    let channel_id = Uuid::new_v4();
-    let (repo, svc) = deletion_service(channel_id, "macro|owner@example.com");
-    {
-        let mut state = repo.state.lock().unwrap();
-        state.manages_workspace = true;
-        state.channel_type = ChannelType::DirectMessage;
-        state.participants[1].user_id = "macro|member@example.com".to_string();
-    }
-
-    let error = svc
-        .delete_channel(sender("macro|member@example.com"), channel_id)
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, ChannelMutationErr::Forbidden(_)));
-    assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
-}
-
-#[tokio::test]
-async fn workspace_manager_cannot_delete_a_direct_agent_conversation() {
-    let channel_id = Uuid::new_v4();
-    let (repo, svc) = deletion_service(channel_id, "macro|owner@example.com");
-    {
-        let mut state = repo.state.lock().unwrap();
-        state.manages_workspace = true;
-        state.direct_agent = true;
-        state.participants[1].user_id = "macro|member@example.com".to_string();
-    }
-
-    let error = svc
-        .delete_channel(sender("macro|member@example.com"), channel_id)
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, ChannelMutationErr::Forbidden(_)));
-    assert!(repo.state.lock().unwrap().deleted_channels.is_empty());
-}
+mod crm_references;

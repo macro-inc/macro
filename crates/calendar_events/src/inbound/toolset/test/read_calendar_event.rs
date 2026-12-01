@@ -55,11 +55,14 @@ impl CalendarOccurrenceService for PreviewOccurrences {
         unreachable!("reading an event lists no team out-of-office")
     }
 
-    async fn primary_time_zone(
+    async fn time_zone(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<String>, rootcause::Report> {
-        unreachable!("reading an event resolves no time zone")
+    ) -> Result<Option<crate::domain::time_zone::ResolvedTimeZone>, rootcause::Report> {
+        Ok(Some(crate::domain::time_zone::ResolvedTimeZone {
+            time_zone: chrono_tz::Tz::America__New_York,
+            source: crate::domain::time_zone::TimeZoneSource::PrimaryCalendar,
+        }))
     }
 
     async fn meeting_copies(
@@ -178,6 +181,32 @@ async fn a_channel_shared_event_reads_as_shared_with_its_join_state() {
             event_id: shared,
             occurrence_key: Some("2026-10-26T14:00:00+00:00".to_string()),
         }]
+    );
+}
+
+#[tokio::test]
+async fn an_event_states_its_weekdays_in_the_users_time_zone() {
+    let mut event = mention(Some(Uuid::from_u128(42)));
+    event.time = EventTime::Timed {
+        starts_at: Utc.with_ymd_and_hms(2026, 11, 5, 5, 0, 0).unwrap(),
+        ends_at: Utc.with_ymd_and_hms(2026, 11, 10, 5, 0, 0).unwrap(),
+        time_zone: Some("America/Phoenix".to_string()),
+    };
+
+    let (result, _) = read(
+        CalendarMentionPreview::Accessible(Box::new(event)),
+        serde_json::json!({ "eventId": Uuid::from_u128(43), "occurrenceKey": null }),
+    )
+    .await;
+
+    let read = result.unwrap();
+    assert_eq!(
+        read["startLocal"],
+        "Thursday, November 5, 2026, 12:00 AM America/New_York"
+    );
+    assert_eq!(
+        read["endLocal"],
+        "Tuesday, November 10, 2026, 12:00 AM America/New_York"
     );
 }
 

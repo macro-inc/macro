@@ -1,6 +1,7 @@
 import type { EntityData } from '@entity';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { buildEntityData } from '../../entity/utils/buildEntityData';
 
 const mocks = vi.hoisted(() => ({
   openBulkEditModal: vi.fn(),
@@ -486,10 +487,46 @@ describe('makeDeleteAction.canExecute', () => {
     );
   });
 
-  it('lets the channel owner and a workspace manager delete a channel', () => {
-    expect(canExecute(entity('channel', { channelType: 'private' }))).toBe(
-      true
-    );
+  it('allows channel owners and workspace admins to delete a channel', () => {
+    const action = makeDeleteAction({
+      userId: () => ME,
+      isTeamAdmin: (teamId) => teamId === undefined || teamId === 'team-a',
+    });
+    const blockChannel = buildEntityData({
+      id: 'team-channel',
+      name: 'Team channel',
+      blockName: 'channel',
+      channelType: 'team',
+      teamId: 'team-a',
+      ownerId: 'macro|other@example.com',
+    });
+    expect(blockChannel && action.canExecute(blockChannel)).toBe(true);
+    for (const channelType of [
+      'private',
+      'public',
+      'team',
+      'direct_message',
+    ] as const) {
+      expect(action.canExecute(entity('channel', { channelType }))).toBe(true);
+      expect(
+        action.canExecute(
+          entity('channel', {
+            channelType,
+            teamId: 'team-a',
+            ownerId: 'macro|other@example.com',
+          })
+        )
+      ).toBe(channelType !== 'direct_message');
+    }
+    expect(
+      action.canExecute(
+        entity('channel', {
+          channelType: 'team',
+          teamId: 'team-b',
+          ownerId: 'macro|other@example.com',
+        })
+      )
+    ).toBe(false);
     expect(
       canExecute(
         entity('channel', {
@@ -498,21 +535,18 @@ describe('makeDeleteAction.canExecute', () => {
         })
       )
     ).toBe(false);
-    const manager = makeDeleteAction({
-      userId: () => ME,
-      canManageWorkspace: () => true,
-    });
     expect(
-      manager.canExecute(
+      canExecute(
         entity('channel', {
-          channelType: 'private',
+          channelType: 'team',
+          teamId: 'team-a',
           ownerId: 'macro|other@example.com',
         })
       )
-    ).toBe(true);
-    expect(
-      canExecute(entity('channel', { channelType: 'direct_message' }))
     ).toBe(false);
+  });
+
+  it('refuses channel message and thread rows', () => {
     expect(canExecute(entity('channel_message'))).toBe(false);
     expect(canExecute(entity('channel_thread'))).toBe(false);
   });

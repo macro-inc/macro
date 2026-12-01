@@ -5,10 +5,11 @@ import { type JSX, Show, useContext } from 'solid-js';
 import { PropertyRootContext } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
+import { useStartDateEnabled } from '../hooks/useStartDateEnabled';
 import type { Property } from '../types';
 import {
   formatBoolean,
-  formatDate,
+  formatDateValue,
   formatNumber,
   formatPropertyValue,
   formatTimeRange,
@@ -37,6 +38,8 @@ type Props = {
   text?: string;
   /** Resolve a single linked item to its name instead of showing "1 item". */
   resolveSingleEntity?: boolean;
+  /** Omit the resolved entity icon when the caller renders it separately. */
+  hideIcon?: boolean;
 };
 
 /**
@@ -85,6 +88,7 @@ export function PropertyText(props: Props) {
           entityId={entityId}
           entityType={singleEntity()?.entity_type}
           class={props.class}
+          hideIcon={props.hideIcon}
         />
       )}
     </Show>
@@ -95,6 +99,7 @@ function EntityPropertyText(props: {
   entityId: string;
   entityType: EntityReference['entity_type'] | undefined;
   class?: string;
+  hideIcon?: boolean;
 }) {
   const root = useContext(PropertyRootContext);
   const { name, icon } = usePropertyEntityDisplay(
@@ -104,12 +109,14 @@ function EntityPropertyText(props: {
   );
   return (
     <span class={cn('inline-flex min-w-0 items-center gap-1.5', props.class)}>
-      <span
-        aria-hidden="true"
-        class="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5"
-      >
-        {icon()}
-      </span>
+      <Show when={!props.hideIcon}>
+        <span
+          aria-hidden="true"
+          class="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5"
+        >
+          {icon()}
+        </span>
+      </Show>
       <span class="truncate">{name()}</span>
     </span>
   );
@@ -141,7 +148,8 @@ function PropertyTextValue(props: Props & { userId?: string }) {
 }
 
 function PrimitivePropertyText(props: Props) {
-  const text = () => props.text ?? extractText(props.property);
+  const timedDates = useStartDateEnabled();
+  const text = () => props.text ?? extractText(props.property, timedDates());
   const empty = () => !text();
 
   return (
@@ -165,7 +173,7 @@ function UserPropertyText(props: {
   );
 }
 
-function extractText(property: Property): string {
+function extractText(property: Property, timedDates: boolean): string {
   if (!hasValue(property)) return '';
 
   if (isStringProperty(property)) return property.value ?? '';
@@ -174,7 +182,9 @@ function extractText(property: Property): string {
   if (isBooleanProperty(property))
     return property.value === null ? '' : formatBoolean(property.value);
   if (isDateProperty(property))
-    return property.value === null ? '' : formatDate(property.value);
+    return property.value === null
+      ? ''
+      : formatDateValue(property.value, property.hasTime, timedDates);
   if (isDateRangeProperty(property))
     return property.value === null ? '' : formatTimeRange(property.value);
 

@@ -8,7 +8,6 @@ import { TruncatedText } from '@core/component/FileList/TruncatedText';
 import type { EntityDragData } from '@entity';
 import {
   DragDropProvider,
-  DragDropSensors,
   DragOverlay,
   useDragDropContext,
 } from '@thisbeyond/solid-dnd';
@@ -23,6 +22,7 @@ import {
   Show,
   useContext,
 } from 'solid-js';
+import { createItemDragSensor } from './item-drag-sensor';
 import { createPointerCollisionDetector } from './pointer-collision';
 
 type DragOperationContextValue = {
@@ -31,6 +31,7 @@ type DragOperationContextValue = {
 
 export type ItemDragOverlayData = {
   overlayIcon?: () => JSXElement;
+  overlayContent?: () => JSXElement;
 };
 
 const DragOperationContext = createContext<DragOperationContextValue>();
@@ -55,6 +56,10 @@ function ItemDragOverlay() {
   });
   const overlayIcon = () =>
     (activeDraggable()?.data as ItemDragOverlayData | undefined)?.overlayIcon;
+
+  const overlayContent = () =>
+    (activeDraggable()?.data as ItemDragOverlayData | undefined)
+      ?.overlayContent;
 
   const iconType = createMemo((): EntityIconSelector => {
     const data = activeDraggable()?.data;
@@ -91,17 +96,33 @@ function ItemDragOverlay() {
         class="w-auto max-w-75 flex flex-col gap-2 bg-surface p-2 rounded-lg z-drag shadow-md shadow-drop-shadow pointer-events-none"
         style={besidePointerStyle()}
       >
-        <div class="flex flex-row items-center gap-2">
-          <Show
-            when={overlayIcon()}
-            fallback={<EntityIcon size="xs" targetType={iconType()} />}
-          >
-            {(icon) => icon()()}
-          </Show>
-          <TruncatedText size="xs">
-            {activeDraggable()?.data.name}
-          </TruncatedText>
-        </div>
+        <Show
+          when={overlayContent()}
+          fallback={
+            <div class="flex flex-row items-center gap-2">
+              <Show
+                when={overlayIcon()}
+                fallback={
+                  <EntityIcon
+                    size="xs"
+                    targetType={iconType()}
+                    appearance={
+                      (activeDraggable()?.data as EntityDragData | undefined)
+                        ?.appearance
+                    }
+                  />
+                }
+              >
+                {(icon) => icon()()}
+              </Show>
+              <TruncatedText size="xs">
+                {activeDraggable()?.data.name}
+              </TruncatedText>
+            </div>
+          }
+        >
+          {(content) => content()()}
+        </Show>
         <Show when={additionalCount() > 0}>
           <div class="pl-6 text-xs text-ink-muted">
             {t('entityActions.dragMoreItems', { count: additionalCount() })}
@@ -129,52 +150,36 @@ export function ItemDndProvider(props: { children: JSXElement }) {
     }
   };
 
-  const handlePointerMove = (e: PointerEvent) => {
-    pointerPosition = { x: e.clientX, y: e.clientY };
+  const clearDrag = () => {
+    pointerPosition = undefined;
   };
 
-  const handleMouseMove = (e: MouseEvent) => {
-    pointerPosition = { x: e.clientX, y: e.clientY };
-  };
+  const resetAlt = () => setIsAltPressed(false);
 
-  const handlePointerEnd = () => {
-    queueMicrotask(() => {
-      pointerPosition = undefined;
+  const ItemSensors = () => {
+    createItemDragSensor({
+      move: (position) => {
+        pointerPosition = position;
+      },
+      clear: clearDrag,
     });
+    return null;
   };
 
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
-  window.addEventListener('pointermove', handlePointerMove, { capture: true });
-  window.addEventListener('pointerup', handlePointerEnd, { capture: true });
-  window.addEventListener('pointercancel', handlePointerEnd, { capture: true });
-  window.addEventListener('mousemove', handleMouseMove, { capture: true });
-  window.addEventListener('mouseup', handlePointerEnd, { capture: true });
+  window.addEventListener('blur', resetAlt);
 
   onCleanup(() => {
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);
-    window.removeEventListener('pointermove', handlePointerMove, {
-      capture: true,
-    });
-    window.removeEventListener('pointerup', handlePointerEnd, {
-      capture: true,
-    });
-    window.removeEventListener('pointercancel', handlePointerEnd, {
-      capture: true,
-    });
-    window.removeEventListener('mousemove', handleMouseMove, {
-      capture: true,
-    });
-    window.removeEventListener('mouseup', handlePointerEnd, {
-      capture: true,
-    });
+    window.removeEventListener('blur', resetAlt);
   });
 
   return (
     <DragOperationContext.Provider value={{ isAltKey: isAltPressed }}>
       <DragDropProvider collisionDetector={pointerWithin}>
-        <DragDropSensors />
+        <ItemSensors />
         {props.children}
         <DragOverlay class="z-drag pointer-events-none">
           <ItemDragOverlay />

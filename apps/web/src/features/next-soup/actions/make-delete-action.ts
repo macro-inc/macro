@@ -42,6 +42,8 @@ function reportTrashedEmails(
       ? t('entityActions.toastMovedCountToTrash', { count })
       : t('entityActions.toastMovedToTrash'),
     {
+      dismissStyle: 'icon',
+      actionLayout: 'inline',
       actions: [
         {
           label: t('entityActions.undo'),
@@ -68,11 +70,8 @@ function reportTrashedEmails(
 
 type MakeDeleteOptions = {
   userId: () => string | undefined;
-  /**
-   * True when the viewer is a workspace owner or admin. They can delete
-   * channels they did not create; direct messages stay with the channel owner.
-   */
-  canManageWorkspace?: () => boolean;
+  /** True when the viewer administers that team, or their current team when no id is passed. */
+  isTeamAdmin?: (teamId?: string) => boolean;
   onDeleted?: (entities: EntityData[]) => void;
 };
 
@@ -109,9 +108,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       return true;
     }
     if (entity.type === 'channel') {
-      if (entity.channelType === 'direct_message') return false;
       if (entity.ownerId === userId()) return true;
-      return options.canManageWorkspace?.() ?? false;
+      if (entity.channelType === 'direct_message') return false;
+      return options.isTeamAdmin?.(entity.teamId) ?? false;
     }
     // The types the delete mutation supports; it skips any other.
     if (

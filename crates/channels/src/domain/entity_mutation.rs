@@ -74,8 +74,9 @@ impl<R, E, P, F> DeleteEntityPermanently for ChannelServiceImpl<R, E, P, F>
 where
     Self: ChannelService,
 {
-    /// View access is enough to reach the domain check. The channel owner, or a
-    /// workspace owner or admin, is allowed to delete; other viewers are refused.
+    /// View access reaches the domain check. The channel owner, a team admin of
+    /// a team channel, or a workspace admin of a private or public channel
+    /// created by someone on their team may delete it.
     type Receipt = ViewOnly;
 
     async fn delete_entity_permanently(

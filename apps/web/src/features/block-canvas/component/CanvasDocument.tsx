@@ -1,8 +1,9 @@
+import { usePending } from '@app/observability/flow';
+import { lazy } from '@core/util/lazy';
 import {
   type Accessor,
   createResource,
   type JSX,
-  lazy,
   Match,
   Show,
   Switch,
@@ -29,7 +30,6 @@ export type CanvasDocumentProps = {
   isNested?: boolean;
   view?: CanvasView;
   locationParams?: Record<string, string | string[] | undefined>;
-  onLocationChange?: (location: CanvasView) => void;
   registerMethods?: (methods: Partial<CanvasDocumentMethods>) => void;
   children?: (content: JSX.Element, state: CanvasDocumentChrome) => JSX.Element;
 };
@@ -75,6 +75,7 @@ function CanvasDocumentLoader(props: CanvasDocumentProps) {
       }
     }
   );
+  usePending('canvas.parse', () => loaded.loading);
   return (
     <Show when={!loaded.loading} fallback={<Loading />}>
       <Switch>
