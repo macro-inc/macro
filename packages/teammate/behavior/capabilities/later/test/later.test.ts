@@ -5,24 +5,29 @@ import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/claude.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import {
+  changesSince,
   checkQuiet,
+  migrateLegacy,
+  recover,
   rescue,
-  runTask,
-  settle,
+  resumeOn,
+  runNext,
 } from '../../../events/handlers/later.ts';
 import { receipts } from '../../chat/receipts.ts';
+import type { Change } from '../../heartbeat/committer.ts';
+import { claim, type Digest, maxAttempts } from '../../jobs/digest.ts';
+import { quietPrefix } from '../../jobs/names.ts';
+import { jobStore } from '../../jobs/store.ts';
 import { laterContext } from '../context.ts';
 import {
   finishTask,
   later,
   laterModule,
   type Post,
-  prefix,
-  quietPrefix,
   reportProgress,
   request,
+  resumeJob,
 } from '../index.ts';
-import { forTask, tasks as taskRecords } from '../tasks.ts';
 
 const start = '2026-01-05T10:00:00Z';
 
@@ -61,156 +66,154 @@ const spans = () => {
   };
 };
 
-/** The later area over memory: a real scheduler and records, a chat that notes what was posted. */
-const area = (options: { readonly failPosts?: boolean } = {}) => {
+/** A lock that is always free: these tests run in one process. */
+const freeLock = async () => ({ release: () => {} });
+
+/** The later area over memory: real digests and schedules, a chat that notes what was posted, a committer that notes what it was asked. */
+const area = (
+  options: {
+    readonly failPosts?: boolean;
+    readonly wake?: (request: string) => Promise<Woke>;
+  } = {}
+) => {
   const clock = fixedClock(start);
   const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   const disk = memoryDisk();
-  let made = 0;
-  const tasks = taskRecords({
+  const jobs = jobStore({
     disk,
     join,
-    directory: 'run/later/tasks',
-    clock,
-    id: () => `r${++made}`,
+    directory: 'state/jobs',
+    locks: 'run/jobs',
+    lock: freeLock,
   });
   const posted: {
     channelId: string;
     root?: string;
     text: string;
-    schedules: readonly string[];
+    /** What the job's digest said when the line went out: the ack must follow the save. */
+    saved: readonly string[];
   }[] = [];
   const post: Post = async ({ channelId, root }, text) => {
     if (options.failPosts === true) throw new Error('403');
-    // What was on the clock when the line went out: the ack must follow the save.
-    const names = (await schedules.list()).map(({ name }) => name);
+    const saved = (await jobs.list()).digests.map(({ id }) => id);
     posted.push({
       channelId,
       ...(root === undefined ? {} : { root }),
       text,
-      schedules: names,
+      saved,
     });
     return { messageId: `p${posted.length}` };
   };
   const traced = spans();
   let ids = 0;
   const work = later({
-    schedules,
+    jobs,
     clock,
-    id: () => String(++ids),
-    tasks,
+    id: () => `j${++ids}`,
     post,
     trace: traced.trace,
   });
+  const asked: Change[] = [];
   const logged: object[] = [];
+  const woken: string[] = [];
   return {
     clock,
     schedules,
-    tasks,
+    disk,
+    jobs,
     post,
     posted,
     work,
     spans: traced,
-    running: new Set<string>(),
-    locks: new Map<string, Promise<unknown>>(),
+    commits: { soon: (change: Change) => void asked.push(change) },
+    asked,
+    boot: { bootId: 'boot-2' },
+    slot: { busy: false },
+    seen: new Map<string, string>(),
+    join,
+    state: { run: (owner: string) => `run/${owner}` },
     log: {
       event: async (_stream: string, entry: object) => {
         logged.push(entry);
       },
     },
     logged,
+    woken,
+    wake: async (text: string): Promise<Woke> => {
+      woken.push(text);
+      return options.wake === undefined
+        ? { kind: 'done', reply: 'ok' }
+        : options.wake(text);
+    },
     trace: traced.trace,
   };
 };
 
-test('a task is saved, put on the clock, and only then acknowledged where it was asked', async () => {
+const digestOf = async (
+  context: ReturnType<typeof area>,
+  id: string
+): Promise<Digest> => {
+  const digest = await context.jobs.read(id);
+  if (digest === undefined) throw new Error(`no digest ${id}`);
+  return digest;
+};
+
+test('a job is saved, and only then acknowledged where it was asked', async () => {
   const context = area();
-  const handed = await invoke(laterModule, 'doLater', context, {
-    task: 'Find the invoice Ada asked for.',
-    label: 'find invoice',
-    channelId: 'c1',
-    root: 'm1',
-    ack: "On it, I'll report back here.",
+  const handed = await context.work.start({
+    task: 'Sign up for Slack.',
+    label: 'sign up for Slack',
+    channelId: 'dm1',
+    ack: 'On it.',
   });
-  expect(handed).toEqual({
-    kind: 'succeeded',
-    output: { id: `${prefix}1`, ack: 'posted' },
-  });
+  expect(handed).toEqual({ id: 'j1', ack: 'posted' });
   expect(context.posted).toEqual([
-    {
-      channelId: 'c1',
-      root: 'm1',
-      text: "On it, I'll report back here.",
-      schedules: [`${prefix}1`],
-    },
+    { channelId: 'dm1', text: 'On it.', saved: ['j1'] },
   ]);
-  const [status] = await context.schedules.list();
-  expect(status?.schedule).toEqual({
-    at: start,
-    why: 'find invoice',
-    grace: '24h',
-    data: {
-      wake: request(
-        {
-          task: 'Find the invoice Ada asked for.',
-          label: 'find invoice',
-          channelId: 'c1',
-          root: 'm1',
-        },
-        `${prefix}1`
-      ),
-      traceparent: context.spans.traceparent,
-    },
-  });
-  expect((await context.tasks.read(`${prefix}1`))?.task.ack).toEqual({
-    status: 'posted',
-    messageId: 'p1',
-  });
-  expect(context.spans.recorded).toEqual([
-    {
-      name: 'agent.task.queue',
-      attributes: {
-        'agent.task_id': `${prefix}1`,
-        'agent.task.reports_back': true,
-        'chat.channel_id': 'c1',
-        'agent.task.ack': 'posted',
-      },
-    },
-  ]);
+  const digest = await digestOf(context, 'j1');
+  expect(digest.status).toBe('queued');
+  expect(digest.ack).toEqual({ status: 'posted', messageId: 'p1' });
+  expect(digest.asker).toEqual({ channelId: 'dm1' });
+  expect(digest.request).toBe(
+    request({ task: 'Sign up for Slack.', label: 'x', channelId: 'dm1' }, 'j1')
+  );
+  // The hand-over's span is what every run of it joins.
+  expect(digest.traceparent).toBe(context.spans.traceparent);
 });
 
-test('a task that cannot be saved is never acknowledged', async () => {
+test('a job that cannot be saved is never acknowledged', async () => {
   const context = area();
   const work = later({
     ...context,
-    id: () => '1',
-    schedules: {
-      list: context.schedules.list,
-      set: async () => ({ kind: 'invalid', error: 'store is full' }),
+    id: () => 'j1',
+    jobs: {
+      ...context.jobs,
+      change: async () => {
+        throw new Error('disk full');
+      },
     },
   });
   await expect(
-    work.start({ task: 'x', label: 'y', channelId: 'c1', ack: 'On it.' })
-  ).rejects.toThrow('store is full');
+    work.start({ task: 't', label: 'l', channelId: 'dm1', ack: 'On it.' })
+  ).rejects.toThrow('disk full');
   expect(context.posted).toEqual([]);
 });
 
-test('an acknowledgement that cannot be posted still leaves the task queued, and says so', async () => {
+test('an acknowledgement that cannot be posted still leaves the job queued, and says so', async () => {
   const context = area({ failPosts: true });
-  expect(
-    await context.work.start({
-      task: 'x',
-      label: 'y',
-      channelId: 'c1',
-      ack: 'On it.',
-    })
-  ).toEqual({ id: `${prefix}1`, ack: 'failed' });
-  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([
-    `${prefix}1`,
-  ]);
+  const handed = await context.work.start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  expect(handed.ack).toBe('failed');
+  const digest = await digestOf(context, 'j1');
+  expect(digest.status).toBe('queued');
+  expect(digest.ack).toEqual({ status: 'failed' });
 });
 
-test('a task for a conversation needs its acknowledgement; empty input hands nothing over', async () => {
+test('a job for a conversation needs its acknowledgement; empty input hands nothing over', async () => {
   const context = area();
   for (const asked of [
     { task: ' ', label: 'x' },
@@ -221,259 +224,349 @@ test('a task for a conversation needs its acknowledgement; empty input hands not
     expect((await invoke(laterModule, 'doLater', context, asked)).kind).toBe(
       'failed'
     );
-  expect(
-    (await invoke(laterModule, 'doLater', context, { task: 'x' })).kind
-  ).toBe('invalid');
-  expect(await context.schedules.list()).toEqual([]);
+  expect((await context.jobs.list()).digests).toEqual([]);
   expect(context.posted).toEqual([]);
 });
 
 test('a blocker is always posted, a milestone at most every ten minutes, and the final word exactly once', async () => {
   const context = area();
-  const { id } = await context.work.start({
-    task: 'sign up',
-    label: 'sign up',
+  await context.work.start({
+    task: 't',
+    label: 'l',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  const progress = (kind: 'milestone' | 'blocker', text: string) =>
-    reportProgress(context, { taskId: id, kind, text });
-
-  expect(await progress('milestone', 'Form filled.')).toEqual({
+  const report = (kind: 'milestone' | 'blocker', text: string) =>
+    reportProgress(context, { taskId: 'j1', kind, text });
+  expect(await report('milestone', 'opened the page')).toEqual({
     delivery: 'posted',
   });
   context.clock.advance(60_000);
-  expect(await progress('milestone', 'Email typed.')).toEqual({
+  expect(await report('milestone', 'filled the form')).toEqual({
     delivery: 'coalesced',
   });
-  expect(await progress('blocker', 'A check I cannot pass.')).toEqual({
+  expect(await report('blocker', 'What email?')).toEqual({
     delivery: 'posted',
   });
-  expect(await progress('blocker', 'A check I cannot pass.')).toEqual({
+  expect(await report('blocker', 'What email?')).toEqual({
     delivery: 'coalesced',
-  });
-  context.clock.advance(10 * 60_000);
-  expect(await progress('milestone', 'Past it.')).toEqual({
-    delivery: 'posted',
   });
   expect(
-    await finishTask(context, {
-      taskId: id,
-      outcome: 'done',
-      text: 'Signed up.',
-    })
+    await finishTask(context, { taskId: 'j1', outcome: 'done', text: 'Done.' })
   ).toEqual({ delivery: 'posted' });
   await expect(
-    finishTask(context, { taskId: id, outcome: 'done', text: 'Again.' })
+    finishTask(context, { taskId: 'j1', outcome: 'done', text: 'Again.' })
   ).rejects.toThrow('already finished');
-  await expect(progress('milestone', 'After.')).rejects.toThrow(
-    'already finished'
-  );
-  expect(context.posted.map(({ text }) => text)).toEqual([
-    'On it.',
-    'Form filled.',
-    'A check I cannot pass.',
-    'Past it.',
-    'Signed up.',
+  const digest = await digestOf(context, 'j1');
+  expect(
+    digest.reports.map(({ kind, delivery }) => [kind, delivery.status])
+  ).toEqual([
+    ['milestone', 'posted'],
+    ['milestone', 'coalesced'],
+    ['blocker', 'posted'],
+    ['blocker', 'coalesced'],
+    ['final', 'posted'],
   ]);
+  // A blocker followed by a final word is past.
+  expect(digest.blocker).toBeUndefined();
 });
 
-test('what a wake is shown says where each task stands, from its record', async () => {
+test('a report to a job that does not exist is refused', async () => {
   const context = area();
-  expect(await context.work.inFlight()).toBe('None.');
-  await context.schedules.set('tick', { every: '30m' });
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'sign up',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  expect(await context.work.inFlight()).toBe(
-    `- ${id} "sign up" (for channel dm1): waiting to start (queued 0 min ago); no update yet`
-  );
-  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
-  context.clock.advance(5 * 60_000);
-  await reportProgress(context, {
-    taskId: id,
-    kind: 'blocker',
-    text: 'The site wants a check I cannot pass.',
-  });
-  context.clock.advance(2 * 60_000);
-  expect(await context.work.inFlight()).toBe(
-    `- ${id} "sign up" (for channel dm1): running for 7 min; last update 2 min ago, blocker: "The site wants a check I cannot pass."`
-  );
+  await expect(
+    reportProgress(context, { taskId: 'nope', kind: 'milestone', text: 'x' })
+  ).rejects.toThrow('no task nope');
 });
 
-const wakeWith =
-  (woke: Woke, during?: () => Promise<unknown>) => async (): Promise<Woke> => {
-    await during?.();
-    return woke;
-  };
-
-test("a run that ends without its final word has it said for it, and the task's schedules go", async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'sign up',
-    channelId: 'dm1',
-    ack: 'On it.',
+test('one job runs at a time, oldest first, and each run joins its hand-over trace', async () => {
+  const order: string[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  let duringRun: readonly string[] = [];
-  await runTask(
-    {
-      ...context,
-      wake: wakeWith({ kind: 'done', reply: 'ok' }, async () => {
-        duringRun = (await context.schedules.list()).map(({ name }) => name);
-        return undefined;
-      }),
+  const context = area({
+    wake: async (text) => {
+      order.push(text.includes('first') ? 'first' : 'second');
+      if (order.length === 1) await gate;
+      return { kind: 'done', reply: 'ok' };
     },
-    { name: id, due: start },
-    'do it',
-    context.spans.traceparent
-  );
-  // While it ran, it was on record as running and watched for going quiet.
-  expect(duringRun).toContain(`${quietPrefix}1`);
-  expect(context.posted.at(-1)?.text).toBe(
-    'About "sign up": I stopped before finishing, so it isn\'t done. Tell me if you\'d like me to try again.'
-  );
-  const record = await context.tasks.read(id);
-  expect(record?.run).toMatchObject({
-    status: 'finished',
-    outcome: 'done',
-    fallback: { status: 'posted' },
   });
-  expect(await context.schedules.list()).toEqual([]);
-  expect(context.running.size).toBe(0);
-  // One span, in the trace of the hand-over that set the task.
-  const taskSpan = context.spans.recorded.find(
+  await context.work.start({ task: 'first', label: 'a' });
+  context.clock.advance(1_000);
+  await context.work.start({ task: 'second', label: 'b' });
+  const running = runNext(context);
+  // A second kick while the first job runs does nothing.
+  await runNext(context);
+  for (let round = 0; round < 50 && order.length === 0; round += 1)
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(order).toEqual(['first']);
+  expect((await digestOf(context, 'j2')).status).toBe('queued');
+  release();
+  await running;
+  expect(order).toEqual(['first', 'second']);
+  const runs = context.spans.recorded.filter(
     ({ name }) => name === 'agent.task'
   );
-  expect(taskSpan?.parent).toBe(context.spans.traceparent);
-  expect(taskSpan?.attributes).toMatchObject({
-    'agent.task_id': id,
-    'agent.schedule.outcome': 'done',
-    'agent.task.final': 'fallback_posted',
-  });
-});
-
-test('a run that gave its final word is not spoken for; a timed-out one is told as such', async () => {
-  const reported = area();
-  const first = await reported.work.start({
-    task: 'x',
-    label: 'one',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  await runTask(
-    {
-      ...reported,
-      wake: wakeWith({ kind: 'done', reply: 'ok' }, () =>
-        finishTask(reported, {
-          taskId: first.id,
-          outcome: 'failed',
-          text: 'The site refused me.',
-        })
-      ),
-    },
-    { name: first.id, due: start },
-    'do it',
-    undefined
-  );
-  expect(reported.posted.map(({ text }) => text)).toEqual([
-    'On it.',
-    'The site refused me.',
+  expect(runs.map(({ parent }) => parent)).toEqual([
+    context.spans.traceparent,
+    context.spans.traceparent,
   ]);
-  expect((await reported.tasks.read(first.id))?.run?.outcome).toBe('failed');
-
-  const late = area();
-  const second = await late.work.start({
-    task: 'x',
-    label: 'two',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  await runTask(
-    {
-      ...late,
-      wake: wakeWith({ kind: 'failed', error: 'timed out after 60000ms' }),
-    },
-    { name: second.id, due: start },
-    'do it',
-    undefined
-  );
-  expect(late.posted.at(-1)?.text).toContain('I ran out of time');
-  expect((await late.tasks.read(second.id))?.run?.outcome).toBe('timed_out');
+  expect(runs[1]?.attributes['agent.job.queue_depth']).toBe(1);
 });
 
-test('a quiet run is reported once it has shown nothing for ten minutes, then checked again', async () => {
+test('a run that ends without its final word has one said for it', async () => {
   const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'sign up',
+  await context.work.start({
+    task: 't',
+    label: 'tidy up',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
-  context.running.add(id);
-  const check = `${quietPrefix}1`;
-
-  context.clock.advance(4 * 60_000);
-  await reportProgress(context, {
-    taskId: id,
-    kind: 'milestone',
-    text: 'Form open.',
-  });
-  context.clock.advance(6 * 60_000);
-  expect(await checkQuiet(context, check)).toBe('active');
-  expect(context.posted).toHaveLength(2);
-
-  context.clock.advance(4 * 60_000);
-  expect(await checkQuiet(context, check)).toBe('quiet');
+  await runNext(context);
+  const digest = await digestOf(context, 'j1');
+  expect(digest.status).toBe('failed');
+  expect(digest.run?.outcome).toBe('failed');
   expect(context.posted.at(-1)?.text).toBe(
-    "Still on \"sign up\", but I haven't made visible progress in 10 minutes. I'll tell you when I'm past it or if I'm stuck."
+    `About "tidy up": I stopped before finishing, so it isn't done. Tell me if you'd like me to try again.`
   );
-  const [next] = (await context.schedules.list()).filter(
-    ({ name }) => name === check
-  );
-  expect(next?.schedule).toMatchObject({ at: '2026-01-05T10:44:00Z' });
+  expect(context.asked.at(-1)).toEqual({
+    what: 'failed',
+    job: 'tidy up',
+    urgent: true,
+  });
 });
 
-test('a run on record as running that this process is not running was lost to a restart, and says so', async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
+test('a run that ends on an open blocker waits for an answer, says nothing over it, and frees the slot', async () => {
+  const context = area({
+    wake: async (text) => {
+      if (text.includes('first'))
+        await reportProgress(context, {
+          taskId: 'j1',
+          kind: 'blocker',
+          text: 'What email should I use?',
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'first',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.work.start({ task: 'second', label: 'b' });
+  await runNext(context);
+  const blocked = await digestOf(context, 'j1');
+  expect(blocked.status).toBe('blocked');
+  expect(blocked.run?.fallback).toBeUndefined();
+  expect(context.posted.map(({ text }) => text)).toEqual([
+    'On it.',
+    'What email should I use?',
+  ]);
+  // The slot went to the next job.
+  expect((await digestOf(context, 'j2')).status).toBe('failed');
+});
+
+test("a person's reply in the blocker's thread resumes the job, which picks up with their answer", async () => {
+  let runs = 0;
+  const context = area({
+    wake: async () => {
+      runs += 1;
+      if (runs === 1)
+        await reportProgress(context, {
+          taskId: 'j1',
+          kind: 'blocker',
+          text: 'What email should I use?',
+        });
+      else
+        await finishTask(context, {
+          taskId: 'j1',
+          outcome: 'done',
+          text: 'Signed up.',
+        });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
     label: 'sign up',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
-
-  expect(await checkQuiet(context, `${quietPrefix}1`)).toBe('lost');
-  expect(context.posted.at(-1)?.text).toContain(
-    'I was restarted while working on it'
+  await runNext(context);
+  const blockerId = (await digestOf(context, 'j1')).blocker?.messageId;
+  expect(blockerId).toBe('p2');
+  const resumedJob = await resumeOn(context, {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      root: 'p2',
+      thread: 'p2',
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: start,
+      text: 'use ada@example.com',
+    },
+  });
+  expect(resumedJob?.status).toBe('queued');
+  await runNext(context);
+  expect(context.woken[1]).toContain(
+    'Your blocker was answered: read message m9 in channel dm1'
   );
-  expect((await context.tasks.read(id))?.run?.outcome).toBe('lost');
-  expect(await checkQuiet(context, `${quietPrefix}1`)).toBe('gone');
-  expect(context.posted).toHaveLength(2);
+  const done = await digestOf(context, 'j1');
+  expect(done.status).toBe('done');
+  expect(done.attempts).toBe(2);
+  expect(
+    context.spans.recorded.find(({ name }) => name === 'agent.job.resume')
+      ?.attributes['agent.job.resume.match']
+  ).toBe('thread');
 });
 
-test('a final word that cannot be posted is recorded as undelivered, never as delivered', async () => {
-  const context = area({ failPosts: true });
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
+test('with two jobs blocked in one conversation, the reply run resumes the one it names', async () => {
+  const context = area({
+    wake: async (text) => {
+      const taskId = text.includes('first') ? 'j1' : 'j2';
+      await reportProgress(context, {
+        taskId,
+        kind: 'blocker',
+        text: `need ${taskId}`,
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 'first',
+    label: 'a',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  expect(await settle(context, id, 'failed')).toEqual({
-    final: 'fallback_failed',
+  await context.work.start({
+    task: 'second',
+    label: 'b',
+    channelId: 'dm1',
+    ack: 'On it.',
   });
-  expect((await context.tasks.read(id))?.run?.fallback).toEqual({
-    status: 'failed',
+  await runNext(context);
+  const message = {
+    channelId: 'dm1',
+    entry: {
+      id: 'm9',
+      thread: null,
+      dm: true,
+      from: 'Ada',
+      sender_id: 'u1',
+      at: start,
+      text: 'yes',
+    },
+  };
+  expect(await resumeOn(context, message)).toBeUndefined();
+  expect(await resumeJob(context, { taskId: 'j2', messageId: 'm9' })).toEqual({
+    place: 1,
   });
+  expect((await digestOf(context, 'j2')).status).toBe('queued');
+  await expect(
+    resumeJob(context, { taskId: 'j2', messageId: 'm9' })
+  ).rejects.toThrow('is queued, not blocked');
 });
 
-test('the acknowledgement leaves a receipt under the wake that handed the task over, so its reply run counts as answered', async () => {
+test('a final word that did not get through is tried again as it was written', async () => {
+  let failing = true;
+  const context = area({
+    wake: async () => {
+      await finishTask(flakyContext, {
+        taskId: 'j1',
+        outcome: 'done',
+        text: 'All set.',
+      });
+      failing = false;
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  const post = context.post;
+  const flaky: Post = async (where, text) => {
+    if (failing) throw new Error('503');
+    return post(where, text);
+  };
+  const flakyContext = { ...context, post: flaky };
+  await later({ ...flakyContext, id: () => 'j1' }).start({
+    task: 't',
+    label: 'l',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runNext(flakyContext);
+  const digest = await digestOf(context, 'j1');
+  expect(digest.reports.at(-1)?.delivery).toEqual({ status: 'failed' });
+  expect(digest.run?.fallback).toEqual({ status: 'posted', messageId: 'p1' });
+  expect(context.posted.map(({ text }) => text)).toEqual(['All set.']);
+});
+
+test('after a restart, a cut-off run goes back to its place in line, and one that has had its runs fails, saying so', async () => {
+  const context = area();
+  await context.work.start({
+    task: 't',
+    label: 'a',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.work.start({
+    task: 't',
+    label: 'b',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  // a ran once before; b has had all its runs.
+  await context.jobs.change('j1', (digest) =>
+    digest === undefined
+      ? undefined
+      : claim(digest, 'boot-1', context.clock.now())
+  );
+  await context.jobs.change('j2', (digest) =>
+    digest === undefined
+      ? undefined
+      : {
+          ...claim(digest, 'boot-1', context.clock.now()),
+          attempts: maxAttempts,
+        }
+  );
+  expect(await recover(context, { bootId: 'boot-2' })).toBe(2);
+  const a = await digestOf(context, 'j1');
+  expect(a.status).toBe('queued');
+  expect(a.run?.outcome).toBe('lost');
+  const b = await digestOf(context, 'j2');
+  expect(b.status).toBe('failed');
+  expect(b.run?.fallback).toEqual({ status: 'posted', messageId: 'p3' });
+  expect(context.posted.at(-1)?.text).toContain('I was restarted');
+  await runNext(context);
+  expect(context.woken[0]).toContain('The last run was cut off by a restart.');
+});
+
+test('a quiet run is told once it has shown nothing for ten minutes, then checked again; one that is over needs no check', async () => {
+  let checks: readonly string[] = [];
+  const context = area({
+    wake: async () => {
+      context.clock.advance(11 * 60_000);
+      expect(await checkQuiet(context, `${quietPrefix}j1`)).toBe('quiet');
+      checks = (await context.schedules.list()).map(({ name }) => name);
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await context.work.start({
+    task: 't',
+    label: 'long',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await runNext(context);
+  expect(checks).toEqual([`${quietPrefix}j1`]);
+  expect(context.posted[1]?.text).toContain(`Still on "long"`);
+  // Over: the check goes.
+  expect(await checkQuiet(context, `${quietPrefix}j1`)).toBe('gone');
+  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([]);
+});
+
+test('the acknowledgement leaves a receipt under the wake that handed the job over, so its reply run counts as answered', async () => {
   const disk = memoryDisk();
   const clock = fixedClock(start);
   const wakeReceipts = receipts({
@@ -484,7 +577,6 @@ test('the acknowledgement leaves a receipt under the wake that handed the task o
     wakeId: 'w1',
     id: () => crypto.randomUUID(),
   });
-  const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
   const { work } = laterContext(
     {
       clock,
@@ -492,14 +584,14 @@ test('the acknowledgement leaves a receipt under the wake that handed the task o
       join,
       trace: (_name, run) =>
         run({ set: () => undefined, traceparent: () => undefined }),
-      state: { run: (owner: string) => `run/${owner}` },
+      state: { run: (owner: string) => `run/${owner}`, jobs: 'state/jobs' },
     },
-    schedules,
     {
       send: async (channelId) => ({ channelId, messageId: 'ack1' }),
       reply: async (channelId) => ({ channelId, messageId: 'ack2' }),
     },
-    wakeReceipts
+    wakeReceipts,
+    freeLock
   ).decorations;
   await work.start({ task: 'x', label: 'y', channelId: 'dm1', ack: 'On it.' });
   expect(await wakeReceipts.of('w1')).toEqual([
@@ -507,188 +599,88 @@ test('the acknowledgement leaves a receipt under the wake that handed the task o
   ]);
 });
 
-test('a quiet check waiting on the end of a run never brings it back to life', async () => {
+test('what a wake is shown says where each job stands, in line', async () => {
   const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'sign up',
+  await context.work.start({
+    task: 't',
+    label: 'a',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
-  context.running.add(id);
-  context.clock.advance(11 * 60_000);
-  const ending = forTask(context.locks, id, () => settle(context, id, 'done'));
-  const checked = checkQuiet(context, `${quietPrefix}1`);
-  await ending;
-  expect(await checked).toBe('gone');
-  expect((await context.tasks.read(id))?.run?.status).toBe('finished');
-  expect(context.posted.map(({ text }) => text)).not.toContain(
-    expect.stringContaining('Still on')
+  await context.work.start({ task: 't', label: 'b' });
+  await context.disk.write('state/jobs/broken.json', '{');
+  expect(await context.work.inFlight()).toBe(
+    [
+      '- j1 "a" (for channel dm1): queued, 1st in line; no update yet',
+      '- j2 "b" (nobody waiting): queued, 2nd in line; no update yet',
+      '- unreadable job files, not run: broken',
+    ].join('\n')
   );
-  expect(await context.schedules.list()).toEqual([]);
 });
 
-test('a final word that did not get through is tried again as it was written', async () => {
+test('jobs from before digests move into digests once, in their place, and their schedules go', async () => {
   const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
-    channelId: 'dm1',
-    ack: 'On it.',
+  await context.schedules.set('later-old1', {
+    at: start,
+    why: 'old one',
+    data: { wake: 'do the old thing', traceparent: context.spans.traceparent },
   });
-  await context.tasks.addReport(id, {
-    kind: 'final',
-    text: 'Signed up as asked.',
-    outcome: 'done',
-    delivery: { status: 'failed' },
+  await context.schedules.set('quiet-later-old1', { at: start });
+  await context.schedules.set('later-done', {
+    at: start,
+    data: { wake: 'finished already' },
   });
-  expect(await settle(context, id, 'done')).toEqual({
-    final: 'fallback_posted',
-  });
-  expect(context.posted.at(-1)?.text).toBe('Signed up as asked.');
-});
-
-test('a task handed over whose acknowledgement cannot be recorded is still handed over, with its id', async () => {
-  const context = area();
-  let saves = 0;
-  const work = later({
-    ...context,
-    id: () => '1',
-    tasks: {
-      ...context.tasks,
-      saveTask: async (task) => {
-        saves += 1;
-        if (saves > 1) throw new Error('disk full');
-        await context.tasks.saveTask(task);
-      },
-    },
-  });
-  expect(
-    await work.start({ task: 'x', label: 'y', channelId: 'c1', ack: 'On it.' })
-  ).toEqual({ id: `${prefix}1`, ack: 'posted' });
-  expect(context.spans.recorded.at(-1)?.attributes).toMatchObject({
-    'agent.task.ack_unrecorded': true,
-  });
-});
-
-test('a final word posted but never recorded as delivered is not spoken over', async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  // What a crash between posting the final word and recording it leaves.
-  await context.tasks.addReport(id, {
-    kind: 'final',
-    text: 'Signed up as asked.',
-    outcome: 'done',
-    delivery: { status: 'pending' },
-  });
-  expect(await settle(context, id, 'done')).toEqual({ final: 'unconfirmed' });
-  expect(context.posted).toHaveLength(1);
-});
-
-test('a final word is on record before it is posted, then recorded as delivered in the same report', async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  const seen: string[] = [];
-  const watched = {
-    ...context,
-    post: async (where: Parameters<Post>[0], text: string) => {
-      const record = await context.tasks.read(id);
-      seen.push(
-        ...(record?.reports.map(({ delivery }) => delivery.status) ?? [])
-      );
-      return context.post(where, text);
-    },
-  };
-  expect(
-    await finishTask(watched, { taskId: id, outcome: 'done', text: 'Done.' })
-  ).toEqual({ delivery: 'posted' });
-  expect(seen).toEqual(['pending']);
-  expect((await context.tasks.read(id))?.reports).toMatchObject([
-    { kind: 'final', delivery: { status: 'posted' } },
-  ]);
-});
-
-test('a run that has been settled takes no more reports, so nobody hears two final words', async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  await settle(context, id, 'timed_out');
-  await expect(
-    finishTask(context, {
-      taskId: id,
-      outcome: 'done',
-      text: 'Done after all.',
+  await context.schedules.set('standup', { every: '1d' });
+  await context.disk.write(
+    'run/later/tasks/later-old1/task.json',
+    JSON.stringify({
+      id: 'later-old1',
+      label: 'old one',
+      channelId: 'dm1',
+      queuedAt: '2026-01-05T09:00:00Z',
     })
-  ).rejects.toThrow('already finished');
-  await expect(
-    reportProgress(context, { taskId: id, kind: 'blocker', text: 'Stuck.' })
-  ).rejects.toThrow('already finished');
-  expect(context.posted).toHaveLength(2);
+  );
+  await context.disk.write(
+    'run/later/tasks/later-done/run.json',
+    JSON.stringify({ status: 'finished' })
+  );
+  expect(await migrateLegacy(context)).toBe(1);
+  const moved = await digestOf(context, 'later-old1');
+  expect(moved.status).toBe('queued');
+  expect(moved.request).toBe('do the old thing');
+  expect(moved.asker).toEqual({ channelId: 'dm1' });
+  expect(moved.queuedAt).toBe('2026-01-05T09:00:00Z');
+  expect((await context.schedules.list()).map(({ name }) => name)).toEqual([
+    'standup',
+  ]);
+  expect(
+    await context.disk.exists('run/later/tasks/later-old1/task.json')
+  ).toBe(false);
+  // Once: nothing is left to move.
+  expect(await migrateLegacy(context)).toBe(0);
 });
 
-test('two final words at once from one process: only one is posted', async () => {
+test('what changed among the digests becomes commits to ask for', async () => {
   const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'y',
+  const seen = new Map<string, string>();
+  await context.work.start({
+    task: 't',
+    label: 'a',
     channelId: 'dm1',
     ack: 'On it.',
   });
-  const results = await Promise.allSettled([
-    finishTask(context, { taskId: id, outcome: 'done', text: 'Done.' }),
-    finishTask(context, { taskId: id, outcome: 'done', text: 'Done!' }),
+  expect(changesSince(seen, (await context.jobs.list()).digests)).toEqual([
+    { what: 'handed over', job: 'a', urgent: true },
   ]);
-  expect(results.map(({ status }) => status)).toEqual([
-    'fulfilled',
-    'rejected',
+  expect(changesSince(seen, (await context.jobs.list()).digests)).toEqual([]);
+  context.clock.advance(1_000);
+  await reportProgress(context, { taskId: 'j1', kind: 'milestone', text: 'x' });
+  expect(changesSince(seen, (await context.jobs.list()).digests)).toEqual([
+    { what: 'milestone reported', job: 'a', urgent: true },
   ]);
-  expect(context.posted).toHaveLength(2);
 });
 
-test('a blocker repeated but kept back is not a sign of life', async () => {
-  const context = area();
-  const { id } = await context.work.start({
-    task: 'x',
-    label: 'sign up',
-    channelId: 'dm1',
-    ack: 'On it.',
-  });
-  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
-  context.running.add(id);
-  await reportProgress(context, {
-    taskId: id,
-    kind: 'blocker',
-    text: 'The CAPTCHA will not pass.',
-  });
-  for (const _ of [1, 2]) {
-    context.clock.advance(9 * 60_000);
-    expect(
-      await reportProgress(context, {
-        taskId: id,
-        kind: 'blocker',
-        text: 'The CAPTCHA will not pass.',
-      })
-    ).toEqual({ delivery: 'coalesced' });
-  }
-  expect(await checkQuiet(context, `${quietPrefix}1`)).toBe('quiet');
-});
-
-test('a rescue forgets the messages it answers only once its task is saved', async () => {
+test('a rescue forgets the messages it answers only once its job is saved', async () => {
   const conversation = {
     channelId: 'dm1',
     channel: 'Ada',
@@ -714,18 +706,21 @@ test('a rescue forgets the messages it answers only once its task is saved', asy
     answered: async (_channel: string, ids: readonly string[]) =>
       void answered.push(...ids),
   };
+  const context = area();
   const failing = later({
-    ...area(),
-    id: () => '1',
-    schedules: {
-      list: async () => [],
-      set: async () => ({ kind: 'invalid', error: 'store is full' }),
+    ...context,
+    id: () => 'j1',
+    jobs: {
+      ...context.jobs,
+      change: async () => {
+        throw new Error('disk full');
+      },
     },
   });
   await expect(
     rescue(conversation, { work: failing, history })
-  ).rejects.toThrow('store is full');
+  ).rejects.toThrow('disk full');
   expect(answered).toEqual([]);
-  await rescue(conversation, { work: area().work, history });
+  await rescue(conversation, { work: context.work, history });
   expect(answered).toEqual(['m1']);
 });

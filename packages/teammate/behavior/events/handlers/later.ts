@@ -1,276 +1,386 @@
+/**
+ * The job runner, in the agent's own process: one job at a time, picked
+ * from the digests the moment one is handed over (the digests' directory is
+ * watched, so a script's `doLater` starts a job without waiting on a poll),
+ * when a run ends, when a blocked job is answered, at boot, and on a
+ * one-minute scan in case a change went unseen. Every change to a digest
+ * asks the committer for a commit, so the job's state reaches the
+ * repository's remote within seconds.
+ */
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
+import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/claude.ts';
-import type { Conversation } from '../../capabilities/chat/entry.ts';
+import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
 import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
-import { actionOf } from '../../capabilities/heartbeat/schedules.ts';
+import type {
+  Change,
+  Committer,
+} from '../../capabilities/heartbeat/committer.ts';
+import {
+  claim,
+  type Digest,
+  ended,
+  endingOf,
+  finalOf,
+  interrupted,
+  lost,
+  matchAnswer,
+  needsFallback,
+  pick,
+  resumed,
+} from '../../capabilities/jobs/digest.ts';
+import {
+  fromLegacy,
+  LegacyRun,
+  LegacyTask,
+} from '../../capabilities/jobs/legacy.ts';
+import {
+  legacyPrefix,
+  legacyQuietPrefix,
+  quietPrefix,
+  scanSchedule,
+} from '../../capabilities/jobs/names.ts';
+import {
+  fallbackText,
+  lastActivity,
+  quietText,
+  runRequest,
+} from '../../capabilities/jobs/reports.ts';
 import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
 };
-import {
-  deliver,
-  type LaterContext,
-  prefix,
-  quietPrefix,
-} from '../../capabilities/later/index.ts';
-import {
-  type Ending,
-  fallbackText,
-  finalOf,
-  forTask,
-  lastActivity,
-  quietText,
-  type Record,
-  type Run,
-} from '../../capabilities/later/tasks.ts';
+import { deliver, type LaterContext } from '../../capabilities/later/index.ts';
+import { type Disk, readJson } from '../../context/disk.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
+import type { State } from '../../context/state.ts';
 import { fill } from '../../prompt/fill.ts';
 import type { chatSources } from '../sources/chat.ts';
-import { millisecondsSince, recordOutcome, wakeOutcome } from './outcome.ts';
+import { recordOutcome, wakeOutcome } from './outcome.ts';
 import type { Section } from './prompt.ts';
 
 /** What a rescue of an unanswered conversation is named. */
 const rescueLabel = 'answer a conversation a reply run left unanswered';
-/** A task's run, from its start to its end, in the trace of the hand-over that set it. */
+/** A job's run, from its start to its end, in the trace of the hand-over that set it. */
 const taskSpan = 'agent.task';
-/** A check on a running task that may have gone quiet. */
 const quietSpan = 'agent.task.quiet_check';
+const resumeSpan = 'agent.job.resume';
+const recoverSpan = 'agent.job.recover';
 const laterLog = 'later';
+const scanEvery = '1m';
 
-/** How long a running task may go without a sign of life before whoever waits is told. */
+/** How long a running job may go without a sign of life before whoever waits is told. */
 export const quietAfter = Temporal.Duration.from({ minutes: 10 });
-/** How often a task that stays quiet is mentioned again. */
+/** How often a job that stays quiet is mentioned again. */
 export const quietAgain = Temporal.Duration.from({ minutes: 30 });
-/** A quiet check missed while the agent was down still runs when it is back: that is how a run lost to a restart is found. */
-const quietGrace = '7d';
-/** How long a finished task's record is kept. */
-const keepFinished = Temporal.Duration.from({ days: 7 });
 
-/** What the task handlers use of the context. */
-export type Running = Pick<LaterContext, 'tasks' | 'post' | 'clock'> & {
-  readonly schedules: Pick<Schedules, 'set' | 'remove'>;
+/** What the runner uses of the context. */
+export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
+  readonly schedules: Pick<Schedules, 'set' | 'remove' | 'list'>;
   readonly trace: Trace;
   readonly log: Pick<Log, 'event'>;
-  /** The tasks whose runs are going in this process. A run on record as running, but not here, was lost to a restart. */
-  readonly running: Set<string>;
-  /** What the agent's process is doing for each task, so it does one thing at a time per task. */
-  readonly locks: Map<string, Promise<unknown>>;
+  readonly commits: Pick<Committer, 'soon'>;
+  readonly boot: { readonly bootId: string };
+  /** The one slot: whether a job of this process is running. */
+  readonly slot: { busy: boolean };
+  /** Each digest's last change as the runner saw it, to tell what changed. */
+  readonly seen: Map<string, string>;
 };
 
-/** How a run ended, from what the agent reported. */
-export const endingOf = (woke: Woke): Ending => {
+/** What moving old jobs into digests reads. */
+export type Legacy = {
+  readonly disk: Pick<Disk, 'read' | 'remove'>;
+  readonly join: (...parts: readonly string[]) => string;
+  readonly state: Pick<State, 'run'>;
+};
+
+/** Where the old records were: the later area's run directory. */
+const legacyOwner = 'later';
+const legacyTasks = 'tasks';
+const legacyTaskFile = 'task.json';
+const legacyRunFile = 'run.json';
+
+/** How a run's wake ended, for the job. */
+export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
   const { outcome, category } = wakeOutcome(woke);
   if (outcome === 'done') return 'done';
   return category === 'timed_out' ? 'timed_out' : 'failed';
 };
 
-/** A record of a task that ended longer ago than records are kept. */
-const finishedLongAgo = (record: Record, now: Temporal.Instant): boolean =>
-  record.run?.status === 'finished' &&
-  record.run.endedAt !== undefined &&
-  Temporal.Duration.compare(
-    now.since(Temporal.Instant.from(record.run.endedAt)),
-    keepFinished
-  ) > 0;
-
-const quietName = (taskId: string): string =>
-  `${quietPrefix}${taskId.slice(prefix.length)}`;
-const taskOfQuiet = (name: string): string =>
-  `${prefix}${name.slice(quietPrefix.length)}`;
+const quietName = (jobId: string): string => `${quietPrefix}${jobId}`;
 
 const scheduleQuietCheck = async (
-  { schedules, clock }: Pick<Running, 'schedules' | 'clock'>,
-  taskId: string,
+  { schedules, clock }: Pick<Runner, 'schedules' | 'clock'>,
+  jobId: string,
   after: Temporal.Duration
 ): Promise<void> => {
-  const set = await schedules.set(quietName(taskId), {
+  const set = await schedules.set(quietName(jobId), {
     at: isoText(clock.now().add(after)),
-    why: `whether task ${taskId} has gone quiet`,
-    grace: quietGrace,
+    why: `whether job ${jobId} has gone quiet`,
   });
   if (set.kind === 'invalid') throw new Error(set.error);
 };
 
+const ask = (
+  { commits }: Pick<Runner, 'commits'>,
+  digest: Pick<Digest, 'label'>,
+  what: string,
+  urgent: boolean
+): void => {
+  const change: Change = { what, job: digest.label, urgent };
+  commits.soon(change);
+};
+
 /**
- * Ends a task's record: its final word is the run's own if it gave one that
- * got through; otherwise the agent's process says it for the run, so
- * whoever asked is never left waiting on a run that is over. Then the
- * task's schedules go, and old records with them.
+ * Ends a job's run: its final word is the run's own if it gave one that got
+ * through; a final word that didn't is tried once more; a run that gave none
+ * and isn't waiting on a person has one said for it. Then the slot is free.
  */
 export const settle = async (
-  context: Running,
-  taskId: string,
-  ending: Ending
-): Promise<{
-  readonly final:
-    | 'reported'
-    | 'unconfirmed'
-    | 'fallback_posted'
-    | 'fallback_failed'
-    | 'none';
-}> => {
-  const { tasks, post, clock, schedules } = context;
-  const unschedule = async (): Promise<void> => {
-    await schedules.remove(taskId);
-    await schedules.remove(quietName(taskId));
-  };
-  const record = await tasks.read(taskId);
-  // Handed over before records were kept: nothing to say, but it never fires again.
-  if (record === undefined) {
-    await unschedule();
-    return { final: 'none' };
-  }
-  const final = finalOf(record);
-  const reported = final?.delivery.status === 'posted';
-  // Posted with no record of Macro's answer: it may have got through, and a
-  // second final word, or one saying it isn't done, would contradict it.
-  const unconfirmed = final?.delivery.status === 'pending';
-  // A final word that didn't get through is tried once more as it was
-  // written; a run that gave none has one said for it.
+  context: Runner,
+  jobId: string,
+  woke: 'done' | 'failed' | 'timed_out'
+): Promise<Digest | undefined> => {
+  const { jobs, post, clock, schedules } = context;
+  const digest = await jobs.read(jobId);
+  await schedules.remove(quietName(jobId));
+  if (digest?.status !== 'running') return digest;
+  const outcome = endingOf(digest, woke);
+  const final = finalOf(digest);
   const fallback =
-    reported || unconfirmed || record.task.channelId === undefined
-      ? undefined
-      : await deliver(
-          post,
-          record.task,
-          final?.text ?? fallbackText(record.task.label, ending)
-        );
-  const run: Run = {
-    status: 'finished',
-    startedAt: record.run?.startedAt ?? isoText(clock.now()),
-    endedAt: isoText(clock.now()),
-    outcome: final?.outcome === 'failed' ? 'failed' : ending,
-    ...(fallback === undefined ? {} : { fallback }),
-  };
-  // Recorded as finished before its schedules go: a restart in between
-  // still finds it settled, never running with nothing left to check it.
-  await tasks.saveRun(taskId, run);
-  await unschedule();
-  for (const old of await tasks.all())
-    if (finishedLongAgo(old, clock.now())) await tasks.remove(old.task.id);
-  if (reported) return { final: 'reported' };
-  if (unconfirmed) return { final: 'unconfirmed' };
-  if (fallback === undefined) return { final: 'none' };
-  return {
-    final: fallback.status === 'posted' ? 'fallback_posted' : 'fallback_failed',
-  };
+    final?.delivery.status === 'failed'
+      ? await deliver(post, digest, final.text)
+      : needsFallback(digest, outcome)
+        ? // Said as the wake ended: a run that ended in order without
+          // its final word "stopped before finishing".
+          await deliver(post, digest, fallbackText(digest.label, woke))
+        : undefined;
+  const after = await jobs.change(jobId, (now) =>
+    now?.status === 'running'
+      ? ended(now, outcome, clock.now(), fallback)
+      : undefined
+  );
+  ask(context, digest, outcome, true);
+  return after;
 };
 
-/**
- * A task's run: on record as running, watched for going quiet, and settled
- * however it ends.
- */
-export const runTask = async (
-  context: Running & { readonly wake: (request: string) => Promise<Woke> },
-  fired: Fired,
-  text: string,
-  traceparent: string | undefined
+/** One run of a job: claimed, woken for, watched for going quiet, and settled however it ends. */
+const runJob = async (
+  context: Runner & { readonly wake: (request: string) => Promise<Woke> },
+  job: Digest,
+  depth: number,
+  /** What the run is asked, from the job as it was before this run claimed it. */
+  asked: string
 ): Promise<void> => {
-  const { tasks, clock, trace, running } = context;
-  const taskId = fired.name;
-  const record = await tasks.read(taskId);
-  // Already over (a firing that came again after a restart): nothing to run.
-  if (record?.run?.status === 'finished') return;
-  running.add(taskId);
-  try {
-    await trace(
-      taskSpan,
-      async (span) => {
-        span.set('agent.task_id', taskId);
-        const late = millisecondsSince(fired.due, clock.now());
-        if (late !== undefined) span.set('agent.schedule.late_ms', late);
-        if (record !== undefined) {
-          await tasks.saveRun(taskId, {
-            status: 'running',
-            startedAt: isoText(clock.now()),
-          });
-          await scheduleQuietCheck(context, taskId, quietAfter);
-        }
-        const woke = await context
-          .wake(text)
-          .catch(
-            (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
-          );
-        recordOutcome(span, 'agent.schedule', woke);
-        const { final } = await forTask(context.locks, taskId, () =>
-          settle(context, taskId, endingOf(woke))
+  const { trace, clock } = context;
+  await trace(
+    taskSpan,
+    async (span) => {
+      span.set('agent.task_id', job.id);
+      span.set('agent.job.attempt', job.attempts);
+      span.set('agent.job.queue_depth', depth);
+      span.set(
+        'agent.job.pickup_ms',
+        Math.max(
+          0,
+          clock.now().epochMilliseconds -
+            Temporal.Instant.from(job.queuedAt).epochMilliseconds
+        )
+      );
+      await scheduleQuietCheck(context, job.id, quietAfter);
+      const woke = await context
+        .wake(asked)
+        .catch(
+          (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
         );
-        span.set('agent.task.final', final);
-        if (final === 'fallback_failed') span.fail?.('final_not_delivered');
-      },
-      traceparent
-    );
-  } finally {
-    running.delete(taskId);
-  }
-};
-
-/**
- * A running task's quiet check: a run that is gone (lost to a restart) is
- * settled; one that has shown no sign of life for a while is reported as
- * quiet, so silence is never mistaken for work, and checked again later.
- */
-export const checkQuiet = async (
-  context: Running,
-  name: string
-): Promise<'gone' | 'lost' | 'quiet' | 'active'> => {
-  const { tasks, post, clock, schedules, trace } = context;
-  const taskId = taskOfQuiet(name);
-  return trace(quietSpan, (span) =>
-    forTask(context.locks, taskId, async () => {
-      span.set('agent.task_id', taskId);
-      const record = await tasks.read(taskId);
-      const verdict = await (async () => {
-        if (record?.run === undefined || record.run.status === 'finished') {
-          await schedules.remove(name);
-          return 'gone' as const;
-        }
-        if (!context.running.has(taskId)) {
-          await settle(context, taskId, 'lost');
-          return 'lost' as const;
-        }
-        const now = clock.now();
-        const since = lastActivity(record);
-        const quietFor = since === undefined ? undefined : now.since(since);
-        if (
-          quietFor === undefined ||
-          Temporal.Duration.compare(quietFor, quietAfter) < 0
-        ) {
-          await scheduleQuietCheck(
-            context,
-            taskId,
-            quietFor === undefined ? quietAfter : quietAfter.subtract(quietFor)
-          );
-          return 'active' as const;
-        }
-        const notice = await deliver(
-          post,
-          record.task,
-          quietText(record.task.label, Math.round(quietFor.total('minutes')))
-        );
-        span.set('agent.task.quiet_notice', notice.status);
-        await tasks.saveRun(taskId, {
-          ...record.run,
-          quietNoticeAt: isoText(now),
-        });
-        await scheduleQuietCheck(context, taskId, quietAgain);
-        return 'quiet' as const;
-      })();
-      span.set('agent.task.quiet_verdict', verdict);
-      return verdict;
-    })
+      recordOutcome(span, 'agent.schedule', woke);
+      const after = await settle(context, job.id, wokeAs(woke));
+      span.set('agent.job.status', after?.status ?? 'missing');
+      if (after?.run?.fallback?.status === 'failed')
+        span.fail?.('final_not_delivered');
+    },
+    job.traceparent
   );
 };
 
 /**
- * Answers a conversation a reply run left unanswered, in a run of its own.
- * Its messages stay waiting until the rescue is saved: one that fails to be
- * is asked again after a restart, not forgotten.
+ * Runs what is due, one job at a time, until nothing is: the oldest queued
+ * job first. Returns at once if a job of this process holds the slot; the
+ * end of that run picks the next.
+ */
+export const runNext = async (
+  context: Runner & { readonly wake: (request: string) => Promise<Woke> }
+): Promise<void> => {
+  const { jobs, clock, boot, slot } = context;
+  if (slot.busy) return;
+  slot.busy = true;
+  try {
+    for (;;) {
+      const { digests } = await jobs.list();
+      const picked = pick(digests, clock.now(), boot.bootId);
+      if (picked.kind !== 'run') return;
+      const claimed = await jobs.change(picked.job.id, (now) =>
+        now?.status === 'queued'
+          ? claim(now, boot.bootId, clock.now())
+          : undefined
+      );
+      // Changed under us (cancelled, say): look again.
+      if (claimed?.status !== 'running' || claimed.run?.bootId !== boot.bootId)
+        continue;
+      ask(context, claimed, 'started', false);
+      const depth = digests.filter(({ status }) => status === 'queued').length;
+      await runJob(context, claimed, depth, runRequest(picked.job));
+    }
+  } finally {
+    slot.busy = false;
+  }
+};
+
+/** Starts `runNext` without waiting on it, so a handler never holds its source for a whole run. */
+export const kick = (
+  context: Runner & { readonly wake: (request: string) => Promise<Woke> }
+): void => {
+  void trackMaintenanceTask(async () => {
+    try {
+      await runNext(context);
+    } catch (error) {
+      await context.log.event(laterLog, { run_next: String(error) });
+    }
+  });
+};
+
+/**
+ * A running job's quiet check: one that has shown no sign of life for a
+ * while is reported as quiet, so silence is never mistaken for work, and
+ * checked again later. A run of another boot, or one that is over, needs no
+ * check.
+ */
+export const checkQuiet = async (
+  context: Runner,
+  name: string
+): Promise<'gone' | 'quiet' | 'active'> => {
+  const { jobs, post, clock, schedules, trace, boot } = context;
+  const jobId = name.slice(quietPrefix.length);
+  return trace(quietSpan, async (span) => {
+    span.set('agent.task_id', jobId);
+    const digest = await jobs.read(jobId);
+    if (digest?.status !== 'running' || digest.run?.bootId !== boot.bootId) {
+      await schedules.remove(name);
+      span.set('agent.task.quiet_verdict', 'gone');
+      return 'gone';
+    }
+    const now = clock.now();
+    const since = lastActivity(digest);
+    const quietFor = since === undefined ? undefined : now.since(since);
+    if (
+      quietFor === undefined ||
+      Temporal.Duration.compare(quietFor, quietAfter) < 0
+    ) {
+      await scheduleQuietCheck(
+        context,
+        jobId,
+        quietFor === undefined ? quietAfter : quietAfter.subtract(quietFor)
+      );
+      span.set('agent.task.quiet_verdict', 'active');
+      return 'active';
+    }
+    const notice = await deliver(
+      post,
+      digest,
+      quietText(digest.label, Math.round(quietFor.total('minutes')))
+    );
+    span.set('agent.task.quiet_notice', notice.status);
+    await jobs.change(jobId, (current) =>
+      current?.run === undefined
+        ? undefined
+        : {
+            ...current,
+            run: { ...current.run, quietNoticeAt: isoText(now) },
+            updatedAt: isoText(now),
+          }
+    );
+    await scheduleQuietCheck(context, jobId, quietAgain);
+    span.set('agent.task.quiet_verdict', 'quiet');
+    return 'quiet';
+  });
+};
+
+/**
+ * After a restart: runs that were going under the boot before were cut off.
+ * Each goes back to its place in line to pick up from its reports, or, once
+ * it has had its runs, fails, and whoever waits is told.
+ */
+export const recover = async (
+  context: Runner,
+  started: Pick<Started, 'bootId'>
+): Promise<number> => {
+  const { jobs, post, clock, trace } = context;
+  return trace(recoverSpan, async (span) => {
+    const { digests } = await jobs.list();
+    const cut = interrupted(digests, started.bootId);
+    span.set('agent.job.interrupted', cut.length);
+    for (const digest of cut) {
+      const settledAs = lost(digest, clock.now());
+      const fallback =
+        settledAs.status === 'failed' && finalOf(digest) === undefined
+          ? await deliver(post, digest, fallbackText(digest.label, 'lost'))
+          : undefined;
+      await jobs.change(digest.id, (now) =>
+        now?.status === 'running' && now.run?.bootId !== started.bootId
+          ? lost(now, clock.now(), fallback)
+          : undefined
+      );
+      ask(
+        context,
+        digest,
+        settledAs.status === 'failed' ? 'failed' : 'interrupted',
+        true
+      );
+    }
+    return cut.length;
+  });
+};
+
+/**
+ * A person's message that answers a blocked job resumes it, without asking
+ * a model: a reply in the blocker's thread, or a message in the
+ * conversation of the only job blocked there. It keeps its place in line.
+ */
+export const resumeOn = async (
+  context: Runner,
+  incoming: Pick<Incoming, 'channelId' | 'entry'>
+): Promise<Digest | undefined> => {
+  const { jobs, clock, trace } = context;
+  const { digests } = await jobs.list();
+  const found = matchAnswer(digests, {
+    channelId: incoming.channelId,
+    messageId: incoming.entry.id,
+    ...(incoming.entry.thread === null ? {} : { root: incoming.entry.thread }),
+  });
+  if (found.kind !== 'resume') return undefined;
+  return trace(resumeSpan, async (span) => {
+    span.set('agent.task_id', found.job.id);
+    span.set('agent.job.resume.match', found.match);
+    const after = await jobs.change(found.job.id, (now) =>
+      now?.status === 'blocked'
+        ? resumed(now, incoming.entry.id, clock.now())
+        : undefined
+    );
+    ask(context, found.job, 'resumed', true);
+    return after;
+  });
+};
+
+/**
+ * Answers a conversation a reply run left unanswered, as a job of its own
+ * at the front of the line (someone is waiting). Its messages stay waiting
+ * until the rescue is saved: one that fails to be is asked again after a
+ * restart, not forgotten.
  */
 export const rescue = async (
   conversation: Conversation,
@@ -295,57 +405,160 @@ export const rescue = async (
   );
 };
 
+/**
+ * Moves jobs from before digests (one-off `later-` schedules and their
+ * records) into digests, once: each that isn't over keeps its place in
+ * line; the old schedules and records go.
+ */
+export const migrateLegacy = async (
+  context: Runner & Legacy
+): Promise<number> => {
+  const { schedules, jobs, disk, join, state, clock } = context;
+  const old = join(state.run(legacyOwner), legacyTasks);
+  let moved = 0;
+  for (const { name, schedule } of await schedules.list()) {
+    if (name.startsWith(legacyQuietPrefix)) {
+      await schedules.remove(name);
+      continue;
+    }
+    if (!name.startsWith(legacyPrefix)) continue;
+    const folder = join(old, name);
+    const digest = fromLegacy({
+      name,
+      why: schedule.why,
+      data: schedule.data,
+      task: await readJson(disk, join(folder, legacyTaskFile), LegacyTask),
+      run: await readJson(disk, join(folder, legacyRunFile), LegacyRun),
+      now: clock.now(),
+    });
+    if (digest !== undefined) {
+      await jobs.change(digest.id, (now) => now ?? digest);
+      ask(context, digest, 'moved into the repository', true);
+      moved += 1;
+    }
+    await schedules.remove(name);
+  }
+  await disk.remove(old);
+  return moved;
+};
+
+/**
+ * What changed among the digests since the runner last looked, as commits
+ * to ask for: a job handed over, a report, a status change. The runner's own
+ * changes ask for theirs where they are made; asking twice only joins a
+ * batch.
+ */
+export const changesSince = (
+  seen: Map<string, string>,
+  digests: readonly Digest[]
+): readonly Change[] => {
+  const changes = digests.flatMap((digest): readonly Change[] => {
+    const before = seen.get(digest.id);
+    seen.set(digest.id, digest.updatedAt);
+    if (before === digest.updatedAt) return [];
+    const latest = digest.reports.at(-1);
+    const what =
+      before === undefined
+        ? 'handed over'
+        : latest !== undefined && latest.at === digest.updatedAt
+          ? `${latest.kind} reported`
+          : digest.status;
+    return [{ what, job: digest.label, urgent: true }];
+  });
+  const present = new Set(digests.map(({ id }) => id));
+  for (const id of seen.keys()) if (!present.has(id)) seen.delete(id);
+  return changes;
+};
+
+/** Makes sure the standing scan exists, leaving it alone if it does. */
+export const ensureScan = async (
+  schedules: Pick<Schedules, 'set' | 'list'>
+): Promise<void> => {
+  if ((await schedules.list()).some(({ name }) => name === scanSchedule))
+    return;
+  const set = await schedules.set(scanSchedule, {
+    every: scanEvery,
+    why: 'Runs the next job if a change to the job files went unseen.',
+  });
+  if (set.kind === 'invalid') throw new Error(set.error);
+};
+
 export const laterHandlers = (
   chat: ReturnType<typeof chatSources>,
-  clock: { readonly sources: { readonly schedules: Source<Fired> } }
+  clock: { readonly sources: { readonly schedules: Source<Fired> } },
+  boot: { readonly sources: { readonly started: Source<Started> } },
+  digests: Source<void>
 ) =>
   behavior<
-    LaterContext & {
-      readonly schedules: Pick<Schedules, 'set' | 'remove'>;
-      readonly trace: Trace;
-      readonly log: Log;
-      readonly history: Pick<History, 'answered'>;
-    }
+    LaterContext &
+      Runner &
+      Legacy & {
+        readonly history: Pick<History, 'answered'>;
+        readonly config: { readonly me: string };
+      }
   >()
     .use(chat)
-    .source({ schedules: clock.sources.schedules })
-    // A reply run died before answering: a run of its own answers instead, so nobody is left waiting.
+    .source({
+      schedules: clock.sources.schedules,
+      started: boot.sources.started,
+      digests,
+    })
+    // A reply run died before answering: a job of its own answers instead, so nobody is left waiting.
     .on((sources) => sources.unanswered, rescue)
-    // A task's turn, or a check on one that may have gone quiet. Neither
-    // waits for the run: other schedules fire while it works.
+    // Boot: settle what a restart cut off, then run what is due.
+    .on(
+      (sources) => sources.started,
+      async (started, context) => {
+        await ensureScan(context.schedules);
+        const moved = await migrateLegacy(context);
+        if (moved > 0) await context.log.event(laterLog, { moved });
+        await recover(context, started);
+        // What is on disk now is what the runner has seen.
+        changesSince(context.seen, (await context.jobs.list()).digests);
+        kick(context);
+      }
+    )
+    // A digest changed (a job handed over, a report from a script): run what is due.
+    .on(
+      (sources) => sources.digests,
+      async (_changed, context) => {
+        for (const change of changesSince(
+          context.seen,
+          (await context.jobs.list()).digests
+        ))
+          context.commits.soon(change);
+        kick(context);
+      }
+    )
+    // A person's answer to a blocked job resumes it.
+    .on(
+      (sources) => sources.messages,
+      async (incoming, context) => {
+        if (incoming.entry.sender_id === context.config.me) return;
+        try {
+          if ((await resumeOn(context, incoming)) !== undefined) kick(context);
+        } catch (error) {
+          await context.log.event(laterLog, { resume: String(error) });
+        }
+      }
+    )
+    // The scan, and checks on running jobs that may have gone quiet.
     .on(
       (sources) => sources.schedules,
       async (fired, context) => {
-        const running: Running = context;
-        if (fired.name.startsWith(quietPrefix)) {
-          try {
-            await checkQuiet(running, fired.name);
-          } catch (error) {
-            await context.log.event(laterLog, {
-              quiet_check: fired.name,
-              error: String(error),
-            });
-          }
+        if (fired.name === scanSchedule) {
+          kick(context);
           return;
         }
-        if (!fired.name.startsWith(prefix)) return;
-        const action = actionOf(fired, true);
-        if (action.kind !== 'wake') return;
-        void trackMaintenanceTask(async () => {
-          try {
-            await runTask(
-              { ...running, wake: context.wake },
-              fired,
-              action.text,
-              action.traceparent
-            );
-          } catch (error) {
-            await context.log.event(laterLog, {
-              task: fired.name,
-              error: String(error),
-            });
-          }
-        });
+        if (!fired.name.startsWith(quietPrefix)) return;
+        try {
+          await checkQuiet(context, fired.name);
+        } catch (error) {
+          await context.log.event(laterLog, {
+            quiet_check: fired.name,
+            error: String(error),
+          });
+        }
       }
     );
 

@@ -278,7 +278,7 @@ export const acknowledged = (
 /**
  * A report the run made. A blocker opens what the job waits on; anything
  * after it (a milestone, the final word) says the run got past it. A report
- * the same `at` and kind as one on record replaces it: a pending one, once
+ * the same `at`, kind and text as a pending one on record replaces it, once
  * its delivery is known.
  */
 export const reported = (
@@ -286,7 +286,10 @@ export const reported = (
   report: Report,
   now: Temporal.Instant
 ): Digest => {
+  // Only a pending report is ever written again (once its delivery is
+  // known): a repeat of a line already settled is a report of its own.
   const same = (earlier: Report): boolean =>
+    earlier.delivery.status === 'pending' &&
     earlier.at === report.at &&
     earlier.kind === report.kind &&
     earlier.text === report.text;
@@ -327,7 +330,7 @@ export const finalOf = (digest: Digest): Report | undefined =>
 export const endingOf = (
   digest: Digest,
   woke: 'done' | 'failed' | 'timed_out'
-): RunOutcome => {
+): Exclude<RunOutcome, 'lost'> => {
   const final = finalOf(digest);
   if (final !== undefined) return final.outcome ?? 'done';
   if (digest.blocker !== undefined) return 'blocked';
@@ -521,7 +524,14 @@ export const statusText = (
         const place = queuePosition(digests, digest.id) ?? 1;
         const behind =
           running === undefined ? '' : `, after "${running.label}"`;
-        return `queued, ${ordinal(place)} in line${behind}`;
+        const answer = digest.answers.at(-1);
+        // A reply run that sees this knows the message it is answering
+        // already resumed the job, and doesn't do the work itself.
+        const resumedBy =
+          answer === undefined
+            ? ''
+            : `, resumed by message ${answer.messageId}`;
+        return `queued, ${ordinal(place)} in line${behind}${resumedBy}`;
       })
       .with(
         'blocked',

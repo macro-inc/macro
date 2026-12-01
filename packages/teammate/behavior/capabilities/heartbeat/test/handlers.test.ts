@@ -102,6 +102,7 @@ const setup = (trace: Trace = passthrough) => {
       private: join(root, 'state', 'private'),
       run: join(root, 'state', 'run'),
       log: join(root, 'state', 'log'),
+      jobs: join(root, 'state', 'jobs'),
     },
     lock: async () => {
       if (lock.held) return undefined;
