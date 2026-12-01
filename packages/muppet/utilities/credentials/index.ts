@@ -1,5 +1,6 @@
 /**
- * Credentials: one interface, whatever keeps them, e.g. `sopsCredentials`. A
+ * Credentials: one interface, whatever keeps them (an enrollment's
+ * credentials file, or memory in tests). A
  * value is handed to the code that needs it and goes no further: never
  * printed, logged, or written anywhere but back through `set`.
  */
@@ -20,7 +21,6 @@ export {
   parseEnvFile,
   withheldCredentials,
 } from './env-file.ts';
-export { sopsCredentials } from './sops.ts';
 
 /** Credentials kept in memory, e.g. for tests. */
 export const memoryCredentials = (
