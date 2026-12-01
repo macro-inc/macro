@@ -561,7 +561,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             id: first,
             runtime_version: None,
             ready: true,
-            held: false,
+            held_since: None,
         }]
     );
     assert_eq!(
@@ -570,7 +570,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             id: second,
             runtime_version: None,
             ready: false,
-            held: false,
+            held_since: None,
         }]
     );
 
@@ -578,13 +578,13 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // canary's only computer sleeps, so it has none.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&canary, false, &release)
+            .rollout_pending(&canary, false, &release, None)
             .await
             .unwrap()
     );
@@ -594,7 +594,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         .unwrap();
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
@@ -604,7 +604,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         .unwrap();
     assert!(
         channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
@@ -618,9 +618,25 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
-    assert!(channels.channel_computers(&stable, true).await.unwrap()[0].held);
+    let stuck = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    assert!(stuck.is_some_and(|since| since < chrono::Utc::now()));
     settle(&repo, microvm, first, RuntimeUpdateOutcome::NeedsOperator).await;
-    assert!(channels.channel_computers(&stable, true).await.unwrap()[0].held);
+    let held_since = channels.channel_computers(&stable, true).await.unwrap()[0].held_since;
+    assert!(held_since > stuck);
+    // A hold is work for the steady-state check until the channel resumes
+    // after it.
+    assert!(
+        channels
+            .rollout_pending(&stable, true, &release, None)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels
+            .rollout_pending(&stable, true, &release, held_since)
+            .await
+            .unwrap()
+    );
     sqlx::query!(
         "UPDATE agent_runtime_update SET cleared_at = now() WHERE computer_id = $1",
         first.as_uuid(),
@@ -628,7 +644,10 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
-    assert!(!channels.channel_computers(&stable, true).await.unwrap()[0].held);
+    assert_eq!(
+        channels.channel_computers(&stable, true).await.unwrap()[0].held_since,
+        None
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -671,7 +690,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(3, "refused", true).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
@@ -679,7 +698,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(4, "refused", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
@@ -689,14 +708,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(5, "busy", false).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
     finished(6, "incompatible", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );
@@ -715,7 +734,7 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     .unwrap();
     assert!(
         channels
-            .rollout_pending(&stable, true, &release)
+            .rollout_pending(&stable, true, &release, None)
             .await
             .unwrap()
     );

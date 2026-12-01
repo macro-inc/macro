@@ -130,7 +130,7 @@ struct ChannelComputerRow {
     id: uuid::Uuid,
     runtime_version: Option<String>,
     ready: bool,
-    held: bool,
+    held_since: Option<DateTime<Utc>>,
 }
 
 /// The settings as stored.
@@ -511,9 +511,9 @@ impl ReleaseChannels for PgReleaseChannels {
     ) -> PgResult<Vec<ChannelComputer>> {
         // Two statements, so a named channel's plan reads the
         // runtime_channel index; the default channel has most of the fleet.
-        // Held: a needs_operator hold not cleared, or an update the update
-        // pass has not settled 30 minutes past its deadline (it expires one
-        // at the deadline).
+        // Held: a needs_operator hold not cleared (since it ended), or an
+        // update the update pass has not settled 30 minutes past its
+        // deadline (it expires one at the deadline; held since then).
         let rows = if is_default {
             // The fleet-wide read's cost estimate crosses the JIT threshold,
             // and compiling it costs ten times the read itself.
@@ -529,13 +529,16 @@ impl ReleaseChannels for PgReleaseChannels {
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL
                         AND host.endpoint IS NOT NULL) AS "ready!",
-                       EXISTS (
-                           SELECT 1 FROM agent_runtime_update held
+                       (
+                           SELECT max(CASE WHEN held.outcome = 'needs_operator'
+                                           THEN COALESCE(held.finished_at, held.deadline_at)
+                                           ELSE held.deadline_at + interval '30 minutes' END)
+                           FROM agent_runtime_update held
                            WHERE held.computer_id = computer.id
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS "held!"
+                       ) AS held_since
                 FROM hosted_runtime computer
                 JOIN hosted_runtime_host host ON host.id = computer.host_id
                 WHERE computer.agent_user_id IS NOT NULL
@@ -556,13 +559,16 @@ impl ReleaseChannels for PgReleaseChannels {
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL
                         AND host.endpoint IS NOT NULL) AS "ready!",
-                       EXISTS (
-                           SELECT 1 FROM agent_runtime_update held
+                       (
+                           SELECT max(CASE WHEN held.outcome = 'needs_operator'
+                                           THEN COALESCE(held.finished_at, held.deadline_at)
+                                           ELSE held.deadline_at + interval '30 minutes' END)
+                           FROM agent_runtime_update held
                            WHERE held.computer_id = computer.id
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS "held!"
+                       ) AS held_since
                 FROM hosted_runtime computer
                 JOIN hosted_runtime_host host ON host.id = computer.host_id
                 WHERE computer.runtime_channel = $1
@@ -582,7 +588,7 @@ impl ReleaseChannels for PgReleaseChannels {
                     id: ComputerId::new_from_uuid(row.id),
                     runtime_version: stored_version(row.runtime_version)?,
                     ready: row.ready,
-                    held: row.held,
+                    held_since: row.held_since,
                 })
             })
             .collect()
@@ -594,6 +600,7 @@ impl ReleaseChannels for PgReleaseChannels {
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        resumed_at: Option<DateTime<Utc>>,
     ) -> PgResult<bool> {
         // Stops at the first computer with work, so it reads the whole
         // channel only when there is none: in the steady state, and then
@@ -639,11 +646,25 @@ impl ReleaseChannels for PgReleaseChannels {
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update
                     WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) OR EXISTS (
+                    -- A computer newly held since the channel resumed.
+                    SELECT 1 FROM agent_runtime_update held
+                    JOIN hosted_runtime computer ON computer.id = held.computer_id
+                    WHERE computer.agent_user_id IS NOT NULL
+                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
+                      AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
+                            AND COALESCE(held.finished_at, held.deadline_at)
+                                > COALESCE($4::timestamptz, '-infinity'))
+                           OR (held.outcome IS NULL
+                               AND held.deadline_at < now() - interval '30 minutes'
+                               AND held.deadline_at + interval '30 minutes'
+                                   > COALESCE($4::timestamptz, '-infinity')))
                 ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
+                resumed_at,
             )
             .fetch_one(&mut *tx)
             .await
@@ -679,11 +700,24 @@ impl ReleaseChannels for PgReleaseChannels {
                 ) OR EXISTS (
                     SELECT 1 FROM agent_runtime_update
                     WHERE channel = $1 AND release_version = $2 AND outcome IS NULL
+                ) OR EXISTS (
+                    -- A computer newly held since the channel resumed.
+                    SELECT 1 FROM agent_runtime_update held
+                    JOIN hosted_runtime computer ON computer.id = held.computer_id
+                    WHERE computer.runtime_channel = $1 AND computer.agent_user_id IS NOT NULL
+                      AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL
+                            AND COALESCE(held.finished_at, held.deadline_at)
+                                > COALESCE($4::timestamptz, '-infinity'))
+                           OR (held.outcome IS NULL
+                               AND held.deadline_at < now() - interval '30 minutes'
+                               AND held.deadline_at + interval '30 minutes'
+                                   > COALESCE($4::timestamptz, '-infinity')))
                 ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
+                resumed_at,
             )
             .fetch_one(&mut *tx)
             .await

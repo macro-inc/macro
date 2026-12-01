@@ -22,8 +22,8 @@ pub struct ComputerRuntime {
     pub version: Option<Version>,
     /// An update could start on it now.
     pub ready: bool,
-    /// Held for operator recovery.
-    pub held: bool,
+    /// Since when it is held for operator recovery.
+    pub held_since: Option<DateTime<Utc>>,
 }
 
 /// Channels by name, and the computers that exist.
@@ -263,7 +263,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 id: *id,
                 runtime_version: runtime.version.clone(),
                 ready: runtime.ready,
-                held: runtime.held,
+                held_since: runtime.held_since,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());
@@ -277,6 +277,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         _name: &ChannelName,
         _is_default: bool,
         _version: &Version,
+        _resumed_at: Option<DateTime<Utc>>,
     ) -> FakeResult<bool> {
         Ok(true)
     }

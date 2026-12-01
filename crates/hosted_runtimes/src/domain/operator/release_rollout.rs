@@ -119,7 +119,12 @@ where
         if channel.candidate.is_none()
             && !self
                 .channels
-                .rollout_pending(&channel.name, channel.settings.is_default, &version)
+                .rollout_pending(
+                    &channel.name,
+                    channel.settings.is_default,
+                    &version,
+                    channel.resumed_at,
+                )
                 .await
                 .map_err(internal)?
         {

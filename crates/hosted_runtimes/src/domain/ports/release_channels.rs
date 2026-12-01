@@ -127,13 +127,15 @@ pub trait ReleaseChannels: Send + Sync {
     /// Whether rolling `version` out on channel `name` could have anything
     /// to do: a running computer of the channel not on it and not skipped
     /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
-    /// unsettled update of the rollout. False
+    /// unsettled update of the rollout, or a computer of the channel held
+    /// for operator recovery since `resumed_at`. False
     /// lets a pass skip reading the channel's computers.
     fn rollout_pending(
         &self,
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        resumed_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
     /// Record the runtime release last applied to `computer`;

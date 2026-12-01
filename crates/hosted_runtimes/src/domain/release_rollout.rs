@@ -65,9 +65,10 @@ pub struct ChannelComputer {
     /// Running, awake and on a host the operator reaches: an update can
     /// start now. Otherwise it is deferred.
     pub ready: bool,
-    /// Held for operator recovery: a `needs_operator` update not cleared,
-    /// or an update still unsettled long past its deadline.
-    pub held: bool,
+    /// Since when it is held for operator recovery, if it is: a
+    /// `needs_operator` update not cleared (since it ended), or an update
+    /// still unsettled 30 minutes past its deadline (since then).
+    pub held_since: Option<DateTime<Utc>>,
 }
 
 /// A channel's rollout of one release, as storage serializes its starts.
@@ -397,6 +398,15 @@ fn downtime(
     }
 }
 
+/// Whether `computer` became held after the channel last resumed.
+fn newly_held(computer: &ChannelComputer, resumed_at: Option<DateTime<Utc>>) -> bool {
+    match (computer.held_since, resumed_at) {
+        (Some(since), Some(resumed)) => since > resumed,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
+}
+
 /// One computer of the rollout.
 struct Member<'a> {
     computer: &'a ChannelComputer,
@@ -450,9 +460,16 @@ pub fn plan_rollout(
                 .filter(|attempt| attempt.computer == computer.id)
                 .collect();
             let runs_release = computer.runtime_version.as_ref() == Some(version);
+            // A computer held since before the channel resumed was what it
+            // paused for: the operator resumed without it, so skip it.
+            let standing = if computer.held_since.is_some() && !newly_held(computer, resumed_at) {
+                Standing::Excluded
+            } else {
+                standing(runs_release, &own, now)
+            };
             Member {
                 computer,
-                standing: standing(runs_release, &own, now),
+                standing,
                 attempts: own,
             }
         })
@@ -487,9 +504,13 @@ pub fn plan_rollout(
     let current = members.iter().filter_map(Member::batch).max().unwrap_or(0);
     plan.batch = current;
 
-    // A computer held for operator recovery halts the channel: nothing can
-    // update it until an operator clears the hold.
-    if let Some(held) = members.iter().find(|member| member.computer.held) {
+    // A computer newly held for operator recovery halts the channel:
+    // nothing can update it until an operator clears the hold or moves it
+    // off the channel.
+    if let Some(held) = members
+        .iter()
+        .find(|member| newly_held(member.computer, resumed_at))
+    {
         plan.halt = Some(format!(
             "{} is held for operator recovery during {version}",
             held.computer.id

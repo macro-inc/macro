@@ -694,7 +694,7 @@ async fn a_held_computer_pauses_the_channel_and_pages_once() {
         .unwrap()
         .get_mut(&computer(2))
         .unwrap()
-        .held = true;
+        .held_since = Some(now());
     let pages = Pages::default();
     let _default =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(pages.clone()));
@@ -806,4 +806,49 @@ async fn a_followed_candidate_is_replaced_only_once_its_updates_finished() {
     );
     assert_eq!(running(&rollout), vec![computer(1)]);
     assert_eq!(updates(&rollout)[1].bundle.version, OLD_SHA);
+}
+
+#[tokio::test]
+async fn after_a_resume_a_held_computer_is_skipped_until_a_new_hold() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    let hold = |since| {
+        rollout
+            .channels
+            .computers
+            .lock()
+            .unwrap()
+            .get_mut(&computer(2))
+            .unwrap()
+            .held_since = Some(since);
+    };
+    hold(now());
+    rollout.pass().await.unwrap();
+    assert!(channel(&rollout).pause.is_some());
+
+    // The operator resumes without fixing it: the channel rolls on without
+    // the held computer, and promotes.
+    clock.advance(Duration::minutes(10));
+    rollout
+        .channels
+        .unpause(&stable(), clock.now())
+        .await
+        .unwrap();
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).pause, None);
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        clock.now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // A new hold after the resume pauses it again.
+    clock.advance(Duration::minutes(1));
+    hold(clock.now());
+    rollout.pass().await.unwrap();
+    assert!(channel(&rollout).pause.is_some());
 }
