@@ -3,16 +3,25 @@ import { z } from 'zod';
 import {
   DEFAULT_PROJECT_SETTINGS,
   MAX_PROJECT_TAG_FILTERS,
+  MAX_PROJECT_TAG_SETS,
   type ProjectCollectionSettings,
   type ProjectScope,
+  projectTagSetCount,
 } from './project';
 
 const calendarDate = z.union([z.literal(''), z.iso.date()]);
 /** A tag filter as Soup accepts it: both ids are UUIDs. */
-export const projectTagFilterSchema = z.strictObject({
+const projectTagFilterSchema = z.strictObject({
   propertyDefinitionId: z.uuid(),
   optionId: z.uuid(),
 });
+/** Tag filters as Soup accepts them, in saved views and entry state. */
+export const projectTagFiltersSchema = z
+  .array(projectTagFilterSchema)
+  .max(MAX_PROJECT_TAG_FILTERS)
+  .refine((tags) => projectTagSetCount(tags) <= MAX_PROJECT_TAG_SETS, {
+    message: `Tag filters span at most ${MAX_PROJECT_TAG_SETS} tag sets`,
+  });
 const settingsSchema = z.strictObject({
   layout: z.enum(['list', 'gantt']),
   status: z.string().max(200),
@@ -21,10 +30,7 @@ const settingsSchema = z.strictObject({
   dueAfter: calendarDate,
   mine: z.boolean(),
   // Views saved before tags carry none.
-  tags: z
-    .array(projectTagFilterSchema)
-    .max(MAX_PROJECT_TAG_FILTERS)
-    .default([]),
+  tags: projectTagFiltersSchema.default([]),
   sort: z.enum(['updated', 'created']),
   groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
 });

@@ -155,7 +155,7 @@ Projects use `kind: "projects"`, `version: 1`, a viewer-relative `scope` (`all`,
 `assigned-to-me`, or `created-by-me`), and `settings` containing layout, status,
 priority, assigned-to-me refinement, due-date bounds, tags, sort, and grouping
 (`groupBy` includes `tag`). Each tag is a `{propertyDefinitionId, optionId}`
-binding of UUIDs, at most 100; views saved before tags read as having none. The
+binding of UUIDs, at most 100 across at most four tag sets; views saved before tags read as having none. The
 existing GraphQL saved-view API accepts this consumer kind without backend or
 schema changes. Project views reuse shared queries, dialogs, menu/list components,
 and draft reconciliation rather than creating another persistence API.

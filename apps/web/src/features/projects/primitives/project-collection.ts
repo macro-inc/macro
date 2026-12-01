@@ -21,11 +21,13 @@ import type { ProjectRow, ProjectsContext } from '../context/projects-context';
 import {
   DEFAULT_PROJECT_SETTINGS,
   MAX_PROJECT_TAG_FILTERS,
+  MAX_PROJECT_TAG_SETS,
   type ProjectCollectionSettings,
   type ProjectFilters,
   type ProjectListGroupBy,
   type ProjectScope,
   type ProjectTagFilter,
+  projectTagSetCount,
 } from '../core/project';
 
 export type { ProjectListGroupBy } from '../core/project';
@@ -147,11 +149,13 @@ export function createProjectCollection(capabilities: {
   const selectTag = (optionId: string, selected: boolean) => {
     const rest = tags().filter((tag) => tag.optionId !== optionId);
     if (!selected) return setTags(rest);
-    // Saved views and entry state keep at most this many.
-    if (rest.length >= MAX_PROJECT_TAG_FILTERS) return;
     const propertyDefinitionId = catalog.definitionId(optionId);
-    if (propertyDefinitionId)
-      setTags([...rest, { propertyDefinitionId, optionId }]);
+    if (!propertyDefinitionId) return;
+    const next = [...rest, { propertyDefinitionId, optionId }];
+    // Saved views and entry state keep no more than these.
+    if (next.length > MAX_PROJECT_TAG_FILTERS) return;
+    if (projectTagSetCount(next) > MAX_PROJECT_TAG_SETS) return;
+    setTags(next);
   };
   const sort = () => settings().sort;
   const setSort = (sort: ProjectCollectionSettings['sort']) =>

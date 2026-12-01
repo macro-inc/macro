@@ -1,8 +1,7 @@
 import type { EntryPersistenceHandle } from '@components/app/split-layout/entry-persistence';
 import { type Accessor, onCleanup } from 'solid-js';
 import { z } from 'zod';
-import { MAX_PROJECT_TAG_FILTERS } from './core/project';
-import { projectTagFilterSchema } from './core/project-saved-view';
+import { projectTagFiltersSchema } from './core/project-saved-view';
 import type { ProjectCollectionSnapshot } from './primitives/project-collection';
 
 const ENTRY_KEY = 'initiatives.collection';
@@ -14,10 +13,7 @@ const snapshotSchema = z.object({
   dueBefore: z.string(),
   dueAfter: z.string(),
   mine: z.boolean(),
-  tags: z
-    .array(projectTagFilterSchema)
-    .max(MAX_PROJECT_TAG_FILTERS)
-    .default([]),
+  tags: projectTagFiltersSchema.default([]),
   sort: z.enum(['updated', 'created']),
   groupBy: z.enum(['none', 'status', 'priority', 'assignee', 'tag']),
   scrollOffset: z.number().finite().nonnegative(),
