@@ -7,7 +7,7 @@ and hands the rest to the agent's owner, who can take over the agent's screen.
 ## How it works
 
 ```
-agent (Claude) ─ solveCaptcha({ reason })                         packages/starter-agent
+agent (Claude) ─ solveCaptcha({ reason })                         packages/teammate
   │  checks the tab first: no check / unsupported → answers at once, nothing else runs
   │  takes the browser lease (the owner's take-over beats it)
   │  starts a solver run ─ relay /brain/captcha/runs ─ harness → runId (6 min, 16 calls, 2 solves)
@@ -48,7 +48,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/sta
 
 | Limit | Where |
 | --- | --- |
-| One OpenCode run per call: at most 8 model steps, 2048 output tokens a step, 2 solves, 5 minutes (`timeout` inside the sandbox stops OpenCode and its MCP server) | `packages/starter-agent` (`captcha/opencode.ts`, `captcha/mcp.ts`) |
+| One OpenCode run per call: at most 8 model steps, 2048 output tokens a step, 2 solves, 5 minutes (`timeout` inside the sandbox stops OpenCode and its MCP server) | `packages/teammate` (`captcha/opencode.ts`, `captcha/mcp.ts`) |
 | Every OpenCode tool off except the two captcha tools; no subagents, shell, files, web, skills or plugins; none of the computer's own OpenCode config | `captcha/opencode.ts` |
 | One driver: the solver's lease refuses the agent's own browser steps; the owner's take-over file refuses both, and the solver checks it again before it touches the page | `browser/driver.ts`, `captcha/solve.ts` |
 | Every model call and every solve spends a live solver run (`x-macro-solver-run`): a run lives 6 minutes and allows 16 Fireworks calls (2 at once) and 2 solves, and ends early when `solveCaptcha` ends it (`POST /brain/captcha/runs/{id}/end`) or its last solve finishes, so the next run can start at once; missing, unknown or another agent's run 403 `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429 `solver_run_exhausted`, 2 calls running 429 `solver_run_busy` | harness `solver_runs`, in Postgres |
@@ -58,7 +58,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/sta
 | Only Kimi K3 on the Fireworks route; `max_tokens` at most 2048, `n` 1, 5 minutes per call | harness `fireworks_gateway` |
 | The harness holds every `/brain/*` call while the owner drives the agent's screen | agent screen (pending: lands with the screen take-over work) |
 
-The agent's charter (`packages/starter-agent/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make
+The agent's charter (`packages/teammate/behavior/capabilities/captcha/guidance.md`) says to use it only for what the owner asked: never to make
 accounts in bulk, buy tickets automatically or collect non-public data, which CapSolver's own
 terms also forbid.
 
@@ -91,7 +91,7 @@ query, or page text.
 
 ## Testing
 
-- `packages/starter-agent`: detection on literal page facts, the driver lease, the relay's brain
+- `packages/teammate`: detection on literal page facts, the driver lease, the relay's brain
   routes, Chromium against local fixture pages (test site keys, no third-party scripts) with a
   stand-in harness, and the whole chain through a real OpenCode with a scripted stand-in model.
 - `crates/capsolver_emulator`: a scripted CapSolver for the harness's tests and for local runs

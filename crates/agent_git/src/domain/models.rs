@@ -113,6 +113,28 @@ pub struct GitResponse {
     pub headers: Vec<(String, String)>,
     /// The response body.
     pub body: GitBody,
+    /// For a push the service let through: resolves once git has finished
+    /// with the repository, so its new `main` can be read. The backend
+    /// leaves it unset; the service sets it.
+    pub pushed: Option<PushFinished>,
+}
+
+/// Resolves once a push's git process has ended, accepted or not: the
+/// sender is dropped with the push's [`GitHold`].
+pub struct PushFinished(tokio::sync::oneshot::Receiver<()>);
+
+impl PushFinished {
+    /// A pair: the half the hold keeps, and the half that waits.
+    pub(crate) fn new() -> (tokio::sync::oneshot::Sender<()>, Self) {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        (sender, Self(receiver))
+    }
+
+    /// Waits for the push's process to end.
+    pub async fn wait(self) {
+        // The sender is never sent on: its drop is the signal.
+        let _ = self.0.await;
+    }
 }
 
 /// What a git request holds while its process runs: its process slot and,

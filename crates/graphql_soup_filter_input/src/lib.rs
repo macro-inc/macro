@@ -447,6 +447,12 @@ pub enum GraphqlEmailView {
     Important,
     /// The other option.
     Other,
+    /// Threads with a message in the spam folder. Date sorts use their newest
+    /// spam message.
+    Spam,
+    /// Threads with a message in the trash folder. Date sorts use their newest
+    /// trashed message.
+    Trash,
 }
 
 /// GraphQL representation of Soup timestamp, notification, and selected-property sorts.
@@ -465,6 +471,11 @@ pub enum GraphqlSimpleSortMethod {
     /// Only entities the caller holds a live notification for, most recently
     /// notified first. Descending `soup` only; not supported by `groupSoup`.
     NotifiedAt,
+    /// Only entities the caller has changed, most recently changed first, from
+    /// the caller's own activity log. Descending `soup` only; not supported by
+    /// `groupSoup`. Email and channel filters are rejected: the touched
+    /// candidate query cannot apply them.
+    TouchedByMe,
     /// Sort by the selected property key, missing last, then newest update and ID.
     /// Missing definitions and unsupported types use update-time ordering.
     /// Email, channels, calls, companies, and agent sessions never appear.
@@ -737,18 +748,23 @@ pub enum GraphqlCrmScope {
 }
 
 impl GraphqlCrmScope {
-    /// Convert this value into the ast representation.
+    /// Convert this value into the ast representation, validated and
+    /// lowercased as the typed REST filters do.
     fn into_ast(self) -> InputResult<CrmScope> {
-        match self {
+        let (domains, addresses) = match self {
             Self::Domains(domains) if domains.is_empty() => {
-                Err(InputError::new("CrmScope.domains cannot be empty"))
+                return Err(InputError::new("CrmScope.domains cannot be empty"));
             }
-            Self::Domains(domains) => Ok(CrmScope::Domains(domains)),
             Self::Addresses(addresses) if addresses.is_empty() => {
-                Err(InputError::new("CrmScope.addresses cannot be empty"))
+                return Err(InputError::new("CrmScope.addresses cannot be empty"));
             }
-            Self::Addresses(addresses) => Ok(CrmScope::Addresses(addresses)),
-        }
+            Self::Domains(domains) => (domains, Vec::new()),
+            Self::Addresses(addresses) => (Vec::new(), addresses),
+        };
+        item_filters::ast::email::expand_crm_scope(domains, addresses)
+            .map_err(|error| InputError::new(format!("CrmScope: {error}")))?
+            .map(|(_, scope)| scope)
+            .ok_or_else(|| InputError::new("CrmScope cannot be empty"))
     }
 }
 

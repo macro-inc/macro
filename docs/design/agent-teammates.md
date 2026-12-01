@@ -4,7 +4,10 @@ An agent teammate is a Macro user of its own, on a Macro computer of its own.
 It talks in channels and DMs, joins calls, uses its computer's screen and a
 browser, keeps its memory in a git repository, and can change its own code.
 The runtime is muppet (`packages/muppet`, from Eric Hayes's agent-teammates
-work); each agent's code starts as a copy of `packages/starter-agent`.
+work); what an agent does is the teammate package (`packages/teammate`,
+`@macro-inc/teammate`), and each agent's repository starts as a copy of the
+thin `packages/starter-agent` (who it is: settings, standing instructions,
+memory).
 
 ## The pieces
 
@@ -14,9 +17,9 @@ work); each agent's code starts as a copy of `packages/starter-agent`.
 | Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
-| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, the agent's identity. |
+| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/starter-agent` → the agent's repo | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -67,8 +70,9 @@ default coding agent only on computers without an agent teammate.
 
 The agent's process is the only one that holds its credentials.
 
-- **Code and image** ship separately: the code from the template (or the
-  agent's own lands), Muppet from the image or a compatible runtime bundle.
+- **Code and image** ship separately: the repository from the template (or
+  the agent's own lands), Muppet and the teammate package from the image or a
+  compatible runtime bundle.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).

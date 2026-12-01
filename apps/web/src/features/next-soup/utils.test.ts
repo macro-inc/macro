@@ -348,6 +348,64 @@ describe('project rows', () => {
     }
   );
 
+  it.each([
+    [false, 'reply'],
+    [true, undefined],
+  ] as const)(
+    'opens a project row at its discussion message on desktop, not on touch (touch: %s)',
+    async (touch, discussionId) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+      setGlobalSplitManager({
+        activeSplit: () => undefined,
+        getOrchestrator: () => ({
+          getBlockHandle: vi.fn(async () => undefined),
+        }),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const notification: UnifiedNotification = {
+        id: 'project-comment-notification',
+        entity_id: projectId,
+        entity_type: 'initiative',
+        sender_id: null,
+        state: 'unseen',
+        created_at: '2026-10-01T12:00:00Z',
+        updated_at: '2026-10-01T12:00:00Z',
+        sent: true,
+        viewed_at: null,
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: 'owner',
+            reason: 'reply',
+            messageId: 'reply',
+            threadId: 'root',
+            text: 'Update',
+          },
+        },
+      };
+      const row = { ...entity, notifications: () => [notification] };
+      await openEntityInSplitFromUnifiedList(row, { openInNewSplit: true });
+      expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: 'initiative',
+          id: projectId,
+          entryMetadata: expect.objectContaining({
+            search: {
+              tasks: { tab: ['projects'] },
+              ...(discussionId
+                ? { project: { discussionId: [discussionId] } }
+                : {}),
+            },
+          }),
+        }),
+        expect.objectContaining({ preferNewSplit: true })
+      );
+    }
+  );
+
   it.each([false, true])(
     'opens a project through its Tasks-hosted identity (new split: %s)',
     async (openInNewSplit) => {

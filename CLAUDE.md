@@ -28,7 +28,7 @@ patterns in older code.
 | `crates/macro_db_client/migrations/` | MacroDB PostgreSQL migrations. |
 | `infra/` | Deployment definitions and local infrastructure. |
 | `agent-teammates/` | Agents that work in Macro as their own users: the `muppet` library and a `starter-agent` template. Outside the root workspace and its checks. |
-| `packages/muppet/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library and the template each agent's repository starts from (`docs/design/agent-teammates.md`). |
+| `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
@@ -118,7 +118,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Commits, branches, and PRs follow the `git` skill: Conventional Commit titles
   such as `fix(onboarding): preserve team inputs`, and Why / What bodies with no test plan.
 - Run the `review` skill before every push to a PR, and fix or justify its
-  findings; changed SQL or migrations always get its database reviews.
+  findings; changed service SQL or migrations always get its database
+  reviews, and changed on-device cache queries its cache query review.
 - Run the `audit` skill (via the `auditor` subagent) before saying work is done.
 - Update every doc your change makes stale, in the same change: the `AGENTS.md`
   of each directory you touched, `docs/guides/`, `docs/architecture/`, the

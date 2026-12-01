@@ -17,8 +17,13 @@ import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import type { ToggleAutoJoinDomainResponse } from '@service-auth/generated/schemas/toggleAutoJoinDomainResponse';
 import type { ToggleNonAdminInvitesResponse } from '@service-auth/generated/schemas/toggleNonAdminInvitesResponse';
-import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
+import { type Accessor, onCleanup } from 'solid-js';
 import { authKeys } from '../auth';
 import {
   assertQueryAccount,
@@ -65,6 +70,37 @@ export function useCurrentTeamQuery(enabled?: Accessor<boolean>) {
     queryFn: fetchTeam,
     enabled: authenticated() === true && (enabled?.() ?? true),
   }));
+}
+
+/** One view's own read of the current user's team, under a key of its own. */
+export const ownCurrentTeamQueryOptions = (readId: string, enabled: boolean) =>
+  queryOptions({
+    queryKey: teamKeys.currentTeamRead(readId).queryKey,
+    queryFn: fetchTeam,
+    enabled,
+    gcTime: 0,
+  });
+
+/**
+ * The current user's team, read by this view alone, for a page whose answer
+ * hides an action. Nothing cached and no read another view started answers
+ * it: either can predate leaving the team. Offline the read pauses and
+ * reports nothing; closing the view drops it, so it never goes out later.
+ */
+export function useOwnCurrentTeamQuery() {
+  const authenticated = useIsAuthenticated();
+  const client = useQueryClient();
+  const readId = crypto.randomUUID();
+  // Registered before the query, so it runs after the query lets go.
+  onCleanup(() =>
+    client.removeQueries({
+      queryKey: teamKeys.currentTeamRead(readId).queryKey,
+      exact: true,
+    })
+  );
+  return useQuery(() =>
+    ownCurrentTeamQueryOptions(readId, authenticated() === true)
+  );
 }
 
 /**

@@ -137,6 +137,8 @@ import { runSubscriptionCacheEffects } from './subscription-cache-trace';
 /** Server writes acknowledged since this query left for the network. */
 const QUERY_MUTATION_VERSION_CONTEXT_KEY =
   'normalizedCacheQueryMutationVersion';
+/** When this query last left for the network, in epoch milliseconds. */
+const QUERY_FORWARDED_AT_CONTEXT_KEY = 'normalizedCacheQueryForwardedAt';
 /** Marks dependency-pushed reads as latency-sensitive worker work. */
 const AFFECTED_READ_CONTEXT_KEY = 'normalizedCacheAffectedRead';
 /** Collects the registered operations a link repair's write changed. */
@@ -213,6 +215,11 @@ export type NormalizedCacheResultMetadata =
       revision?: CacheRevision;
       /** Local-only acknowledgement; never rejects or republishes response data. */
       persistence?: Promise<CacheRevision | undefined>;
+      /**
+       * When a query's request left for the network, in epoch milliseconds,
+       * so the server read its answer after then.
+       */
+      requestedAt?: number;
     }
   | { source: 'normalized-cache-hit' }
   | { source: 'normalized-cache-patch' }
@@ -233,11 +240,13 @@ export function normalizedCacheResultMetadata(
     return { source };
   }
   if (source !== 'live-network') return;
-  const { revision, persistence, cacheEffectsApplied } = metadata as {
-    cacheEffectsApplied?: unknown;
-    revision?: unknown;
-    persistence?: unknown;
-  };
+  const { revision, persistence, cacheEffectsApplied, requestedAt } =
+    metadata as {
+      cacheEffectsApplied?: unknown;
+      revision?: unknown;
+      persistence?: unknown;
+      requestedAt?: unknown;
+    };
   return {
     source,
     ...(typeof cacheEffectsApplied === 'boolean'
@@ -247,6 +256,7 @@ export function normalizedCacheResultMetadata(
     ...(isThenable(persistence)
       ? { persistence: persistence as Promise<CacheRevision | undefined> }
       : {}),
+    ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
   };
 }
 
@@ -951,6 +961,7 @@ export function normalizedCacheExchange(
           makeOperation(op.kind, op, {
             ...op.context,
             cacheSessionGeneration: cacheSessionGeneration.capture(),
+            [QUERY_FORWARDED_AT_CONTEXT_KEY]: Date.now(),
           })
         );
       const hydrationRequests = new Set<number>();
@@ -1949,9 +1960,12 @@ export function normalizedCacheExchange(
             op.context.persistResult === false
               ? Promise.resolve(undefined)
               : persistQueryResult(result, state, version);
+          const requestedAt: unknown =
+            op.context[QUERY_FORWARDED_AT_CONTEXT_KEY];
           return withResultMetadata(result, {
             source: 'live-network',
             persistence,
+            ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
           });
         } else if (op.kind === 'mutation') {
           const attempt = queueAttemptOf(op);
