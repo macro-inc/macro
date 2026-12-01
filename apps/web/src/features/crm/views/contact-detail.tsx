@@ -37,8 +37,8 @@ import { useContactQuery, useCrmPermissions } from './use-crm';
 /**
  * Root of the contact detail view, laid out like a project: the host's top
  * bar picks the section, Overview shows the contact and its discussion, and
- * the other sections list its emails, files, tasks and calls. Properties and
- * references stay in the floating information panel.
+ * the other sections list its emails, files, tasks, projects and calls.
+ * Properties and references stay in the floating information panel.
  */
 type ContactProps = {
   contactId: string;
@@ -160,6 +160,16 @@ function ContactContent(props: ContactProps) {
                   fallback={<CrmListSkeleton label="Loading tasks" />}
                 >
                   {(current) => <context.RecordTasks scope={current()} />}
+                </Show>
+              </Suspense>
+            </Match>
+            <Match when={section() === 'projects'}>
+              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
+                <Show
+                  when={scope()}
+                  fallback={<CrmListSkeleton label="Loading projects" />}
+                >
+                  {(current) => <context.RecordProjects scope={current()} />}
                 </Show>
               </Suspense>
             </Match>

@@ -81,10 +81,15 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (macro has no sudo and no docker). The fleet picks it for a computer with
   an agent.
 - Every image takes macrod and harnessd from `.#macro-box-macrod` and
-  `.#macro-box-harnessd` (`nix/cloud-storage.nix`): release builds from each
-  crate's closure in `.github/workspace-dep-closures.json`, over deps built
-  once per `Cargo.lock`, so a change outside that closure (or any web change)
-  reuses them. The desktop app's sidecar keeps `.#macrod` (`tauri-desktop.nix`).
+  `.#macro-box-harnessd` (`nix/cloud-storage.nix`): release builds in a
+  workspace pruned to their closure in `.github/workspace-dep-closures.json`
+  (`nix-support/pruned-cargo-workspace.nix`: those members without
+  dev-dependencies, the Cargo.lock packages they reach, workspace-hack cut to
+  those packages). Their third-party deps rebuild only when a guest manifest,
+  a package they lock, or workspace-hack's features for one of those packages
+  change, so dependency bumps elsewhere (and web changes) reuse them. A new
+  workspace crate in the closure must be in the closure map, or evaluation
+  fails naming it. The desktop app's sidecar keeps `.#macrod` (`tauri-desktop.nix`).
   A local stack builds both Docker images only with `run_local --computers docker`.
 - `nix build .#macro-box-firecracker` → `result/{vmlinux,rootfs.ext4,boot_args}`
   (`nixosConfigurations.macro-box-firecracker`). `boot_args` has no `root=`:

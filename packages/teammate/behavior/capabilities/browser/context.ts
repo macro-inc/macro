@@ -1,18 +1,42 @@
 /**
  * The agent's own browser, for real: the computer's Chromium on its display
  * (the one computer use sees), signed in to what the agent signs in to, run
- * by the image as a service. Each step connects to its newest tab and
- * disconnects; the browser keeps running.
+ * by the image as a service. The agent's process keeps one session on it
+ * (`session.ts`) and serves its steps to scripts over the relay
+ * (`bridge.ts`); a script's process sends its steps there. Either way each
+ * step is checked against who drives the screen and is a `browser.step`
+ * span, in the agent's process.
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
+import { type Page, chromium as playwright } from 'playwright-core';
 import type { Base } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
+import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
+import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
-import { type DriverPorts, driverPorts } from './driver.ts';
+import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { browserSession } from './session.ts';
+
+/** A connection of a script's own to the current tab, for `withPage`. */
+export type Attached = {
+  readonly page: Page;
+  /** Disconnects; the browser keeps running. */
+  readonly close: () => Promise<void>;
+  /** Whether the page showed a dialog: the connection then closed, so the session answers it. */
+  readonly dialogOpened: () => boolean;
+};
 
 export type BrowserPorts = {
   readonly config: BrowserConfig;
-  /** Runs `use` on the newest tab of the agent's browser. */
+  /** One step on the current tab: refused while someone else drives, and a span, wherever it was asked from. */
+  readonly step: (action: Step) => Promise<Stepped>;
+  /** Connects to the tab a `page` step named. */
+  readonly attach: (to: {
+    readonly endpoint: string;
+    readonly targetId: string;
+  }) => Promise<Attached>;
+  /** Runs `use` on the newest tab, connecting just for it: for a call's share, which runs outside the session. */
   readonly withTab: <Value>(
     use: (tab: Tab) => Promise<Value>
   ) => Promise<Value>;
@@ -20,17 +44,129 @@ export type BrowserPorts = {
   readonly driving: DriverPorts;
 };
 
-export const browserPorts = (base: Base): BrowserPorts => {
-  const config = browserConfig(base);
-  return {
-    config,
-    withTab: (use) => withTab(config.endpoint, use),
-    driving: driverPorts({
-      advisory: config.screenDriver,
-      lease: config.solverLease,
-      now: () => base.clock.now().epochMilliseconds,
-    }),
+/**
+ * Connects to the tab with `targetId`. The connection answers no dialog
+ * itself (a Playwright connection with no listener dismisses them): when one
+ * opens it disconnects, so what the script was doing fails at once and the
+ * dialog stays for the session to report and answer.
+ */
+export const connectTo = async ({
+  endpoint,
+  targetId,
+}: {
+  readonly endpoint: string;
+  readonly targetId: string;
+}): Promise<Attached> => {
+  const browser = await playwright.connectOverCDP(endpoint);
+  const close = () => browser.close();
+  let dialog = false;
+  const leave = () => {
+    dialog = true;
+    close().catch(() => undefined);
   };
+  const dialogOpened = () => dialog;
+  try {
+    for (const context of browser.contexts()) {
+      context.on('page', (page) => page.on('dialog', leave));
+      for (const page of context.pages()) page.on('dialog', leave);
+    }
+    for (const page of browser.contexts().flatMap((each) => each.pages())) {
+      const found = await page
+        .context()
+        .newCDPSession(page)
+        .then(async (cdp) => {
+          try {
+            const { targetInfo } = await cdp.send('Target.getTargetInfo');
+            return targetInfo.targetId === targetId;
+          } finally {
+            await cdp.detach().catch(() => undefined);
+          }
+        })
+        // A tab that closed while we looked isn't the one.
+        .catch(() => false);
+      if (found) return { page, close, dialogOpened };
+    }
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  await close();
+  throw new Error('the tab closed before the script reached it');
+};
+
+const makePorts = (base: Base): BrowserPorts => {
+  const config = browserConfig(base);
+  const driving = driverPorts({
+    advisory: config.screenDriver,
+    lease: config.solverLease,
+    now: () => base.clock.now().epochMilliseconds,
+  });
+  const serve = base.serve;
+  // Checked here too, so attaching is refused however a script reaches it.
+  const attach: BrowserPorts['attach'] = async (to) => {
+    const refused = refusal(await driving.driver());
+    if (refused !== undefined) throw new Error(refused);
+    return connectTo(to);
+  };
+  const shared = {
+    config,
+    attach,
+    withTab: <Value>(use: (tab: Tab) => Promise<Value>) =>
+      withTab(config.endpoint, use),
+    driving,
+  };
+  if (serve === undefined) {
+    // A script's (or a call's) process: the session is the agent's.
+    const send = bridgeClient({
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+    });
+    return {
+      ...shared,
+      step: (action) =>
+        base.trace('browser.request', async (span) => {
+          span.set('browser.step', action.kind);
+          return send(action, span.traceparent());
+        }),
+    };
+  }
+  // What a script may reach itself: checked on the path, then where it really is.
+  const places = {
+    writes: [config.screenshots, base.config.root],
+    reads: [base.config.root, config.downloads, config.screenshots],
+  };
+  const session = browserSession({
+    endpoint: config.endpoint,
+    downloads: config.downloads,
+    snapshots: config.snapshots,
+    join: base.join,
+    places,
+  });
+  const guarded = (action: Step, parent?: string) =>
+    step(
+      {
+        driver: driving.driver,
+        session: session.step,
+        trace: base.trace,
+        places,
+      },
+      action,
+      parent
+    );
+  serve(routeName, bridgeHandler(guarded));
+  return { ...shared, step: (action) => guarded(action) };
+};
+
+/** One set of ports per context: the agent's process keeps one session, and serves only it. */
+const made = new WeakMap<Base, BrowserPorts>();
+
+export const browserPorts = (base: Base): BrowserPorts => {
+  const known = made.get(base);
+  if (known !== undefined) return known;
+  const ports = makePorts(base);
+  made.set(base, ports);
+  return ports;
 };
 
 /** What the browser adds to the agent's context. */

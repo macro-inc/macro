@@ -1,7 +1,9 @@
+import type { GraphqlEntityFilterAst } from '@service-storage/graphql/generated/graphql';
 import { describe, expect, it } from 'vitest';
 import {
   buildGraphqlEntitiesSoupInput,
   buildGraphqlEntitySoupInput,
+  soupFiltersForKind,
 } from './entity-input';
 
 const nil = '00000000-0000-0000-0000-000000000000';
@@ -142,5 +144,57 @@ describe('database rows', () => {
         },
       },
     });
+  });
+});
+
+describe('filters for one kind', () => {
+  const active = { literal: { notificationState: 'UNSEEN' as const } };
+  const home: GraphqlEntityFilterAst = {
+    calendarEventFilter: active,
+    documentFilter: active,
+    initiativeFilter: active,
+    channelFilter: active,
+    callFilter: { literal: { callId: nil } },
+    favoritesOnly: false,
+  };
+
+  it('keeps the kind and the shared fields and excludes every other kind', () => {
+    const filters = soupFiltersForKind(home, 'GraphqlSoupDocument');
+    expect(filters).toMatchObject({
+      documentFilter: active,
+      favoritesOnly: false,
+      calendarEventFilter: { literal: { id: nil } },
+      emailFilter: { tree: { literal: { threadId: nil } } },
+      channelFilter: { literal: { channelId: nil } },
+    });
+    expect(filters).not.toHaveProperty('initiativeFilter');
+  });
+
+  it('keeps every row of a default kind the list names no filter for', () => {
+    const filters = soupFiltersForKind(home, 'GraphqlSoupChat');
+    expect(filters).not.toHaveProperty('chatFilter');
+    expect(filters?.documentFilter).toEqual({ literal: { id: nil } });
+  });
+
+  it('selects nothing for a kind the list excludes or does not opt into', () => {
+    expect(soupFiltersForKind(home, 'GraphqlSoupCall')).toBeUndefined();
+    expect(
+      soupFiltersForKind(
+        {
+          documentFilter: {
+            and: { left: active, right: { literal: { id: nil } } },
+          },
+        },
+        'GraphqlSoupDocument'
+      )
+    ).toBeUndefined();
+    expect(soupFiltersForKind({}, 'GraphqlSoupDatabaseRow')).toBeUndefined();
+    expect(soupFiltersForKind(home, 'GraphqlSoupUnknown')).toBeUndefined();
+  });
+
+  it('keeps an opt-in kind the list names', () => {
+    expect(
+      soupFiltersForKind(home, 'GraphqlSoupInitiative')?.initiativeFilter
+    ).toEqual(active);
   });
 });

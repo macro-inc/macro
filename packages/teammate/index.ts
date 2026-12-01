@@ -24,10 +24,12 @@ import {
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
+import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
+import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -63,6 +65,10 @@ const orExit = <Value>(configured: Configured<Value>): Value => {
 };
 
 const started = orExit(startup(process.env, [capabilityServer]));
+/** The stdio MCP servers every wake gets (the desktop server among them). */
+export const mcpServers = started.mcpServers;
+/** The argv prefix every child process runs under on a computer. */
+export const childSandbox = started.sandbox;
 const built = orExit(makeBase(started));
 
 export const base = built.base;
@@ -224,8 +230,11 @@ const claudeSandbox = {
     }),
 };
 
-/** Who drives the screen, for the desktop tools' spans. */
+/** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
+/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+const stops = processStops({ now: () => performance.now() });
+setInterval(stops.tick, 1_000).unref();
 
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
@@ -246,6 +255,9 @@ const claudeAgent = agentClaude({
   started: wakeIds.started,
   trace,
   screenDriver: async () => (await screen.driver()).kind,
+  // A reply's request lists its conversation's messages already.
+  shownInRequest: [conversationsSource],
+  processStopped: stops.stopped,
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
