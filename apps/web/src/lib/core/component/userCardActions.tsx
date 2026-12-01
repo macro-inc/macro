@@ -41,6 +41,11 @@ export type UserCardAction = {
   icon: Component<ComponentProps<'svg'>>;
   /** Writes to the clipboard: confirm in place instead of dismissing the card. */
   copies?: boolean;
+  /**
+   * What a copy confirms with on a surface that closes after it (the phone
+   * user sheet); the desktop card checks the row in place instead.
+   */
+  copiedMessage?: string;
   onSelect: (event: MouseEvent) => void | Promise<void>;
 };
 
@@ -92,12 +97,13 @@ export function useUserCardActions(
     id: UserCardActionId,
     label: string,
     value: string,
-    toastMessage: string
+    copiedMessage: string
   ): UserCardAction => ({
     id,
     label,
     icon: CopyIcon,
     copies: true,
+    copiedMessage,
     onSelect: async (event) => {
       event.stopPropagation();
       try {
@@ -106,7 +112,6 @@ export function useUserCardActions(
         toast.failure('Failed to copy to clipboard');
         throw error;
       }
-      toast.success(toastMessage);
     },
   });
 

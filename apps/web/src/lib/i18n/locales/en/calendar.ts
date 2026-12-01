@@ -25,7 +25,6 @@ export default {
   retryBookingLinks: 'Retry booking links',
   manageBookingLinks: 'Manage booking links',
   noActiveBookingLinks: 'No active booking links',
-  bookingLinkCopied: 'Booking link copied',
   bookingLinkCopyError: 'Could not copy booking link',
   copyAvailability: 'Copy availability',
   navigation: 'Calendar navigation',

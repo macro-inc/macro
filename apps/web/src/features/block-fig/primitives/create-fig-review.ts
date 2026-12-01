@@ -115,14 +115,16 @@ export function createFigReview(options: {
       fireAndForget(presentFrame(context.presentAt), 'fig-review');
   });
 
+  /** Present mode's Copy link button checks in place; failures notify. */
   const copyFrameLink = async (frame: string) => {
     const link = context.frameLink?.(frame);
-    if (!link) return;
+    if (!link) return false;
     try {
       await navigator.clipboard.writeText(link);
-      context.notifyInfo('Link copied');
+      return true;
     } catch {
       context.notifyError('Could not copy the link');
+      return false;
     }
   };
 

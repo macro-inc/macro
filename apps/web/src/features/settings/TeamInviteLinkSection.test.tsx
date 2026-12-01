@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import { toast } from '@core/component/Toast/Toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamInviteLinkSection } from './TeamInviteLinkSection';
@@ -38,7 +39,7 @@ vi.mock('@queries/team/invite-link', () => ({
   }),
   useCreateTeamInviteLinkMutation: () => ({
     isPending: false,
-    mutate: link.create,
+    mutateAsync: link.create,
   }),
   useDeleteTeamInviteLinkMutation: () => ({
     isPending: false,
@@ -54,7 +55,9 @@ beforeEach(() => {
   link.refetch.mockResolvedValue(undefined);
   link.copied = [];
   link.create.mockReset();
+  link.create.mockResolvedValue('new-456');
   link.remove.mockReset();
+  vi.mocked(toast.success).mockReset();
   motionStyles = document.createElement('style');
   // jsdom never fires animation events, so presence would keep closed dialogs mounted.
   motionStyles.textContent =
@@ -78,12 +81,22 @@ async function chooseFromSettings(item: string) {
 }
 
 describe('TeamInviteLinkSection', () => {
-  it('creates the first link for anyone who may invite', () => {
+  it('creates and copies the first link for anyone who may invite, checking in place', async () => {
     render(() => <TeamInviteLinkSection teamId="team-1" canManage={false} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create link' }));
+    const button = screen.getByRole('button', { name: 'Create link' });
+    fireEvent.click(button);
 
     expect(link.create).toHaveBeenCalledWith({ teamId: 'team-1' });
+    await vi.waitFor(() =>
+      expect(link.copied).toEqual([
+        'https://macro.com/app/team-invite?link=new-456',
+      ])
+    );
+    await vi.waitFor(() =>
+      expect(button.querySelector('[data-copy-feedback]')).not.toBeNull()
+    );
+    expect(toast.success).not.toHaveBeenCalled();
     expect(
       screen.queryByRole('button', { name: 'Invite link settings' })
     ).toBeNull();
@@ -101,6 +114,7 @@ describe('TeamInviteLinkSection', () => {
       ])
     );
     expect(link.create).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
     expect(
       screen.queryByRole('button', { name: 'Invite link settings' })
     ).toBeNull();
@@ -131,6 +145,13 @@ describe('TeamInviteLinkSection', () => {
     fireEvent.click(confirm!);
 
     expect(link.create).toHaveBeenCalledWith({ teamId: 'team-1' });
+    // The dialog closes, so the new link's copy is announced.
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Invite link copied')
+    );
+    expect(link.copied).toEqual([
+      'https://macro.com/app/team-invite?link=new-456',
+    ]);
   });
 
   it('lets admins turn the link off after confirming', async () => {

@@ -1,5 +1,6 @@
 import { AgentRuntime } from '@app/features/runtime-sharing/views/AgentRuntime';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { toast } from '@core/component/Toast/Toast';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isAgentAccount, tryMacroId } from '@core/user';
 import { createSignal, For, Show } from 'solid-js';
@@ -140,6 +141,9 @@ function UserCardBody(props: {
                       // The action reports the failure; keep the sheet open.
                       return;
                     }
+                    // The sheet closes, so a copy can't be checked in place.
+                    if (action.copiedMessage)
+                      toast.success(action.copiedMessage);
                     props.onAction(action);
                   }}
                 >

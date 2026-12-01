@@ -36,15 +36,17 @@ import {
 import { convertThemev2v3 } from './themeMigrations';
 import { isThemeV2, isThemeV3 } from './themeValidation';
 
-export async function exportTheme(themeId?: string): Promise<void> {
+/** Copies a theme's JSON for its copy button, which confirms in place. */
+export async function exportTheme(themeId?: string): Promise<boolean> {
   const id = themeId ?? currentThemeId();
   const theme = JSON.stringify(themes().find((t) => t.id === id));
   try {
     await navigator.clipboard.writeText(theme);
-    toast.success('Theme copied to clipboard');
+    return true;
   } catch (error) {
     Telemetry.error(error, { surface: 'theme-export' });
     toast.failure('Failed to copy theme to clipboard');
+    return false;
   }
 }
 

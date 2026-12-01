@@ -189,16 +189,15 @@ function createCanvasView(props: CanvasViewProps) {
     zoom,
     selectedItem,
     selectedImage,
-    /** Copy and Save for the one selected image, or undefined without one. */
+    /**
+     * Copy and Save for the one selected image, or undefined without one.
+     * Copy resolves to whether it copied; its controls check in place.
+     */
     imageActions: () =>
       selectedImage()
         ? {
             disabled: imageActionsDisabled(),
-            onCopy: () =>
-              fireAndForget(
-                imageActions.copyToClipboard(),
-                'canvas-image-actions'
-              ),
+            onCopy: () => imageActions.copyToClipboard(),
             onSave: () =>
               fireAndForget(
                 imageActions.downloadImage(),

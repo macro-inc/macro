@@ -11,14 +11,19 @@ export function schedulingLink(
   return `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}${slug ? `/${encodeURIComponent(slug)}` : ''}`;
 }
 
+/**
+ * Copies a booking link. Copy controls that stay on screen pass `silent` and
+ * confirm in place; a menu that closes keeps the toast.
+ */
 export async function copyBookingLink(
   profile: Pick<SchedulingProfile, 'id'>,
-  slug?: string
+  slug?: string,
+  options: { silent?: boolean } = {}
 ) {
   const copied = await writeClipboardData({
     'text/plain': schedulingLink(profile, slug),
   });
-  if (copied) toast.success(t('calendar.bookingLinkCopied'));
-  else toast.failure(t('calendar.bookingLinkCopyError'));
+  if (!copied) toast.failure(t('calendar.bookingLinkCopyError'));
+  else if (!options.silent) toast.success(t('entityActions.toastLinkCopied'));
   return copied;
 }

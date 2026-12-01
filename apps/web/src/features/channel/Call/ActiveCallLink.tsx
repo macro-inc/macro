@@ -1,6 +1,5 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { useCallLinkQuery } from '@queries/call/meetings';
 import { Dropdown } from '@ui';
@@ -27,12 +26,14 @@ function ActiveCallLinkContent(props: {
     await navigator.clipboard.writeText(getMeetingUrl(result.data.shareToken));
   }
 
+  /** The menu row stays open and turns its icon into a check. */
   async function copyFromMenu() {
     try {
       await copy();
-      toast.success(t('calls.linkCopied'));
+      return true;
     } catch {
       toast.failure(t('calls.linkCopyFailed'));
+      return false;
     }
   }
 
@@ -48,13 +49,13 @@ function ActiveCallLinkContent(props: {
         />
       }
     >
-      <Dropdown.Item
+      <Dropdown.CopyItem
         disabled={!call.activeCallId() || link.isFetching}
-        onSelect={() => fireAndForget(copyFromMenu(), 'call-link')}
+        icon={<LinkIcon class="size-4 shrink-0" />}
+        onCopy={copyFromMenu}
       >
-        <LinkIcon class="size-4 shrink-0" />
         <span class="flex-1 truncate">{t('calls.copyLink')}</span>
-      </Dropdown.Item>
+      </Dropdown.CopyItem>
     </Show>
   );
 }

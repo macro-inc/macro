@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import type { JSX, ParentProps } from 'solid-js';
+import { createSignal, type JSX, type ParentProps, splitProps } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminConsentRequiredDialog } from './AdminConsentRequiredDialog';
 
@@ -17,6 +17,23 @@ vi.mock('@ui', () => {
     Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
       <button {...props} />
     ),
+    // Marks a successful copy the way the real button shows its check.
+    CopyButton: (
+      props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & {
+        onClick: () => unknown;
+        icon?: JSX.Element;
+      }
+    ) => {
+      const [local, rest] = splitProps(props, ['onClick', 'icon']);
+      const [copied, setCopied] = createSignal(false);
+      return (
+        <button
+          {...rest}
+          data-copied={copied() ? '' : undefined}
+          onClick={async () => setCopied((await local.onClick()) !== false)}
+        />
+      );
+    },
     Dialog: Object.assign(Slot, { Title: Slot, Description: Slot }),
     Panel: Object.assign(Slot, { Header: Slot, Body: Slot }),
   };
@@ -47,16 +64,19 @@ describe('admin approval dialog', () => {
     ));
     expect(
       screen.getByText(
-        'Your organization requires an IT admin to approve Macro before you can connect this account.'
+        'Your organization requires an IT admin to approve Macro before you can connect this account. Copy the approval link and send it to your IT admin. Once approved, connect again.'
       )
     ).toBeTruthy();
-    await fireEvent.click(
-      screen.getByRole('button', { name: 'Copy admin approval link' })
-    );
+    const copy = screen.getByRole('button', {
+      name: 'Copy admin approval link',
+    });
+    await fireEvent.click(copy);
     await vi.waitFor(() =>
       expect(mocks.writeText).toHaveBeenCalledWith(APPROVAL_URL)
     );
-    await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+    // The button confirms in place; no toast.
+    await vi.waitFor(() => expect(copy.hasAttribute('data-copied')).toBe(true));
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 
   it('reports a clipboard that refuses the link', async () => {
@@ -74,6 +94,11 @@ describe('admin approval dialog', () => {
     );
     await vi.waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
     expect(mocks.success).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole('button', { name: 'Copy admin approval link' })
+        .hasAttribute('data-copied')
+    ).toBe(false);
   });
 
   it('keeps the copy action unavailable without a link and offers another account', async () => {

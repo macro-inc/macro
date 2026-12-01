@@ -28,14 +28,15 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
     return profile.eventTypes.filter((e) => e.enabled);
   };
 
+  // The menu rows stay open and turn their icon into a check.
   const copyLink = async (event?: EventType) => {
     const profile = source.isSuccess ? source.data : undefined;
     if (!profile?.revision) {
       fireAndForget(navigate({ route: bookingLinksRoute }), 'scheduling');
-      return;
+      return false;
     }
 
-    await copyBookingLink(profile, event?.slug);
+    return copyBookingLink(profile, event?.slug, { silent: true });
   };
 
   return (
@@ -101,13 +102,12 @@ function Actions(props: { sidebar?: boolean; compact?: boolean }) {
             <Match when={enabledLinks().length > 0}>
               <For each={enabledLinks()}>
                 {(event) => (
-                  <Dropdown.Item
-                    onSelect={() =>
-                      fireAndForget(copyLink(event), 'scheduling')
-                    }
+                  <Dropdown.CopyItem
+                    icon={<LinkIcon class="size-4 shrink-0" />}
+                    onCopy={() => copyLink(event)}
                   >
                     <span class="min-w-0 truncate">{event.title}</span>
-                  </Dropdown.Item>
+                  </Dropdown.CopyItem>
                 )}
               </For>
             </Match>

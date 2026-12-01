@@ -80,10 +80,8 @@ export function createChanges(options: {
     } catch {
       // Hosts may report clipboard failures by rejecting or returning false.
     }
-    host.notify(
-      copied ? 'Path copied' : 'The path could not be copied',
-      copied ? 'success' : 'failure'
-    );
+    // The copy button confirms success in place.
+    if (!copied) host.notify('The path could not be copied', 'failure');
     return copied;
   };
 

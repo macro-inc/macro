@@ -67,7 +67,7 @@ export function OwnerSettingsSection(props: {
     if (!profile?.revision) return false;
     let copied = false;
     await action(async () => {
-      await capabilities.copyLink(profile);
+      await capabilities.copyLink(profile, undefined, { silent: true });
       copied = true;
     });
     return copied;
@@ -116,7 +116,9 @@ export function OwnerSettingsSection(props: {
                         : `New ${scope().teamId ? 'team' : 'personal'} booking link`
                     }
                     link={(slug) => capabilities.link(p(), slug)}
-                    onCopyLink={(slug) => capabilities.copyLink(p(), slug)}
+                    onCopyLink={(slug) =>
+                      capabilities.copyLink(p(), slug, { silent: true })
+                    }
                     onCancel={closeEventEditor}
                     onSave={owner.saveEvent}
                   />
@@ -141,7 +143,9 @@ export function OwnerSettingsSection(props: {
                         saving={source.saving()}
                         opener={selection.opener}
                         onCopyLink={() =>
-                          capabilities.copyLink(p(), value().slug)
+                          capabilities.copyLink(p(), value().slug, {
+                            silent: true,
+                          })
                         }
                         onClose={() => setDetails(undefined)}
                         onEdit={

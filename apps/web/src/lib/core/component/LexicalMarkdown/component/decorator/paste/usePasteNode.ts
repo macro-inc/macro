@@ -48,13 +48,15 @@ export function usePasteNode(props: PasteNodeDecoratorProps) {
     });
   };
 
+  // The menu row and the viewer's button confirm the copy in place.
   const copyText = async () => {
     try {
       await navigator.clipboard.writeText(props.content);
-      toast.success(`Copied ${origin()} text to clipboard`);
+      return true;
     } catch (e) {
       console.error('Failed to copy pasted text to clipboard', e);
       toast.failure('Could not copy text');
+      return false;
     }
   };
 

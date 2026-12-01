@@ -17,18 +17,21 @@ describe('copyGuestEmails', () => {
   });
 
   it('writes the addresses comma-separated as plain text', async () => {
-    await copyGuestEmails(['daniel@example.com', 'teo@example.com']);
+    expect(
+      await copyGuestEmails(['daniel@example.com', 'teo@example.com'])
+    ).toBe(true);
 
     expect(writeClipboardData).toHaveBeenCalledWith({
       'text/plain': 'daniel@example.com, teo@example.com',
     });
-    expect(toast.success).toHaveBeenCalledWith('Copied guest emails');
+    // The copy button checks in place.
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('reports a clipboard that refused the write', async () => {
     writeClipboardData.mockResolvedValueOnce(false);
 
-    await copyGuestEmails(['daniel@example.com']);
+    expect(await copyGuestEmails(['daniel@example.com'])).toBe(false);
 
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.failure).toHaveBeenCalledWith('Failed to copy guest emails');

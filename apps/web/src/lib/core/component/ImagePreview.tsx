@@ -142,8 +142,7 @@ export function ImagePreview(props: ImagePreviewProps) {
     return platformFetch(sfsImageUrl()).then((r) => r.blob());
   };
 
-  const copyToClipboard = () =>
-    copyImageToClipboard(getBlob, sfsImageUrl(), { silent: true });
+  const copyToClipboard = () => copyImageToClipboard(getBlob, sfsImageUrl());
   const downloadImage = () => downloadImageAction(getBlob, props.image.id);
 
   return (

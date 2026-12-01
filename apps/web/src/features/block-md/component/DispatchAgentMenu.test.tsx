@@ -84,7 +84,7 @@ it('copies document context without asking for a task branch or showing a succes
   dispose();
 });
 
-it('keeps task branch context and toast feedback for menu actions', async () => {
+it('keeps task branch context and leaves success feedback to the copy control', async () => {
   mocks.kind = 'task';
   const { result, dispose } = actions();
   expect(await result.executeAction(result.lastUsed())).toBe(true);
@@ -92,7 +92,7 @@ it('keeps task branch context and toast feedback for menu actions', async () => 
     expect.stringContaining('<branch>work/example</branch>')
   );
   expect(mocks.shortId).not.toHaveBeenCalled();
-  expect(mocks.success).toHaveBeenCalledOnce();
+  expect(mocks.success).not.toHaveBeenCalled();
   dispose();
 });
 

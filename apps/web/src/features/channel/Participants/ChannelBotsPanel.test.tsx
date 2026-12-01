@@ -38,6 +38,7 @@ vi.mock('@queries/channel/channel-bots', () => ({
 }));
 vi.mock('@ui', async () => ({
   ...(await import('@ui/components/Button')),
+  ...(await import('@ui/components/CopyButton')),
   ...(await import('@ui/components/InputGroup')),
   ...(await import('@ui/components/Avatar')),
   ...(await import('@ui/components/Badge')),

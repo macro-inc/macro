@@ -14,7 +14,7 @@ import {
   useRevokeGtmInviteLinkMutation,
 } from '@queries/gtm-invite/links';
 import { useNavigate } from '@solidjs/router';
-import { Button, cn } from '@ui';
+import { Button, CopyButton, cn } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -232,7 +232,7 @@ function CreateLinkForm(props: { onCreated: (link: GtmInviteLink) => void }) {
       setFirstName('');
       setRecipientEmail('');
       setNote('');
-      fireAndForget(copyLink(link, { silent: true }), 'gtm-invite');
+      fireAndForget(copyLink(link), 'gtm-invite');
       toast.success(`Link for ${link.firstName} created and copied`);
     },
   });
@@ -300,13 +300,15 @@ function CreateLinkForm(props: { onCreated: (link: GtmInviteLink) => void }) {
   );
 }
 
-async function copyLink(link: GtmInviteLink, options?: { silent?: boolean }) {
+/** Copy buttons confirm in place; creating a link announces its copy. */
+async function copyLink(link: GtmInviteLink) {
   const url = buildInviteLinkUrl(link.token);
   try {
     await navigator.clipboard.writeText(url);
-    if (!options?.silent) toast.success('Link copied');
+    return true;
   } catch {
     toast.failure("Couldn't copy — select the link and copy it manually");
+    return false;
   }
 }
 
@@ -320,14 +322,14 @@ function LatestLinkCard(props: { link: GtmInviteLink }) {
           {formatFreeMonths(props.link.freeMonths)} · expires in{' '}
           {formatTimeLeft(props.link.expiresAt).replace(' left', '')}
         </span>
-        <Button
+        <CopyButton
           variant="secondary"
           size="sm"
           onClick={() => copyLink(props.link)}
+          icon={<CopyIcon class="size-4" />}
         >
-          <CopyIcon class="size-4" />
           Copy link
-        </Button>
+        </CopyButton>
       </div>
       <code class="break-all rounded-lg border border-edge bg-surface px-3 py-2 text-xs text-ink select-all">
         {url()}
@@ -463,14 +465,14 @@ function LinksTable(props: { links: GtmInviteLink[] }) {
                 </td>
                 <td class="px-4 py-3">
                   <div class="flex justify-end gap-1">
-                    <Button
+                    <CopyButton
                       variant="ghost"
                       size="sm"
                       onClick={() => copyLink(link)}
                       title="Copy link"
-                    >
-                      <CopyIcon class="size-4" />
-                    </Button>
+                      aria-label="Copy link"
+                      icon={<CopyIcon class="size-4" />}
+                    />
                     <Show when={link.status === 'active'}>
                       <Button
                         variant="ghost"

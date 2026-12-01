@@ -406,12 +406,18 @@ export function FigViewer() {
     }
   };
 
-  const copyText = async (text: string) => {
+  /**
+   * Copy buttons pass `silent` and check in place; value rows, with no icon
+   * to check, confirm with a notice.
+   */
+  const copyText = async (text: string, options: { silent?: boolean } = {}) => {
     try {
       await navigator.clipboard.writeText(text);
-      context.notifyInfo('Copied');
+      if (!options.silent) context.notifyInfo('Copied');
+      return true;
     } catch {
       context.notifyError('Could not copy');
+      return false;
     }
   };
 
@@ -1467,9 +1473,7 @@ export function FigViewer() {
                     info={i()}
                     design={designSystem.info()}
                     assets={handoff.assets()}
-                    onCopy={(text) =>
-                      fireAndForget(copyText(text), 'fig-viewer')
-                    }
+                    onCopy={(text, options) => copyText(text, options)}
                     onDownload={(id, s) =>
                       fireAndForget(handoff.downloadAsset(id, s), 'fig-viewer')
                     }
@@ -1489,7 +1493,7 @@ export function FigViewer() {
                 ? () => fireAndForget(editor.createComponent(), 'fig-viewer')
                 : undefined
             }
-            onCopyText={(text) => fireAndForget(copyText(text), 'fig-viewer')}
+            onCopyText={(text) => copyText(text, { silent: true })}
             onTabChange={review.setPanelTab}
             prototype={
               <PrototypePanel

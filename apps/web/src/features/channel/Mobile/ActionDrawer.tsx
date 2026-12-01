@@ -288,7 +288,6 @@ export function ActionDrawer() {
                               return action.onClick({
                                 message: msg,
                                 event,
-                                silent: true,
                               });
                             }}
                             icon={

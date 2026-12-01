@@ -95,7 +95,11 @@ function SheetRow(
  * Copy leaves the sheet open and turns its icon into a check once the
  * selection is on the clipboard, as copy actions do in every menu.
  */
-function CopyRow(props: { disabled: boolean; onCopy: () => Promise<boolean> }) {
+function CopyRow(props: {
+  disabled: boolean;
+  onCopy: () => Promise<boolean>;
+  label?: string;
+}) {
   const { copy, copied } = createCopyState();
   return (
     <MobileDrawer.Item
@@ -105,7 +109,7 @@ function CopyRow(props: { disabled: boolean; onCopy: () => Promise<boolean> }) {
       <CopyFeedback copied={copied()}>
         <Copy class="size-5 shrink-0" />
       </CopyFeedback>
-      <span class="min-w-0 flex-1 truncate">Copy</span>
+      <span class="min-w-0 flex-1 truncate">{props.label ?? 'Copy'}</span>
     </MobileDrawer.Item>
   );
 }
@@ -253,7 +257,11 @@ export function MobileCanvasActionsSheet(props: {
   onReorder: (operation: 'front' | 'forward' | 'backward' | 'back') => void;
   onDelete: () => void;
   /** Present with exactly one image selected. */
-  image?: { disabled: boolean; onCopy: () => void; onSave: () => void };
+  image?: {
+    disabled: boolean;
+    onCopy: () => Promise<boolean>;
+    onSave: () => void;
+  };
 }) {
   const run = (action: () => void) => () => {
     props.onClose();
@@ -295,11 +303,10 @@ export function MobileCanvasActionsSheet(props: {
       <Show when={props.image}>
         {(image) => (
           <MobileDrawer.Section>
-            <SheetRow
-              icon={Copy}
+            <CopyRow
               label="Copy image"
               disabled={image().disabled}
-              onClick={run(() => image().onCopy())}
+              onCopy={() => image().onCopy()}
             />
             <SheetRow
               icon={DownloadSimple}

@@ -10,7 +10,7 @@ import {
   setPresentationOrderCommand,
   styleCommand,
 } from '@macro-inc/graphics';
-import { Button } from '@ui';
+import { Button, CopyButton } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { ArtifactInspector } from '../../components/artifact-inspector';
 import { ArtifactLibraryInspector } from '../../components/artifact-library-inspector';
@@ -246,15 +246,17 @@ export function CanvasInspectorSections(sectionProps: {
       <Show when={view.imageActions()}>
         {(actions) => (
           <div class="flex flex-col gap-2 p-3">
-            <Button
+            <CopyButton
               variant="ghost"
               size="sm"
               disabled={actions().disabled}
               onClick={() => actions().onCopy()}
+              icon={
+                <Copy class="size-3 touch:size-6 shrink-0 pointer-events-none" />
+              }
             >
-              <Copy class="size-3 touch:size-6 shrink-0 pointer-events-none" />
               Copy image
-            </Button>
+            </CopyButton>
             <Button
               variant="ghost"
               size="sm"

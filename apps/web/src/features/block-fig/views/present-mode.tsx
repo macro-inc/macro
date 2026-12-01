@@ -28,6 +28,7 @@ import {
   Show,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { CopyIconButton } from '../components/copy-icon-button';
 import {
   clickableHotspots,
   flowOrder,
@@ -160,7 +161,8 @@ export function PresentMode(props: {
   start: string;
   onExit: () => void;
   /** Copies a link that opens the design presenting a frame. */
-  onCopyLink?: (frame: string) => void;
+  /** Copies a frame's link; the button checks in place. */
+  onCopyLink?: (frame: string) => unknown;
 }) {
   const frames = createMemo(
     () => new Map(props.info.frames.map((f) => [f.id, f]))
@@ -613,15 +615,14 @@ export function PresentMode(props: {
             </button>
             <Show when={props.onCopyLink}>
               {(copy) => (
-                <button
-                  type="button"
+                <CopyIconButton
                   class="flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-hover"
-                  data-testid="fig-present-copy-link"
-                  onClick={() => copy()(state().screen)}
+                  testId="fig-present-copy-link"
+                  icon={<LinkIcon class="size-4" />}
+                  onCopy={() => copy()(state().screen)}
                 >
-                  <LinkIcon class="size-4" />
                   Copy link to frame
-                </button>
+                </CopyIconButton>
               )}
             </Show>
             <button
