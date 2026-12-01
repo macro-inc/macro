@@ -24,7 +24,10 @@ describe('createArtifactsClient', () => {
         `/artifacts/${DOCUMENT}/public`,
         { method: 'POST', body: '{"scene":"summary"}' },
       ],
-      [`/artifacts/${DOCUMENT}/visitor-preview`, { method: 'POST', body: '{}' }],
+      [
+        `/artifacts/${DOCUMENT}/visitor-preview`,
+        { method: 'POST', body: '{}' },
+      ],
     ]);
   });
 

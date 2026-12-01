@@ -56,10 +56,7 @@ export function ReportDialog(props: {
               {t('artifacts.reportPage')}
             </ActionDialogShell.Title>
             <ActionDialogShell.Description>
-              <Show
-                when={sent()}
-                fallback={t('artifacts.reportDescription')}
-              >
+              <Show when={sent()} fallback={t('artifacts.reportDescription')}>
                 {t('artifacts.reportSent')}
               </Show>
             </ActionDialogShell.Description>
