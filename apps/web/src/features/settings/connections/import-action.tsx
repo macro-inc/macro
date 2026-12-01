@@ -1,4 +1,8 @@
-import { importSourceFor } from '@app/features/connector-import/core/catalog';
+import {
+  type FlagOn,
+  importSourceFor,
+} from '@app/features/connector-import/core/catalog';
+import { useImportFlags } from '@app/features/connector-import/primitives/import-flags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Telemetry } from '@macro-inc/observability';
@@ -19,7 +23,8 @@ const ConnectorImportDialogHost = lazyNamed(
  * the app's tools.
  */
 export function ImportAction(props: { appSlug: string; name: string }) {
-  const source = () => importSourceFor(props.appSlug);
+  const flagOn = useImportFlags();
+  const source = () => importSourceFor(props.appSlug, flagOn);
   const [open, setOpen] = createSignal(false);
   // The dialog's code loads on first open.
   const [opened, setOpened] = createSignal(false);
@@ -65,9 +70,16 @@ export function ImportAction(props: { appSlug: string; name: string }) {
   );
 }
 
-/** One line on what connecting an app does in Macro, not what the app is. */
-export function connectorDescription(appSlug: string, name: string): string {
-  const found = importSourceFor(appSlug);
+/**
+ * One line on what connecting an app does in Macro, not what the app is.
+ * `flagOn` is the caller's `useImportFlags()`.
+ */
+export function connectorDescription(
+  appSlug: string,
+  name: string,
+  flagOn: FlagOn
+): string {
+  const found = importSourceFor(appSlug, flagOn);
   if (!found) {
     return `Agents can use ${name} when you ask them to. Nothing is copied into Macro.`;
   }

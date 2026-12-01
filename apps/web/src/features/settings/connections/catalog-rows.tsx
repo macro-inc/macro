@@ -1,3 +1,4 @@
+import { useImportFlags } from '@app/features/connector-import/primitives/import-flags';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
@@ -88,6 +89,7 @@ export function CatalogRows(props: {
 
 function CatalogRow(props: { entry: CatalogApp }) {
   const name = () => props.entry.name;
+  const flagOn = useImportFlags();
   const { connect, busy } = createConnectAction({
     key: () => props.entry.key,
     name,
@@ -105,7 +107,7 @@ function CatalogRow(props: { entry: CatalogApp }) {
       }
       name={name()}
       kind="mcp"
-      description={connectorDescription(props.entry.slug, name())}
+      description={connectorDescription(props.entry.slug, name(), flagOn)}
       categories={catalogCategories(props.entry)}
       status="available"
     >
