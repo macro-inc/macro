@@ -194,8 +194,9 @@ impl PgMailboxSync {
             .await
             .map_err(db_error)?;
         }
-        let import_completed = Self::settle_import(&mut tx, lease.mailbox).await?;
+        let settled = Self::settle_import(&mut tx, lease.mailbox).await?;
         tx.commit().await.map_err(db_error)?;
+        let import_completed = self.finish_settle(settled).await?;
         Ok(import_completed)
     }
 
