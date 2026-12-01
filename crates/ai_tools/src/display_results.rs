@@ -43,7 +43,7 @@ impl ToolAnnotated for DisplayResults {
     description = include_str!("display_results/generative_description.md").trim_end()
 )]
 pub struct GenerativeDisplayResults {
-    #[serde(deserialize_with = "dynamic_ui::deserialize_view")]
+    #[serde(deserialize_with = "dynamic_ui::deserialize_generative_view")]
     pub view: View,
 }
 

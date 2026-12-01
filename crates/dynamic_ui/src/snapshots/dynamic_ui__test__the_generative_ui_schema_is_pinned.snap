@@ -1535,21 +1535,6 @@ expression: schema
       ],
       "type": "string"
     },
-    "TableCell": {
-      "anyOf": [
-        {
-          "format": "double",
-          "type": "number"
-        },
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "One cell: a number, read with its column's format; text; or null for an\nempty cell."
-    },
     "TableColumn": {
       "properties": {
         "align": {
@@ -1582,6 +1567,18 @@ expression: schema
         "label"
       ],
       "type": "object"
+    },
+    "TableValue": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "A cell's value: a number, read with its column's format, or text."
     },
     "TagFilterMode": {
       "description": "How selected tags combine: items with any of them, or with all of them.",
@@ -1673,27 +1670,6 @@ expression: schema
       "required": [
         "time",
         "title"
-      ],
-      "type": "object"
-    },
-    "View": {
-      "description": "A top-level composed view: a flex column of widgets.",
-      "properties": {
-        "title": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "widgets": {
-          "items": {
-            "$ref": "#/$defs/Widget"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "widgets"
       ],
       "type": "object"
     },
@@ -2048,10 +2024,17 @@ expression: schema
               "type": "array"
             },
             "rows": {
-              "description": "The rows, sorted the way the reader will scan them, such as by\ndate or largest first.",
+              "description": "The rows, sorted the way the reader will scan them, such as by\ndate or largest first: in each, one cell per column, a number,\ntext, or null for an empty cell.",
               "items": {
                 "items": {
-                  "$ref": "#/$defs/TableCell"
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TableValue"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "type": "array"
               },
@@ -2155,7 +2138,7 @@ expression: schema
           "type": "object"
         },
         {
-          "description": "Buttons that ask the user to pick before you go on, such as which\noption to take, which account to use or how to proceed. A pick sends\nits reply as the user's next message, so end your turn after\npresenting it and wait. Use it only when you need the user's decision\nto continue; don't use it for a question answered in a word or to\nsuggest follow-ups.",
+          "description": "Buttons for the user's pick whenever they must choose among concrete\noptions (meeting times, vendors, plans, accounts) or decide before\nyou act: present choices instead of asking in prose. A pick sends its\nreply as the user's next message, so end your turn after presenting\nit and wait. Don't use it to suggest follow-ups the user did not ask\nfor.",
           "properties": {
             "allowOther": {
               "description": "true also lets the user type an answer of their own.",
@@ -2203,10 +2186,10 @@ expression: schema
           "type": "object"
         },
         {
-          "description": "A highlighted note for the one thing the reader must not miss: a\nrisk, a blocker, a deadline, a decision, or the key takeaway. At most\none or two in a view; ordinary narrative is an md widget.",
+          "description": "A highlighted note for the one thing the reader must not miss: a\nrisk, a blocker, a deadline or a decision. Use it rarely, at most one\nin a view: an ordinary takeaway is a sentence of prose, and narrative\nis an md widget.",
           "properties": {
             "markdown": {
-              "description": "The note: a sentence or two of markdown.",
+              "description": "The note: a sentence or two of plain markdown, with no inline code\naround numbers or names.",
               "type": "string"
             },
             "summary": {
@@ -2224,7 +2207,7 @@ expression: schema
             },
             "tone": {
               "$ref": "#/$defs/CalloutTone",
-              "description": "\"info\" for context, \"success\" for something done or good news,\n\"warning\" for a risk or something to check, \"danger\" for a\nfailure or something blocked, \"tip\" for a suggestion."
+              "description": "\"warning\" for a real risk or something the user must check, and\n\"danger\" for a failure or a blocker, only then; \"info\" for\ncontext, \"success\" for something done, \"tip\" for a suggestion."
             },
             "type": {
               "const": "callout",
@@ -2349,14 +2332,23 @@ expression: schema
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Inside ExecuteCode, `await execution.views.present(view)` presents the user a rich, interactive view (item cards, lists, timelines, calendar agendas, tags, channel messages, charts, tables, headline numbers, comparisons, choices, callouts and plans) in the conversation, where `view` is the `view` property below. Nothing is saved and nothing comes back.\nDecide for yourself when to present something: the user will not ask. When a turn made, changed or sent something the user will want to open, end it by presenting that item. Present the smallest set that does the job: usually one to four cards for the items that matter, never every item a step touched. Leave out what you only read along the way, supporting or intermediate items, and items you already presented unless this turn changed them. Do not present a view when the answer is a sentence or two, or when nothing in the turn is worth opening.\nFor questions about workspace data - summaries of tasks, documents or activity, lists of items, numbers, anything that would otherwise need a markdown table or a long list - the view is the answer. Typical triggers: \"what did I get done this week?\", \"what is a teammate working on?\", \"my open tasks\", \"summarize this project\", \"how many signups did we get each week?\", and \"what happened in this channel?\".\nPick each widget by what the answer is: a chart for numbers across categories or over time, or the shares of a whole; stats for one to six headline numbers; a table for exact records with several fields; a comparison to weigh two to four options; choices when the user must pick before you go on (then end your turn and wait for the pick); a callout for the one warning or takeaway the user must not miss; steps for a plan or checklist with status. Work every number out in the program from real data and pass it in; never type one from memory or invent it. Never draw a chart, table or checklist in markdown. Keep a chart to 300 labels by bucketing finer data by week or month. Chart the rows of a Macro database with a saved query instead.\nKeep accompanying prose to a short lead-in that says what you did or the one takeaway, a sentence or two, and do not restate what the view shows. Never add a mention or link in your reply for an item the view shows: the view already opens it. The one exception is a database table or view you built or changed: a database card opens the database on its first tab, so also give the table's or view's webUrl() in the lead-in.\nEntity-backed widgets take real workspace entity ids obtained from other tools such as ListEntities or search; never invent ids. Prefer list sources with kind \"items\" and those entity references. To present calendar events, use an events widget with the eventIds a calendar tool returned: it renders an agenda loaded live from the calendar, so never restate the times in prose. Present one to four specific items - a document or spreadsheet, a database, an email thread, an event, a routine - in a cards widget, and a longer set in a list widget. To present tags - the user's own, or a taxonomy or ontology of any depth - use a tags widget, never a table or a list in markdown. Nest narrower tags under the tags they belong to, and give a tag that exists the tagId a tag tool returned.\nIn a direct message with the user, the view is posted with your reply. The view is checked against this schema before it is presented: a view that does not match throws with what to fix. Present it again rather than running the program again.",
+  "description": "Inside ExecuteCode, `await execution.views.present(view)` presents the user a rich, interactive view (item cards, lists, timelines, calendar agendas, tags, channel messages, charts, tables, headline numbers, comparisons, choices, callouts and plans) in the conversation. `view` is the view this schema describes, passed as it is: `{ title?, widgets: [...] }`, never wrapped as `{ view: ... }`. Nothing is saved and nothing comes back.\nDecide for yourself when to present something: the user will not ask. When a turn made, changed or sent something the user will want to open, end it by presenting that item. Present the smallest set that does the job: usually one to four cards for the items that matter, never every item a step touched. Leave out what you only read along the way, supporting or intermediate items, and items you already presented unless this turn changed them. Do not present a view when the answer is a sentence or two, or when nothing in the turn is worth opening.\nFor questions about workspace data - summaries of tasks, documents or activity, lists of items, numbers, anything that would otherwise need a markdown table or a long list - the view is the answer. Typical triggers: \"what did I get done this week?\", \"what is a teammate working on?\", \"my open tasks\", \"summarize this project\", \"how many signups did we get each week?\", and \"what happened in this channel?\".\nPick each widget by what the answer is: a chart for numbers across categories or over time, or the shares of a whole; stats for one to six headline numbers; a table for exact records with several fields; a comparison to weigh two to four options; a timeline for what happened in order, such as an incident or a project's history; steps for a plan, rollout or checklist, such as a launch plan; a callout for the one risk, blocker or deadline the user must not miss; choices whenever the user must pick among concrete options (times, vendors, plans, accounts) or decide before you act - present choices instead of asking in prose, then end your turn and wait for the pick. Use only the widget types this schema names. Each widget must add something the others do not: stats for headline totals and changes, a chart for the shape or trend, a table only when the user needs the exact rows; never show the same numbers two ways. Callouts are rare: \"warning\" or \"danger\" only for a real risk or blocker; an ordinary takeaway is one sentence of prose, not a callout.\nThe program that reads the data computes every number and presents the view in the same run: pass the values it computed, never numbers typed from memory or copied from an earlier result, and never invent one. Never draw a chart, table or checklist in markdown. Keep a chart to 300 labels by bucketing finer data by week or month. Chart the rows of a Macro database with a saved query instead.\nAfter presenting, write at most one or two sentences: what you did or the one takeaway. Never restate what the view shows. Write plain text, in prose and in widgets: no LaTeX, and no inline code around numbers or names. Never add a mention or link in your reply for an item the view shows: the view already opens it. The one exception is a database table or view you built or changed: a database card opens the database on its first tab, so also give the table's or view's webUrl() in the reply.\nEntity-backed widgets take real workspace entity ids obtained from other tools such as ListEntities or search; never invent ids. Prefer list sources with kind \"items\" and those entity references. To present calendar events, use an events widget with the eventIds a calendar tool returned: it renders an agenda loaded live from the calendar, so never restate the times in prose. Present one to four specific items - a document or spreadsheet, a database, an email thread, an event, a routine - in a cards widget, and a longer set in a list widget. To present tags - the user's own, or a taxonomy or ontology of any depth - use a tags widget, never a table or a list in markdown. Nest narrower tags under the tags they belong to, and give a tag that exists the tagId a tag tool returned.\nIn a direct message with the user, the view is posted with your reply. The view is checked against this schema before it is presented: a view that does not match throws with what to fix. Present it again rather than running the program again.",
   "properties": {
-    "view": {
-      "$ref": "#/$defs/View"
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgets": {
+      "items": {
+        "$ref": "#/$defs/Widget"
+      },
+      "type": "array"
     }
   },
   "required": [
-    "view"
+    "widgets"
   ],
   "title": "PresentView",
   "type": "object"

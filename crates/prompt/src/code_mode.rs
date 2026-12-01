@@ -28,7 +28,7 @@ const VIEWS: &str = "- When a turn made, changed or sent something the user will
 
 /// [`VIEWS`] for a model whose person has generative UI: when to reach for
 /// each kind of widget, with per-widget detail left to the view schema.
-const GENERATIVE_UI_VIEWS: &str = "- When a turn made, changed or sent something the user will want to open, or the answer is workspace items, numbers you worked out (a chart or headline stats), records (a table), options to weigh (a comparison), a plan (steps), a warning or takeaway not to miss (a callout), or a choice the user must make before you go on (choices), present it with `execution.views.present` without being asked. Compute every number in the program from data it read, never from memory, and keep your reply to a short lead-in with the takeaway, never restating what the view shows.";
+const GENERATIVE_UI_VIEWS: &str = "- When a turn made, changed or sent something the user will want to open, or the answer is workspace items, numbers you worked out (a chart or headline stats), records (a table), options to weigh (a comparison), what happened in order (a timeline), a plan (steps), a warning or takeaway not to miss (a callout), or a choice among concrete options the user must make before you act (choices, never a question in prose), present it with `execution.views.present` without being asked. The program that reads the data computes the numbers and presents them in the same run, never retyping a value. After presenting, write at most one or two sentences of takeaway in plain text, never restating what the view shows.";
 
 /// A prompt holding this section, as a model whose person has generative UI
 /// reads it: its line on views says when to reach for each widget.

@@ -1,4 +1,5 @@
 use super::*;
+use agent_code_mode::domain::NoGenerativeUi;
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 
 #[tokio::test]

@@ -76,6 +76,9 @@ const SESSION_EXECUTE_CODE: &str = include_str!("toolset/session/execute_code.md
 /// Reviews and views: how a program shows the person what it drafted, made
 /// or found.
 const SESSION_PRESENT: &str = include_str!("toolset/session/present.md");
+/// How `execution.views.present` takes the generative UI schema's view: the
+/// view itself, which models otherwise wrap in `{ view }`.
+const GENERATIVE_UI_TAKES: &str = "PresentView schema: execution.views.present(view) takes the view itself, never wrapped in { view }, as in await execution.views.present({ title: \"Signups\", widgets: [{ type: \"stats\", items: [{ label: \"This week\", value: total }] }] }):";
 /// [`SESSION_PRESENT`] for a session whose owner has generative UI.
 const SESSION_PRESENT_GENERATIVE_UI: &str =
     include_str!("toolset/session/present_generative_ui.md");
@@ -103,12 +106,15 @@ pub fn unseen_execute_code_description() -> String {
 /// [`dynamic_ui::Offer::Views`]; a host that knows its session's owner has
 /// generative UI serves [`dynamic_ui::Offer::GenerativeUi`] in its place.
 pub fn execute_code_description(offer: dynamic_ui::Offer) -> String {
-    let present = match offer {
-        dynamic_ui::Offer::Views => SESSION_PRESENT,
-        dynamic_ui::Offer::GenerativeUi => SESSION_PRESENT_GENERATIVE_UI,
+    let (present, takes) = match offer {
+        dynamic_ui::Offer::Views => (
+            SESSION_PRESENT,
+            "PresentView schema; execution.views.present(view) takes its view property:",
+        ),
+        dynamic_ui::Offer::GenerativeUi => (SESSION_PRESENT_GENERATIVE_UI, GENERATIVE_UI_TAKES),
     };
     format!(
-        "{SESSION_EXECUTE_CODE}\n{NEVER_GUESS}\n{} {SESSION_CHECK_BACK}\n{PROGRAM}\n{RUNTIME}\nPresentView schema; execution.views.present(view) takes its view property:\n{}\n",
+        "{SESSION_EXECUTE_CODE}\n{NEVER_GUESS}\n{} {SESSION_CHECK_BACK}\n{PROGRAM}\n{RUNTIME}\n{takes}\n{}\n",
         present.trim_end(),
         dynamic_ui::present_view_schema(offer),
     )

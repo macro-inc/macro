@@ -1,8 +1,9 @@
 //! Whether a model is told about generative UI's widgets: per person, from
-//! [`dynamic_ui::GENERATIVE_UI_FLAG`]. Decoding never asks; only what the
-//! model reads (`DisplayResults`, ExecuteCode's view schema, the code-mode
-//! prompt) follows the answer.
+//! [`dynamic_ui::GENERATIVE_UI_FLAG`]. Every widget decodes either way; what
+//! the model reads (`DisplayResults`, ExecuteCode's view schema, the
+//! code-mode prompt, a failed view's problem) follows the answer.
 
+use agent_code_mode::domain::GenerativeUiPolicy;
 use dynamic_ui::{GENERATIVE_UI_FLAG, Offer};
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -15,28 +16,6 @@ use tracing::Instrument;
 
 #[cfg(test)]
 mod test;
-
-/// Which widgets a model working for a person is told about.
-pub trait GenerativeUiPolicy: Send + Sync {
-    /// The offer for `user`, the person the model works for (a chat's or a
-    /// session's owner); an unreadable flag offers today's widgets.
-    fn offer<'a>(
-        &'a self,
-        user: &'a MacroUserIdStr<'_>,
-    ) -> Pin<Box<dyn Future<Output = Offer> + Send + 'a>>;
-}
-
-/// Today's widgets for everyone: a deployment with no flag provider.
-pub struct NoGenerativeUi;
-
-impl GenerativeUiPolicy for NoGenerativeUi {
-    fn offer<'a>(
-        &'a self,
-        _: &'a MacroUserIdStr<'_>,
-    ) -> Pin<Box<dyn Future<Output = Offer> + Send + 'a>> {
-        Box::pin(async { Offer::Views })
-    }
-}
 
 /// How long a person's answer is reused, so a turn rarely waits on the flag
 /// provider; a failed read is retried sooner.

@@ -63,6 +63,7 @@ use std::sync::Arc;
 use teams::inbound::toolset::team_toolset;
 use time_tracking::inbound::toolset::time_tracking_toolset;
 
+pub use agent_code_mode::domain::{GenerativeUiPolicy, NoGenerativeUi};
 pub use build_context::{
     build_cognition_tool_context, build_image_generator_from_env,
     build_tool_service_context_from_env, build_web_search_provider_from_env, import_rollout,
@@ -71,7 +72,7 @@ pub use build_context::{
 pub use crm_import::CrmRecordWriter;
 pub use deferred::{DeferredToolSet, deferred_tools};
 pub use dynamic_ui::Offer;
-pub use generative_ui::{FlaggedGenerativeUi, GenerativeUiPolicy, NoGenerativeUi};
+pub use generative_ui::FlaggedGenerativeUi;
 pub use import_jobs::{IMPORT_JOBS_HANDOVER_TIMEOUT, ImportJobs};
 pub use mcp_app_catalog::ConnectorsAppCatalog;
 pub use search::search_toolset;

@@ -1830,7 +1830,8 @@ pub async fn run() -> anyhow::Result<()> {
             context: tool_context.clone(),
             tools: ai_tools::code_mode_tools(),
         }),
-    );
+    )
+    .with_generative_ui(Arc::clone(&generative_ui));
     reviews_cell
         .set(reviews.clone())
         .map_err(|_| anyhow::anyhow!("Review service was initialized twice"))?;
