@@ -2624,6 +2624,7 @@
       "crates/notification_state",
       "crates/onboarding",
       "crates/openbao_client",
+      "crates/openbao_jwt_signer",
       "crates/pairing_id",
       "crates/password_import",
       "crates/passwords",
@@ -6251,6 +6252,7 @@
       "crates/notification_inbox",
       "crates/notification_state",
       "crates/openbao_client",
+      "crates/openbao_jwt_signer",
       "crates/opensearch_client",
       "crates/opensearch_query_builder",
       "crates/pairing_id",
@@ -13684,6 +13686,10 @@
       "crates/openbao_client",
       "crates/workspace-hack"
     ],
+    "openbao_jwt_signer": [
+      "crates/openbao_jwt_signer",
+      "crates/workspace-hack"
+    ],
     "opensearch_client": [
       "crates/models_opensearch",
       "crates/models_search_cursor",
@@ -13875,6 +13881,7 @@
       "crates/notification",
       "crates/notification_state",
       "crates/openbao_client",
+      "crates/openbao_jwt_signer",
       "crates/password_import",
       "crates/passwords",
       "crates/prompt",
