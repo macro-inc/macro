@@ -154,6 +154,28 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<PipelineReference>, PipelineError> {
         unimplemented!()
     }
+    async fn record_previews(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[Uuid],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
+    async fn row_records(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[&StorageRow],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
+    async fn entry_records(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: PipelineRecordType,
+        _: &[PipelineEntry],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
     async fn apply_ops(
         &self,
         _: EntityAccessReceipt<EditAccessLevel>,

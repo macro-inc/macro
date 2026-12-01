@@ -99,6 +99,11 @@ export interface EntityPropertiesSectionProps {
    */
   hidePropertyDefinitionIds?: string[];
   /**
+   * Definitions Add property doesn't offer because the panel always shows
+   * their rows, as it never offers Project or Start Date.
+   */
+  addPropertyHiddenDefinitionIds?: () => string[];
+  /**
    * Start Date and Due Date rows each open their own date's picker, which
    * also saves the other date when a rule between them moves it, and they pin
    * to the title together.
@@ -215,6 +220,17 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         ...(props.requiredPropertyDefinitionIds ?? []),
       ])
   );
+
+  // A default placeholder has no assignment to remove; it stays until set.
+  const isDefaultPlaceholder = (property: Property) =>
+    isPendingProperty(property) &&
+    (props.defaultProperties?.() ?? []).some(
+      (placeholder) =>
+        placeholder.propertyDefinitionId === property.propertyDefinitionId
+    );
+  const canRemoveFromEntity = (property: Property) =>
+    !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
+    !isDefaultPlaceholder(property);
 
   const titlePinnedIds = () => {
     const ids = resolvePinnedPropertyIds(
@@ -416,21 +432,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                   dateField={() => pairedDateField(property())}
                   otherDateEnd={() => otherDateEnd(property())}
                   saveOtherDateEnd={(end, value) => saveOne(end, value)}
-                  canRemoveFromEntity={
-                    !defaultPinnedDefinitionIds().has(
-                      property().propertyDefinitionId
-                    ) &&
-                    !(
-                      isPendingProperty(property()) &&
-                      props
-                        .defaultProperties?.()
-                        .some(
-                          (placeholder) =>
-                            placeholder.propertyDefinitionId ===
-                            property().propertyDefinitionId
-                        )
-                    )
-                  }
+                  canRemoveFromEntity={canRemoveFromEntity(property())}
                   canPinPendingProperty={
                     props
                       .defaultTitlePropertyDefinitionIds?.()
@@ -474,11 +476,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                       <PropertyRowActions.Provider
                         saving={saving}
                         onRefresh={refetch}
-                        canRemoveFromEntity={
-                          !defaultPinnedDefinitionIds().has(
-                            property().propertyDefinitionId
-                          )
-                        }
+                        canRemoveFromEntity={canRemoveFromEntity(property())}
                         property={property()}
                         onRemovePendingProperty={removePendingProperty}
                         onPropertyPinned={
@@ -529,6 +527,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       addProperty={addEntityProperty}
       removeProperty={removeEntityProperty}
       saveHandler={saveHandler}
+      selectorHiddenDefinitionIds={props.addPropertyHiddenDefinitionIds}
     >
       {props.renderSection
         ? props.renderSection(

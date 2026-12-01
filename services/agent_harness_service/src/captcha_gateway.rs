@@ -50,8 +50,6 @@ pub(crate) struct CaptchaGateway<Solver> {
     access: BrainAccess,
     runs: Arc<dyn SolverRuns>,
     run_limits: RunLimits,
-    /// Whether the run's model (Fireworks) has a key: a run needs both.
-    model_configured: bool,
     solves: Solves<Solver>,
 }
 
@@ -66,13 +64,9 @@ pub(crate) struct Ledgers {
 }
 
 impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
-    /// `solver` is `None` when no vendor key is configured: every solve
-    /// answers `notConfigured`, and so does every run, as it does when
-    /// `model_configured` is false.
     pub(crate) fn new(
         access: BrainAccess,
-        solver: Option<Solver>,
-        model_configured: bool,
+        solver: Solver,
         recorder: Arc<dyn ai_usage::UsageRecorder>,
         ledgers: Ledgers,
     ) -> Self {
@@ -80,7 +74,6 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
             access,
             runs: ledgers.runs,
             run_limits: ledgers.run_limits,
-            model_configured,
             solves: Solves::new(
                 solver,
                 ledgers.solves,
@@ -179,24 +172,15 @@ async fn solve<Solver: CaptchaSolver>(
     span.record("captcha.kind", <&'static str>::from(task.task_type));
     span.record("captcha.host", task.host.as_str());
 
-    // Without a key nothing is spent, so no run is needed to say so.
-    let run = match solver_runs::run_header(&headers) {
-        Some(run) => run,
-        None if !gateway.solves.configured() => {
-            span.record("captcha.outcome", SolveOutcome::NotConfigured.as_str());
-            span.record("http.response.status_code", 200);
-            return Json(SolveOutcome::NotConfigured).into_response();
-        }
-        None => {
-            let refused = solver_runs::RunRefusal::Required;
-            return refusal(
-                &span,
-                refused.status(),
-                "run_refused",
-                Some(refused.code()),
-                refused.message(),
-            );
-        }
+    let Some(run) = solver_runs::run_header(&headers) else {
+        let refused = solver_runs::RunRefusal::Required;
+        return refusal(
+            &span,
+            refused.status(),
+            "run_refused",
+            Some(refused.code()),
+            refused.message(),
+        );
     };
     span.record("captcha.run_id", tracing::field::display(run.0));
 
@@ -285,7 +269,6 @@ enum RunAnswer {
     BudgetExceeded {
         limit: BudgetLimit,
     },
-    NotConfigured,
 }
 
 impl RunAnswer {
@@ -293,7 +276,6 @@ impl RunAnswer {
         match self {
             Self::Started { .. } => "started",
             Self::BudgetExceeded { .. } => "budget_exceeded",
-            Self::NotConfigured => "not_configured",
         }
     }
 }
@@ -379,35 +361,31 @@ async fn start_run<Solver: CaptchaSolver>(
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
 
-    let answer = if !gateway.model_configured || !gateway.solves.configured() {
-        RunAnswer::NotConfigured
-    } else {
-        match gateway
-            .runs
-            .start(&brain.user_id)
-            .instrument(span.clone())
-            .await
-        {
-            Ok(RunStart::Started { run_id, expires_at }) => {
-                span.record("captcha.run_id", tracing::field::display(run_id.0));
-                RunAnswer::Started {
-                    run_id,
-                    expires_at,
-                    model_calls: gateway.run_limits.model_calls,
-                    solves: gateway.run_limits.solves,
-                }
+    let answer = match gateway
+        .runs
+        .start(&brain.user_id)
+        .instrument(span.clone())
+        .await
+    {
+        Ok(RunStart::Started { run_id, expires_at }) => {
+            span.record("captcha.run_id", tracing::field::display(run_id.0));
+            RunAnswer::Started {
+                run_id,
+                expires_at,
+                model_calls: gateway.run_limits.model_calls,
+                solves: gateway.run_limits.solves,
             }
-            Ok(RunStart::BudgetExceeded(limit)) => RunAnswer::BudgetExceeded { limit },
-            Err(error) => {
-                tracing::error!(parent: &span, error = ?error, "the solver run could not be started");
-                return refusal(
-                    &span,
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "unavailable",
-                    Some("unavailable"),
-                    "the solver run could not be started; try again",
-                );
-            }
+        }
+        Ok(RunStart::BudgetExceeded(limit)) => RunAnswer::BudgetExceeded { limit },
+        Err(error) => {
+            tracing::error!(parent: &span, error = ?error, "the solver run could not be started");
+            return refusal(
+                &span,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                Some("unavailable"),
+                "the solver run could not be started; try again",
+            );
         }
     };
     span.record("captcha.outcome", answer.as_str());

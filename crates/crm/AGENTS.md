@@ -196,6 +196,13 @@ tools/HTTP/GraphQL surfaces over them.
   locks, resolve authorized IDs first, then lock that set in ID order; a locking
   lateral can lock foreign rows before its outer filter and sort. Larger company
   ID sets keep their set-based join; the output page limit does not cap input IDs.
+  Such a list reads the viewer's views of its IDs once, in one `MATERIALIZED`
+  read that returns uuids (`listed_views`): under 30 ms for 500 IDs on Postgres
+  14 whatever the viewer's history. A view-time seek per company was planned as
+  a sort of the viewer's whole history for every company (about 2 s for 2,000
+  company views), and a text join cast each company's id once per view.
+  `test/list_companies_for_soup_plan.rs` holds both plan modes, on fresh and
+  stale statistics, to that one read.
 
 - A generic pipeline has `record_type: None` and an unprotected primary column,
   which can change type or be deleted, leaving `primary_column_id` naming no
@@ -393,6 +400,17 @@ tools/HTTP/GraphQL surfaces over them.
   reads refuse (401, for a missing record too). Change both together;
   `companies_repo/test/previews.rs` compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
+
+- `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)
+  and the workflows' `row_records` name the records a pipeline's rows
+  reference for anyone with View on it, a member denied CRM access included:
+  `PipelineRepo::record_names` applies the `/crm/previews` visibility without
+  the CRM access flag (current membership of the record's team, no hidden
+  record for a member), so change it with `companies_repo/previews.rs`. The
+  route checks each id against the pipeline's primary cells
+  (`referencing_rows`, at most 100 ids); `row_records` takes rows already read
+  through the receipt and skips that probe, which reads about 60 buffers per
+  id. The grant never opens a record.
 
 - Keep team/visibility filters outside the per-history-ID `LIMIT` in
   `list_companies_for_soup.sql`, so stale team estimates cannot replace the

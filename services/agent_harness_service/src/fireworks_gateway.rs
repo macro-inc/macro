@@ -7,7 +7,7 @@
 //! takes one model call from the run ([`crate::solver_runs`]), pins the
 //! model and the output cap, forwards the request with `FIREWORK_API_KEY`,
 //! and streams the response back while its `usage` is read and recorded
-//! against the agent. Without a key every call is a 503 `not_configured`.
+//! against the agent.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -82,30 +82,25 @@ pub(crate) struct FireworksGateway {
     runs: Arc<dyn SolverRuns>,
     client: reqwest::Client,
     upstream_url: String,
-    /// `None` when no key is configured.
-    api_key: Option<HeaderValue>,
+    api_key: HeaderValue,
     /// Where stream pumps and slot releases run; shutdown waits for it.
     tasks: tokio_util::task::TaskTracker,
 }
 
 impl FireworksGateway {
-    /// `api_key` unset or empty: every call answers 503 `not_configured`.
+    /// `api_key` blank fails: the CAPTCHA run's model is never off.
     pub(crate) fn new(
         access: BrainAccess,
         recorder: Arc<dyn UsageRecorder>,
         runs: Arc<dyn SolverRuns>,
         upstream_url: &str,
-        api_key: Option<&str>,
+        api_key: &str,
         tasks: tokio_util::task::TaskTracker,
     ) -> anyhow::Result<Self> {
-        let api_key = match api_key.map(str::trim) {
-            Some(key) if !key.is_empty() => {
-                let mut value = HeaderValue::from_str(&format!("Bearer {key}"))?;
-                value.set_sensitive(true);
-                Some(value)
-            }
-            _ => None,
-        };
+        let api_key = api_key.trim();
+        anyhow::ensure!(!api_key.is_empty(), "the Fireworks key is blank");
+        let mut api_key = HeaderValue::from_str(&format!("Bearer {api_key}"))?;
+        api_key.set_sensitive(true);
         Ok(Self {
             access,
             recorder,
@@ -201,7 +196,7 @@ async fn forward(
         agent_credentials::telemetry_id(brain.user_id.as_ref()),
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
-    let api_key = gateway.api_key.clone().ok_or(Rejection::NOT_CONFIGURED)?;
+    let api_key = gateway.api_key.clone();
     let run = solver_runs::run_header(headers).ok_or(Rejection::run(RunRefusal::Required))?;
     span.record("brain_fireworks.run_id", tracing::field::display(run.0));
 
@@ -564,15 +559,6 @@ impl Rejection {
         code: None,
         outcome: "upstream_unreachable",
         message: std::borrow::Cow::Borrowed("Fireworks could not be reached"),
-        retry_after: None,
-    };
-
-    const NOT_CONFIGURED: Self = Self {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        kind: "not_configured",
-        code: None,
-        outcome: "not_configured",
-        message: std::borrow::Cow::Borrowed("Macro has no Fireworks key configured"),
         retry_after: None,
     };
 

@@ -13,6 +13,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchServiceText,
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
@@ -21,6 +22,7 @@ import {
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
+import { searchIndexesFilters } from './search-query';
 
 /** Whether an item holding the tag options `held` meets a tag filter AST. */
 function holdsTags(ast: unknown, held: string[]): boolean {
@@ -203,6 +205,54 @@ describe('searchOperatorFilters', () => {
     expect(searchOperatorQuery(inbox).include?.emailLinkId).toEqual([
       'link-ana',
     ]);
+  });
+});
+
+describe('in: without a #', () => {
+  it('keeps the feed to the kinds left once it leaves the labelled mail out', () => {
+    const filters = compile('type:email OR type:channel in:Launch');
+    expect(filters.indexes).toEqual(['email', 'channels']);
+    const channelsOnly = searchIndexesFilters(['channels']);
+    expect(Object.keys(channelsOnly).length).toBeGreaterThan(0);
+    expect(searchOperatorQuery(filters).include).toMatchObject(channelsOnly);
+  });
+
+  it('lists a channel of that name through the feed, without the mail label it can’t check', () => {
+    const filters = compile('in:Launch');
+    expect(filters.state.channels.in).toEqual(['channel-launch']);
+    expect(filters.labelsMail).toBe(true);
+    expect(
+      filters.indexes,
+      'the service’s results keep the mail it matched'
+    ).toEqual(['email', 'channels', 'calls']);
+    expect(searchOperatorQuery(filters)).toEqual(
+      searchOperatorQuery(compile('in:#Launch'))
+    );
+
+    expect(searchServiceText(searchQueryParts('in:launch'), LOOKUP)).toBe('');
+  });
+
+  it('searches mail with that label when no channel has the name', () => {
+    const filters = compile('in:travel');
+    expect(
+      filters.matchesNothing,
+      'the service’s results keep the mail the label matched'
+    ).toBe(false);
+    expect(filters.indexes).toEqual(['email']);
+    expect(
+      searchOperatorQuery(filters),
+      'the feed, which can’t check a label, lists nothing'
+    ).toEqual(searchOperatorQuery(compile('in:#ops')));
+    expect(compile('in:#ops').matchesNothing).toBe(true);
+    expect(compile('in:launch in:#ops').matchesNothing).toBe(true);
+
+    expect(searchServiceText(searchQueryParts('in:travel'), LOOKUP)).toBe(
+      'in:travel'
+    );
+    expect(
+      searchServiceText(searchQueryParts('in:launch lunch'), LOOKUP),
+      'beside a word the service searches both'
+    ).toBe('in:launch lunch');
   });
 });
 
