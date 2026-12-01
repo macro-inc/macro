@@ -773,6 +773,9 @@ pub async fn build(
             Arc::new(import_jira::outbound::client::JiraConnections::new(
                 Arc::clone(&connections),
             )),
+            Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                Arc::clone(&connections),
+            )),
         )
         .with_clickup(Arc::new(
             import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
@@ -1062,8 +1065,10 @@ pub async fn build(
 }
 
 /// The apps Macro imports from, and what each import reads: Linear, Jira,
-/// ClickUp and Notion through the app's REST API, Slack's channels and the agent-led
-/// imports (the web's connector-import catalog) through the app's MCP tools.
+/// ClickUp, Asana and Notion through the app's REST API, Slack's channels and
+/// the agent-led imports (the web's connector-import catalog) through the
+/// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
+/// stays importable as an agent-led import while its rollout flag is off.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1073,10 +1078,10 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
         ("clickup", ImportSurface::Api),
+        ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
-        ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),

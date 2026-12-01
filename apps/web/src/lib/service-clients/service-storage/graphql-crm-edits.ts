@@ -84,6 +84,9 @@ type EditOptions = {
   /** Answer before the mounted queries read again (merges close their dialog
    * first): without the cache, the network exchange reads them behind it. */
   answerFirst?: boolean;
+  /** The queue holds the write to send later: offline, during a cache owner
+   * handoff, or behind other queued writes. */
+  onQueued?: () => void;
 };
 
 function hasAllEffects(payload: EffectPayload) {
@@ -216,6 +219,7 @@ async function edit<
     if (optimisticMutationDispositionOf(result)?.kind === 'queued') {
       // The dialogs report a saved write only once it commits.
       // Keep waiting for the durable command if its first delivery went offline.
+      options.onQueued?.();
       const event = await settlement;
       if (event?.status === 'permanently-failed') {
         throw new ThrownResultError([
@@ -275,11 +279,16 @@ export const editGraphqlCrmCompanyDomain = (
     { span }
   );
 
-export const commitGraphqlCrmMerge = (input: CommitCrmMergeInput, span: Span) =>
+export const commitGraphqlCrmMerge = (
+  input: CommitCrmMergeInput,
+  span: Span,
+  onQueued?: () => void
+) =>
   edit(CommitCrmMergeDocument, { input }, (data) => data.commitCrmMerge, {
     span,
     contactsOnly: input.recordType === 'CONTACT',
     answerFirst: true,
+    onQueued,
   });
 
 export function insertGraphqlCrmPipelineRows(

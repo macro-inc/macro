@@ -78,6 +78,7 @@ export function agentImportHandoff(
   const trackerTool = match(provider.ledger)
     .with('linear', () => 'ImportFromLinear')
     .with('jira', () => 'ImportFromJira')
+    .with('asana', () => 'ImportFromAsana')
     .with('clickup', () => 'ImportFromClickup')
     .otherwise(() => null);
   if (trackerTool) {

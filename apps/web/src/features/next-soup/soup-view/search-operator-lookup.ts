@@ -8,10 +8,24 @@ import { useChannelDirectory } from '@core/context/channels';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
 import { useNamedPeople } from '@queries/contacts/named-people';
+import { useQueryAccount } from '@queries/auth/use-query-account';
+import {
+  joinedChannelNamesQueryOptions,
+  resetJoinedChannelNames,
+} from '@queries/channel/joined-names';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { queryReadyGate } from '@queries/gate';
-import { onlineManager } from '@tanstack/solid-query';
-import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/solid-query';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+} from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import type { createTagFilter } from './filters-bar/tag-filter-state';
 
 type TagOptions = ReturnType<ReturnType<typeof createTagFilter>['options']>;
@@ -83,16 +97,60 @@ export function createSearchOperatorLookup(
   // Offline, a read that hasn't answered waits for the network, not for us.
   const [online, setOnline] = createSignal(onlineManager.isOnline());
   onCleanup(onlineManager.subscribe(setOnline));
+  // Until the directory has loaded, a name the list doesn't have yet reads
+  // every joined channel's name from the server, once per stretch of loading.
+  const account = useQueryAccount();
+  const client = useQueryClient();
+  const [wantsNames, setWantsNames] = createSignal(false);
+  const loading = () =>
+    online() && !directory.complete() && !directory.failed();
+  const joinedQuery = useQuery(() => {
+    const accountId = account()?.userId;
+    return {
+      ...joinedChannelNamesQueryOptions(accountId ?? ''),
+      enabled: accountId !== undefined && wantsNames() && loading(),
+    };
+  });
+  // The read's channels by name as typed, built once per answer: on a large
+  // account it lists thousands, and every keystroke looks names up.
+  const joinedByName = createMemo(() => {
+    if (!queryReadyGate(joinedQuery)) return undefined;
+    const byName = new Map<string, string[]>();
+    for (const { id, name } of unwrap(joinedQuery.data)) {
+      if (!name) continue;
+      const key = nameAsTyped(name).toLowerCase();
+      byName.set(key, [...(byName.get(key) ?? []), id]);
+    }
+    return byName;
+  });
+  createEffect(
+    on(
+      directory.complete,
+      (complete) => {
+        if (!complete) return;
+        setWantsNames(false);
+        resetJoinedChannelNames(client);
+      },
+      { defer: true }
+    )
+  );
+  // Asked while a search reads the lookup: start once that read is done.
+  const askForNames = () => {
+    if (untrack(wantsNames)) return;
+    queueMicrotask(() => setWantsNames(true));
+  };
 
   return createMemo(() => {
     const tags = tagFilter.options();
     const tagSets = tagFilter.defByOption();
     const links = queryReadyGate(linksQuery) ? linksQuery.data.links : [];
     const named = channels();
+    // Only until the directory has loaded: then the list holds every channel.
+    const fromServer = directory.complete() ? undefined : joinedByName();
     const pending = {
       tag: online() && tagFilter.loading(),
       inbox: online() && linksQuery.isPending,
-      channel: online() && !directory.complete() && !directory.failed(),
+      channel: loading() && fromServer === undefined,
     };
     return {
       userId: userId() ?? '',
@@ -107,7 +165,12 @@ export function createSearchOperatorLookup(
         links
           .filter((link) => link.email_address.toLowerCase() === address)
           .map((link) => link.id),
-      channels: (name) => channelsNamed(named, name),
+      channels: (name) => {
+        const ids = new Set(channelsNamed(named, name));
+        for (const id of fromServer?.get(name.toLowerCase()) ?? []) ids.add(id);
+        if (ids.size === 0 && pending.channel) askForNames();
+        return [...ids];
+      },
     };
   });
 }

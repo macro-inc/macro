@@ -1414,13 +1414,14 @@ where
             return Err(CrmError::AdminRoleRequired);
         }
         let team_id = access.team_id();
+        let search = search.and_then(super::company_search::company_search_text);
         self.companies_repository
             .list_companies_for_soup(
                 &team_id,
                 user_id,
                 company_ids,
                 hidden,
-                search,
+                search.as_deref(),
                 sort,
                 cursor,
                 limit,

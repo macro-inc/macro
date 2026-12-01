@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import IconAsana from '@icon/import/asana.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
@@ -31,6 +32,7 @@ const SOURCES: Record<ImportSource, SourceDisplay> = {
   jira: { name: 'Jira', icon: IconJira },
   slack: { name: 'Slack', icon: IconSlack },
   hubspot: { name: 'HubSpot', icon: IconHubSpot },
+  asana: { name: 'Asana', icon: IconAsana },
   clickup: { name: 'ClickUp', icon: ClickUpIcon },
 };
 
@@ -42,6 +44,7 @@ function phaseLabel(source: ImportSource, phase: ImportJobPhase): string {
         .with('linear', 'jira', 'clickup', () =>
           t('importJobs.scanningIssues', { count: found })
         )
+        .with('asana', () => t('importJobs.scanningTasks', { count: found }))
         .with('hubspot', () =>
           t('importJobs.scanningRecords', { count: found })
         )

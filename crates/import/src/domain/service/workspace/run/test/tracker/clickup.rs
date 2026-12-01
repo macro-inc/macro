@@ -22,7 +22,7 @@ impl import_tracker::domain::model::TrackerConnections for CountedReads {
     }
 }
 
-struct EveryoneOn;
+pub(super) struct EveryoneOn;
 #[async_trait::async_trait]
 impl ImportRollout for EveryoneOn {
     async fn enabled_for(&self, _: &MacroUserIdStr<'static>, _: ImportSource) -> bool {

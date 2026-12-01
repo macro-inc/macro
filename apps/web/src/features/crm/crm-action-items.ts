@@ -16,6 +16,7 @@ import {
   mergeCandidates,
   openMerge,
   useCanMerge,
+  useReturnFocusToRow,
 } from './crm-merge';
 import { useSetCompanyHiddenMutation } from './record-adapter';
 
@@ -36,6 +37,7 @@ export function createCrmEntityActionItems() {
   });
   const setCompanyPropertyAction = makeSetCompanyPropertyAction();
   const canMerge = useCanMerge();
+  const returnFocusToRow = useReturnFocusToRow();
 
   return (
     entities: EntityData[],
@@ -87,7 +89,11 @@ export function createCrmEntityActionItems() {
         id: `merge-${merging.recordType}`,
         icon: GitMergeIcon,
         label: mergeActionLabel(merging),
-        onClick: () => openMerge(merging, () => soup.selection.clear()),
+        onClick: () =>
+          openMerge(merging, {
+            onMerged: () => soup.selection.clear(),
+            returnFocus: returnFocusToRow(soup, merging),
+          }),
       });
     }
 

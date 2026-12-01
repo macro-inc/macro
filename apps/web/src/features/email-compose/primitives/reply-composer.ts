@@ -778,7 +778,6 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
-        completingThread,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);

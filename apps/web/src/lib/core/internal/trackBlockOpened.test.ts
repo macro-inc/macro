@@ -7,7 +7,6 @@ vi.mock('@queries/history/history', () => ({
 }));
 
 vi.mock('@queries/soup/cache', () => ({
-  hasSoupEntity: () => false,
   optimisticUpdateSoupItemViewedAt: vi.fn(),
   refetchSoupEntity: vi.fn(),
 }));

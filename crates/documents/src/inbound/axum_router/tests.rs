@@ -71,11 +71,15 @@ use crate::{
             GithubPullRequestsResponse, ImportEmailAttachmentRepoArgs, LocationQueryParams,
             NewDocument, TaskBranchName,
         },
-        ports::{DocumentContentEventService, DocumentService, create::DocumentCreationService},
+        ports::{
+            DocumentContentEventService, DocumentService, DocumentUploadReadyService,
+            create::DocumentCreationService,
+        },
         response::{
             CreateDocumentResponseData, DocumentMetadataWithContent, DocumentResponse,
             DocumentResponseMetadataWithContent, GetDocumentResponseData, LocationResponseV3,
         },
+        upload_finalize::UploadReadyOutcome,
     },
     outbound::{
         document_bytes_upload::ReqwestDocumentBytesUploader,
@@ -146,6 +150,9 @@ struct FakeDocumentService {
     import_calls: Mutex<Vec<ImportEmailAttachmentCall>>,
     upload_snapshot_calls: Mutex<Vec<UploadSnapshotCall>>,
     content_uploaded_calls: Mutex<Vec<ContentUploadedCall>>,
+    upload_ready_calls: Mutex<Vec<String>>,
+    /// What marking an upload ready answers; ready when unset.
+    upload_ready_outcome: Mutex<Option<UploadReadyOutcome>>,
     sync_content_calls: Mutex<Vec<SyncContentCall>>,
     internal_get_calls: Mutex<Vec<String>>,
     team_slug_calls: Mutex<Vec<TeamSlugCall>>,
@@ -578,6 +585,23 @@ impl DocumentService for FakeDocumentService {
         DocumentError,
     > {
         Ok(std::collections::HashMap::new())
+    }
+}
+
+impl DocumentUploadReadyService for FakeDocumentService {
+    async fn mark_upload_ready(
+        &self,
+        document_id: &str,
+    ) -> Result<UploadReadyOutcome, DocumentError> {
+        self.upload_ready_calls
+            .lock()
+            .unwrap()
+            .push(document_id.to_string());
+        Ok(self
+            .upload_ready_outcome
+            .lock()
+            .unwrap()
+            .unwrap_or(UploadReadyOutcome::Ready))
     }
 }
 
@@ -1260,6 +1284,16 @@ fn router_for(state: TestState) -> Router {
         ),
     )
     .route(
+        "/{document_id}/upload-ready",
+        axum::routing::post(
+            super::upload_ready::upload_ready_handler::<
+                FakeDocumentService,
+                FakeEntityAccessService,
+                FakeAuthorizationService,
+            >,
+        ),
+    )
+    .route(
         "/{document_id}/sync-content-updated",
         axum::routing::post(
             super::sync_content_updated::sync_content_updated_handler::<
@@ -1556,6 +1590,49 @@ async fn content_uploaded_requires_internal_authentication_and_forwards_request(
             },
         ]
     );
+}
+
+#[tokio::test]
+async fn upload_ready_requires_internal_authentication() {
+    let (router, document_service, _access_service, _authorization_service) = test_router();
+
+    let jwt_request = Request::post("/uploaded-document/upload-ready")
+        .header("authorization", format!("Bearer {JWT_TOKEN}"))
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(
+        send_status(&router, jwt_request).await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(
+        document_service
+            .upload_ready_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+
+    let internal_request = Request::post("/uploaded-document/upload-ready")
+        .header(INTERNAL_API_KEY_HEADER, STANDARD_INTERNAL_KEY)
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(send_status(&router, internal_request).await, StatusCode::OK);
+    assert_eq!(
+        *document_service.upload_ready_calls.lock().unwrap(),
+        ["uploaded-document"]
+    );
+}
+
+#[tokio::test]
+async fn upload_ready_answers_conflict_while_storage_lacks_the_upload() {
+    let (router, document_service, _access_service, _authorization_service) = test_router();
+    *document_service.upload_ready_outcome.lock().unwrap() = Some(UploadReadyOutcome::NotUploaded);
+
+    let request = Request::post("/uploaded-document/upload-ready")
+        .header(INTERNAL_API_KEY_HEADER, STANDARD_INTERNAL_KEY)
+        .body(Body::empty())
+        .expect("request should build");
+    assert_eq!(send_status(&router, request).await, StatusCode::CONFLICT);
 }
 
 #[tokio::test]

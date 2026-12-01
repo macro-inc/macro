@@ -20,7 +20,9 @@ import { MergeDialog } from '../views/merge-dialog';
 // connection does (no merge code comes back); `refuse=<code>` refuses every
 // review with that server code. A commit made offline waits for the
 // connection, as the app's mutation queue holds it, then answers, refused
-// with `commitRefuse=<code>` when given.
+// with `commitRefuse=<code>` when given. `holdOnline=1` holds a commit made
+// online too, as the queue does during a cache owner handoff, until the page
+// gets a `release-held` event.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -29,12 +31,28 @@ const recordType: MergeRecordType =
 const drops = (params.get('drop') ?? '').split(',');
 const refuse = params.get('refuse');
 const commitRefuse = params.get('commitRefuse');
+const holdOnline = params.get('holdOnline') === '1';
 
 const online = () =>
   new Promise<void>((resolve) => {
     if (navigator.onLine) resolve();
     else window.addEventListener('online', () => resolve(), { once: true });
   });
+
+const released = () =>
+  new Promise<void>((resolve) => {
+    window.addEventListener('release-held', () => resolve(), { once: true });
+  });
+
+// Focus comes back once the dialog closes: to the row of the record kept, or
+// else to the first record's, where the merge was opened.
+const returnFocus = (keptId: string | undefined) => {
+  document
+    .querySelector<HTMLElement>(
+      `[data-record-row="${keptId ?? RECORDS[recordType][0]!.id}"]`
+    )
+    ?.focus();
+};
 
 const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {
   company: [
@@ -112,14 +130,18 @@ function Fixture() {
       log('review:ok');
       return { ok: true, value: reviewOf(survivorId, sourceIds) };
     },
-    async commit({
-      survivorId,
-      sourceIds,
-      requestKey,
-    }): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>> {
+    async commit(
+      { survivorId, sourceIds, requestKey },
+      onHeld
+    ): Promise<MergeAnswer<{ survivorId: string; mergedIds: string[] }>> {
       if (!navigator.onLine) {
         log('commit:held');
+        onHeld?.();
         await online();
+      } else if (holdOnline) {
+        log('commit:held-online');
+        onHeld?.();
+        await released();
       }
       if (dropped('commit')) {
         log(`commit:dropped:${requestKey.slice(0, 8)}`);
@@ -156,6 +178,15 @@ function Fixture() {
           <For each={calls()}>{(call) => <li>{call}</li>}</For>
         </ol>
         <p aria-label="Merged">{merged()}</p>
+        <ul aria-label="Records">
+          <For each={RECORDS[recordType]}>
+            {(record) => (
+              <li tabIndex={-1} data-record-row={record.id}>
+                {record.name}
+              </li>
+            )}
+          </For>
+        </ul>
       </main>
       <ToastRegion />
       <MergeDialog
@@ -169,6 +200,7 @@ function Fixture() {
           )
         }
         onClosedMergeFailed={(message) => toast.failure(message)}
+        returnFocus={returnFocus}
       />
     </CrmProvider>
   );
