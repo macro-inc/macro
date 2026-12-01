@@ -11,6 +11,8 @@ import {
 } from '../startup.ts';
 
 const reserved = ['agent'];
+/** The stdio catalog every process that holds the credentials is given. */
+const catalog = { MUPPET_MCP_STDIO_CATALOG_JSON: '{}' };
 
 describe('startup', () => {
   test('a hosted agent reads its credentials from the file it is given', () => {
@@ -20,6 +22,7 @@ describe('startup', () => {
           AGENT_WORKSPACE: '/home/macro/agent/workspace',
           MUPPET_CREDENTIALS_FILE:
             '/run/credentials/macro-agent.service/agent.env',
+          ...catalog,
         },
         reserved
       )
@@ -32,6 +35,7 @@ describe('startup', () => {
           file: '/run/credentials/macro-agent.service/agent.env',
         },
         mcpServers: {},
+        stdioCatalog: {},
         sandbox: [],
         browserEndpoint: 'http://127.0.0.1:9223',
       },
@@ -44,6 +48,7 @@ describe('startup', () => {
         {
           AGENT_WORKSPACE: '/w',
           MUPPET_CREDENTIALS_FILE: '/c',
+          ...catalog,
           MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9333',
         },
         reserved
@@ -57,6 +62,7 @@ describe('startup', () => {
         {
           AGENT_WORKSPACE: '/w',
           MUPPET_CREDENTIALS_FILE: '/c',
+          ...catalog,
           MUPPET_BROWSER_CDP_URL: '9333',
         },
         reserved
@@ -69,7 +75,10 @@ describe('startup', () => {
 
   test('a self-hosted agent keeps SOPS when it asks for it', () => {
     expect(
-      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' }, reserved)
+      startup(
+        { AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops', ...catalog },
+        reserved
+      )
     ).toMatchObject({
       kind: 'configured',
       value: { credentials: { kind: 'sops' } },
@@ -148,6 +157,7 @@ describe('startup', () => {
         {
           AGENT_WORKSPACE: '/w',
           MUPPET_CREDENTIALS_FILE: '/f',
+          ...catalog,
           MUPPET_MCP_SERVERS_JSON: JSON.stringify({
             computer: {
               command: '/bin/computer-use-linux',
@@ -185,6 +195,7 @@ describe('startup', () => {
         {
           AGENT_WORKSPACE: '/w',
           MUPPET_CREDENTIALS_FILE: '/f',
+          ...catalog,
           MUPPET_MCP_SERVERS_JSON: json,
         },
         reserved
@@ -197,11 +208,99 @@ describe('startup', () => {
   });
 });
 
+describe('stdio catalog', () => {
+  const holding = { AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS_FILE: '/f' };
+
+  test('is required where the credentials are held, and may be empty', () => {
+    expect(startup(holding, reserved)).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_MCP_STDIO_CATALOG_JSON is not set',
+    });
+    expect(startup({ ...holding, ...catalog }, reserved)).toMatchObject({
+      kind: 'configured',
+      value: { stdioCatalog: {} },
+    });
+  });
+
+  test('gives each allowed server its command and description', () => {
+    const sqlite = {
+      command: '/bin/mcp-sqlite',
+      args: ['--db', '/data.db'],
+      env: { LOG: '0' },
+      description: 'Query a local database.',
+    };
+    expect(
+      startup(
+        {
+          ...holding,
+          MUPPET_MCP_STDIO_CATALOG_JSON: JSON.stringify({ sqlite }),
+        },
+        reserved
+      )
+    ).toMatchObject({
+      kind: 'configured',
+      value: { stdioCatalog: { sqlite } },
+    });
+  });
+
+  test("a script's process hosts none, so it needs none", () => {
+    expect(
+      startup(
+        {
+          AGENT_WORKSPACE: '/w',
+          MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
+          MUPPET_RELAY_TOKEN: 'capability',
+        },
+        reserved
+      )
+    ).toMatchObject({ kind: 'configured', value: { stdioCatalog: {} } });
+  });
+
+  test('refuses a catalog that is not JSON, the wrong shape, a bad name, or a name already taken', () => {
+    for (const [json, says] of [
+      ['{not json', 'not JSON'],
+      [JSON.stringify({ sqlite: { command: 'x' } }), 'description'],
+      [
+        JSON.stringify({ 'Has Space': { command: 'x', description: '' } }),
+        'Has Space',
+      ],
+      [
+        JSON.stringify({ ['a'.repeat(41)]: { command: 'x', description: '' } }),
+        '1 to 40',
+      ],
+      [JSON.stringify({ agent: { command: 'x', description: '' } }), 'agent'],
+      [
+        JSON.stringify({ computer: { command: 'x', description: '' } }),
+        'computer',
+      ],
+    ] as const) {
+      expect(
+        startup(
+          {
+            ...holding,
+            MUPPET_MCP_SERVERS_JSON: JSON.stringify({
+              computer: { command: '/bin/computer-use-linux' },
+            }),
+            MUPPET_MCP_STDIO_CATALOG_JSON: json,
+          },
+          reserved
+        )
+      ).toMatchObject({
+        kind: 'invalid',
+        message: expect.stringMatching(
+          new RegExp(`^MUPPET_MCP_STDIO_CATALOG_JSON .*${says}`, 's')
+        ),
+      });
+    }
+  });
+});
+
 describe('sandbox', () => {
   const hosted = {
     AGENT_WORKSPACE: '/w',
     MUPPET_CREDENTIALS_FILE: '/run/credentials/macro-agent.service/agent.env',
     CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
+    ...catalog,
   };
 
   test("under systemd credentials, children run in bubblewrap with the credentials hidden and harnessd's state read-only", () => {

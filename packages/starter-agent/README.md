@@ -84,7 +84,8 @@ fails.
 
 One process, `bin/agent run`, under the computer's agent service, which sets
 `AGENT_WORKSPACE` (this repository), `MUPPET_CREDENTIALS_FILE`,
-`MUPPET_LAST_GOOD_FILE`, `MUPPET_RESTART_FILE` and, for stdio MCP servers
+`MUPPET_LAST_GOOD_FILE`, `MUPPET_RESTART_FILE`, `MUPPET_MCP_STDIO_CATALOG_JSON`
+(the stdio MCP servers its owner may turn on) and, for stdio MCP servers
 every wake gets (e.g. computer use), `MUPPET_MCP_SERVERS_JSON`. None has a
 default: a missing or invalid one exits 78, which the service retries (and
 rolls back only when the code changed since the last good boot). It runs Claude Code as the `claude` on PATH. It builds
@@ -151,6 +152,7 @@ agent's service.
 | `MUPPET_LAST_GOOD_FILE` | yes (`run`) | Written with HEAD after a healthy boot. |
 | `MUPPET_RESTART_FILE` | yes (`run`) | Touched after a land; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |
+| `MUPPET_MCP_STDIO_CATALOG_JSON` | yes (not in a script's process) | Local stdio MCP servers the owner may turn on (`{name: {command, args?, env?, description}}`, may be `{}`; names `a-z0-9-`, at most 40, none that `MUPPET_MCP_SERVERS_JSON` or the agent's own server has). Reported to the harness at boot; the agent hosts the enabled ones for the `mcp` capability. |
 | `CREDENTIALS_DIRECTORY` | set by systemd | Hidden from Claude Code and scripts with bubblewrap (`bwrap` on PATH). |
 | `HARNESSD_STATE_DIRECTORY` | yes (with systemd credentials) | harnessd's Claude sign-in, read-only inside the sandbox; the `claude` wrapper on PATH reads it. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | Where spans go; none means none are exported. |

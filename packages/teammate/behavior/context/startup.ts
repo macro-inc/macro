@@ -86,6 +86,13 @@ export const variables = {
   restart: 'MUPPET_RESTART_FILE',
   /** Stdio MCP servers for every wake, as `{ name: { command, args?, env? } }`. */
   mcpServers: 'MUPPET_MCP_SERVERS_JSON',
+  /**
+   * The local stdio MCP servers the image allows, as
+   * `{ name: { command, args?, env?, description } }` (may be `{}`). The
+   * agent's process hosts the ones its owner turned on; required wherever
+   * the credentials are held, unset in a script's process.
+   */
+  mcpStdioCatalog: 'MUPPET_MCP_STDIO_CATALOG_JSON',
   /** Set only in a script's process: the agent's relay to Macro, its capability, and the credentials' names. */
   relayUrl: 'MUPPET_RELAY_URL',
   relayToken: 'MUPPET_RELAY_TOKEN',
@@ -123,10 +130,20 @@ export type McpServer = {
   readonly env?: Record<string, string>;
 };
 
+/** A local stdio MCP server the image allows: how to start it, and what it is for. */
+export type StdioEntry = {
+  readonly command: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly description: string;
+};
+
 export type Startup = {
   readonly workspace: string;
   readonly credentials: CredentialSource;
   readonly mcpServers: Readonly<Record<string, McpServer>>;
+  /** The image's allowed stdio MCP servers, by name; empty in a script's process, which never hosts one. */
+  readonly stdioCatalog: Readonly<Record<string, StdioEntry>>;
   /**
    * What every child (a script's process, Claude Code) is started under: on
    * a computer, bubblewrap with the systemd credentials directory hidden, so
@@ -177,6 +194,19 @@ const McpServers = z.record(
     env: z.record(z.string(), z.string()).optional(),
   })
 );
+
+const StdioCatalog = z.record(
+  z.string(),
+  z.object({
+    command: z.string().min(1),
+    args: z.array(z.string()).optional(),
+    env: z.record(z.string(), z.string()).optional(),
+    description: z.string(),
+  })
+);
+
+/** What a stdio server's name may be: it is part of a relay path and a tool name. */
+const stdioName = /^[a-z0-9-]{1,40}$/;
 
 const sops = 'sops';
 
@@ -278,6 +308,43 @@ const mcpServers = (
   };
 };
 
+const parsedJson = (
+  text: string
+): { readonly parsed: boolean; readonly value: unknown } => {
+  try {
+    return { parsed: true, value: JSON.parse(text) };
+  } catch {
+    return { parsed: false, value: undefined };
+  }
+};
+
+const stdioCatalog = (
+  text: string | undefined,
+  taken: readonly string[]
+): Configured<Readonly<Record<string, StdioEntry>>> => {
+  const name = variables.mcpStdioCatalog;
+  if (text === undefined) return notSet(name);
+  const json = parsedJson(text);
+  if (!json.parsed) return invalid(`${name} is not JSON`);
+  const catalog = StdioCatalog.safeParse(json.value);
+  if (!catalog.success)
+    return invalid(
+      `${name} is not { name: { command, args?, env?, description } }: ${catalog.error.message}`
+    );
+  const names = Object.keys(catalog.data);
+  const malformed = names.filter((each) => !stdioName.test(each));
+  if (malformed.length > 0)
+    return invalid(
+      `${name} names ${malformed.join(', ')}: a name is 1 to 40 of a-z, 0-9 and -`
+    );
+  const clashing = names.filter((each) => taken.includes(each));
+  if (clashing.length > 0)
+    return invalid(
+      `${name} names ${clashing.join(', ')}, which ${variables.mcpServers} or the agent's own server already has`
+    );
+  return { kind: 'configured', value: catalog.data };
+};
+
 /**
  * The agent's startup configuration from its environment. `reserved` are the
  * MCP server names the agent serves itself, which a given server can't take.
@@ -295,6 +362,15 @@ export const startup = (
     reserved
   );
   if (servers.kind === 'invalid') return servers;
+  // A script's process reaches the stdio servers through the agent's relay.
+  const catalog =
+    credentials.value.kind === 'relayed'
+      ? { kind: 'configured' as const, value: {} }
+      : stdioCatalog(given(environment, variables.mcpStdioCatalog), [
+          ...reserved,
+          ...Object.keys(servers.value),
+        ]);
+  if (catalog.kind === 'invalid') return catalog;
   // Only on a computer (systemd credentials) do children run sandboxed.
   const hidden = given(environment, credentialsDirectory);
   const harnessd = given(environment, harnessdStateDirectory);
@@ -309,6 +385,7 @@ export const startup = (
       workspace,
       credentials: credentials.value,
       mcpServers: servers.value,
+      stdioCatalog: catalog.value,
       sandbox:
         hidden === undefined || harnessd === undefined
           ? []

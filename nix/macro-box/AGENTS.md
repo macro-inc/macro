@@ -220,7 +220,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (env, exit codes, last-good) is in `packages/muppet`'s docs; the unit sets
   `AGENT_WORKSPACE=/home/macro/agent/workspace`, `MUPPET_LAST_GOOD_FILE`,
   `MUPPET_RESTART_FILE`, `MUPPET_MCP_SERVERS_JSON` (computer-use-linux on the
-  agent's display), `MUPPET_BROWSER_CDP_URL`, `DISPLAY`, the agent's bus,
+  agent's display), `MUPPET_MCP_STDIO_CATALOG_JSON` (the `mcpStdioCatalog`
+  option: stdio MCP servers the owner may turn on, `{}` by default),
+  `MUPPET_BROWSER_CDP_URL`, `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
   (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),

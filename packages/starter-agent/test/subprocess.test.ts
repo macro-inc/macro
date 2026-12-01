@@ -207,6 +207,7 @@ test("the agent's own capabilities are in its catalog beside the package's", asy
       AGENT_WORKSPACE: workspace,
       MUPPET_CREDENTIALS_FILE: credentials,
       MUPPET_MCP_SERVERS_JSON: '{}',
+      MUPPET_MCP_STDIO_CATALOG_JSON: '{}',
     },
     'list'
   );
@@ -229,8 +230,23 @@ test('a missing variable, or a credential file it can’t read, exits 78 and say
     credentials,
     'MACRO_GATEWAY="https://gateway.example.com"\nMACRO_API_KEY mak_leaked\n'
   );
+  // The stdio catalog is required wherever the credentials are held.
+  expect(
+    await cli(
+      { AGENT_WORKSPACE: workspace, MUPPET_CREDENTIALS_FILE: credentials },
+      'list'
+    )
+  ).toMatchObject({
+    code: 78,
+    stderr: expect.stringContaining('MUPPET_MCP_STDIO_CATALOG_JSON is not set'),
+  });
+  const catalog = { MUPPET_MCP_STDIO_CATALOG_JSON: '{}' };
   const malformed = await cli(
-    { AGENT_WORKSPACE: workspace, MUPPET_CREDENTIALS_FILE: credentials },
+    {
+      AGENT_WORKSPACE: workspace,
+      MUPPET_CREDENTIALS_FILE: credentials,
+      ...catalog,
+    },
     'list'
   );
   expect(malformed.code).toBe(78);
@@ -242,7 +258,11 @@ test('a missing variable, or a credential file it can’t read, exits 78 and say
   );
   expect(
     await cli(
-      { AGENT_WORKSPACE: workspace, MUPPET_CREDENTIALS_FILE: credentials },
+      {
+        AGENT_WORKSPACE: workspace,
+        MUPPET_CREDENTIALS_FILE: credentials,
+        ...catalog,
+      },
       'run'
     )
   ).toMatchObject({
@@ -255,6 +275,7 @@ test('a missing variable, or a credential file it can’t read, exits 78 and say
         AGENT_WORKSPACE: workspace,
         MUPPET_CREDENTIALS_FILE: credentials,
         MUPPET_MCP_SERVERS_JSON: '{nope',
+        ...catalog,
       },
       'list'
     )
