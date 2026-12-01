@@ -263,7 +263,9 @@ rebases onto it. Dry-run it first from a clone
 (`tooling/scripts/teammate-thin-dry-run.sh`, see `packages/teammate`).
 
 The workflow reports `applied`, `refused`, `rolled_back`,
-`rollback_failed`, `expired`, `needs_operator` or `needs_migration`. Use `journalctl -u macro-agent.service -u
+`rollback_failed`, `expired`, `needs_operator`, `needs_migration`, `busy`
+(guest result 5: the agent could not be drained in time) or `incompatible`
+(guest result 6: the head failed the bundle's checks). Use `journalctl -u macro-agent.service -u
 macro-agent-runtime-update.service -u macro-agent-runtime-recover.service`
 on the guest for invocation and rollback details. For emergency recovery on
 an approved dev guest, the root command

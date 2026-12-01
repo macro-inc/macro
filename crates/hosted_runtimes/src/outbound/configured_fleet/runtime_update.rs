@@ -335,7 +335,8 @@ fn terminal_outcome(
         Some("macro-agent-runtime-result=1") => Ok(RuntimeUpdateOutcome::Refused),
         Some("macro-agent-runtime-result=2") => Ok(RuntimeUpdateOutcome::RolledBack),
         Some("macro-agent-runtime-result=3") => Ok(RuntimeUpdateOutcome::RollbackFailed),
-        // 5 and 6 are reserved for the rollout's busy and incompatible.
+        Some("macro-agent-runtime-result=5") => Ok(RuntimeUpdateOutcome::Busy),
+        Some("macro-agent-runtime-result=6") => Ok(RuntimeUpdateOutcome::Incompatible),
         Some("macro-agent-runtime-result=7") => Ok(RuntimeUpdateOutcome::NeedsMigration),
         _ => Err(RuntimeUpdateTransportError::Interrupted(code)),
     }
