@@ -10,9 +10,9 @@ usage (from the repository root, inside `nix develop` for rustfmt):
         write hex_splits/<name>.patch: the unstaged diff on top of the staged
         script output (generated files left out)
 
-The crate must have src/domain(.rs); src/inbound(.rs), src/outbound(.rs)
-or a [place]d adapter module become adapter crates, and a crate with none
-gets only its core. Afterwards:
+The crate must have src/domain(.rs), or [place] its flat domain modules in
+"core"; src/inbound(.rs), src/outbound(.rs) or a [place]d adapter module
+become adapter crates, and a crate with none gets only its core. Afterwards:
 
   crates/<group>/<name>/            the facade: `pub use <name>_core as domain;`
                                     and feature-gated `inbound`/`outbound`
@@ -447,8 +447,6 @@ def main():
             present[layer] = (has_dir, root_file)
     # A domain without adapters still gets its core: the facade keeps the
     # crate's paths, and [place] can create an adapter from another module.
-    if "domain" not in present:
-        raise SystemExit(f"{D} is not hexagonal: has {sorted(present)}")
     parts = [PART_OF[l] for l in LAYERS if l in present]
 
     lib_text = read(f"{src}/lib.rs")
@@ -457,9 +455,13 @@ def main():
     # A nonstandard adapter module can opt into its own layer without a
     # preparatory source rename that the replay pipeline could not reproduce.
     missing_parts = [
-        part for part in ("inbound", "outbound") if part not in parts
+        part for part in PARTS if part not in parts
         and any(place_cfg.get(it.name) == part for it in extra_mods)
     ]
+    # A crate without src/domain is hexagonal when [place] builds its core
+    # from flat domain modules.
+    if "core" not in parts + missing_parts:
+        raise SystemExit(f"{D} is not hexagonal: has {sorted(present)}")
     parts = [part for part in PARTS if part in parts + missing_parts]
     gates = {}
     layer_items = {}
