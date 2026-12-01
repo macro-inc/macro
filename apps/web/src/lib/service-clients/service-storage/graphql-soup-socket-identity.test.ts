@@ -267,6 +267,26 @@ describe('GraphQL websocket identity gate', () => {
     expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
   });
 
+  it('keeps the reconnect count when the same account is reported again', async () => {
+    const account = 'macro|new@example.com';
+    const { gate, answers, notify, terminate } = createHarness(
+      async () => account
+    );
+    gate.accountChanged(account);
+    for (let socket = 0; socket <= SOCKET_IDENTITY_MAX_RECONNECTS; socket++) {
+      gate.connected();
+      answers[socket]?.resolve('macro|old@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
+
+    gate.accountChanged(account);
+
+    expect(answers).toHaveLength(SOCKET_IDENTITY_MAX_RECONNECTS + 1);
+    expect(notify('n1')).toBe('dropped');
+    expect(terminate).toHaveBeenCalledTimes(SOCKET_IDENTITY_MAX_RECONNECTS);
+  });
+
   it('gives a new account its own reconnects even while no socket is open', async () => {
     let account = 'macro|old@example.com';
     const { gate, answers, terminate } = createHarness(async () => account);

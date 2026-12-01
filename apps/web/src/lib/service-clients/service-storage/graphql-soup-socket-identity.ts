@@ -87,6 +87,8 @@ export function createGraphqlSoupSocketIdentityGate({
   let state: State = { kind: 'open', account: undefined };
   let socketOpen = false;
   let mismatches = 0;
+  /** The signed-in account last reported, so a repeated report changes nothing. */
+  let reportedAccount: string | undefined;
 
   const run = (deliver: HeldDelivery) => {
     try {
@@ -179,6 +181,12 @@ export function createGraphqlSoupSocketIdentityGate({
 
     accountChanged(account) {
       if (state.kind === 'disposed' || account === undefined) return;
+      // The session reports the same account again, for example after a
+      // token refresh. That is not a new account: a socket that ran out of
+      // reconnects stays as it is.
+      const repeated = account === reportedAccount;
+      reportedAccount = account;
+      if (repeated) return;
       if (state.kind === 'open' && state.account === account) return;
       // A new account gets its own reconnects, whether or not a socket is
       // open; a closed one is checked when the next socket connects.
