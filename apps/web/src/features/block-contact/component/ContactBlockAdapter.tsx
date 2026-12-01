@@ -1,10 +1,10 @@
 import {
   Contact,
+  ContactRecordActions,
   type ContactSection,
   ContactTabs,
   ContactVisibilityButton,
 } from '@app/features/crm/crm-contact';
-import { CrmCopyLinkButton } from '@app/features/crm/crm-link';
 import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
 import {
   type CrmRecordBlockProps,
@@ -99,9 +99,11 @@ export function ContactBlockAdapter(props: CrmRecordBlockProps) {
           </CollapsibleHeaderItem>
         </SplitHeaderLeft>
         <SplitHeaderRight>
+          <HeaderIsland class="flex items-center gap-2 p-0">
+            <ContactRecordActions contactId={contactId} />
+          </HeaderIsland>
           <HeaderIsland class="p-0">
             <HeaderActionGroup label="Contact actions">
-              <CrmCopyLinkButton grouped type="contact" id={contactId} />
               <ContactVisibilityButton grouped contactId={contactId} />
             </HeaderActionGroup>
           </HeaderIsland>

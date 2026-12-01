@@ -27,7 +27,6 @@ import { ContactDiscussionSection } from './contact-discussion-section';
 import { ContactEmailsSection } from './contact-emails-section';
 import { ContactHeader } from './contact-header';
 import { ContactRecentEmails } from './recent-emails';
-import { ContactRecordActions } from './record-actions';
 import {
   RecordCallsSection,
   RecordFilesSection,
@@ -140,7 +139,6 @@ function ContactContent(props: ContactProps) {
                 <ContactHeader
                   contact={contact()}
                   onOpenCompany={props.onOpenCompany}
-                  actions={<ContactRecordActions contact={contact()} />}
                 />
                 <context.PipelineEntries
                   record={{ type: 'contact', id: props.contactId }}

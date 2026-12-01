@@ -68,6 +68,13 @@ import type {
   PipelineTransfer,
 } from './pipelines';
 
+/** The record a Share sends, as its message names it. */
+export type CrmShareRecord = {
+  type: 'company' | 'contact';
+  id: string;
+  name: string;
+};
+
 export type CrmContext = {
   /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
   canAccess: Accessor<boolean>;
@@ -155,6 +162,8 @@ export type CrmContext = {
   openCreateItem(kind: 'notes' | 'calls'): void;
   /** Opens a new email split; several recipients are the To line. */
   openEmailComposer(recipient?: string | readonly string[]): void;
+  /** The record's Share button, which sends it to a channel or a DM. */
+  ShareRecord: Component<{ record: CrmShareRecord }>;
   /** Opens an agent split with this company or contact attached. */
   openRecordChat(record: {
     type: 'company' | 'contact';

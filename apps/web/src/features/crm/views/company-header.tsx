@@ -9,7 +9,7 @@ import {
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Badge, Tooltip } from '@ui';
-import { createEffect, createSignal, type JSX, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
@@ -77,10 +77,7 @@ function TitleEditor(props: { company: CrmCompanyEntity }) {
  * Company overview header laid out like a project: the name, the company's
  * facts as pills beneath it, then its pre-generated description.
  */
-export function CompanyHeader(props: {
-  company?: CrmCompanyEntity;
-  actions?: JSX.Element;
-}) {
+export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
   return (
     <div>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -112,7 +109,6 @@ export function CompanyHeader(props: {
             />
           )}
         </Show>
-        {props.actions}
       </div>
       <Show when={props.company}>
         {(company) => (

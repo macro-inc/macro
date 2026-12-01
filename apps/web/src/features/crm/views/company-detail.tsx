@@ -30,7 +30,6 @@ import { CompanyListsSection } from './company-list-membership';
 import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
 import { CompanyRecentEmails } from './recent-emails';
-import { CompanyRecordActions } from './record-actions';
 import {
   RecordCallsSection,
   RecordFilesSection,
@@ -138,10 +137,7 @@ function CompanyContent(props: CompanyProps) {
           <Switch>
             <Match when={section() === 'overview'}>
               <RecordOverview>
-                <CompanyHeader
-                  company={company()}
-                  actions={<CompanyRecordActions company={company()} />}
-                />
+                <CompanyHeader company={company()} />
                 <context.PipelineEntries
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}

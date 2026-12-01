@@ -119,6 +119,7 @@ import {
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
+import { ShareCrmRecord } from './share-record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -334,6 +335,7 @@ export function createAppCrmContext(): CrmContext {
       else if (recipient) recipients = [...recipient];
       composeEmail(layout.openWithSplit, undefined, recipients);
     },
+    ShareRecord: ShareCrmRecord,
     openRecordChat(record) {
       const mention = chatAttachmentMentionToMarkdown({
         documentId: record.id,

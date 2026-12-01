@@ -6,8 +6,14 @@ import CheckSquareIcon from '@icon/system/regular/check-square.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
+import { Show } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
-import { useCompanyContactsQuery } from './use-crm';
+import { CrmCopyLinkButton } from './copy-link-button';
+import {
+  useCompanyContactsQuery,
+  useCompanyQuery,
+  useContactQuery,
+} from './use-crm';
 
 /** An island segment that opens a new email to these recipients. */
 function EmailAction(props: {
@@ -44,14 +50,20 @@ function AskAiAction(props: { onClick: () => void; disabled?: boolean }) {
   );
 }
 
-/** Add a person to the company, email its team, or ask AI about it. */
-export function CompanyRecordActions(props: { company?: CrmCompanyEntity }) {
+/**
+ * A company's top-bar actions: add a person, email its team, ask AI about it,
+ * and share it to a channel or a DM.
+ */
+export function CompanyRecordActions(props: { companyId: string }) {
   const crm = useCrmContext();
-  const contacts = useCompanyContactsQuery(() =>
-    props.company
-      ? { companyId: props.company.id, archived: false, search: '' }
-      : undefined
-  );
+  const { company: read } = useCompanyQuery(() => props.companyId);
+  const company = (): CrmCompanyEntity | undefined => read();
+  const contacts = useCompanyContactsQuery(() => {
+    const current = company();
+    return current
+      ? { companyId: current.id, archived: false, search: '' }
+      : undefined;
+  });
   const recipients = () => [
     ...new Set(
       contacts.contacts
@@ -59,29 +71,33 @@ export function CompanyRecordActions(props: { company?: CrmCompanyEntity }) {
         .filter((email) => email.length > 0)
     ),
   ];
+  const name = () => {
+    const current = company();
+    return current?.name || current?.domains[0]?.domain || '';
+  };
 
   return (
-    <div class="ml-auto flex shrink-0 items-center gap-2">
+    <>
       <HeaderActionGroup label={t('crmRecord.companyActions')}>
         <HeaderActionButton
           grouped
           size="icon-sm"
           label={t('crmRecord.addPerson')}
           tooltip={t('crmRecord.addPerson')}
-          disabled={!props.company || props.company.hidden}
+          disabled={!company() || company()?.hidden}
           onClick={() => {
-            const company = props.company;
-            if (!company || company.hidden) return;
-            crm.openCreateContact({ companyId: company.id });
+            const current = company();
+            if (!current || current.hidden) return;
+            crm.openCreateContact({ companyId: current.id });
           }}
           icon={<PlusIcon class="size-3.5 shrink-0 pointer-events-none" />}
         />
         <EmailAction
           label={t('crmRecord.emailTeam')}
           recipients={recipients()}
-          disabled={!props.company || recipients().length === 0}
+          disabled={!company() || recipients().length === 0}
           disabledReason={
-            props.company && !contacts.isPending && recipients().length === 0
+            company() && !contacts.isPending && recipients().length === 0
               ? t('crmRecord.noContactsToEmail')
               : undefined
           }
@@ -89,37 +105,47 @@ export function CompanyRecordActions(props: { company?: CrmCompanyEntity }) {
       </HeaderActionGroup>
       <HeaderActionGroup label={t('crmRecord.agentActions')}>
         <AskAiAction
-          disabled={!props.company}
+          disabled={!company()}
           onClick={() => {
-            const company = props.company;
-            if (!company) return;
+            const current = company();
+            if (!current) return;
             crm.openRecordChat({
               type: 'company',
-              id: company.id,
-              name: company.name || company.domains[0]?.domain || '',
+              id: current.id,
+              name: name(),
             });
           }}
         />
       </HeaderActionGroup>
-    </div>
+      <Show when={company()}>
+        {(current) => (
+          <HeaderActionGroup label={t('crmRecord.sharing')}>
+            <crm.ShareRecord
+              record={{ type: 'company', id: current().id, name: name() }}
+            />
+            <CrmCopyLinkButton grouped type="company" id={current().id} />
+          </HeaderActionGroup>
+        )}
+      </Show>
+    </>
   );
 }
 
-/** Email this person, add a task, or ask AI about them. */
-export function ContactRecordActions(props: {
-  contact?: {
-    id: string;
-    email?: string | null;
-    name?: string | null;
-  };
-}) {
+/**
+ * A person's top-bar actions: email them, ask AI about them, add a task, and
+ * share them to a channel or a DM.
+ */
+export function ContactRecordActions(props: { contactId: string }) {
   const crm = useCrmContext();
-  const email = () => props.contact?.email?.trim() || undefined;
+  const query = useContactQuery(() => props.contactId);
+  const contact = () => (query.isSuccess ? query.data : undefined);
+  const email = () => contact()?.email?.trim() || undefined;
+  const name = () => contact()?.name || contact()?.email || '';
   const noEmailReason = () =>
-    props.contact && !email() ? t('crmRecord.noEmailAddress') : undefined;
+    contact() && !email() ? t('crmRecord.noEmailAddress') : undefined;
 
   return (
-    <div class="ml-auto flex shrink-0 items-center gap-2">
+    <>
       <HeaderActionGroup label={t('crmRecord.contactActions')}>
         <EmailAction
           label={t('crmRecord.email')}
@@ -130,14 +156,14 @@ export function ContactRecordActions(props: {
       </HeaderActionGroup>
       <HeaderActionGroup label={t('crmRecord.agentActions')}>
         <AskAiAction
-          disabled={!props.contact}
+          disabled={!contact()}
           onClick={() => {
-            const current = props.contact;
+            const current = contact();
             if (!current) return;
             crm.openRecordChat({
               type: 'contact',
               id: current.id,
-              name: current.name || current.email || '',
+              name: name(),
             });
           }}
         />
@@ -146,13 +172,23 @@ export function ContactRecordActions(props: {
           size="icon-sm"
           label={t('crmRecord.addTask')}
           tooltip={t('crmRecord.addTask')}
-          disabled={!props.contact}
+          disabled={!contact()}
           onClick={() => crm.openTaskComposer()}
           icon={
             <CheckSquareIcon class="size-3.5 shrink-0 pointer-events-none" />
           }
         />
       </HeaderActionGroup>
-    </div>
+      <Show when={contact()}>
+        {(current) => (
+          <HeaderActionGroup label={t('crmRecord.sharing')}>
+            <crm.ShareRecord
+              record={{ type: 'contact', id: current().id, name: name() }}
+            />
+            <CrmCopyLinkButton grouped type="contact" id={current().id} />
+          </HeaderActionGroup>
+        )}
+      </Show>
+    </>
   );
 }

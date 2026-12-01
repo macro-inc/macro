@@ -487,10 +487,10 @@ checkboxes, including on touch devices.
 A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
-Touch headers use the section drawer described above. Overview shows the name
-with two header islands after its own controls: **Add person** and **Email
-team**, then **Ask AI**. They are icon buttons styled like the top bar's
-islands, named by their tooltips. Pills for each domain and `Last interacted`
+Touch headers use the section drawer described above. Its top bar, on the
+record's page and in the Customers workspace, has **Add person** and **Email
+team**, then **Ask AI**, then **Share** with Copy link, then Archive. The icon
+actions are named by their tooltips. Overview shows the name, then pills for each domain and `Last interacted`
 follow, then the generated description, a **Pipelines** section, **Recent
 emails**, and the Discussion. Add person opens the contact dialog for the
 company and is disabled while the company is archived. Email team addresses the
@@ -568,11 +568,12 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials. Two header islands follow its own controls: **Email**,
-then **Ask AI** and **Add task**, as icon buttons styled like the top bar's
-islands. Email opens a new composer to that person, where the sending account can be
-changed; it is disabled without an address. Ask AI opens a new agent split with this person attached.
-Add task uses the record's task composer. Overview pills show the email, the company (opens it) and `Last
+otherwise initials. Its top bar has **Email**, then **Ask AI** and **Add task**,
+then **Share** with Copy link, then Archive. Email opens a new composer to that
+person, where the sending account can be changed; it is disabled without an
+address. Ask AI opens a new agent split with this person attached. Add task uses
+the record's task composer. Share, on both records, sends the record to a
+channel or a direct message with an optional note. Overview pills show the email, the company (opens it) and `Last
 interacted`, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`

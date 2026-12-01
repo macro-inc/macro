@@ -4,7 +4,7 @@ import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { Avatar, Badge, Tooltip } from '@ui';
-import { type JSX, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CrmContactResponse } from '../core/contact';
@@ -50,7 +50,6 @@ function ContactPhoto(props: { email: string }) {
 export function ContactHeader(props: {
   contact?: CrmContactResponse;
   onOpenCompany?: (companyId: string) => boolean;
-  actions?: JSX.Element;
 }) {
   const context = useCrmContext();
   const getInitialsFromName = context.contactInitials;
@@ -111,7 +110,6 @@ export function ContactHeader(props: {
             />
           )}
         </Show>
-        {props.actions}
       </div>
       <Show when={props.contact}>
         {(contact) => (

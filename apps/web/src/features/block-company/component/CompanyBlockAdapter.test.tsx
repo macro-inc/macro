@@ -63,6 +63,7 @@ vi.mock('@app/features/crm/crm-company', () => ({
       Files
     </button>
   ),
+  CompanyRecordActions: () => null,
   CompanyVisibilityButton: () => null,
 }));
 vi.mock('@app/features/crm/crm-merged-record', () => ({
