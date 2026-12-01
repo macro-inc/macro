@@ -137,6 +137,17 @@ does, unless the search is of email alone. Opening Search on a tag writes
 `tag:`, a Command K category writes `type:`, the universal input writes its extracted
 filters as operators, and clicking a tag on a Search result adds `tag:`.
 
+A result with content hits folds them behind `Show N matches` under its name
+(`Show N more matches` where a host shows the first). A row click or Enter
+opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
+hit does; email rows keep their own rule, and channel messages and threads
+keep their own message target. Of the kinds Drive files (chats, folders,
+databases, forms, and documents other than tasks; `FILED_TYPES`), a result at
+no folder shows `My Files` or `Shared with me` only when another listed result
+of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through
+the entity row's `RootLocationProvider`, which only Search supplies and only
+the wide row reads); none show until the viewer is known.
+
 `Best Matches` are the three best name matches, listed before the search service
 answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
