@@ -909,8 +909,9 @@ Development/local builds enable the flag by default. Use
 
 Command K’s Lexical input supports rich text and **@** mentions; there are no formatting
 or mention instruction cues and no Suggestions list beneath it. Its text is
-Markdown, but a draft's title, subject and **Search for** show it as typed,
-without Markdown escapes (`in_progress`, not `in\_progress`).
+Markdown, but every draft field except a body shows it as typed, without
+Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
+**Search for** and recipients included; inline code keeps its backslashes.
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
@@ -982,8 +983,8 @@ in **Search for** and request search text: channel/call browsing cannot enforce
 those message-level filters. No unfiltered browse results appear while keywords
 are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
 **Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
-or times out, **Search for** keeps the typed words, without the failed
-attempt's filters, and its results and submission run on them, while the draft
+or times out (or the client rejects its answer), **Search for** keeps the
+typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
 says automatic suggestions are unavailable; the person sees exactly what is
 searched and can add operators.
 

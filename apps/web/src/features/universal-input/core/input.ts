@@ -133,7 +133,8 @@ export function applySuggestions(
   const next = { ...fields };
   for (const key of Object.keys(suggestions) as (keyof Suggestions)[]) {
     if (edited.includes(key)) continue;
-    const value = suggestions[key];
+    const value =
+      key === 'body' ? suggestions[key] : plainText(suggestions[key]);
     if (key === 'recurrence') next[key] = value ? JSON.stringify(value) : '';
     else if (key === 'properties' || key === 'searchFilters')
       next[key] = JSON.stringify(value ?? []);
@@ -143,27 +144,36 @@ export function applySuggestions(
       key === 'bcc' ||
       key === 'guests'
     )
-      next[key] = formatRecipientTerms(suggestions[key] ?? []);
-    else if (typeof value !== 'string') next[key] = '';
-    else next[key] = ONE_LINE_FIELDS.has(key) ? withoutEscapes(value) : value;
+      next[key] = formatRecipientTerms(plainText(suggestions[key] ?? []));
+    else next[key] = typeof value === 'string' ? value : '';
   }
   return next;
 }
 
-/** Fields shown as one line of text, never as Markdown. */
-const ONE_LINE_FIELDS = new Set<keyof Suggestions>([
-  'title',
-  'subject',
-  'query',
-]);
+const MARKDOWN_ESCAPE = /\\([!-/:-@[-`{-~])/g;
+const CODE_SPAN = /((?<!\\)`+[^`]*`+)/;
 
 /**
  * Command K's editor writes its text as Markdown, which escapes punctuation
- * such as `_` (`in\_progress`); a title, subject or search shows the text as
- * typed.
+ * (`in\_progress`), and the model copies the escapes into what it extracts.
+ * Every field but a body is plain text, the names in search filters and
+ * recipient lists included, so it shows the text as typed. Markdown never
+ * escapes inside a code span, so a backslash there stays.
  */
-function withoutEscapes(markdown: string): string {
-  return markdown.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+function plainText<T>(value: T): T {
+  if (typeof value === 'string')
+    return value
+      .split(CODE_SPAN)
+      .map((part, index) =>
+        index % 2 ? part : part.replace(MARKDOWN_ESCAPE, '$1')
+      )
+      .join('') as T;
+  if (Array.isArray(value)) return value.map(plainText) as T;
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, plainText(item)])
+    ) as T;
+  return value;
 }
 
 /** A changed thought invalidates model-owned fields, including inactive types. */

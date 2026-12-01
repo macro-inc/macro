@@ -14,11 +14,20 @@ test('keeps a search written in operators a search, however long', async ({
   page,
 }) => {
   const { dialog, search } = await commandK(page, '');
+  const composer = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
+  // Plain words this long open the composer, so it has loaded and would take
+  // the operators at once if they counted.
+  await search.fill('find the launch plan from the offsite last week');
+  await expect(composer).toBeVisible();
+  await composer.press('ControlOrMeta+a');
+  await composer.press('Backspace');
+  await expect(search).toHaveValue('');
   await search.fill('type:task assignee:me status:in_progress');
   await expect(search).toHaveValue('type:task assignee:me status:in_progress');
-  await expect(
-    dialog.getByRole('textbox', { name: 'Your input', exact: true })
-  ).not.toBeVisible();
+  await expect(composer).not.toBeVisible();
   await expect(
     dialog.getByRole('option', { name: /Search for/ }).first()
   ).toBeVisible();

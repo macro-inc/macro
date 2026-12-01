@@ -236,7 +236,7 @@ describe('universal draft lifecycle', () => {
     );
     expect(JSON.parse(state.fields().searchFilters).type).toBe('task');
   });
-  it('searches the words shown after a failed extraction, without its stale filters', async () => {
+  it('searches the typed words when extraction fails, without an earlier extraction’s filters', async () => {
     const extract = vi.fn(
       async (_text: string, intent: Intent, revision: number) => ({
         intent,
@@ -259,11 +259,16 @@ describe('universal draft lifecycle', () => {
     expect(state.pending()).toBe(true);
     await tick();
     expect(state.pending()).toBe(false);
+    expect(JSON.parse(state.fields().searchFilters).channels.from).toEqual([
+      'Julia',
+    ]);
     extract.mockRejectedValue(new Error('Extraction unavailable'));
-    state.edit('query', 'forecast');
+    state.setText('search messages from Julia about the forecast');
     await tick();
     expect(state.pending()).toBe(false);
-    expect(state.fields().query).toBe('forecast');
+    expect(state.fields().query).toBe(
+      'search messages from Julia about the forecast'
+    );
     expect(state.fields().searchFilters).toBe('');
     await state.submit();
     expect(capabilities.submit).toHaveBeenCalledOnce();
