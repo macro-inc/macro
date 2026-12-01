@@ -78,31 +78,32 @@ function createSession(documentId: string, deps: SessionDeps): ArtifactSession {
   let answer: ((allowed: boolean) => void) | undefined;
   let dialogOpen = false;
 
+  const fetchAndKeep = async (): Promise<ArtifactCredential> => {
+    try {
+      const answer = await deps.fetchCredential(documentId);
+      if (answer === LINK_ONLY) {
+        setLinkOnly(true);
+        throw new Error('only a link opens this artifact for this person');
+      }
+      setLinkOnly(false);
+      const issued = now();
+      const life = Math.max(0, Date.parse(answer.expiresAt) - issued);
+      current = { value: answer, renewAt: issued + life * RENEW_AFTER_SHARE };
+      setLevel(answer.level);
+      // A consent the server holds wins over what this app knew; one the
+      // person declined here stays declined until they review.
+      if (answer.consent) setConsent('granted');
+      else if (consent() === 'unknown' || consent() === 'granted') {
+        setConsent('absent');
+      }
+      return answer;
+    } finally {
+      inflight = undefined;
+    }
+  };
+
   const load = () => {
-    inflight ??= deps
-      .fetchCredential(documentId)
-      .then((answer) => {
-        if (answer === LINK_ONLY) {
-          setLinkOnly(true);
-          throw new Error('only a link opens this artifact for this person');
-        }
-        const value = answer;
-        setLinkOnly(false);
-        const issued = now();
-        const life = Math.max(0, Date.parse(value.expiresAt) - issued);
-        current = { value, renewAt: issued + life * RENEW_AFTER_SHARE };
-        setLevel(value.level);
-        // A consent the server holds wins over what this app knew; one the
-        // person declined here stays declined until they review.
-        if (value.consent) setConsent('granted');
-        else if (consent() === 'unknown' || consent() === 'granted') {
-          setConsent('absent');
-        }
-        return value;
-      })
-      .finally(() => {
-        inflight = undefined;
-      });
+    inflight ??= fetchAndKeep();
     return inflight;
   };
 

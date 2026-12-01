@@ -1,10 +1,8 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
-import { storageServiceClient } from '@service-storage/client';
 import { type Accessor, createEffect, on } from 'solid-js';
-import { type Answer, createBridge } from '../bridge/bridge';
+import { createBridge } from '../bridge/bridge';
 import {
   confirmConsent,
   confirmOpenUrl,
@@ -14,12 +12,12 @@ import {
 } from '../bridge/dialogs';
 import { artifactLimits } from '../bridge/limiter';
 import { serviceHosts } from '../bridge/routing';
-import {
-  type ArtifactSession,
-  artifactSession,
-  LINK_ONLY,
-} from '../bridge/session';
+import { type ArtifactSession, artifactSession } from '../bridge/session';
 import type { PageMessage } from '../core/frame-message';
+import {
+  fetchArtifactCredential,
+  grantArtifactConsent,
+} from '../queries/runtime';
 
 /** The runtime contract that has the SDK bridge. */
 const BRIDGED_RUNTIME = '2';
@@ -29,20 +27,8 @@ const hosts = serviceHosts(SERVER_HOSTS);
 /** The app's session for an artifact, over the storage service. */
 export function sessionFor(documentId: string): ArtifactSession {
   return artifactSession(documentId, {
-    fetchCredential: async (id) => {
-      try {
-        return await throwOnErr(() =>
-          storageServiceClient.artifacts.credential(id)
-        );
-      } catch (error) {
-        // Refused to someone outside the owner's organization whom only the
-        // artifact's link lets in: the page gets the visitor's view.
-        if (thrownResultErrorHasCode(error, 'FORBIDDEN')) return LINK_ONLY;
-        throw error;
-      }
-    },
-    grantConsent: async (id) =>
-      await throwOnErr(() => storageServiceClient.artifacts.grantConsent(id)),
+    fetchCredential: fetchArtifactCredential,
+    grantConsent: grantArtifactConsent,
     confirmConsent,
   });
 }
@@ -124,13 +110,16 @@ export function createArtifactRuntime(options: {
           sendInit();
           return;
         }
-        fireAndForget(
-          session()
-            .credential()
-            .catch(() => undefined)
-            .then(sendInit),
-          'artifact-runtime-init'
-        );
+        const init = async () => {
+          try {
+            await session().credential();
+          } catch {
+            // Sent anyway: a refused or failed credential leaves the page
+            // its own data and shared reads.
+          }
+          sendInit();
+        };
+        fireAndForget(init(), 'artifact-runtime-init');
       }
     )
   );
@@ -162,19 +151,23 @@ export function createArtifactRuntime(options: {
       const span = Telemetry.span('artifact.page_request');
       span.setAttr('artifact.document_id', options.documentId());
       span.setAttr('artifact.gesture', message.gesture);
-      fireAndForget(
-        current
-          .handle(message.message, message.gesture, (outcome) => {
-            span.setAttr('artifact.request_kind', outcome.kind);
-            span.setAttr('artifact.request_write', outcome.write);
-            span.setAttr('artifact.request_status', String(outcome.status));
-          })
-          .then((answer: Answer | undefined) => {
-            if (answer && current === active) options.relay(answer);
-          })
-          .finally(() => span.end()),
-        'artifact-runtime-request'
-      );
+      const perform = async () => {
+        try {
+          const answer = await current.handle(
+            message.message,
+            message.gesture,
+            (outcome) => {
+              span.setAttr('artifact.request_kind', outcome.kind);
+              span.setAttr('artifact.request_write', outcome.write);
+              span.setAttr('artifact.request_status', String(outcome.status));
+            }
+          );
+          if (answer && current === active) options.relay(answer);
+        } finally {
+          span.end();
+        }
+      };
+      fireAndForget(perform(), 'artifact-runtime-request');
     },
   };
 }

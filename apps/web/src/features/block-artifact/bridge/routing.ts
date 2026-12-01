@@ -101,34 +101,43 @@ export function ownDatabaseOpsPath(documentId: string): string {
   return `/artifacts/${encodeURIComponent(documentId)}/database/ops`;
 }
 
+/**
+ * The page's URL, its SDK service and that service's real host, when it is
+ * a placeholder for a service a page may reach; `undefined` otherwise.
+ */
+function serviceTarget(
+  rawUrl: string,
+  hosts: ServiceHosts
+): { url: URL; service: string; host: string } | undefined {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return undefined;
+  }
+  const plain =
+    url.protocol === 'https:' &&
+    url.port === '' &&
+    url.username === '' &&
+    url.password === '';
+  if (!plain || !url.hostname.endsWith(SERVICE_HOST_SUFFIX)) return undefined;
+  const service = url.hostname.slice(0, -SERVICE_HOST_SUFFIX.length);
+  const host = hosts[service];
+  if (REFUSED_SERVICES.has(service) || host === undefined) return undefined;
+  if (isControlRoute(url.pathname)) return undefined;
+  return { url, service, host };
+}
+
 /** Decide where `method` `rawUrl` from the page may go. */
 export function routeRequest(
   method: string,
   rawUrl: string,
   context: RouteContext
 ): Route {
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return { ok: false, code: 'not_allowed' };
-  }
-  if (
-    url.protocol !== 'https:' ||
-    url.port !== '' ||
-    url.username !== '' ||
-    url.password !== '' ||
-    !url.hostname.endsWith(SERVICE_HOST_SUFFIX)
-  ) {
-    return { ok: false, code: 'not_allowed' };
-  }
-  const service = url.hostname.slice(0, -SERVICE_HOST_SUFFIX.length);
-  const host = context.hosts[service];
-  if (REFUSED_SERVICES.has(service) || host === undefined) {
-    return { ok: false, code: 'not_allowed' };
-  }
+  const target = serviceTarget(rawUrl, context.hosts);
+  if (!target) return { ok: false, code: 'not_allowed' };
+  const { url, service, host } = target;
   const path = url.pathname;
-  if (isControlRoute(path)) return { ok: false, code: 'not_allowed' };
 
   const write = !isRead(method, path);
   const send = (kind: RequestKind, sendPath = path) =>
