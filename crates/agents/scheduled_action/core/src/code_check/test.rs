@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use std::sync::Mutex;
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -11,7 +12,7 @@ const VERSION: &str = "0.3.0+current+ctx.0000";
 /// Reports a problem for every code step whose source contains `bad`, and
 /// records the programs it checked, as their steps' sources.
 #[derive(Default)]
-pub(crate) struct Checker {
+pub struct Checker {
     pub checked: Mutex<Vec<Vec<String>>>,
     pub unavailable: bool,
 }

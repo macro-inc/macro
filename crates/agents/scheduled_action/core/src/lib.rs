@@ -23,4 +23,4 @@ pub mod target_runner;
 pub mod target_validation;
 pub mod templates;
 
-mod trace_context;
+pub mod trace_context;

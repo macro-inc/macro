@@ -208,5 +208,6 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) -> 
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) mod test;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test;

@@ -19,6 +19,8 @@ use scheduled_action_core::models::{CreatedItem, RoutineCheck};
 use scheduled_action_core::ports::{DraftHandBacks, DraftJobStore, HandedBack, StaleDraft};
 
 #[cfg(test)]
+mod check_test;
+#[cfg(test)]
 mod test;
 
 pub struct PgDraftHandBacks {

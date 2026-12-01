@@ -1,11 +1,21 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+#[cfg(test)]
 mod admission;
+#[cfg(test)]
 mod appearance;
+#[cfg(test)]
 mod check;
+#[cfg(test)]
 mod inboxes;
+#[cfg(test)]
 mod owned_purge;
+#[cfg(test)]
 mod routine_limit;
+#[cfg(test)]
 mod stop;
+#[cfg(test)]
 mod sub_routines;
+#[cfg(test)]
 mod user_cleanup;
 
 use super::*;
@@ -40,11 +50,11 @@ use model_owner::{CreationPrincipal, Owner};
 use serde_json::json;
 use std::sync::Mutex;
 
-pub(crate) const USER: &str = "macro|routine-owner@macro.com";
+pub const USER: &str = "macro|routine-owner@macro.com";
 const FOREIGN_USER: &str = "macro|other@macro.com";
 
 #[derive(Default)]
-pub(crate) struct FakeRepo {
+pub struct FakeRepo {
     actions: Mutex<Vec<ScheduledAction>>,
     activities: Mutex<Vec<activity::Activity>>,
     /// Routines whose owner chose their appearance.
@@ -329,12 +339,12 @@ impl ScheduledActionRepo for FakeRepo {
 }
 
 #[derive(Default)]
-pub(crate) struct FakeExecutor {
+pub struct FakeExecutor {
     calls: Mutex<Vec<ScheduledAction>>,
     admission_error: Mutex<Option<ai_billing::AiAdmissionError>>,
 }
 
-pub(crate) fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
+pub fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
     *service.executor.admission_error.lock().unwrap() = Some(error);
 }
 
@@ -356,14 +366,14 @@ impl ScheduledActionExecutor for FakeExecutor {
     }
 }
 
-pub(crate) struct FakeGrants {
+pub struct FakeGrants {
     repo: Arc<FakeRepo>,
     only: Mutex<Option<Vec<Uuid>>>,
     granted: Mutex<std::collections::HashMap<String, Vec<Uuid>>>,
 }
 
 impl FakeGrants {
-    pub(crate) fn all(repo: Arc<FakeRepo>) -> Self {
+    pub fn all(repo: Arc<FakeRepo>) -> Self {
         Self {
             repo,
             only: Mutex::new(None),
@@ -400,7 +410,7 @@ impl ScheduledActionGrants for FakeGrants {
     }
 }
 
-pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
+pub fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
     let mut actions = service.repo.actions.lock().unwrap();
     let action = actions
         .iter_mut()
@@ -409,7 +419,7 @@ pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
     action.owner = owner;
 }
 
-pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
+pub fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
     let actions = service.repo.actions.lock().unwrap();
     actions
         .iter()
@@ -417,12 +427,12 @@ pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
         .map(|action| action.owner.clone())
 }
 
-pub(crate) fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
+pub fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
     service.repo.actions.lock().unwrap().clone()
 }
 
 /// The same store behind a dispatcher that has stopped.
-pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
+pub fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
     let (tx, _) = tokio::sync::mpsc::channel(1);
     Arc::new(
         ScheduledActionServiceImpl::new(
@@ -435,7 +445,7 @@ pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService>
     )
 }
 
-pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
+pub fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
     service
         .grants
         .granted
@@ -446,7 +456,7 @@ pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
         .push(id);
 }
 
-pub(crate) type TestService = ScheduledActionServiceImpl<
+pub type TestService = ScheduledActionServiceImpl<
     FakeRepo,
     FakeExecutor,
     FakeGrants,
@@ -457,11 +467,11 @@ pub(crate) type TestService = ScheduledActionServiceImpl<
     Rollout,
 >;
 
-fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
+pub fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
     Arc::new(FakeGrants::all(Arc::clone(repo)))
 }
 
-pub(crate) fn service(enabled: bool) -> Arc<TestService> {
+pub fn service(enabled: bool) -> Arc<TestService> {
     let repo = Arc::new(FakeRepo::default());
     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
@@ -477,7 +487,7 @@ pub(crate) fn service(enabled: bool) -> Arc<TestService> {
 }
 
 /// A service with event routines on that checks inbox filters against `inboxes`.
-pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
+pub fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
     let repo = Arc::new(FakeRepo::default());
     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
     tokio::spawn(async move { while rx.recv().await.is_some() {} });
@@ -493,7 +503,7 @@ pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc
     )
 }
 
-fn user_principal() -> CreationPrincipal {
+pub fn user_principal() -> CreationPrincipal {
     CreationPrincipal::User(user())
 }
 
@@ -521,11 +531,11 @@ fn view_receipt(id: Uuid) -> EntityAccessReceipt<ViewAccessLevel> {
     )
 }
 
-pub(crate) fn user() -> MacroUserIdStr<'static> {
+pub fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(USER.to_owned()).unwrap()
 }
 
-pub(crate) fn configuration(events: bool) -> ActionConfiguration {
+pub fn configuration(events: bool) -> ActionConfiguration {
     let trigger = if events {
         json!({"type": "events", "filters": [{"events": ["document.created"]}]})
     } else {
@@ -1748,7 +1758,7 @@ fn conditions_are_trimmed_bounded_and_round_trip() {
     );
 }
 
-fn program_configuration(
+pub fn program_configuration(
     trigger: serde_json::Value,
     steps: serde_json::Value,
 ) -> ActionConfiguration {

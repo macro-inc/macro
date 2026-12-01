@@ -7,8 +7,9 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 #[cfg(test)]
 mod test;
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod testing;
 
 const TRACEPARENT: &str = "traceparent";
 
@@ -25,8 +26,8 @@ impl Extractor for Single<'_> {
 }
 
 /// The current span's `traceparent`, when it is in a trace.
-pub(crate) fn current() -> Option<String> {
-    let mut headers = axum::http::HeaderMap::new();
+pub fn current() -> Option<String> {
+    let mut headers = http::HeaderMap::new();
     macro_tower_layers::inject_trace_headers(&mut headers);
     headers
         .get(TRACEPARENT)
@@ -36,7 +37,7 @@ pub(crate) fn current() -> Option<String> {
 
 /// Make `span`, not yet entered, a child of the span `traceparent` names.
 /// Missing or malformed context leaves it where it is.
-pub(crate) fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
+pub fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
     let Some(traceparent) = traceparent else {
         return;
     };

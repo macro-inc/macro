@@ -1,6 +1,8 @@
 //! In-memory ports for domain policy tests. PostgreSQL locking/fencing has its
 //! own integration coverage in the repository adapter.
 
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
 use super::condition::{ConditionError, ConditionVerdict, EventConditionCheck};
 use super::*;
 use crate::{

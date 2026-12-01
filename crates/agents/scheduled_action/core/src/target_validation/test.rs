@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
 use super::*;
 use agent_session::domain::routines::{
     PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
@@ -6,14 +7,14 @@ use agent_session::domain::routines::{
 use serde_json::json;
 use std::sync::Mutex;
 
-pub(crate) const BOT: &str = "01960000-0000-7000-8000-000000000001";
-pub(crate) const OWNER: &str = "macro|routine-owner@macro.com";
+pub const BOT: &str = "01960000-0000-7000-8000-000000000001";
+pub const OWNER: &str = "macro|routine-owner@macro.com";
 
 #[derive(Default)]
-pub(crate) struct Sessions {
-    pub(crate) validations: Mutex<Vec<ValidateRoutineSession>>,
-    pub(crate) preparations: Mutex<Vec<PrepareRoutineSession>>,
-    pub(crate) error: Mutex<Option<RoutineSessionError>>,
+pub struct Sessions {
+    pub validations: Mutex<Vec<ValidateRoutineSession>>,
+    pub preparations: Mutex<Vec<PrepareRoutineSession>>,
+    pub error: Mutex<Option<RoutineSessionError>>,
 }
 
 impl RoutineSessions for Sessions {
@@ -63,7 +64,7 @@ impl RoutineSessions for Sessions {
     }
 }
 
-pub(crate) fn agent_task() -> Value {
+pub fn agent_task() -> Value {
     json!({"agent":{"bot_id":BOT}, "prompt":"instructions", "user_prompt":"task"})
 }
 

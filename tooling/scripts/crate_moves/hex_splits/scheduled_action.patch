@@ -1,0 +1,1090 @@
+diff --git a/crates/agents/scheduled_action/core/Cargo.toml b/crates/agents/scheduled_action/core/Cargo.toml
+index 48efa7d0734..5ebd809d677 100644
+--- a/crates/agents/scheduled_action/core/Cargo.toml
++++ b/crates/agents/scheduled_action/core/Cargo.toml
+@@ -6,6 +6,8 @@ publish = false
+ 
+ [features]
+ local_auth = ["macro_authorization/local_auth"]
++# Test fakes and helpers other crates in the family test with.
++test-support = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -16,7 +18,6 @@ ai_billing = { workspace = true }
+ ai_usage = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+-axum = { workspace = true }
+ bot_id = { workspace = true }
+ bots = { workspace = true, default-features = true, features = ["outbound"] }
+ call = { workspace = true, features = ["outbound"] }
+@@ -35,6 +36,7 @@ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ github = { workspace = true, features = ["installation_claims"] }
+ glob = { workspace = true }
++http = { workspace = true }
+ jev_classifier = { workspace = true, features = ["outbound"] }
+ macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+ macro_tower_layers = { workspace = true }
+@@ -43,6 +45,7 @@ macro_uuid = { workspace = true }
+ messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
+ model_owner = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
++opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "testing"] }
+ properties = { workspace = true, features = ["outbound"] }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+@@ -59,6 +62,7 @@ tokio = { workspace = true, features = ["signal"] }
+ tokio-util = { workspace = true, features = ["rt"] }
+ tracing = { workspace = true }
+ tracing-opentelemetry = { workspace = true }
++tracing-subscriber = { workspace = true, optional = true }
+ trigger_context = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+diff --git a/crates/agents/scheduled_action/core/src/code_check.rs b/crates/agents/scheduled_action/core/src/code_check.rs
+index 1ab19cdb4c0..1099485096f 100644
+--- a/crates/agents/scheduled_action/core/src/code_check.rs
++++ b/crates/agents/scheduled_action/core/src/code_check.rs
+@@ -10,8 +10,9 @@ use utoipa::ToSchema;
+ 
+ use super::ports::{RoutineCode, StepProblems};
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-support"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ /// Problems reported per failing step, so the author gets the first ones
+ /// rather than a wall of cascading errors.
+diff --git a/crates/agents/scheduled_action/core/src/code_check/test.rs b/crates/agents/scheduled_action/core/src/code_check/test.rs
+index 141d6011060..5a1cd3cce38 100644
+--- a/crates/agents/scheduled_action/core/src/code_check/test.rs
++++ b/crates/agents/scheduled_action/core/src/code_check/test.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use std::sync::Mutex;
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -11,7 +12,7 @@ const VERSION: &str = "0.3.0+current+ctx.0000";
+ /// Reports a problem for every code step whose source contains `bad`, and
+ /// records the programs it checked, as their steps' sources.
+ #[derive(Default)]
+-pub(crate) struct Checker {
++pub struct Checker {
+     pub checked: Mutex<Vec<Vec<String>>>,
+     pub unavailable: bool,
+ }
+diff --git a/crates/agents/scheduled_action/core/src/event_runs.rs b/crates/agents/scheduled_action/core/src/event_runs.rs
+index 1decfb2b6d5..494349674b0 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs.rs
+@@ -22,8 +22,9 @@ pub mod admission;
+ pub mod condition;
+ pub mod dispatch;
+ 
+-#[cfg(test)]
+-pub(crate) mod test_support;
++#[cfg(any(test, feature = "test-support"))]
++#[doc(hidden)]
++pub mod test_support;
+ 
+ /// Independent of `updated_at`, which execution bookkeeping also changes.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/test_support.rs b/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
+index f9309245e5e..781757e1cb4 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
+@@ -1,6 +1,8 @@
+ //! In-memory ports for domain policy tests. PostgreSQL locking/fencing has its
+ //! own integration coverage in the repository adapter.
+ 
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++
+ use super::condition::{ConditionError, ConditionVerdict, EventConditionCheck};
+ use super::*;
+ use crate::{
+diff --git a/crates/agents/scheduled_action/core/src/lib.rs b/crates/agents/scheduled_action/core/src/lib.rs
+index 9ca4fc9f635..bd4b2f76e36 100644
+--- a/crates/agents/scheduled_action/core/src/lib.rs
++++ b/crates/agents/scheduled_action/core/src/lib.rs
+@@ -23,4 +23,4 @@ pub mod target_runner;
+ pub mod target_validation;
+ pub mod templates;
+ 
+-mod trace_context;
++pub mod trace_context;
+diff --git a/crates/agents/scheduled_action/core/src/service.rs b/crates/agents/scheduled_action/core/src/service.rs
+index 8ff7fcd0c91..a1adf6a5b35 100644
+--- a/crates/agents/scheduled_action/core/src/service.rs
++++ b/crates/agents/scheduled_action/core/src/service.rs
+@@ -44,8 +44,9 @@ mod sub_routines;
+ use super::run_stops::RunStops;
+ use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-support"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ pub struct ScheduledActionServiceImpl<
+     Rpo,
+diff --git a/crates/agents/scheduled_action/core/src/service/test.rs b/crates/agents/scheduled_action/core/src/service/test.rs
+index a4185753745..fa54cac52a1 100644
+--- a/crates/agents/scheduled_action/core/src/service/test.rs
++++ b/crates/agents/scheduled_action/core/src/service/test.rs
+@@ -1,11 +1,21 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++#[cfg(test)]
+ mod admission;
++#[cfg(test)]
+ mod appearance;
++#[cfg(test)]
+ mod check;
++#[cfg(test)]
+ mod inboxes;
++#[cfg(test)]
+ mod owned_purge;
++#[cfg(test)]
+ mod routine_limit;
++#[cfg(test)]
+ mod stop;
++#[cfg(test)]
+ mod sub_routines;
++#[cfg(test)]
+ mod user_cleanup;
+ 
+ use super::*;
+@@ -40,11 +50,11 @@ use model_owner::{CreationPrincipal, Owner};
+ use serde_json::json;
+ use std::sync::Mutex;
+ 
+-pub(crate) const USER: &str = "macro|routine-owner@macro.com";
++pub const USER: &str = "macro|routine-owner@macro.com";
+ const FOREIGN_USER: &str = "macro|other@macro.com";
+ 
+ #[derive(Default)]
+-pub(crate) struct FakeRepo {
++pub struct FakeRepo {
+     actions: Mutex<Vec<ScheduledAction>>,
+     activities: Mutex<Vec<activity::Activity>>,
+     /// Routines whose owner chose their appearance.
+@@ -329,12 +339,12 @@ impl ScheduledActionRepo for FakeRepo {
+ }
+ 
+ #[derive(Default)]
+-pub(crate) struct FakeExecutor {
++pub struct FakeExecutor {
+     calls: Mutex<Vec<ScheduledAction>>,
+     admission_error: Mutex<Option<ai_billing::AiAdmissionError>>,
+ }
+ 
+-pub(crate) fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
++pub fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
+     *service.executor.admission_error.lock().unwrap() = Some(error);
+ }
+ 
+@@ -356,14 +366,14 @@ impl ScheduledActionExecutor for FakeExecutor {
+     }
+ }
+ 
+-pub(crate) struct FakeGrants {
++pub struct FakeGrants {
+     repo: Arc<FakeRepo>,
+     only: Mutex<Option<Vec<Uuid>>>,
+     granted: Mutex<std::collections::HashMap<String, Vec<Uuid>>>,
+ }
+ 
+ impl FakeGrants {
+-    pub(crate) fn all(repo: Arc<FakeRepo>) -> Self {
++    pub fn all(repo: Arc<FakeRepo>) -> Self {
+         Self {
+             repo,
+             only: Mutex::new(None),
+@@ -400,7 +410,7 @@ impl ScheduledActionGrants for FakeGrants {
+     }
+ }
+ 
+-pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
++pub fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
+     let mut actions = service.repo.actions.lock().unwrap();
+     let action = actions
+         .iter_mut()
+@@ -409,7 +419,7 @@ pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
+     action.owner = owner;
+ }
+ 
+-pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
++pub fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
+     let actions = service.repo.actions.lock().unwrap();
+     actions
+         .iter()
+@@ -417,12 +427,12 @@ pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
+         .map(|action| action.owner.clone())
+ }
+ 
+-pub(crate) fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
++pub fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
+     service.repo.actions.lock().unwrap().clone()
+ }
+ 
+ /// The same store behind a dispatcher that has stopped.
+-pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
++pub fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
+     let (tx, _) = tokio::sync::mpsc::channel(1);
+     Arc::new(
+         ScheduledActionServiceImpl::new(
+@@ -435,7 +445,7 @@ pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService>
+     )
+ }
+ 
+-pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
++pub fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
+     service
+         .grants
+         .granted
+@@ -446,7 +456,7 @@ pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
+         .push(id);
+ }
+ 
+-pub(crate) type TestService = ScheduledActionServiceImpl<
++pub type TestService = ScheduledActionServiceImpl<
+     FakeRepo,
+     FakeExecutor,
+     FakeGrants,
+@@ -457,11 +467,11 @@ pub(crate) type TestService = ScheduledActionServiceImpl<
+     Rollout,
+ >;
+ 
+-fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
++pub fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
+     Arc::new(FakeGrants::all(Arc::clone(repo)))
+ }
+ 
+-pub(crate) fn service(enabled: bool) -> Arc<TestService> {
++pub fn service(enabled: bool) -> Arc<TestService> {
+     let repo = Arc::new(FakeRepo::default());
+     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+     tokio::spawn(async move { while rx.recv().await.is_some() {} });
+@@ -477,7 +487,7 @@ pub(crate) fn service(enabled: bool) -> Arc<TestService> {
+ }
+ 
+ /// A service with event routines on that checks inbox filters against `inboxes`.
+-pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
++pub fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
+     let repo = Arc::new(FakeRepo::default());
+     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+     tokio::spawn(async move { while rx.recv().await.is_some() {} });
+@@ -493,7 +503,7 @@ pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc
+     )
+ }
+ 
+-fn user_principal() -> CreationPrincipal {
++pub fn user_principal() -> CreationPrincipal {
+     CreationPrincipal::User(user())
+ }
+ 
+@@ -521,11 +531,11 @@ fn view_receipt(id: Uuid) -> EntityAccessReceipt<ViewAccessLevel> {
+     )
+ }
+ 
+-pub(crate) fn user() -> MacroUserIdStr<'static> {
++pub fn user() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from(USER.to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn configuration(events: bool) -> ActionConfiguration {
++pub fn configuration(events: bool) -> ActionConfiguration {
+     let trigger = if events {
+         json!({"type": "events", "filters": [{"events": ["document.created"]}]})
+     } else {
+@@ -1748,7 +1758,7 @@ fn conditions_are_trimmed_bounded_and_round_trip() {
+     );
+ }
+ 
+-fn program_configuration(
++pub fn program_configuration(
+     trigger: serde_json::Value,
+     steps: serde_json::Value,
+ ) -> ActionConfiguration {
+diff --git a/crates/agents/scheduled_action/core/src/service/test/check.rs b/crates/agents/scheduled_action/core/src/service/test/check.rs
+index c62fc1d8225..f91ce12db33 100644
+--- a/crates/agents/scheduled_action/core/src/service/test/check.rs
++++ b/crates/agents/scheduled_action/core/src/service/test/check.rs
+@@ -1,20 +1,9 @@
+ use std::collections::HashMap;
+ 
+-use agent_session::domain::model::AgentSessionId;
+-use agent_session::domain::routines::{
+-    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
+-    RoutinePromptAccepted, RoutineSessionAction, RoutineSessions, ValidateRoutineSession,
+-    ValidatedRoutineSession,
+-};
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use sqlx::PgPool;
+-
+ use super::*;
+ use crate::code_check::test::Checker;
+ use crate::code_upgrade::NoCodeUpgrades;
+-use crate::drafts::{Draft, DraftAgent, DraftContext, DraftRequest, RoutineDrafts};
+-use crate::ports::{DraftHandBacks, RequestSessions, RoutineDraftService};
+-use scheduled_action_outbound::pg_draft_hand_backs::PgDraftHandBacks;
++use crate::ports::{DraftHandBacks, RequestSessions};
+ 
+ /// A replica's scheduler: its own service over its own adapters.
+ fn checking_service(
+@@ -145,201 +134,6 @@ impl DraftHandBacks for PanickingHandBacks {
+     }
+ }
+ 
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn only_a_draft_sessions_own_check_is_kept_as_its_answer(pool: PgPool) {
+-    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
+-    let invocations = Arc::new(Invocations::default());
+-    let svc = checking_service(hand_backs.clone(), invocations.clone());
+-    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
+-    hand_backs
+-        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
+-        .await
+-        .unwrap();
+-    invocations.0.lock().unwrap().insert(correlation, session);
+-    let config = program_configuration(
+-        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-        steps(&["good"]),
+-    );
+-
+-    // Someone else's program can't answer this draft...
+-    let stranger = CreationPrincipal::User(
+-        MacroUserIdStr::try_from("macro|stranger@macro.com".to_owned()).unwrap(),
+-    );
+-    svc.check_action(
+-        &stranger,
+-        config.clone(),
+-        Vec::new(),
+-        Vec::new(),
+-        Some(correlation),
+-    )
+-    .await
+-    .unwrap();
+-    // ...nor can a check that isn't from a session.
+-    svc.check_action(
+-        &user_principal(),
+-        config.clone(),
+-        Vec::new(),
+-        Vec::new(),
+-        None,
+-    )
+-    .await
+-    .unwrap();
+-    assert_eq!(hand_backs.handed_back(session).await.unwrap().checks, 0);
+-
+-    svc.check_action(
+-        &user_principal(),
+-        config,
+-        Vec::new(),
+-        Vec::new(),
+-        Some(correlation),
+-    )
+-    .await
+-    .unwrap();
+-    let handed_back = hand_backs.handed_back(session).await.unwrap();
+-    assert_eq!(handed_back.checks, 1);
+-    assert!(handed_back.check.unwrap().ok);
+-}
+-
+-/// A draft's session, whose turn checks its routine on another replica.
+-struct SessionOnAnotherReplica<Check> {
+-    replica: Check,
+-    invocations: Arc<Invocations>,
+-    deleted: Mutex<Vec<AgentSessionId>>,
+-}
+-
+-impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<Check> {
+-    async fn validate(
+-        &self,
+-        _: ValidateRoutineSession,
+-    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+-        unreachable!()
+-    }
+-
+-    async fn prepare(
+-        &self,
+-        command: PrepareRoutineSession,
+-    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+-        Ok(PreparedRoutineSession {
+-            session_id: command.session_id,
+-        })
+-    }
+-
+-    async fn prompt(
+-        &self,
+-        command: PromptRoutineSession,
+-    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+-        // The program's credential names an invocation of this session.
+-        let correlation = generate_uuid_v7();
+-        self.invocations
+-            .0
+-            .lock()
+-            .unwrap()
+-            .insert(correlation, command.action.session_id.as_uuid());
+-        let config = program_configuration(
+-            json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-            steps(&["good"]),
+-        );
+-        self.replica
+-            .check_action(
+-                &CreationPrincipal::User(command.action.owner.clone()),
+-                ActionConfiguration {
+-                    name: "Bug tasks".into(),
+-                    ..config
+-                },
+-                vec![crate::models::CreatedItem {
+-                    entity_type: entity_kind::EntityType::Database,
+-                    entity_id: "bug-log".into(),
+-                }],
+-                Vec::new(),
+-                Some(correlation),
+-            )
+-            .await
+-            .unwrap();
+-        Ok(RoutinePromptAccepted {
+-            action_id: command.action.action_id,
+-            queued: false,
+-        })
+-    }
+-
+-    async fn status(
+-        &self,
+-        _: RoutineSessionAction,
+-    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+-        Ok(RoutineActionStatus::Succeeded)
+-    }
+-
+-    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+-        Ok(())
+-    }
+-
+-    async fn delete(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+-        self.deleted.lock().unwrap().push(command.session_id);
+-        Ok(())
+-    }
+-}
+-
+-/// The drafter and the session's check run in different processes: each
+-/// replica has its own service and its own store over one database, and
+-/// nothing in memory passes between them.
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_check_made_on_one_replica_answers_a_draft_waiting_on_another(pool: PgPool) {
+-    let invocations = Arc::new(Invocations::default());
+-    // Replica B serves the check route the session's program calls.
+-    let replica_b = checking_service(
+-        Arc::new(PgDraftHandBacks::new(pool.clone())),
+-        invocations.clone(),
+-    );
+-    // Replica A serves the draft request and waits.
+-    let sessions = Arc::new(SessionOnAnotherReplica {
+-        replica: replica_b,
+-        invocations,
+-        deleted: Mutex::new(Vec::new()),
+-    });
+-    let replica_a = RoutineDrafts::new(
+-        Arc::new(Checker::default()),
+-        Arc::clone(&sessions),
+-        Arc::new(PgDraftHandBacks::new(pool.clone())) as Arc<dyn DraftHandBacks>,
+-        DraftAgent {
+-            bot: bot_id::MACRO_NEW_BOT_ID,
+-            guide: "",
+-        },
+-    );
+-
+-    let draft = replica_a
+-        .draft(
+-            user(),
+-            DraftRequest::Routine {
+-                description: "every morning make a task".into(),
+-            },
+-            DraftContext {
+-                timezone: "UTC".into(),
+-                agent_model: "anthropic/claude-sonnet-5-5".into(),
+-                code: true,
+-                conditions: false,
+-                ignored_workspace: serde::de::IgnoredAny,
+-            },
+-        )
+-        .await
+-        .unwrap();
+-
+-    let Draft::Routine(routine) = draft else {
+-        panic!("{draft:?}");
+-    };
+-    assert_eq!(routine.name, "Bug tasks");
+-    assert_eq!(routine.steps[0]["id"], "make_a_task");
+-    assert_eq!(
+-        routine.created.len(),
+-        1,
+-        "what the session made crosses too"
+-    );
+-    assert_eq!(sessions.deleted.lock().unwrap().len(), 1);
+-    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM scheduled_action_draft"#)
+-        .fetch_one(&pool)
+-        .await
+-        .unwrap();
+-    assert_eq!(left, 0, "the draft's row is gone");
+-}
+-
+ fn app(slug: &str, name: &str) -> AgentMcpServer {
+     AgentMcpServer {
+         app_slug: slug.into(),
+@@ -347,52 +141,6 @@ fn app(slug: &str, name: &str) -> AgentMcpServer {
+     }
+ }
+ 
+-/// A draft's session names the apps its routine needs that its owner hasn't
+-/// connected. The check keeps each one once, as an app, never one the
+-/// routine already requires, and the draft's row keeps them with the check.
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_drafts_check_keeps_the_apps_it_needs_that_arent_connected(pool: PgPool) {
+-    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
+-    let invocations = Arc::new(Invocations::default());
+-    let svc = checking_service(hand_backs.clone(), invocations.clone());
+-    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
+-    hand_backs
+-        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
+-        .await
+-        .unwrap();
+-    invocations.0.lock().unwrap().insert(correlation, session);
+-    let mut config = program_configuration(
+-        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-        json!([{ "type": "agent", "model": "m", "instructions": "File the bugs." }]),
+-    );
+-    config.task["mcp_servers"] = json!([{ "app_slug": "linear", "server_name": "Linear" }]);
+-
+-    let check = svc
+-        .check_action(
+-            &user_principal(),
+-            config,
+-            Vec::new(),
+-            vec![
+-                app(" github ", " GitHub "),
+-                app("github", "GitHub again"),
+-                // Required already.
+-                app("linear", "Linear"),
+-                app("not a slug", "Spaces"),
+-                app("notion", ""),
+-                app(&"a".repeat(101), "Long"),
+-                app("notion", "Notion"),
+-            ],
+-            Some(correlation),
+-        )
+-        .await
+-        .unwrap();
+-
+-    let kept = [app("github", "GitHub"), app("notion", "Notion")];
+-    assert_eq!(check.missing_apps, kept);
+-    let handed_back = hand_backs.handed_back(session).await.unwrap();
+-    assert_eq!(handed_back.check.unwrap().missing_apps, kept);
+-}
+-
+ #[tokio::test]
+ async fn a_check_keeps_at_most_ten_missing_apps() {
+     let svc = checking_service(
+diff --git a/crates/agents/scheduled_action/core/src/target_validation.rs b/crates/agents/scheduled_action/core/src/target_validation.rs
+index 1946a41bf8d..f18451edc38 100644
+--- a/crates/agents/scheduled_action/core/src/target_validation.rs
++++ b/crates/agents/scheduled_action/core/src/target_validation.rs
+@@ -208,5 +208,6 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) ->
+     Ok(())
+ }
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-support"))]
++#[doc(hidden)]
++pub mod test;
+diff --git a/crates/agents/scheduled_action/core/src/target_validation/test.rs b/crates/agents/scheduled_action/core/src/target_validation/test.rs
+index 592c848d893..6ae43150ae8 100644
+--- a/crates/agents/scheduled_action/core/src/target_validation/test.rs
++++ b/crates/agents/scheduled_action/core/src/target_validation/test.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+ use agent_session::domain::routines::{
+     PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
+@@ -6,14 +7,14 @@ use agent_session::domain::routines::{
+ use serde_json::json;
+ use std::sync::Mutex;
+ 
+-pub(crate) const BOT: &str = "01960000-0000-7000-8000-000000000001";
+-pub(crate) const OWNER: &str = "macro|routine-owner@macro.com";
++pub const BOT: &str = "01960000-0000-7000-8000-000000000001";
++pub const OWNER: &str = "macro|routine-owner@macro.com";
+ 
+ #[derive(Default)]
+-pub(crate) struct Sessions {
+-    pub(crate) validations: Mutex<Vec<ValidateRoutineSession>>,
+-    pub(crate) preparations: Mutex<Vec<PrepareRoutineSession>>,
+-    pub(crate) error: Mutex<Option<RoutineSessionError>>,
++pub struct Sessions {
++    pub validations: Mutex<Vec<ValidateRoutineSession>>,
++    pub preparations: Mutex<Vec<PrepareRoutineSession>>,
++    pub error: Mutex<Option<RoutineSessionError>>,
+ }
+ 
+ impl RoutineSessions for Sessions {
+@@ -63,7 +64,7 @@ impl RoutineSessions for Sessions {
+     }
+ }
+ 
+-pub(crate) fn agent_task() -> Value {
++pub fn agent_task() -> Value {
+     json!({"agent":{"bot_id":BOT}, "prompt":"instructions", "user_prompt":"task"})
+ }
+ 
+diff --git a/crates/agents/scheduled_action/core/src/trace_context.rs b/crates/agents/scheduled_action/core/src/trace_context.rs
+index de6dbd1b8da..2f67c8f95b2 100644
+--- a/crates/agents/scheduled_action/core/src/trace_context.rs
++++ b/crates/agents/scheduled_action/core/src/trace_context.rs
+@@ -7,8 +7,9 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+ 
+ #[cfg(test)]
+ mod test;
+-#[cfg(test)]
+-pub(crate) mod testing;
++#[cfg(any(test, feature = "test-support"))]
++#[doc(hidden)]
++pub mod testing;
+ 
+ const TRACEPARENT: &str = "traceparent";
+ 
+@@ -25,8 +26,8 @@ impl Extractor for Single<'_> {
+ }
+ 
+ /// The current span's `traceparent`, when it is in a trace.
+-pub(crate) fn current() -> Option<String> {
+-    let mut headers = axum::http::HeaderMap::new();
++pub fn current() -> Option<String> {
++    let mut headers = http::HeaderMap::new();
+     macro_tower_layers::inject_trace_headers(&mut headers);
+     headers
+         .get(TRACEPARENT)
+@@ -36,7 +37,7 @@ pub(crate) fn current() -> Option<String> {
+ 
+ /// Make `span`, not yet entered, a child of the span `traceparent` names.
+ /// Missing or malformed context leaves it where it is.
+-pub(crate) fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
++pub fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
+     let Some(traceparent) = traceparent else {
+         return;
+     };
+diff --git a/crates/agents/scheduled_action/core/src/trace_context/testing.rs b/crates/agents/scheduled_action/core/src/trace_context/testing.rs
+index 64f7c68ccce..5058b78ca6f 100644
+--- a/crates/agents/scheduled_action/core/src/trace_context/testing.rs
++++ b/crates/agents/scheduled_action/core/src/trace_context/testing.rs
+@@ -1,5 +1,7 @@
+ //! An OpenTelemetry pipeline for tests that read the spans a flow finished.
+ 
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++
+ use opentelemetry::trace::{SpanContext, TraceContextExt as _, TracerProvider as _};
+ use opentelemetry_sdk::propagation::TraceContextPropagator;
+ use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
+@@ -8,14 +10,14 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+ use tracing_subscriber::layer::SubscriberExt as _;
+ 
+ /// Spans recorded on this thread until dropped.
+-pub(crate) struct Recorded {
++pub struct Recorded {
+     provider: SdkTracerProvider,
+     exporter: InMemorySpanExporter,
+     _guard: DefaultGuard,
+ }
+ 
+ impl Recorded {
+-    pub(crate) fn start() -> Self {
++    pub fn start() -> Self {
+         opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
+         let exporter = InMemorySpanExporter::default();
+         let provider = SdkTracerProvider::builder()
+@@ -34,7 +36,7 @@ impl Recorded {
+     }
+ 
+     /// The finished span named `name`.
+-    pub(crate) fn finished(&self, name: &str) -> SpanData {
++    pub fn finished(&self, name: &str) -> SpanData {
+         self.provider.force_flush().unwrap();
+         self.exporter
+             .get_finished_spans()
+@@ -45,6 +47,6 @@ impl Recorded {
+     }
+ }
+ 
+-pub(crate) fn context_of(span: &tracing::Span) -> SpanContext {
++pub fn context_of(span: &tracing::Span) -> SpanContext {
+     span.context().span().span_context().clone()
+ }
+diff --git a/crates/agents/scheduled_action/inbound/Cargo.toml b/crates/agents/scheduled_action/inbound/Cargo.toml
+index 2194fd47670..664716620c1 100644
+--- a/crates/agents/scheduled_action/inbound/Cargo.toml
++++ b/crates/agents/scheduled_action/inbound/Cargo.toml
+@@ -46,6 +46,7 @@ tracing = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+ [dev-dependencies]
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ chrono = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/agents/scheduled_action/outbound/Cargo.toml b/crates/agents/scheduled_action/outbound/Cargo.toml
+index c2a4e7fbe17..c70cd71a42e 100644
+--- a/crates/agents/scheduled_action/outbound/Cargo.toml
++++ b/crates/agents/scheduled_action/outbound/Cargo.toml
+@@ -60,6 +60,7 @@ tracing = { workspace = true }
+ trigger_context = { workspace = true }
+ 
+ [dev-dependencies]
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-support"] }
+ agent_runtime_protocol = { workspace = true }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ bots = { workspace = true, default-features = true, features = ["outbound"] }
+diff --git a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
+index f4f995ebcb9..3c827458d17 100644
+--- a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
++++ b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
+@@ -18,6 +18,8 @@ use scheduled_action_core::drafts::progress::DraftJobProgress;
+ use scheduled_action_core::models::{CreatedItem, RoutineCheck};
+ use scheduled_action_core::ports::{DraftHandBacks, DraftJobStore, HandedBack, StaleDraft};
+ 
++#[cfg(test)]
++mod check_test;
+ #[cfg(test)]
+ mod test;
+ 
+diff --git a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
+new file mode 100644
+index 00000000000..f1ff4856943
+--- /dev/null
++++ b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
+@@ -0,0 +1,320 @@
++//! The service's routine check against the Postgres draft store: a draft's
++//! session hands its check back through the rows, across replicas.
++
++use std::collections::HashMap;
++use std::sync::{Arc, Mutex};
++
++use agent_session::domain::model::AgentSessionId;
++use agent_session::domain::routines::{
++    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
++    RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, RoutineSessions,
++    ValidateRoutineSession, ValidatedRoutineSession,
++};
++use anyhow::Result;
++use bots::domain::models::AgentMcpServer;
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use macro_uuid::{Uuid, generate_uuid_v7};
++use model_owner::CreationPrincipal;
++use serde_json::json;
++use sqlx::PgPool;
++
++use super::PgDraftHandBacks;
++use scheduled_action_core::code_check::test::Checker;
++use scheduled_action_core::code_upgrade::NoCodeUpgrades;
++use scheduled_action_core::drafts::{Draft, DraftAgent, DraftContext, DraftRequest, RoutineDrafts};
++use scheduled_action_core::event_runs::test_support::Rollout;
++use scheduled_action_core::models::{ActionConfiguration, CreatedItem};
++use scheduled_action_core::ports::{
++    DraftHandBacks, RequestSessions, RoutineDraftService, ScheduledActionService,
++};
++use scheduled_action_core::service::ScheduledActionServiceImpl;
++use scheduled_action_core::service::test::{
++    FakeExecutor, FakeRepo, grants, program_configuration, user, user_principal,
++};
++
++/// A replica's scheduler: its own service over its own adapters.
++fn checking_service(
++    hand_backs: Arc<dyn DraftHandBacks>,
++    sessions: Arc<dyn RequestSessions>,
++) -> impl ScheduledActionService {
++    let repo = Arc::new(FakeRepo::default());
++    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
++    tokio::spawn(async move { while rx.recv().await.is_some() {} });
++    ScheduledActionServiceImpl::new(
++        Arc::clone(&repo),
++        Arc::new(FakeExecutor::default()),
++        tx,
++        grants(&repo),
++    )
++    .with_event_routines(Rollout(Some(true)))
++    .with_code(Arc::new(Checker::default()), Arc::new(NoCodeUpgrades))
++    .with_draft_hand_backs(hand_backs, sessions)
++}
++
++/// Code-mode invocations by session, as their credentials name them.
++#[derive(Default)]
++struct Invocations(Mutex<HashMap<Uuid, Uuid>>);
++
++#[async_trait::async_trait]
++impl RequestSessions for Invocations {
++    async fn session_of(&self, correlation: Uuid) -> Result<Option<Uuid>> {
++        Ok(self.0.lock().unwrap().get(&correlation).copied())
++    }
++}
++
++fn steps(sources: &[&str]) -> serde_json::Value {
++    json!(
++        sources
++            .iter()
++            .map(|source| json!({ "type": "code", "title": "Make a task", "source": source }))
++            .collect::<Vec<_>>()
++    )
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn only_a_draft_sessions_own_check_is_kept_as_its_answer(pool: PgPool) {
++    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
++    let invocations = Arc::new(Invocations::default());
++    let svc = checking_service(hand_backs.clone(), invocations.clone());
++    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
++    hand_backs
++        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
++        .await
++        .unwrap();
++    invocations.0.lock().unwrap().insert(correlation, session);
++    let config = program_configuration(
++        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++        steps(&["good"]),
++    );
++
++    // Someone else's program can't answer this draft...
++    let stranger = CreationPrincipal::User(
++        MacroUserIdStr::try_from("macro|stranger@macro.com".to_owned()).unwrap(),
++    );
++    svc.check_action(
++        &stranger,
++        config.clone(),
++        Vec::new(),
++        Vec::new(),
++        Some(correlation),
++    )
++    .await
++    .unwrap();
++    // ...nor can a check that isn't from a session.
++    svc.check_action(
++        &user_principal(),
++        config.clone(),
++        Vec::new(),
++        Vec::new(),
++        None,
++    )
++    .await
++    .unwrap();
++    assert_eq!(hand_backs.handed_back(session).await.unwrap().checks, 0);
++
++    svc.check_action(
++        &user_principal(),
++        config,
++        Vec::new(),
++        Vec::new(),
++        Some(correlation),
++    )
++    .await
++    .unwrap();
++    let handed_back = hand_backs.handed_back(session).await.unwrap();
++    assert_eq!(handed_back.checks, 1);
++    assert!(handed_back.check.unwrap().ok);
++}
++
++/// A draft's session, whose turn checks its routine on another replica.
++struct SessionOnAnotherReplica<Check> {
++    replica: Check,
++    invocations: Arc<Invocations>,
++    deleted: Mutex<Vec<AgentSessionId>>,
++}
++
++impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<Check> {
++    async fn validate(
++        &self,
++        _: ValidateRoutineSession,
++    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
++        unreachable!()
++    }
++
++    async fn prepare(
++        &self,
++        command: PrepareRoutineSession,
++    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
++        Ok(PreparedRoutineSession {
++            session_id: command.session_id,
++        })
++    }
++
++    async fn prompt(
++        &self,
++        command: PromptRoutineSession,
++    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
++        // The program's credential names an invocation of this session.
++        let correlation = generate_uuid_v7();
++        self.invocations
++            .0
++            .lock()
++            .unwrap()
++            .insert(correlation, command.action.session_id.as_uuid());
++        let config = program_configuration(
++            json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++            steps(&["good"]),
++        );
++        self.replica
++            .check_action(
++                &CreationPrincipal::User(command.action.owner.clone()),
++                ActionConfiguration {
++                    name: "Bug tasks".into(),
++                    ..config
++                },
++                vec![CreatedItem {
++                    entity_type: entity_kind::EntityType::Database,
++                    entity_id: "bug-log".into(),
++                }],
++                Vec::new(),
++                Some(correlation),
++            )
++            .await
++            .unwrap();
++        Ok(RoutinePromptAccepted {
++            action_id: command.action.action_id,
++            queued: false,
++        })
++    }
++
++    async fn status(
++        &self,
++        _: RoutineSessionAction,
++    ) -> Result<RoutineActionStatus, RoutineSessionError> {
++        Ok(RoutineActionStatus::Succeeded)
++    }
++
++    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
++        Ok(())
++    }
++
++    async fn delete(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
++        self.deleted.lock().unwrap().push(command.session_id);
++        Ok(())
++    }
++}
++
++/// The drafter and the session's check run in different processes: each
++/// replica has its own service and its own store over one database, and
++/// nothing in memory passes between them.
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_check_made_on_one_replica_answers_a_draft_waiting_on_another(pool: PgPool) {
++    let invocations = Arc::new(Invocations::default());
++    // Replica B serves the check route the session's program calls.
++    let replica_b = checking_service(
++        Arc::new(PgDraftHandBacks::new(pool.clone())),
++        invocations.clone(),
++    );
++    // Replica A serves the draft request and waits.
++    let sessions = Arc::new(SessionOnAnotherReplica {
++        replica: replica_b,
++        invocations,
++        deleted: Mutex::new(Vec::new()),
++    });
++    let replica_a = RoutineDrafts::new(
++        Arc::new(Checker::default()),
++        Arc::clone(&sessions),
++        Arc::new(PgDraftHandBacks::new(pool.clone())) as Arc<dyn DraftHandBacks>,
++        DraftAgent {
++            bot: bot_id::MACRO_NEW_BOT_ID,
++            guide: "",
++        },
++    );
++
++    let draft = replica_a
++        .draft(
++            user(),
++            DraftRequest::Routine {
++                description: "every morning make a task".into(),
++            },
++            DraftContext {
++                timezone: "UTC".into(),
++                agent_model: "anthropic/claude-sonnet-5-5".into(),
++                code: true,
++                conditions: false,
++                ignored_workspace: serde::de::IgnoredAny,
++            },
++        )
++        .await
++        .unwrap();
++
++    let Draft::Routine(routine) = draft else {
++        panic!("{draft:?}");
++    };
++    assert_eq!(routine.name, "Bug tasks");
++    assert_eq!(routine.steps[0]["id"], "make_a_task");
++    assert_eq!(
++        routine.created.len(),
++        1,
++        "what the session made crosses too"
++    );
++    assert_eq!(sessions.deleted.lock().unwrap().len(), 1);
++    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM scheduled_action_draft"#)
++        .fetch_one(&pool)
++        .await
++        .unwrap();
++    assert_eq!(left, 0, "the draft's row is gone");
++}
++
++fn app(slug: &str, name: &str) -> AgentMcpServer {
++    AgentMcpServer {
++        app_slug: slug.into(),
++        server_name: name.into(),
++    }
++}
++
++/// A draft's session names the apps its routine needs that its owner hasn't
++/// connected. The check keeps each one once, as an app, never one the
++/// routine already requires, and the draft's row keeps them with the check.
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_drafts_check_keeps_the_apps_it_needs_that_arent_connected(pool: PgPool) {
++    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
++    let invocations = Arc::new(Invocations::default());
++    let svc = checking_service(hand_backs.clone(), invocations.clone());
++    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
++    hand_backs
++        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
++        .await
++        .unwrap();
++    invocations.0.lock().unwrap().insert(correlation, session);
++    let mut config = program_configuration(
++        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++        json!([{ "type": "agent", "model": "m", "instructions": "File the bugs." }]),
++    );
++    config.task["mcp_servers"] = json!([{ "app_slug": "linear", "server_name": "Linear" }]);
++
++    let check = svc
++        .check_action(
++            &user_principal(),
++            config,
++            Vec::new(),
++            vec![
++                app(" github ", " GitHub "),
++                app("github", "GitHub again"),
++                // Required already.
++                app("linear", "Linear"),
++                app("not a slug", "Spaces"),
++                app("notion", ""),
++                app(&"a".repeat(101), "Long"),
++                app("notion", "Notion"),
++            ],
++            Some(correlation),
++        )
++        .await
++        .unwrap();
++
++    let kept = [app("github", "GitHub"), app("notion", "Notion")];
++    assert_eq!(check.missing_apps, kept);
++    let handed_back = hand_backs.handed_back(session).await.unwrap();
++    assert_eq!(handed_back.check.unwrap().missing_apps, kept);
++}

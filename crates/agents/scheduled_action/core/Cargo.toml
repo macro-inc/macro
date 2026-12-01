@@ -6,6 +6,8 @@ publish = false
 
 [features]
 local_auth = ["macro_authorization/local_auth"]
+# Test fakes and helpers other crates in the family test with.
+test-support = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -16,7 +18,6 @@ ai_billing = { workspace = true }
 ai_usage = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-axum = { workspace = true }
 bot_id = { workspace = true }
 bots = { workspace = true, default-features = true, features = ["outbound"] }
 call = { workspace = true, features = ["outbound"] }
@@ -35,6 +36,7 @@ futures = { workspace = true }
 genai_telemetry = { workspace = true }
 github = { workspace = true, features = ["installation_claims"] }
 glob = { workspace = true }
+http = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
 macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
 macro_tower_layers = { workspace = true }
@@ -43,6 +45,7 @@ macro_uuid = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 model_owner = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "testing"] }
 properties = { workspace = true, features = ["outbound"] }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
@@ -59,6 +62,7 @@ tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
 trigger_context = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 

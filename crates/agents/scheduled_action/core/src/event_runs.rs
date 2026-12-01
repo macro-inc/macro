@@ -22,8 +22,9 @@ pub mod admission;
 pub mod condition;
 pub mod dispatch;
 
-#[cfg(test)]
-pub(crate) mod test_support;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
 
 /// Independent of `updated_at`, which execution bookkeeping also changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

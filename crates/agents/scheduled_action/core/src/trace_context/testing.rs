@@ -1,5 +1,7 @@
 //! An OpenTelemetry pipeline for tests that read the spans a flow finished.
 
+#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
 use opentelemetry::trace::{SpanContext, TraceContextExt as _, TracerProvider as _};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
@@ -8,14 +10,14 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 /// Spans recorded on this thread until dropped.
-pub(crate) struct Recorded {
+pub struct Recorded {
     provider: SdkTracerProvider,
     exporter: InMemorySpanExporter,
     _guard: DefaultGuard,
 }
 
 impl Recorded {
-    pub(crate) fn start() -> Self {
+    pub fn start() -> Self {
         opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
         let exporter = InMemorySpanExporter::default();
         let provider = SdkTracerProvider::builder()
@@ -34,7 +36,7 @@ impl Recorded {
     }
 
     /// The finished span named `name`.
-    pub(crate) fn finished(&self, name: &str) -> SpanData {
+    pub fn finished(&self, name: &str) -> SpanData {
         self.provider.force_flush().unwrap();
         self.exporter
             .get_finished_spans()
@@ -45,6 +47,6 @@ impl Recorded {
     }
 }
 
-pub(crate) fn context_of(span: &tracing::Span) -> SpanContext {
+pub fn context_of(span: &tracing::Span) -> SpanContext {
     span.context().span().span_context().clone()
 }
