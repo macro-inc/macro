@@ -1,17 +1,18 @@
 /**
  * The page's controls, for the fallback's model: the check's widget,
- * frames, tiles and sliders, and the one or two buttons that submit it,
- * each with a ref that stays on its element for the run, and the few things
- * done to one by ref (look, click, drag). Nothing else on the page is ever
- * handed out or acted on: only what is inside the check's own frames or
- * container, or a Verify-like button beside its widget, never one whose
- * label reads like buying, paying or deleting. That is decided in the page
- * when a ref is handed out, and again before every action. Reads no page
- * text beyond a short label per control.
+ * frames, tiles and sliders, and the button that submits it, each with a
+ * ref that stays on its element for the run, and the few things done to
+ * one by ref (look, click, drag). Nothing else on the page is ever handed
+ * out or pressed: only what is inside the check's own frames, widget or
+ * puzzle, or a Verify-like button in the widget's form or right beside it,
+ * never one any of whose labels reads like buying, paying or deleting. That
+ * is decided in the page when a ref is handed out, and again at the very
+ * point a click or drag lands, just before it does. Reads no page text
+ * beyond a short label per control.
  */
-import { checkFrameHosts, isCheckFrame } from './detect.ts';
+import { checkFrames, isCheckFrame } from './detect.ts';
 import type { Page } from './page.ts';
-import { puzzleHolders } from './page.ts';
+import { puzzleHolders, tileElements } from './page.ts';
 
 /** The attribute a control's ref is kept in, on the element itself. */
 const refAttribute = 'data-solver-ref';
@@ -21,16 +22,19 @@ export const refPattern = /^[a-z]{6}-\d+$/;
 const labelLength = 40;
 /** Most controls one snapshot lists. */
 const mostControls = 80;
-/** How far from a widget, in CSS pixels, a button still counts as beside it. */
+/** Most candidates read from one frame. */
+const mostPerFrame = 300;
+/** How far from a widget outside any form, in CSS pixels, a button still counts as beside it. */
 const besidePx = 150;
 
 /**
- * Labels of a button beside a widget that submits the check. Whole labels
- * only; `submit` counts only inside the widget's own form.
+ * Labels of a button that submits the check. Whole labels only, and every
+ * label the button has must be one; `submit` counts only in the widget's
+ * own form.
  */
 const submitsCheck =
   /^(verify( me| now| you are human)?|continue|next|confirm|submit|i'?m not a robot|i am not a robot|i'?m (a )?human|i am (a )?human)\W*$/;
-/** Words that make a control never ours, wherever it is: deciding these is a person's. */
+/** Words that make a pressable control never ours, wherever it is: deciding these is a person's. */
 const neverPress =
   /\b(buy|pay|payment|purchase|order|checkout|check out|delete|remove|cancel|unsubscribe|subscribe|subscription|transfer|send|money|donate|withdraw|close account|sign out|log ?out)\b/;
 
@@ -71,13 +75,19 @@ export type Snapshot = {
 /** What the page function below is given. */
 type ClassifyArguments = {
   readonly prefix: string;
-  /** The ref to give an element that has none of this run's yet. */
+  /** Refs this run has given out: any other value with the prefix was planted, and is replaced. */
+  readonly assigned: readonly string[];
+  /** The ref to give an element of ours that has none of this run's yet. */
   readonly nextRef: string;
   readonly attribute: string;
   readonly holders: string;
+  readonly tiles: string;
   /** Whether the element's frame is a check's own. */
   readonly checkFrame: boolean;
-  readonly frameHosts: readonly string[];
+  readonly checkFrames: readonly {
+    readonly host: string;
+    readonly path: string;
+  }[];
   readonly submitsCheck: string;
   readonly neverPress: string;
   readonly besidePx: number;
@@ -91,16 +101,16 @@ type Classified = {
   readonly visible: boolean;
   readonly role: Role;
   readonly label: string;
-  /** Inside the check, or a button that submits it: the only kind handed out or acted on. */
+  /** Inside the check, or the button that submits it: the only kind handed out or pressed. */
   readonly ours: boolean;
   /** Its ref, set only when it is ours. */
   readonly ref?: string;
 };
 
 /**
- * Runs in the page, on one element: its role, its short label, and whether
- * it is one of the check's own controls. Self-contained, as a page function
- * must be.
+ * Runs in the page, on one element (or, for a point that was hit, the
+ * control it belongs to): its role, its short label, and whether it is one
+ * of the check's own controls. Self-contained, as a page function must be.
  */
 const classify = (element: unknown, given: ClassifyArguments): Classified => {
   type Rect = {
@@ -108,8 +118,11 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     readonly right: number;
     readonly top: number;
     readonly bottom: number;
+    readonly width: number;
+    readonly height: number;
   };
   type Node = {
+    readonly tagName: string;
     getAttribute(name: string): string | null;
     setAttribute(name: string, value: string): void;
     matches(selector: string): boolean;
@@ -123,24 +136,101 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     readonly value?: string;
     readonly src?: string;
   };
-  const node = element as Node;
   const { document } = globalThis as unknown as {
-    document: { querySelectorAll(selector: string): ArrayLike<Node> };
+    document: {
+      querySelectorAll(selector: string): ArrayLike<Node>;
+      getElementById(id: string): Node | null;
+    };
   };
+  const pressables =
+    'button, [role="button"], [role="checkbox"], [role="slider"], a[href], input, select, label, summary, [onclick]';
+  const hit = element as Node;
+  // A point that was hit belongs to the control around it.
+  const node =
+    given.role === undefined
+      ? (hit.closest(
+          `${pressables}, [data-sitekey], iframe, ${given.holders}`
+        ) ?? hit)
+      : hit;
   const short = (text: string | null | undefined): string =>
     (text ?? '').replace(/\s+/g, ' ').trim();
-  const label = short(
-    node.getAttribute('aria-label') ??
-      node.getAttribute('alt') ??
-      node.getAttribute('title') ??
-      (node.matches('input') ? node.value : undefined) ??
-      node.textContent
-  );
+  /** Every label a control shows or announces, the accessible name first. */
+  const labelsOf = (control: Node): string[] =>
+    [
+      control.getAttribute('aria-label'),
+      ...(control.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .filter((id) => id !== '')
+        .map((id) => document.getElementById(id)?.textContent ?? ''),
+      control.getAttribute('alt'),
+      control.getAttribute('title'),
+      control.matches('input') ? (control.value ?? null) : null,
+      control.textContent,
+    ]
+      .map(short)
+      .filter((text) => text !== '');
+  const labels = labelsOf(node);
+
+  const visibleBox = (control: Node): boolean => {
+    const box = control.getBoundingClientRect();
+    return (
+      control.getClientRects().length > 0 && box.width > 0 && box.height > 0
+    );
+  };
+  const checkFrameElement = (frame: Node): boolean => {
+    if (!frame.matches('iframe')) return false;
+    try {
+      const url = new URL(frame.src ?? '');
+      return given.checkFrames.some(
+        ({ host, path }) => url.host === host && url.pathname.startsWith(path)
+      );
+    } catch {
+      return false;
+    }
+  };
+  const pageFields =
+    'input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]), select, textarea:not([name$="-response"])';
+  // A widget element that isn't the page's own form or button.
+  const widgetElement = (widget: Node): boolean =>
+    !['FORM', 'BUTTON', 'BODY', 'MAIN', 'HTML'].includes(widget.tagName) &&
+    widget.querySelectorAll(pageFields).length === 0;
+  // A captcha-named element that holds a puzzle and nothing of the page's own.
+  const puzzleElement = (holder: Node): boolean => {
+    if (!holder.matches(given.holders)) return false;
+    if (holder.querySelectorAll(`form, a[href], ${pageFields}`).length > 0)
+      return false;
+    const tiles = holder.querySelectorAll(given.tiles).length;
+    const sliders = holder.querySelectorAll(
+      'input[type="range"], [role="slider"]'
+    ).length;
+    return tiles === 9 || tiles === 16 || sliders > 0;
+  };
+  const puzzleAround = (control: Node): Node | undefined => {
+    let holder = control.closest(given.holders);
+    while (holder !== null) {
+      if (puzzleElement(holder)) return holder;
+      holder = holder.parentElement?.closest(given.holders) ?? null;
+    }
+    return undefined;
+  };
+  const holder = puzzleAround(node);
+  const widgets = Array.from(
+    document.querySelectorAll('[data-sitekey]')
+  ).filter(widgetElement);
+  // The anchor of a check: its widget, or its frame (never reCAPTCHA's challenge popup).
+  const anchors = [
+    ...widgets,
+    ...Array.from(document.querySelectorAll('iframe')).filter(
+      (frame) =>
+        checkFrameElement(frame) && !(frame.src ?? '').includes('/bframe')
+    ),
+  ].filter(visibleBox);
+
   const role: Role =
     given.role ??
     (node.matches('[data-sitekey]')
       ? 'widget'
-      : node.matches(given.holders)
+      : node.matches(given.holders) && puzzleElement(node)
         ? 'puzzle'
         : node.matches('iframe')
           ? 'frame'
@@ -148,40 +238,24 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
             ? 'slider'
             : node.matches('input[type="checkbox"], [role="checkbox"]')
               ? 'checkbox'
-              : 'button');
+              : holder !== undefined &&
+                  (node.matches(given.tiles) ||
+                    node.querySelectorAll(given.tiles).length === 1)
+                ? 'tile'
+                : 'button');
 
-  const checkFrameElement = (frame: Node): boolean => {
-    try {
-      const url = new URL(frame.src ?? '');
-      return given.frameHosts.some((entry) => {
-        const [host, path] = entry.split(' ');
-        return url.host === host && url.pathname.startsWith(path ?? '/');
-      });
-    } catch {
-      return false;
+  const denied = new RegExp(given.neverPress);
+  const submitter = new RegExp(given.submitsCheck);
+  // A click on a control is a click on every control around it: any of them denied denies it.
+  const deniedAround = (): boolean => {
+    let around: Node | null = node;
+    while (around !== null) {
+      if (labelsOf(around).some((text) => denied.test(text.toLowerCase())))
+        return true;
+      around = around.parentElement?.closest(pressables) ?? null;
     }
+    return false;
   };
-  // A captcha-named element is the check's container only when it holds a puzzle.
-  const puzzleHolder = (): Node | undefined => {
-    let holder = node.closest(given.holders);
-    while (holder !== null) {
-      const tiles = holder.querySelectorAll(
-        'img, canvas, [role="gridcell"]'
-      ).length;
-      const sliders = holder.querySelectorAll(
-        'input[type="range"], [role="slider"]'
-      ).length;
-      if (tiles === 9 || tiles === 16 || sliders > 0) return holder;
-      holder = holder.parentElement?.closest(given.holders) ?? null;
-    }
-    return undefined;
-  };
-  const widgets = [
-    ...Array.from(document.querySelectorAll('[data-sitekey]')),
-    ...Array.from(document.querySelectorAll('iframe')).filter(
-      checkFrameElement
-    ),
-  ];
   const gap = (first: Rect, second: Rect): number =>
     Math.max(
       first.left - second.right,
@@ -190,39 +264,54 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
       second.top - first.bottom,
       0
     );
-  const submitter = new RegExp(given.submitsCheck);
-  const words =
-    `${label} ${short(node.textContent)} ${short(node.getAttribute('value'))}`.toLowerCase();
+
   const ours = ((): boolean => {
-    if (new RegExp(given.neverPress).test(words)) return false;
+    const pressed = ['button', 'checkbox', 'slider', 'tile'].includes(role);
+    if (pressed && deniedAround()) return false;
     if (given.checkFrame) return true;
-    if (role === 'frame' && !checkFrameElement(node)) return false;
-    if (puzzleHolder() !== undefined) return true;
-    if (widgets.some((widget) => widget === node || widget.contains(node)))
-      return true;
-    if (role !== 'button') return false;
-    const text = label.toLowerCase();
-    if (!submitter.test(text)) return false;
-    const submit = text.startsWith('submit');
-    const box = node.getBoundingClientRect();
-    return widgets.some((widget) => {
-      const form = widget.closest('form');
-      if (form !== null) return form.contains(node);
-      if (submit) return false;
-      if (widget.parentElement?.contains(node) === true) return true;
-      return gap(widget.getBoundingClientRect(), box) <= given.besidePx;
+    if (role === 'frame') return checkFrameElement(node);
+    if (role === 'widget') return widgetElement(node);
+    if (role === 'puzzle') return true;
+    if (role === 'tile') return holder !== undefined;
+    const inWidget = widgets.some((widget) => widget.contains(node));
+    if (role === 'slider' || role === 'checkbox')
+      return holder !== undefined || inWidget;
+    // A button: every label it has must submit a check.
+    if (
+      labels.length === 0 ||
+      !labels.every((text) => submitter.test(text.toLowerCase()))
+    )
+      return false;
+    if (holder !== undefined || inWidget) return true;
+    // Form membership is structural: a hidden widget's form still counts.
+    const forms = [
+      ...widgets,
+      ...Array.from(document.querySelectorAll('iframe')).filter(
+        checkFrameElement
+      ),
+    ].flatMap((anchor) => {
+      const form = anchor.closest('form');
+      return form === null ? [] : [form];
     });
+    if (forms.length > 0) return forms.some((form) => form.contains(node));
+    if (labels.some((text) => text.toLowerCase().startsWith('submit')))
+      return false;
+    const box = node.getBoundingClientRect();
+    return anchors.some(
+      (anchor) => gap(anchor.getBoundingClientRect(), box) <= given.besidePx
+    );
   })();
+
   let ref: string | undefined;
   if (ours) {
     const kept = node.getAttribute(given.attribute);
-    ref = kept?.startsWith(`${given.prefix}-`) ? kept : given.nextRef;
+    ref = kept !== null && given.assigned.includes(kept) ? kept : given.nextRef;
     node.setAttribute(given.attribute, ref);
   }
   return {
     visible: node.getClientRects().length > 0,
     role,
-    label: label.slice(0, given.labelLength),
+    label: (labels[0] ?? '').slice(0, given.labelLength),
     ours,
     ...(ref === undefined ? {} : { ref }),
   };
@@ -241,7 +330,6 @@ const candidates = [
   'input[type="submit"]',
   'input[type="button"]',
 ].join(', ');
-const tileElements = 'img, canvas, [role="gridcell"]';
 
 const hostOf = (url: string): string => {
   try {
@@ -255,6 +343,16 @@ const hostOf = (url: string): string => {
 const actionMs = 5_000;
 /** Longest drag, either way, in CSS pixels. */
 const mostDrag = 1_000;
+/** Roles a drag may start on. */
+const draggable: ReadonlySet<Role> = new Set([
+  'slider',
+  'tile',
+  'puzzle',
+  'frame',
+]);
+
+/** A point in the page's viewport, in CSS pixels of its main frame. */
+export type Point = { readonly x: number; readonly y: number };
 
 /** One run's view of the page's controls. */
 export type Controls = {
@@ -264,59 +362,51 @@ export type Controls = {
   readonly roleOf: (ref: string) => Role | undefined;
   /** A PNG of the control, as base64; undefined when the ref names nothing of ours. */
   readonly screenshot: (ref: string) => Promise<string | undefined>;
-  /** Clicks the control; false when the ref names nothing of ours. */
+  /** Clicks the control; false when the ref names nothing of ours, or something else would take the click. */
   readonly click: (ref: string) => Promise<boolean>;
-  /** Drags from the control's centre by `dx`, `dy`; false when the ref names nothing of ours or has no box. */
+  /** Drags a slider, tile, puzzle or check frame from its centre by `dx`, `dy`; false otherwise. */
   readonly drag: (ref: string, dx: number, dy: number) => Promise<boolean>;
-  /** Whether the element at a point of the page is one of the check's own: what a clicker must ask before each click. */
-  readonly mayClickAt: (point: {
-    readonly x: number;
-    readonly y: number;
-  }) => Promise<boolean>;
+  /** Clicks a point only if what is there is one of the check's own controls: a clicker's only way to click. */
+  readonly clickAt: (point: Point) => Promise<boolean>;
 };
 
 export const controlsOf = (page: Page): Controls => {
-  // A prefix the page can't guess, so refs it plants are never ours.
+  // A prefix the page can't guess before it sees one.
   const prefix = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
     String.fromCharCode(97 + (byte % 26))
   ).join('');
   let next = 0;
+  const assigned = new Set<string>();
   const issued = new Map<string, Role>();
   type Frame = ReturnType<Page['frames']>[number];
   type Handle = NonNullable<Awaited<ReturnType<Frame['$']>>>;
 
-  const given = (frame: Frame, role?: Role): ClassifyArguments => ({
-    prefix,
-    nextRef: `${prefix}-${next}`,
-    attribute: refAttribute,
-    holders: puzzleHolders,
-    checkFrame: isCheckFrame(frame.url()),
-    frameHosts: checkFrameHosts.map((host) =>
-      [
-        'www.google.com',
-        'google.com',
-        'www.recaptcha.net',
-        'recaptcha.net',
-      ].includes(host)
-        ? `${host} /recaptcha/`
-        : `${host} /`
-    ),
-    submitsCheck: submitsCheck.source,
-    neverPress: neverPress.source,
-    besidePx,
-    labelLength,
-    ...(role === undefined ? {} : { role }),
-  });
-
-  /** Classifies one element; a new ref it took moves the counter on. */
+  /** Classifies one element; a ref it newly took is kept as this run's. */
   const look = async (
     frame: Frame,
     handle: Handle,
     role?: Role
   ): Promise<Classified> => {
     const nextRef = `${prefix}-${next}`;
-    const seen = await handle.evaluate(classify, given(frame, role));
-    if (seen.ref === nextRef) next += 1;
+    const seen = await handle.evaluate(classify, {
+      prefix,
+      assigned: [...assigned],
+      nextRef,
+      attribute: refAttribute,
+      holders: puzzleHolders,
+      tiles: tileElements,
+      checkFrame: isCheckFrame(frame.url()),
+      checkFrames,
+      submitsCheck: submitsCheck.source,
+      neverPress: neverPress.source,
+      besidePx,
+      labelLength,
+      ...(role === undefined ? {} : { role }),
+    });
+    if (seen.ref === nextRef) {
+      next += 1;
+      assigned.add(nextRef);
+    }
     return seen;
   };
 
@@ -348,12 +438,58 @@ export const controlsOf = (page: Page): Controls => {
     return undefined;
   };
 
+  /**
+   * Whether what is at `point` now is one of the check's own controls and,
+   * when `expected` is given, that control or inside it. A point on a
+   * check's own frame is the check's.
+   */
+  const ownsPoint = async (
+    { x, y }: Point,
+    expected?: Handle
+  ): Promise<boolean> => {
+    const frame = page.mainFrame();
+    const atPoint = await frame.evaluateHandle(
+      (point) =>
+        (
+          globalThis as unknown as {
+            document: { elementFromPoint(x: number, y: number): unknown };
+          }
+        ).document.elementFromPoint(point.x, point.y),
+      { x, y }
+    );
+    const hit = atPoint.asElement();
+    if (hit === null) return false;
+    const inner = await hit.contentFrame();
+    if (inner !== null) return isCheckFrame(inner.url());
+    if (!(await look(frame, hit)).ours) return false;
+    if (expected === undefined) return true;
+    return hit.evaluate(
+      (target, around) =>
+        (around as { contains(other: unknown): boolean }).contains(target),
+      expected
+    );
+  };
+
+  const centre = async (handle: Handle): Promise<Point | undefined> => {
+    const box = await handle.boundingBox();
+    return box === null
+      ? undefined
+      : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
   const snapshot = async (): Promise<Snapshot> => {
     const frames = page.frames();
     const controls: Control[] = [];
     for (const frame of frames) {
+      let handles: Handle[];
       try {
-        for (const handle of await frame.$$(candidates)) {
+        handles = (await frame.$$(candidates)).slice(0, mostPerFrame);
+      } catch {
+        // A frame that went away lists nothing.
+        continue;
+      }
+      for (const handle of handles) {
+        try {
           const seen = await look(frame, handle);
           if (!seen.visible || !seen.ours || seen.ref === undefined) continue;
           controls.push({ ref: seen.ref, role: seen.role, label: seen.label });
@@ -361,14 +497,15 @@ export const controlsOf = (page: Page): Controls => {
           for (const [tile, image] of (
             await handle.$$(tileElements)
           ).entries()) {
-            const pressed = (await image.evaluateHandle(
-              (element: unknown) =>
-                (
-                  element as {
-                    closest(selector: string): unknown;
-                  }
-                ).closest('button, [role="button"]') ?? element
-            )) as Handle;
+            const pressed = (
+              await image.evaluateHandle(
+                (element) =>
+                  (element as { closest(selector: string): unknown }).closest(
+                    'button, [role="button"]'
+                  ) ?? element
+              )
+            ).asElement();
+            if (pressed === null) continue;
             const tileSeen = await look(frame, pressed, 'tile');
             if (tileSeen.ours && tileSeen.ref !== undefined)
               controls.push({
@@ -378,9 +515,9 @@ export const controlsOf = (page: Page): Controls => {
                 tile,
               });
           }
+        } catch {
+          // An element that went away lists nothing.
         }
-      } catch {
-        // A frame that went away or can't be read lists nothing more.
       }
     }
     // A tile's button is listed once, as the tile.
@@ -422,45 +559,40 @@ export const controlsOf = (page: Page): Controls => {
     click: async (ref) => {
       const element = await elementOf(ref);
       if (element === undefined) return false;
-      await element.click({ timeout: actionMs });
+      // Scrolled in and ready, without clicking; then the point is checked and clicked at once.
+      await element.click({ trial: true, timeout: actionMs });
+      const point = await centre(element);
+      if (point === undefined || !(await ownsPoint(point, element)))
+        return false;
+      await page.mouse.click(point.x, point.y);
       return true;
     },
     drag: async (ref, dx, dy) => {
+      const role = issued.get(ref);
+      if (role === undefined || !draggable.has(role)) return false;
       const element = await elementOf(ref);
       if (element === undefined) return false;
       await element.scrollIntoViewIfNeeded({ timeout: actionMs });
-      const box = await element.boundingBox();
-      if (box === null) return false;
+      const start = await centre(element);
+      if (start === undefined || !(await ownsPoint(start, element)))
+        return false;
       const clamp = (value: number) =>
         Math.max(-mostDrag, Math.min(mostDrag, value));
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      await page.mouse.move(x, y);
+      await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       try {
-        await page.mouse.move(x + clamp(dx), y + clamp(dy), { steps: 12 });
+        await page.mouse.move(start.x + clamp(dx), start.y + clamp(dy), {
+          steps: 12,
+        });
       } finally {
         await page.mouse.up();
       }
       return true;
     },
-    mayClickAt: async ({ x, y }) => {
-      const frame = page.mainFrame();
-      const atPoint = await frame.evaluateHandle(
-        ({ x, y }) =>
-          (
-            globalThis as unknown as {
-              document: { elementFromPoint(x: number, y: number): unknown };
-            }
-          ).document.elementFromPoint(x, y),
-        { x, y }
-      );
-      const element = atPoint.asElement();
-      if (element === null) return false;
-      // A point inside a check's own frame is the check's.
-      const inner = await element.contentFrame();
-      if (inner !== null) return isCheckFrame(inner.url());
-      return (await look(frame, element as Handle)).ours;
+    clickAt: async (point) => {
+      if (!(await ownsPoint(point))) return false;
+      await page.mouse.click(point.x, point.y);
+      return true;
     },
   };
 };

@@ -600,7 +600,7 @@ test.skipIf(!available)(
 );
 
 test.skipIf(!available)(
-  'a day with room for the fallback runs it',
+  "a day with exactly the fallback's worst case left runs it",
   async () => {
     await open('/recaptcha-hidden-callback');
     const ledger = fileLedger({
@@ -611,7 +611,7 @@ test.skipIf(!available)(
     await ledger.add(Temporal.PlainDate.from('2026-01-05'), {
       at: '2026-01-05T09:00:00Z',
       event: 'conversations',
-      costUsd: 49,
+      costUsd: 49.7,
     });
     const { answer, faux } = await solveWithFallback(
       [
@@ -649,12 +649,14 @@ test.skipIf(!available)(
   "only the check's own controls are handed out or pressed: Buy now, Delete account, another form's Submit and forged or copied refs are all refused, and Verify still clears it",
   async () => {
     await open('/check-among-buttons');
+    let handedOut: string[][] = [];
     const { answer, spans } = await solveWithFallback([
       fauxAssistantMessage(fauxToolCall('snapshot', {}), {
         stopReason: 'toolUse',
       }),
       (context) => {
         const { controls } = firstSnapshot(context);
+        handedOut = controls.map(({ role, label }) => [role, label]);
         const [prefix] = (controls[0]?.ref ?? 'absent-0').split('-');
         return fauxAssistantMessage(
           [
@@ -681,6 +683,11 @@ test.skipIf(!available)(
     ]);
     expect(answer.outcome).toBe('solved');
     expect(await pageUrl()).toBe('/welcome');
+    // Only the widget and Verify were ever handed out.
+    expect(handedOut).toEqual([
+      ['widget', ''],
+      ['button', 'Verify'],
+    ]);
     // The welcome page carries what the old page's other buttons did: nothing.
     const pressed = await withCurrentPage(endpoint, (page) =>
       page.evaluate(

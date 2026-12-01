@@ -160,8 +160,10 @@ export const sideRuns = ({
   readonly cwd: string;
 }): SideRun => {
   return async (call) => {
-    // Checked before anything starts: a run that could cross the day's cap never does.
-    if ((await room()) < call.worstCaseUsd)
+    // Checked before anything starts, against what has finished: like a
+    // wake's check (`budget.ts`), runs in flight can still take the day over.
+    // Within a millionth of a dollar is room enough: the ledger sums floats.
+    if ((await room()) + 1e-6 < call.worstCaseUsd)
       return { end: 'overBudget', turns: 0, costUsd: 0, spent: true };
     let turns = 0;
     let costUsd = 0;

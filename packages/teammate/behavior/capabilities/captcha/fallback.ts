@@ -44,8 +44,8 @@ export type FallbackConfig = {
 export type Clicker = (subgoal: {
   readonly goal: string;
   readonly signal: AbortSignal;
-  /** Asked before every click: only a point on the check's own controls may be clicked. */
-  readonly mayClickAt: Controls['mayClickAt'];
+  /** The clicker's only way to click: it clicks a point only when what is there is one of the check's own controls. */
+  readonly clickAt: Controls['clickAt'];
 }) => Promise<{ readonly outcome: 'done' | 'failed' }>;
 
 export type FallbackPorts = {
@@ -530,7 +530,7 @@ const drive = async (
               if (clicker === undefined) return said('missing', 'No clicker.');
               const result = await clicker({
                 goal: input.goal,
-                mayClickAt: controls.mayClickAt,
+                clickAt: controls.clickAt,
                 signal:
                   toolSignal === undefined
                     ? signal

@@ -27,24 +27,22 @@ export const fallbackModel = {
 } as const;
 
 /**
- * A turn's worst case for the default model: about 20k tokens in (snapshots
- * and a few screenshots) and 2k out, rounded up.
+ * The default model's worst-case turn: about 20k tokens in (snapshots and
+ * a few screenshots) and 2k out, rounded up.
  */
 export const fallbackTurnUsd = 0.05;
 
 export const captchaConfig = ({
   config,
   join,
-  model = fallbackModel,
-  turnUsd = fallbackTurnUsd,
+  fallback = { model: fallbackModel, turnUsd: fallbackTurnUsd },
 }: {
   readonly config: Pick<Config, 'home'>;
   readonly join: (...parts: readonly string[]) => string;
-  /** The fallback's model, and the most one of its turns can cost. */
-  readonly model?: FallbackConfig['model'];
-  readonly turnUsd?: number;
+  /** Another model for the fallback, given with its own worst-case turn cost: the two change together. */
+  readonly fallback?: Pick<FallbackConfig, 'model' | 'turnUsd'>;
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
-  fallback: { model, timeoutMs: 60_000, maxTurns: 6, turnUsd },
+  fallback: { ...fallback, timeoutMs: 60_000, maxTurns: 6 },
 });

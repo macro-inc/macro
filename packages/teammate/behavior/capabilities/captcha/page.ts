@@ -99,7 +99,7 @@ const markerNames = [
 export const puzzleHolders =
   '[id*="captcha" i], [class*="captcha" i], [aria-label*="captcha" i]';
 const sliderElements = 'input[type="range"], [role="slider"]';
-const tileElements = 'img, canvas, [role="gridcell"]';
+export const tileElements = 'img, canvas, [role="gridcell"]';
 
 type RawWidget = {
   readonly className: string;

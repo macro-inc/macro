@@ -243,21 +243,24 @@ const interstitial = (facts: PageFacts, page: URL | undefined): boolean =>
   facts.markers.includes('cf-chl-widget') ||
   (page?.searchParams.has('__cf_chl_rt_tk') ?? false);
 
-/** Hosts whose frames are a check's own: everything in one belongs to the check. */
-export const checkFrameHosts: readonly string[] = [
-  ...recaptchaHosts,
-  'challenges.cloudflare.com',
-  'hcaptcha.com',
-  'newassets.hcaptcha.com',
+/** Where a check's own frames live, as host and path prefix: everything in one belongs to the check. */
+export const checkFrames: readonly {
+  readonly host: string;
+  readonly path: string;
+}[] = [
+  ...[...recaptchaHosts].map((host) => ({ host, path: '/recaptcha/' })),
+  { host: 'challenges.cloudflare.com', path: '/' },
+  { host: 'hcaptcha.com', path: '/' },
+  { host: 'newassets.hcaptcha.com', path: '/' },
 ];
 
 /** Whether a frame at `url` is a check's own: reCAPTCHA's (under `/recaptcha/`), Turnstile's or hCaptcha's. */
 export const isCheckFrame = (url: string): boolean => {
   const frame = parsed(url);
   if (frame === undefined) return false;
-  if (recaptchaHosts.has(frame.host))
-    return frame.pathname.startsWith('/recaptcha/');
-  return checkFrameHosts.includes(frame.host);
+  return checkFrames.some(
+    ({ host, path }) => frame.host === host && frame.pathname.startsWith(path)
+  );
 };
 
 /** What check, if any, the page shows. */

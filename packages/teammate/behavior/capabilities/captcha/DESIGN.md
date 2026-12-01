@@ -36,18 +36,21 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   optional `clicker` port, and `done`): no bash, files or repository. Each tool checks the owner's
   take-over first, and a take-over stops the run. It drives the tab the check was found on.
 - **Only the check's own controls** (`controls.ts`). A ref is handed out only for an element inside
-  the check's own frames, its widget or its puzzle container, or for a button beside the widget (same
-  form or container, or within 150 px) whose whole label submits a check (Verify, Continue, Next,
-  Confirm, I'm not a robot; Submit only in the widget's own form). A deny list wins everywhere: buy,
-  pay, order, checkout, delete, remove, cancel, subscribe, transfer, send, money and the like. The
-  same test runs again in the page before every click, drag or screenshot, so a ref the page copied
-  onto another element gets nothing; refs carry a per-run prefix and only handed-out ones are looked
-  up. A clicker port must ask `mayClickAt` before each click. The solver gets only a puzzle's, tile's,
-  widget's or slider's picture.
+  the check's own frames, its widget (a `data-sitekey` element that isn't the page's form or button
+  and holds no page fields) or its puzzle (a captcha-named element holding a 9- or 16-tile grid or a
+  slider and no form, link or page field), or for a button every label of which submits a check
+  (Verify, Continue, Next, Confirm, I'm not a robot) and that sits in the widget's form, or, with no
+  form, within 150 px of a visible widget; Submit counts only in the widget's form. A deny list wins
+  over every label of the control and every control around it: buy, pay, order, checkout, delete,
+  remove, cancel, subscribe, transfer, send, money and the like. Before every click or drag, the
+  point it lands on is checked the same way and must be the control (or a check frame), then
+  clicked at once; drags start only on a slider, tile, puzzle or check frame. A ref the page copies
+  or plants gets nothing. A clicker port can only click through `clickAt`, which checks the same.
+  The solver gets only a puzzle's, tile's, widget's or slider's picture.
 - **Budget first.** Before the run, the owner's day must have room for its worst case (6 turns times
-  `config.fallback.turnUsd`, an estimate for the configured model); otherwise it never starts and
-  the answer is `budgetExceeded` (`daily`), handed off as usual. What a run spends is still recorded
-  after.
+  `config.fallback.turnUsd`, an estimate set together with the model); otherwise it never starts and
+  the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's check, it reads what
+  has finished, so runs in flight can still take the day over. What a run spends is recorded after.
 - **Code decides the outcome.** The model's words decide nothing: the page is looked at after, as
   the plain solve does (a check that looks gone is read twice), and a failure hands off with a typed
   `why`. A fallback that throws leaves the plain outcome standing.
