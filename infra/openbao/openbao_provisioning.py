@@ -11,24 +11,23 @@ only what is missing, verifies what exists, and never writes to a healthy team.
 
 from dataclasses import dataclass, field
 import json
+from pathlib import Path
 import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request
 
-SERVICE_POLICY = '\n'.join((
-    'path "passwords/data/*" { capabilities = ["create", "read", "update"] }',
-    'path "passwords/metadata/*" { capabilities = ["read"] }',
-    'path "passwords/destroy/*" { capabilities = ["update"] }',
-    'path "totp/keys/*" { capabilities = ["create", "update", "delete"] }',
-    'path "totp/code/*" { capabilities = ["read"] }',
-))
+# What a team vault contains: the single source of truth, also embedded by the
+# Rust provisioner. Role bodies omit `bound_claims`; `team_role` adds the team.
+TEAM_VAULT_SPEC = json.loads((Path(__file__).parent / "team_vault_spec.json").read_text())
+SERVICE_POLICY = TEAM_VAULT_SPEC["service_policy"]
+KV_CONFIG = TEAM_VAULT_SPEC["kv_config"]
 LIFECYCLE_MOUNT = "macro-lifecycle"
-LIFECYCLE_POLICY = "passwords-lifecycle"
+# The templated policy `bootstrap_root` writes, which each lifecycle role grants.
+LIFECYCLE_POLICY = TEAM_VAULT_SPEC["lifecycle_role"]["token_policies"][0]
 PROVISIONER_MOUNT = "macro-provisioner"
 PROVISIONER_ROLE = "provisioner"
 PROVISIONER_POLICY = "openbao-provisioner"
 PROVISIONER_SUBJECT = "macro-openbao-provisioner"
-KV_CONFIG = {"max_versions": "100", "cas_required": True}
 # OpenBao 2.7.2 `allowed_parameters` never matches JSON numbers, so the scoped
 # provisioner sends every number as a string (OpenBao parses both forms).
 NO_LEEWAY = {"clock_skew_leeway": "-1", "expiration_leeway": "-1", "not_before_leeway": "-1"}
@@ -158,34 +157,25 @@ def jwt_config(public_keys, issuer, algorithms):
     }
 
 
+def team_role(body, bound_claims):
+    """A spec role body with `bound_claims` after `bound_audiences`, the order
+    the provisioner policy pins its parameters in."""
+    role = {}
+    for key, value in body.items():
+        role[key] = value
+        if key == "bound_audiences":
+            role["bound_claims"] = bound_claims
+    return role
+
+
 def service_role(team_id):
-    return {
-        "role_type": "jwt",
-        "user_claim": "sub",
-        "bound_subject": "macro-passwords-service",
-        "bound_audiences": ["macro-passwords"],
-        "bound_claims": {"team_id": str(team_id)},
-        "claim_mappings": {"audit_id": "audit_id"},
-        **NO_LEEWAY,
-        "token_policies": ["passwords-service"],
-        **SHORT_TOKEN,
-    }
+    return team_role(TEAM_VAULT_SPEC["service_role"], {"team_id": str(team_id)})
 
 
 def lifecycle_role(team_id):
     # `user_claim=team_id` makes the team ID the entity alias name, which the
     # templated `passwords-lifecycle` policy turns into the one deletable namespace.
-    return {
-        "role_type": "jwt",
-        "user_claim": "team_id",
-        "bound_subject": "macro-passwords-lifecycle",
-        "bound_audiences": ["macro-passwords-lifecycle"],
-        "bound_claims": {"team_id": str(team_id)},
-        "claim_mappings": {"audit_id": "audit_id"},
-        **NO_LEEWAY,
-        "token_policies": [LIFECYCLE_POLICY],
-        **SHORT_TOKEN,
-    }
+    return team_role(TEAM_VAULT_SPEC["lifecycle_role"], {"team_id": str(team_id)})
 
 
 def provisioner_role():
@@ -439,6 +429,29 @@ def hcl_list(values):
     return "[" + ", ".join(json.dumps(value) for value in values) + "]"
 
 
+def pinned_value(value):
+    """One `allowed_parameters` entry: the only value a parameter may take.
+
+    Strings and booleans pin themselves, lists pin as a whole list (nested), and
+    maps (`bound_claims`, `claim_mappings`) are left open as `[]`.
+    """
+    if isinstance(value, bool):
+        return "[true]" if value else "[false]"
+    if isinstance(value, str):
+        return f"[{json.dumps(value)}]"
+    if isinstance(value, list):
+        return f"[{hcl_list(value)}]"
+    if isinstance(value, dict):
+        return "[]"
+    raise TypeError(f"cannot pin a {type(value).__name__}; the spec sends numbers as strings")
+
+
+def pinned_role(body):
+    """The `allowed_parameters` lines pinning a spec role body, team left open."""
+    role = team_role(body, {})
+    return "".join(f'    "{key}" = {pinned_value(value)}\n' for key, value in role.items())
+
+
 def render_provisioner_policy(issuer, public_keys, algorithms):
     """The scoped provisioner's root policy, with the trusted keys and issuer pinned.
 
@@ -446,27 +459,9 @@ def render_provisioner_policy(issuer, public_keys, algorithms):
     lists are pinned nested (`[["a", "b"]]`). A key rotation re-renders this.
     """
     keys = hcl_list([pem(key) for key in public_keys])
-    pinned_service_role = (
-        '    "role_type" = ["jwt"]\n'
-        '    "user_claim" = ["sub"]\n'
-        '    "bound_subject" = ["macro-passwords-service"]\n'
-        '    "bound_audiences" = [["macro-passwords"]]\n'
-        '    "bound_claims" = []\n'
-        '    "claim_mappings" = []\n'
-        '    "clock_skew_leeway" = ["-1"]\n'
-        '    "expiration_leeway" = ["-1"]\n'
-        '    "not_before_leeway" = ["-1"]\n'
-        '    "token_policies" = [["passwords-service"]]\n'
-        '    "token_no_default_policy" = [true]\n'
-        '    "token_ttl" = ["60s"]\n'
-        '    "token_max_ttl" = ["60s"]\n'
-        '    "token_explicit_max_ttl" = ["60s"]\n'
-    )
-    pinned_lifecycle_role = (pinned_service_role
-        .replace('["sub"]', '["team_id"]')
-        .replace("macro-passwords-service", "macro-passwords-lifecycle")
-        .replace('[["macro-passwords"]]', '[["macro-passwords-lifecycle"]]')
-        .replace('[["passwords-service"]]', f'[["{LIFECYCLE_POLICY}"]]'))
+    pinned_service_role = pinned_role(TEAM_VAULT_SPEC["service_role"])
+    pinned_lifecycle_role = pinned_role(TEAM_VAULT_SPEC["lifecycle_role"])
+    pinned_kv_config = ", ".join(f'"{key}" = {pinned_value(value)}' for key, value in KV_CONFIG.items())
     return f'''# Rendered by openbao_provisioning.render_provisioner_policy; do not edit.
 # Root may hold only team-* child namespaces: `+/` matches every child.
 path "sys/audit" {{ capabilities = ["read", "sudo"] }}
@@ -478,6 +473,9 @@ path "auth/{LIFECYCLE_MOUNT}/role/team-*" {{
   allowed_parameters = {{
 {pinned_lifecycle_role}  }}
 }}
+# The provisioner reads the trusted document storage service keys, issuer, and
+# algorithms from here (public keys only); it cannot write them.
+path "auth/{LIFECYCLE_MOUNT}/config" {{ capabilities = ["read"] }}
 path "+/sys/mounts" {{ capabilities = ["read"] }}
 path "+/sys/mounts/passwords" {{
   capabilities = ["create", "update"]
@@ -489,7 +487,7 @@ path "+/sys/mounts/totp" {{
 }}
 path "+/passwords/config" {{
   capabilities = ["create", "update", "read"]
-  allowed_parameters = {{ "max_versions" = ["100"], "cas_required" = [true] }}
+  allowed_parameters = {{ {pinned_kv_config} }}
 }}
 path "+/sys/auth" {{ capabilities = ["read", "sudo"] }}
 path "+/sys/auth/macro" {{

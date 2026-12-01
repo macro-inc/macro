@@ -17,12 +17,21 @@ and `--provisioner-issuer`, the scoped provisioner's identity: JWT mount
 
 That policy (`render_provisioner_policy`) lets the provisioner create `team-*`
 namespaces and set up their mounts, JWT auth, policy, and roles with every
-parameter pinned, including the trusted public keys and issuer. It cannot read
-or write values, delete anything, or write root policies. `+/` matches every
+parameter pinned, including the trusted public keys and issuer. It may read
+`auth/macro-lifecycle/config`, where it finds those keys (public only), the
+issuer, and the algorithms. It cannot read or write values, delete anything, or
+write root policies. `+/` matches every
 child namespace, so root must hold only `team-*` children. OpenBao 2.7.2 matches
 a list parameter only against a whole allowed list, and never matches JSON
 numbers, so the policy pins nested lists and the provisioning sends numbers as
 strings.
+
+`team_vault_spec.json` is the source of truth for what a team vault holds: the
+KV config, the `passwords-service` policy, and the service and lifecycle role
+bodies (code adds each role's `team_id` bound claim). The Python tools load it,
+and the Rust provisioner service will embed it. The provisioner policy pins its
+values, so change the spec only together with re-running `bootstrap_root` with
+the provisioner key on every vault.
 
 The provisioner calls `provision_team(..., overwrite=False)`: it creates only
 what is missing (the lifecycle role before the namespace, so every namespace is

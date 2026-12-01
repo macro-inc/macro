@@ -193,6 +193,90 @@ class CreateOnly(unittest.TestCase):
         self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
         self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
 
+    def test_provisioner_policy_pins_the_team_vault_spec(self):
+        """The pinned role, KV, and policy parameters come from team_vault_spec.json;
+        this is the rendering for the current spec, byte for byte."""
+        from openbao_provisioning import render_provisioner_policy
+        policy = render_provisioner_policy("issuer", ["-----BEGIN PUBLIC KEY-----\nold\n", "new\n"], ["RS256", "ES256"])
+        self.assertEqual(policy, r'''# Rendered by openbao_provisioning.render_provisioner_policy; do not edit.
+# Root may hold only team-* child namespaces: `+/` matches every child.
+path "sys/audit" { capabilities = ["read", "sudo"] }
+path "sys/namespaces" { capabilities = ["list"] }
+# OpenBao 2.7.2 treats every namespace POST as an update, so create alone is denied.
+path "sys/namespaces/team-*" { capabilities = ["create", "update", "read"] }
+path "auth/macro-lifecycle/role/team-*" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = {
+    "role_type" = ["jwt"]
+    "user_claim" = ["team_id"]
+    "bound_subject" = ["macro-passwords-lifecycle"]
+    "bound_audiences" = [["macro-passwords-lifecycle"]]
+    "bound_claims" = []
+    "claim_mappings" = []
+    "clock_skew_leeway" = ["-1"]
+    "expiration_leeway" = ["-1"]
+    "not_before_leeway" = ["-1"]
+    "token_policies" = [["passwords-lifecycle"]]
+    "token_no_default_policy" = [true]
+    "token_ttl" = ["60s"]
+    "token_max_ttl" = ["60s"]
+    "token_explicit_max_ttl" = ["60s"]
+  }
+}
+# The provisioner reads the trusted document storage service keys, issuer, and
+# algorithms from here (public keys only); it cannot write them.
+path "auth/macro-lifecycle/config" { capabilities = ["read"] }
+path "+/sys/mounts" { capabilities = ["read"] }
+path "+/sys/mounts/passwords" {
+  capabilities = ["create", "update"]
+  allowed_parameters = { "type" = ["kv"], "options" = [] }
+}
+path "+/sys/mounts/totp" {
+  capabilities = ["create", "update"]
+  allowed_parameters = { "type" = ["totp"], "options" = [] }
+}
+path "+/passwords/config" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = { "max_versions" = ["100"], "cas_required" = [true] }
+}
+path "+/sys/auth" { capabilities = ["read", "sudo"] }
+path "+/sys/auth/macro" {
+  capabilities = ["create", "update", "sudo"]
+  allowed_parameters = { "type" = ["jwt"] }
+}
+path "+/auth/macro/config" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = {
+    "jwt_validation_pubkeys" = [["-----BEGIN PUBLIC KEY-----\nold", "new"]]
+    "bound_issuer" = ["issuer"]
+    "jwt_supported_algs" = [["RS256", "ES256"]]
+  }
+}
+path "+/sys/policies/acl/passwords-service" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = { "policy" = ["path \"passwords/data/*\" { capabilities = [\"create\", \"read\", \"update\"] }\npath \"passwords/metadata/*\" { capabilities = [\"read\"] }\npath \"passwords/destroy/*\" { capabilities = [\"update\"] }\npath \"totp/keys/*\" { capabilities = [\"create\", \"update\", \"delete\"] }\npath \"totp/code/*\" { capabilities = [\"read\"] }"] }
+}
+path "+/auth/macro/role/passwords-service" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = {
+    "role_type" = ["jwt"]
+    "user_claim" = ["sub"]
+    "bound_subject" = ["macro-passwords-service"]
+    "bound_audiences" = [["macro-passwords"]]
+    "bound_claims" = []
+    "claim_mappings" = []
+    "clock_skew_leeway" = ["-1"]
+    "expiration_leeway" = ["-1"]
+    "not_before_leeway" = ["-1"]
+    "token_policies" = [["passwords-service"]]
+    "token_no_default_policy" = [true]
+    "token_ttl" = ["60s"]
+    "token_max_ttl" = ["60s"]
+    "token_explicit_max_ttl" = ["60s"]
+  }
+}
+''')
+
 
 class KeySwitch(unittest.TestCase):
     """Trusting several keys and algorithms, so the signer can change without an outage."""

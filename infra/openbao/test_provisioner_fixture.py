@@ -19,7 +19,7 @@ from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
 from openbao_provisioning import (
-    DeadlineExceeded, Incompatible, NoRedirect, OpenBaoClient, OpenBaoRequestError,
+    DeadlineExceeded, Incompatible, LIFECYCLE_MOUNT, NoRedirect, OpenBaoClient, OpenBaoRequestError,
     PROVISIONER_MOUNT, PROVISIONER_ROLE, PROVISIONER_SUBJECT,
     bootstrap_root, inspect_team, lifecycle_role, provision_team, service_role,
 )
@@ -131,6 +131,13 @@ class ProvisionerFixture(unittest.TestCase):
         _, auth = self.provisioner()
         self.assertEqual(auth["policies"], ["openbao-provisioner"])
         self.assertLessEqual(auth["lease_duration"], 60)
+
+    def test_provisioner_reads_the_trusted_keys_from_the_lifecycle_config(self):
+        provisioner, _ = self.provisioner()
+        config = provisioner.request("GET", f"auth/{LIFECYCLE_MOUNT}/config")["data"]
+        self.assertEqual([key.strip() for key in config["jwt_validation_pubkeys"]], [self.service_key.public.strip()])
+        self.assertEqual(config["bound_issuer"], ISSUER)
+        self.assertEqual(config["jwt_supported_algs"], ALGORITHMS)
 
     def test_unknown_team_inspects_absent(self):
         self.assertEqual(self.inspect(uuid4()), "absent")
@@ -287,7 +294,7 @@ class ProvisionerFixture(unittest.TestCase):
             ("PUT", "sys/policies/acl/escalate", {"policy": 'path "*" { capabilities = ["sudo"] }'}, None),
             ("PUT", "sys/policies/acl/openbao-provisioner", {"policy": 'path "*" { capabilities = ["sudo"] }'}, None),
             ("POST", "sys/auth/other", {"type": "jwt"}, None),
-            ("POST", "auth/macro-lifecycle/config", pinned_config, None),
+            ("POST", f"auth/{LIFECYCLE_MOUNT}/config", pinned_config, None),
             ("POST", f"auth/macro-lifecycle/role/{ns}", {"token_policies": ["default"], "role_type": "jwt",
                                                          "user_claim": "team_id"}, None),
             ("POST", "auth/macro-lifecycle/role/other", {"role_type": "jwt", "user_claim": "team_id"}, None),

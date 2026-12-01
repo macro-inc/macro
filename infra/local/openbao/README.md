@@ -94,8 +94,8 @@ initializing and provisioning the persistent vault. Postgres metadata cannot
 recover secret values. Keep Postgres and every other stack volume intact.
 
 Each `team-<uuid>` namespace contains `passwords` (KV v2, CAS required, 100 versions),
-`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only RS256 JWTs
-from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
+`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only JWTs signed
+with the configured algorithms (ES256 locally) from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
 and a matching `team_id`. It issues 60-second tokens with only `passwords-service`
 policy and no default policy. The values policy grants KV data create/read/update,
 metadata read, version destroy, TOTP key create/update/delete and code read only.

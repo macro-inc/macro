@@ -12,9 +12,13 @@ replaces secret values.
 
 ## Start here
 
+- `team_vault_spec.json`: the source of truth for what a team vault holds (KV
+  config, `passwords-service` policy, service and lifecycle role bodies without
+  `bound_claims`). Python loads it; the Rust provisioner service will embed it.
 - `openbao_provisioning.py`: the client, `provision_team` (create-only with
   `overwrite=False`, re-apply with `True`), `inspect_team`, `bootstrap_root`,
-  and `render_provisioner_policy`. It never chooses an address.
+  and `render_provisioner_policy`, which pins the spec's values. Mount names and
+  the provisioner's own role and policy stay here. It never chooses an address.
 - `provision.py`: hosted entrypoint. It talks only to
   `https://openbao-dev.macro-internal.com`, checks TLS against that name, and
   can connect through a loopback tunnel endpoint (`--connect`).
@@ -45,6 +49,10 @@ replaces secret values.
 - The provisioner policy pins every parameter. OpenBao 2.7.2 matches a list only
   against a whole allowed list (pin `[["a", "b"]]`) and never matches JSON
   numbers (send `"100"`, `"-1"`). A key or issuer change re-renders the policy.
+- Edit `team_vault_spec.json` only together with re-rendering the provisioner
+  policy (`bootstrap_root` with the provisioner key, on every vault); until
+  then the provisioner's writes of the new values are denied. Keep spec numbers
+  as strings.
 - Concurrent writes to one path can fail with 500 `transaction commit failed`,
   and a racing namespace POST with 400 `being created or deleted`; both re-read
   and verify. A namespace POST to an existing namespace returns 200 (an update).
