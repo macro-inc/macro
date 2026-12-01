@@ -1,4 +1,6 @@
 import { copyCalendarEventMentionTarget } from '@app/features/calendar-view/copy-event-mention';
+import { copyablePrivateLinkTarget } from '@app/features/private-links/copy-private-link';
+import type { PrivateLinkTarget } from '@app/features/private-links/core/private-link';
 import { toast } from '@core/component/Toast/Toast';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { getWebOrigin } from '@core/util/webOrigin';
@@ -65,4 +67,33 @@ export async function copyNotificationLink(notification: UnifiedNotification) {
     )
   );
   toast.success('Link copied to clipboard');
+}
+
+/**
+ * The private link for what a notification points at, opening where its
+ * ordinary link opens. Only an item's own link has one: calendar events,
+ * Passwords, reminders and project discussions copy other kinds of link.
+ */
+export function notificationPrivateLinkTarget(
+  notification: UnifiedNotification
+): PrivateLinkTarget | undefined {
+  const tag = notification.notification_metadata.tag;
+  if (
+    tag === 'calendar_event_reminder' ||
+    tag === 'calendar_event_join_request' ||
+    tag === 'password_access_requested' ||
+    tag === 'reminder' ||
+    tag === 'initiative_discussion'
+  )
+    return undefined;
+
+  const { params } = getChannelNotificationParams(notification);
+  return copyablePrivateLinkTarget(
+    notification.entity_type,
+    notification.entity_id,
+    buildSimpleEntityUrl(
+      { type: notification.entity_type, id: notification.entity_id },
+      params
+    )
+  );
 }

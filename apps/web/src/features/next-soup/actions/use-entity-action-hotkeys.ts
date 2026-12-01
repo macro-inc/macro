@@ -27,6 +27,7 @@ import {
   makeCopyBranchNameAction,
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
   makeCreateReminderAction,
   makeDeleteAction,
   makeDiscardDraftAction,
@@ -120,6 +121,8 @@ export const useEntityActionHotkeys = (
   });
 
   const copyLinkAction = makeCopyLinkAction();
+
+  const copyPrivateLinkAction = makeCopyPrivateLinkAction();
 
   const copyBranchNameAction = makeCopyBranchNameAction();
 
@@ -649,6 +652,31 @@ export const useEntityActionHotkeys = (
       if (condition && !condition()) return false;
       const entities = getEntitiesForAction();
       return entities.length === 1 && copyLinkAction.canExecute(entities[0]);
+    },
+    displayPriority: 10,
+    tags: [HotkeyTags.SelectionModification],
+  }).withGroup(group);
+
+  // Copy private link (command menu only, no keybinding)
+  registerHotkey({
+    hotkeyToken: TOKENS.entity.action.copyPrivateLink,
+    scopeId,
+    description: () => t('privateLinks.copyPrivateLinkCommand'),
+    keyDownHandler: () => {
+      const entities = getEntitiesForAction();
+      if (!copyPrivateLinkAction.canExecute(entities[0])) return false;
+      fireAndForget(
+        copyPrivateLinkAction.executeWithSoup(entities, list),
+        'entity-actions'
+      );
+      return true;
+    },
+    condition: () => {
+      if (condition && !condition()) return false;
+      const entities = getEntitiesForAction();
+      return (
+        entities.length === 1 && copyPrivateLinkAction.canExecute(entities[0])
+      );
     },
     displayPriority: 10,
     tags: [HotkeyTags.SelectionModification],

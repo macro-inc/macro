@@ -513,6 +513,14 @@ cached window that lost it loads around it without a highlight
 production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
+The private link opener (`/app/l/<token>`, the real view, resolve query and
+storage client over a scripted network) has a backend-free desktop/phone
+regression: a viewer with access lands on the item, one without sees a
+no-access page that names nothing about it, and a signed-out visitor is asked
+to sign in before anything resolves. `PRIVATE_LINK_SCREENSHOT_DIR` saves its
+screenshots:
+`bunx playwright test --config src/features/private-links/browser-test/playwright.config.ts`.
+
 Discussion link scrolling has a backend-free browser regression:
 `bunx playwright test --config src/lib/core/messages/browser-test/playwright.config.ts`.
 

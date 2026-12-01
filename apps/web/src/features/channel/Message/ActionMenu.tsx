@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { recordEmojiUsage } from '@core/component/Emoji/emojiUsage';
 import type {
   MessageActionEvent,
@@ -9,6 +10,7 @@ import ReplyIcon from '@icon/system/regular/arrow-bend-up-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import AddEmojiIcon from '@icon/system/regular/smiley.svg';
 import StarIcon from '@icon/system/regular/sparkle.svg';
@@ -42,6 +44,7 @@ const QUICK_REACTION_EMOJIS = ['❤️', '👍', '😂'] as const;
 type ActionId =
   | 'reply'
   | 'copy-link'
+  | 'copy-private-link'
   | 'copy-message-text'
   | 'create-task'
   | 'chat'
@@ -67,13 +70,19 @@ type ActionMenuProps = {
   showTimestamp?: boolean;
 };
 
+/** Actions that copy: they confirm with a check in place of a toast. */
+const COPY_ACTION_IDS: readonly ActionId[] = [
+  'copy-link',
+  'copy-private-link',
+  'copy-message-text',
+];
+
 function ActionButton(props: {
   action: ActionItem;
   onClick: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent>;
   onPointerDown?: JSX.EventHandlerUnion<HTMLButtonElement, PointerEvent>;
 }) {
-  const copy = () =>
-    props.action.id === 'copy-link' || props.action.id === 'copy-message-text';
+  const copy = () => COPY_ACTION_IDS.includes(props.action.id);
   const icon = () =>
     renderIcon(
       props.action.icon,
@@ -150,6 +159,13 @@ function ActionMenuContent(props: ActionMenuProps) {
       label: 'Copy Link',
       icon: LinkIcon,
       onClick: actions?.onCopyLink,
+      iconClass: 'size-4',
+    },
+    {
+      id: 'copy-private-link',
+      label: t('privateLinks.copyPrivateLink'),
+      icon: LockIcon,
+      onClick: actions?.onCopyPrivateLink,
       iconClass: 'size-4',
     },
     {
@@ -275,10 +291,7 @@ function ActionMenuContent(props: ActionMenuProps) {
                       );
                     }}
                     onClick={(event) => {
-                      if (
-                        action.id === 'copy-link' ||
-                        action.id === 'copy-message-text'
-                      ) {
+                      if (COPY_ACTION_IDS.includes(action.id)) {
                         return action.onClick?.({
                           message: message(),
                           event,

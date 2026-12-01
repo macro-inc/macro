@@ -19,6 +19,15 @@ describe('projectMenuGroups', () => {
     ]);
   });
 
+  it('puts Copy private link after Copy link when the host offers it', () => {
+    expect(
+      projectMenuGroups([{ access: 'view' }], { ...surface, privateLink: true })
+    ).toEqual([
+      ['open-in-split'],
+      ['copy-link', 'copy-private-link', 'copy-id', 'share'],
+    ]);
+  });
+
   it('lets editors change but not delete a project', () => {
     expect(projectMenuGroups([{ access: 'edit' }], surface)).toEqual([
       ['open-in-split'],

@@ -1068,3 +1068,15 @@ export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
 });
+
+/**
+ * Copy private link in the Share dialog: a link that opens only for signed-in
+ * people who already have access in Macro. The `/l/:token` opener works with
+ * the flag off, so links already shared keep opening. Override locally with
+ * VITE_ENABLE_PRIVATE_LINKS=true.
+ */
+export const enablePrivateLinks = defineFlag({
+  key: 'enable-private-links',
+  env: 'ENABLE_PRIVATE_LINKS',
+  default: onInDev,
+});

@@ -47,6 +47,8 @@ export type MessageActions = {
   onReply?: MessageActionHandler;
   onReact?: MessageActionHandler;
   onCopyLink?: MessageActionHandler;
+  /** Copies a private link to the message; absent where none can be made. */
+  onCopyPrivateLink?: MessageActionHandler;
   onCopyMessageText?: MessageActionHandler;
   onEdit?: MessageActionHandler;
   onDelete?: MessageActionHandler;

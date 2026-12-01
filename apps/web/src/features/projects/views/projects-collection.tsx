@@ -88,6 +88,8 @@ export function ProjectsCollection(props: {
   /** Whether the layout has room to open a project beside the list. */
   canOpenInNewSplit: Accessor<boolean>;
   onCopyLink(id: string): Promise<unknown>;
+  /** Omit where Copy private link doesn't show. */
+  onCopyPrivateLink?(id: string): Promise<unknown>;
   onCopyId(id: string): Promise<unknown>;
   onChangeIcon?(project: ProjectRowData['project']): void;
   /** Omit where the host cannot show the project's Share menu. */
@@ -538,6 +540,7 @@ export function ProjectsCollection(props: {
                 canOpenInNewSplit={props.canOpenInNewSplit}
                 onOpen={props.onOpen}
                 onCopyLink={props.onCopyLink}
+                onCopyPrivateLink={props.onCopyPrivateLink}
                 onCopyId={props.onCopyId}
                 onChangeIcon={props.onChangeIcon}
                 onShare={props.onShare}

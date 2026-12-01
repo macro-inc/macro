@@ -137,6 +137,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Edit | `regular/pencil-simple.svg` |
 | Duplicate / Copy ID / Copy text or prompt | `regular/copy.svg` |
 | Copy link, including external links | `regular/link.svg` |
+| Copy private link | `regular/lock-simple.svg` |
 | Copy branch name | `regular/git-branch.svg` |
 | Share | `../share.svg` |
 | Download | `regular/download-simple.svg` |

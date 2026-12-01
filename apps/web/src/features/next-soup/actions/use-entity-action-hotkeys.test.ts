@@ -61,6 +61,7 @@ vi.mock('./index', () => ({
   makeCopyBranchNameAction: action,
   makeCopyEntityIdAction: action,
   makeCopyLinkAction: action,
+  makeCopyPrivateLinkAction: action,
   makeCreateReminderAction: action,
   makeDeleteAction: action,
   makeDiscardDraftAction: () => discardDraft,

@@ -72,6 +72,7 @@ import {
   NotificationsRouteView,
   PasswordsRouteView,
   PrDetailRouteView,
+  PrivateLinkRouteView,
   ProjectDetailRouteView,
   ProjectTaskRouteView,
   RecentRouteView,
@@ -175,6 +176,7 @@ import {
   onboardingRoute,
   passwordsRoute,
   prDetailRoute,
+  privateLinkRoute,
   projectDetailRoute,
   projectTaskRoute,
   publicBookingRoute,
@@ -401,6 +403,7 @@ export function appRouteElements(): JSX.Element {
         <Route definition={forYouRoute} component={ForYouRouteView} />
         <Route definition={activityRoute} component={ActivityRouteView} />
         <Route definition={passwordsRoute} component={PasswordsRouteView} />
+        <Route definition={privateLinkRoute} component={PrivateLinkRouteView} />
         <Route
           definition={notificationsRoute}
           component={NotificationsRouteView}

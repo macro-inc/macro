@@ -4,7 +4,9 @@ import { usePipelineRecordDisplay } from '@app/features/crm/pipeline-record-ment
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
+  makeCopyPrivateLinkAction,
 } from '@app/features/next-soup/actions';
+import { privateLinksEnabled } from '@app/features/private-links/copy-private-link';
 import { TasksCreateAction } from '@app/features/tasks-view/tasks-create-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { createSearchParams } from '@app/lib/split-router';
@@ -241,6 +243,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
         isActive={panel.isPanelActive}
         canOpenInNewSplit={rowMenus.canOpenInNewSplit}
         onCopyLink={rowMenus.onCopyLink}
+        onCopyPrivateLink={rowMenus.onCopyPrivateLink()}
         onCopyId={rowMenus.onCopyId}
         onShare={rowMenus.onShare}
         onChangeIcon={rowMenus.changeIcon()}
@@ -253,6 +256,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
 /** What the menus of every production project list do in the app. */
 function useProjectRowMenuHost() {
   const copyLink = makeCopyLinkAction({ silent: true });
+  const copyPrivateLink = makeCopyPrivateLinkAction({ silent: true });
   const copyId = makeCopyEntityIdAction({ silent: true });
   const changeIcon = useChangeEntityIcon();
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
@@ -260,6 +264,11 @@ function useProjectRowMenuHost() {
   return {
     canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
     onCopyLink: (id: string) => copyLink.executeByBlock(id, 'initiative'),
+    // Read where the menu renders, so a flag that loads late adds it.
+    onCopyPrivateLink: () =>
+      privateLinksEnabled()
+        ? (id: string) => copyPrivateLink.executeByBlock(id, 'initiative')
+        : undefined,
     onCopyId: (id: string) => copyId.executeById(id),
     onShare: (projectId: string) => setSharing(projectId),
     changeIcon: () =>
@@ -340,6 +349,7 @@ function CrmRecordProjectsListHost(props: CrmRecordProjectsListProps) {
         canOpenInNewSplit={rowMenus.canOpenInNewSplit}
         onOpen={props.onOpen}
         onCopyLink={rowMenus.onCopyLink}
+        onCopyPrivateLink={rowMenus.onCopyPrivateLink()}
         onCopyId={rowMenus.onCopyId}
         onShare={rowMenus.onShare}
         onChangeIcon={rowMenus.changeIcon()}

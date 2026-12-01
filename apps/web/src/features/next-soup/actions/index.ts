@@ -24,6 +24,7 @@ export { makeCopyAction } from './make-copy-action';
 export { makeCopyBranchNameAction } from './make-copy-branch-name-action';
 export { makeCopyEntityIdAction } from './make-copy-entity-id-action';
 export { makeCopyLinkAction } from './make-copy-link-action';
+export { makeCopyPrivateLinkAction } from './make-copy-private-link-action';
 export { makeCreateReminderAction } from './make-create-reminder-action';
 export { makeDeleteAction } from './make-delete-action';
 export { makeDiscardDraftAction } from './make-discard-draft-action';

@@ -620,6 +620,17 @@ export const passwordsRoute = defineRoute({
   claim: () => ({ namespace: 'component', id: 'passwords' }),
 });
 
+/**
+ * A private link (`/app/l/<token>`): opens what it leads to for a signed-in
+ * viewer who already has access. Closed to agents: it resolves a token.
+ */
+export const privateLinkRoute = defineRoute({
+  id: 'private-link',
+  path: 'l/:token',
+  params: z.object({ token: z.string().min(1) }),
+  remountKey: ({ token }) => token,
+});
+
 export const activityRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: 'view-activity',

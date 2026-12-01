@@ -22,6 +22,10 @@ vi.mock('@app/features/next-soup/actions', () => ({
   makeAddTagAction: mocks.unavailableAction,
   makeCopyEntityIdAction: mocks.unavailableAction,
   makeCopyLinkAction: mocks.unavailableAction,
+  makeCopyPrivateLinkAction: () => ({
+    canExecute: () => false,
+    canExecuteByBlock: () => false,
+  }),
   makeCreateReminderAction: mocks.unavailableAction,
   makeFavoriteAction: mocks.unavailableAction,
   makeMuteAction: () => ({

@@ -10,6 +10,7 @@ import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
@@ -109,6 +110,16 @@ export function DatabasePageActions(props: {
                   >
                     Copy Link
                   </Dropdown.CopyItem>
+                  <Show when={actions().onCopyPrivateLink}>
+                    {(copyPrivateLink) => (
+                      <Dropdown.CopyItem
+                        icon={<LockIcon class="size-4" />}
+                        onCopy={copyPrivateLink()}
+                      >
+                        {t('privateLinks.copyPrivateLink')}
+                      </Dropdown.CopyItem>
+                    )}
+                  </Show>
                   <Dropdown.CopyItem onCopy={actions().onCopyId}>
                     Copy ID
                   </Dropdown.CopyItem>

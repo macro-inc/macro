@@ -1,13 +1,16 @@
+import { copyPrivateLink } from '@app/features/private-links/copy-private-link';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ContextMenuContent, MenuItem } from '@core/component/ContextMenu';
 import type { NotificationType } from '@core/types';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { openNotification, type UnifiedNotification } from '@notifications';
 import { Button, cn } from '@ui';
@@ -23,7 +26,10 @@ import {
   DocumentMentionPill,
   NotificationContent,
 } from './notification-content';
-import { copyNotificationLink } from './notification-copy-link';
+import {
+  copyNotificationLink,
+  notificationPrivateLinkTarget,
+} from './notification-copy-link';
 import { NotificationDescription } from './notification-description';
 import { NotificationIcon } from './notification-icon';
 import { NotificationSenderIcon } from './notification-sender-icon';
@@ -400,6 +406,17 @@ export function NotificationRow(props: NotificationRowProps) {
               icon={LinkIcon}
               onClick={handleCopyLink}
             />
+            <Show when={notificationPrivateLinkTarget(props.notification)}>
+              {(target) => (
+                <MenuItem
+                  text={t('privateLinks.copyPrivateLink')}
+                  icon={LockIcon}
+                  onClick={() =>
+                    fireAndForget(copyPrivateLink(target()), 'notifications')
+                  }
+                />
+              )}
+            </Show>
           </ContextMenuContent>
         </div>
       </ContextMenu.Portal>

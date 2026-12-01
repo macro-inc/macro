@@ -304,6 +304,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/routines/new` | A new routine's page, saved only by **Create routine** |
 | `/app/routines/<uuid>` | Routine settings, triggers, and run history in the Agents workspace |
 | `/app/agent/<uuid>` | An agent session (opened from `@macro`, `@coder` or `@cursor`) |
+| `/app/l/<token>` | A private link (22 letters and digits): signed in with access through Macro's own permissions (not public link sharing), it replaces itself with the item's path, so Back skips it; otherwise it shows a sign-in page or "You don't have access to this link", which names nothing about the item. It opens only paths agents may open (`navigableAppPath`) and works with `enable-private-links` off. Copy private link (that flag) sits beside Copy link in the Share dialog, entity menus, title menus, message actions and the command menu |
 | `/app/md/<doc>/chat/<chat>` | Doc + doc-scoped chat in a split |
 | `/app/md/<doc>/channel/<channel>` | Doc + channel in a split |
 | `/app/settings/account` | Settings (also `/app/settings/api-keys`, `/mcp-server`, `/shortcuts`, etc.) |

@@ -36,6 +36,7 @@ vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyBranchNameAction: mocks.action,
   makeCopyEntityIdAction: mocks.action,
   makeCopyLinkAction: mocks.action,
+  makeCopyPrivateLinkAction: mocks.action,
   makeCreateReminderAction: mocks.action,
   makeDeleteAction: mocks.action,
   makeDownloadAction: mocks.action,
