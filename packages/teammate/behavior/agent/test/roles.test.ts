@@ -3,10 +3,10 @@ import { roles, wakeRole } from '../roles.ts';
 
 const file = 'config/models.json';
 
-test("the package's roles: the brain thinks little, deep thinks hard, quick is Hydrogen, decide is Jev", () => {
+test("the package's roles: Sol thinks little as the brain and hard as deep, quick is Hydrogen, decide is Jev, a call stays on Opus", () => {
   expect(roles(undefined, file)).toEqual({
     brain: {
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
+      model: { provider: 'openai', id: 'gpt-6.2-sol' },
       thinking: 'low',
     },
     quick: {
@@ -18,10 +18,11 @@ test("the package's roles: the brain thinks little, deep thinks hard, quick is H
       thinking: 'off',
     },
     deep: {
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
+      model: { provider: 'openai', id: 'gpt-6.2-sol' },
       thinking: 'high',
     },
     decide: { model: 'macro/jev' },
+    call: { model: { provider: 'anthropic', id: 'claude-opus-5-5' } },
     escalation: { afterFailedRuns: 2 },
   });
 });
@@ -49,6 +50,7 @@ test('a wrong file fails loudly: an unknown role, a model with no provider, a le
     { brain: { model: 'anthropic/claude-opus-5-5', thinking: 'some' } },
     { brain: { model: 'anthropic/claude-opus-5-5' } },
     { decide: { model: 'google/gemini-4-hydrogen' } },
+    { call: { model: 'openai/gpt-6.2-sol' } },
   ])
     expect(() => roles(JSON.stringify(wrong), file)).toThrow(
       'config/models.json is not valid'

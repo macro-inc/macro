@@ -1,8 +1,9 @@
 {
-  "brain": { "model": "anthropic/claude-opus-5-5", "thinking": "low" },
+  "brain": { "model": "openai/gpt-6.2-sol", "thinking": "low" },
   "quick": { "model": "google/gemini-4-hydrogen", "thinking": "off" },
   "vision": { "model": "anthropic/claude-haiku-5-5", "thinking": "off" },
-  "deep": { "model": "anthropic/claude-opus-5-5", "thinking": "high" },
+  "deep": { "model": "openai/gpt-6.2-sol", "thinking": "high" },
   "decide": { "model": "macro/jev" },
+  "call": { "model": "anthropic/claude-opus-5-5" },
   "escalation": { "afterFailedRuns": 2 }
 }
