@@ -72,17 +72,22 @@ index eb7d063955d..35be7bd9699 100644
 +facade and adapter CLI/default/DEV activation stays unchanged. Source-only
 +retargeting does not prove graph purity, package gates or actual replay.
 diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
-index dcd224fdb83..ac817c40fb7 100644
+index dcd224fdb83..a15abc5be86 100644
 --- a/crates/agents/agent_session/core/Cargo.toml
 +++ b/crates/agents/agent_session/core/Cargo.toml
-@@ -9,4 +9,4 @@ default = ["inbound", "outbound"]
+@@ -7,56 +7,54 @@ publish = false
+ [features]
+ default = ["inbound", "outbound"]
  admission = [
 -  "dep:ai_billing",
 -  "dep:ai_usage",
 +  "dep:ai_admission",
 +  "dep:ai_usage_core",
    "dep:feature_flags",
-@@ -16,11 +16,9 @@ ai_tools = ["inbound", "dep:schemars"]
+-  "dep:jev_classifier",
++  "dep:jev_classifier_core",
+ ]
+ ai_tools = ["inbound", "dep:schemars"]
  cli = ["outbound"]
 -inbound = ["admission", "entity_access/inbound", "schema"]
 +inbound = ["admission", "schema"]
@@ -97,12 +102,14 @@ index dcd224fdb83..ac817c40fb7 100644
 -  "activity/schema",
 +  "activity_core/schema",
    "dep:utoipa",
-@@ -30,3 +28,3 @@ schema = [
+   "agent_runtime_protocol/utoipa",
+   "macro_user_id/schema",
+   "trigger_context/schema",
  ]
 -test-utils = ["dep:mockall", "agent_fold/test-utils"]
 +test-utils = ["dep:mockall", "agent_fold_core/test-utils"]
  
-@@ -34,9 +32,9 @@ test-utils = ["dep:mockall", "agent_fold/test-utils"]
+ [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 -activity = { workspace = true }
 +activity_core = { workspace = true, default-features = false }
@@ -116,22 +123,33 @@ index dcd224fdb83..ac817c40fb7 100644
 +ai_admission = { workspace = true, default-features = false, optional = true }
 +ai_usage_core = { workspace = true, default-features = false, optional = true }
  anyhow = { workspace = true }
-@@ -46,3 +44,3 @@ chrono = { workspace = true }
+ bot_id = { workspace = true }
+ bots = { workspace = true }
+ chrono = { workspace = true }
  dashmap = { workspace = true }
 -entity_access = { workspace = true, features = ["ports"] }
 +entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
  feature_flags = { workspace = true, optional = true }
-@@ -53,3 +51,3 @@ jev_classifier = { workspace = true, optional = true }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ harness_id = { workspace = true }
+-jev_classifier = { workspace = true, optional = true }
++jev_classifier_core = { workspace = true, optional = true }
  lazy-regex = { workspace = true }
 -macro_event_broker = { workspace = true }
 +macro_event_broker_core = { workspace = true, default-features = false }
  macro_event_topics = { workspace = true }
-@@ -58,3 +56,3 @@ macro_uuid = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
  mention_utils = { workspace = true }
 -messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
 +messages_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
  mockall = { workspace = true, optional = true }
-@@ -78,7 +76,6 @@ uuid = { workspace = true }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+@@ -76,11 +74,10 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
  agent-client-protocol = { workspace = true }
 -agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
 +agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
@@ -141,6 +159,8 @@ index dcd224fdb83..ac817c40fb7 100644
  harness_id = { workspace = true, features = ["test-utils"] }
 -messages = { workspace = true, default-features = true, features = ["outbound"] }
  non_empty = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+ opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 diff --git a/crates/agents/agent_session/core/src/action_history.rs b/crates/agents/agent_session/core/src/action_history.rs
 index b5704f5be79..31a9ca1b522 100644
 --- a/crates/agents/agent_session/core/src/action_history.rs
@@ -429,25 +449,50 @@ index fb7d6f31122..d5d249dff37 100644
 +    pub thread_parent: Option<messages_core::models::MessageParent>,
  }
 diff --git a/crates/agents/agent_session/core/src/name_generation.rs b/crates/agents/agent_session/core/src/name_generation.rs
-index e40a695579e..2023f9fa50f 100644
+index e40a695579e..7a0943895e1 100644
 --- a/crates/agents/agent_session/core/src/name_generation.rs
 +++ b/crates/agents/agent_session/core/src/name_generation.rs
-@@ -4,4 +4,4 @@ use std::sync::Arc;
+@@ -2,9 +2,9 @@
+ 
+ use std::sync::Arc;
  
 -use ai_billing::{AiAdmissionService, AiFeature};
 -use ai_usage::UsageContext;
+-use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
 +use ai_admission::AiAdmissionService;
 +use ai_usage_core::{AiFeature, UsageContext};
- use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
++use jev_classifier_core::{JevError, YesNoClassifier, YesNoQuestion};
+ 
+ use super::{model::AgentSession, ports::AgentSessionNameGenerator, retitle::ConversationDigest};
+ 
 diff --git a/crates/agents/agent_session/core/src/name_generation/test.rs b/crates/agents/agent_session/core/src/name_generation/test.rs
-index 4d7d0d2b2ab..9367b0df55c 100644
+index 4d7d0d2b2ab..1a05ca2f09e 100644
 --- a/crates/agents/agent_session/core/src/name_generation/test.rs
 +++ b/crates/agents/agent_session/core/src/name_generation/test.rs
-@@ -1,3 +1,3 @@
+@@ -1,5 +1,5 @@
  use super::*;
 -use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
 +use ai_admission::{AdmissionFuture, AiAdmissionError, DenyReason};
  use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ struct Admission(Result<(), AiAdmissionError>);
+@@ -57,14 +57,13 @@ impl YesNoClassifier for Classifier {
+         usage: UsageContext,
+         input: &serde_json::Value,
+         questions: &[YesNoQuestion],
+-    ) -> Result<Vec<jev_classifier::domain::Probability>, JevError> {
++    ) -> Result<Vec<jev_classifier_core::Probability>, JevError> {
+         self.calls.fetch_add(1, Ordering::SeqCst);
+         assert_eq!(usage.feature, AiFeature::ChatRename);
+         assert_eq!(input["current_title"], "Investigate Issue");
+         assert_eq!(questions.len(), 1);
+         Ok(vec![
+-            jev_classifier::domain::Probability::new(self.probability)
+-                .expect("a valid probability"),
++            jev_classifier_core::Probability::new(self.probability).expect("a valid probability"),
+         ])
+     }
+ }
 diff --git a/crates/agents/agent_session/core/src/ports.rs b/crates/agents/agent_session/core/src/ports.rs
 index b6393a4901a..6cd4fee9135 100644
 --- a/crates/agents/agent_session/core/src/ports.rs

@@ -10,7 +10,7 @@ admission = [
   "dep:ai_admission",
   "dep:ai_usage_core",
   "dep:feature_flags",
-  "dep:jev_classifier",
+  "dep:jev_classifier_core",
 ]
 ai_tools = ["inbound", "dep:schemars"]
 cli = ["outbound"]
@@ -47,7 +47,7 @@ feature_flags = { workspace = true, optional = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 harness_id = { workspace = true }
-jev_classifier = { workspace = true, optional = true }
+jev_classifier_core = { workspace = true, optional = true }
 lazy-regex = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
