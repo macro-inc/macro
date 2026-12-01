@@ -2,6 +2,8 @@ import {
   createMemoryHistory,
   createMemoryPaneStore,
   createSplitRouter,
+  type SplitNavigateOptions,
+  type SplitNavigationTarget,
   SplitRouter,
   type SplitRouter as SplitRouterInstance,
   type SplitRoutes,
@@ -50,18 +52,20 @@ let capture = vi.fn();
 let activate = vi.fn();
 
 function Customers() {
-  route = createCrmRoute({ captureEntryState: capture, activate });
-  mounted.push(route);
+  // Each split renders its own route; `route` is the last one mounted.
+  const own = createCrmRoute({ captureEntryState: capture, activate });
+  route = own;
+  mounted.push(own);
   return (
     <>
       <p data-testid="customers">
-        {`tab:${route.tab()} section:${route.section() ?? '-'} records:${route
+        {`tab:${own.tab()} section:${own.section() ?? '-'} records:${own
           .records()
           .map((record) => `${record.type}:${record.id}:${record.name}`)
           .join(',')}`}
       </p>
-      <p data-testid="item">{route.item()?.name ?? '-'}</p>
-      <p data-testid="comment">{route.commentTarget()?.commentId ?? '-'}</p>
+      <p data-testid="item">{own.item()?.name ?? '-'}</p>
+      <p data-testid="comment">{own.commentTarget()?.commentId ?? '-'}</p>
     </>
   );
 }
@@ -138,6 +142,11 @@ function renderCustomers(url: string) {
       router!.activatePane(router!.panes()[index]!),
     go: (delta: number) => router!.navigatePane(pane(), delta),
     navigate: (path: string) => router!.navigatePane(pane(), path),
+    navigatePaneAt: (
+      index: number,
+      to: SplitNavigationTarget,
+      options?: SplitNavigateOptions
+    ) => router!.navigatePane(router!.panes()[index]!, to, options),
   };
 }
 
@@ -369,6 +378,60 @@ it('closes a split opened only for a merged contact when another shows the one i
     expect(panes()).toEqual(['tab:active section:- records:contact:maya:'])
   );
   expect(activated.at(-1)).toBe(paneAt(0));
+});
+
+it('brings up Overview at the message when another split hands a message to a record on another tab', async () => {
+  const { navigatePaneAt, settled, canGo, url } = renderCustomers(
+    '/companies/company/acme/emails/~/companies'
+  );
+  const panes = () =>
+    screen.getAllByTestId('customers').map((pane) => pane.textContent);
+  const comments = () =>
+    screen.getAllByTestId('comment').map((pane) => pane.textContent);
+  await vi.waitFor(() =>
+    expect(panes()).toEqual([
+      'tab:active section:emails records:company:acme:',
+      'tab:active section:- records:',
+    ])
+  );
+
+  await navigatePaneAt(
+    1,
+    {
+      route: crmRecordRoute,
+      params: { recordType: 'company', recordId: 'acme' },
+    },
+    { search: { 'crm-record': { commentId: ['m1'], seek: ['s2'] } } }
+  );
+  await settled();
+
+  await vi.waitFor(() =>
+    expect(panes()).toEqual([
+      'tab:active section:- records:company:acme:',
+      'tab:active section:- records:',
+    ])
+  );
+  expect(comments()).toEqual(['m1', '-']);
+  expect(url()).toContain('s0.crm-record.commentId=m1');
+  // Back returns to the tab the split was on.
+  expect(canGo(-1)).toBe(true);
+});
+
+it('brings up Overview at the message when a merged record hands its message to a split on another tab', async () => {
+  const { settled } = renderCustomers(
+    '/companies/contact/maya/tasks/~/companies/contact/merged?s1.crm-record.commentId=m1&s1.crm-record.seek=s1'
+  );
+  const panes = () =>
+    screen.getAllByTestId('customers').map((pane) => pane.textContent);
+  await vi.waitFor(() => expect(panes()).toHaveLength(2));
+
+  mounted[1]!.openMerged({ type: 'contact', id: 'maya' });
+  await settled();
+
+  await vi.waitFor(() =>
+    expect(panes()).toEqual(['tab:active section:- records:contact:maya:'])
+  );
+  expect(screen.getByTestId('comment').textContent).toBe('m1');
 });
 
 it('shows a record link on its own, without a trail', async () => {

@@ -568,7 +568,13 @@ record or list you open drops. On touch, a Customers record URL carrying that
 search opens the record's own page, which scrolls to the message the same way
 (on phones, a company's opens its Discussion sheet at it), and each new `seek`
 scrolls to it again. A merged record's old link does the same on the record
-that stays, also when another split already shows that record.
+that stays, also when another split already shows that record. A message that
+reaches a record shown on another tab (a split already showing it, handed a link
+or a Notifications row, or a phone's record page that is already open) brings it
+back to Overview, which holds the Discussion, at that message. A company or
+contact row whose newest notification is a Discussion one opens at its message
+from any list, on touch too, and a desktop shift-click on it hands the message
+to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
 On phones, company Overview replaces inline Discussion with the shared newest-message
 card, avatar group, and View discussion action. Tap it to open a half-height Discussion
