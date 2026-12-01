@@ -42,8 +42,10 @@ import type {
   RsvpCalendarEventRequest,
   SaveBookingSettingsParams,
   SetCalendarColorBody,
+  SetTimeZoneSettingsBody,
   SlotsResponse,
   TeamCalendarSharingBody,
+  TimeZoneSettings,
   UpdateCalendarEventRequest,
 } from './schemas';
 
@@ -1939,4 +1941,91 @@ export const setTeamSharing = async (
     status: res.status,
     headers: res.headers,
   } as setTeamSharingResponse;
+};
+
+/**
+ * @summary Read the caller's zone (their setting, else their primary calendar's) and
+prompt switch.
+ */
+export type getTimeZoneResponse200 = {
+  data: TimeZoneSettings;
+  status: 200;
+};
+
+export type getTimeZoneResponseSuccess = getTimeZoneResponse200 & {
+  headers: Headers;
+};
+
+export type getTimeZoneResponse = getTimeZoneResponseSuccess;
+
+export const getGetTimeZoneUrl = () => {
+  return `/time-zone`;
+};
+
+export const getTimeZone = async (
+  options?: RequestInit
+): Promise<getTimeZoneResponse> => {
+  const res = await fetch(getGetTimeZoneUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTimeZoneResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTimeZoneResponse;
+};
+
+/**
+ * @summary Store the caller's zone or prompt switch and return the settings as they
+now read.
+ */
+export type setTimeZoneResponse200 = {
+  data: TimeZoneSettings;
+  status: 200;
+};
+
+export type setTimeZoneResponse400 = {
+  data: void;
+  status: 400;
+};
+
+export type setTimeZoneResponseSuccess = setTimeZoneResponse200 & {
+  headers: Headers;
+};
+export type setTimeZoneResponseError = setTimeZoneResponse400 & {
+  headers: Headers;
+};
+
+export type setTimeZoneResponse =
+  | setTimeZoneResponseSuccess
+  | setTimeZoneResponseError;
+
+export const getSetTimeZoneUrl = () => {
+  return `/time-zone`;
+};
+
+export const setTimeZone = async (
+  setTimeZoneSettingsBody: SetTimeZoneSettingsBody,
+  options?: RequestInit
+): Promise<setTimeZoneResponse> => {
+  const res = await fetch(getSetTimeZoneUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(setTimeZoneSettingsBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setTimeZoneResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setTimeZoneResponse;
 };
