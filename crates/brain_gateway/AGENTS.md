@@ -44,14 +44,19 @@ with `agent::PassthroughUsage` and prices it with `agent::price_call`.
 ## Gotchas
 
 - Every OpenAI call is forced to `store: false` and `service_tier: default`;
-  `previous_response_id`, `conversation`, `prompt`, `item_reference` items,
-  reasoning items without `encrypted_content`, any `file_id`, `background`
-  and hosted tools are refused: they reach state on Macro's shared OpenAI account or
-  bill outside the token meter.
+  `previous_response_id`, `conversation`, `prompt`, item references
+  (`item_reference`, or an untyped item with no `role`), reasoning items
+  without `encrypted_content`, any `file_id`, `background` and hosted tools
+  (in `tools` or in an input item's `tools`) are refused: they reach state
+  on Macro's shared OpenAI account or bill outside the token meter.
+- Notices never follow a final `compaction_trigger` item; they wait for the
+  next request.
 - The caller's headers never go upstream, and no `traceparent` goes to a
   vendor.
-- A caller that hangs up mid-stream gives its notices back at once; the rest
-  of the stream is drained (up to ten minutes) for its usage.
+- The provider's answer is read on a task of the host's tracker, so a
+  caller that hangs up (or leaves a chunk unread for five minutes) gives its
+  notices back at once while the rest is drained (up to ten minutes) for
+  its usage. Shutdown waits only 30 s for those drains.
 - Usage bills once, through the legacy `UsageRecorder` event; the tracking
   journal row (run = `x-macro-invocation` when it is a UUID) only observes,
   and records why when usage is missing.

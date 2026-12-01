@@ -69,7 +69,15 @@ fn a_string_input_becomes_the_first_user_message() {
 
 #[test]
 fn a_body_with_no_input_goes_as_it_came() {
-    for body in [json!({}), json!({ "input": [] }), json!({ "input": 7 })] {
+    for body in [
+        json!({}),
+        json!({ "input": [] }),
+        json!({ "input": 7 }),
+        json!({ "input": [
+            { "role": "user", "content": "hi" },
+            { "type": "compaction_trigger" },
+        ] }),
+    ] {
         let mut changed = object(body.clone());
         assert!(!insert(Operation::Responses, &mut changed, &frames()));
         assert_eq!(Value::Object(changed), body);

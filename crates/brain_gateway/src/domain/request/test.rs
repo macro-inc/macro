@@ -91,6 +91,10 @@ fn openai_fields_that_spend_off_the_meter_or_reach_stored_state_are_refused() {
 fn openai_input_items_that_reach_stored_state_are_refused() {
     for input in [
         json!([{ "type": "item_reference", "id": "msg_1" }]),
+        json!([{ "id": "msg_1" }]),
+        json!([{ "type": null, "id": "msg_1" }]),
+        json!([{ "type": "additional_tools", "tools": [{ "type": "file_search" }] }]),
+        json!([{ "type": "additional_tools", "tools": [{ "type": "computer_use" }] }]),
         json!([{ "type": "reasoning", "id": "rs_1", "summary": [] }]),
         json!([{ "type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "" }]),
         json!([{ "role": "user", "content": [{ "type": "input_file", "file_id": "file-1" }] }]),
@@ -114,6 +118,7 @@ fn openai_input_items_carried_whole_pass() {
         { "type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "gAAAA" },
         { "type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{\"file_id\":\"in a string\"}" },
         { "type": "function_call_output", "call_id": "c1", "output": "ok" },
+        { "type": "additional_tools", "tools": [{ "type": "function", "name": "grep", "parameters": {} }] },
     ]);
     let checked = openai(json!({ "model": "gpt-6-luna", "input": input.clone() })).unwrap();
     assert_eq!(checked.body["input"], input);
