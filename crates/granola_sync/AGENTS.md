@@ -77,7 +77,10 @@ new backfill.
   at 500 ms (two or more requests each).
 - A workspace-scope key can backfill the workspace's shared notes within the
   traversal limit. Keep `enable-granola-backfill` targeted.
-- When workspace admins disable API transcript access, imports still include the note summary.
+- When workspace admins disable API transcript access, imports still include
+  the note summary. A 404 counts as missing content only if Granola supplies
+  `NOT_FOUND` or `NOTE_NOT_FOUND`. Use the canonical response ID for stored
+  identity even when the request used different casing.
 - An imported call starts at its first transcript segment, else its calendar
   event's scheduled start, else the note's creation time.
 - Sync is off for users on Macro Connect: Connect holds Granola as MCP only, so

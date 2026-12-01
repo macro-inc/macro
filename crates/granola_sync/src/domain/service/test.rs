@@ -602,7 +602,7 @@ fn note(id: &str) -> (u16, Value) {
 
 /// No transcript for the note; the meeting still imports.
 fn no_transcript() -> (u16, Value) {
-    (404, Value::Null)
+    (404, json!({"code":"NOT_FOUND"}))
 }
 
 fn imported_ids(calls: &RecordedCalls) -> Vec<String> {

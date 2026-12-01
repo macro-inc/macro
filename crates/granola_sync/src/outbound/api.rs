@@ -92,25 +92,21 @@ impl<S: ApiConnectionsService> GranolaApi<S> {
             body,
         })
     }
+}
 
-    async fn request(
-        &self,
-        handle: &ApiHandle,
-        method: Method,
-        path: &str,
-        body: Option<Value>,
-    ) -> Result<Option<Value>> {
-        let response = self.send(handle, method, path, body).await?;
-        checked(response)
+fn checked(response: Reply) -> Result<Value> {
+    match response.status {
+        200..=299 => Ok(response.body),
+        status => Err(rootcause::report!(ProviderError::Http(status)).into()),
     }
 }
 
-fn checked(response: Reply) -> Result<Option<Value>> {
-    match response.status {
-        200..=299 => Ok(Some(response.body)),
-        404 => Ok(None),
-        status => Err(rootcause::report!(ProviderError::Http(status)).into()),
-    }
+fn note_missing(response: &Reply) -> bool {
+    response.status == 404
+        && matches!(
+            response.body["code"].as_str(),
+            Some("NOT_FOUND" | "NOTE_NOT_FOUND")
+        )
 }
 
 /// Granola reports scope and cursor validation in a structured error envelope.
@@ -138,8 +134,10 @@ fn decode<T: DeserializeOwned>(body: Value) -> Result<T> {
 }
 
 fn valid_note_id(id: &str) -> bool {
-    id.strip_prefix("not_").is_some_and(|suffix| {
-        suffix.len() == 14 && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    id.split_at_checked(4).is_some_and(|(prefix, suffix)| {
+        prefix.eq_ignore_ascii_case("not_")
+            && suffix.len() == 14
+            && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
     })
 }
 
@@ -147,7 +145,7 @@ fn decode_note_id<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<NoteId, D::Error> {
     let id = String::deserialize(deserializer)?;
-    if !valid_note_id(&id) {
+    if !id.starts_with("not_") || !valid_note_id(&id) {
         return Err(serde::de::Error::custom("invalid Granola note ID"));
     }
     Ok(NoteId(id))
@@ -184,9 +182,7 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
         if response.status == 400 && validation_field(&response.body, "scopes") {
             return Ok(Registration::ScopeRejected);
         }
-        let body = checked(response)?.ok_or_else(|| {
-            rootcause::report!("Granola webhooks are unavailable for this account")
-        })?;
+        let body = checked(response)?;
         #[derive(Deserialize)]
         struct Created {
             id: String,
@@ -202,13 +198,17 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
         if let Some(id) = &connection.endpoint_id {
             let id = segment(id);
             let handle = self.handle(connection).await?;
-            self.request(
-                &handle,
-                Method::DELETE,
-                &format!("/webhook-endpoints/{id}"),
-                None,
-            )
-            .await?;
+            let response = self
+                .send(
+                    &handle,
+                    Method::DELETE,
+                    &format!("/webhook-endpoints/{id}"),
+                    None,
+                )
+                .await?;
+            if response.status != 404 {
+                checked(response)?;
+            }
         }
         Ok(())
     }
@@ -217,19 +217,19 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
             return Err(rootcause::report!(ProviderError::InvalidNoteId).into());
         }
         let handle = self.handle(connection).await?;
-        let Some(body) = self
-            .request(
+        let response = self
+            .send(
                 &handle,
                 Method::GET,
-                &format!("/notes/{}", segment(id.as_ref())),
+                &format!("/notes/{}", id.as_ref()),
                 None,
             )
-            .await?
-        else {
+            .await?;
+        if note_missing(&response) {
             return Ok(None);
-        };
-        let note: Note = decode(body)?;
-        if note.id.as_ref() != id.as_ref() {
+        }
+        let note: Note = decode(checked(response)?)?;
+        if !note.id.as_ref().eq_ignore_ascii_case(id.as_ref()) {
             return Err(rootcause::report!(ProviderError::Decode).into());
         }
         if note.deleted_at.is_some() {
@@ -239,7 +239,7 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
         let mut cursor: Option<String> = None;
         let mut seen = HashSet::new();
         loop {
-            let mut path = format!("/notes/{}/transcript", segment(id.as_ref()));
+            let mut path = format!("/notes/{}/transcript", note.id.as_ref());
             if let Some(cursor) = &cursor {
                 let query = url::form_urlencoded::Serializer::new(String::new())
                     .append_pair("cursor", cursor)
@@ -248,31 +248,24 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
                 path.push_str(&query);
             }
             let response = self.send(&handle, Method::GET, &path, None).await?;
-            // Workspace admins can disable transcript access independently of notes.
-            if cursor.is_none() && response.status == 403 && response.body["code"] == "FORBIDDEN" {
+            // Only a documented missing or forbidden first page permits
+            // a summary-only import. Later failures would lose transcript data.
+            if cursor.is_none()
+                && (note_missing(&response)
+                    || (response.status == 403 && response.body["code"] == "FORBIDDEN"))
+            {
                 break;
             }
-            let Some(page) = checked(response)? else {
-                if cursor.is_some() {
-                    return Err(rootcause::report!(
-                        "Granola transcript disappeared during pagination"
-                    ));
-                }
-                // Missing/expired transcript does not make the meeting disappear.
-                break;
-            };
-            let page: TranscriptPage = decode(page)?;
+            let page: TranscriptPage = decode(checked(response)?)?;
             transcript.extend(page.transcript);
             if transcript.len() > 100_000 {
                 return Err(rootcause::report!(ProviderError::Decode).into());
             }
-            if !page.has_more {
-                break;
-            }
-            let next = page
-                .cursor
-                .filter(|c| !c.is_empty())
-                .ok_or_else(|| rootcause::report!(ProviderError::Decode))?;
+            let next = match (page.has_more, page.cursor) {
+                (false, None) => break,
+                (true, Some(next)) if !next.is_empty() => next,
+                _ => return Err(rootcause::report!(ProviderError::Decode).into()),
+            };
             if !seen.insert(next.clone()) {
                 return Err(rootcause::report!(ProviderError::Decode).into());
             }
@@ -302,9 +295,7 @@ impl<S: ApiConnectionsService> Granola for GranolaApi<S> {
         {
             return Err(rootcause::report!(ProviderError::InvalidCursor).into());
         }
-        let body =
-            checked(response)?.ok_or_else(|| rootcause::report!(ProviderError::Http(404)))?;
-        let page: ListPage = decode(body)?;
+        let page: ListPage = decode(checked(response)?)?;
         if page.notes.len() > NOTES_PAGE_SIZE {
             return Err(rootcause::report!(ProviderError::Decode).into());
         }
@@ -362,9 +353,21 @@ struct Note {
 #[derive(Deserialize, Serialize)]
 struct CalendarEvent {
     #[serde(deserialize_with = "Deserialize::deserialize")]
+    event_title: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    organiser: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    calendar_event_id: Option<String>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     scheduled_start_time: Option<DateTime<Utc>>,
-    #[serde(flatten)]
-    details: serde_json::Map<String, Value>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    scheduled_end_time: Option<DateTime<Utc>>,
+    invitees: Vec<CalendarInvitee>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct CalendarInvitee {
+    email: String,
 }
 
 /// A page of `GET /notes`; list items are summaries without content.
@@ -404,10 +407,21 @@ struct Segment {
 
 #[derive(Deserialize)]
 struct Speaker {
+    #[serde(default, deserialize_with = "non_null_optional")]
     name: Option<String>,
+    #[serde(default, deserialize_with = "non_null_optional")]
     attribution: Option<Attribution>,
+    #[serde(default, deserialize_with = "non_null_optional")]
     diarization_label: Option<String>,
     source: SpeakerSource,
+}
+
+fn non_null_optional<'de, D, T>(deserializer: D) -> std::result::Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]

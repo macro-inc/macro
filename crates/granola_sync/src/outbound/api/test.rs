@@ -26,7 +26,11 @@ fn note() -> Note {
         "created_at": "2026-10-07T11:00:00Z",
         "updated_at": "2026-10-07T15:00:00Z", "deleted_at": null,
         "web_url": "https://notes.granola.ai/d/example",
-        "calendar_event": {"scheduled_start_time": "2026-10-07T12:00:00Z"},
+        "calendar_event": {
+            "event_title": null, "organiser": null, "calendar_event_id": null,
+            "scheduled_start_time": "2026-10-07T12:00:00Z", "scheduled_end_time": null,
+            "invitees": []
+        },
         "attendees": [{"name": "Guest", "email": "guest@test.com"}],
         "summary_markdown": "Decided to ship", "summary_text": "Decided to ship", "private_notes_text": "Do not import"
     }))
@@ -221,7 +225,10 @@ async fn disabled_transcript_access_still_imports_a_meeting() {
 
 #[tokio::test]
 async fn absent_transcript_still_imports_a_meeting() {
-    let (_, adapter) = adapter(vec![(200, meeting_json()), (404, Value::Null)]);
+    let (_, adapter) = adapter(vec![
+        (200, meeting_json()),
+        (404, json!({"code":"NOT_FOUND"})),
+    ]);
     let meeting = adapter
         .meeting(&connection(), &NoteId("not_123456789abcde".into()))
         .await
@@ -413,4 +420,115 @@ async fn listing_error_reports_do_not_echo_upstream_details() {
 async fn terminal_pages_require_an_explicit_cursor_key() {
     let (_, adapter) = adapter(vec![(200, json!({"notes":[],"hasMore":false}))]);
     assert!(adapter.notes(&connection(), None).await.is_err());
+}
+
+#[tokio::test]
+async fn malformed_retained_calendar_fields_fail_decode() {
+    let note_id = NoteId("not_123456789abcde".into());
+    for (end, invitees) in [
+        (json!("invalid-date"), json!([])),
+        (Value::Null, json!([{"email": 7}])),
+    ] {
+        let mut payload = meeting_json();
+        payload["calendar_event"] = json!({
+            "event_title":null,"organiser":null,"calendar_event_id":null,
+            "scheduled_start_time":null,"scheduled_end_time":end,"invitees":invitees
+        });
+        let (_, adapter) = adapter(vec![(200, payload), (404, json!({"code":"NOT_FOUND"}))]);
+
+        let error = adapter
+            .meeting(&connection(), &note_id)
+            .await
+            .err()
+            .unwrap();
+        assert!(matches!(
+            error.downcast_current_context::<ProviderError>(),
+            Some(ProviderError::Decode)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn optional_speaker_fields_reject_explicit_null() {
+    let note_id = NoteId("not_123456789abcde".into());
+    for field in ["name", "attribution", "diarization_label"] {
+        let mut speaker = json!({"source":"microphone"});
+        speaker[field] = Value::Null;
+        let (_, adapter) = adapter(vec![
+            (200, meeting_json()),
+            (
+                200,
+                json!({
+                    "transcript":[{"text":"Hello", "start_time":"2026-10-07T12:00:00Z",
+                        "end_time":"2026-10-07T12:00:03Z","speaker":speaker}],
+                    "hasMore":false,"cursor":null
+                }),
+            ),
+        ]);
+
+        let error = adapter
+            .meeting(&connection(), &note_id)
+            .await
+            .err()
+            .unwrap();
+        assert!(matches!(
+            error.downcast_current_context::<ProviderError>(),
+            Some(ProviderError::Decode)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn terminal_transcript_pages_reject_a_continuation_cursor() {
+    let (_, adapter) = adapter(vec![
+        (200, meeting_json()),
+        (
+            200,
+            json!({"transcript":[],"hasMore":false,"cursor":"contradictory"}),
+        ),
+    ]);
+    let error = adapter
+        .meeting(&connection(), &NoteId("not_123456789abcde".into()))
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(
+        error.downcast_current_context::<ProviderError>(),
+        Some(ProviderError::Decode)
+    ));
+}
+
+#[tokio::test]
+async fn an_unrecognized_404_is_retryable_for_note_and_transcript() {
+    let note_id = NoteId("not_123456789abcde".into());
+    for responses in [
+        vec![(404, json!({"code":"PROXY_ROUTE_MISSING"}))],
+        vec![(200, meeting_json()), (404, Value::Null)],
+    ] {
+        let (_, adapter) = adapter(responses);
+        let error = adapter
+            .meeting(&connection(), &note_id)
+            .await
+            .err()
+            .unwrap();
+        assert!(matches!(
+            error.downcast_current_context::<ProviderError>(),
+            Some(ProviderError::Http(404))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn mixed_case_request_ids_keep_the_response_note_identity() {
+    let (fake, adapter) = adapter(vec![
+        (200, meeting_json()),
+        (404, json!({"code":"NOT_FOUND"})),
+    ]);
+    let call = adapter
+        .meeting(&connection(), &NoteId("NOT_123456789ABCDE".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(call.source.external_id.as_ref(), "not_123456789abcde");
+    assert!(urls(&fake)[1].ends_with("/notes/not_123456789abcde/transcript"));
 }

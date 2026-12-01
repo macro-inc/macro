@@ -43,7 +43,7 @@ async fn a_stalled_note_leaves_the_next_note_eligible() {
                 page(&["not_aaaaaaaaaaaaaa", "not_bbbbbbbbbbbbbb"], None).1,
             ),
             response(200, note("not_bbbbbbbbbbbbbb").1),
-            response(404, Value::Null),
+            response(404, json!({"code":"NOT_FOUND"})),
         ],
         true,
         |api| {
@@ -66,7 +66,7 @@ async fn stopping_between_fetch_and_admission_prevents_the_call_import() {
         vec![
             response(200, page(&["not_aaaaaaaaaaaaaa"], None).1),
             response(200, note("not_aaaaaaaaaaaaaa").1),
-            response(404, Value::Null),
+            response(404, json!({"code":"NOT_FOUND"})),
         ],
         true,
         |api| HeldFetch {

@@ -326,11 +326,17 @@ async fn a_slow_page_resumes_where_its_last_attempt_stopped() {
     let listing = || response(200, page(&ids, None).1);
     let mut responses = vec![listing()];
     for id in &ids[..6] {
-        responses.extend([response(200, note(id).1), response(404, Value::Null)]);
+        responses.extend([
+            response(200, note(id).1),
+            response(404, json!({"code":"NOT_FOUND"})),
+        ]);
     }
     responses.push(listing());
     for id in &ids[6..] {
-        responses.extend([response(200, note(id).1), response(404, Value::Null)]);
+        responses.extend([
+            response(200, note(id).1),
+            response(404, json!({"code":"NOT_FOUND"})),
+        ]);
     }
     let (_, calls, service) = scripted_with(responses, true, |api| {
         Slow(api, std::time::Duration::from_secs(19), None)
