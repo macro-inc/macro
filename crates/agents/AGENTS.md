@@ -66,6 +66,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`macrod`](macrod/AGENTS.md) (package `macrod`) | Part of agent sessions: `macrod`, the agent harness daemon operators run on their own machine — serves a registered harness's agent sessions, bridges the local ACP … |
 | [`routine_program`](routine_program/AGENTS.md) | Routines: the typed program a routine runs. |
 | [`routines`](routines/AGENTS.md) | Part of the agent sessions feature. |
+| [`routines/core`](routines/core/AGENTS.md) (package `routines_core`) | Part of `routines`: the domain: models, ports and services. No I/O. |
+| [`routines/inbound`](routines/inbound/AGENTS.md) (package `routines_inbound`) | Part of `routines`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`routines/outbound`](routines/outbound/AGENTS.md) (package `routines_outbound`) | Part of `routines`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`scheduled_action`](scheduled_action/AGENTS.md) | Serves agent sessions' automations ("routines"): the reusable domain and adapters for scheduled and event-triggered agent automations — cron-style schedules plus … |
 | [`skills`](skills/AGENTS.md) | Part of the agent sessions feature. |
 | [`suggestion_generation`](suggestion_generation/AGENTS.md) | Generations for Suggestions and routine suggestions: runs of hidden agent sessions, at onboarding, in each person's night and when they ask for fresh suggestions, that … |

@@ -1,13 +1,17 @@
+#![deny(missing_docs)]
+//! Part of `routines`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Authenticated, bounded HTTP calls to the scheduled-action service.
-use crate::domain::{
-    RoutineConfiguration, RoutineDetails, RoutineInfo, RoutineRunStarted, RoutineService,
-};
+
 use anyhow::{Context, Result, bail, ensure};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Method, Url, header::HeaderValue};
+use routines_core::{
+    RoutineConfiguration, RoutineDetails, RoutineInfo, RoutineRunStarted, RoutineService,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};

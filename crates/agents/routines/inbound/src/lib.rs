@@ -1,13 +1,17 @@
+#![deny(missing_docs)]
+//! Part of `routines`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
 //! AI workflow tools. Request identity is supplied by the host, never by the model.
-use crate::domain::{
-    RoutineConfiguration, RoutineDetails, RoutineInfo, RoutineList, RoutineRunStarted,
-    RoutineService,
-};
+
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
     ToolCallError, ToolResult,
 };
 use async_trait::async_trait;
+use routines_core::{
+    RoutineConfiguration, RoutineDetails, RoutineInfo, RoutineList, RoutineRunStarted,
+    RoutineService,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -51,12 +55,12 @@ pub fn routine_toolset() -> AsyncToolCollection<RoutineToolContext> {
     description = concat!(
         include_str!("create_routine.md"),
         "\n",
-        include_str!("../../routine_program/src/code_steps.md")
+        include_str!("../../../routine_program/src/code_steps.md")
     )
 )]
 pub struct CreateRoutine {
     /// Name, triggers and steps.
-    #[serde(deserialize_with = "crate::domain::deserialize_configuration")]
+    #[serde(deserialize_with = "routines_core::deserialize_configuration")]
     pub configuration: RoutineConfiguration,
 }
 impl ToolAnnotated for CreateRoutine {
@@ -165,7 +169,7 @@ pub enum RoutineChange {
     /// Replace the saved name, triggers and steps. Read first; activation is preserved.
     Configuration {
         /// Complete replacement configuration.
-        #[serde(deserialize_with = "crate::domain::deserialize_configuration")]
+        #[serde(deserialize_with = "routines_core::deserialize_configuration")]
         configuration: RoutineConfiguration,
     },
 }

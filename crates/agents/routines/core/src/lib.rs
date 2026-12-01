@@ -1,5 +1,9 @@
+#![deny(missing_docs)]
+//! Routine tools and a client for the owning scheduled-action service.
+//!
 //! Commands use the scheduler's existing cron engine, including single-year
 //! one-off schedules, and its program model for steps.
+
 use anyhow::{Result, ensure};
 use async_trait::async_trait;
 use chrono::{DateTime, Datelike, Timelike, Utc};

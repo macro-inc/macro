@@ -519,6 +519,9 @@ members = [
   "crates/agents/hosted_runtimes/core",
   "crates/agents/hosted_runtimes/inbound",
   "crates/agents/hosted_runtimes/outbound",
+  "crates/agents/routines/core",
+  "crates/agents/routines/inbound",
+  "crates/agents/routines/outbound",
 ]
 
 [workspace.dependencies]
@@ -1331,6 +1334,9 @@ roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/cor
 roles_and_permissions_outbound = { path = "crates/entities/roles_and_permissions/outbound", default-features = false }
 routine_program = { path = "crates/agents/routine_program" }
 routines = { path = "crates/agents/routines" }
+routines_core = { path = "crates/agents/routines/core", default-features = false }
+routines_inbound = { path = "crates/agents/routines/inbound", default-features = false }
+routines_outbound = { path = "crates/agents/routines/outbound", default-features = false }
 s3_client = { path = "crates/aws/s3_client" }
 s3_key = { path = "crates/types/s3_key" }
 saved_views = { path = "crates/databases/saved_views" }

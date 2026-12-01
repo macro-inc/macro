@@ -1,7 +1,7 @@
 use super::*;
-use crate::domain::RoutineApp;
-use crate::domain::RoutineTrigger;
 use routine_program::{AgentSelection, AgentStep, Step};
+use routines_core::RoutineApp;
+use routines_core::RoutineTrigger;
 
 fn agent(agent_id: Uuid) -> Vec<Step> {
     vec![Step::Agent(AgentStep {
@@ -425,7 +425,7 @@ async fn activating_past_the_plan_limit_explains_the_limit_not_the_allowance() {
 
 #[test]
 fn the_documented_example_is_a_valid_event_routine() {
-    let doc = include_str!("../create_routine.md");
+    let doc = include_str!("../../src/create_routine.md");
     let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
     let config: RoutineConfiguration = serde_json::from_value(serde_json::json!({
         "name": "Inbox triage",
@@ -440,7 +440,7 @@ fn the_documented_example_is_a_valid_event_routine() {
 #[test]
 fn steps_are_a_json_string_in_the_tool_schema_but_arrays_are_accepted() {
     let schema =
-        ai_toolset::schema::generate_validated_input_schema::<crate::inbound::CreateRoutine>()
+        ai_toolset::schema::generate_validated_input_schema::<routines_inbound::CreateRoutine>()
             .unwrap();
     let text = serde_json::to_string(&schema.schema).unwrap();
     // Recursive or free-form schemas break providers that only accept flat ones.
