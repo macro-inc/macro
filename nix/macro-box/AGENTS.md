@@ -258,9 +258,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (there is no dconf), which computer-use-linux needs before it reads a tree.
   `xclip` is on the unit's PATH for the clipboard.
 - The agent's browser network (`crates/team_agents/AGENTS.md`): with
-  `agent.env`, `macro-agent-browser-pending` (root oneshot) first marks the
-  setting `pending`, so a read that can't even start (its credential fails)
-  still keeps the browser down; then `macro-agent-browser-network` (oneshot, in the sandbox,
+  `agent.env`, `macro-agent-browser-pending` (oneshot in the sandbox, no
+  credential; the browser `Requires` it) first marks the setting `pending`,
+  so a read that can't even start (its credential fails) still keeps the
+  browser down, and a mark that fails stops the browser; then `macro-agent-browser-network` (oneshot, in the sandbox,
   `agent.env` as a credential; `files/agent-browser-network`) reads
   `GET /team_agents/me/browser_network` with the agent's key into
   `/run/macro-agent/browser-network.json` (0600 macro), writing `pending`
@@ -469,7 +470,8 @@ existing credentials: no new pairing and no Claude login.
   (`files/test-browser-network.py`), reaches a site through gost and the
   pool in the country's time zone while Macro's host bypasses it, with the
   pool's password in no argv or log; an unreachable pool, a setting Macro
-  refuses, or a read whose credential fails keeps the browser down until it
+  refuses, a read whose credential fails, or a pending mark the agent
+  redirected (not written through the link) keeps the browser down until it
   can start as set; removing the
   file stops it and the browser runs direct again.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on

@@ -602,6 +602,20 @@ pkgs.testers.runNixOSTest {
           agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
           agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version", timeout=120)
 
+      with subtest("a pending mark the agent redirects is never written there, and keeps the browser down"):
+          # macro owns /run/macro-agent: a link where the mark is staged must
+          # not reach a file macro can't write, and the failed mark stops the
+          # browser rather than leave it the previous setting.
+          agent.succeed("runuser -u macro -- ln -sf /etc/macro-box-mark-target /run/macro-agent/browser-network.json.partial")
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("[ \"$(systemctl show macro-agent-browser-pending.service --property=Result --value)\" != success ]")
+          agent.wait_until_succeeds("systemctl show macro-agent-browser.service --property=ActiveState --value | grep -vx active")
+          agent.fail("curl --silent --max-time 2 http://127.0.0.1:9223/json/version")
+          agent.fail("test -e /etc/macro-box-mark-target")
+          agent.succeed("rm /run/macro-agent/browser-network.json.partial")
+          agent.succeed("install -m 0600 -o macro -g macro ${goodAgentEnvironment} /var/lib/macrod/agent.env")
+          agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version", timeout=120)
+
       with subtest("removing the agent environment stops the agent"):
           agent.succeed("rm /var/lib/macrod/agent.env")
           agent.wait_until_fails("systemctl is-active --quiet macro-agent.service")

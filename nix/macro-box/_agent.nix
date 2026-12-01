@@ -689,6 +689,9 @@ in
         }
         {
           bindsTo = [ "macro-agent-display.service" ];
+          # Skipped without an agent, which satisfies it; failed, the browser
+          # doesn't start.
+          requires = [ "macro-agent-browser-pending.service" ];
           after = [
             "macro-agent-display.service"
             "macro-agent-openbox.service"
@@ -700,7 +703,6 @@ in
           wants = [
             "macro-agent-bus.service"
             "macro-agent-sound.service"
-            "macro-agent-browser-pending.service"
             "macro-agent-browser-network.service"
           ];
         };
@@ -708,9 +710,11 @@ in
     # starts. Without agent.env there is no agent, so nothing to read (the
     # condition skips it and the browser runs direct). A failed read leaves
     # it `pending` and retries; the browser refuses to start meanwhile.
-    # Before any read, as root (so it can't fail on the agent's credential):
-    # with an agent the setting is `pending` until a read replaces it, so
-    # neither a failed read nor a missing file lets the browser start direct.
+    # Before any read, without the agent's credential (so it can't fail on
+    # it), as the agent's user in its sandbox (so nothing it plants in
+    # /run/macro-agent can redirect the write): with an agent the setting is
+    # `pending` until a read replaces it, so neither a failed read nor a
+    # missing file lets the browser start direct. The browser requires it.
     systemd.services.macro-agent-browser-pending = {
       description = "Mark the agent teammate's browser network unknown until read";
       wantedBy = [ "multi-user.target" ];
@@ -721,13 +725,12 @@ in
       after = [ "systemd-tmpfiles-setup.service" ];
       partOf = [ "macro-agent-browser.service" ];
       unitConfig.ConditionPathExists = agentEnvironment;
-      serviceConfig = {
+      serviceConfig = sandbox // {
         Type = "oneshot";
         RemainAfterExit = true;
-        UMask = "0077";
+        Restart = "no";
         ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
           printf '{"kind":"pending"}\n' > ${browserNetwork}.partial
-          ${lib.getExe' pkgs.coreutils "chown"} macro:macro ${browserNetwork}.partial
           exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
         '';
       };
