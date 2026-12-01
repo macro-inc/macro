@@ -14,6 +14,38 @@ says artifacts aren't available.
 There is no New menu entry: artifacts are created by agents through the SDK
 (`macro.artifacts.create`).
 
+## In a document
+
+A Markdown document embeds an artifact as a document card whose body is the
+live page.
+
+- **Insert:** `/artifact` in the slash menu (Markdown documents only, flag on)
+  holds the place with "Choosing an artifact…" and opens **Embed an
+  artifact**, a search of documents narrowed to artifacts. Pasting an artifact
+  link inserts the embed directly, and an artifact mention's **Convert to
+  Embed** turns it into one. If the artifact declares props, each path ends
+  with **Properties of <name>**: text, number, an On switch, or the entity
+  picker for an entity prop. Cancel leaves the embed without props.
+- **Card menu** (editors): **Scene** (a submenu with Main page and the
+  version's scenes), **Properties**, **Show title** (off hides the header; the
+  menu button then shows on hover, or always on touch), and **Fit height to
+  page** after a resize by hand.
+- **Height:** the body fits the height the page reports, 320px until it does,
+  between 48px and 1600px. Dragging the resize grip fixes the height; Fit
+  height to page goes back to fitting.
+- **Phone and tablet:** the page shows live but takes no input; tapping it
+  opens `/app/artifact/<id>` full screen.
+- **No access:** the card says "You don’t have access to this item".
+- The settings live in the card's `blockParams` (`scene`, `props` as JSON,
+  `title: hidden`); nothing is stored on the server.
+
+## On a canvas
+
+An artifact placed as a reference card on a canvas: the inspector offers
+**Show live page**, then **Scene** and **Properties** (**Edit properties**
+opens the same dialog). The live page takes input only after **Interact** or a
+double-click. The node keeps the scene in `subpath` and the props in `props`.
+
 ## What the block shows
 
 - The standard document header: title menu (Versions, Scene, Rename, Move,
