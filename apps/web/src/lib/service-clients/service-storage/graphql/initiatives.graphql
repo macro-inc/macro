@@ -152,8 +152,10 @@ query InitiativeReferences($initiativeId: ID!) {
   user {
     id
     visibleInitiative(initiativeId: $initiativeId) {
+      __typename
       id
       referencingDatabaseRows {
+        __typename
         id
         databaseId
         tableId
@@ -161,6 +163,7 @@ query InitiativeReferences($initiativeId: ID!) {
         title
       }
       referencingPipelineRows {
+        __typename
         id
         pipelineId
         pipelineName
