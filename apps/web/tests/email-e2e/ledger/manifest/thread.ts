@@ -966,6 +966,7 @@ export const thread = {
     {
       id: 'STL-998',
       surface: 'SL-28',
+      fn: ['F-198'],
       state:
         'toast "This thread already has a draft"; "Failed to draft a reply" with Try again',
       trigger:
