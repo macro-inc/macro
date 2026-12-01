@@ -228,6 +228,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `brain_fireworks.chat` (`gen_ai.response.id` is Fireworks' id,
   `brain_fireworks.reasoning_effort` the effort sent). No
   traceparent goes to Fireworks.
+- `src/brain_gateways.rs`: hosts `crates/brain_gateway`'s
+  `/brain/openai/v1/responses` (OpenAI Responses on `OPENAI_API_KEY`,
+  required) for agent teammates' brains. Agents go through the same
+  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
+  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  that offers tools takes the agent's screen notices (framed by
+  `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
+  metering and the error shapes live in the crate (its `AGENTS.md`).
+  Spans `brain.openai.responses`.
 - `src/brain_bench.rs` (feature `brain-bench`, bin `brain_bench`): a dev
   server with just those brain routes, built by their real router
   constructors: one bearer key `BRAIN_BENCH_KEY` mapped to `--agent` (a
@@ -235,7 +244,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   solver runs in the migrated MacroDB at `--database-url` (required), usage
   printed as JSON lines and served at `GET /_bench/usage`. `FIREWORK_API_KEY`
   and `CAPSOLVER_API_KEY` required (`OVERRIDE_CAPSOLVER_API_URL` for the
-  emulator); `--listen` defaults to loopback `127.0.0.1:8490`, since it
+  emulator); `OPENAI_API_KEY` optional, mounting `/brain/openai` (no screen
+  notices); `--listen` defaults to loopback `127.0.0.1:8490`, since it
   holds real keys behind one bench key. Never deployed.
   `capsolver_live_contract` (ignored) solves the Turnstile and reCAPTCHA v2
   test keys once each through the real adapter, and fails when

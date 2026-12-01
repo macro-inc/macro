@@ -91,6 +91,7 @@ pub(crate) fn config_values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
         "FIREWORK_API_KEY": "firework-key",
         "CAPSOLVER_API_KEY": "capsolver-key"
     })
@@ -177,6 +178,7 @@ fn values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
+        "OPENAI_API_KEY": "openai-key",
         "FIREWORK_API_KEY": "firework-key",
         "CAPSOLVER_API_KEY": "capsolver-key"
     });
@@ -381,6 +383,7 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "PUSHES_PER_MINUTE",
         "LIVEKIT_API_KEY",
         "LIVEKIT_API_SECRET",
+        "OPENAI_API_KEY",
         "FIREWORK_API_KEY",
         "CAPSOLVER_API_KEY",
     ] {
