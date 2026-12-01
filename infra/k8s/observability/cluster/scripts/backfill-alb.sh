@@ -27,7 +27,10 @@ url=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --hours) hours="$2"; shift 2 ;;
-    --service) only="$2"; shift 2 ;;
+    --service)
+      only="$2"
+      [ -n "$only" ] || { echo "--service needs a name" >&2; exit 2; }
+      shift 2 ;;
     --url) url="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -163,10 +166,19 @@ jq -c '.services[]' "$spec" | while read -r service; do
     protoc --proto_path="$work" --encode=WriteRequest remote.proto \
       <"$work/request.txtpb" >"$work/request.pb"
     snzip -c -t raw "$work/request.pb" >"$work/request.sz"
-    curl -sS --fail-with-body -o /dev/null -X POST "$url" \
+    # Only a 2xx is a write: a redirect is not followed, so it fails too.
+    status=$(curl -sS -o "$work/response" -w '%{http_code}' -X POST "$url" \
       -H "Content-Type: application/x-protobuf" \
       -H "Content-Encoding: snappy" \
       -H "X-Prometheus-Remote-Write-Version: 0.1.0" \
-      --data-binary "@$work/request.sz"
+      --data-binary "@$work/request.sz")
+    case "$status" in
+      2??) ;;
+      *)
+        echo "$name: Mimir answered HTTP $status:" >&2
+        cat "$work/response" >&2
+        exit 1
+        ;;
+    esac
   fi
 done
