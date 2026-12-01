@@ -40,9 +40,9 @@ import { createConversationList } from '../../primitives/conversation-list';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 import {
-  PersonifiedAgentsSection,
-  type PersonifiedAgentsSectionProps,
-} from './personified-agents-section';
+  PersonifiedAgents,
+  type PersonifiedAgentsProps,
+} from './personified-agents';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
@@ -71,9 +71,15 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   onLoadMore: () => void;
   actions: ConversationActions;
   /** The agents section's data; it renders only behind its flag. */
-  agents: Omit<
-    PersonifiedAgentsSectionProps,
-    'search' | 'activeConversationId' | 'onCreateAgent'
+  agents: Pick<
+    PersonifiedAgentsProps,
+    | 'roster'
+    | 'loading'
+    | 'availabilityLoading'
+    | 'error'
+    | 'conversations'
+    | 'onOpenAgent'
+    | 'onAgentCreated'
   >;
 };
 
@@ -189,18 +195,27 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onConversation={() => props.onOpenPage('new')}
           />
         </ViewSidebar.Primary>
-        <ViewSidebar.Content class="gap-2 overflow-hidden pt-2">
+        {/* With the agents section the content scrolls as a whole, so the
+            section can show every agent and the lists below stay in reach. */}
+        <ViewSidebar.Content
+          class={cn(
+            'gap-2 pt-2',
+            personifiedAgents().enabled ? 'overflow-y-auto' : 'overflow-hidden'
+          )}
+        >
           <Show when={personifiedAgents().enabled}>
-            <PersonifiedAgentsSection
+            <PersonifiedAgents
               roster={props.agents.roster}
               loading={props.agents.loading}
               availabilityLoading={props.agents.availabilityLoading}
               error={props.agents.error}
               conversations={props.agents.conversations}
               onOpenAgent={props.agents.onOpenAgent}
+              onAgentCreated={props.agents.onAgentCreated}
+              ownerId={props.ownerId}
               search={props.search}
               activeConversationId={props.activeConversationId}
-              onCreateAgent={() => props.onCreateAgent('agent')}
+              onOpenEditor={() => props.onOpenPage('agents')}
             />
           </Show>
           <Show when={listState.waiting().length > 0}>
@@ -227,7 +242,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               onOpenChange={setOpenPullRequestsOpen}
               class={cn(
                 'flex min-h-0 flex-col',
-                openPullRequestsOpen() ? 'max-h-[40%]' : 'shrink-0'
+                openPullRequestsOpen() ? 'max-h-[40%]' : 'shrink-0',
+                personifiedAgents().enabled && 'shrink-0'
               )}
             >
               <CollapsibleSection.Header>
@@ -255,7 +271,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onOpenChange={setConversationsOpen}
             class={cn(
               'flex min-h-0 flex-col',
-              conversationsOpen() ? 'flex-1' : 'shrink-0'
+              conversationsOpen() ? 'flex-1' : 'shrink-0',
+              // Room for a few conversations however tall the agents grow.
+              personifiedAgents().enabled && conversationsOpen() && 'min-h-56'
             )}
           >
             <CollapsibleSection.Header>

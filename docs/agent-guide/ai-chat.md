@@ -570,14 +570,24 @@ the shimmer.
   With `enable-personified-agents` (a prototype, off by default), an **Agents**
   section leads the desktop sidebar, above Waiting on you: one row per saved
   agent (the viewer's own and the team's; Macro and Cursor are not listed) with
-  its picture, name, and one line from its newest conversation. The badge on the
-  picture sums that agent's loaded conversations: Waiting on you, then Working,
-  then Unread, else Idle. Clicking a row opens the agent's newest conversation;
-  an agent with none opens its direct conversation, or the new-conversation
-  composer with it selected where agent direct conversations are off. The
-  header's **+** opens the agent editor. Five agents show before an **N more**
-  row; sidebar search filters agents by name and hides the section when none
-  match. Phone and tablet lists do not show it.
+  its picture, name, and one line from its newest conversation, most recently
+  active agent first. The badge on the picture sums that agent's loaded
+  conversations: Waiting on you, then Working, then Unread, else Idle. Clicking
+  a row opens the agent's newest conversation; an agent with none opens its
+  direct conversation, or the new-conversation composer with it selected where
+  agent direct conversations are off. Five agents show before an **N more**
+  row, which expands in place to every agent while the sidebar content scrolls;
+  sidebar search filters agents by name and hides the section when none match.
+  The header's **+** and the empty row open the **New agent** dialog: a banner
+  and face with **Color** swatches and a **Background type** switch (Waves,
+  Dunes, Orbit), **Name** with its @tag shown inside the field, **What it
+  does**, and one card of rows: **Runs** (In Macro, In Cursor, On your
+  machine), **Who can use it** (Only you, Team), **Apps** (Your connected apps,
+  Specific apps…) and **Advanced**. Specific apps… and Advanced open the full
+  agent editor with the draft carried over. **Create agent** saves with the
+  editor's defaults and opens the new-conversation composer with the new agent
+  selected. The picked colour and background are remembered in the browser
+  only. Phone and tablet lists show none of this.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal

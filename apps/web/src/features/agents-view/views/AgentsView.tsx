@@ -520,13 +520,14 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
       modeForConversation(conversation)
     );
   };
+  const startConversationWith = (agent: { id: string; kind: AgentKind }) => {
+    workspace.setMode(modeForKind(agent.kind));
+    setRequestedAgent({ agentId: agent.id, request: crypto.randomUUID() });
+    showComposer();
+  };
   const openAgent = createOpenAgent({
     openConversation: openListedConversation,
-    startConversationWith: (agent) => {
-      workspace.setMode(modeForKind(agent.kind));
-      setRequestedAgent({ agentId: agent.id, request: crypto.randomUUID() });
-      showComposer();
-    },
+    startConversationWith,
   });
   const actions: ConversationActions = {
     openPullRequest: (pr, event) => {
@@ -620,6 +621,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
         error: rosterSource.error(),
         conversations: allUnarchived(),
         onOpenAgent: openAgent,
+        onAgentCreated: startConversationWith,
       }}
     />
   );
