@@ -394,7 +394,10 @@ export function MergeDialog(props: MergeDialogProps) {
                       when={refusal().blocked}
                       fallback={
                         <Refusal title={refusalText(refusal(), copy)}>
-                          <p>{t('crm.mergeNothingChanged')}</p>
+                          {/* An unconfirmed confirm may have merged already. */}
+                          <Show when={attempted() === undefined}>
+                            <p>{t('crm.mergeNothingChanged')}</p>
+                          </Show>
                         </Refusal>
                       }
                     >

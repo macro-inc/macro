@@ -569,6 +569,36 @@ it('keeps the review after an unconfirmed commit and retries it under the same k
   expect(second.requestKey).toBe(first.requestKey);
 });
 
+it('doesn’t say nothing changed when a review gets no answer after an unconfirmed commit', async () => {
+  const reviewed = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: true, value: review() })
+    .mockResolvedValueOnce({
+      ok: false,
+      refusal: { code: 'merge_unconfirmed' },
+    });
+  fixture.commands = {
+    review: reviewed,
+    commit: vi.fn(async () => ({
+      ok: false as const,
+      refusal: { code: 'merge_unconfirmed' },
+    })),
+  };
+  open();
+  await reviewKeeping('Kept Co');
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await screen.findByText(
+    'We couldn’t confirm the merge. Merge again to finish it; it won’t run twice.'
+  );
+
+  // The first confirm may have merged, so this review can't promise nothing did.
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  await screen.findByText('We couldn’t load the review. Try again.');
+  expect(screen.queryByText('Nothing has changed.')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
 it('keeps the review when merging’s availability couldn’t be checked, and merges on the next try', async () => {
   const commit = vi
     .fn()
