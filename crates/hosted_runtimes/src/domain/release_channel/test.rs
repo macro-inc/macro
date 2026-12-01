@@ -142,3 +142,89 @@ fn a_pause_reason_is_not_blank_and_at_most_500_characters() {
         Err(InvalidReleaseChannel::PauseReason)
     );
 }
+
+mod promotable {
+    use std::sync::atomic::Ordering;
+
+    use chrono::{TimeZone, Utc};
+
+    use super::*;
+    use crate::domain::fakes::FakeReleaseCatalog;
+    use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
+
+    fn channel(major: u16) -> ReleaseChannel {
+        let at = Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap();
+        ReleaseChannel {
+            name: ChannelName::try_new("stable").unwrap(),
+            major: RuntimeMajor::try_new(u64::from(major)).unwrap(),
+            target: None,
+            candidate: None,
+            settings: ChannelSettings::default(),
+            pause: None,
+            set_at: at,
+            updated_at: at,
+        }
+    }
+
+    /// The catalog with one record of `version` that names `major`.
+    fn catalog_with(version: &str, major: u64) -> FakeReleaseCatalog {
+        let catalog = FakeReleaseCatalog::default();
+        catalog.put(
+            &release_key(&Version::parse(version).unwrap()),
+            serde_json::json!({
+                "version": version,
+                "sourceSha": "4f5c7d69c7fc685164701f4ec0a0b9b1768430a6",
+                "digest": "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c",
+                "muppetApi": 5,
+                "major": major,
+                "drvPath": "/nix/store/aaaaaaaa-macro-agent-runtime-0.0.0.drv",
+                "packages": {"teammate": version, "muppet": "0.0.0", "sdk": "1.2.3", "observability": "0.1.0"},
+            })
+            .to_string(),
+        );
+        catalog
+    }
+
+    #[tokio::test]
+    async fn a_released_version_of_the_channels_major_is_promotable() {
+        let catalog = catalog_with("1.4.0", 1);
+
+        check_promotable(&catalog, &channel(1), &Version::parse("1.4.0").unwrap())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unreleased_version_is_refused() {
+        let catalog = catalog_with("1.4.0", 1);
+
+        assert!(matches!(
+            check_promotable(&catalog, &channel(1), &Version::parse("1.999.0").unwrap()).await,
+            Err(PromoteRefusal::NotReleased(version)) if version == Version::parse("1.999.0").unwrap()
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_release_of_another_major_is_refused() {
+        let catalog = catalog_with("2.0.0", 2);
+
+        assert!(matches!(
+            check_promotable(&catalog, &channel(1), &Version::parse("2.0.0").unwrap()).await,
+            Err(PromoteRefusal::WrongMajor {
+                release_major: 2,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_catalog_refuses() {
+        let catalog = catalog_with("1.4.0", 1);
+        catalog.unavailable.store(true, Ordering::SeqCst);
+
+        assert!(matches!(
+            check_promotable(&catalog, &channel(1), &Version::parse("1.4.0").unwrap()).await,
+            Err(PromoteRefusal::Catalog(RuntimeCatalogError::Unavailable(_)))
+        ));
+    }
+}

@@ -102,9 +102,11 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
         "a promoted candidate is promoted once"
     );
 
+    let read = channels.get(&stable).await.unwrap().unwrap().settings;
     let edited = channels
         .update_settings(
             &stable,
+            &read,
             &ChannelSettings {
                 follow_newest: true,
                 batches: BatchPlan::all_at_once(),
@@ -132,7 +134,12 @@ async fn a_channel_is_created_promoted_and_edited(pool: PgPool) {
     let missing = ChannelName::try_new("missing").unwrap();
     assert!(matches!(
         channels
-            .update_settings(&missing, &ChannelSettings::default(), now())
+            .update_settings(
+                &missing,
+                &ChannelSettings::default(),
+                &ChannelSettings::default(),
+                now()
+            )
             .await,
         Err(ReleaseChannelError::NotFound(name)) if name == missing
     ));
@@ -208,6 +215,7 @@ async fn names_are_unique_and_only_one_channel_is_the_default(pool: PgPool) {
         channels
             .update_settings(
                 &canary,
+                &ChannelSettings::default(),
                 &ChannelSettings {
                     is_default: true,
                     ..ChannelSettings::default()
@@ -447,4 +455,51 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
             .await,
         Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_edit_based_on_a_stale_read_is_refused_and_writes_nothing(pool: PgPool) {
+    let channels = PgReleaseChannels::new(pool);
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .create(
+            NewReleaseChannel {
+                name: stable.clone(),
+                major: RuntimeMajor::try_new(1).unwrap(),
+                settings: ChannelSettings::default(),
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    // Two edits read the same settings; the first one's write lands.
+    let read = channels.get(&stable).await.unwrap().unwrap().settings;
+    let follows = ChannelSettings {
+        follow_newest: true,
+        ..read.clone()
+    };
+    channels
+        .update_settings(&stable, &read, &follows, now())
+        .await
+        .unwrap();
+
+    // The second would put follow_newest back to false: refused.
+    assert!(matches!(
+        channels
+            .update_settings(
+                &stable,
+                &read,
+                &ChannelSettings {
+                    pause_on_rollback: false,
+                    ..read.clone()
+                },
+                now(),
+            )
+            .await,
+        Err(ReleaseChannelError::Changed(name)) if name == stable
+    ));
+    assert_eq!(
+        channels.get(&stable).await.unwrap().unwrap().settings,
+        follows
+    );
 }

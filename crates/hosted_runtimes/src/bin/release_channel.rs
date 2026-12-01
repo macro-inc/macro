@@ -9,13 +9,14 @@ use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::ports::ReleaseChannels;
 use hosted_runtimes::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, PauseReason,
-    ReleaseChannel, ReleaseChannelError, RuntimeMajor,
+    ReleaseChannel, ReleaseChannelError, RuntimeMajor, check_promotable,
 };
 use hosted_runtimes::domain::runtime_release::parse_version;
 use hosted_runtimes::outbound::pg::{PgComputerError, PgReleaseChannels};
+use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use rootcause::Report;
 use semver::Version;
-use url::Url;
+use sqlx::postgres::PgConnectOptions;
 
 #[derive(Parser)]
 struct Args {
@@ -75,6 +76,10 @@ enum Command {
         /// A release of the channel's major.
         #[arg(value_parser = parse_release)]
         version: Version,
+        /// The bucket holding the release catalog (the harness's
+        /// `TEAMMATE_RUNTIME_BUCKET`), checked for the release first.
+        #[arg(long)]
+        catalog_bucket: String,
     },
     /// Pin a computer to a channel, or return it to the default channel.
     Pin {
@@ -143,14 +148,16 @@ fn parse_release(text: &str) -> Result<Version, String> {
     parse_version(text).map_err(|error| error.to_string())
 }
 
-/// Where the URL points, without its credentials: `host:port/database`.
-fn database_target(url: &str) -> Result<String, url::ParseError> {
-    let url = Url::parse(url)?;
-    let host = url.host_str().unwrap_or("(no host)");
-    let port = url
-        .port()
-        .map_or_else(String::new, |port| format!(":{port}"));
-    Ok(format!("{host}{port}{}", url.path()))
+/// Where the connection goes, without its credentials: `host:port/database`,
+/// read from the parsed options the pool connects with, so a `host=` or
+/// `dbname=` query parameter shows as the target it is.
+fn database_target(options: &PgConnectOptions) -> String {
+    format!(
+        "{}:{}/{}",
+        options.get_host(),
+        options.get_port(),
+        options.get_database().unwrap_or("(default database)")
+    )
 }
 
 fn version_text(version: Option<&Version>) -> String {
@@ -212,11 +219,12 @@ async fn main() -> Result<(), Report> {
 
 async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let url = std::fs::read_to_string(args.database_url_file)?;
-    let url = url.trim();
-    let target = database_target(url)?;
+    // Parse once: the plan shows, and the pool connects to, the same target.
+    let options: PgConnectOptions = url.trim().parse()?;
+    let target = database_target(&options);
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
-        .connect(url)
+        .connect_with(options)
         .await?;
     let channels = PgReleaseChannels::new(pool);
     let yes = args.yes;
@@ -277,8 +285,10 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
                 describe_settings(&edited_settings)
             );
             confirm(&target, yes, &plan)?;
+            // Written only while the settings are still the ones shown, so
+            // a concurrent edit is refused rather than undone.
             let edited = channels
-                .update_settings(&channel, &edited_settings, now)
+                .update_settings(&channel, &stored.settings, &edited_settings, now)
                 .await?;
             println!("Now {}", describe(&edited));
         }
@@ -298,7 +308,11 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
                 println!("{channel} was not paused");
             }
         }
-        Command::Promote { channel, version } => {
+        Command::Promote {
+            channel,
+            version,
+            catalog_bucket,
+        } => {
             let stored =
                 channels.get(&channel).await?.ok_or(
                     ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
@@ -310,10 +324,13 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
                 )
                 .into());
             }
+            let catalog = S3RuntimeReleaseCatalog::in_configured_region(catalog_bucket).await;
+            check_promotable(&catalog, &stored, &version).await?;
             let plan = format!(
                 "Make {version} {channel}'s candidate (was {}); the operator makes it the target.\n\
-                 {version} is not checked against the release catalog: check it is released first.",
-                version_text(stored.candidate.as_ref())
+                 {version} is a release of major {} in the release catalog.",
+                version_text(stored.candidate.as_ref()),
+                stored.major
             );
             confirm(&target, yes, &plan)?;
             let promoted = channels.set_candidate(&channel, &version, now).await?;
@@ -343,4 +360,26 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn the_target_is_where_the_query_parameters_point() {
+        let options: PgConnectOptions =
+            "postgres://user:secret@dev-db:5433/macro?host=prod-db&dbname=macro_prod"
+                .parse()
+                .unwrap();
+
+        assert_eq!(database_target(&options), "prod-db:5433/macro_prod");
+    }
+
+    #[test]
+    fn the_target_has_no_credentials() {
+        let options: PgConnectOptions = "postgres://user:secret@dev-db/macro".parse().unwrap();
+
+        assert_eq!(database_target(&options), "dev-db:5432/macro");
+    }
 }

@@ -271,10 +271,14 @@ impl ReleaseChannels for PgReleaseChannels {
     async fn update_settings(
         &self,
         name: &ChannelName,
+        read: &ChannelSettings,
         settings: &ChannelSettings,
         now: DateTime<Utc>,
     ) -> PgResult<ReleaseChannel> {
         let columns = SettingsColumns::of(settings)?;
+        let read_columns = SettingsColumns::of(read)?;
+        // Only while the settings are still the ones the caller read: a
+        // concurrent edit is refused, not silently undone.
         let updated = sqlx::query_as!(
             ChannelRow,
             r#"
@@ -282,6 +286,8 @@ impl ReleaseChannels for PgReleaseChannels {
             SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,
                 max_unavailable_ms = $5, is_default = $6, updated_at = $7
             WHERE channel = $1
+              AND follow_newest = $8 AND batch_percents = $9 AND pause_on_rollback = $10
+              AND max_unavailable_ms IS NOT DISTINCT FROM $11 AND is_default = $12
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, set_at, updated_at
@@ -293,12 +299,21 @@ impl ReleaseChannels for PgReleaseChannels {
             columns.max_unavailable_ms,
             settings.is_default,
             now,
+            read.follow_newest,
+            &read_columns.batch_percents,
+            read.pause_on_rollback,
+            read_columns.max_unavailable_ms,
+            read.is_default,
         )
         .fetch_optional(&self.pool)
         .await;
         match updated {
             Ok(Some(row)) => ReleaseChannel::try_from(row),
-            Ok(None) => Err(ReleaseChannelError::NotFound(name.clone())),
+            // No row matched: tell a missing channel from a changed one.
+            Ok(None) => match self.get(name).await? {
+                None => Err(ReleaseChannelError::NotFound(name.clone())),
+                Some(_) => Err(ReleaseChannelError::Changed(name.clone())),
+            },
             Err(error) if violated_constraint(&error) == Some(ONE_DEFAULT_INDEX) => {
                 Err(ReleaseChannelError::DefaultTaken)
             }

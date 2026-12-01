@@ -119,7 +119,9 @@ read it before changing behaviour.
   `runtime_version` (NULL: the image's runtime). A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
-  of `set_candidate` and `promote_candidate` do;
+  of `set_candidate` and `promote_candidate` do (`check_promotable` for a
+  promotion); `update_settings` writes only while the settings are still
+  the ones the caller read (`ReleaseChannelError::Changed` otherwise);
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
   by the `release-channel` binary (`src/bin/release_channel.rs`, feature

@@ -44,11 +44,15 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;
 
-    /// Replace `name`'s settings; [`ReleaseChannelError::DefaultTaken`] when
-    /// it would be a second default.
+    /// Replace `name`'s settings, only while they are still `read`:
+    /// [`ReleaseChannelError::Changed`] when another write changed them since
+    /// the caller read them, so no change is silently undone;
+    /// [`ReleaseChannelError::DefaultTaken`] when it would be a second
+    /// default.
     fn update_settings(
         &self,
         name: &ChannelName,
+        read: &ChannelSettings,
         settings: &ChannelSettings,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;

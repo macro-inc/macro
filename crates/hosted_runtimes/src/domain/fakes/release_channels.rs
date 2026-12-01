@@ -51,14 +51,13 @@ impl FakeReleaseChannels {
             .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
         Ok(change(channel))
     }
+}
 
-    fn other_default(&self, name: &ChannelName) -> bool {
-        self.channels
-            .lock()
-            .unwrap()
-            .values()
-            .any(|channel| channel.settings.is_default && channel.name != *name)
-    }
+/// Whether a channel other than `name` in `channels` is the default.
+fn other_default(channels: &BTreeMap<ChannelName, ReleaseChannel>, name: &ChannelName) -> bool {
+    channels
+        .values()
+        .any(|channel| channel.settings.is_default && channel.name != *name)
 }
 
 impl ReleaseChannels for FakeReleaseChannels {
@@ -87,10 +86,13 @@ impl ReleaseChannels for FakeReleaseChannels {
         channel: NewReleaseChannel,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
-        if self.channels.lock().unwrap().contains_key(&channel.name) {
+        // One guard over the check and the insert, as the table's primary
+        // key and unique default index hold them in one statement.
+        let mut channels = self.channels.lock().unwrap();
+        if channels.contains_key(&channel.name) {
             return Err(ReleaseChannelError::Exists(channel.name));
         }
-        if channel.settings.is_default && self.other_default(&channel.name) {
+        if channel.settings.is_default && other_default(&channels, &channel.name) {
             return Err(ReleaseChannelError::DefaultTaken);
         }
         let created = ReleaseChannel {
@@ -103,31 +105,31 @@ impl ReleaseChannels for FakeReleaseChannels {
             set_at: now,
             updated_at: now,
         };
-        self.channels
-            .lock()
-            .unwrap()
-            .insert(channel.name, created.clone());
+        channels.insert(channel.name, created.clone());
         Ok(created)
     }
 
     async fn update_settings(
         &self,
         name: &ChannelName,
+        read: &ChannelSettings,
         settings: &ChannelSettings,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
-        if !self.channels.lock().unwrap().contains_key(name) {
-            return Err(ReleaseChannelError::NotFound(name.clone()));
+        let mut channels = self.channels.lock().unwrap();
+        let taken = settings.is_default && other_default(&channels, name);
+        let channel = channels
+            .get_mut(name)
+            .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        if channel.settings != *read {
+            return Err(ReleaseChannelError::Changed(name.clone()));
         }
-        if settings.is_default && self.other_default(name) {
+        if taken {
             return Err(ReleaseChannelError::DefaultTaken);
         }
-        self.change(name, |channel| {
-            channel.settings = settings.clone();
-            channel.updated_at = now;
-            true
-        })?;
-        Ok(self.channels.lock().unwrap()[name].clone())
+        channel.settings = settings.clone();
+        channel.updated_at = now;
+        Ok(channel.clone())
     }
 
     async fn set_candidate(

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,\n                max_unavailable_ms = $5, is_default = $6, updated_at = $7\n            WHERE channel = $1\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, set_at, updated_at\n            ",
+  "query": "\n            UPDATE release_channel\n            SET follow_newest = $2, batch_percents = $3, pause_on_rollback = $4,\n                max_unavailable_ms = $5, is_default = $6, updated_at = $7\n            WHERE channel = $1\n              AND follow_newest = $8 AND batch_percents = $9 AND pause_on_rollback = $10\n              AND max_unavailable_ms IS NOT DISTINCT FROM $11 AND is_default = $12\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -82,7 +82,12 @@
         "Bool",
         "Int4",
         "Bool",
-        "Timestamptz"
+        "Timestamptz",
+        "Bool",
+        "Int2Array",
+        "Bool",
+        "Int4",
+        "Bool"
       ]
     },
     "nullable": [
@@ -102,5 +107,5 @@
       false
     ]
   },
-  "hash": "bd06fad0e1681e101c1cd446a49ca02376decf666656c34abe72cb43fb0dff76"
+  "hash": "db729f58a017fd2ee6dddcbe16790675033cf42f8d056d47523a8b70acdf1734"
 }

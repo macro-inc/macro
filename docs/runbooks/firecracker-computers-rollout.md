@@ -240,7 +240,8 @@ environment's database, and only with explicit approval for a hosted
 environment. Build it with
 `cargo build -p hosted_runtimes --features release-channel-cli --bin release-channel`
 and pass a file holding the database URL. Every write first prints the
-database host and name and the change; it writes only with `--yes`, and
+database host, port and name it connects to (from the parsed URL, query
+parameters included) and the change; it writes only with `--yes`, and
 otherwise exits non-zero having written nothing. A bare boolean flag means
 true; `--flag=false` turns it off, the same for `create` and `edit`.
 
@@ -251,7 +252,7 @@ release-channel $db create stable --major 1 --follow-newest --default --yes
 # A batched channel that moves only on promotion: 1 %, 10 %, 50 %, then all,
 # counting a computer down for more than 90 s as failed.
 release-channel $db create careful --major 1 --batches 1,10,50,100 --max-unavailable-ms 90000 --yes
-release-channel $db promote careful 1.4.0 --yes
+release-channel $db promote careful 1.4.0 --catalog-bucket macro-nix-cache --yes
 release-channel $db pin <computer-id> careful --yes   # or --default
 release-channel $db pause careful --reason "rolled back on canaries" --yes
 release-channel $db unpause careful --yes
@@ -260,9 +261,13 @@ release-channel $db list
 ```
 
 `promote` makes a release of the channel's major its candidate; the
-operator makes the candidate the target. It is not checked against the
-release catalog: check the version is released (its record under
-`agent-runtime-bundles/releases/`) before promoting it. A channel that
+operator makes the candidate the target. It refuses a version with no
+release record in the catalog (`agent-runtime-bundles/releases/` in
+`--catalog-bucket`, the harness's `TEAMMATE_RUNTIME_BUCKET`) or whose record
+names another major; it reads the catalog with the AWS credentials and
+region of the shell it runs in. `edit` writes only while the channel's
+settings are still the ones it showed: if another edit landed in between,
+it refuses and changes nothing; run it again. A channel that
 follows the newest release refuses `promote`, since the operator would
 replace the candidate; set `--follow-newest=false` first. A channel's
 major never changes: move computers to a channel of the new major
