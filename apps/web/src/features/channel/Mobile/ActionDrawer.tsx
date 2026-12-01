@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { EmojiSelector } from '@core/component/Emoji/EmojiSelector';
 import { recordEmojiUsage } from '@core/component/Emoji/emojiUsage';
@@ -12,6 +13,7 @@ import ReplyIcon from '@icon/system/regular/arrow-bend-up-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
+import LockIcon from '@icon/system/regular/lock-simple.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import SmileyIcon from '@icon/system/regular/smiley.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
@@ -33,11 +35,19 @@ const QUICK_REACTION_EMOJIS = ['❤️', '👍', '👎', '😂', '😡'] as cons
 type ActionId =
   | 'reply'
   | 'copy-link'
+  | 'copy-private-link'
   | 'copy-message-text'
   | 'edit'
   | 'delete'
   | 'create-task'
   | 'ask-macro';
+
+/** Actions that copy: they confirm with a check in place of a toast. */
+const COPY_ACTION_IDS: readonly ActionId[] = [
+  'copy-link',
+  'copy-private-link',
+  'copy-message-text',
+];
 
 type ActionItem = {
   id: ActionId;
@@ -79,6 +89,12 @@ function buildActionItems(
       label: 'Copy link',
       icon: LinkIcon,
       onClick: actions?.onCopyLink,
+    },
+    {
+      id: 'copy-private-link',
+      label: t('privateLinks.copyPrivateLink'),
+      icon: LockIcon,
+      onClick: actions?.onCopyPrivateLink,
     },
     {
       id: 'create-task',
@@ -274,10 +290,7 @@ export function ActionDrawer() {
                   <For each={nonDestructiveActions()}>
                     {(action) => (
                       <Show
-                        when={
-                          action.id !== 'copy-link' &&
-                          action.id !== 'copy-message-text'
-                        }
+                        when={!COPY_ACTION_IDS.includes(action.id)}
                         fallback={
                           <CopyButton
                             as={MobileDrawer.Item}

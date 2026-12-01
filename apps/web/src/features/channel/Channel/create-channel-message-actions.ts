@@ -1,3 +1,7 @@
+import {
+  copyablePrivateLinkTarget,
+  copyPrivateLink,
+} from '@app/features/private-links/copy-private-link';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { getWebOrigin } from '@core/util/webOrigin';
@@ -107,6 +111,22 @@ export function createChannelMessageActions(
     ...options.effects,
   };
 
+  // The same link Copy link copies, made private: a channel message opens in
+  // its channel, a comment where its host's link puts it.
+  const copyPrivateLinkHandler = (
+    message: MessageData
+  ): MessageActionHandler | undefined => {
+    const parent = message.parent ?? options.parent();
+    const target = copyablePrivateLinkTarget(
+      parent.type,
+      parent.id,
+      options.buildLink?.(message) ??
+        buildMessageLink(parent.id, message.id, message.thread_id)
+    );
+    if (!target) return undefined;
+    return ({ silent }) => copyPrivateLink(target, { silent });
+  };
+
   return (message) => {
     const currentUserId = options.userId();
     const writable = options.canWrite?.(message) ?? true;
@@ -183,6 +203,7 @@ export function createChannelMessageActions(
           return false;
         }
       },
+      onCopyPrivateLink: copyPrivateLinkHandler(message),
       onCopyMessageText:
         !isDeleted && message.content
           ? async ({ silent }) => {
