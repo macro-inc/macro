@@ -36,12 +36,15 @@ search to the kinds it applies to: `type:` `doc`, `task`, `email`,
 or a call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
 `medium`, `high`, `urgent`); `assignee:` and `author:` (who created a
 task) `me` or an address; `tag:` a tag name; `inbox:` an inbox
-address; `in:#` a channel name; and, beside `type:channel` or
-`type:call`, `from:` a sender or speaker. `OR` between two of the
-same operator joins them (`tag:a OR tag:b`); repeated without it,
-each must hold (`tag:a OR tag:b tag:c` finds items tagged c and
-either a or b), except that two `from:` on calls are refused with a
-400. A minus before a
+address; `in:#` a channel name; and in a search that reaches
+channels or calls, `in:` a channel name without the `#` (that channel
+and the Mail label of the name) and `from:` `me` or an address: who
+sent it, the channel messages and call segments of that person and
+mail from them (`from:me` is mail from any of the caller's own
+inboxes). `OR` between two of the same operator joins them
+(`tag:a OR tag:b`); repeated without it, each must hold (`tag:a OR
+tag:b tag:c` finds items tagged c and either a or b); two `from:`
+beside a `type:` naming calls are refused with a 400. A minus before a
 word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
 item that word would match as a search term, in each kind the search
 reaches (mail holding it in any part); a minus inside a word

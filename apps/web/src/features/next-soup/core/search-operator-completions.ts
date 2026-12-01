@@ -2,6 +2,7 @@ import {
   isPhraseQuote,
   nameAsTyped,
 } from '@app/components/view-shell/search-terms';
+import { namesMailView } from '@app/features/email-view/search/email-search-operators';
 import { foldName } from '@core/util/name-match-score';
 import { match } from 'ts-pattern';
 import {
@@ -250,7 +251,8 @@ export function searchOperatorCompletions(
       )
       .with('in', () => {
         // A channel is offered by its name typed with or without the `#`;
-        // a whole name without it already names the channel.
+        // a whole name without it already names the channel, unless it is
+        // also one of Mail's views, which `in:` names first.
         const hashed = value.startsWith('#');
         const typedName = hashed ? value.slice(1) : value;
         const whole = (channel: string) =>
@@ -258,7 +260,12 @@ export function searchOperatorCompletions(
           typedName.toLowerCase();
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel), typedName))
-          .filter((channel) => hashed || !whole(channel))
+          .filter(
+            (channel) =>
+              hashed ||
+              !whole(channel) ||
+              namesMailView(typedName.toLowerCase())
+          )
           .map(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',

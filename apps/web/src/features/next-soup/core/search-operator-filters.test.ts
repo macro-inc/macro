@@ -211,7 +211,14 @@ describe('in: without a #', () => {
   it('lists a channel of that name through the feed, without the mail label it can’t check', () => {
     const filters = compile('in:Launch');
     expect(filters.state.channels.in).toEqual(['channel-launch']);
-    expect(filters.indexes).toEqual(['channels', 'calls']);
+    expect(filters.labelsMail).toBe(true);
+    expect(
+      filters.indexes,
+      'the service’s results keep the mail it matched'
+    ).toEqual(['email', 'channels', 'calls']);
+    expect(searchOperatorQuery(filters)).toEqual(
+      searchOperatorQuery(compile('in:#Launch'))
+    );
 
     expect(searchServiceText(searchQueryParts('in:launch'), LOOKUP)).toBe('');
   });

@@ -119,8 +119,9 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
-/// Messages sent from any of `addresses`, each matched in the sender fields
-/// as a whole address is; or, with `exclude`, from none of them.
+/// Messages sent from any of `addresses`, each matched as a whole address in
+/// the sender's address fields, never its display name; or, with `exclude`,
+/// from none of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmailSenderCondition {
     pub addresses: Vec<String>,
@@ -409,19 +410,21 @@ impl EmailQueryBuilder {
             .text_conditions
             .iter()
             .map(|condition| (&condition.text, condition.fields));
-        let senders = self
+        let (sender_fields, _) = EmailTextFields::From.fields();
+        let sender_clauses: usize = self
             .sender_condition
             .iter()
             .flat_map(|condition| &condition.addresses)
-            .map(|address| (address, EmailTextFields::From));
+            .map(|address| clauses(address, sender_fields, &[]))
+            .sum();
         let term_clauses: usize = terms
             .chain(conditions)
-            .chain(senders)
             .map(|(text, fields)| {
                 let (keyword_fields, text_fields) = fields.fields();
                 clauses(text, keyword_fields, text_fields)
             })
-            .sum();
+            .sum::<usize>()
+            + sender_clauses;
         // Each address filter a request lists is a clause of its own; the
         // excluded labels are two together: their names and the inboxes.
         let excluded_labels = if self.exclude_labels.is_empty() { 0 } else { 2 };
@@ -469,15 +472,15 @@ impl EmailQueryBuilder {
         }
 
         if let Some(condition) = &self.sender_condition {
-            let (keyword_fields, text_fields) = EmailTextFields::From.fields();
+            let (address_fields, _) = EmailTextFields::From.fields();
             let mut from_any = BoolQueryBuilder::new();
             from_any.minimum_should_match(1);
             for address in &condition.addresses {
                 from_any.should(terms_query(
                     std::slice::from_ref(address),
                     &self.inner.match_type,
-                    keyword_fields,
-                    text_fields,
+                    address_fields,
+                    &[],
                     compact,
                 ));
             }

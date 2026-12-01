@@ -167,6 +167,11 @@ describe('searchQueryParts', () => {
     ).toEqual([]);
     expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
     expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
+    expect(
+      searchQueryParts('from:me -draft').waitsForWord,
+      'mail is searched by a sender and minus words alone'
+    ).toBe(false);
+    expect(searchQueryParts('in:#launch -draft').waitsForWord).toBe(true);
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {

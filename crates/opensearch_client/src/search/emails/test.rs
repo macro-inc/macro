@@ -1431,6 +1431,10 @@ fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result
                 .any(|clause| clause.to_string().contains(address.as_str()))
         );
     }
+    assert!(
+        !from_any.to_string().contains("sender_name"),
+        "an own address never matches a sender's display name: {from_any}"
+    );
 
     let json = EmailQueryBuilder::new(vec!["invoice".to_string()])
         .inbox_link_ids(vec!["own-link".to_string()])

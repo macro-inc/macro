@@ -1712,7 +1712,12 @@ fn operators_alone_need_a_word_unless_they_search_email_alone() {
 
 #[test]
 fn a_sender_or_an_in_name_alone_searches_the_mail_it_reaches() {
-    for query in ["from:me", "from:ana@example.com", "in:travel"] {
+    for query in [
+        "from:me",
+        "from:ana@example.com",
+        "in:travel",
+        "from:me -draft",
+    ] {
         let mut filters = every_kind_and_sessions();
         let read = read(&mut filters, query).unwrap();
         assert!(read.terms.is_empty(), "{query}");

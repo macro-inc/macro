@@ -54,6 +54,13 @@ describe('searchOperatorCompletions', () => {
       'a whole name without the # already names the channel'
     ).toEqual(['in:#"Q3 launch"'].filter(() => false));
     expect(inserts('in:inbox')).toEqual([]);
+    expect(
+      searchOperatorCompletions('in:inbox', {
+        ...VALUES,
+        channels: ['Inbox'],
+      }).map((row) => row.insert),
+      'in:inbox is Mail’s view, so the channel of that name stays offered'
+    ).toEqual(['in:#Inbox']);
   });
 
   it('offers only the operators a scoped field applies', () => {

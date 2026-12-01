@@ -786,15 +786,15 @@ export function searchQueryParts(
     : read.terms;
   const onlyTypes = read.groups.every((group) => group.name === 'type');
   const indexes = searchOperatorIndexes(read);
-  // Alone, a sender or an `in:` name searches the mail it reaches, as the
-  // service does: channels and calls need a word.
-  const mailAlone =
-    read.terms.length === 0 &&
+  // With no word to look for, a sender or an `in:` name searches the mail
+  // it reaches, as the service does: channels and calls need a word.
+  const reachesMail =
     indexes.includes('email') &&
     read.groups.some(
       (group) =>
         (group.name === 'from' || group.name === 'in') && reachesEmail(group)
     );
+  const mailAlone = read.terms.length === 0 && reachesMail;
   const namesSender = read.groups.some((group) => group.name === 'from');
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
@@ -823,7 +823,10 @@ export function searchQueryParts(
         : '',
     leftOutWords: words.filter(leavesOut).map((word) => word.slice(1)),
     waitsForWord:
-      words.length > 0 && words.every(leavesOut) && !searchesEmailAlone,
+      words.length > 0 &&
+      words.every(leavesOut) &&
+      !searchesEmailAlone &&
+      !reachesMail,
     read,
     bound: {
       terms: [],

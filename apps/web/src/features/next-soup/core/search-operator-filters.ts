@@ -91,6 +91,12 @@ export type SearchOperatorFilters = {
   /** The operators ask for something no item can be. */
   matchesNothing: boolean;
   /**
+   * An `in:` name without a `#` names a Mail label too, which the view's
+   * feed can't check: listed through it, the operators leave mail out, and
+   * the search service's results keep the mail it matched.
+   */
+  labelsMail: boolean;
+  /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
    * tags, which every item must also meet (`searchOperatorTagAst`).
    */
@@ -222,14 +228,10 @@ export function searchOperatorFilters(
   const [firstGroup = [], ...otherGroups] = tagGroups;
   const tags = tagFilters(oneList ? tagGroups.flat() : firstGroup);
 
-  // The view's lists can't check a Mail label, so an `in:` name without a
-  // `#` leaves mail to the search service.
-  const namesLabel = groupsOf('in').some((group) =>
+  const labelsMail = groupsOf('in').some((group) =>
     group.values.some((value) => value.kind === 'channel-or-label')
   );
-  const indexes = searchOperatorIndexes(read).filter(
-    (index) => !namesLabel || index !== 'email'
-  );
+  const indexes = searchOperatorIndexes(read);
   if (indexes.length === 0) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
@@ -250,6 +252,7 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
   };
 }
@@ -307,12 +310,17 @@ export function searchOperatorTagAst({
  */
 export function searchOperatorQuery({
   state,
-  indexes,
+  indexes: searched,
   matchesNothing,
+  labelsMail,
 }: SearchOperatorFilters): Query {
+  // The feed can't check a Mail label, so an `in:` name lists no mail here.
+  const indexes = labelsMail
+    ? searched?.filter((index) => index !== 'email')
+    : searched;
   // Nothing can match, so the feed is asked for nothing rather than paged
   // through for rows that would all be dropped.
-  if (matchesNothing) return defineQueryFilters({});
+  if (matchesNothing || indexes?.length === 0) return defineQueryFilters({});
   const query = compileSearchQuery(state);
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
