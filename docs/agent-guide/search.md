@@ -26,11 +26,19 @@ for**, `;` types a semicolon: the field offers people but no snippets menu.
 The field holds the whole search: there is no filter row. Filters are typed as
 operators, the search service's (`type:task`, `status:in_progress`,
 `priority:high`, `assignee:me`, `author:`, `tag:`, `inbox:`, `in:#channel`,
-`from:` beside `type:channel` or `type:call`) and Mail's (`subject:`,
-`is:unread`, `in:inbox`); `OR` between two of the same operator joins them. A
+`in:<name>`, `from:me` or an address) and Mail's (`subject:`, `is:unread`,
+`in:inbox`); `OR` between two of the same operator joins them. `from:` names
+who sent it on every kind with a sender (channel messages, call segments, and
+mail from that address; `from:me` is mail from any of the person's own
+inboxes), and `in:<name>` without a `#` the channel called that and the Mail
+label, each kind by its own filter; `from:ana` (no address), `-from:`, Mail's
+views and the Mail field's own search keep Mail's meaning. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
-tag or channel name is typed with its own double quotes left out. The
-field draws every whole operator in the accent colour and offers operator
+tag or channel name is typed with its own double quotes left out. Pasted
+or dropped text goes in as plain words on one line, its formatting dropped and
+its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
+nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+**Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
@@ -70,7 +78,14 @@ what each finds, and pressing it (or `All search operators`) opens the docs'
 button beside the X that opens the same list as a `Search tips` sheet. With words beside them the
 service reads the operators; operators alone (`assignee:me`) list through the
 view's feed with the filters they set, each tag group (`tag:a OR tag:b tag:c`)
-joined to the feed's query as its own any-of tag filter. A minus before a word or quoted phrase
+joined to the feed's query as its own any-of tag filter. A sender or an
+`in:` name alone goes to the service, which searches the mail it reaches
+(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+channels lists through the feed as `in:#` alone does, without its Mail label
+(`searchServiceText`). A name that is one of Mail's views is that view first:
+`in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
+names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
+waits for one. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes

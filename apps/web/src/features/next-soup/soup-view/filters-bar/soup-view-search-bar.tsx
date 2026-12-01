@@ -27,14 +27,20 @@ import { cn, Hotkey } from '@ui';
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
   $selectAll,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  FORMAT_TEXT_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
+  type LexicalNode,
+  PASTE_COMMAND,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
 } from 'lexical';
 import {
   batch,
@@ -113,6 +119,36 @@ export const searchTextOf = (markdown: string) =>
  * never mention markup, so every `@` is escaped.
  */
 const queryMarkdown = (query: string) => query.replaceAll('@', '\\@');
+
+/**
+ * Inserts what a paste or drop carries as words on one line, its formatting
+ * and line breaks left behind.
+ */
+function $insertPlainText(data: DataTransfer | null) {
+  const carried = data?.getData('text/plain') || data?.getData('text/uri-list');
+  const text = carried?.replace(/\s+/g, ' ');
+  if (!text) return;
+  if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+  const selection = $getSelection();
+  if ($isRangeSelection(selection)) selection.insertText(text);
+}
+
+/**
+ * The words of nodes the editor would insert, on one line: inline content
+ * runs on as it reads (bold `bud` then `get` is `budget`), and blocks are
+ * apart by a space.
+ */
+function $plainWordsOf(nodes: readonly LexicalNode[]): string {
+  let text = '';
+  let afterBlock = false;
+  for (const node of nodes) {
+    const block = $isElementNode(node) && !node.isInline();
+    if (text && (block || afterBlock)) text += ' ';
+    text += node.getTextContent();
+    afterBlock = block;
+  }
+  return text.replace(/\s+/g, ' ');
+}
 
 /** Split-owned history, focus shortcuts and navigation around the shared search input. */
 export function SoupSearchbar(props: SoupSearchbarProps) {
@@ -365,6 +401,63 @@ export function SearchbarInput(
       return true;
     })
     .onTab(() => false)
+    // The field holds a plain query: formatting pasted or dropped from a
+    // document, or set with Cmd/Ctrl+B, would reach the search as Markdown.
+    // A paste goes in as its plain text, on one line, where the cursor is.
+    .use((lex) =>
+      lex.registerCommand(
+        PASTE_COMMAND,
+        (event) => {
+          event.preventDefault();
+          if (event instanceof ClipboardEvent) {
+            $insertPlainText(event.clipboardData);
+          } else if (event instanceof InputEvent) {
+            $insertPlainText(event.dataTransfer);
+          }
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    // A drop is placed by the editor, which moves the selection to where it
+    // lands (and takes a range moved within the field away) first. A drop
+    // from outside an editor goes in there as its plain text, or the link it
+    // carries, on one line; one from an editor, or with only formatted text,
+    // goes in as the words of the nodes the editor would insert.
+    .use((lex) =>
+      lex.registerCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        (input) => {
+          if (typeof input === 'string' || !input.dataTransfer) return false;
+          const data = input.dataTransfer;
+          if (data.types.includes('application/x-lexical-editor')) return false;
+          if (!data.getData('text/plain') && !data.getData('text/uri-list'))
+            return false;
+          $insertPlainText(input.dataTransfer);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+        ({ nodes, selection }) => {
+          if (!$isRangeSelection(selection)) return false;
+          const text = $plainWordsOf(nodes);
+          if (text) selection.insertText(text);
+          return true;
+        },
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    .use((lex) =>
+      lex.registerCommand(
+        FORMAT_TEXT_COMMAND,
+        () => true,
+        COMMAND_PRIORITY_CRITICAL
+      )
+    )
     .use((lex) =>
       untrack(() => props.operators)
         ? searchOperatorHighlights(
