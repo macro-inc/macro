@@ -1736,7 +1736,7 @@ pixel ratio; keep dialog centering separate from animated transforms. Verify the
 changing this editor.
 
 ## Notes
-- Don't shy away from pulling good examples into context. In the case of solid-primtiives/kobalte try reading documentation, or just temp clone into /tmp to reference
+- Don't shy away from pulling good examples into context. In the case of solid-primitives/kobalte try reading documentation, or just temp clone into /tmp to reference
 
 ## iOS release signing
 
