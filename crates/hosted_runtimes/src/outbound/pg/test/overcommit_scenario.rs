@@ -554,15 +554,18 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
         "{readings:?}"
     );
 
-    // Its team powers one on: it wakes through the admission it freed.
-    assert_eq!(
-        operator
-            .wake(hibernated[0], WakeReason::Power)
-            .await
-            .unwrap(),
-        Wake::Woken
-    );
+    // Its agent has a reminder in five minutes: the next pass wakes it,
+    // through the admission it freed.
+    OvercommitRepo::set_next_wake(
+        &repo,
+        hibernated[0],
+        Some(clock.now() + Duration::minutes(5)),
+    )
+    .await
+    .unwrap();
+    operator.overcommit().await.unwrap();
     assert_eq!(a.state.lock().unwrap().woken, vec![hibernated[0]]);
+    // Its team powering it on finds it awake.
     assert_eq!(
         operator
             .wake(hibernated[0], WakeReason::Power)

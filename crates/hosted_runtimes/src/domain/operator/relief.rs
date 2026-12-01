@@ -26,6 +26,13 @@ use crate::domain::usage::{self, UsageSample};
 
 /// Hibernations relief runs at once on one host; each takes ~3 s.
 const HIBERNATIONS_AT_ONCE: usize = 4;
+/// How long before an agent teammate's next scheduled wake its computer is
+/// kept awake, or woken: a restore and the agent's start fit well inside.
+pub const SCHEDULE_LEAD: chrono::Duration = chrono::Duration::minutes(10);
+/// How long a reported next wake that has passed still counts: past it the
+/// guest stopped reporting (gone, or an old runtime), and it holds nothing
+/// awake. A one-off fires up to this late on its own.
+pub const SCHEDULE_STALE: chrono::Duration = chrono::Duration::hours(1);
 const MIB: u64 = 1024 * 1024;
 /// Between deletions of usage readings past their retention. Pruning rides
 /// on the overcommit pass, the only writer of readings: while it does not
@@ -350,7 +357,7 @@ where
 
         self.relieve_host(record, fleet, &capacity, memory.report, &memory.guests, now)
             .await?;
-        self.wake_requested(record, fleet).await
+        self.wake_requested(record, fleet, now).await
     }
 
     /// Hibernate the idlest guests while the host is over its high watermark.
@@ -394,6 +401,13 @@ where
         overcommit::mark_in_use(&mut guests, &in_use);
         let held = self.repo.held_on(host).await.map_err(internal)?;
         overcommit::mark_in_use(&mut guests, &held);
+        // An agent teammate about to fire a schedule would only be woken again.
+        let due = self
+            .repo
+            .due_by(host, now - SCHEDULE_STALE, now + SCHEDULE_LEAD)
+            .await
+            .map_err(internal)?;
+        overcommit::mark_in_use(&mut guests, &due);
         let picked = overcommit::relieve(capacity, report, &guests, now);
         if picked.is_empty() {
             return Ok(());
@@ -447,23 +461,32 @@ where
     }
 
     /// Try every wake the host's computers asked for, longest waiting first,
-    /// until the host refuses one.
+    /// until the host refuses one; first asking one for each hibernated
+    /// computer whose agent teammate has something scheduled within
+    /// [`SCHEDULE_LEAD`], so they queue with the rest by age.
     async fn wake_requested(
         &self,
         record: &HostRecord,
         fleet: &Machines::Fleet,
+        now: DateTime<Utc>,
     ) -> Result<(), ComputerError> {
+        let scheduled = self
+            .repo
+            .request_due_wakes(record.id, now - SCHEDULE_STALE, now + SCHEDULE_LEAD, now)
+            .await
+            .map_err(internal)?;
         for computer_id in self
             .repo
             .wakes_requested(record.id)
             .await
             .map_err(internal)?
         {
-            if self
-                .try_wake(record, fleet, computer_id, WakeReason::Retry)
-                .await?
-                == Wake::Waiting
-            {
+            let reason = if scheduled.contains(&computer_id) {
+                WakeReason::Schedule
+            } else {
+                WakeReason::Retry
+            };
+            if self.try_wake(record, fleet, computer_id, reason).await? == Wake::Waiting {
                 break;
             }
         }
@@ -504,6 +527,31 @@ where
             tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         }
         outcome
+    }
+
+    /// Record when the computer that runs `agent` as its agent teammate next
+    /// has something scheduled; `None` when nothing is. Returns whether such
+    /// a computer exists.
+    #[tracing::instrument(name = "computer.next_wake.record", skip_all, fields(computer_id = tracing::field::Empty, scheduled = at.is_some()), err)]
+    pub async fn set_agent_next_wake(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<bool, ComputerError> {
+        let Some(computer_id) = self
+            .repo
+            .live_computer_of_agent(agent)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(false);
+        };
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        self.repo
+            .set_next_wake(computer_id, at)
+            .await
+            .map_err(internal)?;
+        Ok(true)
     }
 
     /// Wake the computer that runs `agent` as its agent teammate, for
