@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     data: unknown;
   },
   properties: (() => []) as () => Property[],
+  pins: [] as string[],
   save: vi.fn(),
 }));
 
@@ -175,8 +176,14 @@ function teamQuery(crmEnabled: boolean): TeamQuery {
 
 function TaskPanel() {
   const rows = useTaskPanelRows(() => false);
+  const [pins, setPins] = createSignal<string[]>(mocks.pins);
   return (
     <EntityPropertiesSection
+      pinnedPropertyIds={pins}
+      onPropertyPinned={(id) => setPins((current) => [...current, id])}
+      onPropertyUnpinned={(id) =>
+        setPins((current) => current.filter((pinned) => pinned !== id))
+      }
       entityId="task-1"
       entityType="TASK"
       canEdit
@@ -229,6 +236,7 @@ beforeEach(() => {
   mocks.signedIn = () => true;
   mocks.team = () => teamQuery(true);
   mocks.properties = () => [];
+  mocks.pins = [];
   mocks.save.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -420,6 +428,49 @@ it('shows empty Companies and Contacts rows that cannot be removed before they h
   expect(
     screen.queryByRole('button', { name: 'Remove from entity' })
   ).toBeNull();
+});
+
+it('offers no pin on a Companies row whose last value was removed, as on the empty row, until it is pinned', async () => {
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', null),
+    collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
+    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+  ];
+  // Pinned while it held a value: it can still be unpinned.
+  mocks.pins = ['instance-Contacts'];
+  renderTaskPanel();
+
+  const pin = { name: 'Pin below title', hidden: true };
+  const unpin = { name: 'Unpin from title', hidden: true };
+  const companies = screen.getByRole('group', { name: 'Companies' });
+  expect(within(companies).queryByRole('button', pin)).toBeNull();
+  expect(
+    within(screen.getByRole('group', { name: 'Depends On' })).getByRole(
+      'button',
+      pin
+    )
+  ).toBeTruthy();
+
+  const contacts = screen.getByRole('group', { name: 'Contacts' });
+  await fireEvent.click(within(contacts).getByRole('button', unpin));
+  expect(within(contacts).queryByRole('button', unpin)).toBeNull();
+  expect(within(contacts).queryByRole('button', pin)).toBeNull();
+});
+
+it('offers a pin on a Companies row that holds a value', () => {
+  mocks.properties = () => [
+    collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', [
+      { entity_id: 'company-1', entity_type: 'COMPANY' },
+    ]),
+  ];
+  renderTaskPanel();
+
+  expect(
+    within(screen.getByRole('group', { name: 'Companies' })).getByRole(
+      'button',
+      { name: 'Pin below title', hidden: true }
+    )
+  ).toBeTruthy();
 });
 
 it('writes the Companies property when a company is picked from its empty row', async () => {

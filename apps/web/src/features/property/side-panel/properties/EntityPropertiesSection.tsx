@@ -479,6 +479,10 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                         saving={saving}
                         onRefresh={refetch}
                         canRemoveFromEntity={canRemoveFromEntity(property())}
+                        unpinnablePlaceholder={
+                          !isPendingProperty(property()) &&
+                          isDefaultPlaceholder(property())
+                        }
                         property={property()}
                         onRemovePendingProperty={removePendingProperty}
                         onPropertyPinned={
