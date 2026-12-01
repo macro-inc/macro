@@ -1,6 +1,8 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createBrowserOfflineSignal } from '@core/util/connectivity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
@@ -175,6 +177,14 @@ function refusalText(refusal: MergeRefusal, copy: MergeCopy): string {
   );
 }
 
+/** Why a merge didn't finish, told after its dialog has closed. */
+function closedRefusalText(refusal: MergeRefusal, copy: MergeCopy): string {
+  return match(refusal.code)
+    .with('merge_preview_stale', () => t('crm.mergeStale'))
+    .with('merge_unconfirmed', () => t('crm.mergeUnconfirmedClosed'))
+    .otherwise(() => refusalText(refusal, copy));
+}
+
 /**
  * Merging duplicate companies or people into the one that stays: pick the
  * others when the merge starts from one, choose the one to keep, then confirm
@@ -196,7 +206,40 @@ export function MergeDialog(props: MergeDialogProps) {
   const [attempted, setAttempted] = createSignal<MergeSharingChoice>();
   const [notice, setNotice] = createSignal<string>();
   const [pending, setPending] = createSignal(false);
+  // A merge confirmed offline waits for the connection, then runs once. The
+  // dialog can close meanwhile; the answer still reaches the person.
+  const offline = createBrowserOfflineSignal();
+  const waiting = () => pending() && offline();
+  let closedWhileWaiting = false;
   let reviewGeneration = 0;
+  let shell: HTMLDivElement | undefined;
+  let confirmButton: HTMLButtonElement | undefined;
+
+  // Each step replaces the control that had focus, which would leave it on the
+  // page behind the dialog. The next step's main control takes it instead:
+  // the search, the record kept, Try again or Close, and a ready review's
+  // Back, never the merge itself. Touch sheets keep focus on themselves.
+  const focusSoon = (target: () => HTMLElement | null | undefined) => {
+    if (isTouchDevice()) return;
+    queueMicrotask(() => (target() ?? shell)?.focus());
+  };
+  const focusStep = () =>
+    focusSoon(() => {
+      if (!shell) return null;
+      const marked = (selector: string) =>
+        shell?.querySelector<HTMLElement>(`${selector}:not(:disabled)`);
+      return (
+        marked('[data-merge-focus="primary"]') ??
+        marked('[data-merge-focus]') ??
+        (step() === 'keep'
+          ? (marked('input[type=radio]:checked') ?? marked('input[type=radio]'))
+          : null)
+      );
+    });
+  const toStep = (next: Step) => {
+    setStep(next);
+    focusStep();
+  };
 
   const survivor = () => picked().find((record) => record.id === keepId());
   const sources = () => picked().filter((record) => record.id !== keepId());
@@ -214,7 +257,11 @@ export function MergeDialog(props: MergeDialogProps) {
       sourceIds: merged.map((source) => source.id),
     });
     if (generation !== reviewGeneration) return;
-    if (!answer.ok) return setReview({ t: 'refused', refusal: answer.refusal });
+    if (!answer.ok) {
+      setReview({ t: 'refused', refusal: answer.refusal });
+      focusStep();
+      return;
+    }
     setAttempted(undefined);
     if (answer.value.sharingRules && !answer.value.sharingRules.keepFits)
       setSharing('stop');
@@ -225,11 +272,12 @@ export function MergeDialog(props: MergeDialogProps) {
       sources: merged,
       requestKey: crypto.randomUUID(),
     });
+    focusStep();
   };
 
   const openReview = () => {
     setNotice(undefined);
-    setStep('review');
+    toStep('review');
     fireAndForget(load(), 'crm');
   };
 
@@ -238,6 +286,8 @@ export function MergeDialog(props: MergeDialogProps) {
     if (current.t !== 'ready' || pending()) return;
     setPending(true);
     setNotice(undefined);
+    // The confirm is disabled while it runs, so focus waits on the dialog.
+    focusSoon(() => shell);
     const sharingRules = attempted() ?? sharing();
     const answer = await commands.commit({
       survivorId: current.survivor.id,
@@ -247,6 +297,20 @@ export function MergeDialog(props: MergeDialogProps) {
       sharingRules,
     });
     setPending(false);
+    // Closed while it waited for the connection: the answer goes where the
+    // person can still see it, the toast a merge shows anyway.
+    if (closedWhileWaiting) {
+      if (answer.ok)
+        props.onMerged({ survivor: current.survivor, merged: current.sources });
+      else
+        context.feedback.failure(
+          t('crm.mergeNotFinished', {
+            name: current.survivor.name,
+            reason: closedRefusalText(answer.refusal, copy),
+          })
+        );
+      return;
+    }
     if (answer.ok) {
       props.onOpenChange(false);
       props.onMerged({ survivor: current.survivor, merged: current.sources });
@@ -265,6 +329,7 @@ export function MergeDialog(props: MergeDialogProps) {
           ? t('crm.mergeAvailabilityUnknown')
           : t('crm.mergeUnconfirmed')
       );
+      focusSoon(() => confirmButton);
       return;
     }
     // The merge may have gone through: merging again sends the same key,
@@ -272,12 +337,18 @@ export function MergeDialog(props: MergeDialogProps) {
     if (answer.refusal.code === 'merge_unconfirmed') {
       setAttempted(sharingRules);
       setNotice(t('crm.mergeUnconfirmed'));
+      focusSoon(() => confirmButton);
       return;
     }
     setReview({ t: 'refused', refusal: answer.refusal });
+    focusStep();
   };
 
-  const close = () => !pending() && props.onOpenChange(false);
+  const close = () => {
+    if (pending() && !waiting()) return;
+    if (pending()) closedWhileWaiting = true;
+    props.onOpenChange(false);
+  };
   const retryableReview = () => {
     const current = review();
     return (
@@ -302,7 +373,13 @@ export function MergeDialog(props: MergeDialogProps) {
       visibleScrim
       class="w-140"
     >
-      <ActionDialogShell class="max-h-[80dvh]">
+      <ActionDialogShell
+        ref={(element: HTMLDivElement) => {
+          shell = element;
+        }}
+        tabIndex={-1}
+        class="max-h-[80dvh] outline-none"
+      >
         <ActionDialogShell.Body class="space-y-4">
           <Switch>
             <Match when={step() === 'pick'}>
@@ -368,7 +445,9 @@ export function MergeDialog(props: MergeDialogProps) {
                   </ActionDialogShell.Description>
                 </Show>
               </ActionDialogShell.Header>
-              <Show when={notice()}>
+              <Show
+                when={waiting() ? t('crm.mergeWaitingForConnection') : notice()}
+              >
                 {(text) => (
                   <p class="text-sm text-ink-muted" role="status">
                     {text()}
@@ -451,7 +530,7 @@ export function MergeDialog(props: MergeDialogProps) {
                 variant="primary"
                 size={size()}
                 disabled={picked().length < 2 || tooMany()}
-                onClick={() => setStep('keep')}
+                onClick={() => toStep('keep')}
               >
                 {t('crm.mergeContinue')}
               </Button>
@@ -460,7 +539,7 @@ export function MergeDialog(props: MergeDialogProps) {
               <Button
                 variant="ghost"
                 size={size()}
-                onClick={() => (startsFromOne ? setStep('pick') : close())}
+                onClick={() => (startsFromOne ? toStep('pick') : close())}
               >
                 {startsFromOne ? t('common.back') : t('common.cancel')}
               </Button>
@@ -474,21 +553,41 @@ export function MergeDialog(props: MergeDialogProps) {
               </Button>
             </Match>
             <Match when={step() === 'review'}>
-              <Button
-                variant="ghost"
-                size={size()}
-                disabled={pending()}
-                onClick={() => setStep('keep')}
+              <Show
+                when={waiting()}
+                fallback={
+                  <Button
+                    variant="ghost"
+                    size={size()}
+                    disabled={pending()}
+                    data-merge-focus
+                    onClick={() => toStep('keep')}
+                  >
+                    {t('common.back')}
+                  </Button>
+                }
               >
-                {t('common.back')}
-              </Button>
+                <Button
+                  variant="ghost"
+                  size={size()}
+                  data-merge-focus="primary"
+                  onClick={close}
+                >
+                  {t('common.close')}
+                </Button>
+              </Show>
               <Show
                 when={ready() || review().t === 'loading'}
                 fallback={
                   <Show
                     when={retryableReview()}
                     fallback={
-                      <Button variant="primary" size={size()} onClick={close}>
+                      <Button
+                        variant="primary"
+                        size={size()}
+                        data-merge-focus="primary"
+                        onClick={close}
+                      >
                         {t('common.close')}
                       </Button>
                     }
@@ -496,6 +595,7 @@ export function MergeDialog(props: MergeDialogProps) {
                     <Button
                       variant="primary"
                       size={size()}
+                      data-merge-focus="primary"
                       onClick={openReview}
                     >
                       {t('crm.tryAgain')}
@@ -504,6 +604,7 @@ export function MergeDialog(props: MergeDialogProps) {
                 }
               >
                 <Button
+                  ref={confirmButton}
                   variant="danger"
                   size={size()}
                   disabled={!ready() || pending()}
@@ -733,6 +834,7 @@ function PickStep(props: {
       </ActionDialogShell.Header>
       <Input
         aria-label={props.copy.searchLabel()}
+        data-merge-focus="primary"
         placeholder={props.copy.searchPlaceholder()}
         value={search()}
         onInput={(event) => setSearch(event.currentTarget.value)}
