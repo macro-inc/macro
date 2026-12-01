@@ -54,11 +54,13 @@ async fn a_stale_import_writer_does_not_remake_a_removed_pipeline(pool: PgPool) 
         id: Uuid::now_v7(),
     };
     // Both writers read the same unmade reservation.
-    let reservation = repo
+    let crate::domain::pipelines::Reservation::Reserved(reservation) = repo
         .reserve_import_request(&request, ImportRecordKind::Pipeline)
         .await
         .unwrap()
-        .unwrap();
+    else {
+        panic!("the request was not reserved");
+    };
     let blueprint = || {
         import_blueprint(
             team,

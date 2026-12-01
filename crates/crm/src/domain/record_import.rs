@@ -701,6 +701,10 @@ where
                     | CrmError::ContactAlreadyExistsForCompany
                     | CrmError::InvalidRequest(_),
                 ) => {}
+                // The contact's team, the request's, was deleted since.
+                Err(CrmError::CrmDisabledForTeam) => {
+                    return Err(CrmError::ImportTeamChanged.into());
+                }
                 Err(error) => return Err(error.into()),
             }
         }

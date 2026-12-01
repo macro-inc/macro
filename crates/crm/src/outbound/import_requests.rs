@@ -29,18 +29,22 @@ impl StoredReceipt {
 }
 
 /// Reserve `request` for a record of `kind` with a new record id, or read the
-/// receipt it was reserved with before.
+/// receipt it was reserved with before; `None` once the request's team is
+/// gone (deleted before the reservation, or after it with its receipts).
 pub(crate) async fn reserve(
     pool: &sqlx::PgPool,
     request: &ImportRequest,
     kind: ImportRecordKind,
-) -> sqlx::Result<ImportReceipt> {
+) -> sqlx::Result<Option<ImportReceipt>> {
     // A concurrent first reserve that commits while this one waits on the
     // conflict is in neither half of the statement's snapshot; the read
     // after it sees it.
-    match try_reserve(pool, request, kind).await? {
-        Some(stored) => stored.receipt(),
-        None => read(pool, request).await?.ok_or(sqlx::Error::RowNotFound),
+    match try_reserve(pool, request, kind).await {
+        Ok(Some(stored)) => stored.receipt().map(Some),
+        Ok(None) => read(pool, request).await,
+        // The team is the table's only foreign key.
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

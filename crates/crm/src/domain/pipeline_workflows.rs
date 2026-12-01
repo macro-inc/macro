@@ -276,7 +276,7 @@ where
                 .made_entry(viewer, pipeline, &request, receipt.record_id)
                 .await;
         }
-        let added = self
+        let added = match self
             .add_rows(
                 viewer,
                 pipeline,
@@ -284,7 +284,22 @@ where
                 true,
                 Some((request, receipt.record_id)),
             )
-            .await?;
+            .await
+        {
+            // Receipts go only with their team: one gone since its
+            // reservation means the team was deleted meanwhile.
+            Err(error)
+                if !error.membership_refusal()
+                    && self
+                        .pipelines
+                        .reread_import_entry(team, request)
+                        .await?
+                        .is_none() =>
+            {
+                return Err(WorkflowError::Crm(CrmError::ImportTeamChanged));
+            }
+            added => added?,
+        };
         match added {
             Some(_) => Ok(ImportedEntry::Live {
                 row: receipt.record_id,
@@ -447,13 +462,17 @@ where
             let (results, version) = match import {
                 None => self.apply(receipt, viewer, batch).await?,
                 Some((request, row)) => {
-                    match self
+                    // The import reports its reserved row, so nothing is read
+                    // back: once committed, its team (and the pipeline) may
+                    // already be deleted.
+                    return Ok(self
                         .apply_import(receipt, viewer, batch, request, row)
                         .await?
-                    {
-                        Some(applied) => applied,
-                        None => return Ok(None),
-                    }
+                        .map(|(_, version)| AddedEntries {
+                            added: Vec::new(),
+                            already_present: Vec::new(),
+                            version,
+                        }));
                 }
             };
             let added = results

@@ -6,7 +6,7 @@ use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
     ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint,
     PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch,
-    PipelineSharing, records::PipelineRecord,
+    PipelineSharing, Reservation, records::PipelineRecord,
 };
 use chrono::{DateTime, Utc};
 use databases::domain::provisioning::DatabaseStorageProvisioner;
@@ -102,6 +102,20 @@ where
         transaction: &mut Transaction<'static, Postgres>,
         blueprint: &PipelineBlueprint,
     ) -> Result<PipelineCreated, PipelineRepoError> {
+        // The caller holds the team-share guard, which team deletion also
+        // takes: a team deleted since the import's preflight is gone now, not
+        // a foreign-key failure later.
+        if blueprint.import.is_some()
+            && sqlx::query_scalar!(
+                "SELECT id FROM team WHERE id = $1 FOR KEY SHARE",
+                blueprint.team_id
+            )
+            .fetch_optional(&mut **transaction)
+            .await?
+            .is_none()
+        {
+            return Ok(PipelineCreated::Refused(ImportRefusal::TeamChanged));
+        }
         self.database
             .create_storage_in(transaction, &blueprint.database)
             .await
@@ -607,9 +621,14 @@ where
         &self,
         request: &ImportRequest,
         kind: ImportRecordKind,
-    ) -> Result<Option<ImportReceipt>, Self::Error> {
-        let receipt = super::import_requests::reserve(&self.pool, request, kind).await?;
-        Ok((receipt.kind == kind).then_some(receipt))
+    ) -> Result<Reservation, Self::Error> {
+        Ok(
+            match super::import_requests::reserve(&self.pool, request, kind).await? {
+                None => Reservation::TeamGone,
+                Some(receipt) if receipt.kind != kind => Reservation::OtherKind,
+                Some(receipt) => Reservation::Reserved(receipt),
+            },
+        )
     }
 
     #[tracing::instrument(skip_all, err)]

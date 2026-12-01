@@ -1268,26 +1268,73 @@ async fn a_member_who_leaves_while_their_deal_waits_writes_nothing(pool: PgPool)
     assert_eq!(entries, 0);
 }
 
-/// Returns once at least `count` backends wait on locks, or panics at
-/// `deadline`. Each check is one query; nothing sleeps.
-async fn waiting(pool: &PgPool, count: i64, deadline: tokio::time::Instant) {
+/// The backend `blocked` waits on, until the deadline.
+pub(super) async fn backend_blocked_by(
+    pool: &PgPool,
+    holder: i32,
+    deadline: tokio::time::Instant,
+) -> i32 {
+    while tokio::time::Instant::now() < deadline {
+        if let Some(pid) = sqlx::query_scalar!(
+            r#"SELECT pid AS "pid!" FROM pg_stat_activity
+               WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))"#,
+            holder
+        )
+        .fetch_optional(pool)
+        .await
+        .unwrap()
+        {
+            return pid;
+        }
+    }
+    panic!("no backend waited on backend {holder}'s locks before the deadline");
+}
+
+/// Wait until a team deletion waits for `writer` on the team row itself: it
+/// holds that row's tuple lock and `writer` blocks it.
+pub(super) async fn deletion_waits_on_team_row(
+    pool: &PgPool,
+    writer: i32,
+    deadline: tokio::time::Instant,
+) {
     while tokio::time::Instant::now() < deadline {
         let waiting = sqlx::query_scalar!(
-            r#"SELECT count(*) AS "n!" FROM pg_stat_activity
-               WHERE wait_event_type = 'Lock' AND datname = current_database()"#
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM pg_stat_activity a
+                   JOIN pg_locks l ON l.pid = a.pid
+                   WHERE a.wait_event_type = 'Lock'
+                     AND $1 = ANY (pg_blocking_pids(a.pid))
+                     AND l.locktype = 'tuple' AND l.relation = 'team'::regclass
+               ) AS "waiting!""#,
+            writer
         )
         .fetch_one(pool)
         .await
         .unwrap();
-        if waiting >= count {
+        if waiting {
             return;
         }
     }
-    panic!("fewer than {count} backends waited on locks before the deadline");
+    panic!("no deletion waited for backend {writer} on the team row before the deadline");
+}
+
+/// Delete `team` once `start` is notified, committing it.
+pub(super) async fn delete_team_when(
+    pool: &PgPool,
+    team: Uuid,
+    start: &tokio::sync::Notify,
+) -> Result<(), String> {
+    start.notified().await;
+    let mut deleting = pool.begin().await.unwrap();
+    sqlx::query!("DELETE FROM team WHERE id = $1", team)
+        .execute(&mut *deleting)
+        .await
+        .map_err(|error| error.to_string())?;
+    deleting.commit().await.map_err(|error| error.to_string())
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn deleting_the_team_while_a_deal_is_written_does_not_deadlock(pool: PgPool) {
+async fn a_deal_written_before_its_team_is_deleted_is_made_and_the_deletion_waits(pool: PgPool) {
     let Fixture {
         workflows,
         access,
@@ -1312,7 +1359,7 @@ async fn deleting_the_team_while_a_deal_is_written_does_not_deadlock(pool: PgPoo
     .execute(&pool)
     .await
     .unwrap();
-    // The writer waits on its receipt inside the deal transaction.
+    // The writer, holding the team row, waits on its receipt.
     let mut held = pool.begin().await.unwrap();
     sqlx::query!(
         "SELECT request_id FROM crm_import_requests WHERE request_id = $1 FOR UPDATE",
@@ -1327,51 +1374,124 @@ async fn deleting_the_team_while_a_deal_is_written_does_not_deadlock(pool: PgPoo
         .unwrap();
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
     let start_delete = tokio::sync::Notify::new();
-    let delete = async {
-        // Once the writer holds its locks, the team is deleted, cascading to
-        // its members, pipelines and receipts.
-        start_delete.notified().await;
-        let mut deleting = pool.begin().await.unwrap();
-        let deleted = sqlx::query!("DELETE FROM team WHERE id = $1", renewal.team_id)
-            .execute(&mut *deleting)
-            .await;
-        match deleted {
-            Ok(_) => deleting.commit().await.map_err(|error| error.to_string()),
-            Err(error) => Err(error.to_string()),
-        }
-    };
 
     let joined = tokio::time::timeout_at(deadline, async {
         tokio::join!(
             workflows.import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal),
-            delete,
+            delete_team_when(&pool, renewal.team_id, &start_delete),
             async {
-                // The writer waits on the receipt, then the deletion behind it.
-                waited_on(&pool, holder, deadline).await;
+                let writer = backend_blocked_by(&pool, holder, deadline).await;
                 start_delete.notify_one();
-                waiting(&pool, 2, deadline).await;
+                deletion_waits_on_team_row(&pool, writer, deadline).await;
                 held.commit().await.unwrap();
             }
         )
     })
     .await;
     let Ok((written, deleted, _)) = joined else {
-        panic!("the deal and the team deletion never both waited before the deadline");
+        panic!("the barrier timed out");
     };
 
-    // No deadlock: the deletion succeeds, and the deal either went first or
-    // was refused with a typed answer.
-    assert!(deleted.is_ok(), "{deleted:?}");
-    match written {
-        Ok(ImportedEntry::Live { .. }) => {}
-        Err(error) => assert!(
-            error.membership_refusal()
-                || matches!(
-                    error,
-                    WorkflowError::Pipeline(PipelineError::Crm(CrmError::Contended))
-                ),
-            "{error:?}"
+    // The deal commits first; the deletion then takes it with the team.
+    assert!(
+        matches!(
+            written,
+            Ok(ImportedEntry::Live {
+                replayed: false,
+                ..
+            })
         ),
-        other => panic!("{other:?}"),
-    }
+        "{written:?}"
+    );
+    deleted.unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deal_written_after_its_team_is_deleted_is_a_team_change(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    // The deletion holds the team row, uncommitted, while the deal reserves
+    // its request: the receipt's team key waits for it.
+    let mut deleting = pool.begin().await.unwrap();
+    sqlx::query!("DELETE FROM team WHERE id = $1", renewal.team_id)
+        .execute(&mut *deleting)
+        .await
+        .unwrap();
+    let deleter = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *deleting)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            workflows.import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal),
+            async {
+                backend_blocked_by(&pool, deleter, deadline).await;
+                deleting.commit().await.unwrap();
+            }
+        )
+    })
+    .await;
+    let Ok((written, _)) = joined else {
+        panic!("the barrier timed out");
+    };
+
+    let error = written.unwrap_err();
+    assert!(error.team_changed(), "{error:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_whose_team_is_deleted_before_it_is_provisioned_is_a_team_change(pool: PgPool) {
+    let Fixture {
+        workflows, access, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let requested = request(&access, &owner).await;
+    // Provisioning is held at the team-share guard, after the request is
+    // reserved; team deletion takes the same guard before its delete.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 1)")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            workflows.import_pipeline(&owner, deals(), requested),
+            async {
+                backend_blocked_by(&pool, holder, deadline).await;
+                sqlx::query!("DELETE FROM team WHERE id = $1", requested.team_id)
+                    .execute(&mut *held)
+                    .await
+                    .unwrap();
+                held.commit().await.unwrap();
+            }
+        )
+    })
+    .await;
+    let Ok((imported, _)) = joined else {
+        panic!("the barrier timed out");
+    };
+
+    let error = imported.unwrap_err();
+    assert!(error.team_changed(), "{error:?}");
 }

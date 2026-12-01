@@ -801,6 +801,7 @@ impl CompaniesRepositoryImpl {
     }
 
     /// Hold the existing team alive through manual or consented email writes.
+    /// A create that finds it gone refuses with [`team_gone`].
     /// Record availability is independent of mailbox contribution consent.
     async fn team_exists(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -1164,7 +1165,7 @@ impl CompaniesRepositoryImpl {
         }
 
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
         }
 
         if let Some(id) = id {
@@ -1498,7 +1499,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         // Record creation does not require mailbox contribution.
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
         }
 
         if let Some(id) = id {
@@ -1596,7 +1597,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }
 
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
         }
 
         if let Some(id) = id {
@@ -3440,5 +3441,14 @@ impl crate::domain::auth::CrmMemberAccess for CompaniesRepositoryImpl {
         user_id: &str,
     ) -> Result<bool, crate::domain::model::CrmError> {
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
+    }
+}
+
+/// Why a create found its team gone: an import's team was deleted since its
+/// preflight; anything else writes to a team without a CRM.
+fn team_gone<Mark>(import: Option<&Mark>) -> CrmError {
+    match import {
+        Some(_) => CrmError::ImportTeamChanged,
+        None => CrmError::CrmDisabledForTeam,
     }
 }

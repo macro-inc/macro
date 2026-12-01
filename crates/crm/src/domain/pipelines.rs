@@ -300,6 +300,17 @@ pub enum PipelineCreated {
     Refused(ImportRefusal),
 }
 
+/// What reserving an import request found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reservation {
+    /// Reserved now or before, for the kind asked.
+    Reserved(ImportReceipt),
+    /// Reserved before for another kind of record.
+    OtherKind,
+    /// The request's team is gone, with its receipts.
+    TeamGone,
+}
+
 /// Why an import's pipeline create was refused in its transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportRefusal {
@@ -477,13 +488,12 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         blueprint: &PipelineBlueprint,
     ) -> impl Future<Output = Result<PipelineCreated, Self::Error>> + Send;
     /// Reserve an import `request` for a record of `kind` (a pipeline or a
-    /// pipeline entry), or read the receipt it was reserved with before;
-    /// `None` when it made another kind of record.
+    /// pipeline entry), or read the receipt it was reserved with before.
     fn reserve_import_request(
         &self,
         request: &ImportRequest,
         kind: ImportRecordKind,
-    ) -> impl Future<Output = Result<Option<ImportReceipt>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Reservation, Self::Error>> + Send;
     /// The receipt `request` was reserved with, if it was, of whatever kind.
     fn read_import_request(
         &self,
@@ -994,13 +1004,18 @@ impl<R: PipelineRepo, D, A: AccessiblePipelines, S> PipelineServiceImpl<R, D, A,
         request: &ImportRequest,
         kind: ImportRecordKind,
     ) -> Result<ImportReceipt, PipelineError> {
-        self.repo
+        match self
+            .repo
             .reserve_import_request(request, kind)
             .await
             .map_err(storage)?
-            .ok_or(PipelineError::Invalid(
+        {
+            Reservation::Reserved(receipt) => Ok(receipt),
+            Reservation::OtherKind => Err(PipelineError::Invalid(
                 "This import request already made another kind of record.",
-            ))
+            )),
+            Reservation::TeamGone => Err(super::model::CrmError::ImportTeamChanged.into()),
+        }
     }
 
     /// The pipeline an import request made: live with the creator's grant
@@ -1393,7 +1408,8 @@ where
                 .await
                 .map_err(storage)?
             {
-                return Err(super::model::CrmError::CrmDisabledForTeam.into());
+                // The request's team was deleted since its preflight.
+                return Err(super::model::CrmError::ImportTeamChanged.into());
             }
             let receipt = self.reserve(&request, ImportRecordKind::Pipeline).await?;
             if receipt.made {

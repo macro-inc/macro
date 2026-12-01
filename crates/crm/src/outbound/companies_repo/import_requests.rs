@@ -83,7 +83,8 @@ impl CompaniesRepositoryImpl {
     ) -> Result<ImportReceipt, CrmError> {
         let receipt = reserve(&self.pool, request, kind)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .ok_or(CrmError::ImportTeamChanged)?;
         if receipt.kind != kind {
             return Err(CrmError::InvalidRequest(
                 "This import request already made another kind of record.".into(),
