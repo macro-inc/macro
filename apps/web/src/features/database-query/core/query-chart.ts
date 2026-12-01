@@ -61,8 +61,13 @@ export type QueryChartData = {
    * one series, where reading the axis is work.
    */
   barLabel?: (value: number) => string;
-  /** Column dates too many to print side by side skip some, never turn. */
+  /**
+   * Column dates too many to print side by side skip some at a calendar
+   * step (every other day, every week), never turn.
+   */
   thinDates?: boolean;
+  /** Long row names wrap onto a second line before they are cut. */
+  wrapLabels?: boolean;
 };
 
 export function chartModeLabel(mode: DatabaseQueryChartMode): string {

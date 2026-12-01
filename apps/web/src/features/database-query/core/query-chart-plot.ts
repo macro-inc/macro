@@ -538,10 +538,46 @@ function columnLabelAxis(
       tickFormat: (label: string) => truncate(label, limit),
       ...(rotate ? { tickRotate: -35 } : {}),
       ...(crowded
-        ? { ticks: spacedTicks(data.categories, spacing, room) }
+        ? {
+            ticks: thinned
+              ? calendarTicks(data.categories, spacing)
+              : spacedTicks(data.categories, spacing, room),
+          }
         : {}),
     },
   };
+}
+
+/**
+ * A label in at most two lines of `limit` characters, broken at a space
+ * where it can be; only what runs past the second line is cut.
+ */
+export function twoLines(label: string, limit: number): string {
+  if (label.length <= limit) return label;
+  const space = label.lastIndexOf(' ', limit);
+  const breakAt = space > 0 ? space : limit;
+  const first = label.slice(0, breakAt).trimEnd();
+  const rest = label.slice(breakAt).trimStart();
+  return `${first}\n${truncate(rest, limit)}`;
+}
+
+/** Steps between labelled days a reader counts by: days, then weeks. */
+const CALENDAR_STEPS = [1, 2, 7, 14, 28];
+
+/**
+ * Every nth day's label, n the first calendar step at which neighbouring
+ * labels fit side by side: a fortnight of days reads every other day, a
+ * month every week.
+ */
+function calendarTicks(
+  categories: readonly string[],
+  spacing: number
+): string[] {
+  const widest = Math.max(0, ...categories.map(labelRoom));
+  const step =
+    CALENDAR_STEPS.find((candidate) => candidate * spacing >= widest) ??
+    Math.ceil(widest / spacing);
+  return categories.filter((_, index) => index % step === 0);
 }
 
 /** Most bars that each print their value; past this the axis reads better. */
@@ -602,13 +638,18 @@ function rowsChart(
     )
   );
   const limit = Math.floor((marginLeft - 12) / CHARACTER_WIDTH);
-  const band = grouped ? data.series.length * 14 + 14 : 28;
+  const wraps =
+    !!data.wrapLabels && data.categories.some((label) => label.length > limit);
+  // Two lines need a taller row than one.
+  const single = wraps ? 34 : 28;
+  const band = grouped ? data.series.length * 14 + 14 : single;
   const categoryAxis = {
     label: null,
     domain: data.categories,
     tickSize: 0,
     tickPadding: 8,
-    tickFormat: (label: string) => truncate(label, limit),
+    tickFormat: (label: string) =>
+      wraps ? twoLines(label, limit) : truncate(label, limit),
   };
   const labels = barLabels(data, grouped);
   const marginRight = labels
