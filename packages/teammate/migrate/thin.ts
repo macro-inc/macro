@@ -86,6 +86,18 @@ const starterCapabilities = new Set(history.capabilities);
 const templated = (path: string): boolean =>
   path !== 'agent.json' && !path.startsWith('state/');
 
+/** The template files a migration writes into `entries`. */
+const toWrite = (
+  template: readonly TemplateFile[],
+  entries: ReadonlyMap<string, Entry>
+): TemplateFile[] =>
+  template.filter(
+    (file) =>
+      file.path !== 'AGENT.md' &&
+      templated(file.path) &&
+      !(seeded(file.path) && entries.has(file.path))
+  );
+
 /** Template paths a teammate owns: written only where it has none. */
 const seeded = (path: string): boolean =>
   path === 'AGENT.md' ||
@@ -246,9 +258,7 @@ export const plan = async (
   }
   moved.splice(0, moved.length, ...moved.filter((move) => !unported(move)));
 
-  for (const file of template) {
-    if (file.path === 'AGENT.md' || !templated(file.path)) continue;
-    if (seeded(file.path) && entries.has(file.path)) continue;
+  for (const file of toWrite(template, entries)) {
     const content =
       file.path === 'package.json'
         ? pinned(file.content, version)
