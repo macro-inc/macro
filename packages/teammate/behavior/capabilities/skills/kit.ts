@@ -1,0 +1,137 @@
+/**
+ * The step kit: everything a skill does, it does through these. Each step is
+ * high level (a browser subgoal, a vault paste, a code from the mailbox), so
+ * a skill never holds a selector, a value from the vault, or a Playwright
+ * page. The kit is a port: the agent's process builds the real one, a replay
+ * test builds one from a recording, and the runner hands a skill only the
+ * parts its `needs` name.
+ */
+import type { Stepped } from '../browser/browse.ts';
+import type { SecretItem } from '../secrets/index.ts';
+import type { SecretField } from '../secrets/wire.ts';
+
+/**
+ * One browser subgoal: an instruction plus where to stop. The same shape as
+ * the browser's fast loop (`runSubgoal`), so either engine can run it.
+ */
+export type Subgoal = {
+  /** "Open example.com and get to its sign-in form; stop at the form." */
+  readonly goal: string;
+  /** Browser actions at most. */
+  readonly maxSteps?: number;
+};
+
+/**
+ * Why a subgoal came back. The fast loop's reasons: `secret_field` wants a
+ * paste, `captcha` a human check solved, `dialog` an answer, `no_text` a
+ * value the goal didn't give.
+ */
+export type SubgoalReason =
+  | 'done'
+  | 'blocked'
+  | 'unsure'
+  | 'no_progress'
+  | 'captcha'
+  | 'secret_field'
+  | 'no_text'
+  | 'step_limit'
+  | 'unanswered'
+  | 'dialog'
+  | 'failing';
+
+/** What a subgoal returns: the part of the fast loop's outcome a skill reads. */
+export type SubgoalResult = {
+  /** `done` means the engine thinks the subgoal is met: verify before relying on it. */
+  readonly status: 'done' | 'handed_back';
+  readonly reason: SubgoalReason;
+  /** What it needs, in plain words. */
+  readonly detail: string;
+  /** The page as it is now. */
+  readonly page: Stepped;
+};
+
+/** A vault field to paste, or the item's current one-time code. */
+export type Secret =
+  | { readonly item: SecretItem; readonly field: SecretField }
+  | { readonly item: SecretItem; readonly code: true };
+
+/** Which mail to look in: from whom (a part of the address or name), and since when (ISO instant). */
+export type MailQuery = {
+  readonly from?: string;
+  readonly since: string;
+};
+
+/**
+ * What must be true on the page for a claim to hold. Every part given must
+ * hold. Model text is never proof: these are read from the page itself.
+ */
+export type Proof = {
+  /** The page's address contains this (a host, a path). */
+  readonly urlIncludes?: string;
+  /** The page's address no longer contains this (the sign-in path). */
+  readonly urlExcludes?: string;
+  /** The page shows this text. */
+  readonly shows?: string;
+  /** The page doesn't show this text (an error, the sign-in button). */
+  readonly hides?: string;
+  /** The page has no text field whose name has this in it (the password field of a sign-in form). */
+  readonly noField?: string;
+};
+
+export type Kit = {
+  /** Runs one browser subgoal on the current tab. */
+  readonly subgoal: (request: Subgoal) => Promise<SubgoalResult>;
+  /** Opens a page (http or https) in the current tab. */
+  readonly open: (url: string) => Promise<Stepped>;
+  /**
+   * Has the human check on the current page solved (`solveCaptcha`), giving
+   * the reason it is needed. True when the page is clear of it.
+   */
+  readonly captcha: (reason: string) => Promise<boolean>;
+  /** The current tab as it is now. */
+  readonly page: () => Promise<Stepped>;
+  /**
+   * Pastes a vault field or code into the field `where` describes ("the
+   * password field"). The value never reaches the skill or a model.
+   */
+  readonly paste: (secret: Secret, where: string) => Promise<Stepped>;
+  /** Types a value that isn't a secret (an emailed code) into the field `where` describes. */
+  readonly enter: (value: string, where: string) => Promise<Stepped>;
+  readonly vault: {
+    /** The usable item whose name matches `name` best, if there is one. */
+    readonly find: (name: string) => Promise<SecretItem | undefined>;
+    /**
+     * Makes a new login in the vault with a strong password made here, for
+     * an account it is about to create: paste the password where the site
+     * asks. The value never reaches the skill or a model.
+     */
+    readonly newLogin: (login: {
+      readonly name: string;
+      readonly url: string;
+      readonly username: string;
+    }) => Promise<SecretItem>;
+  };
+  readonly mailbox: {
+    /** The agent's own address. */
+    readonly address: () => Promise<string>;
+    /** The newest verification code in matching mail, waiting a while for it to arrive. */
+    readonly code: (query: MailQuery) => Promise<string | undefined>;
+    /** The newest confirmation or sign-in link in matching mail, waiting a while for it. */
+    readonly link: (query: MailQuery) => Promise<string | undefined>;
+  };
+  readonly chat: {
+    /** Asks the owner; the run ends as `needs_owner` and the job is picked up when they answer. */
+    readonly ask: (question: string) => Promise<never>;
+  };
+  /**
+   * Checks `proof` against the page and returns `output` when it holds; the
+   * run fails with what the page showed when it doesn't.
+   */
+  readonly verify: <Output>(
+    claim: string,
+    proof: Proof,
+    output: Output
+  ) => Promise<Output>;
+  /** Now, as an ISO instant: for "mail since". */
+  readonly now: () => string;
+};

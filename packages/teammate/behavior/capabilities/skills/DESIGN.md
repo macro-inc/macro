@@ -1,0 +1,30 @@
+# Skills
+
+A skill is a capability with a contract: a whole job (sign in, sign up,
+read the code from my mailbox) done the same tested way every time. The
+spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
+
+| File          | What it is |
+|---------------|------------|
+| `skill.ts`    | `skill({...})`: the contract (name, version, "use when", zod input and output, needs, preconditions, guidance, run), checked when it loads, packed for the runner; `granted` cuts the kit to the needs. |
+| `outcome.ts`  | The closed outcome: `ok`, `blocked`, `needs_owner`, `failed`. `stop(outcome)` ends a run from any step. |
+| `kit.ts`      | The step kit `s` a skill composes: browser subgoals, vault pastes, mailbox codes and links, proof. A port. |
+| `proof.ts`    | Whether a proof holds on a page: read from the page, never from a model. |
+| `library.ts`  | Which skill a name means (own, then team, then macro), text search over "use when", the contract as text, catalog entries, a run. |
+| `replay.ts`   | Replay tests: a recorded run in, the skill's decisions out. |
+| `index.ts`    | The `skills` module: `findSkills`, `describeSkill`, `runSkill`. |
+
+The package's skills live in `packages/teammate/skills/<name>/`, listed in
+`skills/index.ts`.
+
+- **A skill never holds a value or a selector.** Steps are high level; a
+  vault value goes from the vault to the clipboard to the field, inside the
+  agent's process.
+- **Only `failed` counts against a version.** `blocked` is outside the
+  skill (a site down, no vault access, a precondition); input that doesn't
+  fit is the caller's mistake and throws.
+- **The catalog gets one line for all skills**: the `skills` module's. Each
+  skill is still in the catalog as kind `skill`, by full name, for
+  `describe`.
+- **Input and output are zod**, unlike a capability function's plain types:
+  a skill's input arrives as data, and the runner is the boundary.
