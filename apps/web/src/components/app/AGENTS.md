@@ -14,10 +14,9 @@ subscribers decide whether the operation copies or moves.
 
 ## Inline phone fields
 
-`mobile/PhoneInlineTrigger.tsx`, `PhoneInlineContent.tsx`, and
-`PhoneInlineChoice.tsx` hold the event drawer and calendar settings' shared
-in-place field presentation. Keep selection, permission checks, and the active
-field in the consuming view; reuse the parts instead of adding a picker sheet.
+Compose inline phone fields from existing sheet parts, row buttons, wheel pickers,
+and feature-owned menu components; do not add generic presentation wrappers.
+Keep selection, permissions, and active-field state in the consuming view.
 
 ## Checks
 

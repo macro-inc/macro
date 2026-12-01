@@ -9,7 +9,6 @@ import {
   parseTimeValue,
   selectedTimeOptionId,
 } from '@app/components/date-time-range/time-options';
-import { PhoneInlineContent } from '@components/app/mobile/PhoneInlineContent';
 import { createSignal, createUniqueId, Show } from 'solid-js';
 import type { CalendarTimeFormat } from '../types';
 import { AVAILABILITY_TIME_BOUNDS } from './availability';
@@ -124,7 +123,7 @@ export function AvailabilityPhoneTime(props: {
         />
       </div>
       <Show when={props.open}>
-        <PhoneInlineContent id={id}>
+        <div id={id} class="pb-2 pl-[42px] pr-3">
           <PhoneClockWheels
             label={props.label}
             value={props.value}
@@ -136,7 +135,7 @@ export function AvailabilityPhoneTime(props: {
                 props.onChange(value);
             }}
           />
-        </PhoneInlineContent>
+        </div>
       </Show>
     </div>
   );

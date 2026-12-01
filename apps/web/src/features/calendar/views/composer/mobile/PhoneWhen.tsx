@@ -1,6 +1,5 @@
 import { splitLocalDateTime } from '@app/components/date-time-range/time-options';
 import { t } from '@app/lib/i18n';
-import { PhoneInlineContent } from '@components/app/mobile/PhoneInlineContent';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { SheetRow } from '@components/app/mobile/SheetRow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
@@ -149,7 +148,7 @@ export function PhoneWhen(props: {
                     data-when-inline={endpoint}
                   >
                     <Show when={when.state.active === `${endpoint}-date`}>
-                      <PhoneInlineContent>
+                      <div class="pb-2 pl-[42px] pr-3">
                         <WhenMonth
                           weekStartsOn={preferences.weekStartsOn}
                           size="phone"
@@ -186,7 +185,7 @@ export function PhoneWhen(props: {
                             when.close();
                           }}
                         />
-                      </PhoneInlineContent>
+                      </div>
                     </Show>
                     <Show
                       when={
