@@ -11060,6 +11060,7 @@ dependencies = [
  "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
+ "macro_service_urls",
  "macro_user_id",
  "model-error-response",
  "model_user",
