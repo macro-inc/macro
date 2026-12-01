@@ -69,6 +69,11 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
   admin's push, with the rollout on, is 403.
 - Creating again for the same team keeps the repo and replaces the token
   (explicit re-key); another team is 409.
+- A create builds the repo on local scratch disk (`tempfile`, under
+  `TMPDIR`), packs it (`git repack -a -d`), and copies the ~11 files under a
+  `.staging-*` name on the volume before renaming it into place. On EFS each
+  file create, rename and unlink is a round trip; building the work tree and
+  a loose object per template file there cost ~1,500 of them (~13 s).
 - Directories are `<sha256(user id)>.git`. Delete removes the directory before
   the row; the `"User"` cascade alone leaves the directory behind. A create
   whose row write fails removes the directory it just made (not one that was

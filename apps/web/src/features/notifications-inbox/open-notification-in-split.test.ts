@@ -170,6 +170,49 @@ it('opens the newest or chosen request and never falls back to a Team entity pag
   expect(mocks.entity).not.toHaveBeenCalled();
 });
 
+it('names a channel row it opens as its newest notification names the channel', () => {
+  const { splitHandle } = layout();
+  const mention: UnifiedNotification = {
+    id: 'mention',
+    entity_type: 'channel',
+    entity_id: 'channel-1',
+    notification_event_type: 'channel_mention',
+    notification_metadata: {
+      tag: 'channel_mention',
+      content: {
+        channelName: 'customer-feedback',
+        channelType: 'team',
+        messageId: 'message-1',
+        messageContent: 'Synthetic message',
+      },
+    },
+    created_at: '2026-11-13T00:00:00Z',
+    updated_at: '2026-11-13T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+  };
+  const row: NotificationInboxRow = {
+    ...teamRow([mention]),
+    id: 'channel:channel-1',
+    type: 'channel_mention',
+    content: {
+      entity: {
+        type: 'channel',
+        id: 'channel-1',
+        name: 'customer-feedback',
+        ownerId: 'owner',
+        channelType: 'team',
+      },
+      notifications: [mention],
+    },
+  };
+  openNotificationInSplit(row, { splitHandle, newSplit: false });
+  expect(mocks.entity).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'channel', id: 'channel-1' }),
+    expect.objectContaining({ channelFallbackName: 'customer-feedback' })
+  );
+});
+
 it('rechecks current scope before opening a retained Team row', () => {
   const { splitHandle } = layout();
   const [team, setTeam] = createSignal('team-1');
@@ -182,5 +225,79 @@ it('rechecks current scope before opening a retained Team row', () => {
     passwords: scope,
   });
   expect(mocks.open).not.toHaveBeenCalled();
+  expect(mocks.entity).not.toHaveBeenCalled();
+});
+
+function sharingNotice(
+  id = 'sharing-1',
+  teamId = 'team-1'
+): UnifiedNotification {
+  return {
+    id,
+    entity_type: 'team',
+    entity_id: 'team-1',
+    notification_event_type: 'crm_email_sharing_changed',
+    notification_metadata: {
+      tag: 'crm_email_sharing_changed',
+      content: { teamId, reason: 'companies_merged' },
+    },
+    created_at: '2026-11-30T00:00:00Z',
+    updated_at: '2026-11-30T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+  };
+}
+function sharingRow(notifications = [sharingNotice()]): NotificationInboxRow {
+  return {
+    ...teamRow(notifications),
+    id: 'team:team-1#crm_email_sharing',
+    type: 'email_sharing_changed',
+  };
+}
+
+it('lists a team row of CRM email sharing notices without the vault', () => {
+  expect(isVisibleInboxRow(sharingRow(), undefined)).toBe(true);
+  expect(
+    isVisibleInboxRow(sharingRow(), {
+      enabled: () => false,
+      teamId: () => undefined,
+    })
+  ).toBe(true);
+  expect(isVisibleInboxRow(sharingRow([]), undefined)).toBe(false);
+  expect(
+    isVisibleInboxRow(
+      sharingRow([sharingNotice('sharing-1', 'team-2')]),
+      undefined
+    )
+  ).toBe(false);
+  expect(
+    isVisibleInboxRow(sharingRow([sharingNotice(), request()]), undefined)
+  ).toBe(false);
+});
+
+it('opens the newest or chosen CRM email sharing notice where its rules are', () => {
+  const { manager, splitHandle } = layout();
+  const chosen = sharingNotice('sharing-2');
+  const row = sharingRow([sharingNotice(), chosen]);
+  openNotificationInSplit(row, { splitHandle, newSplit: false });
+  expect(mocks.open).toHaveBeenLastCalledWith(
+    row.content.notifications[0],
+    manager,
+    false,
+    expect.anything(),
+    splitHandle
+  );
+  openNotificationInSplit(row, {
+    splitHandle,
+    newSplit: true,
+    notification: { ...chosen },
+  });
+  expect(mocks.open).toHaveBeenLastCalledWith(
+    chosen,
+    manager,
+    true,
+    expect.anything(),
+    splitHandle
+  );
   expect(mocks.entity).not.toHaveBeenCalled();
 });

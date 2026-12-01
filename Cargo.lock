@@ -533,6 +533,8 @@ dependencies = [
  "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
@@ -548,6 +550,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "urlencoding",
  "uuid",
  "workspace-hack",
@@ -593,6 +597,7 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "github",
+ "github_pull_requests",
  "harness_id",
  "harnesses",
  "jev",
@@ -911,6 +916,57 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_mailbox"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox",
+ "agent_mailbox_fake_vendor",
+ "axum",
+ "chrono",
+ "email_validator",
+ "http 1.4.0",
+ "lazy-regex",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "model_user",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "unicode-normalization",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_fake_vendor"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox",
+ "axum",
+ "chrono",
+ "clap",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_preview"
 version = "0.1.0"
 dependencies = [
@@ -1019,6 +1075,7 @@ dependencies = [
  "model_owner",
  "model_user",
  "models_permissions",
+ "nom 8.0.0",
  "non_empty",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -3922,6 +3979,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -4113,6 +4171,7 @@ dependencies = [
 name = "calendar_scheduling"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -7158,6 +7217,7 @@ dependencies = [
  "slack_integration",
  "soup",
  "soup_realtime",
+ "soup_sync_stream",
  "sqlx",
  "sqs_client",
  "sqs_worker",
@@ -7556,6 +7616,7 @@ dependencies = [
  "specta",
  "specta-serde",
  "specta-typescript",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -8033,6 +8094,7 @@ name = "email_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "agent_mailbox",
  "anyhow",
  "authentication_service_client",
  "aws-sdk-s3",
@@ -10041,7 +10103,6 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "entity_access",
- "futures",
  "macro_user_id",
  "model-entity",
  "rootcause",
@@ -20026,11 +20087,13 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "pollster",
  "predicate-index",
  "serde",
  "serde_json",
  "soup-filter-projection",
+ "soup_sync_stream",
  "tempfile",
  "thiserror 2.0.18",
  "tracing",
@@ -20092,6 +20155,27 @@ dependencies = [
  "tokio-retry",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "soup_sync_stream"
+version = "0.1.0"
+dependencies = [
+ "apollo-compiler",
+ "async-graphql",
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "graphql_soup_filter_input",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "workspace-hack",
 ]
 
@@ -21355,6 +21439,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
  "team_agents",
  "teams",
  "thiserror 2.0.18",
@@ -24429,6 +24514,8 @@ dependencies = [
  "chrono",
  "cipher 0.4.4",
  "cipher 0.5.2",
+ "clap",
+ "clap_builder",
  "crossbeam-epoch",
  "crossbeam-utils",
  "crypto-bigint 0.5.5",
@@ -24949,6 +25036,7 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 

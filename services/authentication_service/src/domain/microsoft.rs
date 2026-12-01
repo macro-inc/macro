@@ -49,7 +49,10 @@ pub enum MicrosoftAuthError {
     #[error("this Microsoft linking attempt has expired or was already used")]
     InvalidAttempt,
     #[error("too many Microsoft linking attempts")]
-    TooManyAttempts,
+    TooManyAttempts {
+        /// When a new attempt can start.
+        retry_at: DateTime<Utc>,
+    },
     #[error("Microsoft did not grant all required mailbox permissions")]
     MissingPermissions,
     #[error("Microsoft authorization requires reconnecting")]

@@ -100,6 +100,8 @@ pub(crate) enum Mode {
 
 /// Everything the UI renders from.
 pub(crate) struct App {
+    pub(crate) operational_logs:
+        tokio::sync::watch::Sender<crate::telemetry::operational::OperationalLogs>,
     pub(crate) config_path: PathBuf,
     pub(crate) config: Config,
     /// The name pairing requests - this machine's hostname, and the profile
@@ -150,6 +152,7 @@ impl App {
         let form = ConfigForm::load(config_path)?;
         let agents = agent_catalog::discover(&PathCommands::discover());
         Ok(Self {
+            operational_logs: tokio::sync::watch::Sender::new(Default::default()),
             config_path: config_path.to_owned(),
             config,
             pairing_name: selection.pairing_name(&machine_name()),
@@ -189,6 +192,7 @@ impl App {
 
     pub(crate) async fn restart_daemon(&mut self) -> bool {
         if let Some(daemon) = self.daemon.take() {
+            self.operational_logs.send_replace(Default::default());
             daemon.stop().await;
         }
         let Some(credentials) = self.credentials.clone() else {
@@ -203,6 +207,8 @@ impl App {
         .await
         {
             Ok(daemon) => {
+                self.operational_logs
+                    .send_replace(daemon.operational_logs().clone());
                 self.daemon = Some(daemon);
                 true
             }
@@ -216,6 +222,7 @@ impl App {
     /// Stop the serving core, if it is up.
     pub(crate) async fn stop_daemon(&mut self) {
         if let Some(daemon) = self.daemon.take() {
+            self.operational_logs.send_replace(Default::default());
             daemon.stop().await;
         }
     }

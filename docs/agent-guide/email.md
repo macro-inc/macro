@@ -82,7 +82,7 @@ item, with pill tabs beside the Inbox title in the content header; with the Focu
 flags on, a `Focus` tab leads them. Selecting Inbox from another mailbox opens
 Signal; selecting it while in Focus or Noise keeps that tab.
 By default the desktop sidebar continues with `Favorites`, `Drafts`, `Sent`,
-`Scheduled`, and `Reminders` (when enabled), followed by **Library** (`All mail`,
+`Scheduled`, and `Reminders`, followed by **Library** (`All mail`,
 `Archived`, `Shared`, `Spam`, and `Trash`), **Labels** and **Saved views**
 (flagged, see [Saved email views](#saved-email-views)). Labels lists the labels
 people made in the inboxes the account picker shows, a row per inbox when it
@@ -1194,6 +1194,12 @@ before suggestions loaded. Name-word prefixes outrank substring matches;
 `jo sm` and `sm jo` both find John Smith. A domain (`gmail.com`) or a local part
 unlike the name finds the contact, below name matches. Within each name tier, and on empty
 input, personal suggestions are recent-first rather than domain/brevity-weighted.
+While the contact read for newly typed text is pending, the contacts already
+listed who still match it stay listed and no other contact shows before it
+lands (thread participants and a typed address can); none stay unless every
+listed contact was read in the contact cache's current generation. Enter on a
+pasted address adds the recipient the picker lists with that address as their
+chip, and the address alone when it lists none.
 A chip shows the name followed by the address in muted ink.
 A quick click or tap in the message body moves the caret where it lands; check
 it by tapping mid-word and on another line of a two-line body, then typing.

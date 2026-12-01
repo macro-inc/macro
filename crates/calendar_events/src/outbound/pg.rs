@@ -2148,7 +2148,9 @@ impl CalendarRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -2957,7 +2959,9 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now(),
+                    routine = true
                 FROM due
                 WHERE outbox.backfill_job_id = due.id
             )
@@ -3022,7 +3026,8 @@ impl GoogleCalendarSyncRepository for PgCalendarRepository {
             ),
             republished AS (
                 UPDATE calendar_sync_outbox outbox
-                SET published_at = NULL
+                SET published_at = NULL,
+                    armed_at = now()
                 FROM wedged
                 WHERE outbox.backfill_job_id = wedged.id
             )
@@ -3904,7 +3909,9 @@ async fn retry_failed_backfills_tx(
         sqlx::query!(
             r#"
             UPDATE calendar_sync_outbox
-            SET published_at = NULL
+            SET published_at = NULL,
+                armed_at = now(),
+                routine = false
             WHERE backfill_job_id = $1
             "#,
             row.id,

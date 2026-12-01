@@ -812,8 +812,11 @@ Tempo spans link to the service's logs in a time window and its generated metric
 logs carrying an OTLP trace ID link back to the trace. FireLens logs do not always
 carry trace IDs, so service/time correlation is not a claim of exact trace-to-log
 matching. Service graph edges require correctly related client/server spans.
-Profiles, production/full database-query parity, RUM/session replay, and complete
-Datadog dashboard/monitor migration remain separate coverage work.
+Profiles, production/full database-query parity and RUM/session replay remain
+separate coverage work. Datadog's dashboards are ported to
+`nixos/grafana-provisioning/datadog-dashboards/` (tag `from-datadog`); its
+`MAPPING.md` says, panel by panel, which show prod data and what each still
+waits on.
 
 ### Provisioned dashboards and alerts
 
@@ -849,6 +852,23 @@ CloudWatch database/Lambda dashboard. CloudWatch reads native metrics in Virgini
 it does not replicate their history to Ohio, so these panels depend on Virginia
 remaining available. These are not a replacement for Datadog database query monitoring, RUM, or anomaly
 models.
+
+`nixos/grafana-provisioning/aws/` provisions the `AWS` folder: CloudWatch
+dashboards for prod and dev in place of Datadog's AWS integration views, from
+`AWS overview` (`/d/aws-overview`) down to ECS, load balancers, Lambda, SQS,
+MSK, RDS and RDS Proxy, ElastiCache, DynamoDB, OpenSearch, CloudFront and S3,
+and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
+`SEARCH`, so a new service, queue, function or table appears without an edit.
+A free-text `Filter` narrows every panel, and an `Environment` selector picks
+prod or dev from the resources' names. CloudFront distribution and websocket
+API ids are opaque, so `aws/edge.nix` and `aws/messaging.nix` list them by
+environment; a new one shows only under `all` until it is added there. A
+resource whose name has no separate `prod` or `dev` token (many older S3
+buckets) also shows only under `all`. WAF, SES, SNS, Firehose and NAT panels
+are account-wide.
+CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
+start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
+not CloudWatch metrics and are not shown.
 
 `nixos/grafana-provisioning/agents-dashboard.nix` ("AI and agents") shows model
 calls, agent turns, the prompt cache and tools from the cluster's derived
@@ -1058,6 +1078,15 @@ at most two concurrent copies; additional requests skip mirroring to bound
 aggregate buffering. Datadog's response remains
 the client response. `deploy-analytics-proxy-dev.yml` installs the token from
 Secrets Manager and deploys only the dev Worker.
+
+The dedicated macrod route at `/i/macrod/v1/logs` requires a verified
+harness assertion and rebuilds OTLP logs from a typed allowlist. It mirrors
+the rebuilt payload in dev using the same Grafana endpoint, token, and
+per-isolate concurrency cap as public OTLP. It acknowledges partial success
+and logs only the rejected count. The sender retries timeouts since the intake
+may have accepted the batch before the response was lost. Use the trigger
+`event_id` as the deduplication key for those retries. The route stays disabled
+without a configured public key map.
 
 The manually dispatched `export-datadog-observability.yml` reads live dashboard/monitor definitions into a
 seven-day GitHub artifact for the migration inventory. It never modifies Datadog. The current repository credentials return HTTP 403

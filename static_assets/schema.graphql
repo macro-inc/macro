@@ -4547,6 +4547,10 @@ enum GraphqlCrmEmailSharingChangeReason {
 	Companies their rules named were merged.
 	"""
 	COMPANIES_MERGED
+	"""
+	People (contacts) their rules named were merged.
+	"""
+	CONTACTS_MERGED
 }
 
 """
@@ -12807,6 +12811,11 @@ enum NotificationInboxRowType {
 	living there stopped.
 	"""
 	ACCESS_REMOVED
+	"""
+	The viewer's CRM email sharing rules changed through a teammate's
+	action, such as a merge of companies they named.
+	"""
+	CRM_EMAIL_SHARING_CHANGED
 }
 
 """

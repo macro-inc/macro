@@ -5,10 +5,12 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import FileTextIcon from '@icon/system/regular/file-text.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { Item } from '@ui';
+import { cn, Item } from '@ui';
 import { type Component, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
+import { AppearanceGlyph } from '../../entity-appearance/components/appearance-glyph';
+import { appearanceColor } from '../../entity-appearance/core/appearance';
 import type { Suggestion } from '../core/suggestion';
 
 type Look = {
@@ -60,19 +62,57 @@ export function suggestionLook(suggestion: Suggestion): Look {
 }
 
 /**
- * A suggestion's tile: the kind's glyph on the app's item media square, or a check
- * once the suggestion is a finished row.
+ * A suggestion's glyph: the icon its generation picked, else its kind's. It
+ * takes the surrounding ink.
+ */
+export function SuggestionGlyph(props: {
+  suggestion: Suggestion;
+  class?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      class={cn('flex shrink-0 items-center justify-center', props.class)}
+      // An emoji is sized against the glyph's width.
+      style={{ 'container-type': 'inline-size' }}
+    >
+      <AppearanceGlyph appearance={props.suggestion.appearance}>
+        <Dynamic
+          component={suggestionLook(props.suggestion).icon}
+          class="size-full"
+        />
+      </AppearanceGlyph>
+    </span>
+  );
+}
+
+/**
+ * A suggestion's colour as an inline style: the one its generation picked,
+ * else none, and its kind's tint class colours it.
+ */
+export function suggestionColor(suggestion: Suggestion): string | undefined {
+  return appearanceColor(suggestion.appearance?.color);
+}
+
+/**
+ * A suggestion's tile: its glyph in its colour on the app's item media
+ * square, or a check once the suggestion is a finished row.
  */
 export function SuggestionTile(props: {
   suggestion: Suggestion;
   finished?: boolean;
 }) {
-  const look = () => suggestionLook(props.suggestion);
+  const color = () => suggestionColor(props.suggestion);
 
   return (
     <Item.Media class="size-7 self-start" aria-hidden="true">
       <Show when={!props.finished} fallback={<CheckIcon class="size-4" />}>
-        <Dynamic component={look().icon} class={`size-4 ${look().tint}`} />
+        <span
+          class={cn('flex', !color() && suggestionLook(props.suggestion).tint)}
+          style={color() ? { color: color() } : undefined}
+        >
+          <SuggestionGlyph suggestion={props.suggestion} class="size-4" />
+        </span>
       </Show>
     </Item.Media>
   );

@@ -517,12 +517,13 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   const [activeTab, setActiveTabInternal] = createSignal<ChannelTabId>(
     normalizeChannelTab(hasActiveCallHere ? 'call' : DEFAULT_CHANNEL_TAB)
   );
+  const [prejoinCallId, setPrejoinCallId] = createSignal<string>();
   const setActiveTab = (tab: ChannelTabId) => {
     setActiveTabInternal(
       conversationChannel()?.agentDm &&
         ['call', 'calls', 'participants'].includes(tab)
         ? DEFAULT_CHANNEL_TAB
-        : normalizeChannelTab(tab)
+        : normalizeChannelTab(tab, !!prejoinCallId())
     );
   };
   createComputed(() => {
@@ -558,12 +559,15 @@ function ChannelDetailContent(props: ChannelDetailProps) {
         if (request) setTargetRequest(request);
 
         if (isOpenCallTabRequested(params[URL_PARAMS.openCallTab])) {
-          setActiveTab(getCallJoinTab());
+          const target = parseCallJoinIntent(params[URL_PARAMS.openCallTab]);
+          setPrejoinCallId(target?.kind === 'join' ? target.callId : undefined);
+          setActiveTab(prejoinCallId() ? 'call' : getCallJoinTab());
           return;
         }
 
         const intent = parseCallJoinIntent(params[URL_PARAMS.joinCall]);
         if (intent) {
+          setPrejoinCallId(undefined);
           setActiveTab(getCallJoinTab());
           setPendingJoinCall(intent);
         }
@@ -660,11 +664,17 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                   </TraceFlow>
                 </DebugSuspense>
               </Match>
-              <Match when={activeTab() === 'call' && canUseInlineCallTab()}>
+              <Match
+                when={
+                  activeTab() === 'call' &&
+                  canUseInlineCallTab(!!prejoinCallId())
+                }
+              >
                 <DebugSuspense name="ChannelDetail.call">
                   <TraceFlow name="channel.call.view">
                     <ChannelCallTab
                       channelId={channelId}
+                      callId={prejoinCallId()}
                       pendingJoin={() => !!pendingJoinCall()}
                     />
                   </TraceFlow>

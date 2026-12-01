@@ -43,7 +43,10 @@ pub(super) struct ImportState {
 impl Default for ImportState {
     fn default() -> Self {
         Self {
-            committed: Some(super::fakes::message()),
+            committed: Some(service::message::SimpleMessage {
+                is_read: false,
+                ..super::fakes::message()
+            }),
             history: Some("100".into()),
             provider_catalog: Ok(vec![]),
             catalog: vec![],

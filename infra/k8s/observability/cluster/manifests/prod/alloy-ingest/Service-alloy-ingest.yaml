@@ -29,4 +29,5 @@ spec:
   selector:
     app.kubernetes.io/instance: alloy-ingest
     app.kubernetes.io/name: alloy
+  trafficDistribution: PreferSameZone
   type: ClusterIP

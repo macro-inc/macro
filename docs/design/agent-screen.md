@@ -16,9 +16,9 @@ keyboard and mouse, for example to type a sign-in code, then hand it back.
   viewer.
 - **Taking over:** owners and admins see Take over. While they drive, the
   viewer owns the keyboard (Macro's own shortcuts stay quiet), the agent is
-  paused, and every viewer sees "<name> is driving". Hand back (a button, or
-  holding Esc) takes an optional note for the agent. Stop watching closes the
-  view and hands back first.
+  paused, and every viewer sees "<name> is driving". Confirming Hand back
+  or holding Esc releases control. Stop watching closes the view and hands
+  back first.
 - **Phones:** pinch and pan move only the local view; one finger can view, touch
   (tap = click, drag) or scroll; a key bar with a text field types into the
   desktop, including IME text.
@@ -87,12 +87,12 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   bounded, then 503 with Retry-After; at once on a harness shutdown). The guest
   gets an advisory file (`~/agent/state/screen-driver`), and the agent's main
   loop (requests its runtime marks `x-macro-agent-loop: main` that offer tools)
-  gets a notice on take-over and on hand-back, with the note, each claimed by
-  one request at a time and kept until a finished answer was handed whole
-  to the agent's connection (a notice can be delivered twice; it carries the
-  same id each time). An
-  agent on its owner's own Claude plan calls
-  Anthropic directly, so it never gets the notices; it is still frozen.
+  gets a notice on take-over and on hand-back (which can carry a note from
+  the wire protocol), each claimed by one request at a time and kept until a
+  finished answer was handed whole to the agent's connection (a notice can be
+  delivered twice; it carries the same id each time). An agent on its owner's
+  own Claude plan calls Anthropic directly, so it never gets the notices; it
+  is still frozen.
 - **Robustness:** sockets are capped per person and per computer, tickets are
   rate limited, a slow viewer can't stall the socket, a sleeping computer is
   woken first, an open screen keeps the computer from hibernating (one

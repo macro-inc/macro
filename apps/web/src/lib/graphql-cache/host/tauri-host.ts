@@ -57,6 +57,7 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
 import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
@@ -78,7 +79,8 @@ import type {
 const OPS_AFFECTED_EVENT = 'graphql-cache://ops-affected';
 /** Keep in sync with `CACHE_CHANGED_EVENT` in the native plugin. */
 const CACHE_CHANGED_EVENT = 'graphql-cache://cache-changed';
-// Published by the JS host after hydration, including on older native binaries.
+// Published by the JS host after hydration, including on older native binaries,
+// and by graphql_cache_plugin (`CACHE_HYDRATED_EVENT`) for streamed sync pages.
 const CACHE_HYDRATED_EVENT = 'graphql-cache://cache-hydrated';
 /** Keep in sync with `MUTATION_SETTLED_EVENT` in graphql_cache_plugin. */
 const MUTATION_SETTLED_EVENT = 'graphql-cache://mutation-settled';
@@ -131,6 +133,9 @@ const WATCH_COMMAND = 'graphql_cache_watch';
 const CALENDAR_RANGE_COMMAND = 'graphql_cache_calendar_range';
 const CALENDAR_COMMIT_COMMAND = 'graphql_cache_calendar_commit';
 const INSPECT_MUTATIONS_COMMAND = 'graphql_cache_inspect_mutations';
+const SYNC_START_COMMAND = 'graphql_cache_sync_start';
+const SYNC_STOP_COMMAND = 'graphql_cache_sync_stop';
+const SYNC_FENCE_COMMAND = 'graphql_cache_sync_fence';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
@@ -240,6 +245,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   let entityFilterUnavailable = false;
   // Binaries before incremental watches still serve full reads.
   let watchUnavailable = false;
+  // An older native build has no sync fence; after its first refusal no edit
+  // calls it again.
+  let syncFenceUnavailable = false;
   let peopleUnavailable = false;
   let peopleSqlUnavailable = false;
   let contactSyncUnavailable = false;
@@ -292,9 +300,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         generation: args.generation ?? UNKNOWN_CACHE_GENERATION,
       };
     if (command !== 'graphql_cache_read') pendingReads.clear();
-    const span = Telemetry.span('graphql_cache.ipc.request', {
-      sampling: 'perf',
-    });
+    // A sync run lasts as long as its stream (minutes): its own stream span
+    // times it, so its call stays out of the perf class's latency numbers.
+    const span = Telemetry.span(
+      'graphql_cache.ipc.request',
+      command === SYNC_START_COMMAND ? {} : { sampling: 'perf' }
+    );
     span.setAttr('graphql_cache.ipc.command', command);
     const traceparent = span.traceparent();
     const wireArgs = traceparent ? { ...args, traceparent } : args;
@@ -613,6 +624,28 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   }
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
+
+  // Sync starts waiting for the native cache, and starts sent and not yet
+  // settled (`sync.start`, `sync.stop`).
+  const unsentSyncStarts = new Set<AbortController>();
+  const sentSyncStarts = new Set<object>();
+
+  /** Stops the native sync run, if any; resolves once it has stopped, which
+   * can take one page write. */
+  async function stopNativeSync(): Promise<void> {
+    try {
+      await ready;
+    } catch {
+      // No native cache, so no run to stop.
+      return;
+    }
+    try {
+      await request<void>(SYNC_STOP_COMMAND, {});
+    } catch (error) {
+      // An older native build never started a run.
+      if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
+    }
+  }
 
   return {
     clientId,
@@ -1223,6 +1256,70 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       return parseCacheRevision(
         await request<string>('graphql_cache_clear', {})
       );
+    },
+
+    // The native plugin opens the stream and writes every page itself; this
+    // webview only starts the run and reads its outcome. Pages arrive as
+    // ordinary cache-change and hydration events.
+    sync: {
+      platform: 'native',
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        // A stop issued while this start waits for the native cache keeps it
+        // from being sent: both would be sent at once, and a stop that
+        // reached the plugin first would leave the run without an owner.
+        const unsent = new AbortController();
+        unsentSyncStarts.add(unsent);
+        const sent = {};
+        try {
+          await ready;
+          unsentSyncStarts.delete(unsent);
+          if (unsent.signal.aborted)
+            return { ok: false, failure: { kind: 'aborted' } };
+          sentSyncStarts.add(sent);
+          // A run lasts as long as its stream, so it has no IPC timeout.
+          return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
+        } catch (error) {
+          // An older native build has no sync; the app keeps its paged backfill.
+          if (isMissingCommand(error, SYNC_START_COMMAND)) {
+            return { ok: false, failure: { kind: 'unsupported' } };
+          }
+          // No initialized cache, or the IPC call failed. A native run that did
+          // start would keep writing with nobody to read its outcome: stop it.
+          // Its saved state resumes the next start.
+          fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
+          return { ok: false, failure: { kind: 'aborted' } };
+        } finally {
+          unsentSyncStarts.delete(unsent);
+          sentSyncStarts.delete(sent);
+        }
+      },
+
+      async stop(): Promise<void> {
+        for (const unsent of unsentSyncStarts) unsent.abort();
+        unsentSyncStarts.clear();
+        const sentBefore = [...sentSyncStarts];
+        await stopNativeSync();
+        // A start sent just before this stop can reach the plugin after it,
+        // when the stop found no run. While such a start is unsettled, stop
+        // once more: its run, registered by now, stops right after it began.
+        // A run the first stop ended leaves nothing for the second to find.
+        if (sentBefore.some((start) => sentSyncStarts.has(start)))
+          await stopNativeSync();
+      },
+
+      async fence(keys: string[]): Promise<void> {
+        if (syncFenceUnavailable) return;
+        try {
+          await ready;
+          await request<void>(SYNC_FENCE_COMMAND, { keys });
+        } catch (error) {
+          // An older build without the command runs no streamed sync, and a
+          // cache that cannot answer holds no run: either way no run can write
+          // the records back.
+          if (isMissingCommand(error, SYNC_FENCE_COMMAND))
+            syncFenceUnavailable = true;
+        }
+      },
     },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {
