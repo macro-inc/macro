@@ -143,7 +143,7 @@ from this import's other databases into it are not linked.
   `FakeConnectors`.
 - `src/domain/service/workspace.rs` (+ `run`, `events`, `scan`): shared source-scoped
   leases, adoption, reviews, notifications and the `Importer` plan/write contract.
-- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana
+- `src/domain/service/tracker_workspace.rs` (+ `plan`, `values`): Linear/Jira/Asana/ClickUp
   group decisions, frozen source snapshots, task/project writes and relationships.
 - `src/domain/service/notion_workspace.rs` (+ `plan`, `triage`, `sharing`,
   `object`, `databases`, `links`, `reserve`, `start`, `dependency_review`, `write`, `values`, `report`): the Notion workspace import —
@@ -356,7 +356,8 @@ Builds tolerate sources they do not know: `get`, `get_own_by_foreign_id` and
 (`fail_stale_importing`, `fail_stale_runs`) touches only the sources this
 build manages (`managed_sources`). Builds from before ClickUp have neither:
 they fail to list a ClickUp run and their reapers restage or fail ClickUp
-rows. So turn a new source's rollout flag (`enable-clickup-import`) on only
+rows. So turn a new source's rollout flag (`enable-clickup-import`,
+`enable-asana-import`) on only
 once the rollback baseline is a build that has both. Until the flag has ever
 been on there are no rows of that source for an older build to trip on;
 turning it off later does not remove rows already written.
