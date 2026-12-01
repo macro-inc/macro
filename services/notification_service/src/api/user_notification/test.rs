@@ -543,3 +543,8 @@ fn realtime_notif_has_identical_serialization() {
     assert_eq!(tagged_content_json["content"]["channelType"], "public");
     assert_eq!(tagged_content_json["content"]["channelName"], "my channel");
 }
+
+#[test]
+fn whatsapp_on_mobile_can_be_turned_off() {
+    assert!(BLOCKABLE_NOTIFICATIONS.contains("whatsapp-mobile-notification"));
+}

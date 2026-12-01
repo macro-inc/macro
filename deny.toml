@@ -213,22 +213,26 @@ deny = [
   { crate = "tracing-subscriber", wrappers = [
     "agent",                     # GenAI span tests
     "agent_egress",              # Connected-app exchange span tests only (dev-dependency)
+    "agent_git",                 # Repo create span tests only (dev-dependency)
     "agent_harness",             # Warm-claim and handshake span tests
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_inmem",               # GenAI trace propagation tests
     "agent_session",             # GenAI span tests
     "ai_billing",                # Background usage span propagation tests only
+    "ai_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
     "calendar_events",           # Calendar refresh span tests only (dev-dependency)
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
+    "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup
     "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
     "cursor_cloud_agents",       # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
     "dictation",                 # Metadata tracing and content-redaction tests only
+    "database_syncs",            # Source-content log leak tests only (dev-dependency)
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
     "documents",                 # Dev logging only
     "email",                     # Dev logging only
@@ -242,6 +246,7 @@ deny = [
     "fusionauth",                # Credential log leak tests only (dev-dependency)
     "genai_telemetry",           # GenAI span tests
     "gmail_emulator",            # Google Calendar adapter span-field redaction test only (dev-dependency)
+    "granola_sync",              # Backfill span parenting and error-status tests only (dev-dependency)
     "graphql_email",             # Unavailable-thread warning field and span tests only
     "graphql_entity_mutation",   # Batch failure span field tests only
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)
@@ -251,6 +256,7 @@ deny = [
     "import_notion",             # Notion request span and content-leak tests only (dev-dependency)
     "initiative",                # initiative.read span field tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
+    "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
     "macro_authorization",      # Credential-redaction span tests only
@@ -267,6 +273,8 @@ deny = [
     "scheduled_action",          # Admission span status tests only (dev-dependency)
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
+    "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
+    "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber

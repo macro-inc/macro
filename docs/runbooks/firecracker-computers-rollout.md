@@ -172,7 +172,39 @@ not shared across `zfs send`.
 
 ### Service-only runtime updates in dev
 
-Dispatch **Agent runtime rollout** from `main` with `environment=dev`, one
+Runtime releases publish themselves. Every push to `main` that touches
+the runtime's inputs runs **Teammate runtime release**, which releases a
+commit on `main` that is the newest release's commit or a descendant of it.
+It evaluates `.#macro-agent-runtime`'s derivation and stops
+without building when the newest release of `packages/teammate`'s
+major.minor has it. Otherwise it builds the runtime and stops when that
+newest release holds the same archive. Otherwise it publishes the bundle
+under `agent-runtime-bundles/<sha>/` and the immutable record
+`agent-runtime-bundles/releases/<version>.json` (`version`, `sourceSha`,
+`digest`, `drvPath`, `templateContract`, `muppetApi`, `major`, `packages`)
+at the next patch, so a revert to an older runtime becomes the newest
+release again. `packages/teammate`'s `version` owns major.minor: the first
+release of a major.minor takes it as written (patch 0), and later ones
+count up the patch; nothing is committed back, and a pull request never
+changes the patch. Raise the major when the starter template's dependency
+fields or `muppetApi` change (the `teammate runtime version` PR check says
+so), and the minor when you choose. The first release of a major pins its
+template contract in `agent-runtime-bundles/contracts/<major>.json`, just
+before its record; a later release of that major with another contract
+fails and asks for the next major. Never delete or edit a release record
+or a contract object: finding the newest patch assumes contiguous patches,
+and without list permission S3 can't tell a missing key from a denied one. Prerelease versions are refused. The workflow writes no
+database and updates no computer. A re-run of an old run, whose commit does
+not descend from the newest release's, fails instead of releasing older
+code as a newer patch; to retry, dispatch the workflow from `main`, which
+releases the tip. The manual
+rollout below and the release publish the same `<sha>/` bundle key: when a
+build is not byte-for-byte reproducible, the second publish for that commit
+fails, which is expected. The harness does not read the catalog yet
+(`hosted_runtimes::domain::runtime_release`).
+
+To put one dev computer on one commit's runtime, dispatch
+**Agent runtime rollout** from `main` with `environment=dev`, one
 computer ID and a full commit SHA on `main`. The workflow publishes the
 `macro-agent-runtime` built with that commit's pinned Bun lock. Its version
 is the commit SHA. The immutable manifest records the archive SHA-256, the
@@ -256,6 +288,30 @@ an approved dev guest, the root command
 restarts only the agent service. This can interrupt the unhealthy agent.
 Check that the new invocation logs its startup and becomes ready before
 trying another update.
+
+Each update is one trace under `computer.runtime_update.guest`
+(`computer_id`, `update_id`, `from_version`, `to_version`, `outcome`). The
+guest prints `macro-agent-runtime-phase=<phase>:start|end` lines, and the
+controller opens a child span `computer.runtime_update.<phase>` for each:
+`download`, `digest`, `extract` (skipped when the bundle is already
+staged), `drain_wait`, `switch`, `restart_ready` and `rollback`. A phase
+that never ends records `completed = false`. The controller stamps
+`fenced_at` (drain start) and `restarted_at` (restart start) on the
+`agent_runtime_update` row as they happen, and `from_version`. The agent's
+next online report within 30 minutes of the restart (`BACK_ONLINE_WINDOW`)
+stamps `back_online_at` on the computer's newest update and emits `computer.runtime_update.back_online` with `unavailable_ms`
+(fence to online), `offline_ms` (restart to online) and the update's
+`outcome`, which is empty while it is still verifying. A rollback restarts
+the agent twice; only the first online report after the candidate's
+restart counts, which is the restored runtime's when the candidate never
+came up. Stamps are best
+effort: a failed write logs a warning and never fails the update or the
+report. In Datadog, `operation_name:computer.runtime_update.back_online`
+gives p50/p95 of `@unavailable_ms` grouped by `@to_version` (an agent that
+takes 30 minutes or more to come back is not in these; count updates with
+`restarted_at` set and no `back_online_at` for those), and
+`operation_name:computer.runtime_update.guest @outcome:rolled_back` counts
+rollbacks.
 
 ## 5. Incus teardown
 

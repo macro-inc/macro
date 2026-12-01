@@ -654,6 +654,7 @@ function htmlPreloads(): Plugin {
 const HTML_ENTRIES = {
   app: resolve(__dirname, 'index.html'),
   pipedreamConnect: resolve(__dirname, 'pipedream-connect.html'),
+  inboxLinkReturn: resolve(__dirname, 'inbox-link-return.html'),
   canvasRender: resolve(__dirname, 'canvas-render.html'),
 };
 

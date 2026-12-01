@@ -285,9 +285,9 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
         open={handingBack()}
         agentName={props.model.agentName()}
         onClose={() => setHandingBack(false)}
-        onHandBack={(note) => {
+        onHandBack={() => {
           setHandingBack(false);
-          session.handBack(note);
+          session.handBack(null);
         }}
       />
     </div>

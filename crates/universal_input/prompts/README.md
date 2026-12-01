@@ -11,6 +11,7 @@ validate the rules rather than teaching the classifier each expected answer.
 | --- | --- |
 | `classify_<intent>_prompt.txt` | Independent intent questions; opening action words strongly signal the requested destination. |
 | `extract_search_unfiltered_query_prompt.txt` | Query-only search types retain unsupported filter clauses verbatim. |
+| `extract_search_document_query_prompt.txt` | Document search keeps the topic: its author clause goes to `author`, and when documents were written or shared, which it cannot filter, is dropped. |
 | `extract_fields_prompt.txt` | Shared instructions for generative content extraction. |
 | `extract_<intent>_prompt.txt` | Intent-specific generative instructions. Search adds selected-field guidance and the applicable query prompt. |
 | `typed_<intent>_<field>_prompt.txt` | Individual Clairic field instructions. Search uses the same per-type query prompts as generative extraction. |

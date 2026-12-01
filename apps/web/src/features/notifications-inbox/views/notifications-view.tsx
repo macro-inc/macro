@@ -10,9 +10,14 @@ import {
 } from '@app/components/view-shell';
 import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
+import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
-import { SplitRouter } from '@app/lib/split-router';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import { SplitRouter, useClaim } from '@app/lib/split-router';
+import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
@@ -21,6 +26,7 @@ import {
   SwipableRowProvider,
 } from '@components/app/mobile/SwipableRow';
 import { PreviewPanel } from '@components/app/PreviewPanel';
+import type { PreviewBlockTarget } from '@components/app/previewTarget';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -30,7 +36,9 @@ import { TOKENS } from '@core/hotkey/tokens';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { followContentInsetBottom } from '@core/mobile/viewport-insets';
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -119,6 +127,11 @@ import {
 import { calendarSelection, previewTargetFor } from './inbox-preview-target';
 import { InboxRowAvatar } from './inbox-row-avatar';
 import { NotificationsNoneSelected } from './notifications-none-selected';
+
+const InboxProjectPreview = lazyNamed(
+  () => import('./inbox-project-preview'),
+  'InboxProjectPreview'
+);
 
 type ActivationMetadata = { event?: MouseEvent; newSplit?: boolean };
 /** Stepping through the list and moving on from a done row replace the entry. */
@@ -246,15 +259,38 @@ export function NotificationsView(props: NotificationsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const guard = createPreviewSelectionGuard();
   const selection = createInboxSelection(rows, props.shownRow);
-  const previewTarget = createMemo(() => {
-    const row = selection.selected();
-    if (!row) return undefined;
-    return previewTargetFor(row, selection.selectedNotification());
-  });
+  // A live update rebuilds the target; an unchanged one keeps its identity,
+  // so what the preview chose for it (a project's section) holds.
+  const previewTarget = createMemo(
+    () => {
+      const row = selection.selected();
+      if (!row) return undefined;
+      return previewTargetFor(row, selection.selectedNotification());
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 
   const markSeen = (row: NotificationInboxRow) => {
     if (!row.unseen) return;
-    fireAndForget(feed.markSeen([row]), 'notifications-inbox');
+    // An email row stays unread while its mail does, so with "Mark as read
+    // when opened" off, opening it clears its notifications but leaves it
+    // unread.
+    const showSeen = row.type !== 'email' || markEmailReadOnOpen();
+    fireAndForget(feed.markSeen([row], { showSeen }), 'notifications-inbox');
+  };
+
+  // A project shows in Tasks under its own route, which the preview guard
+  // can't see. The preview holds that route's claim, and yields to another
+  // pane holding it as the guard yields to any other open view.
+  const projectClaimOf = (target: PreviewBlockTarget | undefined) =>
+    target?.blockType === 'initiative'
+      ? projectClaim(target.blockId)
+      : undefined;
+  const claims = useClaim(() => projectClaimOf(previewTarget()));
+  const projectHeldElsewhere = (target: PreviewBlockTarget | undefined) => {
+    const claim = projectClaimOf(target);
+    return claim ? claims.heldElsewhere(claim) : undefined;
   };
 
   /**
@@ -265,7 +301,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   const preview = (
     row: NotificationInboxRow,
     notification?: UnifiedNotification,
-    history: HistoryOptions = {}
+    history: HistoryOptions = {},
+    yieldOptions: PreviewYieldOptions = {}
   ) => {
     const calendarEvent = calendarSelection(rowEntity(row, notification));
     if (
@@ -285,7 +322,13 @@ export function NotificationsView(props: NotificationsViewProps) {
       props.onOpen(row, { newSplit: false, notification });
       return;
     }
-    if (!guard.canSelect(target)) return;
+    const holder = projectHeldElsewhere(target);
+    if (holder) {
+      guard.bringForward(holder.activate, yieldOptions);
+      toast.alert(t('nav.contentAlreadyOpen'));
+      return;
+    }
+    if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
     selection.select(row, notification?.id, history);
     guard(target);
     markSeen(row);
@@ -305,7 +348,9 @@ export function NotificationsView(props: NotificationsViewProps) {
         ) {
           return;
         }
-        if (!guard(target)) selection.clear({ replace: true });
+        if (projectHeldElsewhere(target) || !guard(target)) {
+          selection.clear({ replace: true });
+        }
       },
       { defer: true }
     )
@@ -372,7 +417,7 @@ export function NotificationsView(props: NotificationsViewProps) {
           ? { blockId: target.blockId, id: ++lastComposerFocusId }
           : undefined
       );
-      preview(row, notification);
+      preview(row, notification, {}, { focus: true });
     },
   });
 
@@ -1068,19 +1113,33 @@ export function NotificationsView(props: NotificationsViewProps) {
                     <Suspense>
                       <SplitRouter.Outlet
                         fallback={() => (
-                          <Show
-                            when={previewTarget()}
-                            fallback={<NotificationsNoneSelected />}
-                          >
-                            <PreviewPanel
-                              target={previewTarget()}
-                              navigationRequest={selection.navigationRequest()}
-                              focusRequest={previewComposerFocus()}
-                              onEscapeToList={focusList}
-                              orchestrator={orchestrator}
-                              splitPanelContext={panel}
-                            />
-                          </Show>
+                          <Switch fallback={<NotificationsNoneSelected />}>
+                            <Match
+                              when={
+                                previewTarget()?.blockType === 'initiative' &&
+                                previewTarget()
+                              }
+                            >
+                              {(target) => (
+                                <InboxProjectPreview
+                                  target={target()}
+                                  navigationRequest={selection.navigationRequest()}
+                                  splitPanelContext={panel}
+                                  onDelete={() => closePreview()}
+                                />
+                              )}
+                            </Match>
+                            <Match when={previewTarget()}>
+                              <PreviewPanel
+                                target={previewTarget()}
+                                navigationRequest={selection.navigationRequest()}
+                                focusRequest={previewComposerFocus()}
+                                onEscapeToList={focusList}
+                                orchestrator={orchestrator}
+                                splitPanelContext={panel}
+                              />
+                            </Match>
+                          </Switch>
                         )}
                       />
                     </Suspense>

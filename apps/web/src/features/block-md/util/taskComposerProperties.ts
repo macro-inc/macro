@@ -379,7 +379,7 @@ export function createTaskComposerProperties(args: {
       return;
     setVisiblePropertyIds((current) => [...current, id]);
   };
-  // Start Date is set through the due date's picker, never added on its own.
+  // Start Date's pill comes with the Due Date pill, never added on its own.
   const writableProperties = () =>
     availableDefinitions()
       .filter((definition) => definition.id !== SYSTEM_PROPERTY_IDS.START_DATE)

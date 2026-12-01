@@ -69,8 +69,8 @@ condition. A stale undo cannot overwrite a newer edit.
 
 ## Email → Reminders
 
-With reminders enabled, **Reminders** appears beside **Scheduled** in Email's
-sidebar and mobile selector. Scheduled contains outgoing send-later messages.
+**Reminders** appears beside **Scheduled** in Email's sidebar and mobile
+selector. Scheduled contains outgoing send-later messages.
 Reminders contains original conversations with active snoozes, ordered by return
 time. Fired, cancelled, and removed snoozes are excluded.
 Archived conversations remain here while snoozed. Each row has one clock; click,

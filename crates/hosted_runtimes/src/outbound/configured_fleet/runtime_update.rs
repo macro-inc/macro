@@ -1,14 +1,21 @@
 //! The host operator calls one fixed executable with a JSON request on stdin.
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc::UnboundedSender;
+use uuid::Uuid;
 
 use super::{ConfiguredFleet, ConfiguredFleetError};
 use crate::domain::ids::ComputerId;
 use crate::domain::ports::GuestProcess;
-use crate::domain::runtime_update::{GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdateOutcome};
+use crate::domain::runtime_update::{
+    GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle, RuntimeUpdateOutcome,
+    RuntimeUpdateProgress,
+};
 
 const EXEC: &str = "/run/current-system/sw/bin/env";
 const UPDATER: &str = "/run/current-system/sw/bin/macro-agent-runtime-update";
+/// The most guest output read; the rest is drained unread.
+const OUTPUT_LIMIT: u64 = 16 * 1024;
 
 /// A transport failure whose guest outcome is unknown.
 #[derive(Debug, thiserror::Error)]
@@ -33,47 +40,34 @@ pub enum RuntimeUpdateTransportError {
 impl GuestRuntimeUpdate for ConfiguredFleet {
     type Err = RuntimeUpdateTransportError;
 
-    #[tracing::instrument(name = "computer.runtime_update.guest", skip_all, fields(%computer), err)]
+    #[tracing::instrument(
+        name = "computer.runtime_update.guest",
+        skip_all,
+        fields(
+            computer_id = %computer,
+            update_id = %update,
+            to_version = %bundle.version,
+            from_version = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn update_guest_runtime(
         &self,
         computer: ComputerId,
+        update: Uuid,
         bundle: &RuntimeBundle,
-    ) -> Result<RuntimeUpdateOutcome, Self::Err> {
-        let Self::Firecracker(fleet) = self else {
-            return Ok(RuntimeUpdateOutcome::Refused);
-        };
-        let GuestProcess {
-            mut stdin,
-            stdout,
-            exit,
-        } = fleet
-            .exec_as_root(computer, &[EXEC, UPDATER, "submit"])
-            .await
-            .map_err(ConfiguredFleetError::from)?;
-        let request = serde_json::to_vec(bundle)?;
-        let write = async move {
-            stdin.write_all(&request).await?;
-            stdin.shutdown().await?;
-            Ok::<_, RuntimeUpdateTransportError>(())
-        };
-        let read = async move {
-            let mut output = String::new();
-            stdout.take(16 * 1024).read_to_string(&mut output).await?;
-            Ok::<_, RuntimeUpdateTransportError>(output)
-        };
-        let (_, output, code) = tokio::try_join!(write, read, async {
-            exit.await
-                .map_err(ConfiguredFleetError::from)
-                .map_err(RuntimeUpdateTransportError::from)
-        })?;
-        self.runtime_update_settled(computer).await?;
-        if code == 127 {
-            return Ok(RuntimeUpdateOutcome::Refused);
-        }
-        terminal_outcome(&output, code)
+        progress: UnboundedSender<RuntimeUpdateProgress>,
+    ) -> Result<GuestRuntimeUpdateReport, Self::Err> {
+        let guest = tracing::Span::current();
+        let report = self
+            .run_guest_update(computer, update, bundle, progress, &guest)
+            .await?;
+        guest.record("outcome", report.outcome.as_ref());
+        Ok(report)
     }
 
-    #[tracing::instrument(name = "computer.runtime_update.status", skip_all, fields(%computer), err)]
+    #[tracing::instrument(name = "computer.runtime_update.status", skip_all, fields(computer_id = %computer), err)]
     async fn runtime_update_settled(&self, computer: ComputerId) -> Result<(), Self::Err> {
         let Self::Firecracker(fleet) = self else {
             return Ok(());
@@ -108,13 +102,232 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
     }
 }
 
+impl ConfiguredFleet {
+    async fn run_guest_update(
+        &self,
+        computer: ComputerId,
+        update: Uuid,
+        bundle: &RuntimeBundle,
+        progress: UnboundedSender<RuntimeUpdateProgress>,
+        guest: &tracing::Span,
+    ) -> Result<GuestRuntimeUpdateReport, RuntimeUpdateTransportError> {
+        let Self::Firecracker(fleet) = self else {
+            return Ok(GuestRuntimeUpdateReport {
+                outcome: RuntimeUpdateOutcome::Refused,
+                from_version: None,
+            });
+        };
+        let GuestProcess {
+            mut stdin,
+            stdout,
+            exit,
+        } = fleet
+            .exec_as_root(computer, &[EXEC, UPDATER, "submit"])
+            .await
+            .map_err(ConfiguredFleetError::from)?;
+        let request = serde_json::to_vec(bundle)?;
+        let write = async move {
+            stdin.write_all(&request).await?;
+            stdin.shutdown().await?;
+            Ok::<_, RuntimeUpdateTransportError>(())
+        };
+        let mut phases = GuestPhases {
+            guest: guest.clone(),
+            computer,
+            update,
+            open: None,
+        };
+        let read = read_guest_output(stdout, &mut phases, &progress);
+        let (_, output, code) = tokio::try_join!(write, read, async {
+            exit.await
+                .map_err(ConfiguredFleetError::from)
+                .map_err(RuntimeUpdateTransportError::from)
+        })?;
+        drop(phases);
+        self.runtime_update_settled(computer).await?;
+        let outcome = if code == 127 {
+            RuntimeUpdateOutcome::Refused
+        } else {
+            terminal_outcome(output.last_line.as_deref(), code)?
+        };
+        Ok(GuestRuntimeUpdateReport {
+            outcome,
+            from_version: output.from_version,
+        })
+    }
+}
+
+/// What the controller keeps of the guest's output.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct GuestOutput {
+    /// The last line, which holds the terminal result.
+    last_line: Option<String>,
+    /// The runtime the update replaces, as the guest reported it.
+    from_version: Option<String>,
+}
+
+/// Read the guest's output line by line as it streams, opening and closing
+/// phase spans and sending progress as each line arrives.
+async fn read_guest_output(
+    stdout: impl AsyncRead + Unpin,
+    phases: &mut GuestPhases,
+    progress: &UnboundedSender<RuntimeUpdateProgress>,
+) -> Result<GuestOutput, RuntimeUpdateTransportError> {
+    let mut output = GuestOutput::default();
+    let mut lines = BufReader::new(stdout.take(OUTPUT_LIMIT)).lines();
+    while let Some(line) = lines.next_line().await? {
+        match guest_line(&line) {
+            GuestLine::PhaseStart(phase) => {
+                phases.start(phase);
+                let step = match phase {
+                    GuestPhase::DrainWait => Some(RuntimeUpdateProgress::Fenced),
+                    GuestPhase::RestartReady => Some(RuntimeUpdateProgress::Restarted),
+                    _ => None,
+                };
+                // The receiver only goes away with the whole update.
+                if let Some(step) = step {
+                    let _ = progress.send(step);
+                }
+            }
+            GuestLine::PhaseEnd(phase) => phases.end(phase),
+            GuestLine::From(version) if output.from_version.is_none() => {
+                phases.guest.record("from_version", version);
+                output.from_version = Some(version.to_owned());
+                let _ = progress.send(RuntimeUpdateProgress::Replacing(version.to_owned()));
+            }
+            GuestLine::From(_) | GuestLine::Other => {}
+        }
+        output.last_line = Some(line);
+    }
+    phases.close(false);
+    // The exit code arrives only once stdout is drained.
+    let mut rest = lines.into_inner().into_inner().into_inner();
+    tokio::io::copy(&mut rest, &mut tokio::io::sink()).await?;
+    Ok(output)
+}
+
+/// A step of the guest's transaction, as `agent-runtime-update` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum GuestPhase {
+    Download,
+    Digest,
+    Extract,
+    DrainWait,
+    Switch,
+    RestartReady,
+    Rollback,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum GuestLine<'a> {
+    PhaseStart(GuestPhase),
+    PhaseEnd(GuestPhase),
+    From(&'a str),
+    Other,
+}
+
+/// `macro-agent-runtime-phase=<phase>:start|end` or
+/// `macro-agent-runtime-from=<40 hex>|image`; anything else is `Other`.
+fn guest_line(line: &str) -> GuestLine<'_> {
+    use nom::Parser;
+    use nom::branch::alt;
+    use nom::bytes::complete::{tag, take_while_m_n, take_while1};
+    use nom::combinator::{eof, map_res};
+
+    let phase = (
+        tag("macro-agent-runtime-phase="),
+        map_res(
+            take_while1(|c: char| c.is_ascii_lowercase() || c == '_'),
+            str::parse::<GuestPhase>,
+        ),
+        tag(":"),
+        alt((tag("start"), tag("end"))),
+        eof,
+    )
+        .map(|(_, phase, _, mark, _)| {
+            if mark == "start" {
+                GuestLine::PhaseStart(phase)
+            } else {
+                GuestLine::PhaseEnd(phase)
+            }
+        });
+    let from = (
+        tag("macro-agent-runtime-from="),
+        alt((
+            tag("image"),
+            take_while_m_n(40, 40, |c: char| matches!(c, '0'..='9' | 'a'..='f')),
+        )),
+        eof,
+    )
+        .map(|(_, version, _)| GuestLine::From(version));
+    let parsed: nom::IResult<&str, GuestLine<'_>> = alt((phase, from)).parse(line);
+    parsed.map(|(_, parsed)| parsed).unwrap_or(GuestLine::Other)
+}
+
+/// The phase span open under the guest span. It closes when its end
+/// arrives, as `completed = false` when the next phase starts or the
+/// output ends first.
+struct GuestPhases {
+    guest: tracing::Span,
+    computer: ComputerId,
+    update: Uuid,
+    open: Option<(GuestPhase, tracing::Span)>,
+}
+
+impl GuestPhases {
+    fn start(&mut self, phase: GuestPhase) {
+        self.close(false);
+        let (parent, computer, update) = (&self.guest, self.computer, self.update);
+        macro_rules! phase_span {
+            ($name:literal) => {
+                tracing::info_span!(
+                    parent: parent,
+                    $name,
+                    computer_id = %computer,
+                    update_id = %update,
+                    completed = tracing::field::Empty,
+                )
+            };
+        }
+        let span = match phase {
+            GuestPhase::Download => phase_span!("computer.runtime_update.download"),
+            GuestPhase::Digest => phase_span!("computer.runtime_update.digest"),
+            GuestPhase::Extract => phase_span!("computer.runtime_update.extract"),
+            GuestPhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
+            GuestPhase::Switch => phase_span!("computer.runtime_update.switch"),
+            GuestPhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
+            GuestPhase::Rollback => phase_span!("computer.runtime_update.rollback"),
+        };
+        self.open = Some((phase, span));
+    }
+
+    fn end(&mut self, phase: GuestPhase) {
+        if self.open.as_ref().is_some_and(|(open, _)| *open == phase) {
+            self.close(true);
+        }
+    }
+
+    fn close(&mut self, completed: bool) {
+        if let Some((_, span)) = self.open.take() {
+            span.record("completed", completed);
+        }
+    }
+}
+
+impl Drop for GuestPhases {
+    fn drop(&mut self) {
+        self.close(false);
+    }
+}
+
 fn terminal_outcome(
-    output: &str,
+    last_line: Option<&str>,
     code: i32,
 ) -> Result<RuntimeUpdateOutcome, RuntimeUpdateTransportError> {
     // systemd-run can return 1 when its worker was killed. Only the
     // worker's terminal record can release a request as refused.
-    match output.lines().last() {
+    match last_line {
         Some("macro-agent-runtime-result=0") => Ok(RuntimeUpdateOutcome::Applied),
         Some("macro-agent-runtime-result=1") => Ok(RuntimeUpdateOutcome::Refused),
         Some("macro-agent-runtime-result=2") => Ok(RuntimeUpdateOutcome::RolledBack),
@@ -124,18 +337,4 @@ fn terminal_outcome(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn manager_failure_does_not_turn_an_interrupted_runtime_update_into_refusal() {
-        assert!(matches!(
-            terminal_outcome("restarting agent with bundle\n", 1),
-            Err(RuntimeUpdateTransportError::Interrupted(1))
-        ));
-        assert!(matches!(
-            terminal_outcome("macro-agent-runtime-result=1\n", 1),
-            Ok(RuntimeUpdateOutcome::Refused)
-        ));
-    }
-}
+mod test;

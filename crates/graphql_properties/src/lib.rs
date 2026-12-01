@@ -32,13 +32,13 @@ pub use graphql_common::{
     GraphqlPropertiesBinaryExpr, GraphqlPropertiesExpr, GraphqlPropertyEntityType,
 };
 pub use loaders::{
-    EntityPropertiesLoader, EntityPropertyReader, NoOpEntityPropertyReader,
-    PropertiesEntityPropertyReader, entity_properties_loader,
+    EntityPropertiesDataLoader, EntityPropertiesLoader, EntityPropertyReader,
+    NoOpEntityPropertyReader, PropertiesEntityPropertyReader, entity_properties_loader,
 };
 pub use mutations::{
     EntityPropertyOptionDelta, EntityPropertyWriter, GraphqlEntityReferenceInput,
     GraphqlPropertyTargetEntityType, GraphqlSetPropertyValue, NoOpEntityPropertyWriter,
-    PropertiesEntityPropertyWriter, PropertiesMutationRoot,
+    PropertiesEntityPropertyWriter, PropertiesMutationRoot, UpdateEntityPropertyOptionsInput,
 };
 pub use objects::{
     GraphqlBooleanPropertyValue, GraphqlDatePropertyValue, GraphqlEntityReferencePropertyValue,

@@ -1,0 +1,18 @@
+export default {
+  start: 'Start',
+  due: 'Due',
+  setStartDate: 'Set start date…',
+  setDueDate: 'Set due date…',
+  setStartTime: 'Set start time…',
+  setDueTime: 'Set due time…',
+  startDates: 'Start dates',
+  dueDates: 'Due dates',
+  startTimes: 'Start times',
+  dueTimes: 'Due times',
+  pickDate: 'Pick a date…',
+  addTime: 'Add time',
+  changeDay: 'Change day',
+  removeTime: 'Remove time',
+  clearDate: 'Clear date',
+  noDatesMatch: 'No dates match "{{query}}"',
+};

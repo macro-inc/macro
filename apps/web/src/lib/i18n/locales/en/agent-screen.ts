@@ -48,8 +48,7 @@ export default {
   onlyManagersCanTakeOver: 'Only owners and admins can take over',
 
   handBackTitle: 'Hand back to {{name}}',
-  handBackDescription: '{{name}} gets your note, then carries on.',
-  handBackNotePlaceholder: 'Optional note',
+  handBackDescription: '{{name}} gets control back and carries on.',
   cancel: 'Cancel',
 
   connectingTitle: 'Connecting to {{name}}’s desktop',

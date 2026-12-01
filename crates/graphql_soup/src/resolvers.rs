@@ -26,10 +26,11 @@ use soup_realtime::domain::{models::Patch, ports::SoupRealtimeSubscriptionServic
 
 use crate::{
     inputs::{GroupedSoupInput, SoupChannelReads, SoupInput},
+    lane_list::{ListedFields, SoupLaneLists, selects_ids_only},
     loaders::{AgentSessionEntityLoader, PrimarySoupItemLoader, SoupItemDataLoader},
     objects::{
         GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GroupedSoup,
-        SoupEntityEdges, SoupPage, SoupPatch,
+        SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch,
     },
 };
 
@@ -67,7 +68,16 @@ where
                 let loader = loader.as_ref();
                 async move {
                     match patch {
-                        Patch::Updated(entity) => SoupPatch::hydrate_updated(user_id, entity, loader).await,
+                        Patch::Updated(entity) => {
+                            // A share edit also reaches prior call viewers. A successful
+                            // primary read without a visible row retires their cached copy.
+                            let missing_call = (entity.entity_type == EntityType::Call).then(|| entity.clone());
+                            let updated = SoupPatch::hydrate_updated(user_id, entity, loader).await?;
+                            match (updated, missing_call) {
+                                (None, Some(call)) => SoupPatch::deleted(call).map(Some),
+                                (updated, _) => Ok(updated),
+                            }
+                        }
                         Patch::Deleted(entity) => SoupPatch::deleted(entity).map(Some),
                     }
                 }
@@ -284,6 +294,14 @@ where
 #[derive(Clone)]
 pub struct PrimaryChannelSoup<S>(pub S);
 
+/// The Soup service a sync stream page runs against: the same service as the
+/// ordinary one, on replica connections of the stream's own, which stop a
+/// statement that outlives the page. The request data of stream pages only
+/// carries it, typed like [`PrimaryChannelSoup`]; without it a page runs on
+/// the schema's service.
+#[derive(Clone)]
+pub struct SyncStreamSoup<S>(pub S);
+
 /// The error for a `channelReads: PRIMARY` page on a schema without
 /// [`PrimaryChannelSoup`].
 pub const PRIMARY_CHANNEL_SOUP_MISSING: &str = "channelReads PRIMARY is not served here";
@@ -295,7 +313,8 @@ pub const PRIMARY_CHANNEL_READS_REFUSED: &str =
 
 /// Resolve a page of Soup items for the authenticated user: runs the lazy
 /// axum extractors against the request context, converts the GraphQL input
-/// into a Soup request, and executes it against the Soup service, or against
+/// into a Soup request, and executes it against the Soup service (a sync
+/// stream page's [`SyncStreamSoup`] when the request carries one), or against
 /// [`PrimaryChannelSoup`] when the input asks for its channels from the
 /// primary and the page is a channel directory page.
 ///
@@ -368,6 +387,9 @@ where
             SoupChannelReads::Primary => "primary",
         },
     );
+    let service: &S = ctx
+        .data_opt::<SyncStreamSoup<S>>()
+        .map_or(service, |stream| &stream.0);
     let service: &S = match channel_reads {
         SoupChannelReads::Replica => service,
         SoupChannelReads::Primary => {
@@ -380,7 +402,24 @@ where
     let Cached(MultiEmailLinkExtractor(links, _)) =
         extract_part::<Cached<MultiEmailLinkExtractor<E, Auth>>, St>(ctx).await?;
     let link_ids: Vec<_> = links.into_iter().map(|link| link.id).collect();
-    let request = input.into_request(macro_user_id.clone(), link_ids.clone())?;
+    let include_frecency = ctx
+        .look_ahead()
+        .field("items")
+        .field("frecencyScore")
+        .exists();
+    // A sync stream's lane is served from its list. Frecency scores are not
+    // part of a list, so a page that selects them runs like any other.
+    let lane_list = ctx.data_opt::<SoupLaneLists>().and_then(|lists| {
+        if selects_ids_only(ctx) {
+            Some((lists, ListedFields::Ids))
+        } else if include_frecency {
+            None
+        } else {
+            Some((lists, ListedFields::Items))
+        }
+    });
+    let continuation = input.continuation_cursor().map(str::to_owned);
+    let request = input.into_request(macro_user_id, link_ids)?;
     span.record("limit", request.limit);
     if channel_reads == SoupChannelReads::Primary && !request.is_channel_directory_page() {
         return Err(async_graphql::Error::new(PRIMARY_CHANNEL_READS_REFUSED));
@@ -395,25 +434,36 @@ where
     .await?;
     let team_receipt = team.entity_access_receipt;
 
-    let include_frecency = ctx
-        .look_ahead()
-        .field("items")
-        .field("frecencyScore")
-        .exists();
-
-    if include_frecency {
+    // A timestamp-sorted page of a sync stream is a slice of the lane's
+    // ordered list.
+    let page = if let Some((lists, fields)) = lane_list
+        && request.cursor.simple_sort().is_some()
+    {
+        let page = lists
+            .page(
+                service,
+                request,
+                fields,
+                continuation.as_deref(),
+                team_receipt,
+            )
+            .await?;
+        SoupPage::new_with_projection(page)
+    } else if include_frecency {
         let page = service
             .get_user_soup_with_frecency_and_projection(request, team_receipt)
             .await?;
-        Ok(SoupPage::new_from_enriched_with_projection(
-            page.type_erase(),
-        ))
+        SoupPage::new_from_enriched_with_projection(page.type_erase())
     } else {
         let page = service
-            .get_user_soup_with_projection(request, team_receipt)
+            .get_user_soup_with_stamps_and_projection(request, team_receipt)
             .await?;
-        Ok(SoupPage::new_with_projection(page.type_erase()))
+        SoupPage::new_from_enriched_with_projection(page.type_erase())
+    };
+    if ctx.data_opt::<SoupPagePrefetch>().is_some() {
+        Edges::prefetch_page(ctx, page.edges(), page.email_thread_ids()).await;
     }
+    Ok(page)
 }
 
 #[cfg(test)]

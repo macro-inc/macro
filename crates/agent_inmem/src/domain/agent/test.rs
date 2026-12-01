@@ -177,6 +177,7 @@ async fn record<Engine: TurnEngine, Out>(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -184,8 +185,7 @@ async fn record<Engine: TurnEngine, Out>(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission,
-        agent_keys,
+        funding: agent_api_keys::domain::SessionFunding::new(agent_keys, admission),
         model_access,
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -1306,6 +1306,45 @@ async fn show_images(
 }
 
 #[tokio::test]
+async fn an_agent_on_its_own_key_summarizes_on_the_key_with_its_own_model() {
+    let engine = Arc::new(CondensingEngine::new());
+    let admission = Arc::new(TestAdmission::new(Err(AiAdmissionError::Denied(
+        DenyReason::AllowanceExhausted,
+    ))));
+    let bot = bot_id::BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    record(
+        Arc::clone(&engine),
+        admission.clone(),
+        Arc::new(crate::testing::TestModelAccess::paid()),
+        Arc::new(OneAgentKey(Some(
+            agent_api_keys::domain::ModelProvider::Anthropic,
+        ))),
+        async |connection, session, state| {
+            be_agent(&state, bot);
+            use_model(&state, "anthropic/claude-sonnet-5-5");
+            // Seven messages of 90,000 tokens: past the summary's share of a
+            // 1,000,000-token window.
+            for _ in 0..7 {
+                prompt(&connection, &session, &big(270_000)).await;
+            }
+            summary_settled(&state).await;
+        },
+    )
+    .await;
+
+    let summaries = engine.summaries.requests();
+    assert!(!summaries.is_empty(), "the conversation was summarized");
+    for summary in &summaries {
+        assert_eq!(summary.model, "anthropic/claude-sonnet-5-5");
+        assert_eq!(summary.agent_key, Some(bot.as_uuid()));
+    }
+    assert!(
+        admission.calls.lock().unwrap().is_empty(),
+        "neither the turns nor their summary ask the owner's allowance"
+    );
+}
+
+#[tokio::test]
 async fn a_long_conversation_is_summarized_in_the_background_while_its_message_runs_on_all_of_it() {
     let engine = Arc::new(CondensingEngine::new());
     let recorded = with_summaries(Arc::clone(&engine), async |connection, session, state| {
@@ -1938,6 +1977,7 @@ async fn serve_with_mcp(
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -1945,8 +1985,10 @@ async fn serve_with_mcp(
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -1998,6 +2040,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2005,8 +2048,10 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2091,6 +2136,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2098,8 +2144,10 @@ async fn first_prompt_waits_for_background_mcp_connect() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::clone(&engine) as Arc<dyn TurnEngine>,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2199,6 +2247,7 @@ where
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -2206,8 +2255,10 @@ where
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine,
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),
@@ -2899,6 +2950,146 @@ async fn effort_is_validated_and_model_changes_return_complete_options() {
 }
 
 #[tokio::test]
+async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
+    use crate::domain::model_access::ModelAccess;
+
+    struct CatalogEngine(ScriptedEngine, Vec<&'static str>);
+
+    impl TurnEngine for CatalogEngine {
+        fn supported_models(&self) -> &[&str] {
+            &self.1
+        }
+
+        fn run_turn(
+            &self,
+            request: TurnRequest,
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+            self.0.run_turn(request)
+        }
+    }
+
+    for (enabled, plan) in [
+        (false, ModelAccess::Paid),
+        (true, ModelAccess::Free),
+        (true, ModelAccess::Paid),
+    ] {
+        let engine = Arc::new(CatalogEngine(
+            ScriptedEngine::new(vec![StreamPart::Content("ok".into())]),
+            crate::domain::models::advertised_models(if enabled {
+                &[agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON]
+            } else {
+                &[]
+            }),
+        ));
+        let allowed = enabled && plan == ModelAccess::Paid;
+        let access = Arc::new(crate::testing::TestModelAccess::new(plan));
+        let (_, config, ()) = with_model_access(
+            engine.clone(),
+            Arc::new(DisabledAiAdmissionService),
+            access.clone(),
+            async |connection, session, state| {
+                let summary_cancel = CancellationToken::new();
+                let (_running_summary, settled) = tokio::sync::watch::channel(());
+                state
+                    .store
+                    .get_mut(&state.session_id)
+                    .unwrap()
+                    .summarizing
+                    .pending = Some(crate::domain::session::PendingSummary {
+                    cancel: summary_cancel.clone(),
+                    settled,
+                });
+                let selection = connection
+                    .send_request(SetSessionConfigOptionRequest::new(
+                        session.clone(),
+                        MODEL_CONFIG_ID,
+                        SessionConfigValueId::new(agent::GEMINI_4_NEON),
+                    ))
+                    .block_task()
+                    .await;
+                assert_eq!(selection.is_ok(), allowed);
+                // Compaction runs on Gemini like any other model.
+                assert!(!summary_cancel.is_cancelled());
+                if allowed {
+                    state
+                        .store
+                        .get_mut(&state.session_id)
+                        .unwrap()
+                        .history
+                        .push(HistoryEntry::Summary("A prior Hydrogen summary".to_owned()));
+                    // Compacted history replays unsigned instead of refusing.
+                    prompt(&connection, &session, "prior compacted history").await;
+                    let request = &engine.0.requests()[0];
+                    assert_eq!(request.model, agent::GEMINI_4_NEON);
+                    assert!(request.gemini);
+                    // A turn whose engine never captured replay state still
+                    // stands; the next turn replays it unsigned.
+                    prompt(&connection, &session, "response missing its capture").await;
+                    assert_eq!(engine.0.requests().len(), 2);
+                } else {
+                    // A cold attach can restore a previously selected model.
+                    state.store.get_mut(&state.session_id).unwrap().model =
+                        agent::GEMINI_4_NEON.to_owned();
+                }
+                let result = connection
+                    .send_request(text_prompt(&session, "refused unless paid"))
+                    .block_task()
+                    .await;
+                assert_eq!(result.is_ok(), allowed);
+                assert_eq!(engine.0.requests().len(), 3 * usize::from(allowed));
+                if allowed {
+                    *access.result.lock().unwrap() = Ok(ModelAccess::Free);
+                    let resumed = connection
+                        .send_request(ResumeSessionRequest::new(session.clone(), "/"))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    let selection = agent_fold::domain::model_selection::model_selection(
+                        resumed.config_options.as_deref().unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(selection.current, agent::GEMINI_4_NEON);
+                    assert_eq!(selection.options.len(), 1);
+                    assert_eq!(selection.options[0].id, chat::domain::models::FREE_MODEL);
+                    let refused = connection
+                        .send_request(text_prompt(&session, "after downgrade"))
+                        .block_task()
+                        .await;
+                    assert!(refused.is_err());
+                    assert_eq!(engine.0.requests().len(), 3);
+
+                    connection
+                        .send_request(SetSessionConfigOptionRequest::new(
+                            session.clone(),
+                            MODEL_CONFIG_ID,
+                            SessionConfigValueId::new(chat::domain::models::FREE_MODEL),
+                        ))
+                        .block_task()
+                        .await
+                        .unwrap();
+                    prompt(&connection, &session, "explicitly changed").await;
+                    let changed = &engine.0.requests()[3];
+                    assert_eq!(changed.model, chat::domain::models::FREE_MODEL);
+                    // The free model is Gemini too, so it gets replay history.
+                    assert_eq!(
+                        changed.gemini,
+                        agent::is_gemini_model(chat::domain::models::FREE_MODEL)
+                    );
+                }
+            },
+        )
+        .await;
+        let options = agent_fold::domain::model_selection::model_selection(&config).unwrap();
+        for id in [agent::GEMINI_4_NEON, agent::GEMINI_4_CARBON] {
+            assert_eq!(
+                options.options.iter().any(|option| option.id == id),
+                allowed
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn free_session_defaults_to_gemini_and_rejects_paid_model_changes() {
     use crate::domain::model_access::ModelAccess;
     use chat::domain::models::FREE_MODEL;
@@ -3234,6 +3425,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         crate::domain::session::SessionState::new("anthropic/claude-sonnet-5-5".into()),
     );
     let state = Arc::new(AgentState {
+        gemini_replays: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         session_id,
@@ -3241,8 +3433,10 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
             MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id"),
         ),
         engine: Arc::new(ScriptedEngine::new(Vec::new())),
-        admission: Arc::new(DisabledAiAdmissionService),
-        agent_keys: Arc::new(agent_api_keys::domain::NoAgentKeys),
+        funding: agent_api_keys::domain::SessionFunding::new(
+            Arc::new(agent_api_keys::domain::NoAgentKeys),
+            Arc::new(DisabledAiAdmissionService),
+        ),
         model_access: Arc::new(crate::testing::TestModelAccess::paid()),
         store,
         active_cancel: std::sync::Mutex::new(Vec::new()),

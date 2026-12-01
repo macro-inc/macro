@@ -93,6 +93,34 @@ it('keeps entry points through a pending and a failed proof and closes them on a
   }
 });
 
+it('keeps a proven grant through a failing re-check until a denial is proven', async () => {
+  const { authority, fetchProof } = client(sharedOwner(`${team}:allowed`));
+  expect(authority.provenAllowed()).toBe(false);
+  await authority.refresh();
+  expect(authority.provenAllowed()).toBe(true);
+
+  // Losing the shared cache owner proves access again on a memory owner.
+  fetchProof.mockRejectedValue(new TypeError('offline'));
+  authority.setHost(undefined, authority.snapshot());
+  await vi.waitFor(() => expect(authority.state()).toBe('error'));
+  expect(authority.allowed()).toBe(false);
+  expect(authority.provenAllowed()).toBe(true);
+
+  fetchProof.mockResolvedValue(`${team}:denied`);
+  await authority.refresh();
+  expect(authority.provenAllowed()).toBe(false);
+});
+
+it('ends a proven grant when another account signs in', async () => {
+  const { authority, fetchProof } = client(sharedOwner(`${team}:allowed`));
+  await authority.refresh();
+  expect(authority.provenAllowed()).toBe(true);
+
+  fetchProof.mockReturnValue(new Promise<string>(() => {}));
+  authority.setSession('other-viewer');
+  expect(authority.provenAllowed()).toBe(false);
+});
+
 it('keeps team-less users admitted to the existing join-a-team workspace', async () => {
   const { authority } = client(
     sharedOwner('none'),

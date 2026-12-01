@@ -137,6 +137,10 @@ export type DatabaseRecordsViewProps = {
   onOpenRecord?: (rowId: string) => boolean;
   /** Opens document/file references in any column, including record panel fields. */
   onOpenDocumentMention?: (id: string) => void;
+  /** Opens a Projects cell's project. */
+  onOpenProjectMention?: (id: string) => void;
+  /** A Projects cell was written: projects open elsewhere read their rows again. */
+  onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
   onOpenTitleMention?: (id: string, type: DatabaseEntityType) => void;
   renderRelationCell?: (props: RelationCellProps) => JSX.Element;
@@ -320,6 +324,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       },
       { label: column.name, option }
     );
+    // A project lists the rows that name it, so an open one reads them again.
+    if (saved.isOk() && column.specificEntityType === 'INITIATIVE')
+      props.onProjectReferencesChanged?.();
     return saved.isOk();
   }
   /** One cell of a saved record, by ids, as a timeline moves or regroups it. */
@@ -354,6 +361,14 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     const write = (value: DatabaseCellValue) =>
       writeValue(row(), column(), value);
     const isTitle = () => column().id === titleColumn(columns())?.id;
+    const opener = () => {
+      const type = column().specificEntityType;
+      if (type === 'DOCUMENT' && props.onOpenDocumentMention)
+        return props.onOpenDocumentMention;
+      if (type === 'INITIATIVE' && props.onOpenProjectMention)
+        return props.onOpenProjectMention;
+      return isTitle() ? props.onOpenTitleMention : undefined;
+    };
     const relationCell = () => {
       const render = props.renderRelationCell;
       const current = column();
@@ -377,14 +392,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             renderLinkValue={props.renderLinkValue}
             renderMentionPicker={props.renderMentionPicker}
             renderMentionValue={props.renderMentionValue}
-            onOpenMention={
-              column().specificEntityType === 'DOCUMENT' &&
-              props.onOpenDocumentMention
-                ? props.onOpenDocumentMention
-                : isTitle()
-                  ? props.onOpenTitleMention
-                  : undefined
-            }
+            onOpenMention={opener()}
             onMention={(mention) =>
               writeValue(row(), column(), mention.id, undefined, {
                 dataType: 'ENTITY',
@@ -637,6 +645,13 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                         },
                         { label: 'selected cells' }
                       );
+                      const clearedProjects = columns().some(
+                        (column) =>
+                          writable.includes(column.id) &&
+                          column.specificEntityType === 'INITIATIVE'
+                      );
+                      if (result.isOk() && clearedProjects)
+                        props.onProjectReferencesChanged?.();
                       return result.isOk();
                     }
                   : undefined

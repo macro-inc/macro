@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(account.name, '') AS \"name!\"\n            FROM \"User\" AS account\n            JOIN team_agents AS seat ON seat.user_id = account.id\n            WHERE account.id = $1 AND account.\"isAgent\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "476816284cf76c70fdb07f9dfd46b2654017474fa77d13189119d8ec9fc4dcb3"
+}

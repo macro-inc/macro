@@ -17,6 +17,7 @@ import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
 import { LoadingPanel } from './LoadingSpinner';
+import { PreviewPendingPanel } from './PreviewPendingPanel';
 
 export function DocumentBlockContainer(
   props: FlowProps<{
@@ -78,6 +79,12 @@ export function DocumentBlockContainer(
             </Match>
             <Match when={blockError() === 'GONE'}>
               <Gone />
+            </Match>
+            <Match when={blockError() === 'PENDING'}>
+              <PreviewPendingPanel
+                documentId={documentId}
+                onRetry={retryLoad}
+              />
             </Match>
           </Switch>
         </ContainerWithTopBar>

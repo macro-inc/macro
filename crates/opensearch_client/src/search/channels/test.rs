@@ -174,3 +174,47 @@ fn test_build_bool_query_multi_term_ands_inside_opensearch() -> anyhow::Result<(
 
     Ok(())
 }
+
+#[test]
+fn a_channel_search_of_a_sender_alone_lists_their_messages_in_its_channels() -> anyhow::Result<()> {
+    let request = build_channel_search_request(&ChannelSearchArgs {
+        user_id: "user123".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_ids: vec!["channel1".to_string()],
+        sender_ids: vec!["sender1".to_string()],
+        ..Default::default()
+    })?
+    .to_json();
+
+    assert_eq!(
+        request["query"],
+        serde_json::json!({
+            "bool": {
+                "filter": [
+                    {"terms": {"entity_id": ["channel1"]}},
+                    {"term": {"_index": "channels"}},
+                    {"terms": {"sender_id": ["sender1"]}}
+                ]
+            }
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn senders_alone_are_refused_unless_the_search_lists_them() {
+    let sender = || {
+        ChannelMessageQueryBuilder::new(vec![])
+            .match_type("partial")
+            .user_id("user123")
+            .sender_ids(vec!["sender1".to_string()])
+    };
+    // Unified search builds the channel clause without the opt-in.
+    assert!(sender().build_bool_query().is_err());
+    assert!(sender().lists_senders_alone().build_bool_query().is_ok());
+    let nobody = ChannelMessageQueryBuilder::new(vec![])
+        .match_type("partial")
+        .lists_senders_alone();
+    assert!(nobody.build_bool_query().is_err());
+}

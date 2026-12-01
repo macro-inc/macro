@@ -1,5 +1,8 @@
 import type { ConversationFacts } from './conversation-filters';
-import { sortConversations } from './conversation-list';
+import {
+  partitionPinnedConversations,
+  sortConversations,
+} from './conversation-list';
 import type { AgentConversationEntity } from './recent-conversations';
 import type { RosterAgent } from './roster';
 
@@ -11,15 +14,11 @@ export function partitionPhoneConversations<
   favorites: ReadonlySet<string>,
   factsOf: (row: Item) => ConversationFacts
 ) {
-  const waiting: Item[] = [];
-  const pinned: Item[] = [];
-  const conversations: Item[] = [];
-  for (const row of sortConversations(rows, 'updated')) {
-    if (factsOf(row).state === 'waiting') waiting.push(row);
-    else if (favorites.has(`${row.type}:${row.id}`)) pinned.push(row);
-    else conversations.push(row);
-  }
-  return { waiting, favorites: pinned, conversations };
+  return partitionPinnedConversations(
+    sortConversations(rows, 'updated'),
+    factsOf,
+    favorites
+  );
 }
 
 export function startableCustomAgents(roster: readonly RosterAgent[]) {

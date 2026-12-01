@@ -16,8 +16,10 @@ export default defineConfig({
       resolveId(source, importer) {
         if (
           (importer?.endsWith('/graphql/create-soup-live-query.ts') &&
-            source ===
-              '../../../service-clients/service-storage/graphql-soup') ||
+            [
+              '../../../service-clients/service-storage/graphql-soup',
+              '../../../service-clients/service-storage/graphql-soup-transport',
+            ].includes(source)) ||
           (importer?.endsWith('/graphql/optimistic-deletions.ts') &&
             source === '../../client')
         )
