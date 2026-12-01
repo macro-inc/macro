@@ -151,6 +151,8 @@ struct Reader {
     listings: Mutex<usize>,
     /// After this many exports and downloads, the grant stops working (401).
     lost_after: Option<usize>,
+    /// What reads answer once the grant stopped working.
+    lost_with: fn() -> DriveError,
 }
 
 fn reader() -> Reader {
@@ -178,6 +180,7 @@ fn reader() -> Reader {
         fetched: Mutex::default(),
         listings: Mutex::default(),
         lost_after: None,
+        lost_with: || DriveError::AccessLost,
     }
 }
 
@@ -187,7 +190,7 @@ impl Reader {
             .lost_after
             .is_some_and(|after| self.fetched.lock().unwrap().len() >= after)
         {
-            return Err(DriveError::AccessLost);
+            return Err((self.lost_with)());
         }
         self.fetched.lock().unwrap().push(file.to_string());
         if self.failing.lock().unwrap().remove(file.as_str()) {

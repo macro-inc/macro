@@ -324,10 +324,17 @@ where
                             let reason = write_failure(&error, row);
                             if connection_lost(&error) {
                                 // Nothing more can be read: the run fails so
-                                // the card asks to reconnect; what is written
-                                // stays, and the next approval resumes.
-                                self.repo.mark_import_failed(user, row.id, reason).await?;
-                                return Err(error);
+                                // the card asks to reconnect (a connection that
+                                // disappeared reads as a lost grant mid-write);
+                                // what is written stays, and the next approval
+                                // resumes. A row that cannot be marked keeps
+                                // that reason for the run.
+                                if let Err(marking) =
+                                    self.repo.mark_import_failed(user, row.id, reason).await
+                                {
+                                    tracing::warn!(error = %marking, "a Drive row could not be marked failed");
+                                }
+                                return Err(DriveError::AccessLost.into());
                             }
                             if !matches!(error, ImportError::Drive(_) | ImportError::NotReady(_)) {
                                 // Macro's own failure; Drive's are typed and textless.

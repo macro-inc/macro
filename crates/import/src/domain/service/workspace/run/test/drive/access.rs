@@ -166,3 +166,84 @@ async fn a_grant_lost_before_an_adopted_write_resumes_stops_it_and_asks_to_recon
     );
     assert!(writer.made("Launch plan").ready);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_connection_removed_during_the_write_stops_it_and_asks_to_reconnect(pool: PgPool) {
+    let owner = teammate(&pool, "drive-connection-removed", Uuid::now_v7()).await;
+    let mut reader = reader();
+    // The Doc is exported, then the connection is gone (no handle, or one
+    // that needs reauthorization).
+    reader.lost_after = Some(1);
+    reader.lost_with = || DriveError::NotConnected;
+    let reader = Arc::new(reader);
+    let writer = Arc::new(Macro::default());
+
+    let (report, started) =
+        import_leaving_out(&pool, reader.clone(), writer.clone(), &owner, &[]).await;
+
+    started.unwrap();
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::AccessLost),
+        "{report:?}"
+    );
+    assert!(!writer.made("Launch plan").body.is_empty());
+    assert_eq!(reader.fetched.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_connection_removed_before_an_adopted_write_resumes_asks_to_reconnect(pool: PgPool) {
+    let owner = teammate(&pool, "drive-connection-removed-adopt", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let shutdown = CancellationToken::new();
+    *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), shutdown.clone()));
+    write_until_stopped(&pool, Arc::new(reader()), writer.clone(), &owner, shutdown).await;
+    let mut gone = reader();
+    gone.lost_after = Some(0);
+    gone.lost_with = || DriveError::NotConnected;
+
+    let report = adopt(&pool, Arc::new(gone), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::AccessLost),
+        "{report:?}"
+    );
+    assert!(writer.made("Launch plan").ready);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_lost_grant_stays_the_runs_reason_when_its_row_cannot_be_marked(pool: PgPool) {
+    let owner = teammate(&pool, "drive-grant-lost-mark", Uuid::now_v7()).await;
+    // Marking a row failed (back to staged with a reason) errors.
+    for statement in [
+        r#"CREATE FUNCTION drive_fail_marking_failed() RETURNS trigger AS $$
+           BEGIN
+             IF NEW.status = 'staged' AND OLD.status = 'importing'
+                AND NEW.last_error IS NOT NULL THEN
+               RAISE EXCEPTION 'the ledger is unavailable';
+             END IF;
+             RETURN NEW;
+           END $$ LANGUAGE plpgsql"#,
+        "CREATE TRIGGER drive_fail_marking_failed BEFORE UPDATE ON import_entity FOR EACH ROW EXECUTE FUNCTION drive_fail_marking_failed()",
+    ] {
+        sqlx::raw_sql(statement).execute(&pool).await.unwrap();
+    }
+    let mut reader = reader();
+    reader.lost_after = Some(1);
+    let reader = Arc::new(reader);
+    let writer = Arc::new(Macro::default());
+
+    let (report, started) =
+        import_leaving_out(&pool, reader.clone(), writer.clone(), &owner, &[]).await;
+
+    started.unwrap();
+    assert_eq!(report.status, Some(RunStatus::Failed), "{report:?}");
+    assert_eq!(
+        report.error_kind,
+        Some(RunErrorKind::AccessLost),
+        "{report:?}"
+    );
+}
