@@ -38,7 +38,7 @@ struct FixedTimeZones(Option<&'static str>);
 
 #[async_trait]
 impl UserTimeZones for FixedTimeZones {
-    async fn primary_time_zone(&self, _user_id: &str) -> Option<String> {
+    async fn time_zone(&self, _user_id: &str) -> Option<String> {
         self.0.map(str::to_string)
     }
 }

@@ -252,8 +252,8 @@ const THINKING_MESSAGE: &str = r#"<m-await>{"text":"Macro is thinking…","inlin
 const EMPTY_RESPONSE_FALLBACK: &str = "I wasn't able to come up with a response.";
 const ERROR_FALLBACK: &str = "Sorry — I ran into an error while responding.";
 
-/// Render the `<current_time>` block: now in the user's primary calendar
-/// time zone when one is known and parseable, UTC otherwise.
+/// Render the `<current_time>` block: now in the user's time zone when one is
+/// known and parseable, UTC otherwise.
 fn current_time_block(now: chrono::DateTime<chrono::Utc>, time_zone: Option<&str>) -> String {
     const FORMAT: &str = "%A, %B %-d, %Y, %-I:%M %p";
     let parsed = time_zone.map(|name| {
@@ -464,8 +464,7 @@ where
                     Vec::new()
                 }
             },
-            self.time_zones
-                .primary_time_zone(event.requesting_user.as_ref()),
+            self.time_zones.time_zone(event.requesting_user.as_ref()),
         );
 
         let mut prompt = format!("Conversation parent: {}\n", serde_json::to_string(parent)?);
