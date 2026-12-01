@@ -365,21 +365,19 @@ export function SearchbarInput(
       )
     )
     // A drop is placed by the editor, which moves the selection to where it
-    // lands (and takes a range moved within the field away) first. Plain
-    // text dropped goes in on one line there; anything the editor would
-    // insert as formatted nodes goes in as its words.
+    // lands (and takes a range moved within the field away) first. A drop
+    // from outside an editor goes in there as its plain text, or the link it
+    // carries, on one line; one from an editor, or with only formatted text,
+    // goes in as the words of the nodes the editor would insert.
     .use((lex) =>
       lex.registerCommand(
         CONTROLLED_TEXT_INSERTION_COMMAND,
         (input) => {
           if (typeof input === 'string' || !input.dataTransfer) return false;
-          const { types } = input.dataTransfer;
-          if (
-            types.includes('text/html') ||
-            types.includes('application/x-lexical-editor')
-          ) {
+          const data = input.dataTransfer;
+          if (data.types.includes('application/x-lexical-editor')) return false;
+          if (!data.getData('text/plain') && !data.getData('text/uri-list'))
             return false;
-          }
           $insertPlainText(input.dataTransfer);
           return true;
         },

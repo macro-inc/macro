@@ -224,3 +224,32 @@ it('drops plain text on one line where it lands', async () => {
   );
   await waitFor(() => expect(value()).toBe('red green'));
 });
+
+// A link dragged from a page can carry its address and the page's HTML for it,
+// with no plain text: the address is what goes in, not the link's words.
+it('drops a link as its address, not its HTML', async () => {
+  const { editor, value } = await mountField();
+  const data: Record<string, string> = {
+    'text/uri-list': 'https://example.com/report',
+    'text/html': '<a href="https://example.com/report">Report</a>',
+  };
+  const drop = Object.assign(new Event('beforeinput'), {
+    inputType: 'insertFromDrop',
+    dataTransfer: {
+      types: Object.keys(data),
+      getData: (type: string) => data[type] ?? '',
+      files: [],
+      items: [],
+    },
+  });
+  editor.update(
+    () => {
+      editor.dispatchCommand(
+        CONTROLLED_TEXT_INSERTION_COMMAND,
+        drop as unknown as InputEvent
+      );
+    },
+    { discrete: true }
+  );
+  await waitFor(() => expect(value()).toBe('https://example.com/report'));
+});
