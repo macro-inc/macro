@@ -77,15 +77,25 @@ impl AgentSessionNotificationSettingsRepository for PgAgentSessionNotificationSe
             .collect();
 
         if disabled.is_empty() {
-            sqlx::query!(
-                r#"DELETE FROM user_agent_session_notification_setting
-                   WHERE user_id = $1 AND session_id = $2"#,
+            // A delete never checks the foreign key, so look for the session
+            // here: an unknown one is refused whichever kinds are asked for.
+            let session_exists = sqlx::query_scalar!(
+                r#"WITH removed AS (
+                       DELETE FROM user_agent_session_notification_setting
+                       WHERE user_id = $1 AND session_id = $2
+                   )
+                   SELECT EXISTS (
+                       SELECT 1 FROM agent_session WHERE id = $2
+                   ) AS "exists!""#,
                 user.as_ref(),
                 session_id
             )
-            .execute(&self.0)
+            .fetch_one(&self.0)
             .await
             .map_err(write_error)?;
+            if !session_exists {
+                return Err(AgentSessionSettingsWriteError::UnknownSession);
+            }
         } else {
             sqlx::query!(
                 r#"INSERT INTO user_agent_session_notification_setting

@@ -81,6 +81,8 @@ export function createAgentSessionNotificationSettings() {
 
   return {
     enabled,
+    /** Whether the stored settings have loaded; until then nothing is editable. */
+    loaded: () => queryReadyGate(query),
     pending: () => mutation.isPending,
     session,
     setSessionKinds,

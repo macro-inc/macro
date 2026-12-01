@@ -109,14 +109,17 @@ async fn settings_belong_to_one_user_and_one_session(pool: PgPool) {
 async fn an_unknown_session_is_refused(pool: PgPool) {
     let repo = PgAgentSessionNotificationSettingsRepository(pool.clone());
 
-    let result = repo
-        .set(user("alice"), Uuid::now_v7(), &enabled(&[Ping]))
-        .await;
+    for settings in [
+        enabled(&[Ping]),
+        AgentSessionNotificationSettings::default(),
+    ] {
+        let result = repo.set(user("alice"), Uuid::now_v7(), &settings).await;
 
-    assert!(matches!(
-        result,
-        Err(AgentSessionSettingsWriteError::UnknownSession)
-    ));
+        assert!(matches!(
+            result,
+            Err(AgentSessionSettingsWriteError::UnknownSession)
+        ));
+    }
 }
 
 #[sqlx::test(

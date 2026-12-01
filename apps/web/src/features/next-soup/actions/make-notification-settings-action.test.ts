@@ -15,9 +15,10 @@ const channelSettings = {
   enabled: () => true,
 } as unknown as ChannelNotificationSettingsState;
 
-function sessionSettings(enabled = true) {
+function sessionSettings(enabled = true, loaded = true) {
   return {
     enabled: () => enabled,
+    loaded: () => loaded,
     pending: () => false,
     session: () => ({
       enabled: new Set(['agent_session_waiting_for_input', 'ping'] as const),
@@ -40,9 +41,20 @@ describe('notificationSettingsMenuFor an agent session', () => {
     expect(menu?.subject).toBe('agent_session');
     expect(menu?.preset).toBe('involving');
     expect(menu?.targetName).toBe('Fix flaky tests');
+    expect(menu?.disabled).toBe(false);
 
     menu?.onPreset('nothing');
     expect(settings.setSessionPreset).toHaveBeenCalledWith('s1', 'nothing');
+  });
+
+  it('can’t be changed before the stored settings load', () => {
+    const menu = notificationSettingsMenuFor(
+      channelSettings,
+      [session],
+      sessionSettings(true, false)
+    );
+
+    expect(menu?.disabled).toBe(true);
   });
 
   it('offers nothing with the flag off, without session settings, or for several rows', () => {

@@ -46,7 +46,9 @@ function agentSessionMenu(
     preset: view.preset,
     enabled: view.enabled,
     targetName: name || t('agentNotificationSettings.unnamedSession'),
-    disabled: settings.pending(),
+    // Until the stored settings load, the view is the all-on default; a
+    // write from it could turn back on kinds the viewer turned off.
+    disabled: !settings.loaded() || settings.pending(),
     onPreset: (preset) => run(settings.setSessionPreset(sessionId, preset)),
     onSetKinds: (kinds) => run(settings.setSessionKinds(sessionId, kinds)),
   };

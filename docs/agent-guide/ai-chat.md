@@ -1813,8 +1813,9 @@ stays off, and agent sessions have no Mute entry. Other sessions, and other
 people's notifications from this one, are unaffected. To verify, choose **Only
 when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
 `/ask` question in the same session still does. The choice is stored on the
-server (`GET`/`PUT /notification_settings/agent_sessions`), so it shows the same
-after a reload or on another device. Programs read and set it with
+server (`GET /notification_settings/agent_sessions` lists them, `PUT
+/notification_settings/agent_sessions/{session_id}` sets one), so it shows the
+same after a reload or on another device. Programs read and set it with
 `AgentSession.notificationSettings()` and `setNotificationSettings()`.
 
 ## Tool calls waiting for the session owner
