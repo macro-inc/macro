@@ -176,9 +176,12 @@ const streamed = (model: string, turn: ReturnType<ChatTurn>): Response => {
 export const startFixture = ({
   solve,
   chat,
+  end = () => Response.json({ outcome: 'ended' }),
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
   readonly chat?: ChatTurn;
+  /** The answer to ending a run; `ended` unless a test says otherwise. */
+  readonly end?: () => Response;
 }) => {
   const seen: BrainSeen[] = [];
   const server = Bun.serve({
@@ -194,8 +197,7 @@ export const startFixture = ({
         run: request.headers.get('x-macro-solver-run'),
         body,
       });
-      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname))
-        return Response.json({ outcome: 'ended' });
+      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname)) return end();
       if (pathname === '/brain/captcha/runs')
         return Response.json({
           outcome: 'started',

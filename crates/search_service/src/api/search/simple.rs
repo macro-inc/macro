@@ -30,9 +30,10 @@ pub enum SearchError {
     /// The endpoint only accepts internal service authentication.
     #[error("internal access required")]
     InternalAccessRequired,
-    /// Invalid macro user id
-    #[error("invalid macro user id {0}")]
-    InvalidUserId(String),
+    /// Invalid macro user id. The id stays out of the message, which error
+    /// events record: a user id is an email address.
+    #[error("invalid macro user id")]
+    InvalidUserId,
     /// Invalid page size
     #[error("page_size must be between 0 and 100")]
     InvalidPageSize,
@@ -112,7 +113,7 @@ impl IntoResponse for SearchError {
         let status_code = match self {
             SearchError::NoUserId
             | SearchError::InternalAccessRequired
-            | SearchError::InvalidUserId(_) => StatusCode::UNAUTHORIZED,
+            | SearchError::InvalidUserId => StatusCode::UNAUTHORIZED,
             SearchError::InvalidPageSize
             | SearchError::EmptyQuery
             | SearchError::TooManyTerms

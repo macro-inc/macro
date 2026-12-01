@@ -7924,6 +7924,7 @@ dependencies = [
  "doppleganger",
  "email_utils",
  "futures",
+ "item_filters",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",

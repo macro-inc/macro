@@ -291,10 +291,7 @@ async fn verify_pending_link_owner(
             })
         } else {
             tracing::error!(error=?error, "unable to load pending account link");
-            error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unable to load pending account link",
-            )
+            pending_link_unavailable_response(state)
         }
     })?;
 
@@ -312,30 +309,86 @@ async fn verify_pending_link_owner(
     Ok(())
 }
 
-/// The `email_link_error` the app reads when an inbox connect attempt the
-/// browser finished is gone: it expired, or a newer connect released it.
-const LAPSED_LINK_ERROR: &str = "expired";
+/// Why a Gmail or Outlook link that came back from the provider did not
+/// connect: the `email_link_error` the app explains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkFailure {
+    /// The attempt is gone: it expired, or a newer connect released it.
+    Lapsed,
+    /// The organization grants Macro's permissions only through an
+    /// administrator.
+    AdminConsentRequired,
+    /// The address is already connected to this account through a different
+    /// account at the provider.
+    IdentityConflict,
+    /// Anything else; the app says nothing was connected and to try again.
+    Failed,
+}
 
-/// Sends a browser that finished a Gmail or Outlook consent whose attempt is
-/// gone back to the app that started it, which explains it and offers to
-/// connect again. `None` for any other link, or one without a usable return
-/// URL: the caller answers with its error body.
-fn lapsed_link_response(state: &AccountLinkState) -> Option<Response> {
-    match state.provider {
+impl LinkFailure {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Lapsed => "expired",
+            Self::AdminConsentRequired => ConsentFailure::AdminConsentRequired.as_str(),
+            Self::IdentityConflict => "identity_conflict",
+            Self::Failed => ConsentFailure::Failed.as_str(),
+        }
+    }
+}
+
+/// Sends a browser whose Gmail or Outlook link failed back to the app that
+/// started it, which explains the failure. `None` for a GitHub link, or one
+/// without a usable return URL: the caller answers with its error body.
+fn link_failure_response(
+    original_url: Option<&str>,
+    link_id: &uuid::Uuid,
+    provider: LinkProvider,
+    failure: LinkFailure,
+) -> Option<Response> {
+    match provider {
         LinkProvider::Google | LinkProvider::Microsoft => {}
         LinkProvider::Github => return None,
     }
-    let original_url = state.original_url.as_deref()?;
+    let original_url = original_url?;
     validate_original_url(Some(original_url)).ok()?;
     account_link::build_return_redirect(
         original_url,
         &[
-            ("link_id", &state.link_id.to_string()),
-            ("email_link_error", LAPSED_LINK_ERROR),
-            ("provider", provider_query_value(state.provider)),
+            ("link_id", &link_id.to_string()),
+            ("email_link_error", failure.as_str()),
+            ("provider", provider_query_value(provider)),
         ],
     )
     .ok()
+}
+
+/// Sends a browser that finished a Gmail or Outlook consent whose attempt is
+/// gone back to the app that started it, which explains it and offers to
+/// connect again.
+fn lapsed_link_response(state: &AccountLinkState) -> Option<Response> {
+    link_failure_response(
+        state.original_url.as_deref(),
+        &state.link_id,
+        state.provider,
+        LinkFailure::Lapsed,
+    )
+}
+
+/// The pending link could not be read: the browser goes back to the app,
+/// which says the connect failed and to try again.
+fn pending_link_unavailable_response(state: &AccountLinkState) -> Response {
+    link_failure_response(
+        state.original_url.as_deref(),
+        &state.link_id,
+        state.provider,
+        LinkFailure::Failed,
+    )
+    .unwrap_or_else(|| {
+        error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unable to load pending account link",
+        )
+    })
 }
 
 /// Sends the administrator's browser back to the app with the result of a
