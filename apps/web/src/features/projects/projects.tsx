@@ -1,5 +1,6 @@
 import { listOwnedSlotName } from '@app/components/list/owned-slots';
 import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
+import { usePipelineRecordDisplay } from '@app/features/crm/pipeline-record-mention';
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -82,6 +83,12 @@ export function createProjectsContext(): ProjectsContext {
         failed: query.failed,
         retry: query.retry,
         open: createProjectReferenceNavigation(),
+        recordDisplay: (pipelineId, record) =>
+          usePipelineRecordDisplay(
+            pipelineId,
+            () => record().id,
+            () => (record().type === 'company' ? 'COMPANY' : 'CONTACT')
+          ),
       };
     },
     crmRecordRows: useCrmRecordRows(),

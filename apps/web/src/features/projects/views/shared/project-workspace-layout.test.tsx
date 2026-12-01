@@ -183,6 +183,7 @@ it('reads what references a project through one source for the whole panel', () 
       failed: () => false,
       retry: () => {},
       open: () => {},
+      recordDisplay: () => ({ name: () => undefined, icon: () => null }),
     };
   });
 

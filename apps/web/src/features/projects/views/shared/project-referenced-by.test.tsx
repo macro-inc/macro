@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { ProjectReferencesSource } from '../../context/projects-context';
 import type { ProjectReference } from '../../core/project-reference';
 import { ProjectReferencedBy } from './project-referenced-by';
 
@@ -11,13 +12,20 @@ vi.mock('@components/app/side-panel', () => ({
     ),
   },
 }));
-vi.mock('@property/hooks/usePropertyEntityDisplay', () => ({
-  usePropertyEntityDisplay: (id: () => string) => ({
-    name: () => (id() === 'company-northwind' ? 'Northwind Studio' : ''),
-    icon: () => <span />,
-  }),
-}));
 afterEach(cleanup);
+
+// The CRM host's naming: the record's own name, or the one its pipeline
+// grants a viewer who can't open the record (`undefined` while pending).
+const NAMES: Record<string, string | undefined> = {
+  'pipeline-sales/company-northwind': 'Northwind Studio',
+};
+const recordDisplay: ProjectReferencesSource['recordDisplay'] = (
+  pipelineId,
+  record
+) => ({
+  name: () => NAMES[`${pipelineId()}/${record().id}`],
+  icon: () => <span />,
+});
 
 const deal: ProjectReference = {
   kind: 'pipeline_row',
@@ -40,7 +48,13 @@ it('lists the rows naming the project only while there are some', () => {
   const open = vi.fn();
   render(() => (
     <ProjectReferencedBy
-      source={{ references, open, failed: () => false, retry: vi.fn() }}
+      source={{
+        references,
+        open,
+        failed: () => false,
+        retry: vi.fn(),
+        recordDisplay,
+      }}
     />
   ));
 
@@ -85,6 +99,7 @@ it('names an untitled row', () => {
         open: vi.fn(),
         failed: () => false,
         retry: vi.fn(),
+        recordDisplay,
       }}
     />
   ));
@@ -102,7 +117,7 @@ it('says when the list could not be read, and reads it again on Retry', () => {
   });
   render(() => (
     <ProjectReferencedBy
-      source={{ references, failed, retry, open: vi.fn() }}
+      source={{ references, failed, retry, open: vi.fn(), recordDisplay }}
     />
   ));
   expect(screen.getByRole('alert').textContent).toContain(
@@ -116,4 +131,30 @@ it('says when the list could not be read, and reads it again on Retry', () => {
       .getByRole('region', { name: 'Referenced by' })
       .querySelectorAll('[data-row-id]')
   ).toHaveLength(1);
+});
+
+it('names a deal through its own pipeline, and says so while that name loads', () => {
+  const pending: ProjectReference = {
+    ...deal,
+    rowId: 'row-pending',
+    pipelineId: 'pipeline-partners',
+  };
+  render(() => (
+    <ProjectReferencedBy
+      source={{
+        references: () => [deal, pending],
+        open: vi.fn(),
+        failed: () => false,
+        retry: vi.fn(),
+        recordDisplay,
+      }}
+    />
+  ));
+  const rows = screen
+    .getByRole('region', { name: 'Referenced by' })
+    .querySelectorAll('[role="button"]');
+  expect([...rows].map((row) => row.textContent)).toEqual([
+    'Northwind StudioSales Pipeline',
+    'Loading…Sales Pipeline',
+  ]);
 });

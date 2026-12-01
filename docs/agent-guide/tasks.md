@@ -1528,10 +1528,13 @@ the panel does not resize the content; use its toggle or click outside to close.
 After Properties, the panel lists **Referenced by**: the database and pipeline
 rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
 and `referencingPipelineRows` on the initiative, each at most 200), only those
-the viewer can open (a database grant; for a pipeline, its own grants), and
-only when there is at least one, so a project nothing references shows no
-section. A row is the References row: its icon and title (a deal's company or
-contact, a database row's first column, `Untitled row` when that holds no
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
 text) with the database or pipeline name after it. Clicking (Shift-click for a
 new split) opens it where it lives: a deal on its company's or contact's page,
 a generic pipeline's row on its pipeline (pipeline routes cannot target a row

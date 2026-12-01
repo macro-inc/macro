@@ -3,11 +3,13 @@ import { SidePanel } from '@components/app/side-panel';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import FunnelIcon from '@icon/system/regular/funnel.svg';
-import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { Button } from '@ui/components/Button';
-import { For, type JSX, Show } from 'solid-js';
+import { ErrorBoundary, For, type JSX, Show, Suspense } from 'solid-js';
 import type { ProjectReferencesSource } from '../../context/projects-context';
-import type { ProjectReference } from '../../core/project-reference';
+import type {
+  PipelineRecord,
+  ProjectReference,
+} from '../../core/project-reference';
 
 /**
  * The rows that name the project in a cell, after its properties as a
@@ -43,6 +45,7 @@ export function ProjectReferencedBy(props: {
             {(reference) => (
               <ReferenceRow
                 reference={reference}
+                recordDisplay={props.source.recordDisplay}
                 onOpen={(newSplit) => props.source.open(reference, newSplit)}
               />
             )}
@@ -55,8 +58,16 @@ export function ProjectReferencedBy(props: {
 
 function ReferenceRow(props: {
   reference: ProjectReference;
+  recordDisplay: ProjectReferencesSource['recordDisplay'];
   onOpen: (newSplit: boolean) => void;
 }) {
+  const deal = () =>
+    props.reference.kind === 'pipeline_row' && props.reference.record
+      ? {
+          pipelineId: props.reference.pipelineId,
+          record: props.reference.record,
+        }
+      : undefined;
   const navigation = useSplitNavigationHandler<HTMLDivElement>((event) =>
     props.onOpen(event.shiftKey)
   );
@@ -75,7 +86,7 @@ function ReferenceRow(props: {
       }}
     >
       <Show
-        when={props.reference.kind === 'pipeline_row' && props.reference.record}
+        when={deal()}
         fallback={
           <RowName
             icon={
@@ -90,10 +101,12 @@ function ReferenceRow(props: {
           />
         }
       >
-        {(record) => (
+        {(deal) => (
           <RecordName
-            record={record()}
+            pipelineId={deal().pipelineId}
+            record={deal().record}
             container={props.reference.containerName}
+            display={props.recordDisplay}
           />
         )}
       </Show>
@@ -101,19 +114,46 @@ function ReferenceRow(props: {
   );
 }
 
-/** A deal is named by the company or contact it is for. */
+/**
+ * A deal is named by the company or contact it is for. Its lookup never
+ * suspends the panel around it.
+ */
 function RecordName(props: {
-  record: { type: 'company' | 'contact'; id: string };
+  pipelineId: string;
+  record: PipelineRecord;
   container: string;
+  display: ProjectReferencesSource['recordDisplay'];
 }) {
-  const display = usePropertyEntityDisplay(
-    () => props.record.id,
-    () => (props.record.type === 'company' ? 'COMPANY' : 'CONTACT')
+  const pending = () => (
+    <RowName
+      icon={null}
+      name={t('common.loading')}
+      container={props.container}
+    />
+  );
+  return (
+    <ErrorBoundary fallback={pending()}>
+      <Suspense fallback={pending()}>
+        <ResolvedRecordName {...props} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
+function ResolvedRecordName(props: {
+  pipelineId: string;
+  record: PipelineRecord;
+  container: string;
+  display: ProjectReferencesSource['recordDisplay'];
+}) {
+  const display = props.display(
+    () => props.pipelineId,
+    () => props.record
   );
   return (
     <RowName
       icon={display.icon()}
-      name={display.name()}
+      name={display.name() ?? t('common.loading')}
       container={props.container}
     />
   );

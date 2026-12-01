@@ -1,6 +1,6 @@
 import type { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
 import type { Property, PropertyApiValues } from '@property/types';
-import type { Accessor, ParentProps } from 'solid-js';
+import type { Accessor, JSX, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
@@ -9,7 +9,10 @@ import type {
   ProjectFilters,
   ProjectIdentity,
 } from '../core/project';
-import type { ProjectReference } from '../core/project-reference';
+import type {
+  PipelineRecord,
+  ProjectReference,
+} from '../core/project-reference';
 
 export type ProjectRow = {
   project: Project;
@@ -60,6 +63,15 @@ export type ProjectReferencesSource = {
   failed: Accessor<boolean>;
   retry(): void;
   open(reference: ProjectReference, newSplit: boolean): void;
+  /**
+   * The name and icon of the company or person a deal is for, named through
+   * its pipeline when the viewer can't open the record; the name is undefined
+   * while that read is pending.
+   */
+  recordDisplay(
+    pipelineId: Accessor<string>,
+    record: Accessor<PipelineRecord>
+  ): { name: Accessor<string | undefined>; icon: Accessor<JSX.Element> };
 };
 
 export type ProjectsContext = {
