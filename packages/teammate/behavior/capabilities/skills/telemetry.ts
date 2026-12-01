@@ -87,6 +87,13 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
       propose: grant('self.propose', kit.self.propose, ({ name }) => ({
         item: name,
       })),
+      develop: grant('self.develop', kit.self.develop, (change) => ({
+        item: [
+          ...(change.principles === undefined ? [] : ['PRINCIPLES.md']),
+          ...(change.persona === undefined ? [] : ['config/persona.json']),
+          ...(change.standing === undefined ? [] : ['AGENT.md']),
+        ].join(','),
+      })),
       memory: {
         policy: grant('memory.policy', kit.self.memory.policy),
         catalog: grant('memory.catalog', kit.self.memory.catalog),
