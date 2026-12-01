@@ -307,8 +307,8 @@ unpaused channel:
    image older than the `busy` result timing out its drain) never counts,
    but only images built since the phase lines (#12676) report the fence:
    on an older image a busy teammate's drain timeouts count, and three in a
-   row skip it for the release. Update such teammates' images, or promote
-   the release again after they drain. `incompatible` skips it at once. A skip is counted `excluded`
+   row skip it for the release (it gets the next one). Move such teammates
+   to a current image to avoid it. `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,
    with `computer_id`, `channel`, `version`, `reason`). `needs_migration`
    queues a `migrate` of the same bundle, which also selects it; a migrate
