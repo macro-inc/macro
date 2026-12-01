@@ -24,6 +24,10 @@ import {
 } from '@entity/composed/list-entity/foreign';
 import { PrAgentSessionsChip } from '@entity/views/PrAgentSessionsChip';
 import { ContextMenu } from '@kobalte/core/context-menu';
+import {
+  currentQueryAccount,
+  isCurrentQueryAccount,
+} from '@queries/auth/account-scope';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useMergeGithubPullRequestMutation } from '@queries/storage/pr-merge';
 import { Button } from '@ui/components/Button';
@@ -157,14 +161,18 @@ export function ReviewsBoard(props: {
       repo: review.metadata.repo,
       number: review.metadata.number,
     };
-    if (
-      action === 'merge' &&
-      !(await confirmMergePullRequest(
-        { ...target, title: review.metadata.name },
-        owner
-      ))
-    )
-      return false;
+    const account = action === 'merge' ? currentQueryAccount() : undefined;
+    if (action === 'merge') {
+      if (!account) return false;
+      if (
+        !(await confirmMergePullRequest(
+          { ...target, title: review.metadata.name },
+          owner
+        )) ||
+        !isCurrentQueryAccount(account)
+      )
+        return false;
+    }
 
     updateSet(review.id, true);
     updatePending(review.id, { stage: toStage, updatedAt: review.updatedAt });
@@ -180,6 +188,7 @@ export function ReviewsBoard(props: {
         .exhaustive();
     } catch (error) {
       updatePending(review.id);
+      if (action === 'merge' && !isCurrentQueryAccount(account)) return false;
       toast.failure(
         pullRequestFailureMessage(error, ACTION_COPY[action].failed)
       );
@@ -187,6 +196,7 @@ export function ReviewsBoard(props: {
     } finally {
       updateSet(review.id, false);
     }
+    if (action === 'merge' && !isCurrentQueryAccount(account)) return false;
     toast.success(`${ACTION_COPY[action].done} ${prDisplayName(target)}`);
     return true;
   };
