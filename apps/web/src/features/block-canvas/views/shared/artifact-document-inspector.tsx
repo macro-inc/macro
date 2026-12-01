@@ -20,8 +20,17 @@ import { useCanvasView } from './canvas-view-parts';
 /** The scene picker's value for the main page, which has no scene id. */
 const MAIN_PAGE = '';
 
-const buttonClass =
-  'w-full rounded border border-edge-muted p-2 text-xs hover:bg-hover';
+function InspectorButton(props: { onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      class="w-full rounded border border-edge-muted p-2 text-xs hover:bg-hover"
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+    </button>
+  );
+}
 
 /**
  * What the inspector sets on an artifact placed on the canvas: showing its
@@ -66,9 +75,7 @@ export function ArtifactDocumentInspector(props: {
     <Show when={flag().enabled}>
       <Show when={props.item.geometry.display !== 'embed'}>
         <div class="mx-3 mb-3">
-          <button
-            type="button"
-            class={buttonClass}
+          <InspectorButton
             onClick={() =>
               editor.execute(setDocumentDisplayCommand, {
                 id: props.item.id,
@@ -77,7 +84,7 @@ export function ArtifactDocumentInspector(props: {
             }
           >
             {t('artifacts.embedShowLive')}
-          </button>
+          </InspectorButton>
         </div>
       </Show>
       <Show when={scenes().length > 0}>
@@ -106,9 +113,9 @@ export function ArtifactDocumentInspector(props: {
               total: declarations().length,
             })}
           </p>
-          <button type="button" class={buttonClass} onClick={editProps}>
+          <InspectorButton onClick={editProps}>
             {t('artifacts.editProperties')}
-          </button>
+          </InspectorButton>
         </InspectorSection>
       </Show>
     </Show>

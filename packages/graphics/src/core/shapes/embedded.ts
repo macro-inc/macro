@@ -28,6 +28,12 @@ export type DocumentGeometry = BoxGeometry &
 export type DocumentPropValue = string | number | boolean;
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object';
+/** An optional field: absent, `undefined`, or valid. */
+const optional = (
+  v: Record<string, unknown>,
+  key: string,
+  valid: (value: unknown) => boolean
+) => !(key in v) || v[key] === undefined || valid(v[key]);
 const validDocumentProps = (v: unknown) =>
   record(v) &&
   !Array.isArray(v) &&
@@ -110,17 +116,18 @@ export const documentDefinition = boxShapeDefinition(
     'fileType' in v &&
     typeof v.fileType === 'string' &&
     !!v.fileType.trim() &&
-    (!('entityType' in v) ||
-      v.entityType === undefined ||
-      (typeof v.entityType === 'string' && !!v.entityType.trim())) &&
-    (!('subpath' in v) ||
-      v.subpath === undefined ||
-      typeof v.subpath === 'string') &&
-    (!('props' in v) || v.props === undefined || validDocumentProps(v.props)) &&
-    (!('display' in v) ||
-      v.display === undefined ||
-      v.display === 'preview' ||
-      v.display === 'embed') &&
+    optional(
+      v,
+      'entityType',
+      (value) => typeof value === 'string' && !!value.trim()
+    ) &&
+    optional(v, 'subpath', (value) => typeof value === 'string') &&
+    optional(v, 'props', validDocumentProps) &&
+    optional(
+      v,
+      'display',
+      (value) => value === 'preview' || value === 'embed'
+    ) &&
     'name' in v &&
     typeof v.name === 'string'
 );

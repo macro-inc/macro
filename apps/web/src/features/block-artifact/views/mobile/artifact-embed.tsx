@@ -20,7 +20,7 @@ export function MobileArtifactEmbed(props: ArtifactEmbedProps) {
       role="button"
       tabIndex={0}
       aria-label={t('artifacts.embedOpen', { name: props.name })}
-      class="relative size-full cursor-pointer"
+      class="relative size-full"
       onClick={open}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
