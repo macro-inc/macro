@@ -88,7 +88,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or the JSON body) goes to the process's settling recorder, which charges
   only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
-  still recorded. Span: `anthropic_gateway.messages`.
+  still recorded. Span: `anthropic_gateway.messages`
+  (`anthropic_gateway.main_loop`: whether it carried `x-macro-agent-loop`).
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
   and counts usage against the agent account, with no session entity. It
@@ -103,8 +104,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
   `Retry-After: 10`. The agent is also frozen while a person drives (see
   `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
-  never their id) go only to the agent's main loop: a
+  restarted mid-drive. The agent pulls take-over and hand-back notices from
+  `/brain/computer/events` (`src/computers/events.rs`). Until every
+  teammate runtime does, they also go (the driver by name, never their id)
+  to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
   `ANTHROPIC_CUSTOM_HEADERS`) that offers tools, so neither the runtime's
@@ -389,6 +392,32 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   every minute (lapsed leases, owed thaws).
   Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
   `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+- `src/computers/events.rs`: `GET /brain/computer/events?wait_ms=` and
+  `POST /brain/computer/events/ack` on the egress listener, for agent
+  teammates to pull what happened to their computer. Same brain key and
+  `enable-agent-teammates` check as `/brain/anthropic` (no admission), but
+  through the inner `PgBrainAuthenticator`, never `HeldBrains`: the agent
+  is here to hear of the take-over. A poll claims the agent's pending
+  `computer_screen` notices (`ScreenService::wait_for_notices`); with none,
+  it waits up to `wait_ms` (0 to 30000, default 25000; anything else is a
+  400) for any lease change's NOTIFY and claims again, and answers at once
+  on shutdown. It answers `200 {"events":[{"id","traceparent"?,"event"}]}`
+  (`[]` when the wait ran out); `traceparent` is the W3C context of the span
+  that recorded the notice (the take-over or hand-back, kept in the
+  notice's payload; absent when no trace was recording), for the agent's
+  span to join that trace, and `event` is the stored `AgentNotice` (`name`
+  `computer.screen.takeOver`/`handBack`, `driverName`, `startedAt`,
+  `endedAt`, `note`, and on a hand-back `reason`: `handBack` (pressed),
+  `idle` (the driver's socket idled out) or `lapsed` (the lease lapsed,
+  e.g. its socket closed; reaped or read later); absent when the driver
+  lost access or the freeze was lost, and on notices from before it). The ack takes `{"ids":[…]}`
+  (at most 100 uuids) and answers 204; it deletes only the calling agent's
+  notices (`agent_user_id` in the `DELETE`), claimed or not. A claimed
+  notice never acknowledged comes back after `NOTICE_CLAIMED_FOR` (15
+  minutes), so delivery is at least once and the agent dedupes by `id`.
+  Spans: `computer_events.claim` (`computer_events.wait_ms`, `.waited`,
+  `.count`, `.outcome`) and `computer_events.ack` (`.count`, `.deleted`);
+  never the note or the driver's name.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude

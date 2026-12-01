@@ -1542,13 +1542,15 @@ pub async fn run() -> anyhow::Result<()> {
             }
         });
     }
-    // Every /brain/* route authenticates through this one, held while a
-    // person drives the agent's computer.
+    // The brain key check. Every /brain/* route but the computer's events
+    // authenticates through `brains`, which holds it while a person drives
+    // the agent's computer; the events are how the agent hears of that.
+    let unheld_brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> = Arc::new(
+        anthropic_gateway::brain::PgBrainAuthenticator::new(pool.clone()),
+    );
     let brains: Arc<dyn anthropic_gateway::brain::BrainAuthenticator> =
         Arc::new(anthropic_gateway::brain::HeldBrains::new(
-            Arc::new(anthropic_gateway::brain::PgBrainAuthenticator::new(
-                pool.clone(),
-            )),
+            Arc::clone(&unheld_brains),
             Arc::clone(&screens),
             service_shutdown.clone(),
         ));
@@ -1609,6 +1611,12 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
+    let computer_events = computers::events::router(computers::events::ComputerEvents::new(
+        unheld_brains,
+        brain_rollout.clone(),
+        Arc::clone(&screens),
+        service_shutdown.clone(),
+    ));
     let anthropic_gateway = anthropic_gateway::router(
         anthropic_gateway::GatewayState::new(
             Arc::new(session_repo.clone()),
@@ -1623,7 +1631,8 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
-    .merge(fireworks_gateway::router(fireworks));
+    .merge(fireworks_gateway::router(fireworks))
+    .merge(computer_events);
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(

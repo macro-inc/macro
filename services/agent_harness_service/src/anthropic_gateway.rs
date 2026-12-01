@@ -270,6 +270,7 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
         agent.computer.id = Empty,
         gen_ai.request.model = Empty,
         anthropic_gateway.stream = Empty,
+        anthropic_gateway.main_loop = Empty,
         anthropic_gateway.outcome = Empty,
         anthropic_gateway.admission = Empty,
         http.response.status_code = Empty,
@@ -353,6 +354,14 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     span: &Span,
 ) -> Result<Response, Rejection> {
     let (parts, body) = request.into_parts();
+    if endpoint == Endpoint::Messages {
+        // Whether the caller still marks its main loop; once no teammate
+        // does, the notice injection below can go.
+        span.record(
+            "anthropic_gateway.main_loop",
+            parts.headers.contains_key(screen_notices::MAIN_LOOP_HEADER),
+        );
+    }
     let mut brain_agent = None;
     let (owner, entity) = if parts.extensions.get::<BrainRoute>().is_some() {
         let brain = authenticate_brain(state.brains.as_deref(), &parts.headers).await?;

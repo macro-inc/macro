@@ -43,6 +43,7 @@ pub(crate) mod agent_enrollment;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
+pub(crate) mod events;
 pub mod harnessd;
 mod in_use;
 pub(crate) mod moves;
