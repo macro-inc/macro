@@ -172,13 +172,10 @@ export const harness = (ports: HarnessPorts): Harness => ({
       query === undefined ? '' : `?${new URLSearchParams(query).toString()}`;
     const signal = ports.deadline(timeoutMs);
     try {
+      const init: RequestInit = { method, headers, signal };
+      if (body !== undefined) init.body = JSON.stringify(body);
       const response = await ports.fetch(
-        new Request(`${origin.replace(/\/+$/, '')}/${path}${search}`, {
-          method,
-          headers,
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal,
-        })
+        new Request(`${origin.replace(/\/+$/, '')}/${path}${search}`, init)
       );
       const text = await bounded(response, ports.answerBytes);
       if (text === undefined) return { kind: 'too_large' };
