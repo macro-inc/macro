@@ -975,6 +975,18 @@ email, channel or task event adds **Open item**. Each code step has
 Runs recorded before this change have neither, and runs recorded with the
 removed tool or decision steps show their outcome without per-step detail.
 
+Behind `routine-usage`, a routine's owner sees what it spent on AI, as a share
+of the plan's monthly allowance (tokens on plans without one), never dollars.
+The tab reads **Runs & Usage**; the Overview's meta row shows the last 30 days,
+which opens the summary; a pinned **Usage summary** row above the runs opens
+it too, with This cycle, 7d, 30d and All windows, totals, a daily chart, and
+usage by step, by model, by routine it created, and the heaviest runs. Each
+run row shows its share (skipped runs none, tiny ones `<0.01%`), and a run's
+header chip opens its usage by step and model (a sheet on touch); its follow-up
+chat is shown but not counted. The Routines list shows each routine's 30 days.
+A `≥` marks a lower bound, when more calls were made than one read covers.
+Other people's routines show no usage.
+
 **Draft it** on a new routine writes code and Ask AI steps. The
 scheduler drafts on the server (`POST /scheduled-actions/drafts`, one request
 while the button shows **Drafting…**, at most two minutes): the request carries

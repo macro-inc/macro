@@ -398,6 +398,16 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+Routine AI usage (the real routine page and Routines list, with their real
+sources and usage queries, over scheduled-action and billing answers held in
+`browser-test/usage/data.ts`) has a backend-free desktop/phone, light/dark
+regression: the Overview's 30-day chip opening the summary, the pinned summary
+row and its windows, each run's share and its usage popover or sheet, the
+list's 30 days, and nothing shown or read with the flag off.
+`ROUTINE_USAGE_SCREENSHOT_DIR` saves its screenshots. Run it under
+`tests/view-parity/isolated-network.sh ""` where interfaces change:
+`bunx playwright test --config src/features/routines/browser-test/usage/playwright.config.ts`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions
