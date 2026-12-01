@@ -868,7 +868,7 @@ index cf45eb0d641..8bcffa9c13f 100644
  const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
  
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
-index 78973c85dfb..adcf1043829 100644
+index 78973c85dfb..9f402bf4ed5 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
 +++ b/crates/agents/hosted_runtimes/outbound/src/pg/test/billing_races.rs
 @@ -109,7 +109,19 @@ impl Stripe {
@@ -910,6 +910,15 @@ index 78973c85dfb..adcf1043829 100644
          clock.clone(),
          StaticFleetAttachment(hosted_runtimes_core::models::FleetAttachment::Attached),
      );
+@@ -613,7 +625,7 @@ async fn an_expired_reservation_settles_fenced_and_holds_capacity_until_then(poo
+     assert!(repo.reservation(reservation.id).await.unwrap().is_none());
+     // The late send from another replica finds its key fenced.
+     assert!(matches!(
+-        stripe
++        SharedStripe(stripe.clone())
+             .add_computer(
+                 TEAM,
+                 reservation.id,
 diff --git a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs b/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs
 index ddf3ad47419..d2c0bb62c0a 100644
 --- a/crates/agents/hosted_runtimes/outbound/src/pg/test/host_scope.rs

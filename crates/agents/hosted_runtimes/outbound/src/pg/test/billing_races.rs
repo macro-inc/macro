@@ -625,7 +625,7 @@ async fn an_expired_reservation_settles_fenced_and_holds_capacity_until_then(poo
     assert!(repo.reservation(reservation.id).await.unwrap().is_none());
     // The late send from another replica finds its key fenced.
     assert!(matches!(
-        stripe
+        SharedStripe(stripe.clone())
             .add_computer(
                 TEAM,
                 reservation.id,
