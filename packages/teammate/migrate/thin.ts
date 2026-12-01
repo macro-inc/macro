@@ -32,6 +32,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import {
+  type MovedRecord,
+  movedPath,
+} from '../behavior/capabilities/migration/record.ts';
 import teammatePackage from '../package.json' with { type: 'json' };
 import history from './starter-history.json' with { type: 'json' };
 
@@ -188,7 +192,9 @@ export const plan = async (
   tree: readonly Entry[],
   read: (sha: string) => Promise<Uint8Array>,
   template: readonly TemplateFile[],
-  version: string
+  version: string,
+  /** The commit being moved, named in the record the teammate reads. */
+  from: string
 ): Promise<Plan> => {
   const entries = new Map<string, Entry>();
   const blobs = new Map<string, Uint8Array>();
@@ -267,6 +273,29 @@ export const plan = async (
     written.push(file.path);
   }
   add('AGENT.md', '100644', encoder.encode(standing));
+  // A file the template writes back unchanged was neither dropped nor lost.
+  const before = new Map(tree.map((entry) => [entry.path, entry.sha]));
+  const same = (path: string) => entries.get(path)?.sha === before.get(path);
+  dropped.splice(0, dropped.length, ...dropped.filter((path) => !same(path)));
+  changed.splice(0, changed.length, ...changed.filter((path) => !same(path)));
+  // What was left out, for the teammate to tell its owner and itself.
+  if (dropped.length > 0) {
+    const unloadable = porting.map((item) => item.path);
+    const record: MovedRecord = {
+      from,
+      version,
+      dropped: changed.filter(
+        (path) =>
+          !unloadable.some((root) => path.startsWith(`behavior/${root}/`))
+      ),
+      unloadable: unloadable.map((root) => root.slice('capabilities/'.length)),
+    };
+    add(
+      movedPath,
+      '100644',
+      encoder.encode(`${JSON.stringify(record, null, 2)}\n`)
+    );
+  }
 
   return {
     entries: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)),
@@ -489,7 +518,8 @@ const migrateWith = async (
     tree,
     read,
     await readTemplate(options.template),
-    options.version ?? teammatePackage.version
+    options.version ?? teammatePackage.version,
+    from
   );
 
   const blockers = [
