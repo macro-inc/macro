@@ -195,12 +195,13 @@ two stay the same while both run; CI re-checks the render when it changes.
 
 The node Alloy sends its metrics to Mimir and its logs to Loki, and scrapes
 the backends', Alloy's and Grafana's own `/metrics` (`job="observability/<name>"`):
-`macro.alloyNode`, set in `modules/backends/default.nix`. In Grafana's
-request log lines the node Alloy replaces the signed-in user's email and drops
-the referer's query string. The `Grafana performance` dashboard
-(`/d/grafana-performance`) reads both: latency by handler, datasource and
-plugin from the metrics, and by dashboard from the request log's `referer`. The
-edge answers 404 on `/metrics`, which Grafana serves without sign-in.
+`macro.alloyNode`, set in `modules/backends/default.nix`. Grafana logs every
+request (`router_logging`); in those lines the node Alloy replaces the
+signed-in user's email and drops the referer's query string. The `Grafana
+performance` dashboard (`/d/grafana-performance`) reads both: latency by
+handler, datasource and plugin from the metrics, and by dashboard from the
+request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
+serves without sign-in.
 
 ## Adding a component
 
