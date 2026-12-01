@@ -33,8 +33,9 @@ the server says its connection can be imported from (`importAvailable`),
   `enable-google-drive-import` flag on, Google Drive opens the
   Drive importer (`ImportFromGoogleDrive`) with “Import my Google Drive into
   Macro.”: its review lists My Drive's folders, Docs and files under one
-  Google Drive folder, with skipped items counted (files over 50 MB,
-  shortcuts, Forms and other Google types, file types Macro cannot store) and
+  Google Drive folder, with skipped items counted (files over 50 MB or
+  without a size, items whose owner turned off downloads, shortcuts, Forms and
+  other Google types, file types Macro cannot store), the size to download, and
   no sharing choice, since everything is imported privately; with it off,
   Google Drive is an agent-led import like Dropbox. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
