@@ -8,6 +8,7 @@
 //! rewritten: unreviewed code must not act under their name, so the routine
 //! is paused for them with its code as it was.
 
+use ai_usage::RoutineUsage;
 use anyhow::{Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -71,7 +72,8 @@ pub struct NeedsUpdate(pub String);
 /// `program`, with its code working against the current SDK and step
 /// contract: as it was, or rewritten and saved. Fails with [`NeedsUpdate`]
 /// when it can't be. `context` is what the run's code receives (`run`,
-/// `routine`, `trigger`); a rewrite is dry-run with it.
+/// `routine`, `trigger`); a rewrite is dry-run with it. A rewrite's AI is
+/// recorded against `run`, the run it is done for.
 #[tracing::instrument(name = "routine.code_upgrade", skip_all, fields(
     action_id = %action.id.map(|id| id.to_string()).unwrap_or_default(),
     outcome = tracing::field::Empty,
@@ -83,6 +85,7 @@ pub async fn current_code(
     action: &ScheduledAction,
     mut program: RoutineProgram,
     context: &Value,
+    run: Option<RoutineUsage>,
 ) -> Result<RoutineProgram> {
     let Some(version) = code.sdk() else {
         // Code steps fail on their own with the executor's reason.
@@ -127,7 +130,11 @@ pub async fn current_code(
         span.record("outcome", "owner_identity");
         bail!(NeedsUpdate(reason))
     }
-    match rewrite(code, owner, action, program, &failing, context, &version).await {
+    match rewrite(
+        code, owner, action, program, &failing, context, &version, run,
+    )
+    .await
+    {
         Ok((program, task)) => {
             upgrades.save_rewrite(action, &version, &task).await?;
             span.record("outcome", "rewritten");
@@ -146,6 +153,10 @@ pub async fn current_code(
 
 /// The rewritten program and the task to save, or why not and the rewrite
 /// that failed, for the owner to review.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one upgrade's inputs, each used once; a struct would only rename them"
+)]
 async fn rewrite(
     code: &impl RoutineCode,
     owner: &MacroUserIdStr<'static>,
@@ -154,6 +165,7 @@ async fn rewrite(
     failing: &[StepProblems],
     context: &Value,
     version: &SdkFingerprint,
+    run: Option<RoutineUsage>,
 ) -> std::result::Result<(RoutineProgram, Value), (String, Option<Value>)> {
     // Each step's own view of the outputs before it, for the model.
     let outputs: Vec<String> = program
@@ -177,7 +189,7 @@ async fn rewrite(
         };
         let steps = outputs.get(index).map(String::as_str).unwrap_or_default();
         let source = code
-            .rewrite(owner, step, steps, &failure.problems)
+            .rewrite(owner, step, steps, &failure.problems, run)
             .await
             .map_err(|reason| {
                 (
@@ -243,6 +255,7 @@ async fn rewrite(
                     dry_run: true,
                     acts_as: program.code_identity(),
                     routine_id,
+                    run: None,
                 },
             )
             .await;
@@ -378,7 +391,9 @@ pub async fn sweep(
             };
             let owner = action.owner_user()?.clone();
             let context = sweep_context(&action, &owner);
-            match current_code(code, upgrades, &owner, &action, program, &context).await {
+            // Upkeep outside any run, still recorded against the routine.
+            let usage = action.usage(None);
+            match current_code(code, upgrades, &owner, &action, program, &context, usage).await {
                 Ok(_) => done.upgraded += 1,
                 Err(error) if error.downcast_ref::<NeedsUpdate>().is_some() => done.waiting += 1,
                 Err(error) => return Err(error),

@@ -6,6 +6,7 @@ fn each_source_presents_its_own_review_before_writing() {
     for source in [
         ImportSource::Linear,
         ImportSource::Jira,
+        ImportSource::Asana,
         ImportSource::Clickup,
     ] {
         let report = NotionImportReport {

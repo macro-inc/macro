@@ -1,12 +1,12 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const useSoupAstItemsQuery = vi.hoisted(() => vi.fn());
+const useSoupItemsQuery = vi.hoisted(() => vi.fn());
 const refreshes = vi.hoisted(() => ({
   laterPages: undefined as { read: () => boolean; freshMs: number } | undefined,
 }));
 
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery }));
 vi.mock('@queries/channel/by-ids', () => ({
   registerChannelListNotificationRefresh: (
     _query: unknown,
@@ -24,7 +24,7 @@ vi.mock('@entity', () => ({
 import { useCollapsedUnreadChannels } from './collapsed-unread-channels';
 
 afterEach(() => {
-  useSoupAstItemsQuery.mockReset();
+  useSoupItemsQuery.mockReset();
 });
 
 /**
@@ -33,7 +33,7 @@ afterEach(() => {
  */
 function firstPageWithMore(resetToInitialPage = vi.fn()) {
   const fetchNextPage = vi.fn(async () => {});
-  useSoupAstItemsQuery.mockImplementation((_args, options) => {
+  useSoupItemsQuery.mockImplementation((_args, options) => {
     const [pages, setPages] = createSignal(3);
     return {
       resetToInitialPage: () => {
@@ -130,7 +130,7 @@ describe('useCollapsedUnreadChannels', () => {
       );
       return dispose;
     });
-    const options = useSoupAstItemsQuery.mock.calls[0]?.[1] as () => {
+    const options = useSoupItemsQuery.mock.calls[0]?.[1] as () => {
       graphqlRepairContinuations?: boolean;
     };
     try {

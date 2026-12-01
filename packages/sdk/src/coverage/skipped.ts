@@ -228,8 +228,14 @@ export const cognitionExcluded = [
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
-export const cognitionBacklog =
-  [] as const satisfies readonly (keyof CognitionSdk)[];
+export const cognitionBacklog = [
+  // Database syncs; the SDK wrappers come in the follow-up pull request.
+  'createDatabaseSync',
+  'deleteDatabaseSync',
+  'listDatabaseSyncSources',
+  'listDatabaseSyncs',
+  'runDatabaseSync',
+] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const connectionExcluded = [
   'batchSendMessageHandler',
@@ -318,8 +324,14 @@ export const scheduledActionExcluded = [
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
-export const scheduledActionBacklog =
-  [] as const satisfies readonly (keyof ScheduledActionSdk)[];
+export const scheduledActionBacklog = [
+  // Routine AI usage ships behind the app's routine-usage flag; wrap it on
+  // the routine and its runs when that rolls out. The list form is the
+  // routines page's batch read.
+  'getScheduledActionRunUsage',
+  'getScheduledActionUsage',
+  'listScheduledActionsUsage',
+] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
 export const searchExcluded = [
   'simpleUnifiedSearch',

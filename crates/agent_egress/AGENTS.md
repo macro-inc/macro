@@ -108,8 +108,9 @@ client label (public MCP code mode signs the MCP client's name) and a
 `SignedCorrelation`: the code-mode correlation and its session's scope, signed
 as `agent_scope` so services with no database enforce it too; `mint_for`
 signs none of these claims. `mint_for_routine` signs the routine whose run the
-token acts for (and optionally an agent; `None` writes as the owner, and a
-scope, `dry_run` for a routine's dry run).
+token acts for, and the run and step itself when there is one, so its AI is
+recorded against the run (and optionally an agent; `None` writes as the owner,
+and a scope, `dry_run` for a routine's dry run, which signs no run).
 
 ## Telemetry
 

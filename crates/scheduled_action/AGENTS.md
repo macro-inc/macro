@@ -22,7 +22,10 @@ each run.
   (`event_runs/condition.rs`), not by the runner.
   Each code step's credential says who it writes as (`CodeRun::acts_as`,
   from the task's `dangerously_operate_as_user`) and carries the routine id;
-  the run records it as `run.code_acts_as`.
+  the run records it as `run.code_acts_as`. It also signs the run and step
+  (`CodeRun::run`, from `ScheduledAction::usage`), so the AI the step spends
+  is recorded against the run and, for a sub-routine, its parent; a dry run
+  signs none.
   `run_context` builds what code receives: the trigger's time (not the
   clock), the schedule's zone or else the owner's, and the previous run
   (`ScheduledActionRepo::run_history`, skipped runs excluded). Every tool and
@@ -338,7 +341,9 @@ each run.
   AI step's code-mode invocation resolves to its session (`RequestSessions`),
   whose id is the run's id. A run's id is its claim's token
   (`ExecutionHandle::for_run`): the session its agent step opens and its
-  history record take it, so `scheduled_action.claim_token` names the run in
+  history record take it. An event run's dispatcher mints the token before
+  its condition check, so the check's AI (`AiFeature::RoutineCondition`)
+  and a skipped run's history record carry it too. So `scheduled_action.claim_token` names the run in
   progress and nothing matches once the claim is released. A routine made
   from a chat, another session, the `CreateRoutine` tool or a session someone
   continues after its run ended stays top-level. One level: a sub-routine's
@@ -368,7 +373,9 @@ each run.
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,
   `scheduled_action_code_upgrade`); a
-  failed rewrite pauses the routine. A routine whose code writes as its
+  failed rewrite pauses the routine. A rewrite's AI is recorded against the
+  run it is done for, or the routine alone in a sweep, as
+  `AiFeature::RoutineCodeUpgrade`, which is never billed. A routine whose code writes as its
   owner (`dangerously_operate_as_user`) is never rewritten: it is paused for
   the owner with its code as it was. Nor can a model's rewrite, saved
   unreviewed while the routine wrote as Macro, start writing as the owner:
@@ -396,8 +403,40 @@ each run.
   suggestion's card; a schedule it can't word reads as its cron.
 - `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
   `src/inbound/event_run_worker.rs`: the three inbound adapters.
+- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+  timer (`crates/task_date_firings`) hands each arriving due or start date to.
+  It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
+  whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
+  moment), so a firing handed over twice runs each routine once, and only
+  routines turned on by its moment take it. Normalizing it checks no actor:
+  the clock starts it, so a date a routine or agent set still fires, paced by
+  the date itself. The run's event is `RoutineEvent::TaskDue` /
+  `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
+- `src/domain/usage.rs` + `src/inbound/usage_router.rs` +
+  `src/outbound/pg_routine_usage.rs`: what a routine and its runs spent on AI,
+  for its owner alone (`OwnerAccessLevel`; others read 404). Code steps,
+  condition checks and rewrites are read through `ai_usage.routine_root_id`
+  (a sub-routine's own rows through `routine_id`) and `routine_run_id`; Ask
+  AI turns carry no routine and are read through each run's id
+  (`agent_session_id`), one range of `ai_usage_agent_session_created_idx`
+  per run. Turns more than `FOLLOW_UP_AFTER` after the run ended are
+  follow-up chat: a run shows them apart, routine totals never read them. A
+  parent's numbers include its sub-routines; their Ask AI turns come from
+  the runs of the active ones (at most `MAX_ACTIVE_SUB_ROUTINES` read) and
+  of the newest finished one-time ones (`UsageBudget::finished_sub_routines`,
+  each read for `FINISHED_SUB_ROUTINE_RUNS` runs), which accumulate without
+  bound. Every read takes at most a budget of rows per path, newest first
+  (`SUMMARY_BUDGET`, `LIST_BUDGET`, `RUN_CALL_BUDGET`); the routine and its
+  active sub-routines share the run budget evenly. A summary past its call
+  or run budget starts later (`shortened`, from the local midnight where
+  every call was read); one with more sub-routines than its read covers, a
+  list entry past any budget, and a run past its budget are `partial`. Keep
+  the budgets: a routine running every few minutes otherwise reads hundreds
+  of thousands of rows per request. Amounts are micro-dollars priced as billing prices
+  them, so `counted_cost_micros` over the plan's allowance matches
+  Settings › Usage. Drafting a routine is never counted.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
   this crate has no deployed binary.
 
@@ -448,7 +487,12 @@ each run.
   cancelled `NotEnabled`, and one a receipt filter took too runs as plain
   received mail, under the receipt filter's condition); the host treats
   it as on in dev and local while that key doesn't exist
-  (`FlaggedEventRoutines::with_email_labels_without_flag`).
+  (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
+  `task.starting` follow `enable-task-date-triggers` the same way
+  (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
@@ -632,7 +676,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   publisher's own. Code without inbox filters can't decode a routine that
   picks some, and skips it at intake.
 - `EventReference` rejects unknown keys, so a replica still on older code can't
-  read a run row with a new key: write a new optional key only when it is set.
+  read a run row with a new key, or a new event name such as `task.due`: write
+  a new optional key only when it is set.
   Its dispatcher fails a whole page of pending runs on one such row, stopping
   every routine's event runs, so don't store what only admission needs, as
   the received inbox.

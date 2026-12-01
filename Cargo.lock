@@ -301,6 +301,7 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
+ "tracing",
  "workspace-hack",
  "zeroize",
 ]
@@ -710,6 +711,7 @@ dependencies = [
  "cursor_api_key",
  "cursor_cloud_agents",
  "database_env_vars",
+ "database_syncs",
  "databases",
  "databases_sql",
  "document_storage_service_client",
@@ -740,6 +742,7 @@ dependencies = [
  "http-body-util",
  "image_generation",
  "import",
+ "import_asana",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -783,6 +786,7 @@ dependencies = [
  "models_dcs",
  "models_email",
  "models_permissions",
+ "models_properties",
  "models_search",
  "nom 8.0.0",
  "non_empty",
@@ -824,6 +828,7 @@ dependencies = [
  "suggestions",
  "sync_service_client",
  "system_properties",
+ "task_date_firings",
  "team_agents",
  "teams",
  "tempfile",
@@ -1357,6 +1362,7 @@ dependencies = [
  "hosted_runtimes",
  "image_generation",
  "import",
+ "import_asana",
  "import_clickup",
  "import_hubspot",
  "import_jira",
@@ -1419,6 +1425,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "unicode-segmentation",
  "url",
  "uuid",
@@ -6499,6 +6506,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "database_syncs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "call",
+ "chrono",
+ "databases",
+ "entity_access",
+ "granola_sync",
+ "hex",
+ "import_notion",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "macro_uuid",
+ "model-error-response",
+ "models_databases",
+ "opentelemetry",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "teams",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "database_webhooks"
 version = "0.1.0"
 dependencies = [
@@ -7833,6 +7879,7 @@ dependencies = [
  "redis",
  "reqwest 0.13.4",
  "rootcause",
+ "rustls",
  "schemars 1.2.1",
  "scraper",
  "serde",
@@ -7846,6 +7893,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
@@ -9968,7 +10016,9 @@ dependencies = [
  "model-entity",
  "models_databases",
  "rootcause",
+ "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -11646,6 +11696,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "import_asana"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "import_clickup"
 version = "0.1.0"
 dependencies = [
@@ -11740,6 +11808,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "urlencoding",
  "uuid",
  "workspace-hack",
@@ -12173,6 +12242,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 name = "jev"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "ai_billing",
  "ai_usage",
  "async-trait",
@@ -12623,7 +12693,9 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
+ "tracing-subscriber",
  "trigger_context",
  "workspace-hack",
 ]
@@ -13888,6 +13960,7 @@ dependencies = [
  "mockall",
  "model",
  "model-entity",
+ "model_file_type",
  "model_notifications",
  "model_owner",
  "models_pagination",
@@ -18709,6 +18782,7 @@ dependencies = [
  "suggestions",
  "suggestions_db_utils",
  "system_properties",
+ "task_date_firings",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -18962,12 +19036,14 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "comms_db_client",
+ "contacts",
  "crm",
  "document_sub_type",
  "email_db_client",
  "entity_access",
  "favorites",
  "feature_flags",
+ "futures",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
@@ -21233,6 +21309,7 @@ dependencies = [
  "sync_service_hex",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "workspace-hack",
 ]
@@ -21397,6 +21474,31 @@ dependencies = [
  "guppy-workspace-hack",
  "serde",
  "target-lexicon",
+]
+
+[[package]]
+name = "task_date_firings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "kafka_util",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_owner",
+ "models_properties",
+ "properties",
+ "rdkafka",
+ "rootcause",
+ "sqlx",
+ "strum 0.27.2",
+ "system_properties",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]

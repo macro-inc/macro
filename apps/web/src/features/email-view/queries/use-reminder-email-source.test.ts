@@ -36,7 +36,7 @@ vi.mock('@queries/reminders/email-collection', () => ({
   useEmailReminderCollection: mocks.collection,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: mocks.hydration,
+  useSoupItemsQuery: mocks.hydration,
 }));
 let dispose: (() => void) | undefined;
 afterEach(() => {

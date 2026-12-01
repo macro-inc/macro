@@ -44,6 +44,7 @@ pub fn configuration() -> EventActionConfiguration {
         )
         .unwrap(),
         activated_at: Utc::now() - chrono::Duration::days(1),
+        parent_id: None,
     }
 }
 
@@ -443,6 +444,8 @@ impl EventRunRepository for Repo {
 #[derive(Default)]
 pub struct Executor {
     pub calls: Mutex<Vec<EventRunKey>>,
+    /// The claim each run executed under, which is its id.
+    pub tokens: Mutex<Vec<ClaimToken>>,
     pub outcomes: Mutex<VecDeque<EventRunOutcome>>,
 }
 impl EventExecutor for Executor {
@@ -452,6 +455,7 @@ impl EventExecutor for Executor {
         _: impl Future<Output = ()> + Send,
     ) -> EventExecutionResult {
         self.calls.lock().unwrap().push(run.run.pending.key());
+        self.tokens.lock().unwrap().push(run.token);
         assert!(run.run.access.authorizes(&user(), &run.run.pending.event));
         EventExecutionResult {
             outcome: self
@@ -470,6 +474,8 @@ impl EventExecutor for Executor {
 pub struct Conditions {
     pub verdicts: Mutex<VecDeque<Result<ConditionVerdict, ConditionError>>>,
     pub calls: Mutex<Vec<Vec<jev::domain::YesNoQuestion>>>,
+    /// What each check's AI was recorded against.
+    pub usages: Mutex<Vec<ai_usage::RoutineUsage>>,
 }
 impl EventConditionCheck for Conditions {
     async fn check(
@@ -477,9 +483,11 @@ impl EventConditionCheck for Conditions {
         owner: &MacroUserIdStr<'static>,
         run: &AuthorizedEventRun,
         conditions: &[jev::domain::YesNoQuestion],
+        usage: ai_usage::RoutineUsage,
     ) -> Result<ConditionVerdict, ConditionError> {
         assert!(run.access.authorizes(owner, &run.pending.event));
         self.calls.lock().unwrap().push(conditions.to_vec());
+        self.usages.lock().unwrap().push(usage);
         self.verdicts
             .lock()
             .unwrap()
@@ -517,6 +525,28 @@ impl crate::domain::event_rollout::EventRoutineRollout for EmailLabelsOff {
     async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         Ok(false)
     }
+
+    async fn task_dates_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+}
+
+/// Event routines rolled out, `task.due` and `task.starting` not yet.
+#[derive(Clone, Copy)]
+pub struct TaskDatesOff;
+
+impl crate::domain::event_rollout::EventRoutineRollout for TaskDatesOff {
+    async fn enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+
+    async fn email_labels_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(true)
+    }
+
+    async fn task_dates_enabled_for(&self, _user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        Ok(false)
+    }
 }
 
 impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
@@ -526,6 +556,10 @@ impl crate::domain::event_rollout::EventRoutineRollout for Rollout {
     }
 
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
+        self.enabled_for(user).await
+    }
+
+    async fn task_dates_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
         self.enabled_for(user).await
     }
 }

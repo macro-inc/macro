@@ -572,8 +572,14 @@ copy it. The `Manage booking links` footer opens the Scheduling workspace, even
 while links load or when none are active. At narrow desktop pane widths, the
 dropdown moves from the header into the calendar sidebar above `Upcoming events`
 and its menu matches the trigger's width. Phones retain the header dropdown
-because they do not expose that sidebar. The calendar automatically sets up a
-default personal link for a new profile. Public
+because they do not expose that sidebar. The first of the dropdown, the phone
+drawer's booking links or the Scheduling workspace to open after the person has
+a calendar that can take bookings (a primary, writable calendar on a connected
+inbox) sets up their default personal link (`usePersonalBookingProfile`). Until
+then the dropdown and the drawer offer `Connect calendar` instead of links, the
+workspace's personal Booking links tab shows `Connect your calendar` with no
+New or Create with agent, and the scheduling service refuses to save a first
+personal profile. A profile saved earlier keeps its links and keeps saving. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
@@ -597,7 +603,18 @@ six it stops and offers `Try again`, which resends the same request. Each resend
 server before a booking exists spends the link's public booking budget, hence the cap. A refusal
 of an automatic resend also stops there with the request held, since the first send may still be
 reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
-pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. The private
+pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
+read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
+and a receipt that still can't be read offers `Try again`. A cancel or reschedule from the receipt
+that gets no answer is not a refusal: the server finishes it anyway, so the receipt reads the booking
+back and shows `Cancelling your booking` or `Moving your booking`, reading every 2 seconds until the
+booking shows the change made, and says the change failed only when a read at least 10 seconds after
+the lost answer still shows the booking unchanged (the server checks the booking, and for a move the
+new time, before it writes anything). The `scheduling.receipt.unanswered_change` span covers that
+wait, with `scheduling.change.kind` and `scheduling.change.outcome` (`applied`, `not-applied`,
+`superseded` or `left`). Any other `processing` booking reads `Updating your booking`: a
+booking is `processing` while it is made, moved or cancelled. A cancelled receipt drops the line
+about keeping the private link. The private
 `/app/booking/:id#token` receipt supports cancellation and rescheduling; preserve
 that private link. Rescheduling defaults to the browser's time zone; `Your time
 zone` controls both the selected calendar date and the displayed times. Changing
@@ -673,6 +690,28 @@ unchanged. Busy calendars is a page within Settings and Back returns to the main
 Settings page. Back from Settings returns to the previous Calendar period. Its
 native `view-calendar-settings` route also supports direct links without treating
 settings as a calendar period. On desktop, inline previews retain their host's chrome.
+
+With `enable-calendar-time-zone-setting` enabled (on in dev), **Settings →
+Calendar** has a **Time zone** section after the connected calendars: **Your
+time zone** (the shared `TimezoneSelect` on desktop, a `PickerSheet` zone list on
+touch) and the switch **Ask when this device is in another time zone**. The
+calendar view's phone Settings page has the same two rows in a **Time zone**
+group after Display. The value is the server's answer (`GET /time-zone` on the
+calendar service): the zone the person picked, else their primary calendar's.
+It is Macro's own and never changes a Google or Outlook calendar's zone. While
+the server knows no zone at all, the app stores the device's zone once without
+asking. Otherwise, while the device's zone (`Intl` `resolvedOptions().timeZone`,
+compared by IANA name, never by offset) differs and the switch is on, a
+persistent prompt (`CalendarTimeZonePrompt`, globe icon) offers **Use
+<place> time** or **Not now**; Not now hides it on that device until its zone
+changes. The grid keeps the device's zone. A new event's composer starts in the
+person's zone: a slot picked on the grid keeps its moment and its clock times
+are rewritten in that zone, and the zone control names the place beside the
+abbreviation (`New York (EST)`) whenever it is not the device's zone. New
+routine schedules and routine drafts default to the same zone. With the flag
+off nothing here shows and every default stays the device's. To see the
+prompt, emulate another device zone (CDP `Emulation.setTimezoneOverride`) in
+your own browser context and reload.
 
 With `enable-calendar-team-sharing` enabled, **Settings → Calendar** also has
 **Team sharing**: one `Share with teammates` row whose select offers

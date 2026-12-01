@@ -4,7 +4,9 @@ import {
   searchFiltersOperatorText,
 } from '../../next-soup/core/search-operator-filters';
 import {
+  readSearchOperators,
   type SearchOperatorBinding,
+  type SearchOperatorType,
   searchQueryParts,
   splitSearchTerms,
 } from '../../next-soup/core/search-operators';
@@ -22,37 +24,66 @@ export function searchPeopleTerms(value: string): string[] {
   if (draft.type === 'calls') return draft.calls.from;
   if (draft.type === 'task')
     return [...draft.task.assignees, ...draft.task.createdBy];
+  if (draft.type === 'document-or-file') return draft.task.createdBy;
   return [];
 }
 
-/** Resolve against the directory; ambiguous or missing identities cannot broaden a search. */
+const FIRST_PERSON = new Set(['me', 'my', 'mine', 'myself', 'i']);
+
+/**
+ * Resolve against the directory. A person's name no one was matched to stays
+ * a name, which the search resolves to the people it names; a missing channel
+ * or inbox holds the search, so it cannot broaden it.
+ */
 export function resolveSearchFilters(
   value: string,
   people: RecipientChoices,
   channels: Recipient[],
-  inboxes: { id: string; email_address: string }[] = []
+  inboxes: { id: string; email_address: string }[] = [],
+  viewerId?: string
 ) {
   const draft = parseSearchFilters(value);
   const unresolved: string[] = [];
-  const resolve = (terms: string[], options: RecipientChoices) => {
+  const resolve = (
+    terms: string[],
+    options: RecipientChoices,
+    holds = true
+  ) => {
     const result = resolveRecipientTerms(terms, options, false);
-    unresolved.push(...result.unresolved);
+    if (holds) unresolved.push(...result.unresolved);
     return [
       ...result.recipients.map((recipient) => recipient.id),
       ...result.unresolved,
     ];
   };
+  // A first-person word is the viewer, as `assignee:me` is in Search. The
+  // extraction returns the word as the draft wrote it (my documents, tasks I
+  // created), since one provider only returns words the draft contains.
+  const isMe = (term: string) =>
+    Boolean(viewerId) && FIRST_PERSON.has(term.trim().toLowerCase());
+  // A person's name no one was matched to stays a name, which the search
+  // resolves to the people it names, as it does a typed one.
+  const resolvePeople = (terms: string[]) => [
+    ...new Set([
+      ...(terms.some(isMe) && viewerId ? [viewerId] : []),
+      ...resolve(
+        terms.filter((term) => !isMe(term)),
+        people,
+        false
+      ),
+    ]),
+  ];
   const state = { ...draft };
   if (draft.type === 'channels')
     state.channels = {
       in: resolve(draft.channels.in, channels),
-      from: resolve(draft.channels.from, people),
+      from: resolvePeople(draft.channels.from),
     };
   if (draft.type === 'calls')
     state.calls = {
       ...draft.calls,
       in: resolve(draft.calls.in, channels),
-      from: resolve(draft.calls.from, people),
+      from: resolvePeople(draft.calls.from),
     };
   if (draft.type === 'email' && draft.email.inboxIds)
     state.email = {
@@ -67,11 +98,16 @@ export function resolveSearchFilters(
         }))
       ),
     };
+  if (draft.type === 'document-or-file')
+    state.task = {
+      ...draft.task,
+      createdBy: resolvePeople(draft.task.createdBy),
+    };
   if (draft.type === 'task')
     state.task = {
       ...draft.task,
-      assignees: resolve(draft.task.assignees, people),
-      createdBy: resolve(draft.task.createdBy, people),
+      assignees: resolvePeople(draft.task.assignees),
+      createdBy: resolvePeople(draft.task.createdBy),
     };
   return { state, draft, unresolved: [...new Set(unresolved)] };
 }
@@ -97,18 +133,24 @@ export function parseSearchBindings(value: string): SearchOperatorBinding[] {
 }
 
 /**
- * The names typed text gives an operator that needs someone's address
- * (`assignee:pat`, or `from:pat` in a search of channels or calls, where it
- * names a sender rather than Mail's): they pick no one, so the search would
- * look for the name as a word.
+ * The values typed text gives an operator that needs someone (`assignee:`,
+ * `author:`, or `from:` in a search of channels or calls, where it names a
+ * sender rather than Mail's) that name no one yet: an address still being
+ * typed (`assignee:pat@`). A name names the people it names in the
+ * directory, as the search service resolves it.
  */
 export function unresolvedSearchPeople(text: string): string[] {
   const terms = splitSearchTerms(text);
   // As the reader decides: `from:` names a sender when `type:` names
-  // channels or calls and not email.
-  const types = terms.flatMap(
-    (term) => /^type:(\w+)$/i.exec(term)?.[1]?.toLowerCase() ?? []
-  );
+  // channels or calls and not email, by any name `type:` takes.
+  const types = readSearchOperators(terms)
+    .groups.filter((group) => group.name === 'type')
+    .flatMap((group) =>
+      group.values.flatMap((value): SearchOperatorType[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? ['doc'] : [];
+      })
+    );
   const senders =
     !types.includes('email') &&
     (types.includes('channel') || types.includes('call'));
@@ -118,7 +160,8 @@ export function unresolvedSearchPeople(text: string): string[] {
     const name = (parsed[1] ?? '').toLowerCase();
     const value = (parsed[2] ?? '').replaceAll('"', '');
     const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
-    if (value.toLowerCase() === 'me' || address) return [];
+    if (value.toLowerCase() === 'me' || address || !value.includes('@'))
+      return [];
     if (name === 'from' && !senders) return [];
     return [value];
   });
@@ -165,7 +208,8 @@ export function searchDraftText(
     fields.searchFilters,
     lookups.people,
     lookups.channels,
-    lookups.inboxes
+    lookups.inboxes,
+    lookups.names.userId
   );
   const operators = searchFiltersOperatorText(filters.state, lookups.names);
   // A name no channel or inbox was matched to is written as typed, standing

@@ -393,6 +393,7 @@ async fn admission_skips_invalid_first_and_middle_pages_without_truncating_fanou
 fn invalid_configuration_classifications_do_not_include_persisted_content() {
     fn row() -> ConfigurationRow {
         ConfigurationRow {
+            parent_id: None,
             action_id: generate_uuid_v7(),
             owner: USER.into(),
             enabled: true,

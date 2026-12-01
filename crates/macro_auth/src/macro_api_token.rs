@@ -3,6 +3,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::Context;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 /// A Macro-signed API token with optional agent attribution for SDK messages.
 #[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
 pub struct MacroApiToken {
@@ -35,11 +38,49 @@ pub struct MacroApiToken {
     /// supplied by an API caller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine_id: Option<Uuid>,
+    /// The run of `routine_id` this token acts for: its id, the run's
+    /// history record and claim token. Signed by the harness beside
+    /// `routine_id` so the AI it spends is attributed to the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine_run_id: Option<Uuid>,
+    /// The top-level routine the run's spend rolls up to: the parent of a
+    /// sub-routine, `routine_id` itself otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine_root_id: Option<Uuid>,
+    /// The program step, by index, the token was minted for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine_step: Option<u16>,
     /// The narrower scope its code-mode session runs in (`SessionScope`'s
     /// stored name in `agent_correlation`), signed by the harness beside
     /// `agent_correlation_id` so services with no database can enforce it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_scope: Option<String>,
+}
+
+impl MacroApiToken {
+    /// The routine run the token acts for, when it signs one whole.
+    pub fn routine_run(&self) -> Option<RoutineRun> {
+        Some(RoutineRun {
+            routine_id: self.routine_id?,
+            run_id: self.routine_run_id?,
+            root_id: self.routine_root_id?,
+            step: self.routine_step,
+        })
+    }
+}
+
+/// The routine run a token acts for, signed by the harness; never supplied by
+/// an API caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoutineRun {
+    /// The routine.
+    pub routine_id: Uuid,
+    /// The run: its history record's id.
+    pub run_id: Uuid,
+    /// The top-level routine its spend rolls up to.
+    pub root_id: Uuid,
+    /// The program step, by index, when the token is for one.
+    pub step: Option<u16>,
 }
 
 pub struct EncodeMacroApiTokenArgs {
@@ -66,6 +107,9 @@ pub struct EncodeMacroApiTokenArgs {
     /// Routine whose run this token acts for, signed by the harness; never
     /// supplied by an API caller.
     pub routine_id: Option<Uuid>,
+    /// The run of `routine_id` the token acts for. Its `routine_id` must be
+    /// the same; the claim is dropped otherwise.
+    pub routine_run: Option<RoutineRun>,
     /// The correlated session's scope by its stored name; never supplied by
     /// an API caller.
     pub agent_scope: Option<String>,
@@ -78,6 +122,9 @@ pub fn encode_macro_api_token(args: EncodeMacroApiTokenArgs) -> anyhow::Result<S
         .unwrap()
         .as_secs() as usize;
 
+    let run = args
+        .routine_run
+        .filter(|run| args.routine_id == Some(run.routine_id));
     let claims = MacroApiToken {
         exp: now + args.expiry_seconds,
         agent_id: args.agent_id,
@@ -85,6 +132,9 @@ pub fn encode_macro_api_token(args: EncodeMacroApiTokenArgs) -> anyhow::Result<S
         agent_correlation_id: args.agent_correlation_id,
         agent_session_id: args.agent_session_id,
         routine_id: args.routine_id,
+        routine_run_id: run.map(|run| run.run_id),
+        routine_root_id: run.map(|run| run.root_id),
+        routine_step: run.and_then(|run| run.step),
         agent_scope: args.agent_scope,
         iss: args.issuer.clone(),
         fusion_user_id: args.fusionauth_id.clone(),

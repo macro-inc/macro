@@ -2,19 +2,31 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { SearchIndexId } from './search-filters';
 import {
   isUnfinishedSearchOperator,
   leavesOutName,
   readSearchOperators,
+  SEARCH_OPERATOR_TYPES,
+  type SearchOperatorKnownNames,
   type SearchOperatorScope,
+  type SearchOperatorType,
   searchBindingsIn,
   searchOperatorIndexes,
+  searchOperatorPersonNames,
   searchOperatorSpans,
   searchQueryParts,
   splitSearchTerms,
 } from './search-operators';
 
-type TypedQuery = { typed: string; operators: number };
+type TypedQuery = {
+  typed: string;
+  operators: number;
+  /** The kinds the query reaches, by the names `type:` gives them. */
+  kinds?: SearchOperatorType[];
+  /** The words left to search for. */
+  terms?: string[];
+};
 
 // The search service's tests read the same cases, so the field reads exactly
 // the operators the service reads.
@@ -32,13 +44,36 @@ const TYPED_QUERIES: TypedQuery[] = JSON.parse(
   )
 );
 
+/** The Search view's type for each kind `type:` names. */
+const TYPE_INDEX: Record<SearchOperatorType, SearchIndexId> = {
+  task: 'task',
+  doc: 'document-or-file',
+  email: 'email',
+  channel: 'channels',
+  call: 'calls',
+  folder: 'folders',
+  agent: 'agent',
+  calendar: 'calendar',
+};
+
 const read = (query: string, reachesChannels = true) =>
   readSearchOperators(splitSearchTerms(query), reachesChannels);
 
 describe('readSearchOperators', () => {
-  it.each(TYPED_QUERIES)('$typed: $operators', ({ typed, operators }) => {
-    expect(read(typed).operators).toBe(operators);
-  });
+  it.each(TYPED_QUERIES)(
+    '$typed: $operators',
+    ({ typed, operators, kinds, terms }) => {
+      const query = read(typed);
+      expect(query.operators).toBe(operators);
+      if (kinds)
+        expect(searchOperatorIndexes(query)).toEqual(
+          SEARCH_OPERATOR_TYPES.filter((type) => kinds.includes(type)).map(
+            (type) => TYPE_INDEX[type]
+          )
+        );
+      if (terms) expect(query.terms).toEqual(terms);
+    }
+  );
 
   it('leaves the words around operators in order, dropping an OR that joins nothing', () => {
     expect(read('launch type:task OR notes tag:a OR').terms).toEqual([
@@ -84,7 +119,10 @@ describe('readSearchOperators', () => {
       searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
       'mail meets one sender, not either of two'
     ).toEqual(['channels', 'calls']);
-    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(
+      read('from:ana launch').terms,
+      'a name names the people it names'
+    ).not.toContain('from:ana');
     expect(read('-from:me launch').terms).toContain('-from:me');
     expect(read('type:email from:me launch').terms).toContain('from:me');
     expect(read('from:me launch', false).terms).toContain('from:me');
@@ -138,7 +176,10 @@ describe('searchOperatorIndexes', () => {
     expect(searchOperatorIndexes(read('tag:finance launch'))).not.toContain(
       'channels'
     );
-    expect(searchOperatorIndexes(read('type:task type:email'))).toEqual([]);
+    expect(
+      searchOperatorIndexes(read('type:task type:email')),
+      'an item has one type, so repeated types are alternatives'
+    ).toEqual(['task', 'email']);
   });
 });
 
@@ -258,6 +299,11 @@ describe('searchQueryParts', () => {
       bindings
     );
     expect(mixed.serviceText).toBe('budget tag:🦋 OR tag:legal tag:q3');
+    // A word's own OR stays with its words.
+    expect(
+      searchQueryParts('black OR white tag:🦋 OR tag:legal', bindings)
+        .serviceText
+    ).toBe('black OR white');
     expect(mixed.bound.groups).toEqual([]);
     // Other bound tokens still go by id.
     const channel = { token: 'in:#launch', channelIds: ['launch-1'] };
@@ -337,19 +383,80 @@ describe('searchQueryParts', () => {
   });
 });
 
+describe('OR beside a repeated operator', () => {
+  const groups = (text: string) =>
+    readSearchOperators(splitSearchTerms(text), true).groups.map((group) => [
+      group.name,
+      group.values.length,
+    ]);
+
+  it('reads the operators beside it as typed', () => {
+    expect(groups('type:task tag:a type:doc OR tag:b budget')).toEqual([
+      ['type', 2],
+      ['tag', 1],
+      ['tag', 1],
+    ]);
+    expect(groups('type:task tag:a type:doc OR type:email budget')).toEqual([
+      ['type', 3],
+      ['tag', 1],
+    ]);
+    expect(
+      readSearchOperators(
+        splitSearchTerms('type:task budget OR type:doc'),
+        true
+      ).terms
+    ).toEqual(['budget']);
+  });
+});
+
+describe('status names in the field', () => {
+  const status = (text: string) =>
+    searchQueryParts(text).read.groups.flatMap((group) =>
+      group.name === 'status' ? group.values : []
+    );
+
+  it.each([
+    ['status:in progress budget', 'in_progress'],
+    ['status:In Review budget', 'in_review'],
+    ['status:not started budget', 'not_started'],
+    ['status:to do budget', 'not_started'],
+  ])('reads %s across its words', (text, id) => {
+    expect(status(text)).toEqual([{ kind: 'task-status', status: id }]);
+    expect(searchQueryParts(text).read.terms).toEqual(['budget']);
+    expect(
+      searchOperatorSpans(text, []).map(({ start, end }) =>
+        text.slice(start, end)
+      )
+    ).toEqual([text.slice(0, text.lastIndexOf(' '))]);
+  });
+
+  it('leaves out a status still being typed', () => {
+    expect(searchQueryParts('status:in').read.operators).toBe(0);
+    expect(searchQueryParts('budget status:in').serviceText).toBe('budget');
+  });
+
+  it('reads a name only a plain object holds as words', () => {
+    for (const text of ['status:constructor x', 'status:__proto__ x']) {
+      expect(searchQueryParts(text).read.terms).toHaveLength(2);
+    }
+  });
+});
+
 describe('isUnfinishedSearchOperator', () => {
   it.each([
     ['status:', true],
     ['type:ta', true],
     ['in:#', true],
     ['assignee:ana@', true],
-    ['author:an', true],
+    ['author:an', false],
     ['inbox:ana@', true],
     ['assignee:me', false],
     ['assignee:ana@example', true],
     ['from:ana', false],
     ['tag:fin', false],
     ['type:tasks', false],
+    ['type:docu', true],
+    ['status:ope', true],
     ['launch', false],
   ])('%s: %s', (term, unfinished) => {
     expect(isUnfinishedSearchOperator(term)).toBe(unfinished);
@@ -405,7 +512,14 @@ describe('searchOperatorSpans', () => {
   });
 
   it('leaves words, invalid values and half-typed operators plain', () => {
-    expect(drawn('type:tasks status: assignee:ana@ launch')).toEqual([]);
+    expect(drawn('type:tsk status: assignee:ana@ launch')).toEqual([]);
+  });
+
+  it('draws the names type: takes beside its kinds, and file types', () => {
+    expect(drawn('type:tasks type:PDFs launch')).toEqual([
+      'type:tasks',
+      'type:PDFs',
+    ]);
   });
 });
 
@@ -449,9 +563,114 @@ describe('a field that searches channel messages only', () => {
       'from:ana@example.com',
     ]);
     expect(drawn('"from:me" launch', CHANNELS)).toEqual(['"from:me"']);
-    // A bare name names nobody a channel can match: a word, left plain.
-    expect(drawn('from:ana launch', CHANNELS)).toEqual([]);
-    expect(drawn('type:channel from:ana launch')).toEqual(['type:channel']);
+    expect(drawn('from:ana launch', CHANNELS)).toEqual(['from:ana']);
+    expect(drawn('type:channel from:ana launch')).toEqual([
+      'type:channel',
+      'from:ana',
+    ]);
     expect(drawn('from:ana launch')).toEqual(['from:ana']);
+  });
+});
+
+describe('a tag or channel named across words', () => {
+  const KNOWN: SearchOperatorKnownNames = (operator, name) =>
+    operator === 'tag'
+      ? ['big man', 'q3 plan', 'q3 plan review'].includes(name.toLowerCase())
+      : name.toLowerCase() === 'gab test3';
+  const drawn = (text: string) =>
+    searchOperatorSpans(text, [], undefined, KNOWN).map(({ start, end }) =>
+      text.slice(start, end)
+    );
+
+  it('reads a known name whole, draws it whole and sends it quoted', () => {
+    const parts = searchQueryParts('tag:big man budget', [], undefined, KNOWN);
+    expect(parts.read.groups[0]?.values).toEqual([
+      { kind: 'name', name: 'big man' },
+    ]);
+    expect(parts.read.terms).toEqual(['budget']);
+    expect(parts.serviceText).toBe('tag:"big man" budget');
+    expect(drawn('tag:big man budget')).toEqual(['tag:big man']);
+    expect(
+      searchQueryParts('in:#Gab Test3 launch', [], undefined, KNOWN).serviceText
+    ).toBe('in:#"Gab Test3" launch');
+  });
+
+  it('takes the longest name it knows', () => {
+    expect(
+      searchQueryParts('tag:q3 plan review notes', [], undefined, KNOWN).read
+        .groups[0]?.values
+    ).toEqual([{ kind: 'name', name: 'q3 plan review' }]);
+  });
+
+  it('reads as typed a name it does not know, or knows only through the lookup still loading', () => {
+    const parts = searchQueryParts('tag:big boat', [], undefined, KNOWN);
+    expect(parts.read.terms).toEqual(['boat']);
+    expect(searchQueryParts('tag:big man').read.terms).toEqual(['man']);
+  });
+
+  it('joins no OR', () => {
+    const known: SearchOperatorKnownNames = (operator, name) =>
+      operator === 'tag' && ['sales or', 'sales'].includes(name.toLowerCase());
+    const parts = searchQueryParts(
+      'tag:Sales OR tag:Legal budget',
+      [],
+      undefined,
+      known
+    );
+    expect(parts.read.groups).toHaveLength(1);
+    expect(parts.read.groups[0]?.values).toHaveLength(2);
+  });
+
+  it('joins no token picked by id', () => {
+    const bindings = [
+      { token: 'tag:big', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ];
+    const parts = searchQueryParts('tag:big man', bindings, undefined, KNOWN);
+    expect(parts.bound.groups[0]?.values).toEqual([
+      { kind: 'tags', tags: [{ propertyId: 'tags-1', optionId: 'big-1' }] },
+    ]);
+    expect(parts.read.terms).toEqual(['man']);
+  });
+
+  it('joins no quoted word, operator or in: without a #', () => {
+    expect(
+      searchQueryParts('tag:big "man"', [], undefined, KNOWN).read.terms
+    ).toEqual(['man']);
+    expect(
+      searchQueryParts('tag:q3 tag:plan', [], undefined, KNOWN).read.groups
+    ).toHaveLength(2);
+    expect(
+      searchQueryParts('in:gab test3', [], undefined, KNOWN).read.terms
+    ).toEqual(['test3']);
+  });
+});
+
+describe('searchOperatorPersonNames', () => {
+  it('lists the people operators alone name by name, each once, as many as the service resolves', () => {
+    expect(
+      searchOperatorPersonNames(
+        'assignee:Ana assignee:me author:"Bo Chen" assignee:ana@example.com assignee:ANA'
+      )
+    ).toEqual(['ana', 'bo chen']);
+    expect(
+      searchOperatorPersonNames(
+        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f'
+      )
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none beside a word, which the service resolves itself', () => {
+    expect(searchOperatorPersonNames('assignee:ana budget')).toEqual([]);
+  });
+
+  it('reads a tag named across words whole, as the filters do', () => {
+    const known = (operator: 'tag' | 'in', name: string) =>
+      operator === 'tag' && name.toLowerCase() === 'team offsite';
+    expect(
+      searchOperatorPersonNames('assignee:ana tag:team offsite', known)
+    ).toEqual(['ana']);
+    expect(searchOperatorPersonNames('assignee:ana tag:team offsite')).toEqual(
+      []
+    );
   });
 });

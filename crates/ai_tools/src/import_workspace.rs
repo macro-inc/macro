@@ -886,7 +886,9 @@ fn database_write_failure(error: DatabaseError) -> DatabaseWriteFailure {
     match error {
         DatabaseError::NotFound => DatabaseWriteFailure::NotFound,
         DatabaseError::Unauthorized => DatabaseWriteFailure::PermissionDenied,
-        DatabaseError::VersionConflict => DatabaseWriteFailure::Conflict,
+        DatabaseError::VersionConflict | DatabaseError::SyncLeaseLost => {
+            DatabaseWriteFailure::Conflict
+        }
         DatabaseError::Repo(_) => DatabaseWriteFailure::Unavailable,
         DatabaseError::RowInUse
         | DatabaseError::OptionInUse

@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- What each of a page of a routine's runs spent, by source, feature, model\n-- and step. Stamped rows are found by run; Ask AI turns, which carry no\n-- routine, by the run's session (its id), in time order, with turns more\n-- than 30 seconds after the run ended marked as follow-up chat. Each path\n-- reads at most a budget of rows per run, so a run whose groups on one path\n-- add up to more than the budget was read in part; the session is read\n-- oldest first, so what is cut is follow-up chat before the run's own\n-- turns.\n-- $1 routine, $2 run ids (at most a page), $3..$6 fallback token prices,\n-- $7 call budget per run and path.\nWITH runs AS MATERIALIZED (\n    -- Read the asked runs by id, then keep the routine's: OFFSET 0 keeps the\n    -- planner from walking every run of the routine to find them.\n    SELECT r.id, r.end_time\n    FROM (\n        SELECT a.id, a.action_id, a.end_time\n        FROM action_execution_record AS a\n        WHERE a.id = ANY($2::uuid[])\n        OFFSET 0\n    ) AS r\n    WHERE r.action_id = $1\n), calls AS (\n    SELECT runs.id AS run_id, call.source, call.feature, call.model, call.step,\n           call.source = 'ask_ai'\n               AND call.created_at > runs.end_time + interval '30 seconds' AS follow_up,\n           call.count_usage, call.own_key, call.unpriced, call.usd,\n           call.input_tokens, call.output_tokens,\n           call.cache_read_input_tokens, call.cache_write_input_tokens\n    FROM runs\n    -- One probe of each index per run; each LIMIT keeps the planner from\n    -- walking the session index across every session instead, and the\n    -- session's ORDER BY makes that probe a walk of the session's range of\n    -- the index that stops at the budget.\n    CROSS JOIN LATERAL (\n        (\n            SELECT CASE\n                       WHEN u.feature IN ('routine_condition', 'automation') THEN 'condition'\n                       WHEN u.feature = 'routine_code_upgrade' THEN 'sdk_upgrade'\n                       ELSE 'code'\n                   END AS source,\n                   u.feature, u.model, u.routine_step AS step, u.created_at, u.count_usage,\n                   u.agent_api_key_id IS NOT NULL AS own_key, u.total IS NULL AS unpriced,\n                   COALESCE(u.total::float8,\n                       u.input_tokens::float8 / 1000000.0 * $3\n                       + u.output_tokens::float8 / 1000000.0 * $4\n                       + u.cache_read_input_tokens::float8 / 1000000.0 * $5\n                       + u.cache_write_input_tokens::float8 / 1000000.0 * $6) AS usd,\n                   u.input_tokens, u.output_tokens,\n                   u.cache_read_input_tokens, u.cache_write_input_tokens\n            FROM ai_usage AS u\n            WHERE u.routine_run_id = runs.id\n            LIMIT $7 + 1\n        )\n        UNION ALL\n        (\n            SELECT 'ask_ai', u.feature, u.model, NULL::smallint, u.created_at, u.count_usage,\n                   u.agent_api_key_id IS NOT NULL, u.total IS NULL,\n                   COALESCE(u.total::float8,\n                       u.input_tokens::float8 / 1000000.0 * $3\n                       + u.output_tokens::float8 / 1000000.0 * $4\n                       + u.cache_read_input_tokens::float8 / 1000000.0 * $5\n                       + u.cache_write_input_tokens::float8 / 1000000.0 * $6),\n                   u.input_tokens, u.output_tokens,\n                   u.cache_read_input_tokens, u.cache_write_input_tokens\n            FROM ai_usage AS u\n            WHERE u.agent_session_id = runs.id AND u.routine_root_id IS NULL\n            ORDER BY u.created_at\n            LIMIT $7 + 1\n        )\n    ) AS call\n)\nSELECT run_id AS \"run_id!\", source AS \"source!\", feature AS \"feature!\", model AS \"model!\",\n       step, follow_up AS \"follow_up!\",\n       COUNT(*) AS \"calls!\",\n       ROUND(COALESCE(SUM(usd), 0) * 1000000)::bigint AS \"cost_micros!\",\n       ROUND(COALESCE(SUM(usd) FILTER (WHERE count_usage), 0) * 1000000)::bigint\n           AS \"counted_cost_micros!\",\n       ROUND(COALESCE(SUM(usd) FILTER (WHERE own_key), 0) * 1000000)::bigint\n           AS \"own_key_cost_micros!\",\n       COUNT(*) FILTER (WHERE unpriced) AS \"unpriced_calls!\",\n       COALESCE(SUM(input_tokens), 0)::bigint AS \"input_tokens!\",\n       COALESCE(SUM(output_tokens), 0)::bigint AS \"output_tokens!\",\n       COALESCE(SUM(cache_read_input_tokens), 0)::bigint AS \"cache_read_tokens!\",\n       COALESCE(SUM(cache_write_input_tokens), 0)::bigint AS \"cache_write_tokens!\"\nFROM calls\nGROUP BY run_id, source, feature, model, step, follow_up\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "source!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "feature!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "model!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "step",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 5,
+        "name": "follow_up!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "counted_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "own_key_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "unpriced_calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 11,
+        "name": "input_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 12,
+        "name": "output_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "cache_read_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "cache_write_tokens!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cff852a4667a0cb69d5cb104ef7b202360afc8f573064b7f7530dca9ffad7207"
+}

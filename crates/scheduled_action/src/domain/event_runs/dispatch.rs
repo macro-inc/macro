@@ -88,12 +88,14 @@ impl<R: EventRunRepository, A, E, O, C> EventDispatchService<R, A, E, O, C> {
     }
 
     /// Records the skip with the event that started it, named by `item` when
-    /// the condition check read one.
+    /// the condition check read one, under `run`, the id its condition
+    /// check's AI was recorded under.
     async fn skip(
         &self,
         pending: &PendingEventRun,
         condition: ConditionResult,
         item: Option<RunItem>,
+        token: ClaimToken,
     ) -> Result<DispatchResult, Report> {
         let reason = match condition {
             ConditionResult::NotMet { .. } => CancellationReason::ConditionNotMet,
@@ -111,7 +113,10 @@ impl<R: EventRunRepository, A, E, O, C> EventDispatchService<R, A, E, O, C> {
             previous_at: None,
             code_acts_as: None,
         };
-        let record = ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition, run);
+        let record = ActionExecutionRecord {
+            id: Some(token.as_uuid()),
+            ..ActionExecutionRecord::skipped(pending.action_id, Utc::now(), condition, run)
+        };
         self.repository
             .skip_pending(pending.key(), pending.revision, reason, record)
             .await?;
@@ -157,6 +162,11 @@ impl<
         };
         let rollout = async {
             let events = self.rollout.enabled_for(owner).await?;
+            // A task date trigger needs its own rollout too; without it the
+            // run is cancelled like one without event routines.
+            let events = events
+                && (!pending.event.event_name().is_task_date()
+                    || self.rollout.task_dates_enabled_for(owner).await?);
             if !events || pending.event.labels_gained().is_empty() {
                 return Ok((events, true));
             }
@@ -207,15 +217,27 @@ impl<
             Ok(run) => run,
             Err(reason) => return self.cancel(&pending, reason).await,
         };
+        // The run's id from here on: its condition check's AI, its history
+        // when skipped, and its claim all carry it.
+        let token = ClaimToken::generate();
         if let ConditionRequirement::AnyOf(conditions) =
             configuration.filters.condition_requirement(&event)
         {
-            match self.conditions.check(owner, &authorized, &conditions).await {
+            match self
+                .conditions
+                .check(owner, &authorized, &conditions, configuration.usage(token))
+                .await
+            {
                 Ok(ConditionVerdict::Met(_)) => {}
                 Ok(ConditionVerdict::NotMet { probability, item }) => {
                     let probability = probability.get();
                     return self
-                        .skip(&pending, ConditionResult::NotMet { probability }, item)
+                        .skip(
+                            &pending,
+                            ConditionResult::NotMet { probability },
+                            item,
+                            token,
+                        )
                         .await;
                 }
                 // Unavailability leaves the run pending for a later attempt
@@ -233,7 +255,7 @@ impl<
                         "skipping event run whose condition could not be checked"
                     );
                     return self
-                        .skip(&pending, ConditionResult::Unavailable, None)
+                        .skip(&pending, ConditionResult::Unavailable, None, token)
                         .await;
                 }
             }
@@ -247,12 +269,7 @@ impl<
         let started_at = Utc::now();
         let Some(run) = self
             .repository
-            .claim(
-                authorized,
-                ClaimToken::generate(),
-                started_at,
-                started_at + MAX_ACTION_TIME,
-            )
+            .claim(authorized, token, started_at, started_at + MAX_ACTION_TIME)
             .await?
         else {
             return Ok(DispatchResult::NotStarted);

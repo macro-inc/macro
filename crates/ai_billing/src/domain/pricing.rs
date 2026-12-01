@@ -24,6 +24,37 @@ mod test;
 use super::models::PlanTier;
 use thiserror::Error;
 
+/// Provider prices in dollars per million tokens.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TokenPrices {
+    /// Uncached input tokens.
+    pub input: f64,
+    /// Output tokens.
+    pub output: f64,
+    /// Input tokens read from the prompt cache.
+    pub cache_read: f64,
+    /// Input tokens written to the prompt cache.
+    pub cache_write: f64,
+}
+
+/// What a counted usage row recorded before its model had pricing costs: it
+/// carries a NULL total, and is priced at the Opus 5 rate rather than for
+/// free until `set_pricing` backfills it. Every reader that sums usage prices
+/// such rows with these, so their totals agree.
+///
+/// These mirror the `claude-opus-5` row seeded into `ai_pricing` by
+/// `20260724182218_seed_claude_opus_5_pricing.sql` ($5 in / $25 out per
+/// million tokens) and its cache rates from
+/// `20261005221204_ai_prompt_cache_pricing.sql` ($0.50 read / $6.25 write),
+/// the dearest model the picker offered when the fallback was chosen. Keep
+/// them in step with those seeds.
+pub const FALLBACK_TOKEN_PRICES: TokenPrices = TokenPrices {
+    input: 5.0,
+    output: 25.0,
+    cache_read: 0.5,
+    cache_write: 6.25,
+};
+
 /// Why a pricing value was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PricingError {

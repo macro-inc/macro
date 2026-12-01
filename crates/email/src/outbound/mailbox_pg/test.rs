@@ -6,6 +6,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 mod claim_order;
 mod crm_cleanup;
+mod import_claims;
 mod import_pacing;
 mod import_reads;
 mod label_gains;
@@ -16,9 +17,11 @@ mod notified_reads;
 mod outlook_import;
 mod outlook_subscriptions;
 mod poll_schedule;
+mod projection_order;
 mod projection_retries;
 mod reauthorization;
 mod retries;
+mod tls_front;
 mod unstorable_values;
 
 pub(super) async fn fixture(db: &PgPool) -> (PgMailboxSync, Uuid) {

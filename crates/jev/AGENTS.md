@@ -34,7 +34,9 @@ composer's Auto mode.
 ## Boundaries
 
 - Depends on: `ai_usage` (usage metering); `outbound` feature adds
-  `macro_env_var`, `reqwest`, `tokio`.
+  `macro_env_var`, `reqwest`, `tokio`; `decisions` adds `agent_correlation`,
+  whose `capture` keeps a decision's request context (its routine run) on
+  the task that records its usage.
 - Used by: `scheduled_action` (trigger conditions),
   `document_cognition_service` (the `/decisions` endpoint), `agent_harness`
   (Auto mode choice, Clef Flash), `agent_session` (whether to retitle a

@@ -293,6 +293,8 @@ pub enum ActionPolicyError {
     EventManagementDisabled,
     #[error("email label triggers are not enabled")]
     EmailLabelsDisabled,
+    #[error("task due and start triggers are not enabled")]
+    TaskDatesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]
@@ -629,6 +631,19 @@ impl ScheduledAction {
     /// The routine this one follows, when a routine's run created it.
     pub fn parent_id(&self) -> Option<Uuid> {
         self.sub_routine.as_ref().map(|link| link.parent_id)
+    }
+
+    /// What the AI spent for `run`, or for upkeep outside any run, is
+    /// recorded against: this routine, totalled under its parent when it
+    /// is a sub-routine. `None` for an unsaved routine.
+    pub fn usage(&self, run_id: Option<Uuid>) -> Option<ai_usage::RoutineUsage> {
+        let routine_id = self.id?;
+        Some(ai_usage::RoutineUsage {
+            routine_id,
+            root_id: self.parent_id().unwrap_or(routine_id),
+            run_id,
+            step: None,
+        })
     }
 
     /// Whether it ran its single time and has nothing left to run: a `once`

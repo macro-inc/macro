@@ -130,7 +130,9 @@ use provider consent. Most functionality needs a connected account. Search is `C
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
-have no search field). The tab you search from does not narrow it: a search
+have no search field). `in:trash` and `in:spam` in the field find nothing: the
+empty state reads "Search doesn't reach Trash" (or Spam) with an Open Trash
+(or Open Spam) action that switches to that tab. The tab you search from does not narrow it: a search
 from the Inbox finds archived and Noise mail too, and Focus, Scheduled and
 Reminders list the search's results while it runs. The Filters menu, the inbox
 picker, an alias and an open saved view's conditions still apply. To narrow a
@@ -541,6 +543,18 @@ scrolling past the first 100 threads, then marking a thread done and letting new
 mail arrive (locally: insert a thread and publish `email.message_received` on
 `macro.email`).
 
+New mail reaches open lists through the Soup socket whichever view is on
+screen. Mail that arrives while the socket is down never reaches the cache, so
+five to ten seconds after it reconnects (a laptop or phone waking, a network
+change, a server restart) every open list that shows mail (Mail's lists,
+Home's Noise and its Signal on touch, a customer's email) reads its first page
+again; a hidden tab waits until it shows, and a list opened later reads the
+server as it opens.
+Verify with Mail open: go offline, close the Soup socket the way the liveness
+check does (`close(4499)`), deliver mail, go back online; the mail appears
+five to ten seconds after the reconnect, with no reload and without leaving
+Mail.
+
 When switching email tabs or inboxes, the list shows current-query cached results
 or a scoped `Loading email` spinner until they arrive—not the previous tab's rows
 under the new heading. Active searches also hide retained results and show loading
@@ -690,8 +704,7 @@ before Undo, and repeat after reloading: an archived received thread can lose it
 inbox-sorting timestamp but must still be unarchivable. Sent-only threads and
 unsent drafts cannot be unarchived; sent mail addressed back to its sender can.
 Threads without received mail hide Mark Not Done in the header, row, menu, and
-hotkeys. REST Soup rows lack that fact, so their row action stays and then says
-the thread stays done. Older sent-only threads still offer it until their
+hotkeys. Older sent-only threads still offer it until their
 metadata is next recomputed, and the server rejects it.
 Bulk Mark Not Done settles per email: a rejected
 sent-only/draft thread stays done, while successful and durably queued siblings

@@ -2,34 +2,27 @@ import { arrayEquals } from '@core/util/compareUtils';
 import { debouncedDependent } from '@core/util/debounce';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import {
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo } from 'solid-js';
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '../filters/filter-store';
 
 /** Featured rows change with every keystroke; read the ones typing settles on. */
 const FEATURED_READ_DEBOUNCE_MS = 150;
 
-export function featuredDocumentsQueryArgs(
+export function featuredDocumentsSoupInput(
   documentIds: readonly string[]
-): SoupAstItemsQueryArgs {
-  return {
-    params: {
+): SoupInitialInput {
+  return soupInputFromQuery(
+    defineQueryFilters({ include: { documentId: [...documentIds] } }),
+    {
       limit: Math.max(1, documentIds.length),
-      sort_method: 'updated_at',
-    },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({ include: { documentId: [...documentIds] } })
-      )
-    ),
-  };
+      sort: { method: 'UPDATED_AT' },
+    }
+  ).initial;
 }
 
 /**
@@ -44,8 +37,8 @@ export function useFeaturedDocuments(
     equals: arrayEquals,
   });
   const ids = debouncedDependent(featured, FEATURED_READ_DEBOUNCE_MS);
-  const query = useSoupAstItemsQuery(
-    () => featuredDocumentsQueryArgs(ids()),
+  const query = useSoupItemsQuery(
+    () => featuredDocumentsSoupInput(ids()),
     () => ({
       enabled: ids().length > 0,
       staleTime: 30_000,

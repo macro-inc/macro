@@ -778,7 +778,6 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
-        completingThread,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
@@ -1376,6 +1375,9 @@ export function createReplyComposer(
         session.isStale(epochBeforeSave)
       )
         return;
+      // A save still queued behind one on the wire holds the sent text:
+      // after the reset it would make a new draft of it.
+      identityVersion += 1;
       // Clear only after the send is durably accepted, including after unmount.
       try {
         resetState();

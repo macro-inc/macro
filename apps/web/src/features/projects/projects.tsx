@@ -1,5 +1,6 @@
 import { listOwnedSlotName } from '@app/components/list/owned-slots';
 import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
+import { usePipelineRecordDisplay } from '@app/features/crm/pipeline-record-mention';
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -49,6 +50,7 @@ import {
   useProjectsContext,
 } from './context/projects-context';
 import type { Project, ProjectFilters, ProjectScope } from './core/project';
+import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
@@ -56,6 +58,7 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
+import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
 import { ProjectsCollection } from './views/projects-collection';
@@ -73,6 +76,21 @@ export function createProjectsContext(): ProjectsContext {
       userId
     ),
     startDatesEnabled: () => startDates().enabled,
+    createReferencesSource: (id) => {
+      const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
+      return {
+        references: query.references,
+        failed: query.failed,
+        retry: query.retry,
+        open: createProjectReferenceNavigation(),
+        recordDisplay: (pipelineId, record) =>
+          usePipelineRecordDisplay(
+            pipelineId,
+            () => record().id,
+            () => (record().type === 'company' ? 'COMPANY' : 'CONTACT')
+          ),
+      };
+    },
     crmRecordRows: useCrmRecordRows(),
   };
 }

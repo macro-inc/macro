@@ -437,6 +437,11 @@ async fn unmet_condition_skips_with_history_and_never_executes() {
         })
     );
     assert!(run.get("previous_at").is_none());
+    // The check's AI is recorded under the skipped run's id.
+    let usages = conditions.usages.lock().unwrap();
+    assert_eq!(usages[0].routine_id, pending.action_id);
+    assert_eq!(usages[0].root_id, pending.action_id);
+    assert_eq!(usages[0].run_id, state.history[0].id);
 }
 
 #[tokio::test]
@@ -458,6 +463,31 @@ async fn met_condition_runs_normally() {
     assert_eq!(conditions.calls.lock().unwrap().len(), 1);
     assert_eq!(executor.calls.lock().unwrap().len(), 1);
     assert!(repo.0.lock().unwrap().history.is_empty());
+    // The check's AI is recorded under the id the run then claims with.
+    assert_eq!(
+        conditions.usages.lock().unwrap()[0].run_id,
+        Some(executor.tokens.lock().unwrap()[0].as_uuid())
+    );
+}
+
+#[tokio::test]
+async fn a_sub_routines_condition_check_totals_under_its_parent() {
+    let (repo, access, executor, pending) = setup();
+    conditional(
+        &repo,
+        json!([{"events":["document.updated"], "condition":"Is this urgent?"}]),
+    );
+    let parent = macro_uuid::generate_uuid_v7();
+    repo.0.lock().unwrap().configurations[0].parent_id = Some(parent);
+    let conditions = Arc::new(Conditions::default());
+    let service = EventDispatchService::new(repo.clone(), access, executor.clone(), ROLLED_OUT)
+        .with_conditions(conditions.clone());
+
+    dispatch(&service, pending.clone()).await.unwrap();
+
+    let usages = conditions.usages.lock().unwrap();
+    assert_eq!(usages[0].routine_id, pending.action_id);
+    assert_eq!(usages[0].root_id, parent);
 }
 
 #[tokio::test]
@@ -737,4 +767,40 @@ async fn without_their_rollout_label_runs_keep_their_inbox_for_receipt_filters()
         dispatch(&service, pending).await.unwrap(),
         DispatchResult::Cancelled(CancellationReason::NotEnabled)
     );
+}
+
+#[tokio::test]
+async fn task_date_runs_need_their_own_rollout() {
+    let task_due = IncomingEvent {
+        event_id: generate_uuid_v7(),
+        schema_version: 1,
+        routine_id: None,
+        payload: crate::domain::event_trigger::EventPayload::TaskDate(
+            crate::domain::event_trigger::TaskDateArrived {
+                task_id: generate_uuid_v7(),
+                kind: task_date_firings::domain::models::TaskDateKind::Due,
+            },
+        ),
+    }
+    .normalize()
+    .unwrap();
+    for (rolled_out, ran) in [(true, true), (false, false)] {
+        let (repo, access, executor, mut pending) = setup();
+        repo.0.lock().unwrap().configurations[0].filters =
+            serde_json::from_value(json!([{"events":["task.due"]}])).unwrap();
+        pending.event = task_due.clone();
+        repo.0.lock().unwrap().pending[0].event = task_due.clone();
+        let result = if rolled_out {
+            let service = EventDispatchService::new(repo, access, executor.clone(), ROLLED_OUT);
+            dispatch(&service, pending).await.unwrap()
+        } else {
+            let service = EventDispatchService::new(repo, access, executor.clone(), TaskDatesOff);
+            dispatch(&service, pending).await.unwrap()
+        };
+        assert_eq!(executor.calls.lock().unwrap().len(), usize::from(ran));
+        assert_eq!(
+            result == DispatchResult::Cancelled(CancellationReason::NotEnabled),
+            !rolled_out
+        );
+    }
 }

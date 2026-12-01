@@ -1,3 +1,4 @@
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ vi.mock('@core/util/debounce', async (importOriginal) => ({
   debouncedDependent: (value: () => string) => value,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (args: () => unknown, options: () => unknown) => {
+  useSoupItemsQuery: (args: () => unknown, options: () => unknown) => {
     fixture.calls.push({ args, options });
     return fixture.query;
   },
@@ -20,7 +21,7 @@ import {
   createScopedTaskSearch,
   scopedTaskSearchText,
 } from './scoped-task-search';
-import { buildTaskQuery } from './task-query';
+import { buildFlatTaskSoupInput } from './task-query';
 
 it('matches quoted phrases without their quotes', () => {
   expect(scopedTaskSearchText('  "renewal call" ')).toBe('renewal call');
@@ -46,10 +47,12 @@ it('pages the scoped list query by name and stays off without text', () => {
       const search = createScopedTaskSearch({
         text,
         enabled: () => true,
-        args: (nameContains) => ({
-          params: { limit: 100 },
-          body: { crma: { company: 'acme' }, nc: nameContains },
-          groupBy: { type: 'date' },
+        input: (nameContains) => ({
+          limit: 100,
+          filters: {
+            crmAssociation: { company: 'acme' },
+            documentFilter: { literal: { nameContains } },
+          },
         }),
       });
       const call = fixture.calls[0];
@@ -60,10 +63,13 @@ it('pages the scoped list query by name and stays off without text', () => {
 
       setText('renewal');
       expect(call?.options()).toEqual({ enabled: true });
-      // Search pages flat through the scoped query's own cursor.
+      // Search pages through the scoped query's own cursor.
       expect(call?.args()).toEqual({
-        params: { limit: 100 },
-        body: { crma: { company: 'acme' }, nc: 'renewal' },
+        limit: 100,
+        filters: {
+          crmAssociation: { company: 'acme' },
+          documentFilter: { literal: { nameContains: 'renewal' } },
+        },
       });
       expect(search.usesServiceSearch()).toBe(true);
       expect(search.data()).toEqual([{ id: 'task' }]);
@@ -92,8 +98,8 @@ it('keeps CRM activity membership on every scoped search page', () => {
       const search = createScopedTaskSearch({
         text,
         enabled: () => true,
-        args: (nameContains) =>
-          buildTaskQuery({
+        input: (nameContains) =>
+          buildFlatTaskSoupInput({
             tab: 'team-tasks',
             userId: 'viewer',
             facets: {},
@@ -103,20 +109,17 @@ it('keeps CRM activity membership on every scoped search page', () => {
             nameContains,
           }),
       });
-      const args = fixture.calls[0]?.args() as {
-        body: { crma: unknown; df: unknown };
-        groupBy?: unknown;
-      };
-      expect(args.body.crma).toBe('activity');
-      expect(args.body.df).toEqual({
-        '&': [{ l: { dst: 'task' } }, { l: { nc: 'renewal' } }],
+      const input = () => fixture.calls[0]?.args() as SoupInitialInput;
+      expect(input().filters?.crmAssociation).toEqual({ activity: true });
+      expect(input().filters?.documentFilter).toEqual({
+        and: {
+          left: { literal: { subType: 'TASK' } },
+          right: { literal: { nameContains: 'renewal' } },
+        },
       });
-      expect(args.groupBy).toBeUndefined();
+      expect(input()).not.toHaveProperty('groupBy');
       setText('call');
-      expect(
-        (fixture.calls[0]?.args() as { body: { crma: unknown } } | undefined)
-          ?.body.crma
-      ).toBe('activity');
+      expect(input().filters?.crmAssociation).toEqual({ activity: true });
       expect(search.hasNextPage()).toBe(true);
     } finally {
       dispose();

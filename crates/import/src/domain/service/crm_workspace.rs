@@ -196,6 +196,7 @@ where
             ImportSource::Hubspot => self.check_hubspot_connected(user).await,
             ImportSource::Linear
             | ImportSource::Jira
+            | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Clickup => Err(NOT_AVAILABLE),

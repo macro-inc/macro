@@ -160,8 +160,8 @@ Use `crmAccessAllowed` for navigation and create entry points, and
 `crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
 or failed proofs keep entry points visible while workspace content shows its
 loading or retry state. Fields that link a task to CRM records (the task
-composer's Customer / Contact pill, a task's or project's Companies and
-Contacts rows and pinned title pills, set or not) use
+composer's Customer / Contact pill, a task's, project's or document's
+Companies and Contacts rows and pinned title pills, set or not) use
 `useCanUseCrm` (`features/crm/can-use-crm.ts`): signed in, in a team with CRM,
 and access proven (`crmAccessAuthority.provenAllowed`), so they stay hidden
 while a first proof is pending or after it fails, and a later re-check keeps
@@ -259,6 +259,16 @@ filters (the real phone filter trigger, which `?filters=12` gives a two-digit
 count, one button on desktop) and for the Tasks view's pill:
 `bunx playwright test --config src/features/projects/browser-test/tasks-header/playwright.config.ts`.
 
+A task's Project picker creating a project (the real pill, `EntityEditor`,
+picker, create row, composer dialog and `CreateProject` over an in-memory
+project create) has a backend-free desktop/phone regression: a typed name no
+project has is created, selected and listed, an existing name offers nothing,
+a create row reached by keyboard or hover keeps Enter as a page lands above it,
+and New project opens the composer, keeps a refused draft with its reason and
+selects what it creates. `CREATE_FROM_PICKER_SCREENSHOT_DIR` saves its
+screenshots:
+`bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts`.
+
 The Reviews list header (the real `ReviewsListHeader`, status tabs, New and
 Search) has a backend-free regression for making room as the pane narrows:
 labelled tabs while everything fits, icon-only tabs and then no scope name only
@@ -268,8 +278,9 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place, an edited **Search for** submitting
+The universal input's search (operators written into **Search for**, a person's
+name searched by name while an address still being typed holds the search,
+typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
@@ -278,6 +289,10 @@ long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
 fixture's `extract-fail` stands in for the failure) are in the same suite's
 `command-drafts.browser.e2e.ts`.
+CI doesn't run that suite, so run all of it before merging a change to the
+universal input, Command K or the composers it hosts:
+`bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
 static-file endpoints receive thumbnail sizing. The backend-free regression is
@@ -383,6 +398,14 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+The video review player (the real `VideoReview` over a bundled clip and
+comments kept in memory) has a backend-free desktop and phone regression:
+timeline marks, comments at the playhead and on the whole video, regions
+drawn on a paused frame, resolving, followed comment links, read-only
+viewers, and the narrow-pane layout:
+`bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`.
+Read `src/features/block-video/AGENTS.md` before changing the player.
+
 Pinch zoom on opened image files (Drive details and image splits) has a
 backend-free phone and tablet regression:
 `bunx playwright test --config src/features/block-image/browser-test/playwright.config.ts`.
@@ -485,8 +508,19 @@ has a backend-free regression over the real list, snapshot and stacking:
 `bunx playwright test --config src/features/channel-notification-stacks/browser-test/playwright.config.ts`.
 
 Channel history keeps the message being read in place when a split opens or
-closes beside the channel (the pane rewraps every message); the backend-free
-regression over the production `ThreadList` is
+closes beside the channel (the pane rewraps every message), and Back or
+Forward to a channel returns to it, in a channel split
+(`NewChannelBlockAdapter`) and in a conversation hosted by `ChannelDetail`
+(Chat, Home and Notifications previews): the scroll snapshot anchors on that
+message (or the nearest one when none is in view), the history entry's
+original target never overrides it (`historyRestoreSnapshot`; a
+`ChannelDetail` snapshot restores only into the channel it was taken in,
+since its host stays mounted across conversations; Back between two entries
+of one channel stays put when the entry's captured route target matches, as
+the history cause alone survives a search carried in after a Back), and a
+cached window that lost it loads around it without a highlight
+(`prepareUntargetedChannelWindow`). The backend-free regression over the
+production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 
 Discussion link scrolling has a backend-free browser regression:
@@ -652,7 +686,10 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. `SCHEDULING_SCREENSHOT_DIR` saves
+processing says the page updates by itself. Its receipt cases: one that can't be
+read offers Try again, and a cancellation whose answer was lost reads
+Cancelling your booking until the booking reads cancelled, then drops the
+private-link line. `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
@@ -664,8 +701,9 @@ Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
 
 The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session) has a backend-free browser regression over a
-scripted runtime:
+agent, retry, open a session, and a computer whose daemon is paired to another
+Macro account, which setup refuses at once instead of retrying) has a
+backend-free browser regression over a scripted runtime:
 `bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
@@ -894,8 +932,9 @@ their view tabs from `createViewControls`;
 `databaseTitleMenuRows`) on touch, `TopBar` on desktop; both read
 `createDatabaseHeader` and `createDatabaseTransfers`. `DatabasePageRecords`
 provides `ColumnMenuContext` on touch, so `DatabaseColumnHeader` draws its menu
-as `ColumnMenuDrawer`, where Change type opens in the same sheet; embedded
-grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
+as `ColumnMenuDrawer`, where Change type opens in the same sheet; a CRM
+pipeline's page (`PipelineDatabaseEditor`) wraps its records in it too, and
+embedded grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
 the real header through that sheet.
 A touch menu item that opens a dialog, starts a rename or switches tables does
 so from the menu's `onCloseAutoFocus`: a Kobalte menu closing over an open
@@ -1308,7 +1347,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   comes back online, and terminates a socket that does not answer within five
   seconds (close 4499, retried). A phone can wake to a socket that reads open but
   is dead; the reconnect is what tells followers such as agent sessions
-  (`subscribeGraphqlSoupReconnected`) to refetch what they missed.
+  (`subscribeGraphqlSoupReconnected`) to refetch what they missed. Mounted
+  lists that show mail read their first page again then, and when the
+  subscriptions reattach on a socket that stayed open, a few seconds after
+  the server listens and once the tab is visible, one pass at a time
+  (`email.lists.catch_up`).
   `graphqlSoupCacheUpdatesLiveSince()` says since when updates have reached the
   cache without a break (socket open for a few seconds, no subscription ended,
   failed or lost a cache write since),
@@ -1526,7 +1569,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   a replace, so a visit the router yields to the claiming pane leaves that pane
   active, and `createNewSplit` activates the claiming pane the router hands a
   Shift-click's new split to (`tests/claimed-replace.test.ts`).
-- Bound Discussion comment readiness waits to ten seconds; recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), timeout, or successful arrival.
+- A linked Discussion message is waited for however long its host or messages take to load (`scrollToRenderedTarget`, and the hosts' `scrollReady` waits); once it renders, its scroll has ten seconds to land. Recover from initial layout interruptions until the message is visible, and release the target on user input (including scrollbar pointer-down), that timeout, or successful arrival.
 - Keep early DOCX opens loading while exports return processing (409); retry only
   that response, with a bounded wait. See the Word editor walkthrough in
   `docs/agent-guide/documents.md` at the repository root.
@@ -1714,7 +1757,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   cache activity in `cache-activity-telemetry.ts`. Never start a root span per
   cache revision or choose a root by comparing no-op span identity.
 - Reactive GraphQL reads use `createLiveQuery` for a document and
-  `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
+  `useSoupItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
   Call baselines sort by `startedAt` for creation and `endedAt` for recency,
@@ -1743,7 +1786,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
 - Render Tasks due dates in an editable list-property column with a calendar icon for set dates and a slashed calendar for no due date; show only the icon on phones and narrow panes, preserve urgency colors for set dates, keep the current date visible in its dropdown, and limit warning urgency to today and tomorrow.
 - Revalidate Soup queries whose selected sort/group property or date predicate matches an edited definition; compute loaded date-group movement in TypeScript, then refetch authoritative counts and unloaded rows. Keep property sorts and date filters out of the timestamp-only WASM projection.
-- Keep REST grouped Soup item pools and `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
+- Keep grouped GraphQL Soup `itemIds` keyed by raw entity IDs, matching Tasks readers and the normalized cache.
 
 - Memory tool results use expandable rows on desktop and mobile; explicit preferences and activity reports remain inspectable after each tool call.
 
@@ -2110,7 +2153,7 @@ The same suite opens a tool group in the real `Transcript` while a reply streams
 below it (`transcript.browser.e2e.ts`): the press must land and the group must
 stay put, which `ThreadList`'s `holdOnDisclosure` provides.
 
-Reuse the responsive import review for Notion, Linear and Jira; scope report
+Reuse the responsive import review for Notion, Linear, Jira, Asana and ClickUp; scope report
 queries and cancellation to the saved draft source. Compare edits with the latest
 queued draft, including a reversion to the saved value while a save is in flight.
 Approval flushes those edits before submitting their acknowledged revision; keep

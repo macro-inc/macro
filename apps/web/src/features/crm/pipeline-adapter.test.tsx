@@ -3,10 +3,15 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type JSX, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { useColumnMenu } from '../database/context/column-menu';
+import { ColumnMenuDrawer } from '../database/views/mobile/column-menu-drawer';
 import type { Pipeline } from './core/pipeline';
 import { PipelineDatabaseEditor } from './pipeline-adapter';
 
-const state = vi.hoisted(() => ({ crmAccess: true }));
+const state = vi.hoisted(() => ({ crmAccess: true, touch: false }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => state.touch,
+}));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => state.crmAccess,
 }));
@@ -74,13 +79,24 @@ vi.mock('../database/views/database-records', () => ({
       </Show>
       {props.renderMentionValue('company-1', 'COMPANY')}
       {props.renderMentionValue('contact-1', 'CONTACT')}
+      <ColumnMenuHost />
     </>
   ),
 }));
+// What a column header draws its menu with: a sheet a host supplies, else the dropdown.
+function ColumnMenuHost() {
+  const sheet = useColumnMenu();
+  return (
+    <output aria-label="Column menu">
+      {sheet === ColumnMenuDrawer ? 'sheet' : sheet ? 'other' : 'dropdown'}
+    </output>
+  );
+}
 
 afterEach(() => {
   cleanup();
   state.crmAccess = true;
+  state.touch = false;
 });
 
 const pipeline: Pipeline = {
@@ -132,4 +148,19 @@ it('names the tracked records through the pipeline and other references as usual
   renderEditor();
   expect(screen.getByText('pipeline name for company-1')).toBeTruthy();
   expect(screen.getByText('record preview for contact-1')).toBeTruthy();
+});
+
+it('opens a column menu as the database page sheet on touch, where Change type has room', () => {
+  state.touch = true;
+  renderEditor();
+  expect(screen.getByRole('status', { name: 'Column menu' }).textContent).toBe(
+    'sheet'
+  );
+});
+
+it('keeps the dropdown column menu on desktop', () => {
+  renderEditor();
+  expect(screen.getByRole('status', { name: 'Column menu' }).textContent).toBe(
+    'dropdown'
+  );
 });

@@ -64,7 +64,6 @@ const operationMocks = vi.hoisted(() => {
     invalidateQueries: vi.fn(
       async (_options: { queryKey?: readonly unknown[] }) => {}
     ),
-    invalidateSoupEntity: vi.fn(async () => {}),
     openExternalUrl: vi.fn(),
     refreshGraphqlSoup: vi.fn(async () => {}),
     updateNotificationsForEntities: vi.fn(
@@ -114,10 +113,6 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: operationMocks.bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone: operationMocks.bulkMarkNotificationsAsUndone,
-}));
-vi.mock('@queries/soup/cache', () => ({
-  invalidateSoupEntity: operationMocks.invalidateSoupEntity,
-  removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
 }));
 const hideGraphqlSoupEntitiesAsDone = vi.hoisted(() =>
   vi.fn(() => ({ release: vi.fn(), setDone: vi.fn(), settle: vi.fn() }))
@@ -1007,7 +1002,6 @@ describe('mark-done orchestration', () => {
         expect(notify).toHaveBeenCalledWith(['notification-1']);
         expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
         expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
-        expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
         expect(operationMocks.refreshGraphqlSoup).not.toHaveBeenCalled();
       }
     );
@@ -1029,7 +1023,6 @@ describe('mark-done orchestration', () => {
         })
       ).rejects.toBe(failure);
       expect(invalidatedEmailList()).toBe(false);
-      expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
       expect(operationMocks.cancelQueries).not.toHaveBeenCalledWith({
         queryKey: queryKeys.all.email,
       });
@@ -1046,7 +1039,6 @@ describe('mark-done orchestration', () => {
       executeMarkEntitiesUndone({ emailIds: ['accepted'], notificationIds: [] })
     ).resolves.toBe('committed');
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
     expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
     expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
   });
@@ -1071,7 +1063,6 @@ describe('mark-done orchestration', () => {
       ['queued', { status: 'fulfilled', value: 'queued' }],
     ]);
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
   });
 
   it('reports committed email writes even when notification reversal fails', async () => {
@@ -2429,7 +2420,7 @@ const callHit = (transcriptId: string) => ({
 });
 
 const searchEntity = (
-  type: 'email' | 'call',
+  type: 'email' | 'call' | 'document' | 'channel_message',
   contentHitData: unknown[] | null
 ): EntityData =>
   ({
@@ -2471,8 +2462,32 @@ describe('getRowClickFallbackLocation', () => {
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 
-  it('returns no location for non-snippet entities', () => {
+  it('returns no location for an entity without search data', () => {
     const entity = { type: 'document', id: 'd1' } as unknown as EntityData;
+    expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+
+  it('opens a document at the hit its row shows', () => {
+    const location = { type: 'md', nodeId: 'node-2' };
+    const entity = searchEntity('document', [
+      { type: 'md', content: 'the matched paragraph', location },
+      {
+        type: 'md',
+        content: 'another',
+        location: { type: 'md', nodeId: 'n3' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toEqual(location);
+  });
+
+  it('keeps a channel message on its own message target', () => {
+    const entity = searchEntity('channel_message', [
+      {
+        type: 'channel',
+        content: 'hi',
+        location: { type: 'channel', messageId: 'm1' },
+      },
+    ]);
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 });

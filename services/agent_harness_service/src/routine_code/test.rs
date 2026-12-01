@@ -236,6 +236,7 @@ impl RoutineCredentials for RecordedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         _: bool,
+        _: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         self.0.lock().unwrap().push((acts_as, routine_id));
         Ok("fixture-routine-token".into())
@@ -280,6 +281,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
                     dry_run: false,
                     acts_as: CodeIdentity::Owner,
                     routine_id,
+                    run: None,
                 },
             )
             .await
@@ -335,6 +337,7 @@ impl RoutineCredentials for SignedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
+        _: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         macro_auth::macro_api_token::encode_macro_api_token(
@@ -350,6 +353,7 @@ impl RoutineCredentials for SignedTokens {
                 agent_correlation_id: None,
                 agent_session_id: None,
                 routine_id: Some(routine_id),
+                routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
             },
         )
@@ -422,6 +426,7 @@ async fn a_dry_run_token_is_refused_every_write() {
                     dry_run,
                     acts_as,
                     routine_id: Uuid::from_u128(7),
+                    run: None,
                 },
             )
             .await;
@@ -521,6 +526,7 @@ mod real_deno {
             _: CodeIdentity,
             _: Uuid,
             _: bool,
+            _: Option<ai_usage::RoutineUsage>,
         ) -> anyhow::Result<String> {
             Ok("fixture-routine-token".into())
         }
@@ -812,6 +818,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -888,6 +895,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -957,6 +965,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -980,6 +989,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await
@@ -1100,6 +1110,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                         dry_run: false,
                         acts_as: CodeIdentity::Agent,
                         routine_id: Uuid::from_u128(1),
+                        run: None,
                     },
                 )
                 .await;
@@ -1144,6 +1155,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: true,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;

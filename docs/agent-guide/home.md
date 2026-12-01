@@ -27,8 +27,7 @@ onto the Home composer to add mention context without moving the items. See
 
 Check live Home recency with two accounts: leave the recipient on Home without
 opening the conversation, then send a DM from the other account. The row should
-move into **Last few minutes** and show unread without reloading, including when
-notifications use GraphQL but Home's notified-at list uses REST. Read the DM,
+move into **Last few minutes** and show unread without reloading. Read the DM,
 return to Home, and repeat; also check a row previously marked done and a thread
 reply. Delay the Home list response while allowing single-entity hydration to
 finish: hydration must not cancel the list refresh or leave an old notification
@@ -37,8 +36,7 @@ Also test a stale response that entirely omits a just-restored, previously done
 row: the row must stay visible. Marking it done again must override that restore,
 and other filter scopes must not inherit the retained membership.
 
-When Home's notified-at list (`enable-inbox-notified-sort`) reads through
-GraphQL, repeat the DM check on Signal: the new notification puts the
+With Home's notified-at list (`enable-inbox-notified-sort`), repeat the DM check on Signal: the new notification puts the
 conversation at the top from one by-id read (none when the device cache holds
 it) and never reads the list again (`feed-inserts.ts`). The row stays until a
 first page of the list lists it, or one requested 30 seconds or more after it
@@ -167,16 +165,23 @@ them back. The DM remains in Channels/DMs; authorized direct session links and
 explicitly saved favorites still open their context. Verify this alongside an
 ordinary standalone session, which remains listed.
 
-A session started from a thread (a mention in a channel, document or call, or a
-task assignment) stays out of Home, Recent and the Agents sidebar for everyone,
-owner included, whichever agent runs it; the thread is where it is reached.
-Follow-up mentions in that thread list it for nobody either. A person who
-prompts the session from the session view itself (after **Open session**)
-follows it: from then on it lists for them in Home, Recent and Agents while they
-can still open it, and nobody else's lists change. Prompting never changes
-anyone's access. Verify with two accounts: mention an agent in a document
-thread and check neither lists it, then have the second account open the
-session, send a prompt, and check the row appears for that account only.
+A session started by a mention in a channel, document or call thread stays
+out of Home, Recent and the Agents sidebar for everyone, owner included,
+whichever agent runs it; the thread is where it is reached. Follow-up mentions
+in that thread list it for nobody either. A person who prompts the session
+from the session view itself (after **Open session**) follows it: from then on
+it lists for them in Home, Recent and Agents while they can still open it, and
+nobody else's lists change. Prompting never changes anyone's access. Verify
+with two accounts: mention an agent in a document thread and check neither
+lists it, then have the second account open the session, send a prompt, and
+check the row appears for that account only.
+
+A session a task assignment opens (an agent added to a task's Assignees, or a
+task taking a Project's agents) is also hidden, but its owner, the person
+behind the assignment, follows it from the start: it lists for them in Home,
+Recent and Agents without a prompt, and for nobody else until they prompt it.
+Verify by assigning an agent to a task and checking the session appears in
+your Agents list before you open it.
 
 The Agents workspace uses a single left dot for activity and unread state in
 place of the sparkle. Clicking a session row in Home or the Agents sidebar

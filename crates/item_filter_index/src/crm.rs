@@ -260,6 +260,7 @@ fn company_terms(
             }
             *hidden_value = Some(*value);
         }
+        Expr::Literal(CrmCompanyLiteral::Search(_)) => return None,
         Expr::And(left, right) => {
             company_terms(left, ids, hidden_value)?;
             company_terms(right, ids, hidden_value)?;

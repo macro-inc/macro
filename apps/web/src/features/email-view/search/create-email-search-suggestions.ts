@@ -21,6 +21,7 @@ import {
   type EmailSearchOperatorCompletion,
   type EmailSearchPerson,
   emailSearchCompletionText,
+  isEmailUnsearchedFolder,
   matchEmailSearchLabels,
   type TypedEmailSearchValue,
   typedEmailSearchValue,
@@ -193,14 +194,17 @@ export function createEmailSearchSuggestions(options: {
   };
 
   // After `in:`, a label named like the start of a view (Archive, Draft)
-  // would stay a view still being typed, so it searches nothing; those are
-  // reached with `label:`.
+  // would stay a view still being typed, and one named Trash or Spam would
+  // name that folder, so neither searches the label; those are reached with
+  // `label:`.
   const labelRows = (key: 'label' | 'in', exclude: boolean, typed: string) =>
     matchEmailSearchLabels(options.labels?.() ?? [], typed)
       .filter(
         (label) =>
           key !== 'in' ||
-          emailSearchScopesStartingWith(nameAsTyped(label.name)).length === 0
+          (emailSearchScopesStartingWith(nameAsTyped(label.name)).length ===
+            0 &&
+            !isEmailUnsearchedFolder(nameAsTyped(label.name).toLowerCase()))
       )
       .slice(0, MAX_LISTED)
       .map((label) => ({ kind: 'label' as const, key, exclude, label }));

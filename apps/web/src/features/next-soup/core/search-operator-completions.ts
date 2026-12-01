@@ -13,6 +13,7 @@ import { match } from 'ts-pattern';
 import {
   readSearchOperators,
   SEARCH_OPERATOR_CALL_STATUSES,
+  SEARCH_OPERATOR_FILE_TYPES,
   SEARCH_OPERATOR_NAMES,
   SEARCH_OPERATOR_PRIORITIES,
   SEARCH_OPERATOR_TASK_STATUSES,
@@ -20,6 +21,7 @@ import {
   type SearchOperatorName,
   type SearchOperatorScope,
   type SearchOperatorType,
+  searchOperatorTypeNames,
   splitSearchTerms,
 } from './search-operators';
 
@@ -200,6 +202,15 @@ export function searchOperatorBeingTyped(
   };
 }
 
+const valueRow = (
+  name: SearchOperatorName,
+  value: string
+): SearchOperatorCompletion => ({
+  kind: 'value',
+  text: value,
+  insert: `${name}:${value}`,
+});
+
 const listed = (
   name: SearchOperatorName,
   values: readonly string[],
@@ -207,16 +218,27 @@ const listed = (
 ): SearchOperatorCompletion[] =>
   values
     .filter((value) => startsWith(value, typed))
-    .map((value) => ({
-      kind: 'value',
-      text: value,
-      insert: `${name}:${value}`,
-    }));
+    .map((value) => valueRow(name, value));
+
+/**
+ * The kinds a `type:` value can still name, each by its first name the value
+ * starts: its own (`type:ca` offers `call` and `calendar`), or another it
+ * takes (`type:mee` offers `meeting`), so the row writes the word being
+ * typed and one typed whole needs no row.
+ */
+const typeRows = (typed: string): SearchOperatorCompletion[] =>
+  SEARCH_OPERATOR_TYPES.flatMap((type) => {
+    const name = searchOperatorTypeNames(type).find((candidate) =>
+      startsWith(candidate, typed)
+    );
+    return name ? [valueRow('type', name)] : [];
+  });
 
 /**
  * The kinds the `type:` operators before the token being typed narrow the
- * search to, or undefined when they name none. Each `type:` must hold, so
- * the kinds are those every one names.
+ * search to, or undefined when they name none: an item has one type, so
+ * repeated ones are alternatives, read as one group, and a file type is a
+ * document's.
  */
 function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
   const token = searchTokenAtEnd(text) ?? '';
@@ -226,9 +248,10 @@ function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
     .map(
       (group) =>
         new Set(
-          group.values.flatMap((value) =>
-            value.kind === 'type' ? [value.type] : []
-          )
+          group.values.flatMap((value): SearchOperatorType[] => {
+            if (value.kind === 'type') return [value.type];
+            return value.kind === 'file-type' ? ['doc'] : [];
+          })
         )
     );
   if (named.length === 0) return undefined;
@@ -327,7 +350,10 @@ function offeredRows(
             ),
           ];
     return match(name)
-      .with('type', () => listed(name, SEARCH_OPERATOR_TYPES, value))
+      .with('type', () => [
+        ...typeRows(value),
+        ...listed(name, SEARCH_OPERATOR_FILE_TYPES, value),
+      ])
       .with('status', () =>
         listed(
           name,

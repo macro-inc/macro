@@ -32,4 +32,6 @@ export const AiFeature = {
   email_focus: 'email_focus',
   web_search: 'web_search',
   non_billable_agent_session: 'non_billable_agent_session',
+  routine_condition: 'routine_condition',
+  routine_code_upgrade: 'routine_code_upgrade',
 } as const;

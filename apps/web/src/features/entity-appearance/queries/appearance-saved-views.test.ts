@@ -35,7 +35,6 @@ vi.mock('@queries/client', () => ({
   },
 }));
 vi.mock('@queries/preview', () => ({ setPreviewAppearance: vi.fn() }));
-vi.mock('@queries/soup/cache', () => ({ getSoupEntityById: () => undefined }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => client,
 }));

@@ -7,4 +7,10 @@ export default {
   stoppedTitle: 'Calendar stopped syncing',
   stoppedContent: 'Reconnect {{email}} to show its events in Macro again.',
   stoppedAction: 'Reconnect',
+  // The device is in another time zone than the person's own.
+  timeZoneTitle: 'Update your time zone?',
+  timeZoneContent:
+    'This device is on {{device}} time. Your agents, routines and new events use {{current}} time.',
+  timeZoneAction: 'Use {{device}} time',
+  timeZoneSaveFailed: 'Could not save your time zone',
 };
