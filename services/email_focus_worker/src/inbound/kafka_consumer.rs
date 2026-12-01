@@ -13,8 +13,14 @@
 //! replays at most the last second of events, and one in flight then is lost
 //! like any failed classification. The backfill and the sweep that run when
 //! the worker starts pick those up, newest first.
+//!
+//! A consumer that has held no partition for [`UNASSIGNED_LIMIT`] stops the
+//! worker, which then restarts with a new client. librdkafka revokes every
+//! partition when its group session times out, as in a broker outage, and a
+//! client that then cannot find the group's coordinator again never rejoins;
+//! the worker has no other health check to replace it.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 
 use chrono::Utc;
 use email::domain::{
@@ -83,6 +89,38 @@ const MAX_CONCURRENT_CLASSIFICATIONS: usize = 16;
 /// read faster than the broker acknowledged commits, as it does working
 /// through a backlog, until the worker ran out of memory.
 const COMMIT_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How long the consumer may hold no partition before the worker stops, so it
+/// restarts. The group's one member holds all of `macro.email`'s partitions
+/// (two members share them during a deploy), and joining takes seconds, so a
+/// member without partitions this long has lost its group. More members than
+/// partitions would leave one idle and restarting.
+const UNASSIGNED_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+/// How often the consumer reads whether it holds partitions.
+const ASSIGNMENT_CHECK_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Resolves once `assigned_partitions` has read 0 on every check for
+/// [`UNASSIGNED_LIMIT`], with how long that was. A read that fails ends no
+/// run of empty reads, nor starts one.
+async fn lost_group(mut assigned_partitions: impl FnMut() -> Result<usize, Report>) -> Duration {
+    let mut checks = tokio::time::interval(ASSIGNMENT_CHECK_INTERVAL);
+    checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut unassigned_since = None;
+    loop {
+        let now = checks.tick().await;
+        match assigned_partitions() {
+            Ok(0) => {
+                let unassigned_for = now - *unassigned_since.get_or_insert(now);
+                if unassigned_for >= UNASSIGNED_LIMIT {
+                    return unassigned_for;
+                }
+            }
+            Ok(_) => unassigned_since = None,
+            Err(error) => tracing::warn!(error = ?error, "kafka assignment error"),
+        }
+    }
+}
 
 /// Start committing each assigned partition's position: one past the last
 /// event the loop received there. Partitions nothing was received from yet are
@@ -238,7 +276,8 @@ where
 /// Consume `macro.email` under the `email-focus` group until `shutdown`, which
 /// drops the classifications in flight. Receive and commit failures are logged
 /// and skipped, as in the activity consumer: a restart would only re-run the
-/// startup sweep.
+/// startup sweep. Fails once the consumer has held no partition for
+/// [`UNASSIGNED_LIMIT`], so the worker restarts.
 pub async fn run_focus_consumer<S, P, C, N, D, E>(
     brokers: &str,
     service: Arc<FocusService<S, P, C, N, D, E>>,
@@ -266,10 +305,21 @@ where
     let mut commits = tokio::time::interval(COMMIT_INTERVAL);
     commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut uncommitted = false;
+    let mut lost_group = pin!(lost_group(|| Ok(consumer.inner().assignment()?.count())));
+    let mut unassigned_for = None;
     loop {
         let message = tokio::select! {
             biased;
             () = shutdown.cancelled() => break,
+            stalled_for = &mut lost_group => {
+                tracing::error!(
+                    unassigned_for_s = stalled_for.as_secs(),
+                    group = EmailFocusGroup::GROUP_NAME,
+                    "email focus consumer lost its group; stopping the worker so it restarts"
+                );
+                unassigned_for = Some(stalled_for);
+                break;
+            }
             _ = commits.tick(), if uncommitted => {
                 uncommitted = !commit_read(&consumer);
                 continue;
@@ -311,5 +361,11 @@ where
         commit_read(&consumer);
     }
     classifications.shutdown().await;
-    Ok(())
+    match unassigned_for {
+        Some(unassigned_for) => Err(rootcause::report!(
+            "the email focus consumer held no partition for {} s; stopping so the worker restarts",
+            unassigned_for.as_secs()
+        )),
+        None => Ok(()),
+    }
 }
