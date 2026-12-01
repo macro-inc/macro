@@ -96,7 +96,7 @@ fi
 echo "$head" > "$boot_head"
 finish rollback
 
-# The image's packages, installed from the starter agent's bun.lock. A lock
+# The image's packages, installed from the teammate package's bun.lock. A lock
 # that differs because the image was updated is adopted (committed, so the
 # runtime pushes it); one that differs because the agent changed its
 # dependencies fails the boot, which rolls back: new packages need a new
