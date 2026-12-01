@@ -9,10 +9,11 @@ Until that finishes, the stack runs two vaults:
 
 - **Legacy** (`index.ts`, the table below): the main account's shared VPC. It
   still serves DSS through `openbao-dev.macro-internal.com`.
-- **Replacement** (`vault.ts`, "OpenBao account vault"): its own VPC, cluster,
-  EFS and seal key in the OpenBao account, reached through PrivateLink. It
-  starts empty; dev Passwords data is not carried over ("Moving the vault to
-  the OpenBao account").
+- **Replacement** (`vault.ts`, "OpenBao account vault"): a Raft cluster of EC2
+  nodes with EBS volumes, in its own VPC in the OpenBao account, reached
+  through PrivateLink. It is the shape prod uses too, so dev and prod differ
+  only in stack config. It starts empty; dev Passwords data is not carried
+  over ("Moving the vault to the OpenBao account").
 
 | Piece | Choice |
 | --- | --- |
@@ -67,39 +68,163 @@ no NAT or internet gateway removes that rule.
 
 ## OpenBao account vault
 
+One code path for every environment: `vault.ts` reads its shape from stack
+config (`topology.ts`), and nothing branches on the stack name.
+
+| Setting | Meaning | dev | prod (proposed) |
+| --- | --- | --- | --- |
+| `openbao:deployRoleArn` | The bootstrap's deploy role Pulumi assumes | `openbao-deploy-dev` | `openbao-deploy-prod` |
+| `openbao:hostname` | The name DSS calls; the ACM certificate covers it | `openbao-dev.macro-internal.com` | `openbao.macro-internal.com` |
+| `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
+| `openbao:instanceType` | x86_64 Nitro type (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
+| `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
+
+There is no `Pulumi.prod.yaml` yet: `index.ts` still builds the legacy vault and
+refuses any stack but `dev`. Prod gets the file, with the values above, once the
+legacy vault is removed (step 5 below).
+
 | Piece | Choice |
 | --- | --- |
-| Account | `macro-openbao`. Pulumi keeps the operator's main-account credentials and assumes `openbao:deployRoleArn` (`openbao-deploy-dev`) for this side; that provider tags everything `openbao:env=dev`. Roles live under `/openbao/dev/` with the `openbao-boundary-dev` permissions boundary, as the account bootstrap requires |
-| Network | VPC `10.89.0.0/16` (`network.ts`), two private subnets placed by zone ID (`use1-az6`, `use1-az1`) so they match DSS's subnets across accounts. No internet or NAT gateway; the account's SCPs deny both. Private-DNS endpoints for `ecr.api`, `ecr.dkr`, `logs`, `kms`, `ssmmessages` that admit only this account's principals, and an S3 gateway endpoint that only reads ECR's layer bucket. The KMS and Logs endpoints also reach only this account's resources. A Route 53 Resolver DNS Firewall answers only `amazonaws.com` names, so data can't leave as DNS queries |
-| Egress | Task egress only to those endpoints, the S3 prefix list, its EFS and its NLB; no `0.0.0.0/0` |
-| Server | The same image, pushed to this account's ECR `openbao-dev`; service `openbao-dev` on its own cluster `openbao-dev` |
-| Storage, seal, backup | A fresh EFS volume, a seal key (`alias/openbao-dev`), and an AWS Backup vault, all in this account and all `protect` + `retainOnDelete` |
-| TLS and access | Internal NLB with a TLS listener (an ACM certificate for the same name, validated in the main account's zone). It is a VPC endpoint service that only the main account may connect to, with acceptance required. The one accepted endpoint is in the shared VPC, and its security group admits only the document storage service |
-| Logs | Log group `openbao-dev`, subscribed to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-dev` |
-| Alarms | ECS deployment failure and no healthy target, to the SNS topic `openbao-alarms-dev` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet |
+| Account | `macro-openbao`. Pulumi keeps the operator's main-account credentials and assumes `openbao:deployRoleArn` for this side; that provider tags everything `openbao:env=<stack>`. Roles live under `/openbao/<stack>/` with the `openbao-boundary-<stack>` permissions boundary, as the account bootstrap requires |
+| Nodes | `nodeCount` one-instance Auto Scaling groups `openbao-<stack>-<n>`, node `n` in zone `n mod 3`, so three nodes span three zones. Each instance runs Amazon Linux 2023 from a pinned AMI (`AMI_ID` in `vault.ts`), IMDSv2 only, with an encrypted root volume. Groups replace an instance that fails EC2 status checks, never one that is only sealed |
+| Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB, `protect` + `retainOnDelete`). The volume outlives instances: a replacement attaches it at boot and rejoins with the same Raft identity |
+| Server | Docker runs our ECR image `openbao-<stack>` by digest (the same `image/Dockerfile` as the legacy vault) with host networking under the systemd unit `openbao`. First boot installs Docker from the Amazon Linux repository, at the version the pinned AMI's release locks |
+| Joining | `retry_join` with `auto_join` over the EC2 API: every node looks for instances tagged `openbao-cluster=openbao-<stack>` and joins the leader over verified TLS |
+| Seal | `awskms` through the `kms-aws` plugin baked into the image, sha256-checked before each launch; key `alias/openbao-<stack>`, rotation on, `protect` + `retainOnDelete`; only the node role may use it |
+| TLS | End to end. DSS reaches the NLB's TLS listener (ACM certificate for `hostname`, TLS 1.2+/1.3 policy); the NLB reaches each node over TLS (HTTPS health checks); nodes verify each other when joining. The nodes share one certificate for `node.openbao.internal` from a private CA that exists only in Pulumi state; its key reaches nodes through the SSM SecureString `/openbao/<stack>/node-tls-key`, never user data. Raft on port 8201 adds OpenBao's own mutual TLS |
+| Health | NLB target health is `/v1/sys/health?standbyok=true`: the active node and standbys (which forward) are in rotation; sealed, uninitialized and unjoined nodes are not |
+| PrivateLink | The NLB is a VPC endpoint service only the main account may connect to, with acceptance required. The one accepted endpoint is in the shared VPC (zones a, b and c), and its security group admits only the document storage service |
+| Network | VPC from `vpcCidr` (`network.ts`), one private subnet per zone in `ZONES`, placed by zone ID (`use1-az6`, `use1-az1`, `use1-az2`) so they match DSS's subnets across accounts. No internet or NAT gateway; the account's SCPs deny both. Private-DNS endpoints for `ecr.api`, `ecr.dkr`, `logs`, `kms`, `ec2`, `ssm`, `ssmmessages` and `ec2messages`, which admit only this account's principals (KMS and Logs also only its resources), and an S3 gateway endpoint that only reads ECR's layer bucket and the Amazon Linux repository. A Route 53 Resolver DNS Firewall answers only `amazonaws.com` names |
+| Egress | Nodes reach only their peers (8200, 8201), those endpoints, the S3 prefix list and their own NLB; no `0.0.0.0/0` |
+| Access | AWS Systems Manager Session Manager; no SSH key, no port 22 |
+| Backup | AWS Backup vault `openbao-<stack>` (`protect` + `retainOnDelete`): daily EBS snapshots of every node's volume at 05:00 UTC, kept 14 days |
+| Logs | Docker's `awslogs` driver writes server and audit logs (one stream per node) to the log group `openbao-<stack>` (30 days), which subscribes to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-<stack>` |
+| Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without a running instance, to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
 
-Operators reach it the same way as the legacy vault ("Operator tunnel"),
-signed in to `macro-openbao` with the `OpenBaoOperator` permission set. It
-may start ECS Exec and SSM sessions only on the `openbao-dev` cluster and its
-tasks, so keep that cluster name. Take the values from
-`pulumi stack output account --json`:
-`clusterName`, and `loadBalancerDnsName` as the tunnel's remote host. Use local
-port 28443 for this vault, so both tunnels can be open at once.
+Take operator values from `pulumi stack output account --json`: `nodes`
+(each node's ID, zone, volume and group), `loadBalancerDnsName` and
+`nodeCaCertificatePem`.
+
+### Image choice
+
+Nodes keep ECR and Docker instead of installing the OpenBao binary on the host:
+the image is already pinned by digest, the seal plugin inside it is checked by
+sha256 on every launch, and the legacy vault runs the very same build. Docker's
+`awslogs` driver ships the logs without a CloudWatch agent, and nothing is
+fetched at runtime except through the ECR and S3 endpoints.
+
+### Account bootstrap needs
+
+Before the first `pulumi up`, the account bootstrap must give the deploy role
+and the operators what this shape uses:
+
+- **Deploy role:** EC2 launch templates, instances, EBS volumes, Auto Scaling
+  groups (and the Auto Scaling service-linked role), instance profiles with
+  `iam:PassRole` on `/openbao/<stack>/*`, SSM parameters under
+  `/openbao/<stack>/`, plus what the stack already creates.
+- **Permissions boundary:** must allow what the node role's policy grants: the
+  Session Manager actions, `ec2:DescribeInstances`, `ec2:AttachVolume`,
+  `ssm:GetParameter`, `kms:Decrypt`/`kms:CreateGrant` through SSM and EC2, the
+  ECR pull, and CloudWatch Logs writes, plus the seal key's KMS actions.
+- **Operators (`OpenBaoOperator`):** `ssm:StartSession` on instances tagged
+  `openbao-cluster=openbao-<stack>` (with the port-forwarding documents), and
+  `autoscaling:Describe*`. Rolling a node also needs
+  `autoscaling:TerminateInstanceInAutoScalingGroup` on the node groups. The
+  previous ECS Exec grants on the `openbao-dev` cluster can go.
+
+### Reaching a node
+
+```sh
+instance=$(aws autoscaling describe-auto-scaling-groups \
+  --auto-scaling-group-names openbao-dev-0 \
+  --query 'AutoScalingGroups[0].Instances[0].InstanceId' --output text)
+aws ssm start-session --target "$instance"     # a shell; then:
+sudo docker exec openbao bao status             # BAO_ADDR and the CA are set
+```
+
+The operator tunnel to the verified HTTPS origin works as for the legacy vault
+("Operator tunnel"), through a node instead of the task: target
+`$instance`, host `loadBalancerDnsName`, and local port 28443 so both tunnels
+can be open at once.
+
+### Initializing the account vault
+
+Once, on any one node: forward its port 8200 and run the init from
+"First deploy and init" step 4 against it. The node's certificate is for
+`node.openbao.internal`, so pass that name and the CA:
+
+```sh
+pulumi stack output account --json | jq -r .nodeCaCertificatePem > /tmp/openbao-ca.pem
+aws ssm start-session --target "$instance" \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8200"],"localPortNumber":["28200"]}'
+# in another shell, the step 4 commands with:
+bao operator init -address=https://127.0.0.1:28200 \
+  -ca-cert=/tmp/openbao-ca.pem -tls-server-name=node.openbao.internal \
+  -recovery-shares=1 -recovery-threshold=1 -format=json > "$init"
+```
+
+The other nodes join within a minute. `bao operator raft list-peers` (with the
+root token) shows every node as a voter.
+
+### Rolling the nodes
+
+Pulumi never replaces a running node: a new AMI, instance type, certificate or
+server config only creates a new launch template version. Apply it one node at
+a time (explicit permission each time):
+
+1. Check `bao operator raft autopilot state`: `healthy`, and
+   `failure_tolerance` at least 1 (with one node, rolling is an outage of a
+   few minutes).
+2. Pick a standby. Terminate its instance without lowering the group's size:
+
+   ```sh
+   aws autoscaling terminate-instance-in-auto-scaling-group \
+     --instance-id <id> --no-should-decrement-desired-capacity
+   ```
+
+   The group launches a replacement from the latest template; it waits for the
+   volume, attaches it and rejoins.
+3. Wait for autopilot to report `healthy` again, then the next standby.
+4. `bao operator step-down` on the leader, and roll it last.
+
+Never rename a node group or change `ZONES` order: either moves a protected
+volume and blocks the deploy.
+
+### Account vault backups and restore
+
+EBS snapshots are crash-consistent and Raft's store is crash-safe, so any one
+node's snapshot holds the whole vault as of its last commit. To restore after
+losing data (explicit permission; the seal key must still exist):
+
+1. Set every node group to 0 (`aws autoscaling update-auto-scaling-group
+   --auto-scaling-group-name <group> --min-size 0 --desired-capacity 0`).
+2. Restore one node's recovery point to a new volume in that node's zone, and
+   with a temporary helper instance (or by hand in a session) copy its
+   contents over that node's volume.
+3. On that node, before starting it, write
+   `/var/lib/openbao/data/raft/peers.json` naming only itself, so it comes back
+   as a one-node cluster. Wipe the other nodes' volumes (`data/`).
+4. Scale the groups back to 1, that node first. The others join it as new
+   peers.
+
+Scheduled Raft snapshots to an object-locked bucket are the planned primary
+backup ("Prod later").
 
 ## Moving the vault to the OpenBao account (once)
 
-Raft data can't move accounts: the EFS volume stays in its account, and the
-seal key wrapping the vault's root key is the main account's. OpenBao can't
+Raft data can't move accounts: the legacy EFS volume stays in its account, and
+the seal key wrapping the vault's root key is the main account's. OpenBao can't
 migrate from one AWS KMS seal to another. Dev Passwords data is disposable, so
 the replacement starts empty and nothing is copied: every dev team's items and
 TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
 1. **Deploy** this stack (`pulumi up --stack macro-inc/dev`). It creates the
    replacement and keeps the legacy service, storage and DNS record in place.
-2. **Initialize** the replacement through a port-forward to its port 8200, as
-   in "First deploy and init" below. Upload the values to Doppler `openbao/dev`
-   as `OPENBAO_ACCOUNT_ROOT_TOKEN` and `OPENBAO_ACCOUNT_RECOVERY_KEY`, next to
-   the legacy ones.
+2. **Initialize** the replacement once, on any one node ("Initializing the
+   account vault"). Upload the values to Doppler `openbao/dev` as
+   `OPENBAO_ACCOUNT_ROOT_TOKEN` and `OPENBAO_ACCOUNT_RECOVERY_KEY`, next to the
+   legacy ones. The other nodes join it by themselves.
 3. **Provision** the dev teams on the replacement with
    `infra/openbao/provision.py --connect 127.0.0.1:28443` and its root token
    ([procedure](../../openbao/README.md)).
@@ -108,7 +233,9 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    check from DSS's network that the name resolves to the replacement.
 5. **Remove the legacy vault** in a follow-up change. Its seal key, EFS volume
    and backup vault are `protect` + `retainOnDelete`: unprotect them in state,
-   drop them from the code, and delete them by hand only when asked.
+   drop them from the code, and delete them by hand only when asked. The same
+   change drops `index.ts`'s dev-only guard, so prod can follow with only a
+   `Pulumi.prod.yaml`.
 
 ## First deploy and init (once)
 
@@ -185,8 +312,8 @@ and JWT roles through the operator tunnel, with the same logic as the local
 bootstrap; [its README](../../openbao/README.md) has the procedure. Only
 explicitly provisioned teams work, because creating a team does not create its
 namespace: each new team needs its own run. Its JWT roles allow no clock
-leeway, so DSS and the vault must keep synchronized clocks (Fargate uses Amazon
-Time Sync).
+leeway, so DSS and the vault must keep synchronized clocks (Fargate and the
+account vault's Amazon Linux nodes both use Amazon Time Sync).
 
 The document storage service's dev Doppler config holds `OPENBAO_ADDRESS`,
 `PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` together; it refuses a
@@ -218,6 +345,9 @@ account are the record of who signed.
 
 ## Backups
 
+The legacy vault's; the account vault's are in "Account vault backups and
+restore".
+
 The daily AWS Backup job copies files while OpenBao may be writing Raft data, so
 a recovery point can be inconsistent. That is acceptable for dev. Before a backup
 you depend on (an upgrade, a risky change), stop the task first, then scale back
@@ -233,6 +363,8 @@ aws ecs update-service --cluster "$cluster" --service openbao --desired-count 1
 ```
 
 ## Restore
+
+The legacy vault's, from its EFS backups.
 
 1. Scale the service to 0 (see above).
 2. In AWS Backup, restore the recovery point to **this** file system with an
@@ -252,14 +384,13 @@ aws ecs update-service --cluster "$cluster" --service openbao --desired-count 1
 
 ## Prod later
 
-Not built. A separate design decides the rest, but one thing is fixed: prod is
-created in the OpenBao account and never migrated, because a vault's data
-can't move between accounts or seal keys.
+Prod runs the account vault's code with its own stack config ("OpenBao account
+vault"), created in the OpenBao account and never migrated, because a vault's
+data can't move between accounts or seal keys. Still to build, for every
+environment alike:
 
-- **Cluster:** 3-node HA Raft on EC2 with EBS across three AZs (`retry_join`
-  by tag); Raft on network storage is not recommended beyond dev.
-- **TLS:** end to end: node certificates, an HTTPS target group, and TLS on
-  `cluster_addr`.
+- **Seal key:** a multi-Region key with a replica in a second region (only
+  settable at creation, so before prod's first deploy).
 - **Backup:** scheduled `bao operator raft snapshot save` to a versioned,
   object-locked bucket, a tested restore, and cross-region copies of the backups
   and the KMS key.
@@ -269,9 +400,8 @@ can't move between accounts or seal keys.
   team creation.
 - **Key rotation:** roles that trust the old and new signing keys together
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
-- **Account:** the vault and its seal key join the JWT signing key in the
-  OpenBao account, with CloudTrail alarms on `Sign` volume and on any other
-  caller.
+- **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
+  the JWT signing key.
 - **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
 - **Monitoring:** telemetry to Grafana/Datadog; seal, leader, and Raft-commit
   alerts; audit logs retained in immutable storage.

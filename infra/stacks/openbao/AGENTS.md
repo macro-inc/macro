@@ -2,11 +2,12 @@
 
 ## What it is
 
-Hosted OpenBao for Passwords, dev only. It runs as one Fargate task with Raft
-on EFS. Two vaults exist during the move to the `macro-openbao` account: the
-legacy one in the main account's shared VPC behind an internal ALB, which still
-serves DSS, and its replacement in the OpenBao account, behind an NLB that DSS
-reaches through PrivateLink. `README.md` is the operations
+Hosted OpenBao for Passwords, dev only for now. Two vaults exist during the
+move to the `macro-openbao` account: the legacy one, a Fargate task with Raft on
+EFS in the main account's shared VPC behind an internal ALB, which still serves
+DSS; and its replacement in the OpenBao account, a Raft cluster of EC2 nodes on
+EBS behind an NLB that DSS reaches through PrivateLink. The replacement is also
+prod's shape: environments differ only in stack config. `README.md` is the operations
 guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 
 ## Start here
@@ -14,31 +15,48 @@ guide; [the Pulumi rule](../../../.agents/rules/infra/pulumi.md) covers deploys.
 - `index.ts`: the legacy vault, which creates the `AccountVault` component.
 - `vault.ts`: the replacement in the OpenBao account, plus its main-account
   pieces (PrivateLink endpoint, certificate validation, logs destination).
+- `topology.ts`: the replacement's stack config (`openbao:nodeCount`,
+  `instanceType`, `hostname`, `vpcCidr`), validated.
+- `node-bootstrap.ts`: a node's first-boot user data (volume, TLS, Docker,
+  systemd unit).
 - `account.ts`: the OpenBao account ID and the one provider for it
   (`openbaoAccount`). Every file creating resources there imports it.
 - `network.ts`: the replacement's VPC and AWS endpoints.
 - `constants.ts`: names and ports both vaults share.
 - `jwt-signing-key.ts`: the KMS key DSS signs its ES256 OpenBao logins with, in
   the OpenBao account.
-- `server-config.ts`: the server HCL. Keep its request duration, Raft layout
+- `server-config.ts`: the server HCL, legacy and per node. Keep its request duration, Raft layout
   and audit device in step with the Passwords local OpenBao config.
 - `image/Dockerfile`: our image, upstream OpenBao plus the AWS KMS seal plugin.
 
 ## Checks
 
-From `infra/`: `bun run check`, `bunx biome check stacks/openbao`;
-`pulumi preview --stack macro-inc/dev` from this directory.
+From `infra/`: `bun run check` (or `bun run test:openbao`), `bunx biome check
+stacks/openbao`; `pulumi preview --stack macro-inc/dev` from this directory.
+Run each `*.test.ts` in its own `bun test` process, as `test:openbao` does: they
+set Pulumi mocks and module mocks globally.
 
 ## Gotchas
 
-- Never let two tasks open the Raft volume. Keep the stop-then-start deployment
-  (`minimumHealthyPercent: 0`, `maximumPercent: 100`). Replacing a task briefly
-  interrupts service for that vault.
+- Legacy vault: never let two tasks open the Raft volume. Keep the
+  stop-then-start deployment (`minimumHealthyPercent: 0`, `maximumPercent:
+  100`). Replacing a task briefly interrupts service for that vault.
+- Account vault: never branch on the stack name; a difference between
+  environments is a `topology.ts` setting in `Pulumi.<stack>.yaml`.
+- Account vault nodes are rolled by hand, one at a time (README "Rolling the
+  nodes"). Never let Pulumi replace node instances or groups: don't rename a
+  group, reorder or remove `ZONES`, or move a volume's zone. Node volumes are
+  `protect` + `retainOnDelete`.
+- Nothing secret goes in user data (anyone who can describe the instance reads
+  it); the node TLS key comes from its SSM SecureString. Keep the AMI pinned by
+  ID and instance types x86_64 Nitro.
 - The seal key policy is the only grant on that key; don't add IAM policies for
   it. Losing the key makes every backup unreadable, so it stays `protect` +
   `retainOnDelete`.
-- The health check asks for `uninitcode=200` so the first deploy settles before
-  init (ALB matchers stop at 499); a sealed vault (503) must stay unhealthy.
+- The legacy health check asks for `uninitcode=200` so the first deploy
+  settles before init (ALB matchers stop at 499). The account vault's asks for
+  `standbyok=true` only, and its groups use EC2 health, so an uninitialized or
+  sealed node leaves rotation without being replaced.
 - The JWT key lives in the OpenBao AWS account behind the provider that assumes
   `openbao:deployRoleArn`; never create it with the default (main-account)
   provider. Only the document storage task role may `kms:Sign` with it, and only
@@ -51,7 +69,7 @@ From `infra/`: `bun run check`, `bunx biome check stacks/openbao`;
 - OpenBao 2.7 has no built-in AWS KMS seal. `image/Dockerfile` copies the
   `kms-aws` plugin from its digest-pinned image into `/usr/lib/openbao/plugins`;
   `server-config.ts` runs it by `command` and checks its sha256. Never turn on
-  `plugin_auto_download` or pull anything at runtime: the task needs only AWS
+  `plugin_auto_download` or pull anything at runtime: the server needs only AWS
   APIs. On a version bump, update the image digests in the Dockerfile and the
   linux_amd64 sha256 from the official openbao/openbao-plugins release together.
 - No `withTelemetry`: its sidecars pull from Docker Hub and public ECR and send
@@ -69,7 +87,7 @@ From `infra/`: `bun run check`, `bunx biome check stacks/openbao`;
   `path: ROLE_PATH` and `permissionsBoundary`, and each name includes the
   environment: the deploy role can create nothing else. Never add an internet
   or NAT gateway (the SCPs deny them anyway) or a `0.0.0.0/0` rule; a new AWS
-  API the task calls gets an endpoint in `network.ts`. Keep the endpoints'
+  API a node calls gets an endpoint in `network.ts`. Keep the endpoints'
   `aws:PrincipalAccount` policies and the DNS firewall's AWS-only allowlist:
   they stop data leaving through another account's credentials or through DNS.
 - DSS's PrivateLink endpoint admits only the document storage service. The NLB
