@@ -1,4 +1,5 @@
 use super::*;
+use agent_credentials::FakeAgentCreators;
 use hosted_runtimes::domain::ids::ComputerId;
 use macro_user_id::cowlike::CowLike;
 use team_agents::domain::admission::AgentAccountFacts;
@@ -61,10 +62,11 @@ fn directory(
     facts: Option<AgentAccountFacts>,
     down: bool,
     live: bool,
-) -> AdmittedAgentDirectory<FakeAccounts, FakeComputers> {
+) -> AdmittedAgentDirectory<FakeAccounts, FakeComputers, FakeAgentCreators> {
     AdmittedAgentDirectory::new(AgentAdmission::new(
         FakeAccounts { facts, down },
         FakeComputers { live },
+        FakeAgentCreators::default(),
     ))
 }
 
@@ -127,4 +129,31 @@ async fn a_failed_admission_read_is_unavailable() {
     let outcome = directory(None, true, true).resolve(&agent).await;
 
     assert!(matches!(outcome, Err(Error::Unavailable)));
+}
+
+#[tokio::test]
+async fn an_agent_whose_creator_is_deleted_is_owned_by_its_team_owner() {
+    let agent = user("macro|sam-rivera-abc123@agents.macro.invalid");
+    let facts = AgentAccountFacts {
+        team_id: TEAM,
+        is_agent: true,
+        member: true,
+        created_by: None,
+        created_by_is_agent: false,
+    };
+    let mut creators = FakeAgentCreators::default();
+    creators.set(agent.clone(), user("macro|owner@example.com"));
+    let directory = AdmittedAgentDirectory::new(AgentAdmission::new(
+        FakeAccounts {
+            facts: Some(facts),
+            down: false,
+        },
+        FakeComputers { live: true },
+        creators,
+    ));
+
+    let listed = directory.resolve(&agent).await.unwrap().unwrap();
+
+    assert_eq!(listed.owner_user_id.as_ref(), "macro|owner@example.com");
+    assert_eq!(listed.team_id, TeamId(TEAM));
 }

@@ -265,7 +265,8 @@ Postgres stores metadata; values stay in OpenBao. Admission checks current human
 account classification and membership, including session-shaped agent accounts.
 Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, the
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
-human creator, live computer), read from the primary pool on every call.
+human creator or, once it is deleted, the team owner; live computer), read from
+the primary pool on every call.
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

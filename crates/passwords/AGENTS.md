@@ -158,8 +158,9 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   errors surface only after admission.
 - The directory is `team_agents` admission, composed in document_storage_service
   (`outbound/agent_directory.rs`): an admitted agent teammate is enabled with a
-  live computer, on its own team, owned by its human creator; a failed read is
-  `Unavailable` (`503`), never admission.
+  live computer, on its own team, owned by its creator or, once the creator's
+  account is deleted, its team's owner (as the teammates rollout); a failed
+  read is `Unavailable` (`503`), never admission.
 - Human review routes require the reviewer's own snapshot of both keys; request
   event delivery, like the other vault jobs, evaluates no flags.
 - Use requires `G && (C || A)`: a current Agent grant, plus creator attribution or
@@ -198,8 +199,8 @@ those tags and a code-mode catalog entry.
 - **Prerequisites:** the agent's own user API key (code-mode credentials,
   `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-passwords-v1` and
   `enable-agent-vault` on its responsible human's account; admission as an agent
-  teammate (`team_agents`: its team, a human creator, a live computer); and a
-  fresh UUIDv7 wake per wake, never reused.
+  teammate (`team_agents`: its team, a human who answers for it, a live
+  computer); and a fresh UUIDv7 wake per wake, never reused.
 - **Vault first:** on a sign-in wall or a missing credential, `vault.search(query)`
   before asking a person. It lists team-shared items, items granted to the agent and
   items it created, metadata only. An item neither shared with the team nor granted to

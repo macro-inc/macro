@@ -198,4 +198,4 @@ The agent's account appears only as a hash.
   team's owner decides. A missing row, an unreachable flag service, or the
   flag off all mean off.
 - `enable-agent-vault`: the secrets capability, with `enable-passwords-v1`.
-  The vault reads both on the agent's creator, like the rest.
+  The vault reads both on the agent's creator (or team owner), like the rest.

@@ -1106,6 +1106,7 @@ async fn run_server() -> anyhow::Result<()> {
                             db.clone(),
                         ),
                         hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                        agent_credentials::rollout::PgAgentCreators::new(db.clone()),
                     ),
                 ),
             ),
