@@ -24,13 +24,17 @@ use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, Deployme
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
+use hosted_runtimes::domain::operator::ReleaseRollout;
 use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
 use hosted_runtimes::outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
 use hosted_runtimes::outbound::firecracker_fleet;
 use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
-use hosted_runtimes::outbound::pg::{PgComputerAgents, PgComputerRepo, PgEffectSignals};
+use hosted_runtimes::outbound::pg::{
+    PgComputerAgents, PgComputerRepo, PgEffectSignals, PgReleaseChannels,
+};
+use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
@@ -71,6 +75,9 @@ const MOVE_TICK: Duration = Duration::from_secs(5);
 /// An image upgrade advances one step per pass; a step can wait on a
 /// host's system disk replacement (a shutdown and a boot).
 const IMAGE_UPGRADE_TICK: Duration = Duration::from_secs(10);
+/// Each release channel's rollout starts updates and reads their outcomes
+/// once per pass; an update itself takes minutes.
+const RELEASE_ROLLOUT_TICK: Duration = Duration::from_secs(30);
 /// How often expiry notices are checked.
 const CLAUDE_SIGN_IN_TICK: Duration = Duration::from_secs(60);
 /// How often every awake computer's harnessd status is read, catching a
@@ -101,6 +108,32 @@ pub type Operator = ComputerOperator<
     SystemClock,
     team_agents::outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
 >;
+
+/// The release rollout pass over MacroDB and the teammate runtime bucket,
+/// which holds both the release catalog and the bundles it presigns.
+pub type Rollout = ReleaseRollout<
+    PgReleaseChannels,
+    PgComputerRepo,
+    S3RuntimeReleaseCatalog,
+    S3RuntimeReleaseCatalog,
+    SystemClock,
+>;
+
+/// The release rollout pass, reading `TEAMMATE_RUNTIME_BUCKET` in the
+/// process's AWS region.
+pub(crate) async fn release_rollout(config: &Config, pool: &PgPool) -> anyhow::Result<Rollout> {
+    let catalog = S3RuntimeReleaseCatalog::from_client(
+        macro_aws_config::s3_client().await,
+        config.teammate_runtime_bucket.clone(),
+    );
+    Ok(ReleaseRollout::new(
+        PgReleaseChannels::new(operator_pool(pool)),
+        PgComputerRepo::new(operator_pool(pool), config.computer_billing_policy()?),
+        catalog.clone(),
+        catalog,
+        SystemClock,
+    ))
+}
 
 /// How long a screen waits for its hibernated computer to wake before it
 /// tries anyway: Xvnc is up well before macrod dials.
@@ -375,7 +408,8 @@ fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls
 }
 
 /// Whether image upgrades run in `environment`: development only, until a
-/// production rollout is approved.
+/// production rollout is approved. Runtime updates and release rollouts run
+/// everywhere: release channel rows decide what rolls where.
 fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
     matches!(environment, macro_env::Environment::Develop)
 }
@@ -391,6 +425,7 @@ enum Pass {
     Moves,
     ImageUpgrade,
     RuntimeUpdate,
+    ReleaseRollout,
     ClaudeSignIns,
     ClaudeStatus,
 }
@@ -404,6 +439,7 @@ impl Pass {
             Self::Overcommit => OVERCOMMIT_TICK,
             Self::Moves => MOVE_TICK,
             Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
+            Self::ReleaseRollout => RELEASE_ROLLOUT_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
         }
@@ -429,32 +465,35 @@ pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
+    release_rollout: Rollout,
     effect_signals: PgEffectSignals,
     environment: macro_env::Environment,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
+    let release_rollout = Arc::new(release_rollout);
     let mut passes = vec![
         Pass::Effects,
         Pass::Timers,
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::RuntimeUpdate,
+        Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
     if image_upgrades_allowed(environment) {
         passes.push(Pass::ImageUpgrade);
-        passes.push(Pass::RuntimeUpdate);
     }
     for pass in passes {
         tracker.spawn(run_pass(
             pass,
             Arc::clone(&operator),
             Arc::clone(&claude_sign_ins),
+            Arc::clone(&release_rollout),
             effect_signals.clone(),
-            environment,
             shutdown.clone(),
         ));
     }
@@ -464,8 +503,8 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
+    release_rollout: Arc<Rollout>,
     effect_signals: PgEffectSignals,
-    environment: macro_env::Environment,
     shutdown: CancellationToken,
 ) {
     let mut interval = tokio::time::interval(pass.tick());
@@ -484,6 +523,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::Moves
                 | Pass::ImageUpgrade
                 | Pass::RuntimeUpdate
+                | Pass::ReleaseRollout
                 | Pass::ClaudeSignIns
                 | Pass::ClaudeStatus => std::future::pending().await,
             }
@@ -532,7 +572,13 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map(|_| ())
                     .map_err(anyhow::Error::from),
                 Pass::RuntimeUpdate => shutdown
-                    .run_until_cancelled(operator.advance_runtime_update(environment))
+                    .run_until_cancelled(operator.advance_runtime_update())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::ReleaseRollout => shutdown
+                    .run_until_cancelled(release_rollout.pass())
                     .await
                     .transpose()
                     .map(|_| ())
