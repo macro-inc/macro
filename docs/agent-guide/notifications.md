@@ -90,7 +90,10 @@ row is a history entry and browser or split back returns to the previous one;
 stepping with `j`/`k` and moving on from a done row replace the entry instead.
 On desktop, a new split shows the list beside its empty preview, like any
 split wider than 720px. In splits 720px wide or narrower the list fills the split until a
-row opens, which then fills it with **Back** (left arrow) returning to the list.
+row opens, which then fills it with **Back** (left arrow) returning to the list,
+as does pressing the bell on the app rail again; a calendar event shows Back in
+the Calendar's header. Wide, with the list hidden, the preview's top bar offers
+**Show navigation**.
 Previewing marks the row seen, including
 notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused

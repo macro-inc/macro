@@ -7,6 +7,7 @@ import {
 import { FloatRegionScope } from '@components/app/mobile/float-regions/FloatRegionScope';
 import { SplitHeaderContextMenu } from '@components/app/split-layout/components/SplitHeaderContextMenu';
 import { SplitPanelContext } from '@components/app/split-layout/context';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { Resize } from '@core/component/Resize';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -494,6 +495,11 @@ function Root(props: ViewShellRootProps) {
       },
     },
   };
+
+  // An item that has taken a narrow list's place goes back as Back does.
+  useListReturn(() =>
+    narrowList() === 'main' ? local.asideList?.onBack : undefined
+  );
 
   if (panel) {
     registerHotkey({

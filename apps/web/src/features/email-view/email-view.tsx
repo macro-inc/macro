@@ -20,6 +20,7 @@ import { t } from '@app/lib/i18n';
 import { SplitRouter } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { enableEmailWideSearch } from '@core/constant/featureFlags';
@@ -140,7 +141,22 @@ function DesktopEmailPanes(props: {
 }) {
   const panel = useSplitPanelOrThrow();
   const shell = useViewShell();
-  const { state, setState, list, source, openedFromList } = useEmailView();
+  const {
+    state,
+    setState,
+    list,
+    source,
+    openedFromList,
+    selectedThread,
+    composing,
+    closeThread,
+  } = useEmailView();
+  // Without the reading pane beside it, an open thread replaces the list.
+  useListReturn(() =>
+    shell.detail.placement() !== 'inline' && (selectedThread() || composing())
+      ? closeThread
+      : undefined
+  );
   const userId = useUserId();
   const wideSearchFlag = useFeatureFlag(enableEmailWideSearch);
   const recentSearches = createEmailSearchSuggestions({

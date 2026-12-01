@@ -96,6 +96,10 @@ export const ListNav = (props: ListNavProps) => {
         openWithSplit: layout.openWithSplit,
         referredFrom: 'sidebar',
       });
+    } else if (split) {
+      // A second press on the shown view leaves its open item for its list,
+      // as the item's Back does; at the list it changes nothing.
+      globalSplitManager()?.listReturns.returnToList(split.id);
     }
     globalSplitManager()?.returnFocus();
   };
