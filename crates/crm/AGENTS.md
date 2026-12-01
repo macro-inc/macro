@@ -448,6 +448,11 @@ tools/HTTP/GraphQL surfaces over them.
   15-second timeout as the name page: on Postgres 14, 108-180 ms for no match on
   a 20k-company team, 15-22 ms for a common term, 5-23 ms on a 1k team, and the
   unsearched list unchanged. Keep the predicate text identical in both files.
+  Before the repository, the service narrows a website address to its host
+  (`domain/company_search.rs`): it drops a scheme and a leading `www.`, and a
+  path or query from text that reads as an address, so web, SDK and agent
+  searches all match a pasted URL. The `ListCompanies` tool filters its own
+  fetched page with the same function (`retain_search`).
 
 - Company names/logos live in the global `crm_domain_directory`. Only the
   email pubsub workers carry a real `CompanyMetadataResolver`, using public
