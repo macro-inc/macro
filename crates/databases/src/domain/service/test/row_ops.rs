@@ -17,7 +17,7 @@ async fn row_inserts_updates_and_deletes_apply_together() {
     let doomed = insert_names(&seeded, &["Ana"]).await[0];
     let added = RowId::new();
 
-    let results = seeded
+    let applied = seeded
         .service
         .apply_row_ops(
             internal(seeded.database_id),
@@ -54,7 +54,8 @@ async fn row_inserts_updates_and_deletes_apply_together() {
         .await
         .expect("row ops apply under an internal receipt");
 
-    assert_eq!(results.len(), 3);
+    assert_eq!(applied.results.len(), 3);
+    assert!(!applied.changes.is_empty());
     assert_eq!(
         row_ids(&seeded.world, seeded.table_id),
         vec![seeded.row_id, added]
