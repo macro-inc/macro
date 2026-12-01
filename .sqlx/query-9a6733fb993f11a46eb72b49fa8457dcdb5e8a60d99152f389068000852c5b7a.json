@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT started_at, COALESCE(ended_at, $3) AS \"ended_at!\"\n            FROM computer_screen_drives\n            WHERE computer_id = ANY($1)\n              AND started_at < $3\n              AND (ended_at IS NULL OR ended_at > $2)\n            ORDER BY started_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "ended_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "9a6733fb993f11a46eb72b49fa8457dcdb5e8a60d99152f389068000852c5b7a"
+}

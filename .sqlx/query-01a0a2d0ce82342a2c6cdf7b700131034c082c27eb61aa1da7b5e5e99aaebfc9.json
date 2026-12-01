@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_wake\n                (id, agent_user_id, team_id, task_id, time_zone, first_seen_at, last_seen_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $6)\n            ON CONFLICT (id) DO UPDATE\n            SET last_seen_at = GREATEST(teammate_wake.last_seen_at, EXCLUDED.last_seen_at)\n            WHERE teammate_wake.agent_user_id = EXCLUDED.agent_user_id\n              AND teammate_wake.settled_at IS NULL\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "01a0a2d0ce82342a2c6cdf7b700131034c082c27eb61aa1da7b5e5e99aaebfc9"
+}

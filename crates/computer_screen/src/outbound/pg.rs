@@ -49,6 +49,93 @@ impl PgScreenRepo {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Take-overs that started or ended at or after `since`, oldest first, at
+    /// most `limit`: what an agent's work log shows of people driving it.
+    #[tracing::instrument(name = "computer_screen.drives_since", skip(self), err)]
+    pub async fn drives_since(
+        &self,
+        since: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<DriveRecord>, PgScreenError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, computer_id, user_id, started_at, ended_at, end_reason
+            FROM computer_screen_drives
+            WHERE started_at >= $1 OR ended_at >= $1
+            ORDER BY started_at
+            LIMIT $2
+            "#,
+            since,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(DriveRecord {
+                    id: row.id,
+                    computer_id: ComputerId::new_from_uuid(row.computer_id),
+                    driver: user_id(row.user_id)?,
+                    started_at: row.started_at,
+                    ended_at: row.ended_at,
+                    end_reason: row.end_reason,
+                })
+            })
+            .collect()
+    }
+
+    /// When people drove any of `computers` between `from` and `to`, so their
+    /// agents' brains were held: each take-over's start and end, an open one
+    /// ending at `to`. Teammate billing takes this time away from the agent's.
+    #[tracing::instrument(name = "computer_screen.drive_spans", skip_all, fields(computers = computers.len()), err)]
+    pub async fn drive_spans(
+        &self,
+        computers: &[ComputerId],
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<DriveSpan>, PgScreenError> {
+        let ids: Vec<Uuid> = computers.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query!(
+            r#"
+            SELECT started_at, COALESCE(ended_at, $3) AS "ended_at!"
+            FROM computer_screen_drives
+            WHERE computer_id = ANY($1)
+              AND started_at < $3
+              AND (ended_at IS NULL OR ended_at > $2)
+            ORDER BY started_at
+            "#,
+            &ids,
+            from,
+            to,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.started_at, row.ended_at))
+            .collect())
+    }
+}
+
+/// When a take-over started and ended (an open one ends at the read's end).
+pub type DriveSpan = (DateTime<Utc>, DateTime<Utc>);
+
+/// One take-over, as the audit keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveRecord {
+    /// The drive's audit row.
+    pub id: Uuid,
+    /// The computer driven.
+    pub computer_id: ComputerId,
+    /// Who drove.
+    pub driver: MacroUserIdStr<'static>,
+    /// When they took over.
+    pub started_at: DateTime<Utc>,
+    /// When it ended, if it has.
+    pub ended_at: Option<DateTime<Utc>>,
+    /// How it ended: `handBack`, `lapsed`, `refused` or `unpaused`.
+    pub end_reason: Option<String>,
 }
 
 /// A lease row as stored.

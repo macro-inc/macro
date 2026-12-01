@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT agent_user_id AS \"agent_user_id!\"\n            FROM teammate_wake\n            WHERE settled_at IS NULL\n              AND (finished_at IS NOT NULL OR last_seen_at <= $1)\n            GROUP BY agent_user_id\n            ORDER BY min(last_seen_at)\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent_user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "be778a64bf6eab8edce298872aed93f396b230621b724d0a2641681e08869ec1"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT first_seen_at, LEAST(last_seen_at, $2, first_seen_at + $3::interval) AS \"until!\"\n            FROM teammate_wake\n            WHERE agent_user_id = $1 AND settled_at IS NULL\n            ORDER BY first_seen_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first_seen_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "until!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Interval"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ed6ad57818f0f176ad0560195d82cd01fbed92b0043873a4b5f97012fddf5342"
+}

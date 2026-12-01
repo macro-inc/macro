@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_budget SET told_month = $2\n            WHERE agent_user_id = $1 AND told_month IS DISTINCT FROM $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac1ed004e5d6ab58cc5071ca0b884087231a4bcc563fc223ac1413350b3e77d2"
+}

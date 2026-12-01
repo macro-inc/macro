@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT started_at, ended_at\n            FROM teammate_wake_segment\n            WHERE agent_user_id = $1\n              AND tstzrange(started_at, ended_at) && tstzrange($2, $3)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3e8dc8fa0e2f1e5957b8646b7ed904f15a7d6e7e91ac38966312504c98edd68d"
+}
