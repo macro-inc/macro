@@ -1,5 +1,6 @@
 //! Waking an agent teammate's computer for something the teammate must hear
-//! about, such as mail (from the email service, through the internal route).
+//! about: a message or mention (from [`messages`], the `macro.messages`
+//! consumer) or mail (from the email service, through the internal route).
 //!
 //! - `POST /internal/computers/agents/{user_id}/wake` `{"cause": "mail_received"}`:
 //!   internal callers only (the internal API key). Answers 202
@@ -11,6 +12,8 @@
 //! messages costs one restore. Each wake runs in a task of its own: a caller
 //! that gives up (a timeout, a dropped request) never abandons a restore the
 //! operator already admitted.
+
+pub(crate) mod messages;
 
 #[cfg(test)]
 mod test;
