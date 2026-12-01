@@ -18,14 +18,14 @@ prost-types = { workspace = true }
 rustls = { workspace = true, features = ["std"] }
 sync_wrapper = { workspace = true, features = ["futures"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["net", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "time"] }
 tokio-rustls = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tonic = { workspace = true, features = ["channel", "codegen", "gzip", "router", "server", "zstd"] }
 tonic-health = { workspace = true }
 tonic-reflection = { workspace = true, features = ["server"] }
 tonic-types = { workspace = true }
-tower = { workspace = true, features = ["limit", "load-shed", "util"] }
+tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true, features = ["trace"] }
 tracing = { workspace = true }
 zeroize = { workspace = true }

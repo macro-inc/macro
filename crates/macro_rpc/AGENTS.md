@@ -39,7 +39,8 @@ code see only the trait. This crate is everything else.
   4. An `ErrorCodes` impl for the domain's error code.
   5. The service trait in domain types; the server adapter
      (`error_status`, `invalid_argument`, `caller_deadline` + `bounded` for
-     streams) registered with `ServerBuilder::add_service` and the
+     streams, `Draining` + `end_on_drain` for a stream as long as its
+     caller wants) registered with `ServerBuilder::add_service` and the
      descriptor set; the client implementing the trait with `unary` and
      `bidirectional`, marking only idempotent calls `Idempotent`.
   6. Apply `COMPRESSION` and message limits on both generated sides.
@@ -58,6 +59,13 @@ code see only the trait. This crate is everything else.
 - tonic answers its own timeout `CANCELLED`; this crate's deadline layer
   answers `DEADLINE_EXCEEDED`, and the client reads `CANCELLED` after its
   own deadline as a deadline too.
+- No per-connection concurrency limit or load shedding: a caller
+  multiplexes every call on one connection, so a limit would refuse its
+  short calls behind its long ones. `max_concurrent_streams` bounds a
+  connection; a service bounds its own expensive work.
+- A stop drains connections: calls in flight finish, so a stream that lasts
+  as long as its caller wants must end at `Draining` (`end_on_drain`), or
+  the stop waits on it.
 - A bidirectional call's outgoing stream is wrapped `Sync`; tonic's call
   future is not provably `Send` otherwise.
 - Tests that watch spans across the wire need a binary of their own

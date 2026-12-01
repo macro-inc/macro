@@ -5,13 +5,19 @@
 //! serving while up, not serving once it drains) and reflection (so
 //! `grpcurl` and `grpcui` need no `.proto`, and decode the error details).
 //! [`RpcServer`] serves HTTP/2 connections through one stack per
-//! connection: a span per call ([`crate::telemetry`]), load shedding
-//! (`UNAVAILABLE` beyond the per-connection concurrency limit, never a
-//! queue), and the server's deadline cap ([`crate::deadline`]).
+//! connection: a span per call ([`crate::telemetry`]) and the server's
+//! deadline cap ([`crate::deadline`]). There is no concurrency limit or
+//! load shedding: one caller usually multiplexes all its calls on one
+//! connection, so a per-connection limit would refuse its short calls
+//! behind its long ones; HTTP/2's `max_concurrent_streams` bounds a
+//! connection, and a service bounds its own expensive work.
 //!
 //! [`RpcServer::serve_tls`] is the mTLS accept loop: every handshake,
 //! connection and stream runs on the caller's `TaskTracker`, and a stop
-//! signal lets calls in flight finish. Compression and message limits are
+//! signal lets calls in flight finish. A stream that lasts as long as its
+//! caller wants (an exec) is ended by the stop signal instead, through
+//! [`Draining`] and [`end_on_drain`], so a stop never waits on it.
+//! Compression and message limits are
 //! the generated service's to set (its builder methods), with
 //! [`crate::COMPRESSION`].
 
@@ -41,10 +47,8 @@ pub struct ServerSettings {
     /// The longest a call may take to start answering, whatever deadline
     /// its caller sent: all of a unary call, the start of a stream.
     pub request_timeout: Duration,
-    /// Calls one connection may have starting at once; beyond it,
-    /// `UNAVAILABLE`.
-    pub concurrency_limit_per_connection: usize,
-    /// HTTP/2 streams one connection may have open.
+    /// HTTP/2 streams (calls) one connection may have open; a client
+    /// beyond it waits for one to end.
     pub max_concurrent_streams: u32,
     /// How often an idle connection is pinged.
     pub http2_keepalive_interval: Duration,
@@ -58,7 +62,6 @@ impl Default for ServerSettings {
     fn default() -> Self {
         Self {
             request_timeout: Duration::from_secs(600),
-            concurrency_limit_per_connection: 64,
             max_concurrent_streams: 256,
             http2_keepalive_interval: Duration::from_secs(20),
             http2_keepalive_timeout: Duration::from_secs(10),
@@ -244,11 +247,13 @@ impl RpcServer {
     ) where
         Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        let draining = Draining(shutdown.clone());
         let service = ServiceBuilder::new()
             .layer(crate::telemetry::server_layer())
-            .map_result(shed_as_unavailable)
-            .load_shed()
-            .concurrency_limit(self.settings.concurrency_limit_per_connection)
+            .map_request(move |mut request: http::Request<hyper::body::Incoming>| {
+                request.extensions_mut().insert(draining.clone());
+                request
+            })
             .layer(ServerDeadlineLayer::new(self.settings.request_timeout))
             .service(self.routes.clone());
 
@@ -276,20 +281,44 @@ impl RpcServer {
     }
 }
 
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
+/// On every request: cancelled once the server drains (its stop signal).
+#[derive(Debug, Clone)]
+pub struct Draining(CancellationToken);
 
-/// A call shed for load is answered `UNAVAILABLE` (the client may retry
-/// it); the stack below never fails otherwise. Never an error itself
-/// (`tower`'s `MapResult` wants the inner error type back).
-fn shed_as_unavailable(
-    result: Result<http::Response<tonic::body::Body>, BoxError>,
-) -> Result<http::Response<tonic::body::Body>, BoxError> {
-    Ok(result.unwrap_or_else(|error| {
-        let status = if error.is::<tower::load_shed::error::Overloaded>() {
-            tonic::Status::unavailable("the server is at its concurrency limit")
-        } else {
-            tonic::Status::internal(error.to_string())
-        };
-        status.into_http()
-    }))
+impl Draining {
+    /// The token of `request`'s server; `None` outside one (a test calling
+    /// an adapter directly).
+    pub fn of<Message>(request: &tonic::Request<Message>) -> Option<Self> {
+        request.extensions().get::<Self>().cloned()
+    }
+}
+
+/// `stream` until it ends or `draining` fires; then one `drained()` error,
+/// and the stream is dropped. For a stream that runs as long as its caller
+/// wants: a stop signal must not wait on it.
+pub fn end_on_drain<Item, Error, Inner>(
+    stream: Inner,
+    draining: Option<Draining>,
+    drained: fn() -> Error,
+) -> impl futures::Stream<Item = Result<Item, Error>> + Send
+where
+    Item: Send,
+    Error: Send,
+    Inner: futures::Stream<Item = Result<Item, Error>> + Send + Unpin,
+{
+    use futures::StreamExt;
+    futures::stream::unfold(Some(stream), move |stream| {
+        let draining = draining.clone();
+        async move {
+            let mut stream = stream?;
+            let Some(Draining(token)) = draining else {
+                let item = stream.next().await?;
+                return Some((item, Some(stream)));
+            };
+            tokio::select! {
+                item = stream.next() => Some((item?, Some(stream))),
+                () = token.cancelled() => Some((Err(drained()), None)),
+            }
+        }
+    })
 }

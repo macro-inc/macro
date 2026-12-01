@@ -18,7 +18,8 @@
 //!   sides, for a whole stream as well as a unary call.
 //! - [`convert`]: small helpers for proto ↔ domain conversions.
 //! - [`server`]: mTLS, health, reflection, compression, limits, keepalive,
-//!   load shedding and tracing, on an accept loop a `TaskTracker` tracks.
+//!   and tracing, on an accept loop a `TaskTracker` tracks, ending
+//!   caller-long streams when it drains.
 //! - [`client`]: the pinned-certificate mTLS channel, deadlines, trace
 //!   context, and retries of idempotent calls.
 //! - [`telemetry`]: one `rpc.server` / `rpc.client` span per call.
