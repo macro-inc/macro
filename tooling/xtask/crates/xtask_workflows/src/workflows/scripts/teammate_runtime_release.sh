@@ -10,17 +10,25 @@
 #   agent-runtime-bundles/releases/<version>.json                its release
 #   agent-runtime-bundles/contracts/<major>.json                 the major's template contract
 # The deploy key can't list the bucket, so the newest patch is found by
-# probing keys (O(log n) reads).
+# probing keys (O(log n) reads). Never delete or edit a release record or a
+# contract: the search assumes contiguous patches, and without the list
+# permission S3 can't tell a missing key from a denied one.
 
 [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "teammate runtime releases are published only from main, not ${GITHUB_REF:-an unknown ref}"
 SOURCE_SHA=$(git rev-parse HEAD)
 [[ $SOURCE_SHA == "${GITHUB_SHA:-}" ]] || fail "checked out $SOURCE_SHA, not the workflow's commit ${GITHUB_SHA:-}"
-# A re-run of an old run would publish older code as a newer patch.
-main_tip=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.sha' \
-  "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/commits/main") ||
-  fail "reading main's tip failed"
-[[ $main_tip == "$SOURCE_SHA" ]] ||
-  fail "$SOURCE_SHA is not main's tip ($main_tip); dispatch this workflow from main to release the newest commit"
+
+# Whether commit $2 is commit $1 or a descendant of it ($2 may be `main`),
+# from GitHub's compare API.
+descends_from() {
+  local status
+  status=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+    "${GITHUB_API_URL:-https://api.github.com}/repos/$GITHUB_REPOSITORY/compare/$1...$2" |
+    jq -r .status) || fail "comparing $1 with $2 failed"
+  [[ $status == identical || $status == ahead ]]
+}
+descends_from "$SOURCE_SHA" main ||
+  fail "$SOURCE_SHA is not on main; teammate runtime releases come only from main's history"
 
 package_version=$(jq -r .version packages/teammate/package.json)
 [[ $package_version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
@@ -130,8 +138,16 @@ drv=$(nix eval --raw .#macro-agent-runtime.drvPath)
 check_contract
 
 newest=$(newest_patch)
+# Commit $1 released patch $2. Patches follow history: a re-run of an old
+# run would publish older code as a newer patch.
+check_descends() {
+  descends_from "$1" "$SOURCE_SHA" ||
+    fail "$SOURCE_SHA is not a descendant of $1, which released $major.$minor.$2; an old run can't release after a newer one. Dispatch this workflow from main to release main's tip"
+}
+
 if [[ -n $newest ]]; then
   check_record "$work/release-$newest.json" "$major.$minor.$newest"
+  check_descends "$(jq -r .sourceSha "$work/release-$newest.json")" "$newest"
   if [[ $(jq -r .drvPath "$work/release-$newest.json") == "$drv" ]]; then
     released_as "$major.$minor.$newest" "same derivation; nothing built"
   fi
@@ -176,16 +192,16 @@ make_record() {
 # Nothing is written before the record is known to be valid.
 make_record "$major.$minor.$patch"
 
-# The first release of a major pins its template contract.
+publish_runtime_bundle
 # shellcheck disable=SC2016 # the $names are jq's, not the shell's
 jq -nS --argjson major "$major" --arg contract "$template_contract" \
   '{major: $major, templateContract: $contract}' >"$work/new-contract.json"
-create_object "$contract_key" "$work/new-contract.json" || check_contract
-
-publish_runtime_bundle
 for ((claim = 0; claim < max_claims; claim++)); do
   version="$major.$minor.$patch"
   make_record "$version"
+  # The first release of a major pins its template contract, just before
+  # the release itself, so a failed run pins nothing.
+  create_object "$contract_key" "$work/new-contract.json" || check_contract
   if create_object "$(release_key "$version")" "$ARTIFACT_DIR/release.json"; then
     echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
     exit 0
@@ -197,6 +213,7 @@ for ((claim = 0; claim < max_claims; claim++)); do
   if [[ $(jq -r .digest "$work/claimed.json") == "$digest" ]]; then
     released_as "$version" "another run released the same archive"
   fi
+  check_descends "$(jq -r .sourceSha "$work/claimed.json")" "$patch"
   echo "Patch $version was taken by another run; trying the next"
   patch=$((patch + 1))
 done

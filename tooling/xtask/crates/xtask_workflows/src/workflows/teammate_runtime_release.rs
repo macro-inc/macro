@@ -3,7 +3,7 @@
 //!
 //! On a push to `main` that touches the runtime's inputs ([`PATHS`]), or a
 //! dispatch from `main` to retry one (`scripts/teammate_runtime_release.sh`),
-//! only for main's tip: evaluate `.#macro-agent-runtime`'s derivation and
+//! for a commit on `main` that descends from the newest release's: evaluate `.#macro-agent-runtime`'s derivation and
 //! stop, without a build, when the newest release of its `major.minor` has
 //! it. Otherwise build it and stop when that newest release has the same
 //! archive. Otherwise publish the bundle under `agent-runtime-bundles/<sha>/`
@@ -116,8 +116,8 @@ fn release() -> Job {
                     include_str!("scripts/teammate_runtime_release.sh")
                 ))
                 .shell("bash")
-                // Reads main's tip, so a re-run of an old run can't release
-                // older code as a newer patch.
+                // Compares commits, so a re-run of an old run can't
+                // release older code as a newer patch.
                 .add_env(("GH_TOKEN", github().token())),
         ))
         .add_step(steps::teardown_nix())

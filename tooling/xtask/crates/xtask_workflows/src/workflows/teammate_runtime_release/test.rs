@@ -65,11 +65,29 @@ fn fixture(version: &str) -> Fixture {
     };
     set_package_version(&fixture, version);
     set_template_dependencies(&fixture, r#"{"@macro-inc/teammate":"workspace:*"}"#);
+    // GitHub's compare API over `STUB_HISTORY`, main's commits oldest
+    // first (`main` is the last); without it every commit follows every
+    // other.
     stub(
         &fixture.bin,
         "curl",
-        r#"[ "${@: -1}" = "https://api.github.example/repos/macro-inc/macro/commits/main" ] || exit 2
-printf '%s' "${STUB_MAIN_TIP:-$STUB_HEAD}""#,
+        r#"url=${@: -1}
+[[ $url =~ ^https://api\.github\.example/repos/macro-inc/macro/compare/([0-9a-z]+)\.\.\.([0-9a-z]+)$ ]] || exit 2
+base=${BASH_REMATCH[1]} head=${BASH_REMATCH[2]}
+echo "$base...$head" >> "$STUB_COMPARE_LOG"
+if [ -z "${STUB_HISTORY:-}" ]; then
+  [ "$base" = "$head" ] && status=identical || status=ahead
+else
+  read -ra history <<< "$STUB_HISTORY"
+  [ "$head" != main ] || head=${history[-1]}
+  index() { local i; for i in "${!history[@]}"; do [ "${history[$i]}" != "$1" ] || { echo "$i"; return; }; done; echo -1; }
+  b=$(index "$base") h=$(index "$head")
+  if [ "$b" -lt 0 ] || [ "$h" -lt 0 ]; then status=diverged
+  elif [ "$b" -eq "$h" ]; then status=identical
+  elif [ "$b" -lt "$h" ]; then status=ahead
+  else status=behind; fi
+fi
+printf '{"status":"%s"}' "$status""#,
     );
     stub(
         &fixture.bin,
@@ -207,6 +225,7 @@ fn run_script(
         .env("STUB_BUCKET", &fixture.bucket)
         .env("STUB_AWS_LOG", &fixture.aws_log)
         .env("STUB_NIX_LOG", &fixture.nix_log)
+        .env("STUB_COMPARE_LOG", fixture.temp.path().join("compare.log"))
         .env("STUB_HEAD", head)
         .env("STUB_DRV", FIRST_DRV)
         .env("STUB_RUNTIME", "runtime-1")
@@ -367,7 +386,9 @@ fn the_first_release_of_a_minor_takes_the_package_version() {
         puts.iter().all(|line| line.contains("--if-none-match *")),
         "{log}"
     );
-    assert!(puts[0].contains(CONTRACT), "{log}");
+    // The contract is pinned after the bundle, just before the release.
+    assert!(puts[0].contains("runtime.tar.zst"), "{log}");
+    assert!(puts[2].contains(CONTRACT), "{log}");
     assert!(puts[3].contains(&release("0.2.0")), "{log}");
 }
 
@@ -667,19 +688,83 @@ fn releases_only_from_main() {
 }
 
 #[test]
-fn releases_only_main_s_tip() {
+fn main_moving_on_with_an_unrelated_commit_still_releases() {
     let fixture = fixture(PACKAGE_VERSION);
-    let output = release_run(&fixture, FIRST_SHA, &[("STUB_MAIN_TIP", LATER_SHA)]);
+    let history = format!("{FIRST_SHA} {LATER_SHA} {OTHER_SHA}");
+    released(&fixture, FIRST_SHA, &[("STUB_HISTORY", &history)]);
+
+    // LATER_SHA changed the runtime; OTHER_SHA, an unrelated commit, landed
+    // while its run waited.
+    let printed = released(
+        &fixture,
+        LATER_SHA,
+        &[
+            ("STUB_HISTORY", &history),
+            ("STUB_DRV", LATER_DRV),
+            ("STUB_RUNTIME", "runtime-2"),
+        ],
+    );
+    assert!(
+        printed.contains("Released teammate runtime 0.2.1"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn an_old_run_after_a_newer_release_is_refused() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let history = format!("{FIRST_SHA} {LATER_SHA}");
+    released(&fixture, FIRST_SHA, &[("STUB_HISTORY", &history)]);
+    release_runtime(&fixture, LATER_SHA, LATER_DRV, "runtime-2");
+
+    // A re-run of FIRST_SHA's run, after LATER_SHA released 0.2.1.
+    let output = release_run(
+        &fixture,
+        FIRST_SHA,
+        &[("STUB_HISTORY", &history), ("STUB_DRV", SECOND_DRV)],
+    );
     let printed = stdout(&output);
     assert!(!output.status.success(), "{printed}");
     assert!(
         printed.contains(&format!(
-            "{FIRST_SHA} is not main's tip ({LATER_SHA}); dispatch this workflow from main"
+            "{FIRST_SHA} is not a descendant of {LATER_SHA}, which released 0.2.1"
         )),
+        "{printed}"
+    );
+    assert_eq!(nix_calls(&fixture, "build"), 0);
+    assert_eq!(releases(&fixture), ["0.2.0.json", "0.2.1.json"]);
+}
+
+#[test]
+fn a_commit_off_main_is_refused() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let output = release_run(
+        &fixture,
+        FIRST_SHA,
+        &[("STUB_HISTORY", &format!("{LATER_SHA} {OTHER_SHA}"))],
+    );
+    let printed = stdout(&output);
+    assert!(!output.status.success(), "{printed}");
+    assert!(
+        printed.contains(&format!("{FIRST_SHA} is not on main")),
         "{printed}"
     );
     assert_eq!(nix_calls(&fixture, "eval"), 0);
     assert!(releases(&fixture).is_empty());
+}
+
+#[test]
+fn a_failed_publish_pins_no_contract() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let output = release_run(&fixture, FIRST_SHA, &[("STUB_PUT_FORBIDDEN", "1")]);
+    assert!(!output.status.success(), "{}", stdout(&output));
+    assert!(object(&fixture, CONTRACT).is_none());
+    let log = std::fs::read_to_string(&fixture.aws_log).expect("aws log");
+    assert!(
+        !log.lines()
+            .any(|line| line.contains("put-object") && line.contains(CONTRACT)),
+        "{log}"
+    );
 }
 
 #[test]
