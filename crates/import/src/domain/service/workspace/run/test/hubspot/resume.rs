@@ -110,7 +110,12 @@ async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
     // A write that stopped after making the pipeline and recording it, before
     // the ledger row was marked imported.
     let pipeline = crm
-        .create_deal_pipeline(&owner, "Sales Pipeline", &[])
+        .create_deal_pipeline(
+            &owner,
+            "Sales Pipeline",
+            &[],
+            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:pipeline:default"),
+        )
         .await
         .unwrap();
     let row = row_id(&pool, &owner, "pipeline:default").await;

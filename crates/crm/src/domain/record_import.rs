@@ -233,16 +233,22 @@ where
     }
 
     /// Create a company. A company made meanwhile for the same domain is
-    /// returned instead; one the viewer cannot see is refused.
+    /// returned instead; one the viewer cannot see is refused. A repeated
+    /// `request` returns the company the first one made.
     #[tracing::instrument(skip_all, err)]
     pub async fn create_company(
         &self,
         viewer: &Viewer,
         name: &str,
         domain: Option<&str>,
+        request: Uuid,
     ) -> Result<Uuid, TransferError> {
         let team = self.team(viewer).await?;
-        match self.crm.create_company(&team, name, domain).await {
+        match self
+            .crm
+            .create_company_with_request_id(&team, name, domain, Some(request))
+            .await
+        {
             Ok(company) => Ok(company.company.id),
             Err(CrmError::CompanyAlreadyExistsForTeam) => {
                 let existing = match domain {
@@ -321,6 +327,7 @@ where
     /// Create a contact named `name` with `emails`, primary first, under
     /// `company` or, without one, filed by its address as CRM files new
     /// contacts. Further addresses another contact already holds are left off.
+    /// A repeated `request` returns the contact the first one made.
     #[tracing::instrument(skip_all, fields(emails = emails.len()), err)]
     pub async fn create_contact(
         &self,
@@ -328,6 +335,7 @@ where
         name: &str,
         emails: &[String],
         company: Option<Uuid>,
+        request: Uuid,
     ) -> Result<Uuid, TransferError> {
         let primary = emails.first().map(String::as_str);
         // A company the viewer cannot see is refused, never dropped: filing the
@@ -345,11 +353,15 @@ where
         let contact = match company {
             Some((receipt, team_id, team_role)) => {
                 let receipt = CrmCompanyReceipt::new(receipt, team_id, team_role);
-                self.crm.create_contact(&receipt, name, primary).await?
+                self.crm
+                    .create_contact_with_request_id(&receipt, name, primary, Some(request))
+                    .await?
             }
             None => {
                 let team = self.team(viewer).await?;
-                self.crm.create_team_contact(&team, name, primary).await?
+                self.crm
+                    .create_team_contact_with_request_id(&team, name, primary, Some(request))
+                    .await?
             }
         };
         if emails.len() > 1 {
@@ -380,17 +392,19 @@ where
     }
 
     /// Create a team-editable pipeline tracking companies, with `stages` in
-    /// order and the fields imported deals fill.
+    /// order and the fields imported deals fill. A repeated `request`, from
+    /// any member of the team, returns the pipeline the first one made.
     #[tracing::instrument(skip_all, fields(stages = stages.len()), err)]
     pub async fn create_deal_pipeline(
         &self,
         viewer: &Viewer,
         name: &str,
         stages: &[String],
+        request: Uuid,
     ) -> Result<Uuid, TransferError> {
         let created = self
             .workflows
-            .create(viewer, new_deal_pipeline(name, stages)?)
+            .create_with_request_id(viewer, new_deal_pipeline(name, stages)?, Some(request))
             .await?;
         Ok(created.pipeline.pipeline.id)
     }

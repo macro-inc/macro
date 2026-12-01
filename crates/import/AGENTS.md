@@ -584,6 +584,10 @@ every selected contact of a left-out company; once written, a contact whose
 create failed is a failure instead, and one imported without its own
 `CrmRecord` marker (matched to an existing contact or linked to a teammate's,
 which keeps its company) is withdrawn. A contact still parked on a teammate's
-claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
-address-less contact or a pipeline and recording its marker duplicates that
-one record. Deleted CRM copies are not re-imported (their targets read as live).
+claim is still counted (a known overcount). Every CRM create carries a `CrmCreateRequest` derived from the team, the
+source and the object's ledger key, and CRM returns the record an earlier
+create with the same request made: a create whose answer was lost before its
+marker was recorded, by this write or by a teammate taking over the claim,
+is found again rather than repeated, including a pipeline, a name-only
+company and an address-less contact, which have no natural key. Deleted CRM
+copies are not re-imported (their targets read as live).

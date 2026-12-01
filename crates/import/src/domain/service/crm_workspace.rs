@@ -23,9 +23,9 @@ use crate::domain::models::{
     NotionPlanItem, ScanCounts, TeamClaim, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, CrmImportWriter, DealOutcome, EntityCreator, ImportError, ImportRepo,
-    NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource,
-    WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, CrmCreateRequest, CrmImportWriter, DealOutcome, EntityCreator,
+    ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
+    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
@@ -435,8 +435,13 @@ where
         let id = match known.earlier.get(&row.id).copied() {
             Some(id) => id,
             None => {
+                // The same object in the same team always asks CRM with the
+                // same request, so a create whose answer was lost, by this
+                // write or a teammate's, is found again rather than repeated.
+                let request =
+                    CrmCreateRequest::for_object(team, self.workspace_source, &row.foreign_id);
                 let (id, created) = self
-                    .find_or_create(user, &meta, &link(row, &meta), known, writer)
+                    .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
                 if created {
                     self.repo
@@ -500,6 +505,7 @@ where
         user: &MacroUserIdStr<'static>,
         meta: &CrmMeta,
         link: &str,
+        request: CrmCreateRequest,
         known: &mut Known,
         writer: &dyn CrmImportWriter,
     ) -> Result<(Uuid, bool)> {
@@ -513,7 +519,7 @@ where
         match &meta.object {
             CrmObject::Pipeline { stages } => Ok((
                 writer
-                    .create_deal_pipeline(user, &meta.title, stages)
+                    .create_deal_pipeline(user, &meta.title, stages, request)
                     .await?,
                 true,
             )),
@@ -525,7 +531,7 @@ where
                 }
                 Ok((
                     writer
-                        .create_company(user, &meta.title, domain.as_deref())
+                        .create_company(user, &meta.title, domain.as_deref(), request)
                         .await?,
                     true,
                 ))
@@ -554,7 +560,7 @@ where
                     emails: emails.clone(),
                     company,
                 };
-                Ok((writer.create_contact(user, &contact).await?, true))
+                Ok((writer.create_contact(user, &contact, request).await?, true))
             }
             CrmObject::Deal(deal) => {
                 let pipeline = self

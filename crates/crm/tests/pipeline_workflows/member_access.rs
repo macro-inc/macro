@@ -111,7 +111,12 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
     assert_eq!(imports.crm_team(&member).await.unwrap(), None);
     assert!(
         imports
-            .create_company(&member, "Imported Co", Some("imported.example.com"))
+            .create_company(
+                &member,
+                "Imported Co",
+                Some("imported.example.com"),
+                Uuid::now_v7(),
+            )
             .await
             .is_err()
     );
@@ -121,14 +126,15 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
                 &member,
                 "Imported Person",
                 &["person@imported.example.com".into()],
-                None
+                None,
+                Uuid::now_v7(),
             )
             .await
             .is_err()
     );
     assert!(
         imports
-            .create_deal_pipeline(&member, "Imported deals", &["Open".into()])
+            .create_deal_pipeline(&member, "Imported deals", &["Open".into()], Uuid::now_v7())
             .await
             .is_err()
     );

@@ -151,7 +151,12 @@ async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: 
         .await
         .unwrap();
     let pipeline = crm
-        .create_deal_pipeline(&mate, "Sales Pipeline", &[])
+        .create_deal_pipeline(
+            &mate,
+            "Sales Pipeline",
+            &[],
+            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:pipeline:default"),
+        )
         .await
         .unwrap();
     repo.record_written(

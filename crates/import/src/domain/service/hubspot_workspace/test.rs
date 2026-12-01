@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::models::NotionDecision;
-use crate::domain::ports::{CrmTeam, PlanRow};
+use crate::domain::ports::{CrmCreateRequest, CrmTeam, PlanRow};
 use import_hubspot::domain::{
     Company, CompanyLink, CustomProperties, Deal, DealPipeline, Inventory, ObjectType, Owner,
     PipelineKey, Portal, RecordId, Stage,
@@ -41,6 +41,7 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: Option<&str>,
+        _: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         unimplemented!()
     }
@@ -55,6 +56,7 @@ impl CrmImportWriter for Rules {
         &self,
         _: &MacroUserIdStr<'static>,
         _: &NewCrmContact,
+        _: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         unimplemented!()
     }
@@ -63,6 +65,7 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: &[String],
+        _: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         unimplemented!()
     }

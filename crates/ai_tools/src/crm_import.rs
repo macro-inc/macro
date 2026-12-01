@@ -7,7 +7,8 @@ use bot_id::BotId;
 use crm::domain::record_import::{CrmRecordImports, ImportedDeal, ImportedOutcome};
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
+    CrmCreateRequest, CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact,
+    NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -98,10 +99,11 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         Ok(self
             .records
-            .create_company(&self.viewer(user), name, domain)
+            .create_company(&self.viewer(user), name, domain, request.as_uuid())
             .await?)
     }
 
@@ -120,6 +122,7 @@ impl CrmImportWriter for CrmRecordWriter {
         &self,
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         Ok(self
             .records
@@ -128,6 +131,7 @@ impl CrmImportWriter for CrmRecordWriter {
                 &contact.name,
                 &contact.emails,
                 contact.company,
+                request.as_uuid(),
             )
             .await?)
     }
@@ -137,10 +141,11 @@ impl CrmImportWriter for CrmRecordWriter {
         user: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
         Ok(self
             .records
-            .create_deal_pipeline(&self.viewer(user), name, stages)
+            .create_deal_pipeline(&self.viewer(user), name, stages, request.as_uuid())
             .await?)
     }
 

@@ -15,7 +15,7 @@ use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
@@ -239,9 +239,21 @@ pub(super) struct Crm {
     /// rows waiting on it are linked to this pipeline, as the teammate's write
     /// finishing meanwhile would.
     on_company: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    /// The record each create request made, as CRM keeps it: a repeated
+    /// request gets that record back.
+    requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
 }
 
 impl Crm {
+    /// The record an earlier create with `request` made.
+    fn made(&self, request: CrmCreateRequest) -> Option<Uuid> {
+        self.requests.lock().unwrap().get(&request).copied()
+    }
+
+    fn record(&self, request: CrmCreateRequest, id: Uuid) {
+        self.requests.lock().unwrap().insert(request, id);
+    }
+
     fn crash(&self, name: &str) -> anyhow::Result<()> {
         if self.crash_after_create.lock().unwrap().remove(name) {
             anyhow::bail!("the process stopped");
@@ -280,7 +292,11 @@ impl CrmImportWriter for Crm {
         _: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
+        if let Some(id) = self.made(request) {
+            return Ok(id);
+        }
         if self.failing_companies.lock().unwrap().contains(name) {
             anyhow::bail!("CRM refused the company");
         }
@@ -321,6 +337,7 @@ impl CrmImportWriter for Crm {
             .lock()
             .unwrap()
             .push((id, name.into(), domain.map(str::to_owned)));
+        self.record(request, id);
         self.crash(name)?;
         Ok(id)
     }
@@ -342,12 +359,17 @@ impl CrmImportWriter for Crm {
         &self,
         _: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
+        if let Some(id) = self.made(request) {
+            return Ok(id);
+        }
         if self.failing_contacts.lock().unwrap().remove(&contact.name) {
             anyhow::bail!("CRM was unavailable");
         }
         let id = Uuid::now_v7();
         self.contacts.lock().unwrap().push((id, contact.clone()));
+        self.record(request, id);
         self.crash(&contact.name)?;
         Ok(id)
     }
@@ -356,7 +378,11 @@ impl CrmImportWriter for Crm {
         _: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid> {
+        if let Some(id) = self.made(request) {
+            return Ok(id);
+        }
         let hook = self.on_pipeline.lock().unwrap().take();
         if let Some((pool, row, company)) = hook {
             sqlx::query!(
@@ -372,6 +398,7 @@ impl CrmImportWriter for Crm {
             .lock()
             .unwrap()
             .push((id, name.into(), stages.to_vec()));
+        self.record(request, id);
         self.crash(name)?;
         Ok(id)
     }

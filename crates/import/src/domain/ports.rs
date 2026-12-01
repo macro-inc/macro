@@ -1620,6 +1620,29 @@ impl ImportRollout for ImportsOff {
     }
 }
 
+/// What makes one CRM create safe to repeat: the same source object, created
+/// for the same team, carries the same request, so a retry after a create whose
+/// answer was lost, or a teammate taking over a stopped write, gets back the
+/// record the first create made instead of a second one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CrmCreateRequest(Uuid);
+
+impl CrmCreateRequest {
+    /// The request for the source object `key` (its ledger key) of `source`,
+    /// written into `team`'s CRM.
+    pub fn for_object(team: Uuid, source: crate::domain::models::ImportSource, key: &str) -> Self {
+        Self(Uuid::new_v5(
+            &team,
+            format!("{}:{key}", source.as_ref()).as_bytes(),
+        ))
+    }
+
+    /// The request id CRM keys the create by.
+    pub fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
 /// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmTeam {
@@ -1704,11 +1727,13 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         domain: &str,
     ) -> anyhow::Result<Option<Uuid>>;
     /// Create a company; `domain` was accepted by [`Self::company_domain`].
+    /// A repeated `request` returns the company the first one made.
     async fn create_company(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid>;
     /// The team's contact holding `email` as any of its addresses.
     async fn contact_by_email(
@@ -1716,19 +1741,23 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         email: &str,
     ) -> anyhow::Result<Option<Uuid>>;
-    /// Create a contact with every address it can take.
+    /// Create a contact with every address it can take. A repeated `request`
+    /// returns the contact the first one made.
     async fn create_contact(
         &self,
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid>;
     /// Create a company-tracking pipeline with these stages, in order, and
-    /// the fields deal entries fill.
+    /// the fields deal entries fill. A repeated `request` returns the pipeline
+    /// the first one made, with what it did not get to set.
     async fn create_deal_pipeline(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
+        request: CrmCreateRequest,
     ) -> anyhow::Result<Uuid>;
     /// The entries of `pipeline` tracking `company`, by the deal link each
     /// carries: deals a stopped write already added. Read once per company
