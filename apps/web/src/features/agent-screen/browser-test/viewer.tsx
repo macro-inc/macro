@@ -57,6 +57,7 @@ function serverState(): ScreenState {
     transport: 'vnc',
     viewers: 1,
     drivingHere: scenario === 'drive' ? true : undefined,
+    leaseId: scenario === 'drive' ? 'fixture-drive' : undefined,
   };
 }
 
@@ -131,7 +132,19 @@ const capabilities: ScreenCapabilities = {
       return {
         sendInput: () => {},
         takeOver: () => {},
-        handBack: () => {},
+        handBack: (note, leaseId) => {
+          if (note === null && leaseId === 'fixture-drive') {
+            setTimeout(() =>
+              handlers.onState({
+                ...serverState(),
+                driver: null,
+                agentHeld: false,
+                drivingHere: false,
+                leaseId: null,
+              })
+            );
+          }
+        },
         stop: () => setTimeout(() => handlers.onEnded('stopped')),
         close: () => {},
       };

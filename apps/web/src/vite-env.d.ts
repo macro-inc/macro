@@ -22,7 +22,6 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_BROWSER_OTEL?: string;
   /** `true` logs each `perfMark` as a `[perf]` console line. */
   readonly VITE_PERF_LOG?: string;
-  readonly VITE_ENABLE_REMINDERS?: string;
   readonly VITE_ENABLE_TASK_TEMPLATES?: string;
   readonly VITE_ENABLE_TASK_START_DATE?: string;
   readonly VITE_ENABLE_TIME_TRACKING?: string;
@@ -43,6 +42,8 @@ interface ImportMetaEnv {
   readonly VITE_DISABLE_CRM_CONTACT_SEARCH?: string;
   readonly VITE_ENABLE_CONTACT_LISTS?: string;
   readonly VITE_ENABLE_WHATSAPP_LINKED?: string;
+  readonly VITE_ENABLE_CLICKUP_IMPORT?: string;
+  readonly VITE_ENABLE_ASANA_IMPORT?: string;
 }
 
 interface ImportMeta {

@@ -118,7 +118,8 @@ pub struct MergeCommitRequest {
 #[serde(rename_all = "camelCase")]
 pub struct MergeErrorResponse {
     /// A stable code: `merge_permission_required`, `merge_unavailable`,
-    /// `record_unavailable`, `record_hidden`, `record_already_merged`,
+    /// `merge_availability_unknown` (try again), `record_unavailable`,
+    /// `record_hidden`, `record_already_merged`,
     /// `merge_preview_stale`, `merge_request_reused`, `merge_conflict`,
     /// `merge_sharing_rules_too_large`, `invalid_request`.
     pub code: String,
@@ -160,6 +161,7 @@ impl IntoResponse for MergeError {
         }
         let status = match &self {
             MergeError::PermissionRequired | MergeError::Unavailable => StatusCode::FORBIDDEN,
+            MergeError::AvailabilityUnknown => StatusCode::SERVICE_UNAVAILABLE,
             MergeError::RecordUnavailable => StatusCode::NOT_FOUND,
             MergeError::Invalid(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::CONFLICT,
@@ -218,6 +220,7 @@ fn receipt(
         (status = 403, body = MergeErrorResponse),
         (status = 404, body = MergeErrorResponse),
         (status = 409, body = MergeErrorResponse),
+        (status = 503, body = MergeErrorResponse),
     ),
 )]
 #[tracing::instrument(skip_all, err)]
@@ -252,6 +255,7 @@ pub async fn preview<
         (status = 403, body = MergeErrorResponse),
         (status = 404, body = MergeErrorResponse),
         (status = 409, body = MergeErrorResponse),
+        (status = 503, body = MergeErrorResponse),
     ),
 )]
 #[tracing::instrument(skip_all, err)]

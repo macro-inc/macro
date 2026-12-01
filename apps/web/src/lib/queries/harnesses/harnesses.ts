@@ -73,6 +73,11 @@ export function fetchHarnesses(): Promise<Harness[]> {
   return queryClient.fetchQuery(harnessesQueryOptions);
 }
 
+/** The same list, read from the server now: for a runtime paired moments ago. */
+export function fetchCurrentHarnesses(): Promise<Harness[]> {
+  return queryClient.fetchQuery({ ...harnessesQueryOptions, staleTime: 0 });
+}
+
 const harnessDirectoryQueryOptions = queryOptions({
   queryKey: harnessKeys.directory.queryKey,
   queryFn: async (): Promise<Harness[]> =>

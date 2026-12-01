@@ -20,6 +20,7 @@ export function Cards(props: CardsProps) {
   const items = () => props.items.slice(0, MAX_CARDS);
   return (
     <section
+      data-view-card
       class="@container flex w-full max-w-2xl min-w-0 flex-col gap-2"
       aria-label={props.title}
     >

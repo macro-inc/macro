@@ -1,33 +1,59 @@
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { describe, expect, it } from 'vitest';
-import { channelThreadsQueryArgs } from './channel-threads-query';
+import { channelThreadsSoupInput } from './channel-threads-query';
 
-// Threads user-1 takes part in, minus their roots nobody has replied to.
+const USER = 'macro|user@example.com';
+const CHANNEL = '00000000-0000-4000-8000-0000000000c1';
+const NIL = { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+
+// Threads the user takes part in, minus their roots nobody has replied to.
 const INVOLVED = {
-  '&': [
-    { l: { Participant: 'user-1' } },
-    {
-      '!': {
-        '&': [{ l: { RootSender: 'user-1' } }, { l: { HasReplies: false } }],
+  and: {
+    left: { literal: { participant: USER } },
+    right: {
+      not: {
+        and: {
+          left: { literal: { rootSender: USER } },
+          right: { literal: { hasReplies: false } },
+        },
       },
     },
-  ],
+  },
 };
 
-describe('channelThreadsQueryArgs', () => {
+describe('channelThreadsSoupInput', () => {
+  it('sends the first pages it sent before', () => {
+    expect(firstPageRecord(channelThreadsSoupInput(USER, CHANNEL))).toEqual(
+      recordedFirstPage('channels.threads.channel')
+    );
+    expect(firstPageRecord(channelThreadsSoupInput(USER, undefined))).toEqual(
+      recordedFirstPage('channels.threads.all')
+    );
+    expect(
+      firstPageRecord(channelThreadsSoupInput(USER, undefined, 100))
+    ).toEqual(recordedFirstPage('channels.thread-channels'));
+  });
+
   it('scopes threads to the selected conversation and the user', () => {
-    const { body, params } = channelThreadsQueryArgs('user-1', 'channel-1');
-    expect(params.sort_method).toBe('updated_at');
-    // The backend takes one UUID per ChannelId literal, not a list.
-    expect(body.cthf).toEqual({
-      '&': [{ l: { ChannelId: 'channel-1' } }, INVOLVED],
+    const input = channelThreadsSoupInput(USER, CHANNEL);
+    expect(input.sortMethod).toBe('UPDATED_AT');
+    expect(input.limit).toBe(20);
+    // The backend takes one UUID per channelId literal, not a list.
+    expect(input.filters?.channelThreadFilter).toEqual({
+      and: { left: { literal: { channelId: CHANNEL } }, right: INVOLVED },
     });
   });
 
   it('drops only unanswered roots from the user’s threads when unfiltered', () => {
-    const { body } = channelThreadsQueryArgs('user-1', undefined);
-    expect(body.cthf).toEqual(INVOLVED);
+    const { filters } = channelThreadsSoupInput(USER, undefined);
+    expect(filters?.channelThreadFilter).toEqual(INVOLVED);
     // Every other entity type is excluded.
-    expect(body.chanf).toBeDefined();
-    expect(body.df).toBeDefined();
+    expect(filters?.documentFilter).toEqual(NIL);
+    expect(filters?.channelFilter).toEqual({
+      literal: { channelId: '00000000-0000-0000-0000-000000000000' },
+    });
   });
 });

@@ -95,6 +95,36 @@ for (const theme of ['light', 'dark'] as const) {
       expect(errors).toEqual([]);
     });
 
+    test('Hand back confirms by keyboard without a note', async ({ page }) => {
+      await open(page, `state=drive&theme=${theme}`);
+      const handBack = page.getByRole('button', { name: 'Hand back' });
+      await handBack.press('Enter');
+      const confirmation = page.getByRole('dialog');
+      await expect(
+        confirmation.getByRole('heading', { name: 'Hand back to Eve' })
+      ).toBeVisible();
+      await expect(confirmation.getByRole('textbox')).toHaveCount(0);
+      const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+      await expect(cancel).toBeFocused();
+      await shot(page, `desktop-hand-back-${theme}`);
+
+      await page.keyboard.press('Escape');
+      await expect(confirmation).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('You’re driving');
+
+      await handBack.press('Enter');
+      await cancel.click();
+      await expect(confirmation).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('You’re driving');
+
+      await handBack.press('Enter');
+      await confirmation
+        .getByRole('button', { name: 'Hand back' })
+        .press('Enter');
+      await expect(confirmation).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('Live');
+    });
+
     test('driving in a narrow split keeps the pill on one line', async ({
       page,
     }) => {
@@ -336,6 +366,29 @@ for (const theme of ['light', 'dark'] as const) {
       hasTouch: true,
       isMobile: true,
       contextOptions: { reducedMotion: 'reduce' },
+    });
+
+    test('Hand back confirms by touch without a note', async ({ page }) => {
+      await open(page, `view=phone&state=drive&theme=${theme}`);
+      const handBack = page.getByRole('button', { name: 'Hand back' });
+      await handBack.tap();
+      const confirmation = page.getByRole('dialog');
+      await expect(
+        confirmation.getByRole('heading', { name: 'Hand back to Eve' })
+      ).toBeVisible();
+      await expect(confirmation.getByRole('textbox')).toHaveCount(0);
+      await expect(confirmation).toBeFocused();
+      await shot(page, `phone-hand-back-${theme}`);
+
+      await confirmation.getByRole('button', { name: 'Cancel' }).tap();
+      await expect(confirmation).not.toBeVisible();
+      await expect(handBack).toBeFocused();
+      await expect(page.getByRole('status')).toHaveText('You’re driving');
+
+      await handBack.tap();
+      await confirmation.getByRole('button', { name: 'Hand back' }).tap();
+      await expect(confirmation).not.toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('Live');
     });
 
     for (const state of ['watch', 'drive'] as const) {

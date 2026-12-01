@@ -1400,7 +1400,11 @@ export type ImportWorkspace =
   /**  Jira projects, epics and issues. */
   | 'jira'
   /**  HubSpot deal pipelines, companies, contacts and deals. */
-  | 'hubspot';
+  | 'hubspot'
+  /**  Asana projects and tasks. */
+  | 'asana'
+  /**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+  | 'clickup';
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
