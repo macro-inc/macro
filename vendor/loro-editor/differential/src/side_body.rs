@@ -354,6 +354,16 @@ impl World {
         std::mem::take(&mut self.stats)
     }
 
+    /// Commit every peer's pending ops, as dropping the documents would.
+    pub fn finish(&mut self) -> Result<(), String> {
+        catch_unwind(AssertUnwindSafe(|| {
+            for p in &self.peers {
+                drop(p.doc.commit_then_renew());
+            }
+        }))
+        .map_err(panic_message)
+    }
+
     /// Apply one step and observe every peer; exports only for touched peers.
     pub fn step(&mut self, op: &Op) -> Result<Vec<Observation>, String> {
         self.clock += 1;
@@ -823,7 +833,15 @@ fn cached_prefix_eligible(doc: &LoroDoc, f: &Frontiers) -> bool {
 /// Everything a shallow snapshot decodes to: latest state with ids, shallow
 /// root, versions, the state at the root, and the retained history as JSON.
 fn decoded_fingerprint(bytes: &[u8]) -> String {
-    let doc = LoroDoc::new();
+    // A panic below poisons the document, whose drop then panics again and
+    // aborts the run; the step's catch_unwind can only report it if it leaks.
+    let doc = std::mem::ManuallyDrop::new(LoroDoc::new());
+    let fingerprint = fingerprint_of(&doc, bytes);
+    drop(std::mem::ManuallyDrop::into_inner(doc));
+    fingerprint
+}
+
+fn fingerprint_of(doc: &LoroDoc, bytes: &[u8]) -> String {
     if let Err(e) = doc.import(bytes) {
         return format!("import err {}", crate::normalize(&e.to_string()));
     }

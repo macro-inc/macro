@@ -647,6 +647,8 @@ pub fn run(config: &Config, ops: &[Op], stats: &mut Stats) -> Option<Divergence>
         };
         for (p, u) in p.iter().zip(u.iter()) {
             if let Some(d) = compare(step, p, u, stats, &mut fragmented) {
+                std::mem::forget(patched);
+                std::mem::forget(upstream);
                 return Some(d);
             }
             if p.suppressed {
@@ -656,7 +658,28 @@ pub fn run(config: &Config, ops: &[Op], stats: &mut Stats) -> Option<Divergence>
         stats.add(&patched.take_stats());
         let _ = upstream.take_stats();
     }
-    None
+    // Dropping a document commits its pending ops, which can panic; a panic
+    // while the other side unwinds would abort the run.
+    match (patched.finish(), upstream.finish()) {
+        (Ok(()), Ok(())) => None,
+        (p, u) => {
+            std::mem::forget(patched);
+            std::mem::forget(upstream);
+            match (p, u) {
+                (Err(p), Err(u)) if normalize_panic(&p) == normalize_panic(&u) => {
+                    stats.shared_panics += 1;
+                    stats.shared_panic_messages.push(normalize_panic(&p));
+                    None
+                }
+                (p, u) => Some(Divergence {
+                    step: ops.len(),
+                    field: "panic at drop".into(),
+                    patched: format!("{:?}", p.err()),
+                    upstream: format!("{:?}", u.err()),
+                }),
+            }
+        }
+    }
 }
 
 fn render_bytes(r: &Result<Vec<u8>, String>) -> String {
