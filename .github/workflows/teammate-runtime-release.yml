@@ -18,7 +18,16 @@ on:
       - packages/sdk/generated/**
       - packages/starter-agent/package.json
       - nix/macro-box/_agent-runtime.nix
+      - flake.nix
+      - flake.lock
       - .github/workflows/teammate-runtime-release.yml
+      - '!packages/**/AGENTS.md'
+      - '!packages/**/CLAUDE.md'
+      - '!packages/**/README.md'
+      - '!packages/**/DESIGN.md'
+      - '!packages/**/ARCHITECTURE.md'
+      - '!packages/**/ENGINEERING.md'
+      - '!packages/**/PROMPTS.md'
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -50,7 +59,7 @@ jobs:
           nix-cache-public-key: ${{ vars.NIX_CACHE_PUBLIC_KEY }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      - name: Publish the release unless its version is released
+      - name: Publish the release unless its runtime is released
         run: |
           # Shared by the Agent runtime rollout and the Teammate runtime release, each
           # of which embeds it before its own script. Build `.#macro-agent-runtime` at
@@ -73,7 +82,10 @@ jobs:
           bundles=agent-runtime-bundles
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          tool() { nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c "$@"; }
+          # Resolve the tools once: a run can make hundreds of bucket calls.
+          # shellcheck disable=SC2016 # the inner shell expands $PATH
+          tool_path=$(nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c bash -c 'printf %s "$PATH"')
+          tool() { PATH=$tool_path command "$@"; }
           jq() { tool jq "$@"; }
 
           # Build and pack the runtime into $work/runtime.tar{,.zst}, set `digest` to
@@ -118,23 +130,29 @@ jobs:
           }
 
           # Runs after agent_runtime_bundle.sh, which the step embeds first.
-          # Publish the teammate runtime release named by packages/teammate's version:
-          # the bundle under agent-runtime-bundles/<sha>/, then the release record
-          # agent-runtime-bundles/releases/<version>.json. A version is released once,
-          # from the first commit that published it; a later commit with the same
-          # version must build the same runtime.
+          # Release the runtime this commit builds, unless the catalog has it.
+          # packages/teammate's `version` owns major.minor; the release takes the next
+          # free patch in it (the version as written for the first release of a
+          # major.minor). Every object is created once and never overwritten:
+          #   agent-runtime-bundles/<sha>/{runtime.tar.zst,manifest.json}  the bundle
+          #   agent-runtime-bundles/releases/<version>.json                its release
+          #   agent-runtime-bundles/derivations/<drv>.json                 drvPath → version
+          # The derivation index answers "is this runtime released?" without a build
+          # or a bucket listing, which the deploy key can't do.
 
           [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "teammate runtime releases are published only from main, not ${GITHUB_REF:-an unknown ref}"
           SOURCE_SHA=$(git rev-parse HEAD)
           [[ $SOURCE_SHA == "${GITHUB_SHA:-}" ]] || fail "checked out $SOURCE_SHA, not the workflow's commit ${GITHUB_SHA:-}"
 
-          version=$(jq -r .version packages/teammate/package.json)
-          # SemVer 2.0.0 without build metadata, which would name the same release
-          # twice.
-          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          [[ $version =~ $semver ]] || fail "packages/teammate/package.json: \"version\" $version is not a SemVer version without build metadata"
+          package_version=$(jq -r .version packages/teammate/package.json)
+          [[ $package_version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            fail "packages/teammate/package.json: \"version\" $package_version must be major.minor.patch; releases publish no prereleases or build metadata"
           major=${BASH_REMATCH[1]}
-          release_key="$bundles/releases/$version.json"
+          minor=${BASH_REMATCH[2]}
+          first_patch=${BASH_REMATCH[3]}
+          # The most patches one run looks through, and the most it tries to claim.
+          max_patches=10000
+          max_claims=5
 
           aws_error() {
             # Keep the full AWS error in the log, including any continuation lines.
@@ -142,77 +160,125 @@ jobs:
             cat "$work/aws.err"
           }
 
-          read_release() {
-            tool aws s3api get-object --bucket "$bucket" --key "$release_key" \
-              "$work/release.json" >/dev/null 2>"$work/aws.err"
+          # Read key $1 into file $2. Returns 1 when it is missing (S3 answers 403 for
+          # a missing key when the key cannot list the bucket); fails on anything else.
+          read_object() {
+            if tool aws s3api get-object --bucket "$bucket" --key "$1" "$2" >/dev/null 2>"$work/aws.err"; then
+              return 0
+            fi
+            grep -qE '\((403|404|AccessDenied|NoSuchKey|NotFound)\)' "$work/aws.err" ||
+              { aws_error; fail "reading $1 failed"; }
+            return 1
           }
 
-          # The version is already released. Accept it when it came from this commit
-          # or holds the same runtime this commit builds; fail when this commit
-          # changed the runtime without a version bump.
-          check_released() {
+          # Create key $1 from file $2. Returns 1 when the key exists; fails on
+          # anything else.
+          create_object() {
+            if tool aws s3api put-object --bucket "$bucket" --key "$1" \
+              --if-none-match '*' --body "$2" >/dev/null 2>"$work/aws.err"; then
+              return 0
+            fi
+            grep -q 'PreconditionFailed\|(412)' "$work/aws.err" ||
+              { aws_error; fail "publishing $1 failed"; }
+            return 1
+          }
+
+          release_key() { echo "$bundles/releases/$1.json"; }
+
+          # Check the release record in file $1 is version $2's.
+          check_record() {
             # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-            jq -e --arg version "$version" --argjson major "$major" '
+            jq -e --arg version "$2" --argjson major "$major" '
               .version == $version and .major == $major
               and (.sourceSha | type == "string" and test("^[0-9a-f]{40}$"))
               and (.digest | type == "string" and test("^[0-9a-f]{64}$"))
+              and (.drvPath | type == "string" and test("^/nix/store/[^/]+\\.drv$"))
               and (.muppetApi | type == "number" and . >= 0 and . % 1 == 0)
               and (.packages | type == "object")
-              ' "$work/release.json" >/dev/null || fail "$release_key is not a valid release record"
-            local released_sha released_digest
-            released_sha=$(jq -r .sourceSha "$work/release.json")
-            released_digest=$(jq -r .digest "$work/release.json")
-            if [[ $released_sha == "$SOURCE_SHA" ]]; then
-              echo "Teammate runtime $version is already released from this commit"
-              exit 0
-            fi
-            [[ -n ${digest:-} ]] || build_runtime_bundle
-            if [[ $digest == "$released_digest" ]]; then
-              echo "Teammate runtime $version is already released from $released_sha with this runtime"
-              exit 0
-            fi
-            # Another zstd can compress the same archive to other bytes: compare the
-            # archives themselves.
-            tool aws s3api get-object --bucket "$bucket" --key "$bundles/$released_sha/runtime.tar.zst" \
-              "$work/released.tar.zst" >/dev/null 2>"$work/aws.err" ||
-              { aws_error; fail "reading the runtime released from $released_sha failed"; }
-            tool zstd -q -d "$work/released.tar.zst" -o "$work/released.tar"
-            if cmp --silent "$work/released.tar" "$work/runtime.tar"; then
-              echo "Teammate runtime $version is already released from $released_sha with this runtime"
-              exit 0
-            fi
-            fail "teammate runtime $version is already released from $released_sha, and $SOURCE_SHA builds a different runtime under the same version. Bump \"version\" in packages/teammate/package.json in a new pull request; the PR check \"teammate runtime version\" asks for this when the runtime changes."
+              ' "$1" >/dev/null || fail "$(release_key "$2") is not a valid release record"
           }
 
-          if read_release; then
-            check_released
-          fi
-          # S3 can return 403 for a missing key when the key cannot list the bucket.
-          # The conditional create below resolves that ambiguity.
-          grep -qE '\((403|404|AccessDenied|NoSuchKey|NotFound)\)' "$work/aws.err" ||
-            { aws_error; fail "checking whether teammate runtime $version is released failed"; }
+          # Point this derivation at version $1, unless something already does.
+          index_derivation() {
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -nS --arg drvPath "$drv" --arg version "$1" '{drvPath: $drvPath, version: $version}' \
+              >"$work/derivation.json"
+            create_object "$drv_key" "$work/derivation.json" || true
+          }
 
-          build_runtime_bundle
-          [[ $(jq -r .teammateVersion "$ARTIFACT_DIR/manifest.json") == "$version" ]] ||
-            fail "the built runtime's @macro-inc/teammate is not version $version"
-          publish_runtime_bundle
-          # shellcheck disable=SC2016 # the $names are jq's, not the shell's
-          jq -S --arg version "$version" --argjson major "$major" '{
-              version: $version, sourceSha: .version, digest: .digest,
-              muppetApi: .muppetApi, major: $major,
-              packages: {teammate: .teammateVersion, muppet: .muppetVersion,
-                sdk: .sdkVersion, observability: .observabilityVersion}
-            }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
-          if tool aws s3api put-object --bucket "$bucket" --key "$release_key" \
-            --if-none-match '*' --body "$ARTIFACT_DIR/release.json" >/dev/null 2>"$work/aws.err"; then
-            echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
+          # This runtime is already released as version $1: say why and stop.
+          released_as() {
+            index_derivation "$1"
+            echo "Teammate runtime $SOURCE_SHA is already released as $1 ($2); nothing to publish"
+            exit 0
+          }
+
+          drv=$(nix eval --raw .#macro-agent-runtime.drvPath)
+          [[ $drv =~ ^/nix/store/([^/]+)\.drv$ ]] || fail "unexpected derivation path $drv"
+          drv_key="$bundles/derivations/${BASH_REMATCH[1]}.json"
+          if read_object "$drv_key" "$work/derivation.json"; then
+            echo "Teammate runtime $SOURCE_SHA is already released as $(jq -r .version "$work/derivation.json") (same derivation); nothing to build"
             exit 0
           fi
-          grep -q 'PreconditionFailed\|(412)' "$work/aws.err" ||
-            { aws_error; fail "publishing $release_key failed"; }
-          # Another run released this version first: the same rules apply to it.
-          read_release || { aws_error; fail "$release_key is published but can't be read"; }
-          check_released
+
+          # The releases of this major.minor, oldest first.
+          released=()
+          patch=$first_patch
+          while read_object "$(release_key "$major.$minor.$patch")" "$work/release-$patch.json"; do
+            check_record "$work/release-$patch.json" "$major.$minor.$patch"
+            released+=("$patch")
+            patch=$((patch + 1))
+            ((patch - first_patch < max_patches)) || fail "$major.$minor has more than $max_patches releases"
+          done
+
+          build_runtime_bundle
+          [[ $(jq -r .teammateVersion "$ARTIFACT_DIR/manifest.json") == "$package_version" ]] ||
+            fail "the built runtime's @macro-inc/teammate is not version $package_version"
+
+          for released_patch in "${released[@]}"; do
+            if [[ $(jq -r .digest "$work/release-$released_patch.json") == "$digest" ]]; then
+              released_as "$major.$minor.$released_patch" "same archive digest"
+            fi
+          done
+          if ((${#released[@]} > 0)); then
+            # Another zstd can compress the same archive to other bytes: compare the
+            # archive with the newest release's.
+            latest=${released[-1]}
+            latest_sha=$(jq -r .sourceSha "$work/release-$latest.json")
+            read_object "$bundles/$latest_sha/runtime.tar.zst" "$work/latest.tar.zst" ||
+              { aws_error; fail "the runtime released as $major.$minor.$latest from $latest_sha can't be read"; }
+            tool zstd -q -d "$work/latest.tar.zst" -o "$work/latest.tar"
+            if cmp --silent "$work/latest.tar" "$work/runtime.tar"; then
+              released_as "$major.$minor.$latest" "same archive"
+            fi
+          fi
+
+          publish_runtime_bundle
+          for ((claim = 0; claim < max_claims; claim++)); do
+            version="$major.$minor.$patch"
+            # shellcheck disable=SC2016 # the $names are jq's, not the shell's
+            jq -S --arg version "$version" --argjson major "$major" --arg drvPath "$drv" '{
+                version: $version, sourceSha: .version, digest: .digest,
+                muppetApi: .muppetApi, major: $major, drvPath: $drvPath,
+                packages: {teammate: .teammateVersion, muppet: .muppetVersion,
+                  sdk: .sdkVersion, observability: .observabilityVersion}
+              }' "$ARTIFACT_DIR/manifest.json" >"$ARTIFACT_DIR/release.json"
+            if create_object "$(release_key "$version")" "$ARTIFACT_DIR/release.json"; then
+              index_derivation "$version"
+              echo "Released teammate runtime $version from $SOURCE_SHA (SHA-256 $digest)"
+              exit 0
+            fi
+            # Another run took this patch first.
+            read_object "$(release_key "$version")" "$work/claimed.json" ||
+              { aws_error; fail "$(release_key "$version") is published but can't be read"; }
+            check_record "$work/claimed.json" "$version"
+            if [[ $(jq -r .digest "$work/claimed.json") == "$digest" ]]; then
+              released_as "$version" "another run released the same archive"
+            fi
+            echo "Patch $version was taken by another run; trying the next"
+            patch=$((patch + 1))
+          done
+          fail "no free patch in $major.$minor after $max_claims attempts"
         shell: bash
         env:
           NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}

@@ -19,7 +19,10 @@ export AWS_DEFAULT_REGION=${BASH_REMATCH[3]}
 bundles=agent-runtime-bundles
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-tool() { nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c "$@"; }
+# Resolve the tools once: a run can make hundreds of bucket calls.
+# shellcheck disable=SC2016 # the inner shell expands $PATH
+tool_path=$(nix shell --inputs-from . nixpkgs#awscli2 nixpkgs#zstd nixpkgs#jq -c bash -c 'printf %s "$PATH"')
+tool() { PATH=$tool_path command "$@"; }
 jq() { tool jq "$@"; }
 
 # Build and pack the runtime into $work/runtime.tar{,.zst}, set `digest` to

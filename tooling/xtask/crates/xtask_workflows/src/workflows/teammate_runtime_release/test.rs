@@ -1,19 +1,35 @@
 //! The release script, and the bundle script it shares with the Agent runtime
 //! rollout, against stand-ins: `git` names the checked-out commit, `nix`
-//! builds a tiny runtime whose contents come from `STUB_RUNTIME` and runs
-//! `nix shell`'s command directly, `zstd` adds a two-byte header
-//! (`STUB_ZSTD` picks its second byte, as another zstd would compress the
-//! same archive to other bytes), and `aws` keeps the bucket in a directory,
-//! answering 403 for a missing key (the deploy key can't list the bucket) and
-//! 412 to a conditional create of a key that exists.
+//! evaluates the derivation `STUB_DRV`, builds a tiny runtime whose contents
+//! come from `STUB_RUNTIME` and runs `nix shell`'s command directly, `zstd`
+//! adds a two-byte header (`STUB_ZSTD` picks its second byte, as another zstd
+//! would compress the same archive to other bytes), and `aws` keeps the
+//! bucket in a directory, answering 403 for a missing key (the deploy key
+//! can't list the bucket) and 412 to a conditional create of a key that
+//! exists. `STUB_RACE_FILE` makes the first create of a release key find
+//! that record there, as if another run had just written it.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const FIRST_SHA: &str = "4f5c7d69c7fc685164701f4ec0a0b9b1768430a6";
 const LATER_SHA: &str = "9a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
-const VERSION: &str = "0.3.0";
-const RELEASE: &str = "agent-runtime-bundles/releases/0.3.0.json";
+const OTHER_SHA: &str = "0000000000000000000000000000000000000001";
+const FIRST_DRV: &str = "/nix/store/aaaaaaaa-macro-agent-runtime-0.0.0.drv";
+const LATER_DRV: &str = "/nix/store/bbbbbbbb-macro-agent-runtime-0.0.0.drv";
+const PACKAGE_VERSION: &str = "0.2.0";
+
+fn release(version: &str) -> String {
+    format!("agent-runtime-bundles/releases/{version}.json")
+}
+
+fn derivation(drv: &str) -> String {
+    let name = drv
+        .strip_prefix("/nix/store/")
+        .and_then(|name| name.strip_suffix(".drv"))
+        .expect("derivation path");
+    format!("agent-runtime-bundles/derivations/{name}.json")
+}
 
 fn stub(bin: &Path, name: &str, script: &str) {
     let path = bin.join(name);
@@ -26,7 +42,7 @@ fn stub(bin: &Path, name: &str, script: &str) {
 }
 
 struct Fixture {
-    _temp: tempfile::TempDir,
+    temp: tempfile::TempDir,
     root: PathBuf,
     bin: PathBuf,
     bucket: PathBuf,
@@ -44,20 +60,26 @@ fn fixture(version: &str) -> Fixture {
         std::fs::create_dir_all(directory).expect("fixture directory");
     }
     std::fs::create_dir_all(root.join("packages/teammate")).expect("teammate directory");
-    std::fs::write(
-        root.join("packages/teammate/package.json"),
-        format!(r#"{{"name":"@macro-inc/teammate","version":"{version}","muppetApi":5}}"#),
-    )
-    .expect("teammate package");
+    let fixture = Fixture {
+        aws_log: temp.path().join("aws.log"),
+        nix_log: temp.path().join("nix.log"),
+        temp,
+        root,
+        bin,
+        bucket,
+    };
+    set_package_version(&fixture, version);
     stub(
-        &bin,
+        &fixture.bin,
         "git",
         r#"[ "$*" = 'rev-parse HEAD' ] || exit 2; echo "$STUB_HEAD""#,
     );
     stub(
-        &bin,
+        &fixture.bin,
         "nix",
         r#"case "$1" in
+  eval) [ "$*" = 'eval --raw .#macro-agent-runtime.drvPath' ] || exit 2
+        echo eval >> "$STUB_NIX_LOG"; printf '%s' "$STUB_DRV" ;;
   build)
     while [ "$1" != --out-link ]; do shift; done
     out=$2; echo build >> "$STUB_NIX_LOG"
@@ -76,7 +98,7 @@ fn fixture(version: &str) -> Fixture {
 esac"#,
     );
     stub(
-        &bin,
+        &fixture.bin,
         "zstd",
         r#"case "$*" in
   "-q -T1 -10 "*) { printf 'Z%s' "${STUB_ZSTD:-1}"; cat "$4"; } > "$6" ;;
@@ -85,7 +107,7 @@ esac"#,
 esac"#,
     );
     stub(
-        &bin,
+        &fixture.bin,
         "aws",
         r#"printf '%s\n' "$*" >> "$STUB_AWS_LOG"
 [ "$1" = s3api ] || exit 3
@@ -103,27 +125,28 @@ done
 target="$STUB_BUCKET/$key"
 case "$operation" in
   get-object)
-    reads=$(grep -c '^s3api get-object ' "$STUB_AWS_LOG")
-    if [ ! -f "$target" ] || { [ "${STUB_INITIAL_GET_MISSING:-}" = 1 ] && [ "$reads" -eq 1 ]; }; then
-      echo 'An error occurred (AccessDenied) when calling the GetObject operation: Forbidden' >&2; exit 254
-    fi
+    [ -f "$target" ] || { echo 'An error occurred (AccessDenied) when calling the GetObject operation: Forbidden' >&2; exit 254; }
     cp "$target" "$out" ;;
   put-object)
     [ "$condition" = '*' ] || exit 2
     [ -z "${STUB_PUT_FORBIDDEN:-}" ] || { echo 'An error occurred (AccessDenied) when calling the PutObject operation: Access Denied' >&2; exit 254; }
+    if [ -n "${STUB_RACE_FILE:-}" ] && [ ! -e "$STUB_RACE_FILE.used" ] && [[ $key == agent-runtime-bundles/releases/* ]]; then
+      touch "$STUB_RACE_FILE.used"; mkdir -p "$(dirname "$target")"; cp "$STUB_RACE_FILE" "$target"
+    fi
     [ ! -f "$target" ] || { printf '\nAn error occurred (PreconditionFailed) when calling the PutObject operation (412): At least one of the pre-conditions you specified did not hold\n' >&2; exit 254; }
     mkdir -p "$(dirname "$target")"; cp "$body" "$target" ;;
   *) exit 3 ;;
 esac"#,
     );
-    Fixture {
-        aws_log: temp.path().join("aws.log"),
-        nix_log: temp.path().join("nix.log"),
-        _temp: temp,
-        root,
-        bin,
-        bucket,
-    }
+    fixture
+}
+
+fn set_package_version(fixture: &Fixture, version: &str) {
+    std::fs::write(
+        fixture.root.join("packages/teammate/package.json"),
+        format!(r#"{{"name":"@macro-inc/teammate","version":"{version}","muppetApi":5}}"#),
+    )
+    .expect("teammate package");
 }
 
 fn script_path(name: &str) -> PathBuf {
@@ -141,7 +164,8 @@ fn run_script(
 ) -> std::process::Output {
     std::fs::write(&fixture.aws_log, "").expect("clear aws log");
     std::fs::write(&fixture.nix_log, "").expect("clear nix log");
-    let combined = fixture.bin.parent().expect("temp").join("step.sh");
+    let _ = std::fs::remove_dir_all(fixture.root.join("artifact"));
+    let combined = fixture.temp.path().join("step.sh");
     std::fs::write(
         &combined,
         [
@@ -165,6 +189,7 @@ fn run_script(
         .env("STUB_AWS_LOG", &fixture.aws_log)
         .env("STUB_NIX_LOG", &fixture.nix_log)
         .env("STUB_HEAD", head)
+        .env("STUB_DRV", FIRST_DRV)
         .env("STUB_RUNTIME", "runtime-1")
         .env("GITHUB_REF", "refs/heads/main")
         .env("GITHUB_SHA", head)
@@ -178,6 +203,14 @@ fn run_script(
 
 fn release_run(fixture: &Fixture, head: &str, extra: &[(&str, &str)]) -> std::process::Output {
     run_script(fixture, "teammate_runtime_release.sh", head, extra)
+}
+
+/// A run that must succeed; returns what it printed.
+fn released(fixture: &Fixture, head: &str, extra: &[(&str, &str)]) -> String {
+    let output = release_run(fixture, head, extra);
+    let printed = stdout(&output);
+    assert!(output.status.success(), "{printed}");
+    printed
 }
 
 fn stdout(output: &std::process::Output) -> String {
@@ -194,6 +227,25 @@ fn object(fixture: &Fixture, key: &str) -> Option<Vec<u8>> {
 
 fn json(fixture: &Fixture, key: &str) -> serde_json::Value {
     serde_json::from_slice(&object(fixture, key).expect("published object")).expect("json")
+}
+
+fn releases(fixture: &Fixture) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(fixture.bucket.join("agent-runtime-bundles/releases"))
+            .map(|entries| {
+                entries
+                    .map(|entry| {
+                        entry
+                            .expect("entry")
+                            .file_name()
+                            .into_string()
+                            .expect("name")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    names.sort();
+    names
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -214,22 +266,21 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .to_owned()
 }
 
-fn builds(fixture: &Fixture) -> usize {
+fn nix_calls(fixture: &Fixture, call: &str) -> usize {
     std::fs::read_to_string(&fixture.nix_log)
         .expect("nix log")
         .lines()
+        .filter(|line| *line == call)
         .count()
 }
 
 #[test]
-fn a_new_version_publishes_its_bundle_then_its_release() {
-    let fixture = fixture(VERSION);
-    let output = release_run(&fixture, FIRST_SHA, &[]);
-    assert!(output.status.success(), "{}", stdout(&output));
+fn the_first_release_of_a_minor_takes_the_package_version() {
+    let fixture = fixture(PACKAGE_VERSION);
+    let printed = released(&fixture, FIRST_SHA, &[]);
     assert!(
-        stdout(&output).contains("Released teammate runtime 0.3.0"),
-        "{}",
-        stdout(&output)
+        printed.contains("Released teammate runtime 0.2.0"),
+        "{printed}"
     );
 
     let bundle = object(
@@ -245,63 +296,57 @@ fn a_new_version_publishes_its_bundle_then_its_release() {
     assert_eq!(manifest["version"], FIRST_SHA);
     assert_eq!(manifest["digest"], digest.as_str());
     assert_eq!(
-        json(&fixture, RELEASE),
+        json(&fixture, &release("0.2.0")),
         serde_json::json!({
-            "version": VERSION,
+            "version": "0.2.0",
             "sourceSha": FIRST_SHA,
             "digest": digest,
             "muppetApi": 5,
             "major": 0,
+            "drvPath": FIRST_DRV,
             "packages": {
-                "teammate": VERSION,
+                "teammate": "0.2.0",
                 "muppet": "0.0.0",
                 "sdk": "1.2.3",
                 "observability": "0.1.0",
             },
         })
     );
-    // The release is created last, and only if absent.
+    assert_eq!(
+        json(&fixture, &derivation(FIRST_DRV)),
+        serde_json::json!({"drvPath": FIRST_DRV, "version": "0.2.0"})
+    );
+    // The release is created only if absent, after the bundle and before
+    // the derivation index.
     let log = std::fs::read_to_string(&fixture.aws_log).expect("aws log");
-    let last = log.lines().last().expect("calls");
+    let puts: Vec<&str> = log
+        .lines()
+        .filter(|line| line.contains("put-object"))
+        .collect();
+    assert_eq!(puts.len(), 4, "{log}");
     assert!(
-        last.contains("put-object") && last.contains(RELEASE) && last.contains("--if-none-match *"),
+        puts.iter().all(|line| line.contains("--if-none-match *")),
+        "{log}"
+    );
+    assert!(puts[2].contains(&release("0.2.0")), "{log}");
+    assert!(
+        puts[3].contains("agent-runtime-bundles/derivations/"),
         "{log}"
     );
 }
 
 #[test]
-fn a_retry_of_the_releasing_commit_builds_nothing() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-    let before = object(&fixture, RELEASE);
+fn a_released_derivation_needs_no_build() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
 
-    let output = release_run(&fixture, FIRST_SHA, &[]);
-    assert!(output.status.success(), "{}", stdout(&output));
+    let printed = released(&fixture, LATER_SHA, &[]);
     assert!(
-        stdout(&output).contains("already released from this commit"),
-        "{}",
-        stdout(&output)
+        printed.contains("already released as 0.2.0 (same derivation)"),
+        "{printed}"
     );
-    assert_eq!(builds(&fixture), 0);
-    assert_eq!(object(&fixture, RELEASE), before);
-}
-
-#[test]
-fn a_later_commit_with_the_same_runtime_keeps_the_first_release() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-    let before = object(&fixture, RELEASE);
-
-    let output = release_run(&fixture, LATER_SHA, &[]);
-    assert!(output.status.success(), "{}", stdout(&output));
-    assert!(
-        stdout(&output).contains(&format!(
-            "already released from {FIRST_SHA} with this runtime"
-        )),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(object(&fixture, RELEASE), before);
+    assert_eq!(nix_calls(&fixture, "build"), 0);
+    assert_eq!(releases(&fixture), ["0.2.0.json"]);
     assert!(
         object(
             &fixture,
@@ -312,92 +357,167 @@ fn a_later_commit_with_the_same_runtime_keeps_the_first_release() {
 }
 
 #[test]
-fn the_same_runtime_compressed_differently_is_still_the_same_runtime() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
+fn a_new_derivation_with_the_same_archive_reuses_its_release() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
 
-    let output = release_run(&fixture, LATER_SHA, &[("STUB_ZSTD", "2")]);
-    assert!(output.status.success(), "{}", stdout(&output));
+    let printed = released(&fixture, LATER_SHA, &[("STUB_DRV", LATER_DRV)]);
     assert!(
-        stdout(&output).contains("with this runtime"),
-        "{}",
-        stdout(&output)
+        printed.contains("already released as 0.2.0 (same archive digest)"),
+        "{printed}"
+    );
+    assert_eq!(releases(&fixture), ["0.2.0.json"]);
+    // The new derivation now points at that release, so the next run skips
+    // the build.
+    assert_eq!(json(&fixture, &derivation(LATER_DRV))["version"], "0.2.0");
+    let printed = released(&fixture, OTHER_SHA, &[("STUB_DRV", LATER_DRV)]);
+    assert!(printed.contains("(same derivation)"), "{printed}");
+}
+
+#[test]
+fn the_same_archive_compressed_differently_reuses_its_release() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+
+    let printed = released(
+        &fixture,
+        LATER_SHA,
+        &[("STUB_DRV", LATER_DRV), ("STUB_ZSTD", "2")],
+    );
+    assert!(
+        printed.contains("already released as 0.2.0 (same archive)"),
+        "{printed}"
+    );
+    assert_eq!(releases(&fixture), ["0.2.0.json"]);
+}
+
+#[test]
+fn a_changed_runtime_takes_the_next_patch() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+
+    let printed = released(
+        &fixture,
+        LATER_SHA,
+        &[("STUB_DRV", LATER_DRV), ("STUB_RUNTIME", "runtime-2")],
+    );
+    assert!(
+        printed.contains("Released teammate runtime 0.2.1"),
+        "{printed}"
+    );
+    let next = json(&fixture, &release("0.2.1"));
+    assert_eq!(next["sourceSha"], LATER_SHA);
+    assert_eq!(next["drvPath"], LATER_DRV);
+    assert_eq!(next["packages"]["teammate"], PACKAGE_VERSION);
+
+    let printed = released(
+        &fixture,
+        OTHER_SHA,
+        &[
+            (
+                "STUB_DRV",
+                "/nix/store/cccccccc-macro-agent-runtime-0.0.0.drv",
+            ),
+            ("STUB_RUNTIME", "runtime-3"),
+        ],
+    );
+    assert!(
+        printed.contains("Released teammate runtime 0.2.2"),
+        "{printed}"
+    );
+    assert_eq!(
+        releases(&fixture),
+        ["0.2.0.json", "0.2.1.json", "0.2.2.json"]
     );
 }
 
 #[test]
-fn a_changed_runtime_under_a_released_version_fails_and_says_to_bump_it() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-    let before = object(&fixture, RELEASE);
+fn a_new_minor_starts_at_the_package_version() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+    set_package_version(&fixture, "0.3.0");
 
-    let output = release_run(&fixture, LATER_SHA, &[("STUB_RUNTIME", "runtime-2")]);
-    assert!(!output.status.success(), "{}", stdout(&output));
-    assert!(
-        stdout(&output).contains(&format!(
-            "teammate runtime 0.3.0 is already released from {FIRST_SHA}, and {LATER_SHA} builds a different runtime"
-        )),
-        "{}",
-        stdout(&output)
+    let printed = released(
+        &fixture,
+        LATER_SHA,
+        &[("STUB_DRV", LATER_DRV), ("STUB_RUNTIME", "runtime-2")],
     );
     assert!(
-        stdout(&output).contains("Bump \"version\" in packages/teammate/package.json"),
-        "{}",
-        stdout(&output)
+        printed.contains("Released teammate runtime 0.3.0"),
+        "{printed}"
     );
-    assert_eq!(object(&fixture, RELEASE), before);
+    assert_eq!(releases(&fixture), ["0.2.0.json", "0.3.0.json"]);
 }
 
 #[test]
-fn losing_the_race_to_a_run_with_the_same_runtime_succeeds() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-    let before = object(&fixture, RELEASE);
+fn a_patch_another_run_took_moves_this_release_to_the_next() {
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+    // Another run's 0.2.1, with another runtime.
+    let race = fixture.temp.path().join("race.json");
+    let mut theirs = json(&fixture, &release("0.2.0"));
+    theirs["version"] = "0.2.1".into();
+    theirs["sourceSha"] = OTHER_SHA.into();
+    theirs["digest"] = "f".repeat(64).into();
+    std::fs::write(&race, theirs.to_string()).expect("race record");
 
-    // The first read misses the release, as if the other run had not
-    // created it yet; the conditional create then finds it.
-    let output = release_run(&fixture, LATER_SHA, &[("STUB_INITIAL_GET_MISSING", "1")]);
-    assert!(output.status.success(), "{}", stdout(&output));
-    assert!(
-        stdout(&output).contains("with this runtime"),
-        "{}",
-        stdout(&output)
-    );
-    assert_eq!(object(&fixture, RELEASE), before);
-}
-
-#[test]
-fn losing_the_race_to_a_run_with_another_runtime_fails() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-
-    let output = release_run(
+    let printed = released(
         &fixture,
         LATER_SHA,
         &[
-            ("STUB_INITIAL_GET_MISSING", "1"),
+            ("STUB_DRV", LATER_DRV),
             ("STUB_RUNTIME", "runtime-2"),
+            ("STUB_RACE_FILE", race.to_str().expect("path")),
         ],
     );
-    assert!(!output.status.success(), "{}", stdout(&output));
+    assert!(printed.contains("Patch 0.2.1 was taken"), "{printed}");
     assert!(
-        stdout(&output).contains("builds a different runtime"),
-        "{}",
-        stdout(&output)
+        printed.contains("Released teammate runtime 0.2.2"),
+        "{printed}"
     );
+    assert_eq!(json(&fixture, &release("0.2.1"))["sourceSha"], OTHER_SHA);
+    assert_eq!(json(&fixture, &release("0.2.2"))["sourceSha"], LATER_SHA);
+}
+
+#[test]
+fn a_patch_another_run_took_with_the_same_archive_is_this_release() {
+    // This run's release record, learned from a run in another bucket.
+    let reference = fixture(PACKAGE_VERSION);
+    released(&reference, LATER_SHA, &[("STUB_DRV", LATER_DRV)]);
+    let mut theirs = json(&reference, &release("0.2.0"));
+    theirs["sourceSha"] = OTHER_SHA.into();
+
+    let fixture = fixture(PACKAGE_VERSION);
+    let race = fixture.temp.path().join("race.json");
+    std::fs::write(&race, theirs.to_string()).expect("race record");
+    let printed = released(
+        &fixture,
+        LATER_SHA,
+        &[
+            ("STUB_DRV", LATER_DRV),
+            ("STUB_RACE_FILE", race.to_str().expect("path")),
+        ],
+    );
+    assert!(
+        printed.contains("already released as 0.2.0 (another run released the same archive)"),
+        "{printed}"
+    );
+    assert_eq!(releases(&fixture), ["0.2.0.json"]);
+    assert_eq!(json(&fixture, &derivation(LATER_DRV))["version"], "0.2.0");
 }
 
 #[test]
 fn an_invalid_release_record_fails() {
-    let fixture = fixture(VERSION);
-    assert!(release_run(&fixture, FIRST_SHA, &[]).status.success());
-    let path = fixture.bucket.join(RELEASE);
-    let valid = json(&fixture, RELEASE);
+    let fixture = fixture(PACKAGE_VERSION);
+    released(&fixture, FIRST_SHA, &[]);
+    let path = fixture.bucket.join(release("0.2.0"));
+    let valid = json(&fixture, &release("0.2.0"));
     for (field, value) in [
-        ("version", serde_json::json!("0.3.1")),
+        ("version", serde_json::json!("0.2.1")),
         ("major", serde_json::json!(1)),
         ("sourceSha", serde_json::json!("1234")),
         ("digest", serde_json::json!("abcd")),
+        ("drvPath", serde_json::json!("/tmp/x.drv")),
         ("muppetApi", serde_json::json!(-1)),
         ("packages", serde_json::json!(null)),
     ] {
@@ -405,7 +525,7 @@ fn an_invalid_release_record_fails() {
         invalid[field] = value;
         std::fs::write(&path, serde_json::to_vec(&invalid).expect("json")).expect("write");
 
-        let output = release_run(&fixture, LATER_SHA, &[]);
+        let output = release_run(&fixture, LATER_SHA, &[("STUB_DRV", LATER_DRV)]);
         assert!(!output.status.success(), "{field}: {}", stdout(&output));
         assert!(
             stdout(&output).contains("is not a valid release record"),
@@ -417,15 +537,15 @@ fn an_invalid_release_record_fails() {
 
 #[test]
 fn a_refused_publish_creates_no_release() {
-    let fixture = fixture(VERSION);
+    let fixture = fixture(PACKAGE_VERSION);
     let output = release_run(&fixture, FIRST_SHA, &[("STUB_PUT_FORBIDDEN", "1")]);
     assert!(!output.status.success(), "{}", stdout(&output));
-    assert!(object(&fixture, RELEASE).is_none());
+    assert!(releases(&fixture).is_empty());
 }
 
 #[test]
 fn releases_only_from_main() {
-    let fixture = fixture(VERSION);
+    let fixture = fixture(PACKAGE_VERSION);
     let output = release_run(&fixture, FIRST_SHA, &[("GITHUB_REF", "refs/heads/feature")]);
     assert!(!output.status.success(), "{}", stdout(&output));
     assert!(
@@ -433,17 +553,17 @@ fn releases_only_from_main() {
         "{}",
         stdout(&output)
     );
-    assert_eq!(builds(&fixture), 0);
+    assert_eq!(nix_calls(&fixture, "build"), 0);
 }
 
 #[test]
-fn rejects_a_version_that_is_not_semver() {
-    for version in ["0.3", "v0.3.0", "0.3.0+build.1", "01.2.3"] {
+fn refuses_a_package_version_that_is_not_plain_major_minor_patch() {
+    for version in ["0.3", "v0.3.0", "0.3.0+build.1", "01.2.3", "1.0.0-rc.1"] {
         let fixture = fixture(version);
         let output = release_run(&fixture, FIRST_SHA, &[]);
         assert!(!output.status.success(), "{version}: {}", stdout(&output));
         assert!(
-            stdout(&output).contains("is not a SemVer version without build metadata"),
+            stdout(&output).contains("must be major.minor.patch"),
             "{version}: {}",
             stdout(&output)
         );
@@ -451,17 +571,8 @@ fn rejects_a_version_that_is_not_semver() {
 }
 
 #[test]
-fn a_prerelease_version_is_released_under_its_full_name() {
-    let fixture = fixture("1.0.0-rc.1");
-    let output = release_run(&fixture, FIRST_SHA, &[]);
-    assert!(output.status.success(), "{}", stdout(&output));
-    let release = json(&fixture, "agent-runtime-bundles/releases/1.0.0-rc.1.json");
-    assert_eq!(release["major"], 1);
-}
-
-#[test]
 fn the_rollout_publishes_the_same_bundle_under_its_commit() {
-    let fixture = fixture(VERSION);
+    let fixture = fixture(PACKAGE_VERSION);
     let output = run_script(
         &fixture,
         "agent_runtime_rollout_build.sh",
@@ -473,11 +584,13 @@ fn the_rollout_publishes_the_same_bundle_under_its_commit() {
         &fixture,
         &format!("agent-runtime-bundles/{FIRST_SHA}/manifest.json"),
     );
-    assert_eq!(manifest["teammateVersion"], VERSION);
-    assert!(object(&fixture, RELEASE).is_none());
+    assert_eq!(manifest["teammateVersion"], PACKAGE_VERSION);
+    assert!(releases(&fixture).is_empty());
 
     // The release from the same commit reuses that bundle's bytes.
-    let output = release_run(&fixture, FIRST_SHA, &[]);
-    assert!(output.status.success(), "{}", stdout(&output));
-    assert_eq!(json(&fixture, RELEASE)["digest"], manifest["digest"]);
+    released(&fixture, FIRST_SHA, &[]);
+    assert_eq!(
+        json(&fixture, &release("0.2.0"))["digest"],
+        manifest["digest"]
+    );
 }
