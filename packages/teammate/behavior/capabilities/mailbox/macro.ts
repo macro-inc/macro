@@ -35,12 +35,20 @@ export type Mail = {
   readonly untrusted: Untrusted;
 };
 
+/**
+ * How likely Macro judged a message to try to steer an agent. Mail Macro
+ * judged `high` never arrives (below).
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
 /** One message read in full: its conversation, when it was recorded, and its plain-text body. */
 export type MailWithBody = {
   readonly id: string;
   readonly direction: string;
   readonly threadId: string | undefined;
   readonly at: string | undefined;
+  /** The provider's prompt-injection verdict on the message. */
+  readonly injectionRisk: InjectionRisk;
   readonly untrusted: Untrusted & { readonly text: string };
 };
 
@@ -81,6 +89,89 @@ export type Mailbox = {
     message: { readonly text: string } & Purpose
   ) => Promise<Sent>;
 };
+
+/**
+ * Mail Macro says arrived in the agent's own mailbox, by id only. Macro
+ * already left out automated mail (auto-replies, lists, no-reply senders)
+ * and mail it judged `high` risk: those never arrive here.
+ */
+export type Arrival = {
+  readonly messageId: string;
+  /** When the mailbox recorded it, ISO. */
+  readonly receivedAt: string;
+  readonly injectionRisk: InjectionRisk;
+  /** The server's trace the agent's turn joins; absent for mail found by catching up. */
+  readonly traceparent: string | undefined;
+};
+
+/**
+ * Opens the agent's own `mail.received` stream: `arrived` for each event,
+ * `opened` each time the stream opens (the first time and after each drop).
+ * Returns the stop.
+ */
+export type MailEvents = (listener: {
+  readonly arrived: (arrival: Arrival) => void;
+  readonly opened: () => void;
+}) => Promise<() => void>;
+
+/** One arrival Macro recorded, by the id of its `mail.received` event. */
+export type Recorded = { readonly eventId: string; readonly arrival: Arrival };
+
+/**
+ * The arrivals Macro recorded after the one whose event id is `after` (from
+ * the start of what it keeps when absent), oldest first, at most
+ * {@link arrivalsPage}: exactly the mail that woke, or will wake, the agent.
+ * Mail Macro screened out is never among them.
+ */
+export type MailArrivals = (
+  after: string | undefined
+) => Promise<readonly Recorded[]>;
+
+/** The most arrivals one {@link MailArrivals} call returns. */
+export const arrivalsPage = 50;
+
+const mailEvents = ['mail.received'] as const;
+
+/** The agent's mail events, through the SDK, on a stream of their own. */
+export const sdkMailEvents =
+  ({ macro }: { readonly macro: () => Promise<Macro> }): MailEvents =>
+  async ({ arrived, opened }) => {
+    const connected = await macro();
+    const off = connected.events.on('mail.received', (event) =>
+      arrived({
+        messageId: event.metadata.messageId,
+        receivedAt: event.receivedAt.toISOString(),
+        injectionRisk: event.injectionRisk,
+        traceparent: event.traceparent,
+      })
+    );
+    // Its own stream, with its own filters: a stream's filters are fixed
+    // when it opens, and chat's and calls' were opened for theirs.
+    const stop = await connected.events.listen({
+      filters: [{ events: [...mailEvents] }],
+      onOpen: opened,
+    });
+    return () => {
+      stop();
+      off();
+    };
+  };
+
+/** The agent's recorded arrivals, through the SDK. */
+export const sdkMailArrivals =
+  ({ macro }: { readonly macro: () => Promise<Macro> }): MailArrivals =>
+  async (after) =>
+    (await (await macro()).agentMailbox.arrivals({ after })).map(
+      ({ eventId, message, receivedAt, injectionRisk }) => ({
+        eventId,
+        arrival: {
+          messageId: message.id,
+          receivedAt: receivedAt.toISOString(),
+          injectionRisk,
+          traceparent: undefined,
+        },
+      })
+    );
 
 // Only fields a listing always carries: reading one it may leave empty
 // (the conversation, the time) would load each message in turn.
@@ -130,6 +221,7 @@ export const sdkMailbox = ({
       direction: await message.direction(),
       threadId: await message.threadId(),
       at: await message.createdAt(),
+      injectionRisk: await message.injectionRisk(),
       untrusted: {
         ...(await headers(message)),
         text: (await message.textBody()) ?? '',

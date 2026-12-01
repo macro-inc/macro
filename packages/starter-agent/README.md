@@ -46,7 +46,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
-| `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `mailbox`   | Its own email address: read its mailbox, send and reply from it; new mail wakes it | nothing (Macro makes the mailbox on first use) |
 | `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 
