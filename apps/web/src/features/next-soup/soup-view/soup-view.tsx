@@ -656,7 +656,6 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     source,
     rows,
     searchText,
-    searchAwaitingInput,
     featuredIds,
     moreChatCount,
     showMoreChats,
@@ -691,6 +690,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     if (type !== 'component') return;
     return isListViewID(id) ? id : undefined;
   });
+  // Where Search says the next results are loading: above the rows it keeps.
+  const searchingAtTop = () => currentView() === 'search' && !isTouchDevice();
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -1237,7 +1238,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         <EmptyState
                           content={props.emptyContent}
                           listView={currentView()}
-                          search={!!searchText() && !searchAwaitingInput()}
+                          search={searchText().trim().length > 0}
                           hasRefinementsFromBase={hasActiveRefinements()}
                           hasHiddenItems={hasHiddenItems()}
                           onClearFilters={resetToTabDefaults}
@@ -1262,6 +1263,19 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                       <ResponsiveTaskListHeader class="shrink-0" />
                     </Show>
                     {props.listHeader}
+                    {/* The Search view keeps its last results while the next
+                        search loads, so this says they are on their way. On
+                        touch the row would sit under the floating chrome, so
+                        the one under the rows says it there. */}
+                    <Show when={searchingAtTop() && isSearchServiceLoading()}>
+                      <div
+                        role="status"
+                        class="flex shrink-0 items-center gap-2 px-3 py-2 text-xs text-ink-muted"
+                      >
+                        <Spinner class="size-3 animate-spin" />
+                        {t('searchResults.searching')}
+                      </div>
+                    </Show>
                     <SwipableRowProvider
                       container={localEntityListRef}
                       canSwipeLeft={(entityId) => {
@@ -1509,7 +1523,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                               <Show
                                 when={
                                   i() === rows().length - 1 &&
-                                  (isSearchServiceLoading() ||
+                                  ((!searchingAtTop() &&
+                                    isSearchServiceLoading()) ||
                                     source.isFetchingNextPage())
                                 }
                               >

@@ -171,7 +171,8 @@ export function searchPersonValueContinued(text: string):
 }
 
 /** `value` as a token's value: quoted when it holds whitespace. */
-const asValue = (value: string) => (/\s/.test(value) ? `"${value}"` : value);
+export const asSearchValue = (value: string) =>
+  /\s/.test(value) ? `"${value}"` : value;
 
 const startsWith = (candidate: string, typed: string) =>
   candidate.toLowerCase().startsWith(typed.toLowerCase());
@@ -353,7 +354,7 @@ function offeredRows(
             (tag): SearchOperatorCompletion => ({
               kind: 'tag',
               text: tag,
-              insert: `tag:${asValue(nameAsTyped(tag))}`,
+              insert: `tag:${asSearchValue(nameAsTyped(tag))}`,
             })
           )
       )
@@ -375,7 +376,7 @@ function offeredRows(
         const hashed = value.startsWith('#');
         const typedName = hashed ? value.slice(1) : value;
         const whole = (channel: string) =>
-          asValue(nameAsTyped(channel)).toLowerCase() ===
+          asSearchValue(nameAsTyped(channel)).toLowerCase() ===
           typedName.toLowerCase();
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
@@ -389,7 +390,7 @@ function offeredRows(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
               text: channel.name,
-              insert: `in:#${asValue(nameAsTyped(channel.name))}`,
+              insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
               channel,
             })
           );
@@ -418,7 +419,7 @@ export function searchOperatorTypedWhole(
     name &&
     (namesMailView(name) ||
       values.channels.some(
-        (channel) => unquoted(asValue(nameAsTyped(channel.name))) === name
+        (channel) => unquoted(asSearchValue(nameAsTyped(channel.name))) === name
       ))
   ) {
     return true;

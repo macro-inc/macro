@@ -2,9 +2,31 @@
  * @vitest-environment jsdom
  */
 
-import { render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import type { SearchOperatorValues } from '@app/features/next-soup/core/search-operator-completions';
+import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmptyState, shouldShowLoadError } from './empty-states';
+
+const LOOKUP: SearchOperatorLookup = {
+  userId: 'macro|me@example.com',
+  tags: () => [],
+  inboxes: () => [],
+  channels: (name) => (name.toLowerCase() === 'launchpad' ? ['c1'] : []),
+};
+const VALUES: SearchOperatorValues = {
+  people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
+  tags: [],
+  inboxes: [],
+  channels: [{ id: 'c1', name: 'launchpad' }],
+};
+const view = vi.hoisted(() => ({
+  text: '',
+  awaiting: false,
+  people: undefined as SearchOperatorValues['people'] | undefined,
+  setSearchText: vi.fn(),
+  focusSearchField: vi.fn(),
+}));
 
 vi.mock('@app/features/command/Launcher', () => ({
   useCreateAction: () => vi.fn(),
@@ -29,8 +51,31 @@ vi.mock('@ui/components/Hotkey', () => ({
 }));
 vi.mock('./FolderDropZone', () => ({ FolderDropZone: () => null }));
 vi.mock('./soup-view-context', () => ({
-  useSoupView: () => ({ activeTab: () => undefined, searchText: () => '' }),
+  useSoupView: () => ({
+    activeTab: () => undefined,
+    searchText: () => view.text,
+    typedSearch: () => true,
+    searchAwaitingInput: () => view.awaiting,
+    searchBindings: () => [],
+    searchOperatorLookup: () => LOOKUP,
+    setSearchText: view.setSearchText,
+    focusSearchField: view.focusSearchField,
+  }),
 }));
+vi.mock('./filters-bar/search-operator-values', () => ({
+  createSearchOperatorValues: () => () => ({
+    ...VALUES,
+    people: view.people ?? VALUES.people,
+  }),
+}));
+
+beforeEach(() => {
+  view.text = '';
+  view.awaiting = false;
+  view.people = undefined;
+  view.setSearchText.mockReset();
+  view.focusSearchField.mockReset();
+});
 
 describe('shouldShowLoadError', () => {
   it('replaces stale rendered rows when the active query has no data', () => {
@@ -56,10 +101,64 @@ describe('shouldShowLoadError', () => {
 });
 
 describe('Search empty state', () => {
-  it('points to the command menu while Search waits for input', () => {
+  it('points to the command menu while the field is empty', () => {
+    view.awaiting = true;
     render(() => <EmptyState listView="search" />);
     expect(screen.getByRole('status').textContent).toContain(
       'Press ⌘K to jump to anything or run a command.'
     );
   });
+});
+
+describe('Search with nothing found', () => {
+  it('says what was typed and why it waits for a word', () => {
+    view.text = '-budget';
+    view.awaiting = true;
+    render(() => <EmptyState listView="search" search />);
+    const state = screen.getByRole('status');
+    expect(state.textContent).toContain('No results for "-budget"');
+    expect(state.textContent).toContain(
+      'Words after a minus are left out. Add a word to search for.'
+    );
+    expect(state.textContent).not.toContain('Press ⌘K');
+  });
+
+  it('names the channel that matched nothing and searches the closest', () => {
+    view.text = 'budget in:#launch';
+    render(() => <EmptyState listView="search" search />);
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel named “launch”.'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Did you mean #launchpad?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
+    expect(view.focusSearchField).toHaveBeenCalled();
+  });
+
+  it('offers the person a name after assignee: means', () => {
+    view.text = 'assignee:pine';
+    view.awaiting = true;
+    render(() => <EmptyState listView="search" search />);
+    expect(screen.getByRole('status').textContent).toContain(
+      '“pine” isn’t an address.'
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Did you mean Pine Martin?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith(
+      'assignee:pine.martin@example.com'
+    );
+  });
+});
+
+it('says no person is named that when nobody matches', () => {
+  view.text = 'assignee:pine';
+  view.awaiting = true;
+  view.people = [];
+  render(() => <EmptyState listView="search" search />);
+  expect(screen.getByRole('status').textContent).toContain(
+    'No person named “pine”.'
+  );
+  expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
 });
