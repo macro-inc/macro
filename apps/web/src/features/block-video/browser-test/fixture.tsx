@@ -3,7 +3,8 @@
  * the providers the app shell gives every page; no authentication, storage,
  * or message service. `?readonly` is a viewer who may not comment, `?seed`
  * starts with a few comments from someone else, and `?width=` sets the
- * width of the pane.
+ * width of the pane. The bar above the review stands in for the app's
+ * header, where the review puts its Comments toggle.
  */
 
 import '@app/index.css';
@@ -24,7 +25,8 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { Router } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { render } from 'solid-js/web';
+import { createSignal, type ParentProps, Show } from 'solid-js';
+import { Portal, render } from 'solid-js/web';
 import { VideoReview } from '../video-review';
 import { createMemoryComments, FIXTURE_ME } from './memory-comments';
 import sampleUrl from './sample.webm?url';
@@ -64,6 +66,21 @@ declare global {
 }
 window.videoFixture = comments;
 
+const [header, setHeader] = createSignal<HTMLElement>();
+
+/** The app's header actions slot. */
+function HeaderActions(props: ParentProps) {
+  return (
+    <Show when={header()}>
+      {(mount) => (
+        <Portal mount={mount()} ref={(div) => (div.style.display = 'contents')}>
+          {props.children}
+        </Portal>
+      )}
+    </Show>
+  );
+}
+
 function Fixture() {
   useHotKeyRoot();
 
@@ -80,6 +97,11 @@ function Fixture() {
                   >
                     <QuickAccessProvider>
                       <main class="flex h-dvh flex-col bg-page text-ink">
+                        <header
+                          ref={setHeader}
+                          class="flex h-10 shrink-0 items-center justify-end gap-2 px-3"
+                          data-testid="fixture-header"
+                        />
                         <div
                           class="min-h-0 flex-1 overflow-hidden"
                           style={{ width: params.get('width') ?? '100%' }}
@@ -90,6 +112,7 @@ function Fixture() {
                             }
                             fileType="webm"
                             comments={comments.store}
+                            headerActions={HeaderActions}
                           />
                         </div>
                       </main>

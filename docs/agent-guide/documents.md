@@ -2161,9 +2161,11 @@ here" in place of the player; Download stays in the header.
   pauses on that moment and opens the thread (`data-open="true"`).
 - **Comments panel** (`video-comments-panel`): a card beside the player, laid
   out like a saved call's recording and transcript, or under the player in a
-  pane narrower than 1108px and on touch. On desktop the comments button
-  in the control row (`video-comments-toggle`, labelled with the open count)
-  hides and shows it. **Open** and **Resolved** switch the list. Each thread
+  pane narrower than 1108px and on touch. On desktop **Comments** in the
+  header, after Download (`video-comments-header-toggle`), and the comments
+  button in the control row (`video-comments-toggle`, labelled with the open
+  count) hide and show it; touch always shows it. **Open** and **Resolved**
+  switch the list. Each thread
   (`video-comment`) shows its moment (`video-comment-time`; clicking it goes
   there and opens the thread) or **Whole video**, a **Region** tag when it is
   about part of the frame, and Resolve or Reopen (`video-comment-resolve`),

@@ -6,7 +6,7 @@
 
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Show } from 'solid-js';
+import { type ParentComponent, Show } from 'solid-js';
 import type { VideoCommentStore } from './context/video-comments';
 import { MobileVideoReview } from './views/mobile/video-review';
 import { DesktopVideoReview } from './views/video-review';
@@ -16,6 +16,11 @@ export function VideoReview(props: {
   videoUrl: string | undefined;
   fileType: string | null | undefined;
   comments: VideoCommentStore;
+  /**
+   * Puts its children among the host header's actions; the desktop view
+   * shows its Comments toggle there. Without it there is no header toggle.
+   */
+  headerActions?: ParentComponent;
 }) {
   return (
     <Show
@@ -43,6 +48,7 @@ export function VideoReview(props: {
             <DesktopVideoReview
               videoUrl={videoUrl()}
               comments={props.comments}
+              headerActions={props.headerActions}
             />
           }
         >

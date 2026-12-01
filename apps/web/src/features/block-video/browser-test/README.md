@@ -7,8 +7,10 @@ composer is the app's `ChannelInput`, so the panel looks as it does in the
 app; only where comments are kept differs (replying is off, since replies go
 to the message service). It loads no authentication, document storage, or
 message service: the regressions answer every hosted request as signed out.
-It verifies the player, the timeline, the comments panel, and region
-drawing, not storage or permissions.
+A bar above the review stands in for the app's header and holds the review's
+Comments toggle. It verifies the player, the timeline, the comments panel, and
+region drawing, not storage, permissions, or where the app's header puts the
+toggle.
 
 From `apps/web`:
 

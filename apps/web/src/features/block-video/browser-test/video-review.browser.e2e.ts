@@ -190,6 +190,27 @@ test.describe('desktop', () => {
     ).toContainText('The logo is cut off');
   });
 
+  test('the header shows and hides comments, as the player does', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    const header = page.getByTestId('video-comments-header-toggle');
+    const player = page.getByTestId('video-comments-toggle');
+    await expect(header).toHaveAttribute('aria-pressed', 'true');
+    await expect(header).toContainText('Comments');
+
+    await header.click();
+
+    await expect(page.getByTestId('video-comments-panel')).toBeHidden();
+    await expect(header).toHaveAttribute('aria-pressed', 'false');
+    await expect(player).toHaveAttribute('aria-pressed', 'false');
+
+    await player.click();
+
+    await expect(page.getByTestId('video-comments-panel')).toBeVisible();
+    await expect(header).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('a region on the frame opens its thread from the keyboard', async ({
     page,
   }) => {

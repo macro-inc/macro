@@ -51,6 +51,10 @@ shows them with `MessageThread`, and posts through
   drawn anywhere on a paused frame.
 - Only `video-block.tsx` reads block state. Everything below takes props or
   the store, because Drive mounts the same review without a `<Block>`.
+- The desktop view owns whether comments are shown and renders both toggles:
+  the one in the player's controls, and the header's through the
+  `headerActions` slot its host passes (`SidePanel.HeaderActions` in the app,
+  ordered last so it follows Download).
 - A region is stored as fractions of the frame, and `RegionLayer` covers
   exactly the drawn frame (`frameRect`), not the letterboxed stage. Position
   anything on the frame through it.
