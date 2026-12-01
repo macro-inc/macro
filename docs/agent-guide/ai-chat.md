@@ -2691,8 +2691,8 @@ routine's owner: an Ask AI step tells them, as in the routine drafter. The
 exception is a ping or reminder about an item ("ping me on the Q3 plan at 9am
 tomorrow"): a once routine whose code step calls `macro.notifications.send`
 with the item as its link, so the owner gets a notification on that item. A
-ping wanted now is sent at once, with no routine. Hosts without code get the skill in the form they can follow:
-each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
+ping wanted now is sent at once, with no routine. Hosts without code get the
+skill in the form they can follow: each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
 like), then `CreateRoutine`, `ReadRoutine` and `UpdateRoutine`.
 GitHub triggers are set on the routine's page, not through these tools.
 **Compose with agent** (right of **Enabled** and **Owned by** under a routine's

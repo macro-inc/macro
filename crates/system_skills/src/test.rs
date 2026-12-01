@@ -69,7 +69,7 @@ fn compose_routines_finds_items_with_the_sdk_and_ends_with_the_code_step_text() 
         "at most 280 characters",
         "`MacroForbiddenError`",
         "Links to routines, databases and forms are refused.",
-        "from an `entity` knob holding the handle your lookup returned",
+        "from an `entity` knob holding the item your lookup found",
         "# Without code",
     ] {
         assert!(content.contains(rule), "{rule}");

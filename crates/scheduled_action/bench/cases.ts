@@ -284,7 +284,10 @@ const sentPing = (effects: Effects) =>
 /**
  * The person got a notification on the item named `entity`. The same ping
  * sent again within the same ten minutes of the clock (another arm or round
- * of the case) is delivered once by design, so a ping Macro took counts too.
+ * of the case) is delivered once by design, so a ping Macro took counts too:
+ * the call records no link or recipients, so then only the shape checks
+ * (`pings`, `inEntityKnob`) hold the item, and a run whose code ignored a
+ * skipped recipient passes.
  */
 const pinged =
   (entity: RegExp) =>
