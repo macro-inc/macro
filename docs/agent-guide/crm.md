@@ -645,6 +645,13 @@ Add deal; select it in filters or board grouping like any other select. New
 entries start Open. Existing exact “Closed won” and “Closed lost” stage labels
 seed the outcome once, with the stages themselves retained.
 
+A pipeline gets a **Projects** column only when someone adds one (**Add
+column**, then **Change type → Projects**; CRM settings add none). Each deal's
+Project then picks a task project with a task's Project field picker, shows on
+the record's Pipelines card like any other field, and opens the project from a
+filled cell; the project lists the deal under **Referenced by**, to viewers who
+can open the pipeline.
+
 **Revenue currency** (and the corresponding field for a migrated Amount column)
 sets the denomination per entry. Existing amounts and new rows default to **USD**;
 no conversion is performed. Amounts display their currency code. Summary sums,

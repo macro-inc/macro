@@ -1518,6 +1518,19 @@ Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
 
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants), and
+only when there is at least one, so a project nothing references shows no
+section. A row is the References row: its icon and title (a deal's company or
+contact, a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row in its pipeline, any other row in its database at the
+row. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
+
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`
 action. Only the owner can share; other members get Copy Link. Owners can open
