@@ -32,7 +32,10 @@ the server says its connection can be imported from (`importAvailable`),
   sharing choice, since CRM records belong to the team. Attio opens the same
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
-  "Attio deals" pipeline (deals only when the workspace turned them on). Other connectors list
+  "Attio deals" pipeline (deals only when the workspace turned them on).
+  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
+  is on for the user); an Attio connection made through Attio's own MCP
+  server before that shows as a custom server and does not count for Attio. Other connectors list
   candidates and ask which ones to create. No importer writes to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
