@@ -34,13 +34,17 @@ export type OnboardingCheckoutRequest = {
  * Stripe round-trip return to the onboarding flow: the flow is still
  * incomplete during checkout, so success and cancel land back on the plan
  * step, which reads the query params to show the paid or cancelled state.
+ * `webOrigin` is the web app's origin: in the desktop and mobile apps checkout
+ * runs in the system browser, which can't return to the app's own origin, so
+ * both legs land on the web app's onboarding page under `/app`.
  */
 export function onboardingCheckoutRequest(
-  onboardingUrl: string,
+  webOrigin: string,
   tier: PaidPlanTier,
   terms: CheckoutTerms,
   interval: BillingInterval = 'month'
 ): OnboardingCheckoutRequest {
+  const onboardingUrl = `${webOrigin}/app/onboarding`;
   return {
     successUrl: `${onboardingUrl}?subscriptionSuccess=true&type=${tier}`,
     cancelUrl: `${onboardingUrl}?subscriptionCancel=true`,
