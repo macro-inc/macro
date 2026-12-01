@@ -15,7 +15,7 @@ copied in, moving `staged` → `importing` → `imported` (or `discarded`). Rows
 carry their source `kind`, an optional `parent_id` (the row they were imported
 under), and an optional `review_id`; a team keeps one `importing`/`imported`
 row per Notion or Linear object (`import_entity_team_object_key`), with
-separate equivalent Jira, HubSpot and Asana indexes.
+separate equivalent Jira, HubSpot, Asana and ClickUp indexes.
 
 Notion workspace imports go through a reviewed plan: `ImportFromNotion`
 (`plan`) reads the workspace over Notion's REST API (`import_notion`, through
@@ -58,7 +58,7 @@ says which runs a new plan may replace. A failed plan or write records its
 when a run is given up on); the report and runs carry it, and the agent's
 messages (`explain_failure`, `UnreviewableRun::describe`) and the web
 copy are written from the kind. For workspace imports (Notion, Linear, Jira,
-Asana and HubSpot runs and their rows), a run's and a row's error text is `failure_text`
+Asana, ClickUp and HubSpot runs and their rows), a run's and a row's error text is `failure_text`
 (a sentence from the kind) and the import settlement carries `error_kind`;
 their raw error is only logged, and the report never serializes `error`. The
 single-page `ImportNotionPage` path still carries raw text (bead mac-il0j);

@@ -49,7 +49,7 @@ included).
   The completed report shows their reasons in an open **Needs you** section
   apart from items left out in review. Stop affects the selected source only,
   and completed copies stay in Macro.
-  For reviewed Notion, Linear, Jira and Asana imports, delete a completed copy,
+  For reviewed Notion, Linear, Jira, Asana and ClickUp imports, delete a completed copy,
   then plan and approve again: it creates a new copy rather than linking the
   deleted one or restoring trash. Verify this for the original importer, a
   teammate's shared copy, and a personal copy. Deleting the Notion root folder
@@ -85,12 +85,13 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira, Asana and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
 mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
 while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
-source and its phase: `Scanning 120 pages` (Linear, Jira and Asana: `Reading N
-issues`, Slack: `Finding channels`), `Deciding on N items`, `Waiting for your
+source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Slack:
+`Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
 failed` (or a short reason from the run's failure kind, such as `Failed:
 Notion access lost`) or `Import cancelled`. **Open the <Source> import** opens the agent
