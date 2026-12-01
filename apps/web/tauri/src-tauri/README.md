@@ -996,20 +996,20 @@ adds the src-tauri `cargo test`, linked with the DMG build's Apple linker
 
 Public download links never name a version. While `desktop-stable` serves a
 release's `latest.json`, the next step of the same job copies that release's
-installers onto `desktop-stable` as `Macro-macos-arm64.dmg` and
-`Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
+installers onto `desktop-stable` as `Macro-macos-arm64.dmg`,
+`Macro-macos-x86_64.dmg` and `Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
 copy is uploaded under a staging name and then renamed over the old one, so the
 link is never missing for the length of an upload; an installer whose bytes are
 already there is skipped, and reruns of an older tag change nothing. Customers
-use `https://macro.com/download/mac` and `/download/linux`, which the website's
+use `https://macro.com/download/mac`, `/download/mac-intel` and
+`/download/linux`, which the website's
 edge redirects to those assets (`apps/marketing/seo/download-redirects.json`), so
 the hosting can move without changing the links. A new platform (Windows) adds a
 fixed name in `publish_desktop_download_links.sh` and a redirect in that
-manifest. The Intel Mac installer becomes `Macro-macos-x86_64.dmg` only from a
-release that built it; one without it leaves the previous copy, which installs
-and then updates itself. Its redirect, `/download/mac-intel`, is added to the
-manifest after the first release that publishes it, and both download pages
-offer Intel only while the manifest has it.
+manifest. The Intel Mac installer is replaced only by a release that built
+it; one without it leaves the previous copy, which installs and then updates
+itself. Both download pages offer Intel only while the manifest has
+`/download/mac-intel`.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
 posts when any job of `Build Desktop on Tag` fails or times out, or when a tag's
