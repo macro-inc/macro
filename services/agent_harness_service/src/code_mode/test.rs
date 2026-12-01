@@ -708,15 +708,13 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "email.deleteLabel",
         "email.deleteEmailFilter",
         // Undoing or cancelling something not yet done: a scheduled send, a
-        // queued prompt, an invitation, an access request, a pairing, a
+        // queued prompt, the person's own access request, a pairing, a
         // login, a preview, a meeting's preparation, a replacement, an
-        // import, a routine draft, a cancellation.
+        // import, a routine draft, a cancellation. Invitations and join
+        // links reach other people and are refused
+        // (`TEAM_MEMBERSHIP_CHANGES`).
         "email.deleteScheduledDraft",
         "agent-harness.removeQueuedAction",
-        "auth.deleteTeamInviteHandler",
-        "auth.deleteTeamInviteLink",
-        "auth.revokeGtmInviteLink",
-        "auth.rejectInvitation",
         "storage.accessRequestsCancel",
         "storage.cancelChannelAccessRequest",
         "storage.whatsappCancelPairing",

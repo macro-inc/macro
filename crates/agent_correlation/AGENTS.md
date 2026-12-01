@@ -40,7 +40,8 @@ code, not in its prompt. The harness also signs the scope into the credential
   `no_send` does less `PERMANENT_DELETES` (purging from the trash, and
   deleting what has no trash: files, initiatives, call records, sessions,
   routines, passwords, the account and the like) and
-  `TEAM_MEMBERSHIP_CHANGES` (removing a teammate). `ArtifactScope` is the
+  `TEAM_MEMBERSHIP_CHANGES` (removing a teammate, withdrawing or turning
+  down an invitation or join link, joining by a link or an offer). `ArtifactScope` is the
   pair a page's credential may sign. The harness tests
   `the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog`
   and `an_artifact_page_deletes_nothing_for_good` (every delete-like SDK

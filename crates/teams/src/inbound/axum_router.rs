@@ -144,7 +144,7 @@ where
         .route("/", post(create_team::handler::<T, Eas, Auth>))
         .route(
             "/join/{team_invite_id}",
-            get(join_team::handler::<T, Eas, Auth>),
+            get(join_team::handler::<T, Eas, Auth>).layer(people_only.clone()),
         )
         .route("/user", get(get_user_teams::handler::<T, Eas, Auth>))
         .route(
@@ -186,7 +186,7 @@ where
         )
         .route(
             "/invite-link/join",
-            post(invite_link::join_handler::<T, Eas, Auth>),
+            post(invite_link::join_handler::<T, Eas, Auth>).layer(people_only.clone()),
         )
         .route(
             "/join/{team_invite_id}",
@@ -208,9 +208,10 @@ where
 }
 
 /// Why a program may not change who is on the team or what they can reach.
-const PROGRAM_TEAM_REFUSAL: &str = "An agent's program cannot invite people, make a join link, or change members' roles, plans, CRM access or the team's sharing defaults. Tell the user to do it in Macro, under Settings, Team.";
+const PROGRAM_TEAM_REFUSAL: &str = "An agent's program cannot join a team, invite people, make a join link, or change members' roles, plans, CRM access or the team's sharing defaults. Tell the user to do it in Macro, under Settings, Team.";
 
-/// Inviting people, minting a lasting join link, changing members' roles,
+/// Joining a team (accepting an invitation or using a join link), inviting
+/// people, minting a lasting join link, changing members' roles,
 /// plans or CRM access, the team's default share scope, and opening the team
 /// to a domain or to members' invites decide who reaches the team's content:
 /// a person does those, never an agent's program (`is_program_run`: a

@@ -279,16 +279,27 @@ const PERMANENT_DELETES: &[(&str, &str)] = &[
     ("DELETE", "/team_agents/{id}"),
 ];
 
+/// Changes to who is in the team or who may join it, which reach the people
+/// added, removed or invited: removing a teammate, withdrawing an invitation
+/// or a join link, turning one down, and joining by a link or an offer. A
+/// page at "Can use" never makes them. Background runs are not held to this
+/// list. Joining by an invitation is a GET, which the teams router refuses
+/// to every program.
+const TEAM_MEMBERSHIP_CHANGES: &[(&str, &str)] = &[
+    ("DELETE", "/team/remove/{id}"),
+    ("DELETE", "/team/invite/{id}"),
+    ("DELETE", "/team/invite-link"),
+    ("DELETE", "/team/join/{id}"),
+    ("POST", "/team/invite-link/join"),
+    ("DELETE", "/gtm-invite/links/{id}"),
+    ("POST", "/gtm-invite/redeem"),
+];
+
 /// Requests that run any of a service's writes behind one path, outside
 /// every scope whatever their method: GraphQL runs mutations sent by POST or
 /// over its WebSocket, which opens with a GET. The SDK sends neither. Paths
 /// as document storage mounts them (its `items` router); its tests hold
 /// them to the mount.
-/// Changes to who is in the team, which reach the people added or removed. A
-/// page at "Can use" never makes them. Background runs are not held to this
-/// list.
-const TEAM_MEMBERSHIP_CHANGES: &[(&str, &str)] = &[("DELETE", "/team/remove/{id}")];
-
 const ANY_WRITE: &[(&str, &str)] = &[
     ("POST", "/items/soup/graphql"),
     ("GET", "/items/soup/graphql/ws"),
