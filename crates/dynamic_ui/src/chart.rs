@@ -56,8 +56,10 @@ pub(crate) enum ChartProblem {
     RepeatedLabel,
     #[error("should have one to {MAX_CHART_SERIES} series")]
     Series,
-    #[error("should give every series its own name")]
-    SeriesName,
+    #[error(
+        "should give series[{series}] a name of its own, neither blank nor another series' name"
+    )]
+    SeriesName { series: usize },
     #[error("should give series[{series}] {labels} values, one per label")]
     Values { series: usize, labels: usize },
     #[error("should give a donut exactly one series")]
@@ -100,9 +102,12 @@ pub(crate) fn chart_problem(chart: &ChartParts<'_>) -> Option<ChartProblem> {
     if series.is_empty() || series.len() > MAX_CHART_SERIES {
         return Some(ChartProblem::Series);
     }
-    let names: HashSet<_> = series.iter().map(|series| series.name.trim()).collect();
-    if names.len() != series.len() || names.contains("") {
-        return Some(ChartProblem::SeriesName);
+    let mut names = HashSet::new();
+    if let Some(index) = series.iter().position(|series| {
+        let name = series.name.trim();
+        name.is_empty() || !names.insert(name)
+    }) {
+        return Some(ChartProblem::SeriesName { series: index });
     }
     if let Some(index) = series
         .iter()

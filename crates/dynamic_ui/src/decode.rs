@@ -22,6 +22,12 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
 /// [`decode_view`] for a model told about the widgets `offer` names: a
 /// problem suggests only those. Every widget decodes either way.
 pub fn decode_offered_view(view: &Value, offer: Offer) -> Result<View, String> {
+    if view.is_string() {
+        return Err(
+            "view should be the view object itself, not a JSON string: pass the object, without JSON.stringify"
+                .to_owned(),
+        );
+    }
     if is_wrapped(view) {
         return Err(
             "view should be the view itself, { title?, widgets }, not wrapped as { view: ... }"
