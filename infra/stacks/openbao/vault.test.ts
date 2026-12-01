@@ -215,4 +215,46 @@ describe('account vault', () => {
       )
     ).toEqual(['10.89.0.10', '10.89.1.11', '10.89.2.12']);
   });
+
+  test('lets only the deploy role and break-glass administer the seal key, without grants', async () => {
+    const sealKey = ofType('aws:kms/key:Key')[0];
+    const [administration, seal] = JSON.parse(
+      await resolved(sealKey.inputs.policy as string)
+    );
+    expect(administration.actions).toContain('kms:CreateAlias');
+    expect(administration.actions).not.toContain('kms:Create*');
+    expect(administration.conditions).toEqual([
+      {
+        test: 'ArnLike',
+        variable: 'aws:PrincipalArn',
+        values: [
+          `arn:aws:iam::${OPENBAO_ACCOUNT}:role/openbao-deploy/openbao-deploy-dev`,
+          `arn:aws:iam::${OPENBAO_ACCOUNT}:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_OpenBaoBreakGlass_*`,
+        ],
+      },
+    ]);
+    expect(seal.principals[0].identifiers).toHaveLength(3);
+  });
+
+  test('sends seal key changes and failed backups to the alarm topic', async () => {
+    const patterns = (
+      await Promise.all(
+        ofType('aws:cloudwatch/eventRule:EventRule').map(async (rule) =>
+          JSON.parse(await resolved(rule.inputs.eventPattern as string))
+        )
+      )
+    ).sort((left, right) => right.source[0].localeCompare(left.source[0]));
+    expect(patterns.map((pattern) => pattern.source)).toEqual([
+      ['aws.kms'],
+      ['aws.backup'],
+    ]);
+    expect(patterns[0].detail.eventName).toEqual([
+      'CreateGrant',
+      'PutKeyPolicy',
+      'ScheduleKeyDeletion',
+      'DisableKey',
+    ]);
+    expect(patterns[1].detail.state).toEqual(['FAILED', 'ABORTED', 'EXPIRED']);
+    expect(ofType('aws:cloudwatch/eventTarget:EventTarget')).toHaveLength(2);
+  });
 });

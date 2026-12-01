@@ -17,7 +17,7 @@ import {
   stack,
 } from '../../packages/shared';
 import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
-import { OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
+import { DEPLOY_ROLE_ARN, OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
 import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
 import { createNetwork, ZONES } from './network';
 import { renderNodeUserData } from './node-bootstrap';
@@ -41,6 +41,15 @@ import {
  */
 const ROLE_PATH = `/openbao/${stack}/`;
 const PERMISSIONS_BOUNDARY = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:policy/openbao-boundary-${stack}`;
+/** The account bootstrap's break-glass permission set, in any SSO region path. */
+const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_OpenBaoBreakGlass_*`;
+/** Changes to the seal key that EventBridge reports to the alarm topic. */
+const SEAL_KEY_ALARM_EVENTS = [
+  'CreateGrant',
+  'PutKeyPolicy',
+  'ScheduleKeyDeletion',
+  'DisableKey',
+];
 /**
  * Amazon Linux 2023 (`al2023-ami-2023.12.20261127.0-kernel-6.1-x86_64`),
  * pinned: a new AMI only changes the launch templates, and running nodes keep
@@ -152,13 +161,24 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       policy: aws.iam.getPolicyDocumentOutput(
         {
           statements: [
+            // Administration only, and only by the deploy role or break-glass:
+            // no data-plane actions and no grants. Key administrators can still
+            // rewrite this policy, so policy, grant, disable and deletion
+            // events raise alarms (below).
             {
-              sid: 'AllowAccountKeyAdministration',
+              sid: 'AllowKeyAdministration',
               effect: 'Allow',
               principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
+              conditions: [
+                {
+                  test: 'ArnLike',
+                  variable: 'aws:PrincipalArn',
+                  values: [DEPLOY_ROLE_ARN, BREAK_GLASS_ROLE_PATTERN],
+                },
+              ],
               actions: [
                 'kms:CancelKeyDeletion',
-                'kms:Create*',
+                'kms:CreateAlias',
                 'kms:Delete*',
                 'kms:Describe*',
                 'kms:Disable*',
@@ -174,8 +194,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
               ],
               resources: ['*'],
             },
-            // The only grant: the account root has no data-plane actions, so
-            // IAM policies cannot widen use of this key.
+            // The only data-plane use: the node roles, to wrap the root key.
             {
               sid: 'AllowOpenBaoSeal',
               effect: 'Allow',
@@ -978,6 +997,79 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     { name: `${BASE_NAME}-alarms-${stack}`, tags },
     inAccount
   );
+  // Replaces the default policy: CloudWatch alarms and EventBridge rules in
+  // this account may publish.
+  const alarmTopicPolicy = new aws.sns.TopicPolicy(
+    `${name}-alarms`,
+    {
+      arn: alarmTopic.arn,
+      policy: pulumi.jsonStringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Sid: 'AlarmsAndEventsPublish',
+            Effect: 'Allow',
+            Principal: {
+              Service: ['cloudwatch.amazonaws.com', 'events.amazonaws.com'],
+            },
+            Action: 'sns:Publish',
+            Resource: alarmTopic.arn,
+            Condition: {
+              StringEquals: { 'aws:SourceAccount': OPENBAO_ACCOUNT_ID },
+            },
+          },
+        ],
+      }),
+    },
+    inAccount
+  );
+  // EventBridge sees the account's CloudTrail management events (the org
+  // trail) and AWS Backup's job events.
+  const eventAlarms = {
+    'seal-key-change': {
+      description:
+        'The OpenBao seal key got a grant, a new policy, was disabled, or was scheduled for deletion.',
+      eventPattern: pulumi.jsonStringify({
+        source: ['aws.kms'],
+        'detail-type': ['AWS API Call via CloudTrail'],
+        detail: {
+          eventSource: ['kms.amazonaws.com'],
+          eventName: SEAL_KEY_ALARM_EVENTS,
+          resources: { ARN: [sealKey.arn] },
+        },
+      }),
+    },
+    'backup-failed': {
+      description: 'An OpenBao volume backup failed, was aborted or expired.',
+      eventPattern: pulumi.jsonStringify({
+        source: ['aws.backup'],
+        'detail-type': ['Backup Job State Change'],
+        detail: {
+          state: ['FAILED', 'ABORTED', 'EXPIRED'],
+          backupVaultName: [backupVault.name],
+        },
+      }),
+    },
+  };
+  for (const [alarm, { description, eventPattern }] of Object.entries(
+    eventAlarms
+  )) {
+    const rule = new aws.cloudwatch.EventRule(
+      `${name}-${alarm}`,
+      {
+        name: `${clusterName}-${alarm}`,
+        description,
+        eventPattern,
+        tags,
+      },
+      inAccount
+    );
+    new aws.cloudwatch.EventTarget(
+      `${name}-${alarm}`,
+      { rule: rule.name, arn: alarmTopic.arn },
+      { ...inAccount, dependsOn: [alarmTopicPolicy] }
+    );
+  }
   new aws.cloudwatch.MetricAlarm(
     `${name}-unhealthy-alarm`,
     {
