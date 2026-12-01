@@ -14,6 +14,10 @@ pub enum CrmCompanyLiteral {
     /// admin/owner team role (enforced upstream in soup's axum router)
     #[serde(rename = "hidden")]
     Hidden(bool),
+    /// matches companies whose shown name or any domain contains this text,
+    /// case-insensitively; the CRM listing applies it in the list's sort
+    #[serde(rename = "search")]
+    Search(String),
 }
 
 impl ExpandFrame<CrmCompanyLiteral> for CrmCompanyFilters {

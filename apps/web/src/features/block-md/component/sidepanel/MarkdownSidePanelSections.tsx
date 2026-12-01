@@ -36,7 +36,7 @@ import { createPinnedProperties } from '../../primitives/create-pinned-propertie
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
 import { GithubSidePanelSection } from './GithubSidePanelSection';
-import { useTaskPanelRows } from './task-default-properties';
+import { useMarkdownPanelRows } from './markdown-panel-rows';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -174,14 +174,12 @@ function PropertiesSectionContent(props: {
   const entityType: PropertiesEntityType = props.isTask ? 'TASK' : 'DOCUMENT';
   const startDateEnabled = useStartDateEnabled();
   const pairsStartAndDue = () => props.isTask && startDateEnabled();
-  const taskRows = useTaskPanelRows(pairsStartAndDue);
+  // A task joins a project through its Project property, edited like the others.
+  const panelRows = useMarkdownPanelRows(() => props.isTask, pairsStartAndDue);
   const propertyOrder = () => {
     if (!props.isTask) return PINNED_ORDER;
     return pairsStartAndDue() ? TASK_ORDER_WITH_DATES : TASK_ORDER;
   };
-
-  // A task joins a project through its Project property, edited like the others.
-  const defaultProperties = () => (props.isTask ? taskRows.defaults() : []);
 
   const defaultTitlePropertyDefinitionIds = () =>
     props.isTask
@@ -214,13 +212,7 @@ function PropertiesSectionContent(props: {
       onPropertyUnpinned={pins.unpin}
       showTags={false}
       renderSection={props.renderSection}
-      defaultProperties={defaultProperties}
-      hidePropertyDefinitionIds={
-        props.isTask ? taskRows.hiddenDefinitionIds() : undefined
-      }
-      addPropertyHiddenDefinitionIds={() =>
-        props.isTask ? taskRows.addPropertyHiddenDefinitionIds() : []
-      }
+      {...panelRows}
     />
   );
 }

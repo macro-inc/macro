@@ -122,6 +122,15 @@ hotkey leaves it to the button; after a mouse click it focuses the list again
 (`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
 People and lists with `apply(config, { keepSort: true })`, so applying a saved or
 default view is the only navigation that replaces the sort.
+The Companies search box (`primitives/company-search.ts`) sets the
+`crmCompanySearch` query filter after a short pause, as People sets
+`crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
+search service never runs for companies and results keep the list's sort and
+paging. Saved views and entries with an older `searchText` restore into the restored
+tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
+A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
+the box then falls back to the search service until the workspace remounts, so a
+web release that goes live before its backend still searches.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
@@ -290,12 +299,14 @@ Sales Calls. CRM supplies its composer context, and the task composer and Univer
 Input's task mode show the Customer / Contact pill to people who can use CRM
 (`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
 task's and project's Properties panel, desktop and phone
-(`block-md/component/sidepanel/task-default-properties.ts`), so linking an
+(`block-md/component/sidepanel/markdown-panel-rows.ts`), so linking an
 existing task to a record needs no Add property, which then doesn't offer them.
 Everyone else sees neither row nor a pinned title pill for them, set or not,
-and no Add property offer: `useCrmRecordRows` (`crm-record-properties.ts`)
-gives the panels both the empty rows and the definitions to leave out. The
-values stay stored.
+and no Add property offer, on a task, a project or a document (Markdown or a
+file): `useCrmRecordRows` (`crm-record-properties.ts`) gives the panels both the
+empty rows and the definitions to leave out, and `useCrmRecordHiddenRows` gives
+panels without rows of their own (files) the same props to spread. The values
+stay stored.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its

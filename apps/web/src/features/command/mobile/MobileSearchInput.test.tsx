@@ -16,6 +16,27 @@ vi.mock('@components/app/mobile/use-mobile-nav', () => ({
   useMobileNavNavigate: () => navigate,
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => true }));
+// The names the field reads whole across words: one tag, loaded.
+vi.mock(
+  '@app/features/next-soup/soup-view/filters-bar/tag-filter-state',
+  () => ({
+    createTagOptions: () => ({
+      options: () => [],
+      defByOption: () => new Map(),
+    }),
+  })
+);
+vi.mock('@app/features/next-soup/soup-view/search-operator-lookup', () => ({
+  createSearchOperatorLookup: () => () => ({
+    userId: 'macro|me@example.com',
+    tags: (name: string) =>
+      name.toLowerCase() === 'team offsite'
+        ? [{ propertyId: 'tags', optionId: 'offsite' }]
+        : [],
+    inboxes: () => [],
+    channels: () => [],
+  }),
+}));
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -174,6 +195,19 @@ it('draws the operators it reads', () => {
       (token) => token.textContent
     )
   ).toEqual(['type:task']);
+});
+
+it('draws a tag named across words whole once the field knows it', () => {
+  SearchState.open();
+  const view = render(() => <MobileSearchInput />);
+  fireEvent.input(screen.getByPlaceholderText('Search…'), {
+    target: { value: 'tag:team offsite launch' },
+  });
+  expect(
+    [...view.container.querySelectorAll('[data-search-operator]')].map(
+      (token) => token.textContent
+    )
+  ).toEqual(['tag:team offsite']);
 });
 
 it('is a plain field without typed search: no operators drawn, no tips', () => {

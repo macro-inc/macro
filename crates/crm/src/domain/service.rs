@@ -392,7 +392,7 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     ///
     /// `hidden = Some(true)` requires an admin/owner role on the
     /// receipt; the service returns [`CrmError::AdminRoleRequired`]
-    /// otherwise.
+    /// otherwise. `search` narrows the list by shown name or domain.
     #[allow(clippy::too_many_arguments)]
     fn list_companies_for_soup(
         &self,
@@ -400,6 +400,7 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -1428,7 +1429,7 @@ where
             .await
     }
 
-    #[tracing::instrument(skip(self, access, user_id), err)]
+    #[tracing::instrument(skip(self, access, user_id, search), fields(searching = search.is_some()), err)]
     #[allow(clippy::too_many_arguments)]
     async fn list_companies_for_soup(
         &self,
@@ -1436,6 +1437,7 @@ where
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -1450,7 +1452,16 @@ where
         }
         let team_id = access.team_id();
         self.companies_repository
-            .list_companies_for_soup(&team_id, user_id, company_ids, hidden, sort, cursor, limit)
+            .list_companies_for_soup(
+                &team_id,
+                user_id,
+                company_ids,
+                hidden,
+                search,
+                sort,
+                cursor,
+                limit,
+            )
             .await
     }
 
@@ -2006,6 +2017,7 @@ impl CrmService for NoOpCrmService {
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
         _hidden: Option<bool>,
+        _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,

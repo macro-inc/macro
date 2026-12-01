@@ -210,9 +210,17 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
   search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
-  call|folder|agent|calendar` names the kinds (`doc` leaves tasks out through
-  `excluded_sub_types`); `status:` (task statuses, or `missed`, `attended`,
-  `unattended` for calls), `priority:`, `assignee:` and `author:` narrow to
+  call|folder|agent|calendar` (plurals and the Search view's names too,
+  `Kinds::named`) names the kinds (`doc` leaves tasks out through
+  `excluded_sub_types`), and Drive's file types (`FileKind`: `pdf`, `md`,
+  `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`,
+  `skill`, `other`) narrow documents to them (`apply_file_kinds`: file types
+  through `resolve_file_types` filtered to what search indexes, snippets and
+  skills by sub type, Markdown leaving those out); a file type beside a kind
+  named by sub type is refused (`TypesDontCombine`); `status:` (task
+  statuses by id or by the shown name with a space or a hyphen, `done`,
+  `todo`, `open`, or `missed`, `attended`, `unattended` for calls; a status
+  the app shows in two words reads across them, `status:in progress`), `priority:`, `assignee:` and `author:` narrow to
   tasks (`author:` beside `type:doc` to documents); `tag:` to the tagged
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
@@ -230,10 +238,14 @@ per-entity-type search plus a unified search across them — mounted into
   matching (a name says nothing of who posted or spoke). Alone, with no
   word, a sender or an `in:` name searches the mail it reaches and channels
   and calls drop out (`read_query`), as Mail's operators alone do. People
-  are `me` or an address. `OR` between two of the same operator joins their values,
-  and an `OR` beside an operator that joins nothing is dropped; repeated
-  without it, each must hold, and kinds that cannot meet them all are left
-  out. Status, priority, assignees and authors need no lookup; tag, inbox and
+  are `me` or an address. `OR` (in any case) between two of the same
+  operator joins their values, and an `OR` beside an operator that joins
+  nothing is dropped; repeated without it, each must hold, and kinds that
+  cannot meet them all are left out, except `type:`, `status:` and
+  `priority:` (`takes_one_value`), which an item has one of: their repeated
+  values join the group of their name as alternatives. A value with a
+  space is quoted; the Search field quotes a known multi-word tag or
+  channel name for the caller. Status, priority, assignees and authors need no lookup; tag, inbox and
   channel names resolve for the caller inside their lane turn
   (`domain/operator_names.rs`) through the queries tag, inbox and channel
   name search already run, and a name reaching nothing matches nothing.
