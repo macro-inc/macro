@@ -942,6 +942,14 @@ pub async fn build(
     };
     let all_tools = ai_tools::tools_for(ai_tools::AiHost::Chat);
     let all_tools_toolset = all_tools.toolset.clone();
+    // The same tools and prompt, but `DisplayResults` tells the model about
+    // generative UI's widgets; a chat whose owner has `enable-generative-ui`
+    // gets these.
+    let all_tools_generative_ui = ai_tools::tools_for_chat(ai_tools::Offer::GenerativeUi).toolset;
+    let generative_ui: Arc<dyn ai_tools::GenerativeUiPolicy> = match &feature_flags {
+        Some(flags) => Arc::new(ai_tools::FlaggedGenerativeUi::new(flags.clone())),
+        None => Arc::new(ai_tools::NoGenerativeUi),
+    };
     let all_tools_prompt: Arc<dyn std::fmt::Display + Send + Sync> =
         Arc::new(all_tools.prompt.to_string());
 
@@ -1033,6 +1041,8 @@ pub async fn build(
         call_tool_context,
         tool_service_context,
         all_tools: all_tools_toolset,
+        all_tools_generative_ui,
+        generative_ui,
         all_tools_prompt,
         entity_access_service,
         message_service,

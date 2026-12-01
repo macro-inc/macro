@@ -7,7 +7,7 @@ use crate::query::Query;
 use crate::widgets::{
     CalloutTone, ChoiceOption, ComparisonOption, MAX_CHOICES, MAX_COMPARISON_OPTIONS, MAX_STATS,
     MAX_STEPS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, MIN_CHOICES, MIN_COMPARISON_OPTIONS, StatItem,
-    Step, TableCell, TableColumn,
+    Step, TableColumn, TableValue,
 };
 use nutype::nutype;
 use schemars::JsonSchema;
@@ -126,11 +126,11 @@ pub enum Widget {
     /// sentence or two. Chart a Macro database's rows with a saved query
     /// instead, which stays live.
     Chart {
-        /// "bar" compares amounts, a few dozen at most; "line" shows a trend
-        /// over time and suits a longer series; "area" is a line whose filled
-        /// volume matters, such as a total built from parts; "donut" shows
-        /// the shares of one whole: one series of two to eight non-negative
-        /// values.
+        /// "bar" compares amounts across categories, a few dozen at most, or
+        /// up to about 14 days; "line" shows a trend over time and suits more
+        /// days than that, as do weekly buckets; "area" shows a running total
+        /// or a volume over time; "donut" shows the shares of one whole (two
+        /// to eight parts of a total, as one series of non-negative values).
         kind: ChartKind,
         title: String,
         /// The points along the axis in order, one per value, or a donut's
@@ -187,9 +187,10 @@ pub enum Widget {
         #[schemars(length(min = 1, max = MAX_TABLE_COLUMNS))]
         columns: Vec<TableColumn>,
         /// The rows, sorted the way the reader will scan them, such as by
-        /// date or largest first.
+        /// date or largest first: in each, one cell per column, a number,
+        /// text, or null for an empty cell.
         #[schemars(length(min = 1, max = MAX_TABLE_ROWS))]
-        rows: Vec<Vec<TableCell>>,
+        rows: Vec<Vec<Option<TableValue>>>,
         /// A note under the table: where the values come from, or what was
         /// left out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,8 +221,10 @@ pub enum Widget {
     /// Two to four options side by side for the user to weigh, such as
     /// plans, vendors, approaches or candidates, with your recommendation
     /// marked. Use it when the user decides between alternatives; use a
-    /// table for many records with the same fields. Don't restate the facts
-    /// in prose: say which you recommend and why in a sentence.
+    /// table for many records with the same fields. Give only facts the data
+    /// holds: leave one out, or say "Unknown", rather than fill it in. Don't
+    /// restate the facts in prose: say which you recommend and why in a
+    /// sentence.
     Comparison {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
@@ -233,12 +236,12 @@ pub enum Widget {
         #[specta(optional, type = String)]
         summary: Option<String>,
     },
-    /// Buttons that ask the user to pick before you go on, such as which
-    /// option to take, which account to use or how to proceed. A pick sends
-    /// its reply as the user's next message, so end your turn after
-    /// presenting it and wait. Use it only when you need the user's decision
-    /// to continue; don't use it for a question answered in a word or to
-    /// suggest follow-ups.
+    /// Buttons for the user's pick whenever they must choose among concrete
+    /// options (meeting times, vendors, plans, accounts) or decide before
+    /// you act: present choices instead of asking in prose. A pick sends its
+    /// reply as the user's next message, so end your turn after presenting
+    /// it and wait. Don't use it to suggest follow-ups the user did not ask
+    /// for.
     #[serde(rename_all = "camelCase")]
     Choices {
         /// The question, in one short sentence.
@@ -260,17 +263,19 @@ pub enum Widget {
         summary: Option<String>,
     },
     /// A highlighted note for the one thing the reader must not miss: a
-    /// risk, a blocker, a deadline, a decision, or the key takeaway. At most
-    /// one or two in a view; ordinary narrative is an md widget.
+    /// risk, a blocker, a deadline or a decision. Use it rarely, at most one
+    /// in a view: an ordinary takeaway is a sentence of prose, and narrative
+    /// is an md widget.
     Callout {
-        /// "info" for context, "success" for something done or good news,
-        /// "warning" for a risk or something to check, "danger" for a
-        /// failure or something blocked, "tip" for a suggestion.
+        /// "warning" for a real risk or something the user must check, and
+        /// "danger" for a failure or a blocker, only then; "info" for
+        /// context, "success" for something done, "tip" for a suggestion.
         tone: CalloutTone,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         title: Option<String>,
-        /// The note: a sentence or two of markdown.
+        /// The note: a sentence or two of plain markdown, with no inline code
+        /// around numbers or names.
         markdown: String,
         #[schemars(description = SUMMARY)]
         #[serde(default, skip_serializing_if = "Option::is_none")]

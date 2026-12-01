@@ -1725,13 +1725,15 @@ export type NotificationEvent_Serialize =
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat = NumberFormat_Serialize | NumberFormat_Deserialize;
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat_Deserialize = {
 	/**
@@ -1758,7 +1760,8 @@ export type NumberFormat_Deserialize = {
 
 /**
  *  How numbers read: plain, money or a percentage, with a unit and a fixed
- *  number of decimals.
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
  */
 export type NumberFormat_Serialize = {
 	/**
@@ -2430,7 +2433,7 @@ export type StepStatus = "done" | "active" | "todo" | "blocked";
 /**  One step of a plan. */
 export type Step_Deserialize = {
 	title: string,
-	/**  One line of detail. */
+	/**  One line of extra detail; never the status again. */
 	description?: string,
 	status: StepStatus,
 	/**  Who does it, by name. */
@@ -2445,7 +2448,7 @@ export type Step_Deserialize = {
 /**  One step of a plan. */
 export type Step_Serialize = {
 	title: string,
-	/**  One line of detail. */
+	/**  One line of extra detail; never the status again. */
 	description?: string,
 	status: StepStatus,
 	/**  Who does it, by name. */
@@ -2536,12 +2539,6 @@ export type SubagentResult = {
 	stats: ToolStats | null,
 };
 
-/**
- *  One cell: a number, read with its column's format; text; or null for an
- *  empty cell.
- */
-export type TableCell = number | null | string | "Empty";
-
 export type TableColumn = TableColumn_Serialize | TableColumn_Deserialize;
 
 export type TableColumn_Deserialize = {
@@ -2565,6 +2562,9 @@ export type TableColumn_Serialize = {
 	/**  How the column's numbers read. */
 	format?: NumberFormat_Serialize,
 };
+
+/**  A cell's value: a number, read with its column's format, or text. */
+export type TableValue = number | null | string;
 
 /**  How selected tags combine: items with any of them, or with all of them. */
 export type TagFilterMode = "any" | "all";
@@ -3318,11 +3318,11 @@ expiresAt?: string }) & { align?: never; allowOther?: never; caption?: never; ch
  */
 ({ type: "chart";
 /**
- *  "bar" compares amounts, a few dozen at most; "line" shows a trend
- *  over time and suits a longer series; "area" is a line whose filled
- *  volume matters, such as a total built from parts; "donut" shows
- *  the shares of one whole: one series of two to eight non-negative
- *  values.
+ *  "bar" compares amounts across categories, a few dozen at most, or
+ *  up to about 14 days; "line" shows a trend over time and suits more
+ *  days than that, as do weekly buckets; "area" shows a running total
+ *  or a volume over time; "donut" shows the shares of one whole (two
+ *  to eight parts of a total, as one series of non-negative values).
  */
 kind: ChartKind; title: string;
 /**
@@ -3372,9 +3372,10 @@ goal?: number | null; summary?: string }) & { align?: never; allowOther?: never;
 columns: TableColumn_Deserialize[];
 /**
  *  The rows, sorted the way the reader will scan them, such as by
- *  date or largest first.
+ *  date or largest first: in each, one cell per column, a number,
+ *  text, or null for an empty cell.
  */
-rows: TableCell[][];
+rows: ((TableValue | null)[])[];
 /**
  *  A note under the table: where the values come from, or what was
  *  left out.
@@ -3393,17 +3394,19 @@ caption?: string; summary?: string }) & { align?: never; allowOther?: never; bot
  *  Two to four options side by side for the user to weigh, such as
  *  plans, vendors, approaches or candidates, with your recommendation
  *  marked. Use it when the user decides between alternatives; use a
- *  table for many records with the same fields. Don't restate the facts
- *  in prose: say which you recommend and why in a sentence.
+ *  table for many records with the same fields. Give only facts the data
+ *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+ *  restate the facts in prose: say which you recommend and why in a
+ *  sentence.
  */
 ({ type: "comparison"; title?: string; options: ComparisonOption_Deserialize[]; summary?: string }) & { align?: never; allowOther?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; multiple?: never; prompt?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; tone?: never; wrap?: never } |
 /**
- *  Buttons that ask the user to pick before you go on, such as which
- *  option to take, which account to use or how to proceed. A pick sends
- *  its reply as the user's next message, so end your turn after
- *  presenting it and wait. Use it only when you need the user's decision
- *  to continue; don't use it for a question answered in a word or to
- *  suggest follow-ups.
+ *  Buttons for the user's pick whenever they must choose among concrete
+ *  options (meeting times, vendors, plans, accounts) or decide before
+ *  you act: present choices instead of asking in prose. A pick sends its
+ *  reply as the user's next message, so end your turn after presenting
+ *  it and wait. Don't use it to suggest follow-ups the user did not ask
+ *  for.
  */
 ({ type: "choices";
 /**  The question, in one short sentence. */
@@ -3417,17 +3420,21 @@ allowOther?: boolean;
 multiple?: boolean; summary?: string }) & { align?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; title?: never; tone?: never; wrap?: never } |
 /**
  *  A highlighted note for the one thing the reader must not miss: a
- *  risk, a blocker, a deadline, a decision, or the key takeaway. At most
- *  one or two in a view; ordinary narrative is an md widget.
+ *  risk, a blocker, a deadline or a decision. Use it rarely, at most one
+ *  in a view: an ordinary takeaway is a sentence of prose, and narrative
+ *  is an md widget.
  */
 ({ type: "callout";
 /**
- *  "info" for context, "success" for something done or good news,
- *  "warning" for a risk or something to check, "danger" for a
- *  failure or something blocked, "tip" for a suggestion.
+ *  "warning" for a real risk or something the user must check, and
+ *  "danger" for a failure or a blocker, only then; "info" for
+ *  context, "success" for something done, "tip" for a suggestion.
  */
 tone: CalloutTone; title?: string;
-/**  The note: a sentence or two of markdown. */
+/**
+ *  The note: a sentence or two of plain markdown, with no inline code
+ *  around numbers or names.
+ */
 markdown: string; summary?: string }) & { align?: never; allowOther?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; messageId?: never; multiple?: never; options?: never; prompt?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; wrap?: never } |
 /**
  *  A plan or checklist: steps in order, each with its status and
@@ -3521,11 +3528,11 @@ expiresAt?: string }) & { align?: never; allowOther?: never; caption?: never; ch
  */
 ({ type: "chart";
 /**
- *  "bar" compares amounts, a few dozen at most; "line" shows a trend
- *  over time and suits a longer series; "area" is a line whose filled
- *  volume matters, such as a total built from parts; "donut" shows
- *  the shares of one whole: one series of two to eight non-negative
- *  values.
+ *  "bar" compares amounts across categories, a few dozen at most, or
+ *  up to about 14 days; "line" shows a trend over time and suits more
+ *  days than that, as do weekly buckets; "area" shows a running total
+ *  or a volume over time; "donut" shows the shares of one whole (two
+ *  to eight parts of a total, as one series of non-negative values).
  */
 kind: ChartKind; title: string;
 /**
@@ -3575,9 +3582,10 @@ goal?: number | null; summary?: string }) & { align?: never; allowOther?: never;
 columns: TableColumn_Serialize[];
 /**
  *  The rows, sorted the way the reader will scan them, such as by
- *  date or largest first.
+ *  date or largest first: in each, one cell per column, a number,
+ *  text, or null for an empty cell.
  */
-rows: TableCell[][];
+rows: ((TableValue | null)[])[];
 /**
  *  A note under the table: where the values come from, or what was
  *  left out.
@@ -3596,17 +3604,19 @@ caption?: string; summary?: string }) & { align?: never; allowOther?: never; bot
  *  Two to four options side by side for the user to weigh, such as
  *  plans, vendors, approaches or candidates, with your recommendation
  *  marked. Use it when the user decides between alternatives; use a
- *  table for many records with the same fields. Don't restate the facts
- *  in prose: say which you recommend and why in a sentence.
+ *  table for many records with the same fields. Give only facts the data
+ *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+ *  restate the facts in prose: say which you recommend and why in a
+ *  sentence.
  */
 ({ type: "comparison"; title?: string; options: ComparisonOption_Serialize[]; summary?: string }) & { align?: never; allowOther?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; multiple?: never; prompt?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; tone?: never; wrap?: never } |
 /**
- *  Buttons that ask the user to pick before you go on, such as which
- *  option to take, which account to use or how to proceed. A pick sends
- *  its reply as the user's next message, so end your turn after
- *  presenting it and wait. Use it only when you need the user's decision
- *  to continue; don't use it for a question answered in a word or to
- *  suggest follow-ups.
+ *  Buttons for the user's pick whenever they must choose among concrete
+ *  options (meeting times, vendors, plans, accounts) or decide before
+ *  you act: present choices instead of asking in prose. A pick sends its
+ *  reply as the user's next message, so end your turn after presenting
+ *  it and wait. Don't use it to suggest follow-ups the user did not ask
+ *  for.
  */
 ({ type: "choices";
 /**  The question, in one short sentence. */
@@ -3620,17 +3630,21 @@ allowOther?: boolean;
 multiple?: boolean; summary?: string }) & { align?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; title?: never; tone?: never; wrap?: never } |
 /**
  *  A highlighted note for the one thing the reader must not miss: a
- *  risk, a blocker, a deadline, a decision, or the key takeaway. At most
- *  one or two in a view; ordinary narrative is an md widget.
+ *  risk, a blocker, a deadline or a decision. Use it rarely, at most one
+ *  in a view: an ordinary takeaway is a sentence of prose, and narrative
+ *  is an md widget.
  */
 ({ type: "callout";
 /**
- *  "info" for context, "success" for something done or good news,
- *  "warning" for a risk or something to check, "danger" for a
- *  failure or something blocked, "tip" for a suggestion.
+ *  "warning" for a real risk or something the user must check, and
+ *  "danger" for a failure or a blocker, only then; "info" for
+ *  context, "success" for something done, "tip" for a suggestion.
  */
 tone: CalloutTone; title?: string;
-/**  The note: a sentence or two of markdown. */
+/**
+ *  The note: a sentence or two of plain markdown, with no inline code
+ *  around numbers or names.
+ */
 markdown: string; summary?: string }) & { align?: never; allowOther?: never; botId?: never; caption?: never; channelId?: never; children?: never; columns?: never; direction?: never; events?: never; expiresAt?: never; format?: never; gap?: never; goal?: never; groupBy?: never; horizontal?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; messageId?: never; multiple?: never; options?: never; prompt?: never; rows?: never; series?: never; source?: never; stacked?: never; subtitle?: never; tags?: never; wrap?: never } |
 /**
  *  A plan or checklist: steps in order, each with its status and

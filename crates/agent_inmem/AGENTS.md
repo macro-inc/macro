@@ -128,6 +128,11 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   index onto the turn's request. Everyone else keeps `prompt`, which inlines every
   guide. Like skill routing, it ranks on the latest user message and the one
   before it, so a follow-up keeps the previous turn's entities.
+- Owners `with_generative_ui`'s policy offers generative UI
+  (`enable-generative-ui`) read the code-mode prompt whose line on views names
+  each widget (`NativeTools::prompt`, built once with
+  `prompt::code_mode::with_generative_ui`); the system prompt stays the same
+  for every turn of one owner, so the cache holds.
 - `auto` is a picker entry, not a routable id: `RigTurnEngine` asks its
   `AutoModelSelector` (Jev through cognition's named decisions, 1 s budget) per turn and runs
   Opus 5.5 (hard), GPT-6.2 Sol (mid) or Gemini 4 Hydrogen (simple, and

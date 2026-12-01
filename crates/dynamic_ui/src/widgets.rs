@@ -51,18 +51,16 @@ pub enum ColumnAlign {
     End,
 }
 
-/// One cell: a number, read with its column's format; text; or null for an
-/// empty cell.
+/// A cell's value: a number, read with its column's format, or text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(untagged)]
-pub enum TableCell {
+pub enum TableValue {
     Number(
         #[schemars(with = "f64")]
         #[specta(type = f64)]
         ChartValue,
     ),
     Text(String),
-    Empty,
 }
 
 /// One headline number.
@@ -206,7 +204,7 @@ pub enum CalloutTone {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 pub struct Step {
     pub title: String,
-    /// One line of detail.
+    /// One line of extra detail; never the status again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub description: Option<String>,
@@ -269,7 +267,7 @@ pub(crate) enum WidgetProblem {
 /// Why a table of these columns and rows cannot be drawn, if it cannot.
 pub(crate) fn table_problem(
     columns: &[TableColumn],
-    rows: &[Vec<TableCell>],
+    rows: &[Vec<Option<TableValue>>],
 ) -> Option<WidgetProblem> {
     if columns.is_empty() || columns.len() > MAX_TABLE_COLUMNS {
         return Some(WidgetProblem::Columns);

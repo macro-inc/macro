@@ -16,10 +16,31 @@ web's TypeScript through specta.
   `DisplayResults` tool schema.
 - `src/query.rs`: the list widget's filter, the web's Next Soup `Query`.
 - `src/chart.rs`: the chart widget's parts and its bounds (300 labels, five
-  series: the saved-query chart's limits, since the web draws it the same way).
-- `src/decode.rs`: `decode_view` and `deserialize_view`. A field the types do
-  not name is ignored. After decoding, `widgets_problem` checks what crosses
-  fields: a chart's labels are distinct and each series has one value per label.
+  series: the saved-query chart's limits, since the web draws it the same way;
+  a donut's one series of two to eight slices).
+- `src/widgets.rs`: the parts and bounds of generative UI's widgets (table,
+  stats, comparison, choices, callout, steps); `src/format.rs` the number
+  format charts, tables and stats share.
+- `src/offer.rs`: `Offer` and `GENERATIVE_UI_FLAG` (`enable-generative-ui`,
+  the web flag's key too). `Offer::Views` tells a model what it read before
+  generative UI, word for word: `present_view_schema(Offer::Views)` and
+  `ViewWithoutGenerativeUi` prune generative UI's widgets, chart kinds and
+  fields, and put the chart's old guidance back (`CLASSIC_CHART*`).
+  `Offer::GenerativeUi`'s schema root is the view itself, so models do not
+  wrap it in `{ view }`. Hosts pick the offer per person through
+  `agent_code_mode::domain::GenerativeUiPolicy`.
+- `src/present_view.md`: when to present a view and which widget to reach
+  for, for a model offered generative UI; `PRESENT_VIEW_DESCRIPTION` in
+  `lib.rs` is the text everyone else reads.
+- `src/decode.rs`: `decode_view`, `decode_offered_view` and
+  `deserialize_view`/`deserialize_generative_view`. A field the types do not
+  name is ignored. After decoding, `widgets_problem` checks what crosses
+  fields: a chart's labels, series and kind, a table's rows against its
+  columns, counts the schema bounds, and formats. Every widget decodes
+  whatever the offer; a problem names only the widgets the offer names, and a
+  view wrapped as `{ view }` is refused with how to pass it.
+- `src/bin/decode_view.rs`: decode a view from stdin (`--features cli`,
+  `--offer views|generative-ui`), printing `ok` or the problem.
 
 ## Boundaries
 
@@ -31,6 +52,11 @@ web's TypeScript through specta.
 
 ## Recipes
 
+- Add a generative UI widget: also list its tag in `GENERATIVE_WIDGETS` and
+  the definitions only it uses in `GENERATIVE_DEFINITIONS` (`src/offer.rs`);
+  `the_present_view_schema_is_pinned` fails while one leaks to `Offer::Views`.
+  A doc comment says when to use the widget, when not, and that the widget
+  shows the data so prose does not restate it.
 - Add a widget: add a `Widget` variant with its doc comment, run
   `just gen-dynamic-ui-types` in `apps/web`, and add its arm to `Render` in
   `apps/web/src/features/dynamic-ui/render.tsx`; the exhaustive `match` fails
@@ -43,8 +69,10 @@ web's TypeScript through specta.
 
 ## Checks
 
-- `cargo test -p dynamic_ui`; `the_present_view_schema_is_pinned` snapshots
-  the model-facing schema with insta.
+- `cargo test -p dynamic_ui`; `the_present_view_schema_is_pinned` and
+  `the_generative_ui_schema_is_pinned` snapshot both model-facing schemas
+  with insta. The first must not change while generative UI is behind its
+  flag: a model without it reads that schema.
 - `just gen-dynamic-ui-types` and `just gen-agent-fold-types` (agent_fold's
   activity cards carry the view) in `apps/web`, then commit
   `src/features/dynamic-ui/generated`, `packages/lexical-core/generated`,
@@ -60,9 +88,10 @@ web's TypeScript through specta.
 - Problems name a place and what belongs there, never what the view holds:
   they reach logs and the model with the failed call. `decode.rs` drops the
   value serde quotes.
-- `view.rs`, `query.rs` and `chart.rs` are exempt from `missing_docs`: every doc comment
-  there becomes a description in the schema ExecuteCode carries on every
-  turn, so document only what guides the model.
+- `view.rs`, `query.rs`, `chart.rs`, `widgets.rs` and `format.rs` are exempt
+  from `missing_docs`: every doc comment there becomes a description in the
+  schema ExecuteCode carries on every turn, so document only what guides the
+  model.
 - The model's schema is a subset of what decodes: `not` negates a single
   clause there, while decoding takes any expression. A recursive field must
   stay optional or behind a list in the schema, or Gemini rejects every
@@ -71,6 +100,11 @@ web's TypeScript through specta.
   type nested one level deeper fails the same tests.
 - specta writes `f64` as `number | null`, so the web treats a chart value as
   possibly missing (a gap) though decoding refuses null.
+- specta writes an untagged unit variant as a string literal, though serde
+  reads it from null: an optional cell is `Option<TableValue>`, never an
+  `Empty` variant.
+- A pruned schema keeps its order only with `retain`: `serde_json::Map::remove`
+  swaps the last key into the hole when `preserve_order` is on.
 - Paths stop at an internally tagged widget: serde buffers a tagged variant's
   fields, so a problem inside one names the widget, not the field.
 - The browser never validates a view: every path decodes it on the server

@@ -361,11 +361,11 @@ fn a_chart_that_cannot_be_drawn_says_what_to_change() {
                 json!(["Mon"]),
                 json!([{ "name": "Trials", "values": [1] }, { "name": " Trials ", "values": [2] }]),
             ),
-            "view.widgets[1] should give every series its own name",
+            "view.widgets[1] should give series[1] a name of its own, neither blank nor another series' name",
         ),
         (
             chart(json!(["Mon"]), json!([{ "name": " ", "values": [1] }])),
-            "view.widgets[1] should give every series its own name",
+            "view.widgets[1] should give series[0] a name of its own, neither blank nor another series' name",
         ),
         (
             chart(
@@ -668,4 +668,57 @@ fn only_generative_ui_offers_its_widgets() {
         assert!(!views.contains(name), "{name}");
         assert!(generative.contains(name), "{name}");
     }
+}
+
+/// A problem names the widgets the model was told about: generative UI's
+/// only to a model offered them.
+#[test]
+fn a_problem_names_only_the_widgets_offered() {
+    let view = json!({ "widgets": [{ "type": "agenda", "items": [] }] });
+    let views = decode_view(&view).unwrap_err();
+    let generative = crate::decode_offered_view(&view, Offer::GenerativeUi).unwrap_err();
+    assert!(!views.contains("`stats`"), "{views}");
+    assert!(generative.contains("`stats`"), "{generative}");
+    assert!(generative.contains("`steps`"), "{generative}");
+    let chart = json!({ "widgets": [{ "type": "chart", "kind": "pie", "title": "T", "labels": ["A"], "series": [] }] });
+    assert_eq!(
+        crate::decode_offered_view(&chart, Offer::GenerativeUi),
+        Err("view.widgets[0] should be one of `bar`, `line`, `area`, `donut`".to_owned())
+    );
+}
+
+/// The view passed as the arguments' `{ view }` says to pass the view itself.
+#[test]
+fn a_wrapped_view_says_to_pass_the_view_itself() {
+    let wrapped = json!({ "view": { "widgets": [{ "type": "md", "markdown": "Hi" }] } });
+    for offer in [Offer::Views, Offer::GenerativeUi] {
+        assert_eq!(
+            crate::decode_offered_view(&wrapped, offer),
+            Err(
+                "view should be the view itself, { title?, widgets }, not wrapped as { view: ... }"
+                    .to_owned()
+            )
+        );
+    }
+}
+
+/// The schema a model offered generative UI reads is the view itself.
+#[test]
+fn the_generative_ui_schema_is_the_view_itself() {
+    let schema: serde_json::Value =
+        serde_json::from_str(&present_view_schema(Offer::GenerativeUi)).unwrap();
+    assert_eq!(schema["title"], "PresentView");
+    assert_eq!(schema["required"], json!(["widgets"]));
+    assert!(schema["properties"]["widgets"].is_object());
+    assert!(schema["properties"].get("view").is_none());
+}
+
+/// A view sent as JSON text says to pass the object.
+#[test]
+fn a_view_sent_as_text_says_to_pass_the_object() {
+    let text = json!(r#"{"widgets":[]}"#);
+    assert_eq!(
+        decode_view(&text),
+        Err("view should be the view object itself, not a JSON string: pass the object, without JSON.stringify".to_owned())
+    );
 }

@@ -8,13 +8,32 @@ use crate::offer::{GENERATIVE_CHART_KINDS, GENERATIVE_WIDGETS};
 use crate::widgets::{
     choices_problem, comparison_problem, stats_problem, steps_problem, table_problem,
 };
-use crate::{View, Widget};
+use crate::{Offer, View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
 
 /// The view, or what the renderer would reject in it, with its place in the
-/// view.
+/// view. A problem names only the widgets [`Offer::Views`] tells a model
+/// about.
 pub fn decode_view(view: &Value) -> Result<View, String> {
+    decode_offered_view(view, Offer::Views)
+}
+
+/// [`decode_view`] for a model told about the widgets `offer` names: a
+/// problem suggests only those. Every widget decodes either way.
+pub fn decode_offered_view(view: &Value, offer: Offer) -> Result<View, String> {
+    if view.is_string() {
+        return Err(
+            "view should be the view object itself, not a JSON string: pass the object, without JSON.stringify"
+                .to_owned(),
+        );
+    }
+    if is_wrapped(view) {
+        return Err(
+            "view should be the view itself, { title?, widgets }, not wrapped as { view: ... }"
+                .to_owned(),
+        );
+    }
     let decoded: View = serde_path_to_error::deserialize(view).map_err(|error| {
         let place = match error.path().to_string().as_str() {
             "." => "view".to_owned(),
@@ -22,10 +41,16 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
         };
         format!(
             "{place} {}",
-            without_content(&error.into_inner().to_string())
+            without_content(&error.into_inner().to_string(), offer)
         )
     })?;
     widgets_problem(&decoded.widgets, "view.widgets").map_or(Ok(decoded), Err)
+}
+
+/// Whether a view came wrapped as `{ view: { widgets } }`, the arguments'
+/// shape rather than the view's.
+fn is_wrapped(view: &Value) -> bool {
+    view.get("widgets").is_none() && view.get("view").is_some_and(Value::is_object)
 }
 
 /// What the renderer would reject in widgets whose parts each decode: a
@@ -104,7 +129,7 @@ fn formats(widget: &Widget) -> Vec<&NumberFormat> {
 
 /// What serde says is wrong, with the value it found left out. Serde quotes
 /// what it found before `, expected`; a message in no known shape is dropped.
-fn without_content(message: &str) -> String {
+fn without_content(message: &str, offer: Offer) -> String {
     if let Some((_, field)) = regex_captures!(r"^missing field `([^`]*)`$", message) {
         return format!("is missing \"{field}\"");
     }
@@ -119,7 +144,10 @@ fn without_content(message: &str) -> String {
         );
     }
     if let Some((_, expected)) = regex_captures!(r"^unknown variant .*, expected (.*)$", message) {
-        return format!("should be {}", without_generative_names(expected));
+        return match offer {
+            Offer::Views => format!("should be {}", without_generative_names(expected)),
+            Offer::GenerativeUi => format!("should be {expected}"),
+        };
     }
     if let Some((_, expected)) = regex_captures!(r"^invalid value: .*, expected (.*)$", message) {
         return format!("should be {}", expected_name(expected));
@@ -194,4 +222,14 @@ where
 {
     let value = <Value as serde::Deserialize>::deserialize(deserializer)?;
     decode_view(&value).map_err(serde::de::Error::custom)
+}
+
+/// [`deserialize_view`] for a model offered generative UI: its problems
+/// name every widget.
+pub fn deserialize_generative_view<'de, D>(deserializer: D) -> Result<View, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = <Value as serde::Deserialize>::deserialize(deserializer)?;
+    decode_offered_view(&value, Offer::GenerativeUi).map_err(serde::de::Error::custom)
 }

@@ -69,6 +69,7 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            generative_ui: Arc::new(ai_tools::NoGenerativeUi),
         },
     );
 
@@ -150,4 +151,78 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
             "{role} reaches code mode"
         );
     }
+}
+
+/// A fixed answer to whether a session owner has generative UI.
+struct FixedOffer(ai_tools::Offer);
+
+impl ai_tools::GenerativeUiPolicy for FixedOffer {
+    fn offer<'a>(
+        &'a self,
+        _: &'a macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ai_tools::Offer> + Send + 'a>> {
+        let offer = self.0;
+        Box::pin(async move { offer })
+    }
+}
+
+/// ExecuteCode's description as a session owner with this offer lists it.
+async fn execute_code_description(offer: ai_tools::Offer) -> String {
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_agent_session(AgentSessionId::new());
+    repo.insert_session(session.clone());
+    repo.set_egress_token_hash(session.id, &SessionToken::new("secret").hash())
+        .await
+        .unwrap();
+    let tasks = FixedTasks::default();
+    let app = router(
+        Arc::new(repo.clone()),
+        Vec::new(),
+        InternalTools {
+            service: Arc::new(SessionPullRequestService::new(
+                repo.clone(),
+                RecordingRealtime::new(),
+                Arc::new(tasks.clone()),
+            )),
+            tasks: Arc::new(tasks),
+            code_mode: Some(Arc::new(RecordingCodeMode::default())),
+            cognition: None,
+            reviews: Arc::new(OnceLock::new()),
+            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            app_url: "https://macro.com".into(),
+            generative_ui: Arc::new(FixedOffer(offer)),
+        },
+    );
+    let (_, listed) = rpc(app, Some("secret"), "tools/list", json!({})).await;
+    let tool = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "ExecuteCode")
+        .unwrap_or_else(|| panic!("ExecuteCode is listed: {listed}"))
+        .clone();
+    let description = tool["description"].as_str().unwrap().to_owned();
+    // A copy of the description at the input schema's root says the same.
+    if let Some(repeated) = tool["inputSchema"]["description"].as_str() {
+        assert_eq!(repeated, description);
+    }
+    description
+}
+
+/// Only an owner with generative UI reads its widgets in ExecuteCode's view
+/// schema; everyone else reads the tool's own description.
+#[tokio::test]
+async fn execute_code_offers_generative_ui_only_to_its_owners() {
+    let views = agent_code_mode::inbound::toolset::execute_code_description(ai_tools::Offer::Views);
+    assert_eq!(
+        execute_code_description(ai_tools::Offer::Views).await,
+        views
+    );
+    let generative = execute_code_description(ai_tools::Offer::GenerativeUi).await;
+    assert_eq!(
+        generative,
+        agent_code_mode::inbound::toolset::execute_code_description(ai_tools::Offer::GenerativeUi)
+    );
+    assert!(!views.contains(r#""stats""#));
+    assert!(generative.contains(r#""stats""#));
 }

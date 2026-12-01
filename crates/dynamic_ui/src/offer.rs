@@ -53,7 +53,7 @@ const GENERATIVE_DEFINITIONS: [&str; 15] = [
     "NumberStyle",
     "TableColumn",
     "ColumnAlign",
-    "TableCell",
+    "TableValue",
     "StatItem",
     "StatValue",
     "StatDelta",

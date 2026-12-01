@@ -57,10 +57,17 @@ stacks. Process isolation belongs to
   import that could not start settles here.
 - `src/domain/reviews/views.rs`: a view is a review with nothing saved.
   `POST /agent-sessions/{id}/views` (`execution.views.present`) shares the
-  review's authorization, decodes the view with `dynamic_ui::decode_view`,
-  and streams it as a completed `PresentView` call (`view_<id>`) through
+  review's authorization, decodes the view with
+  `dynamic_ui::decode_offered_view` (its problems name only the widgets the
+  owner's model was offered, per `ReviewService::with_generative_ui`), and
+  streams it as a completed `PresentView` call (`view_<id>`) through
   `ReviewActions::present_view`. There is no `PresentView` tool: ExecuteCode's
-  description carries the view schema and when to present one.
+  description carries the view schema and when to present one. The tool's
+  own description offers today's widgets; `execute_code_description(Offer)`
+  is the one a host serves an owner with generative UI
+  (`toolset/session/present_generative_ui.md`), and
+  `domain::GenerativeUiPolicy` is the per-person port hosts answer
+  (`ai_tools::FlaggedGenerativeUi`).
 - `src/domain/connected_apps.rs`: a running execution's connected apps
   (`macro.connectedApps`). `GET|POST /agent-sessions/{id}/code-executions/{execution}/connected-apps…`
   admits only a running execution of the session's current turn, called by

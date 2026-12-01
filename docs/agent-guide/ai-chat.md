@@ -2069,24 +2069,43 @@ are all calendar days (`2026-11-20`) read as dates, in calendar order whatever
 order they came in. A chart whose series do not
 each give one value per distinct label is never presented, and the agent is
 told what to change. Data in a Macro database is charted with a saved query
-instead, which stays live. A list holds a fixed height and says how many
-items are below it.
+instead, which stays live.
 
-With `enable-generative-ui` on (on in dev), a view also takes the generative
-widgets, each in the agent chat's card: a table (scrolls sideways inside its
-card on a phone), stats (tiles with a change coloured by whether it is good
-news, a sparkline and a progress bar), a comparison (option cards side by side
-with facts lined up and the recommended one marked; stacked on a phone),
-choices, a callout and steps; charts add areas, donuts, stacks, sideways bars,
-money, percent and unit formats on axes and tips, a goal line and a subtitle.
-Picking a choice sends its reply as the next prompt in the same session (or
-several picks together, one to a line, when it allows several, or a typed
-answer when it allows one); once a later prompt exists the choices show the
-pick and take no more input. A view call still in flight shows a placeholder
-card. With the flag off a generative widget shows only its one-line summary,
-muted, and charts draw as before. The gallery shows every one, and
-`src/features/dynamic-ui/browser-test/views.browser.e2e.ts` screenshots them at
-desktop and phone widths in both themes. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
+Generative UI (`enable-generative-ui`, per person) adds widgets an agent
+builds from numbers and words it worked out: a table (one to eight columns,
+up to 100 rows), stats (one to six headline numbers with a change, sparkline
+or progress), a comparison (two to four options, one recommended), choices
+(two to six buttons whose pick is sent as the user's next message, several
+at once with `multiple`), a callout (info, success, warning, danger or tip)
+and steps (a plan or checklist with each step's status). Charts gain area and
+donut kinds, stacking, horizontal bars, number formats (currency, percent,
+unit, decimals) and a goal line, and every new widget and chart takes a
+one-sentence `summary` for screen readers and surfaces that cannot draw it.
+The flag decides only what the model reads: its owner's `DisplayResults`
+schema in chat, ExecuteCode's view schema and the code-mode prompt's line on
+views in a session; every widget decodes for everyone, and a problem names
+only the widgets that model was offered. With the flag off the model reads
+exactly what it read before. The web renders the new widgets only with the
+flag on. `cargo run -q -p dynamic_ui --features cli --bin decode_view` checks
+a view from stdin as a host would.
+
+On the web (flag on, on in dev) each generative widget sits in the agent
+chat's card, and a view reads as one column. A table with more than three
+columns becomes one block per row on a phone; on desktop it scrolls sideways
+inside its card with its first column pinned. Stats colour a change by whether
+it is good news; a comparison lines up facts and marks the recommended option,
+stacked on a phone. Picking a choice sends its reply as the next prompt in the
+same session (several picks together, one to a line, when it allows several,
+or a typed answer when it allows one); once a later prompt exists the choices
+show the pick and take no more input. A view call still in flight shows a
+placeholder card. With the flag off a generative widget shows only its
+one-line summary, muted, and charts draw as before.
+`src/features/dynamic-ui/browser-test/views.browser.e2e.ts` screenshots the
+gallery's samples, or any views file, at desktop and phone widths in both
+themes.
+
+A list holds a fixed height and says how many
+items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
 including a narrow split on a wide screen. Check full long and unbroken titles

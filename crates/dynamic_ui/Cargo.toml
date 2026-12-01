@@ -6,14 +6,19 @@ publish = false
 
 [features]
 # The `export_view_types` codegen binary, which writes files the library never
-# needs.
-cli = ["dep:specta-typescript", "dep:specta-serde"]
+# needs, and the `decode_view` checker.
+cli = ["dep:specta-typescript", "dep:specta-serde", "dep:clap"]
 
 [[bin]]
 name = "export_view_types"
 required-features = ["cli"]
 
+[[bin]]
+name = "decode_view"
+required-features = ["cli"]
+
 [dependencies]
+clap = { workspace = true, optional = true }
 lazy-regex = { workspace = true }
 nutype = { workspace = true }
 schemars = { workspace = true }

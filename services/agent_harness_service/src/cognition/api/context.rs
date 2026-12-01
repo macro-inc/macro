@@ -165,6 +165,12 @@ pub struct ApiContext {
     pub call_tool_context: ToolCallToolContext,
     pub tool_service_context: ToolServiceContext,
     pub all_tools: Arc<AiToolSet>,
+    /// [`Self::all_tools`] whose `DisplayResults` offers generative UI's
+    /// widgets, for chats whose owner has it ([`Self::generative_ui`]).
+    #[from_ref(skip)]
+    pub all_tools_generative_ui: Arc<AiToolSet>,
+    /// Whether a chat owner's model is told about generative UI's widgets.
+    pub generative_ui: Arc<dyn ai_tools::GenerativeUiPolicy>,
     pub all_tools_prompt: Arc<dyn std::fmt::Display + Send + Sync>,
     pub entity_access_service: Arc<DcsEntityAccessService>,
     pub message_service: Arc<DcsMessageService>,

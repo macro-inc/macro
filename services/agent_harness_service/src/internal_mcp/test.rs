@@ -284,6 +284,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                 reviews: Arc::new(OnceLock::new()),
                 gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
                 app_url: "https://macro.com".into(),
+                generative_ui: Arc::new(ai_tools::NoGenerativeUi),
             },
         );
         for (host, expected) in [
