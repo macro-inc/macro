@@ -247,6 +247,16 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
+/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
+fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
+    let url = macro_service_urls::TypesafeApiUrl::new()?;
+    Ok(jev::outbound::SystemOneJev::typesafe_at(
+        api_key,
+        url.as_ref(),
+    )?)
+}
+
 fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseError> {
     // Append rather than Url::join("/mcp"), which would discard the gateway prefix.
     url::Url::parse(&format!("{}/mcp", base_url.trim_end_matches('/')))
@@ -395,7 +405,7 @@ pub async fn run() -> anyhow::Result<()> {
         config
             .typesafe_api_key
             .value()
-            .map(jev::outbound::SystemOneJev::typesafe)
+            .map(typesafe_jev)
             .transpose()?
             .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
         universal_input::domain::temporal::WithTemporalExtraction::new(
@@ -453,7 +463,7 @@ pub async fn run() -> anyhow::Result<()> {
                 config
                     .typesafe_api_key
                     .value()
-                    .map(jev::outbound::SystemOneJev::typesafe)
+                    .map(typesafe_jev)
                     .transpose()?
                     .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
             ),
@@ -2595,7 +2605,7 @@ pub async fn run() -> anyhow::Result<()> {
     let trigger_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?
         .map(|provider| Arc::new(jev::domain::JevClassifier::new(provider, recorder.clone())));
