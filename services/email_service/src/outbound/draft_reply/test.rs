@@ -37,8 +37,16 @@ fn the_harness_answer_maps_to_the_domain_outcome() {
 }
 
 #[tokio::test]
-async fn without_posthog_draft_reply_is_on_only_locally() {
+async fn draft_reply_is_on_locally_and_off_without_posthog_elsewhere() {
     let user = MacroUserIdStr::parse_from_str("macro|ada@example.com").unwrap();
+    let unreachable = || {
+        crate::outlook_flags::posthog_client(
+            Environment::Local,
+            Some("placeholder"),
+            Some("http://127.0.0.1:9"),
+        )
+        .unwrap()
+    };
 
     assert!(
         FlagDraftReplyRollout::new(None, Environment::Local)
@@ -46,7 +54,17 @@ async fn without_posthog_draft_reply_is_on_only_locally() {
             .await
     );
     assert!(
+        FlagDraftReplyRollout::new(unreachable(), Environment::Local)
+            .enabled(&user)
+            .await
+    );
+    assert!(
         !FlagDraftReplyRollout::new(None, Environment::Production)
+            .enabled(&user)
+            .await
+    );
+    assert!(
+        !FlagDraftReplyRollout::new(unreachable(), Environment::Develop)
             .enabled(&user)
             .await
     );

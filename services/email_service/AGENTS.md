@@ -29,8 +29,8 @@ the gateway `/email` prefix.
   routes (the click, origins, opened, settings, and the Focus worker's
   internal `/internal/threads/{id}/draft-reply`) over the email domain's
   `DraftReplyService`; the outbound module asks the agent harness for the
-  text and reads `enable-email-draft-reply` per person, off when PostHog
-  can't answer and on only locally without a PostHog key.
+  text and reads `enable-email-draft-reply` per person: on for everyone on a
+  local stack, and off when PostHog can't answer or has no key.
 - `src/outbound/gmail_push.rs` and `user_deletion.rs`: adapters for domain-owned
   Gmail push authentication/intake and deleted-user inbox removal. The webhook
   auth feature is selected once in composition; handlers only extract and render.

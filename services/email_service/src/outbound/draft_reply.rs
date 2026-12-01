@@ -141,9 +141,9 @@ pub(crate) fn read_answer(
     }
 }
 
-/// `enable-email-draft-reply` for one person, evaluated in PostHog. A failed
-/// evaluation is off. A stack with no PostHog key has it on only locally,
-/// as the web app's dev builds do.
+/// `enable-email-draft-reply` for one person. A local stack has it on for
+/// everyone, as the web app's dev builds do. A deployment asks PostHog, and a
+/// failed evaluation or a missing key is off.
 pub struct FlagDraftReplyRollout {
     flags: Option<PostHogFeatureFlags>,
     environment: Environment,
@@ -158,8 +158,11 @@ impl FlagDraftReplyRollout {
 
 impl DraftReplyRollout for FlagDraftReplyRollout {
     async fn enabled(&self, user: &MacroUserIdStr<'_>) -> bool {
+        if matches!(self.environment, Environment::Local) {
+            return true;
+        }
         let Some(flags) = &self.flags else {
-            return matches!(self.environment, Environment::Local);
+            return false;
         };
         flags
             .load(user)
