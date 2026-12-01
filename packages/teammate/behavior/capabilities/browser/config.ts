@@ -1,6 +1,7 @@
 /**
  * The agent's browser's settings: where it answers (from startup), and where
- * screenshots go. Nothing else in the area names a path.
+ * screenshots, downloads and long snapshots go. Nothing else in the area
+ * names a path.
  */
 import type { Config } from '../../context/config.ts';
 import type { State } from '../../context/state.ts';
@@ -13,6 +14,10 @@ export type BrowserConfig = {
   readonly endpoint: string;
   /** Where screenshots go unless a path is given. */
   readonly screenshots: string;
+  /** Where the browser's downloads are saved: never committed. */
+  readonly downloads: string;
+  /** Where a snapshot too long to return whole is written: never committed. */
+  readonly snapshots: string;
   /** The harness's take-over file: present while the owner drives the screen. */
   readonly screenDriver: string;
   /** The CAPTCHA solver's lease on the browser. */
@@ -20,6 +25,8 @@ export type BrowserConfig = {
 };
 
 const screenshotsDirectory = 'screenshots';
+const downloadsDirectory = 'downloads';
+const snapshotsDirectory = 'snapshots';
 /** Where the harness writes the owner's take-over, under the agent's home (agent-screen core). */
 const screenDriverPath = ['state', 'screen-driver'] as const;
 const solverLeaseFile = 'solver-lease.json';
@@ -38,6 +45,8 @@ export const browserConfig = ({
 }): BrowserConfig => ({
   endpoint: browserEndpoint,
   screenshots: join(state.private(owner), screenshotsDirectory),
+  downloads: join(state.run(owner), downloadsDirectory),
+  snapshots: join(state.run(owner), snapshotsDirectory),
   screenDriver: join(config.home, ...screenDriverPath),
   solverLease: join(state.run(owner), solverLeaseFile),
 });
