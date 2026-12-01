@@ -12,10 +12,11 @@ import type { CalendarOccurrenceMove } from '@queries/calendar/graphql/mutations
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createRoot, createSignal } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCalendarComposerSession } from '../primitives/create-calendar-composer-session';
 import { createCalendarPanelState } from '../primitives/create-calendar-panel-state';
-import type { CalendarEvent } from '../types';
+import { type CalendarEvent, TEAM_OOO_SOURCE_ID } from '../types';
 import {
   CalendarViewContextProvider,
   createCalendarEventSelection,
@@ -76,8 +77,11 @@ vi.mock('../hooks/use-calendar-sources', () => ({
     sourcesReady: () => true,
   }),
 }));
+const [preferences, setPreferences] = createStore<{
+  hiddenSourceIds: string[];
+}>({ hiddenSourceIds: [] });
 vi.mock('../utils/preferences', () => ({
-  useCalendarPreferences: () => [{ hiddenSourceIds: [] }, vi.fn()],
+  useCalendarPreferences: () => [preferences, setPreferences],
 }));
 
 const EVENT = { id: 'ooo', eventId: 'ooo-1' } as CalendarEvent;
@@ -166,7 +170,28 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    setPreferences('hiddenSourceIds', []);
   });
+
+  it.each([TEAM_OOO_SOURCE_ID, 'team-ooo:member'])(
+    'closes a selected team overlay when its source %s is hidden',
+    (sourceId) => {
+      const { view } = renderContexts();
+      const event: CalendarEvent = {
+        ...EVENT,
+        calendar: { id: 'team-ooo:member', name: 'Team member', color: 'blue' },
+        sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
+        teamProjection: { ownerId: 'member', kind: 'details' },
+      };
+      view().selectEvent(event, document.createElement('a'));
+      view().setSourceVisibility('team-ooo:other-member', false);
+      expect(view().selectedEvent()).toBe(event);
+      view().setSourceVisibility(sourceId, false);
+      expect(view().selectedEvent()).toBeUndefined();
+      expect(view().selectedEventAnchor()).toBeUndefined();
+      expect(view().invalidatedOccurrence()).toBeUndefined();
+    }
+  );
 
   it('lets a newer selection cancel the waiting row', () => {
     const { focus, view } = renderContexts();

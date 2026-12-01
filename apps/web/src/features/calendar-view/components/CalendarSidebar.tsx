@@ -22,6 +22,7 @@ import {
 } from '@app/features/calendar/hooks/use-team-ooo';
 import {
   DEFAULT_CALENDAR_SOURCE,
+  isCalendarEventVisible,
   TEAM_OOO_SOURCE_ID,
 } from '@app/features/calendar/types';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
@@ -263,7 +264,7 @@ export function TeamOooUpcomingList() {
     // With the overlay on, the absence also renders on the grid: open it on
     // its chip once the page shows it, as a navigation request does, so the
     // card never opens on the row and then jumps to the chip.
-    if (calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)) {
+    if (isCalendarEventVisible(window.event, calendarView.isSourceVisible)) {
       calendarFocus.focusOccurrence(
         {
           eventId: window.eventId,
@@ -472,6 +473,10 @@ function CalendarTeamOooSources(props: {
             }}
           </Key>
         </div>
+        <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
+          Upcoming events
+        </h3>
+        <TeamOooUpcomingList />
       </ViewSidebar.Branch>
     </div>
   );

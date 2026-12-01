@@ -225,6 +225,9 @@ afterEach(() => {
 
 describe('calendar source groups', () => {
   it('persists the initially folded team group and controls nested member visibility', async () => {
+    requests.teamOoo.mockResolvedValue([
+      { ...teamOooItems()[0], ownerId: 'macro|teammate-1@example.com' },
+    ]);
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -250,6 +253,14 @@ describe('calendar source groups', () => {
     ).toBe('false');
     fireEvent.click(
       screen.getByRole('button', { name: 'Expand Team out of office' })
+    );
+    const absence = await screen.findByRole('button', { name: /^Teammate 1/ });
+    fireEvent.click(absence);
+    expect(gotoDate).toHaveBeenCalledOnce();
+    expect(selectEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: 'ooo-1' }),
+      absence,
+      'agenda'
     );
     const member = await screen.findByRole('checkbox', { name: 'Teammate 1' });
     expect(member.closest('[data-view-sidebar-branch]')).not.toBeNull();

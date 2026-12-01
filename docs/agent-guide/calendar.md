@@ -692,6 +692,9 @@ section. It starts collapsed, with member-calendar visibility controls nested
 beneath it. Its parent checkbox toggles all member overlays; a member checkbox
 changes only that member. Folding does not change visibility. Account, Calendars,
 and team disclosure choices persist per user with the shared sidebar-group storage.
+The expanded team row also retains its existing upcoming absence list and
+navigation actions. Hiding a member closes that member's selected grid card;
+opening a hidden absence from the list still anchors its read-only card to the row.
 The left-aligned
 `Settings` control with a gear icon fills the sidebar footer; booking management
 lives in the `Booking links` dropdown rather than a separate footer shortcut.
@@ -1255,7 +1258,9 @@ events overlay the grid as read-only chips titled `<name>: <event title>`.
 `Team out of office` appears as a collapsed-by-default main row inside Calendars
 when the team has other members. Expand it for per-member calendar checkboxes;
 the parent checkbox toggles all member overlays. Disclosures persist separately
-from visibility. Coverage depends on each teammate connecting their calendar and
+from visibility. The expanded group retains the next 90 days of absences, with
+ten rows plus its existing More/Show less controls and date-navigation actions.
+Coverage depends on each teammate connecting their calendar and
 using Google's out-of-office event type.
 
 Grid pages share fixed 91-day windows, each fetched once and refreshed by one
