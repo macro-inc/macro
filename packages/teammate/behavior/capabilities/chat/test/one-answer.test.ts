@@ -195,3 +195,30 @@ test("only a reply run's wake is marked, with the conversation it answers", () =
     conversationChannel({ name: 'later', payload: { channelId: 'dm1' } })
   ).toBeUndefined();
 });
+
+test('a disk that cannot claim lets the answer go, as an unmarked run does', async () => {
+  const { disk, store, sent, chat } = wake();
+  await store(undefined).replying('w1', 'dm1');
+  const broken = receipts({
+    disk: {
+      ...disk,
+      create: async () => {
+        throw new Error('EIO');
+      },
+    },
+    join,
+    directory: 'run/chat/receipts',
+    clock: fixedClock('2026-12-01T18:19:40Z'),
+    wakeId: 'w1',
+    id: () => crypto.randomUUID(),
+  });
+  await postMessage(
+    {
+      chat,
+      receipts: broken,
+      typing: { stop: async () => undefined },
+    } as unknown as ChatContext,
+    { channelId: 'dm1', text: 'hi' }
+  );
+  expect(sent.map(({ text }) => text)).toEqual(['hi']);
+});

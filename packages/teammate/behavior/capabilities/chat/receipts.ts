@@ -30,7 +30,7 @@ export type Delivery = 'posted' | 'reacted' | 'none';
 export class AlreadyAnswered extends Error {
   constructor() {
     super(
-      'Not posted: this run already answered here (a post, a reply, or a task\'s "on it" line). One message per reply: put everything in that one next time. End the run now.'
+      'Not posted: this run already answered here (a post, a reply, or a task\'s "on it" line). One message per place: next time put everything in that one. Answer any other thread of the conversation still waiting, then end the run.'
     );
   }
 }
@@ -49,7 +49,8 @@ export const answerOnce = async <Sent>(
   try {
     return await send();
   } catch (error) {
-    await receipts.unclaim(channelId, root);
+    // The send's own error is the one worth seeing.
+    await receipts.unclaim(channelId, root).catch(() => undefined);
     throw error;
   }
 };
@@ -151,7 +152,10 @@ export const receipts = ({
       const folder = await answering(channelId);
       const name = answerName(root);
       if (folder === undefined || name === undefined) return true;
-      return disk.create(join(folder, name), isoText(clock.now()));
+      // A disk that can't say lets the run post, as an unmarked one does.
+      return disk
+        .create(join(folder, name), isoText(clock.now()))
+        .catch(() => true);
     },
     unclaim: async (channelId, root) => {
       const folder = await answering(channelId);

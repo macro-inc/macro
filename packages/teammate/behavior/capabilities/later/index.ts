@@ -212,7 +212,8 @@ export const later = ({
  * once the task is saved. Don't post your own: a reply run answers once, so
  * a post of yours after it is refused, and an ack after yours is not posted.
  * `ack` in the result says whether it got there ('none' when you had
- * already answered there).
+ * already answered there). Handing over several tasks in one place, name
+ * them all in the first one's `ack`: only that one is posted.
  */
 export const doLater = async (
   { work }: Pick<LaterContext, 'work'>,
