@@ -1232,6 +1232,22 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
+        people_names: std::sync::Arc::new(NoPeople),
+    }
+}
+
+/// A directory whose names name nobody.
+struct NoPeople;
+
+#[async_trait::async_trait]
+impl crate::SearchPeopleNames for NoPeople {
+    async fn people_named(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+        _: &str,
+        _: usize,
+    ) -> Result<Vec<String>, rootcause::Report> {
+        Ok(Vec::new())
     }
 }
 

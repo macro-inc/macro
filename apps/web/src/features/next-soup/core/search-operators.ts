@@ -158,7 +158,11 @@ export type SearchOperatorScope = {
 };
 
 /** `me`, or the user an address names. */
-export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
+export type SearchOperatorPerson =
+  | { me: true }
+  | { me: false; userId: string }
+  /** A name, lowercased: the people it names in the caller's directory. */
+  | { me: false; name: string };
 
 /** A tag, by the ids of its option and of the tag set holding it. */
 export type SearchOperatorTag = { propertyId: string; optionId: string };
@@ -356,10 +360,58 @@ const ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${LABEL}(?:\\.${LABEL})+$`);
 /** Something, `@`, something: the address `inbox:` takes. */
 const INBOX_ADDRESS = /^[^@\s]+@[^@\s]+$/;
 
+/** A letter or a digit, as the search service tells a name. */
+const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
+
+/** `me`, an address, or a name (a letter or digit and no `@`). */
 function person(value: string): SearchOperatorPerson | undefined {
   if (value === 'me') return { me: true };
+  if (!value.includes('@'))
+    return LETTER_OR_DIGIT.test(value) ? { me: false, name: value } : undefined;
   if (!ADDRESS.test(value)) return undefined;
   return { me: false, userId: `macro|${value}` };
+}
+
+/**
+ * Most distinct people's names one search resolves, as the search service
+ * caps them (`MAX_PERSON_NAMES`): each reads the person's whole directory.
+ */
+const MAX_PERSON_NAMES = 5;
+
+/**
+ * The names of people `text` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
+ * only for operators alone, which list through the client's feed. Beside a
+ * word the search service resolves them itself. `known` names the tags and
+ * channels read whole when typed across words, as the filters read them.
+ */
+export function searchOperatorPersonNames(
+  text: string,
+  known?: SearchOperatorKnownNames
+): string[] {
+  const { read } = searchQueryParts(text, [], undefined, known);
+  if (read.terms.length > 0) return [];
+  return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
+}
+
+/** The names of people `read` gives after a person operator, each once. */
+function distinctPersonNames(read: SearchOperators): string[] {
+  const names = read.groups.flatMap((group) =>
+    group.values.flatMap((value) =>
+      value.kind === 'person' && 'name' in value.person
+        ? [value.person.name]
+        : []
+    )
+  );
+  return [...new Set(names)];
+}
+
+/**
+ * Whether `read` names more people by name than the search service resolves
+ * (`MAX_PERSON_NAMES` distinct names), a search it refuses.
+ */
+export function namesTooManyPeople(read: SearchOperators): boolean {
+  return distinctPersonNames(read).length > MAX_PERSON_NAMES;
 }
 
 /** The words people use for task statuses, by the status each names. */

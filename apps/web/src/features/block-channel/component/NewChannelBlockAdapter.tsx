@@ -50,6 +50,10 @@ import {
   DEFAULT_CHANNEL_TAB,
 } from '@channel/Channel/channel-tabs';
 import {
+  historyRestoreSnapshot,
+  isHistoryNavigation,
+} from '@channel/Channel/history-restore';
+import {
   URL_PARAMS as CHANNEL_URL_PARAMS,
   isOpenCallTabRequested,
   parseCallJoinIntent,
@@ -141,6 +145,8 @@ type ChannelEntryStateSnapshot = {
   activeTab?: ChannelTabId;
   prejoinCallId?: string;
   messages?: MessageTimelineStateSnapshot;
+  /** The route's message target when the reader left (`routeTargetKey`). */
+  routeTarget?: string;
 };
 
 const initialChannelTab = (options: {
@@ -438,6 +444,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   const blockHandle = blockHandleSignal.get;
   const [searchParams, setSearchParams] = useSearchParams();
   const [routeSearch] = createSearchParams(channelsSearch);
+  const routeTargetKey = () =>
+    `${routeSearch.messageId}:${routeSearch.threadId}:${routeSearch.seek}`;
 
   const initialTargetMessageParams = (): ChannelTargetMessageParams => {
     if (routeSearch.messageId)
@@ -498,12 +506,22 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     );
   };
 
+  const opensCall =
+    wantsJoinCall ||
+    hasActiveCallHere ||
+    isOpenCallTabRequested(props[CHANNEL_URL_PARAMS.openCallTab]) ||
+    isOpenCallTabRequested(searchParams[CHANNEL_URL_PARAMS.openCallTab]);
+  // Back and Forward return to where the reader left this entry. The entry
+  // keeps the props it was first opened with, so its original target must
+  // not win over the position captured when the reader left it.
+  const returnsToCapturedPosition =
+    !opensCall &&
+    historyRestoreSnapshot(
+      splitPanel.handle.lastNavigationCause(),
+      persistedChannelState?.messages
+    ) !== undefined;
   const shouldHydratePersistedChannelState =
-    !wantsJoinCall &&
-    !hasActiveCallHere &&
-    !isOpenCallTabRequested(props[CHANNEL_URL_PARAMS.openCallTab]) &&
-    !isOpenCallTabRequested(searchParams[CHANNEL_URL_PARAMS.openCallTab]) &&
-    !hasInitialTargetRequest();
+    !opensCall && (returnsToCapturedPosition || !hasInitialTargetRequest());
 
   const [prejoinCallId, setPrejoinCallId] = createSignal(
     shouldHydratePersistedChannelState
@@ -533,7 +551,11 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   // whenever a fresh request lands, whether or not it was mounted at the time.
   const [targetRequest, setTargetRequest] = createSignal<
     ChannelTargetRequest | undefined
-  >(toChannelTargetRequest(initialTargetMessageParams()));
+  >(
+    returnsToCapturedPosition
+      ? undefined
+      : toChannelTargetRequest(initialTargetMessageParams())
+  );
   let routeOwnsTarget = Boolean(routeSearch.messageId);
   let surfaceApi: ChannelSurfaceApi | undefined;
 
@@ -558,6 +580,19 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           return;
         }
         routeOwnsTarget = true;
+        // Back or Forward between two entries of this channel keeps the
+        // reader where they are, not on the entry's original target. The
+        // cause alone can't tell: a search carried into this pane after a
+        // Back keeps it. A return lands on an entry left at this same route
+        // target; a new request has a new entry or `seek`.
+        const returned = splitPanel.handle.currentEntryState()?.[
+          CHANNEL_STATE_ENTRY_KEY
+        ] as ChannelEntryStateSnapshot | undefined;
+        if (
+          isHistoryNavigation(splitPanel.handle.lastNavigationCause()) &&
+          returned?.routeTarget === routeTargetKey()
+        )
+          return;
         setActiveTab(DEFAULT_CHANNEL_TAB);
         setTargetRequest({
           kind: 'message',
@@ -647,6 +682,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       activeTab: activeTab(),
       prejoinCallId: prejoinCallId(),
       messages: surfaceApi?.getMessagesStateSnapshot(),
+      routeTarget: routeTargetKey(),
     })
   );
   onCleanup(disposeChannelStateCaptor);

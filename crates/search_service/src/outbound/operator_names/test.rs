@@ -13,9 +13,25 @@ fn viewer() -> MacroUserId<Lowercase<'static>> {
         .lowercase()
 }
 
+/// A directory whose names name nobody: these tests read Postgres names.
+struct NoPeople;
+
+#[async_trait::async_trait]
+impl crate::SearchPeopleNames for NoPeople {
+    async fn people_named(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+        _: &str,
+        _: usize,
+    ) -> Result<Vec<String>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+}
+
 fn source(pool: PgPool) -> OperatorNamesPgSource {
     OperatorNamesPgSource {
         db: ReadOnlyPool(pool),
+        people: std::sync::Arc::new(NoPeople),
     }
 }
 
@@ -124,6 +140,7 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
             "ana@example.com".to_string(),
         ],
         channels: Vec::new(),
+        people: Vec::new(),
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();

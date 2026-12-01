@@ -93,7 +93,7 @@ function OnboardingPage() {
     {
       next: () => (typeof params.next === 'string' ? params.next : undefined),
       onNavigate: (target) => navigate(target, { replace: true }),
-      onRedirect: () => {},
+      onRedirect: () => 'page-leaving',
     }
   );
   return (

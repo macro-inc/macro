@@ -166,7 +166,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     tagFilter,
     typedSearch,
   } = useSoupView();
-  const operatorLookup = createSearchOperatorLookup(tagFilter);
+  const operatorLookup = createSearchOperatorLookup(tagFilter, searchText);
   provideOperatorLookup(operatorLookup);
   // Changes as names load, so the field redraws them whole from then.
   const knownNames = createMemo(() =>

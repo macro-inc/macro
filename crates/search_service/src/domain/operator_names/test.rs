@@ -5,7 +5,8 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use super::{
-    InboxAddress, MAX_CHANNELS_NAMED, OperatorNameSource, OperatorNamesService, TypedNames,
+    InboxAddress, MAX_CHANNELS_NAMED, MAX_PEOPLE_NAMED, OperatorNameSource, OperatorNamesService,
+    TypedNames,
 };
 use crate::domain::email_search::TagOption;
 
@@ -14,6 +15,7 @@ struct FakeNames {
     tags: Vec<TagOption>,
     inboxes: Vec<InboxAddress>,
     channels: Vec<(String, Uuid)>,
+    people: Vec<(String, String)>,
     reads: Mutex<Vec<String>>,
 }
 
@@ -53,6 +55,25 @@ impl OperatorNameSource for FakeNames {
             .take(limit)
             .collect())
     }
+
+    async fn people_named(
+        &self,
+        _: &MacroUserId<Lowercase<'_>>,
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, Report> {
+        self.read(format!("people {name} {limit}"));
+        if name == "unreadable" {
+            return Err(rootcause::report!("directory unavailable"));
+        }
+        Ok(self
+            .people
+            .iter()
+            .filter(|(person, _)| person.to_lowercase().starts_with(name))
+            .map(|(_, id)| id.clone())
+            .take(limit)
+            .collect())
+    }
 }
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {
@@ -83,6 +104,7 @@ async fn names_resolve_ignoring_case() {
         tags: vec!["FINANCE".to_string()],
         inboxes: vec!["ana@example.com".to_string()],
         channels: vec!["launch".to_string()],
+        ..TypedNames::default()
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
@@ -122,6 +144,7 @@ async fn a_name_that_reaches_nothing_has_no_ids() {
         tags: vec!["finance".to_string()],
         inboxes: vec!["bo@example.com".to_string()],
         channels: vec!["ops".to_string()],
+        ..TypedNames::default()
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
@@ -145,4 +168,55 @@ async fn reads_only_what_the_search_typed_and_each_name_once() {
         service.0.reads(),
         [format!("channels launch {MAX_CHANNELS_NAMED}")]
     );
+}
+
+#[tokio::test]
+async fn a_persons_name_reaches_the_people_it_names_each_name_read_once() {
+    let service = OperatorNamesService(FakeNames {
+        people: vec![
+            ("Ana Lima".to_string(), "macro|ana@example.com".to_string()),
+            (
+                "Anabel Ruiz".to_string(),
+                "macro|anabel@example.com".to_string(),
+            ),
+            ("Bo Chen".to_string(), "macro|bo@example.com".to_string()),
+        ],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        people: vec!["Ana".to_string(), "ana".to_string(), "zed".to_string()],
+        ..TypedNames::default()
+    };
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert_eq!(
+        named.people("ANA"),
+        ["macro|ana@example.com", "macro|anabel@example.com"]
+    );
+    assert!(named.people("zed").is_empty());
+    assert_eq!(
+        service.0.reads(),
+        [
+            format!("people ana {MAX_PEOPLE_NAMED}"),
+            format!("people zed {MAX_PEOPLE_NAMED}"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_name_whose_read_fails_names_nobody_and_the_rest_still_resolve() {
+    let service = OperatorNamesService(FakeNames {
+        people: vec![("Ana Lima".to_string(), "macro|ana@example.com".to_string())],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        people: vec!["unreadable".to_string(), "ana".to_string()],
+        ..TypedNames::default()
+    };
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert!(named.people("unreadable").is_empty());
+    assert_eq!(named.people("ana"), ["macro|ana@example.com"]);
 }
