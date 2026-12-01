@@ -1,0 +1,157 @@
+import { SERVER_HOSTS } from '@core/constant/servers';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { throwOnErr } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
+import { storageServiceClient } from '@service-storage/client';
+import { type Accessor, createEffect, on } from 'solid-js';
+import { type Answer, createBridge } from '../bridge/bridge';
+import {
+  confirmConsent,
+  confirmOpenUrl,
+  describeRefusal,
+  openConfirmedUrl,
+  requestEntityAccess,
+} from '../bridge/dialogs';
+import { artifactLimits } from '../bridge/limiter';
+import { serviceHosts } from '../bridge/routing';
+import { type ArtifactSession, artifactSession } from '../bridge/session';
+import type { PageMessage } from '../core/frame-message';
+
+/** The runtime contract that has the SDK bridge. */
+const BRIDGED_RUNTIME = '2';
+
+const hosts = serviceHosts(SERVER_HOSTS);
+
+/** The app's session for an artifact, over the storage service. */
+export function sessionFor(documentId: string): ArtifactSession {
+  return artifactSession(documentId, {
+    fetchCredential: async (id) =>
+      await throwOnErr(() => storageServiceClient.artifacts.credential(id)),
+    grantConsent: async (id) =>
+      await throwOnErr(() => storageServiceClient.artifacts.grantConsent(id)),
+    confirmConsent,
+  });
+}
+
+/**
+ * Runtime 2 for one surface: the page's requests through the bridge, and
+ * the viewer and props sent to the page whenever they change. A visitor on
+ * a public link gets no credential and only shared reads.
+ */
+export function createArtifactRuntime(options: {
+  documentId: Accessor<string>;
+  host: Accessor<'page' | 'embed'>;
+  visitor: Accessor<boolean>;
+  props: Accessor<Record<string, unknown>>;
+  ownDatabaseId: Accessor<string | undefined>;
+  /** The page's runtime contract, once it loaded. */
+  runtime: Accessor<string | undefined>;
+  relay: (message: object) => void;
+  onContentHeight?: (height: number) => void;
+}) {
+  const session = () => sessionFor(options.documentId());
+
+  const bridge = () => {
+    const current = session();
+    const documentId = options.documentId();
+    return createBridge({
+      documentId,
+      level: () => (options.visitor() ? undefined : current.level()),
+      ownDatabaseId: options.ownDatabaseId,
+      hosts,
+      credential: async () => (await current.credential()).token,
+      renewCredential: async () => (await current.renew()).token,
+      consent: async () => await current.ensureConsent(options.host()),
+      admit: (write) =>
+        (write ? artifactLimits.writes : artifactLimits.reads).take(documentId),
+      describe: describeRefusal,
+      confirmOpenUrl,
+      openUrl: openConfirmedUrl,
+      requestAccess: requestEntityAccess,
+      fetch: (input, init) => fetch(input, init),
+    });
+  };
+
+  let active: ReturnType<typeof bridge> | undefined;
+  createEffect(
+    on([options.documentId, options.visitor], () => {
+      active = bridge();
+    })
+  );
+
+  const sendInit = () => {
+    if (options.runtime() !== BRIDGED_RUNTIME) return;
+    const visitor = options.visitor();
+    const level = visitor ? undefined : session().level();
+    options.relay({
+      type: 'macro:init',
+      viewer: {
+        signedIn: !visitor,
+        level: level ?? 'view',
+        canChange: level !== undefined && level !== 'view',
+        consented: !visitor && session().consent() === 'granted',
+      },
+      props: options.props(),
+    });
+  };
+
+  // The page waits for its first `macro:init` before any request; a
+  // signed-in viewer's level comes from their credential.
+  createEffect(
+    on(
+      [options.runtime, options.visitor, options.documentId],
+      ([runtime, visitor]) => {
+        if (runtime !== BRIDGED_RUNTIME) return;
+        if (visitor) {
+          sendInit();
+          return;
+        }
+        fireAndForget(
+          session()
+            .credential()
+            .catch(() => undefined)
+            .then(sendInit),
+          'artifact-runtime-init'
+        );
+      }
+    )
+  );
+  createEffect(
+    on(
+      [options.props, () => session().consent(), () => session().level()],
+      sendInit,
+      { defer: true }
+    )
+  );
+
+  return {
+    session,
+    /** Handle a page message the frame relayed. */
+    onPageMessage(message: Exclude<PageMessage, { kind: 'ready' }>) {
+      if (message.kind === 'size') {
+        options.onContentHeight?.(message.height);
+        return;
+      }
+      if (options.runtime() !== BRIDGED_RUNTIME || !active) return;
+      const current = active;
+      // One span per page request, from the frame's relay to the answer:
+      // the check, any consent wait, and the call to the service.
+      const span = Telemetry.span('artifact.page_request');
+      span.setAttr('artifact.document_id', options.documentId());
+      span.setAttr('artifact.gesture', message.gesture);
+      fireAndForget(
+        current
+          .handle(message.message, message.gesture, (outcome) => {
+            span.setAttr('artifact.request_kind', outcome.kind);
+            span.setAttr('artifact.request_write', outcome.write);
+            span.setAttr('artifact.request_status', String(outcome.status));
+          })
+          .then((answer: Answer | undefined) => {
+            if (answer && current === active) options.relay(answer);
+          })
+          .finally(() => span.end()),
+        'artifact-runtime-request'
+      );
+    },
+  };
+}

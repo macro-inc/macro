@@ -19,13 +19,24 @@ const {
   schedulingFlag,
   foreground,
   unreadViews,
+  artifactPins,
+  openArtifact,
 } = vi.hoisted(() => ({
+  artifactPins: {
+    list: [] as Array<{ documentId: string; name: string; pinnedAt: string }>,
+  },
+  openArtifact: vi.fn(),
   navigate: vi.fn(),
   toggleSettings: vi.fn(),
   reviewsFlag: { enabled: false },
   schedulingFlag: { enabled: false },
   foreground: { id: 'tasks' },
   unreadViews: { enabled: false },
+}));
+vi.mock('@app/features/block-artifact/components/rail-pins', () => ({
+  useRailArtifactPins: () => () => artifactPins.list,
+  useOpenRailArtifact: () => openArtifact,
+  RailArtifactIcon: () => null,
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'dock-test-user',
@@ -263,6 +274,18 @@ describe('dock overflow drawer', () => {
     fireEvent.click(drawer.getByRole('button', { name: 'Scheduling' }));
     expect(navigate).toHaveBeenCalledExactlyOnceWith('booking-links');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('lists pinned artifacts after the hidden views and opens one', async () => {
+    artifactPins.list = [
+      { documentId: 'a1', name: 'Pipeline board', pinnedAt: '' },
+    ];
+    render(() => <MobileDockRow />);
+    fireEvent.click(screen.getByRole('button', { name: 'More views' }));
+    const drawer = within(screen.getByRole('dialog', { name: 'More views' }));
+    fireEvent.click(drawer.getByRole('button', { name: 'Pipeline board' }));
+    expect(openArtifact).toHaveBeenCalledExactlyOnceWith('a1');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    artifactPins.list = [];
   });
   it('closes after opening Settings and supports dismissing without selection', async () => {
     render(() => <MobileDockRow />);
