@@ -72,18 +72,21 @@ describe('app entry HTML title', () => {
   test.each([
     '/app/book/d86922eb-10ed-5d11-9d85-9a3ade6be01d/booking-link',
     '/app/booking/01a2326f-0483-7b41-bf9d-211efcedbe28',
-  ])('booking route %s keeps the default title without a preview lookup', async (path) => {
-    const fetchSpy = spyOn(globalThis, 'fetch');
-    const response = await handler({
-      rawPath: path,
-      requestContext: { http: { path } },
-    });
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(response.statusCode).toBe('200');
-    expect(response.body).toContain(
-      '<title data-sm="">Macro - AI Workspace</title>'
-    );
-  });
+  ])(
+    'booking route %s keeps the default title without a preview lookup',
+    async (path) => {
+      const fetchSpy = spyOn(globalThis, 'fetch');
+      const response = await handler({
+        rawPath: path,
+        requestContext: { http: { path } },
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(response.statusCode).toBe('200');
+      expect(response.body).toContain(
+        '<title data-sm="">Macro - AI Workspace</title>'
+      );
+    }
+  );
 
   test('a document name is used literally in the title', async () => {
     spyOn(globalThis, 'fetch').mockResolvedValue(
