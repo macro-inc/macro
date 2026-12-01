@@ -86,21 +86,41 @@ CREATE TABLE database_sync_rows (
     PRIMARY KEY (sync_id, external_id)
 );
 
--- A synced database being created, claimed under the sync's client-minted
--- id before anything is made. The database's id derives from the sync's,
--- so every attempt (a retry, a parallel request, the worker finishing an
--- abandoned one) makes or finds the same database and none is made twice.
--- Removed once the sync is stored.
-CREATE TABLE database_sync_creates (
+-- A sync's id once its sync is deleted, so a create of it still in flight
+-- cannot store it again.
+CREATE TABLE database_sync_tombstones (
     sync_id UUID PRIMARY KEY,
-    created_by TEXT NOT NULL REFERENCES "User"(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    source TEXT NOT NULL CHECK (source IN ('granola_meetings', 'notion_data_source')),
-    source_config JSONB NOT NULL CHECK (jsonb_typeof(source_config) = 'object'),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- When the worker next finishes the create, should its request not.
-    retry_at TIMESTAMPTZ NOT NULL DEFAULT now() + interval '10 minutes'
+    deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- The worker's pick of abandoned creates, and the cascade from "User".
-CREATE INDEX database_sync_creates_retry_at_idx ON database_sync_creates(retry_at);
-CREATE INDEX database_sync_creates_created_by_idx ON database_sync_creates(created_by);
+-- A synced table's write, called by the databases service inside the
+-- write's own transaction: true, with the rows the write leaves recorded in
+-- the sync's ledger, only while the run still holds the sync's lease. The
+-- sync's row stays locked FOR KEY SHARE until that transaction ends, so a
+-- delete (FOR UPDATE) waits for the write and a takeover (FOR UPDATE SKIP
+-- LOCKED) passes it by, while marking the sync due does not wait. A row's
+-- revision only moves forward.
+CREATE FUNCTION database_sync_fenced_write(p_sync_id UUID, p_lease UUID, p_rows JSONB)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM 1 FROM database_syncs
+    WHERE id = p_sync_id AND lease_id = p_lease AND lease_expires_at > now()
+    FOR KEY SHARE;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    INSERT INTO database_sync_rows (sync_id, external_id, row_id, fingerprint, source_revision)
+    SELECT p_sync_id, written.external_id, written.row_id, decode(written.fingerprint, 'hex'),
+        written.revision
+    FROM jsonb_to_recordset(p_rows)
+        AS written(external_id TEXT, row_id UUID, fingerprint TEXT, revision TIMESTAMPTZ)
+    ON CONFLICT (sync_id, external_id) DO UPDATE
+        SET row_id = EXCLUDED.row_id,
+            fingerprint = EXCLUDED.fingerprint,
+            source_revision = GREATEST(database_sync_rows.source_revision, EXCLUDED.source_revision),
+            refused_at = NULL;
+    RETURN true;
+END;
+$$;

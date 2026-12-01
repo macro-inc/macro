@@ -69,6 +69,13 @@ service with Axum, agent-tool and Postgres adapters.
 
 ## Gotchas
 
+- `DatabasesSyncWrites::apply_sync_ops` is the synced tables' write path: it
+  does not log its errors (a refusal quotes source values), and with a
+  `SyncWriteFence` its transaction also runs `database_sync_fenced_write`
+  (owned by `crates/database_syncs`'s migration) after the database lock;
+  `WritesOutcome::SyncLeaseLost` / `DatabaseError::SyncLeaseLost` mean
+  nothing was written.
+
 - `DatabaseStorageTransactions::apply_storage_ops_in` plans a storage batch
   from committed state and writes it in a consumer's own transaction, with the
   usual locks, versions and journal (the CRM merge moves pipeline cells this
