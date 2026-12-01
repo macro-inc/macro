@@ -11,6 +11,7 @@ interface Job {
   programPath: string;
   reads: { call: string; label: string; value: unknown }[];
   decoder: string;
+  offer: string;
   executionId: string;
 }
 
@@ -27,7 +28,7 @@ console.log = (...args: unknown[]) => console.error(...args);
 console.info = console.log;
 
 function decode(view: unknown): { ok?: unknown; error?: string } {
-  const result = Bun.spawnSync([job.decoder, 'decode'], {
+  const result = Bun.spawnSync([job.decoder, 'decode', job.offer], {
     stdin: Buffer.from(`${JSON.stringify(view)}\n`),
   });
   return JSON.parse(result.stdout.toString().trim());

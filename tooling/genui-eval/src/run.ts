@@ -192,7 +192,7 @@ export async function runCase(
         return result('error deserializing tool call (possible hallucination): missing field `source`', true);
       }
       const executionId = `exec-${scenario.id}-${executions++}`;
-      const outcome = await runProgram(source, scenario.reads, decoder, executionId);
+      const outcome = await runProgram(source, scenario.reads, decoder, executionId, iface.offer);
       programs.push({ round: index, source, outcome });
       for (const attempt of outcome.presented) views.push({ round: index, ...attempt });
       return result(receipt(executionId, outcome));
@@ -202,7 +202,7 @@ export async function runCase(
       return result(discovery(scenario));
     }
     if (surface === 'chat' && name === 'DisplayResults') {
-      const decoded = 'view' in call.args ? decodeView(decoder, call.args.view) : { error: 'missing field `view`' };
+      const decoded = 'view' in call.args ? decodeView(decoder, call.args.view, iface.offer) : { error: 'missing field `view`' };
       views.push({ round: index, raw: call.args.view ?? null, decoded: decoded.ok ?? null, error: decoded.error ?? null });
       return decoded.error !== undefined
         ? result(`error deserializing tool call (possible hallucination): ${decoded.error}`, true)

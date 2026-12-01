@@ -34,8 +34,8 @@ export function headCommit(): string {
   return run(['git', 'rev-parse', '--short', 'HEAD']).trim();
 }
 
-/** Decodes one view with the real decoder. */
-export function decodeView(binary: string, view: unknown): { ok?: unknown; error?: string } {
-  const result = Bun.spawnSync([binary, 'decode'], { stdin: Buffer.from(`${JSON.stringify(view)}\n`) });
+/** Decodes one view with the real decoder, naming the widgets `offer` tells the model about. */
+export function decodeView(binary: string, view: unknown, offer: Offer): { ok?: unknown; error?: string } {
+  const result = Bun.spawnSync([binary, 'decode', offer], { stdin: Buffer.from(`${JSON.stringify(view)}\n`) });
   return JSON.parse(result.stdout.toString().trim());
 }

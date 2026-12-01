@@ -28,12 +28,13 @@ export async function runProgram(
   reads: Read[],
   decoder: string,
   executionId: string,
+  offer = 'views',
 ): Promise<ProgramOutcome> {
   const dir = mkdtempSync(join(tmpdir(), 'genui-eval-'));
   const programPath = join(dir, 'program.ts');
   writeFileSync(programPath, withStubs(source));
   const jobPath = join(dir, 'job.json');
-  writeFileSync(jobPath, JSON.stringify({ programPath, reads, decoder, executionId }));
+  writeFileSync(jobPath, JSON.stringify({ programPath, reads, decoder, offer, executionId }));
   const child = Bun.spawn(['bun', join(SANDBOX, 'runner.ts'), jobPath], { stdout: 'pipe', stderr: 'pipe' });
   const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
   const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);

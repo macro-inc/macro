@@ -14,5 +14,4 @@ ai_toolset = { path = "../../../crates/ai_toolset" }
 ai_tools = { path = "../../../crates/ai_tools" }
 dynamic_ui = { path = "../../../crates/dynamic_ui" }
 prompt = { path = "../../../crates/prompt" }
-schemars = { workspace = true }
 serde_json = { workspace = true }

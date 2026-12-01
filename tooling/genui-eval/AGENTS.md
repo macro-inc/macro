@@ -13,7 +13,9 @@ over rounds. Not shipped; run by hand.
 `interface/` (Rust, workspace member `genui_eval_interface`) prints the session
 and chat system prompts and tool definitions as production builds them at this
 commit, for a person without or with the `enable-generative-ui` flag
-(`dynamic_ui::Offer`), and decodes views with `dynamic_ui::decode_view`. Each case's history
+(`dynamic_ui::Offer`), from the functions the hosts call for that offer
+(`execute_code_description`, `prompt::code_mode::with_generative_ui`,
+`tools_for_chat`), and decodes views with `dynamic_ui::decode_offered_view`. Each case's history
 is: the ask, an earlier ExecuteCode (or chat tool) call that read the data, and
 its result. The model's next programs run in bun (`src/sandbox/runner.ts`) with
 a stubbed `macro` that answers only the case's reads and a `present` that
