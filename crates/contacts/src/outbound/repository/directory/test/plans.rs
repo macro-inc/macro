@@ -6,17 +6,16 @@
 //! plans, with the hosted planner settings and no PostgreSQL 18 skip scan.
 
 use super::*;
-use sqlx::PgConnection;
+use futures::StreamExt as _;
+use sqlx::{Connection as _, PgConnection};
 
 const SUBJECT: &str = "macro|m@example.com";
 const TEAM_SIZE: i32 = 1_000;
 const BACKGROUND_USERS: i32 = 20_000;
 
 async fn seed(pool: &PgPool) {
-    // An autoanalyze snapshot here takes its xmin from the cluster's oldest
-    // running transaction with an XID, which can be in another test database, and
-    // holds VACUUM's horizon below the seed. Keep autovacuum off every table
-    // the seed writes; catalogs cannot be excluded, so this lowers the odds.
+    // Keep autovacuum off every table the seed writes, so no autoanalyze
+    // changes the planner's statistics while the plans are checked.
     sqlx::raw_sql(
         "ALTER TABLE macro_user SET (autovacuum_enabled = false);
          ALTER TABLE \"User\" SET (autovacuum_enabled = false);
@@ -138,53 +137,76 @@ async fn seed(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
-    // The block budgets assume index-only scans that never visit the heap,
-    // so every seeded page must be in the visibility map. On a cluster
-    // shared with parallel tests a single VACUUM sometimes leaves pages out
-    // (seen in CI on Postgres 14), so vacuum until none is left, a bounded
-    // number of times; a failure names this database's horizon holders.
-    let mut unmarked = None;
-    for _ in 0..10 {
-        sqlx::query!(
-            "VACUUM (FREEZE, ANALYZE) contact_list_members, contact_inbox_members, team_user"
-        )
-        .execute(pool)
-        .await
-        .unwrap();
-        let pages = sqlx::query_scalar!(
-            r#"SELECT coalesce(sum(relpages - relallvisible), 0)::bigint AS "pages!"
-               FROM pg_class
-               WHERE relname IN ('contact_list_members', 'contact_inbox_members', 'team_user')"#
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        unmarked = Some(pages);
-        if pages == 0 {
-            break;
+    all_visible(pool).await;
+}
+
+/// The tables whose index-only scans the block budgets count.
+const SCANNED_TABLES: [&str; 3] = ["contact_list_members", "contact_inbox_members", "team_user"];
+
+/// Put every seeded page in the visibility map, so the reads' index-only
+/// scans never visit the heap and the block budgets hold.
+///
+/// VACUUM can mark a page all-visible only once every running snapshot can
+/// see its rows, and on a cluster shared with parallel tests some snapshot
+/// often can't: an autoanalyze in this database takes its xmin from the
+/// cluster's oldest running transaction, which can be in another test
+/// database. So VACUUM's result depended on the other tests (seen in CI on
+/// Postgres 14). Instead each table is rewritten with `COPY ... FREEZE`
+/// right after a `TRUNCATE` in the same transaction: Postgres 14 and later
+/// write those rows frozen and set their pages all-visible as it writes them,
+/// whatever other sessions hold. `ANALYZE` then records the visible pages in
+/// `pg_class` for the planner.
+async fn all_visible(pool: &PgPool) {
+    let mut connection = pool.acquire().await.unwrap();
+    let mut rows = Vec::with_capacity(SCANNED_TABLES.len());
+    for table in SCANNED_TABLES {
+        let mut copied = Vec::new();
+        let mut out = connection
+            .copy_out_raw(&format!("COPY {table} TO STDOUT"))
+            .await
+            .unwrap();
+        while let Some(chunk) = out.next().await {
+            copied.extend_from_slice(&chunk.unwrap());
         }
+        drop(out);
+        rows.push(copied);
     }
-    let holders = if unmarked == Some(0) {
-        String::new()
-    } else {
-        sqlx::query_scalar!(
-            r#"SELECT coalesce(json_agg(json_build_object(
-                   'pid', pid, 'backend_type', backend_type,
-                   'backend_xid', backend_xid::text, 'backend_xmin', backend_xmin::text,
-                   'state', state, 'query', left(query, 120))), '[]')::text AS "holders!"
-               FROM pg_stat_activity
-               WHERE datname = current_database() AND pid <> pg_backend_pid()"#
-        )
-        .fetch_one(pool)
+    let mut transaction = connection.begin().await.unwrap();
+    // CASCADE also empties every table that references team_user, which the
+    // seed leaves empty; a row seeded into one of them would be lost here.
+    sqlx::raw_sql(&format!("TRUNCATE {} CASCADE", SCANNED_TABLES.join(", ")))
+        .execute(&mut *transaction)
         .await
-        .unwrap_or_else(|error| format!("<dump failed: {error}>"))
-    };
+        .unwrap();
+    for (table, copied) in SCANNED_TABLES.iter().zip(rows) {
+        let mut copy = transaction
+            .copy_in_raw(&format!("COPY {table} FROM STDIN (FREEZE)"))
+            .await
+            .unwrap();
+        copy.send(copied).await.unwrap();
+        copy.finish().await.unwrap();
+    }
+    transaction.commit().await.unwrap();
+    sqlx::raw_sql(&format!("ANALYZE {}", SCANNED_TABLES.join(", ")))
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+    let tables = SCANNED_TABLES.map(str::to_owned);
+    let unmarked = sqlx::query_scalar!(
+        r#"SELECT coalesce(json_agg(json_build_object(
+               'table', relname, 'pages', relpages, 'visible', relallvisible)), '[]')::text
+               AS "unmarked!"
+           FROM pg_class
+           WHERE relname = ANY($1) AND relpages <> relallvisible"#,
+        &tables[..]
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .unwrap();
     assert_eq!(
-        unmarked,
-        Some(0),
-        "VACUUM left seeded pages out of the visibility map after 10 tries, so \
-         index-only scans would fetch heap tuples and overrun the block budgets; \
-         other sessions in this database: {holders}"
+        unmarked, "[]",
+        "COPY FREEZE left seeded pages out of the visibility map, so index-only \
+         scans would fetch heap tuples and overrun the block budgets"
     );
 }
 

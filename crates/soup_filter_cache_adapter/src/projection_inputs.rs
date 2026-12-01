@@ -21,6 +21,8 @@ pub fn projection_inputs() -> ProjectionInputs {
     let mut inputs = ProjectionInputs::none()
         .own("GraphqlSoupChannel", crate::channels::INPUTS)
         .own("GraphqlSoupDatabaseRow", crate::database_rows::INPUTS)
+        .own(crate::crm::COMPANY, crate::crm::COMPANY_INPUTS)
+        .own(crate::crm::CONTACT, crate::crm::CONTACT_INPUTS)
         .own(crate::mail::TYPE, crate::mail::FIELDS)
         .nested(
             "GraphqlNotification",

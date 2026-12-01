@@ -119,6 +119,7 @@ import {
   initializeCrmCacheOwner,
   installCrmCacheHost,
 } from './crm-access-cache';
+import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
 import {
   createEmailMailboxEffectsExchange,
@@ -503,6 +504,7 @@ const graphqlSoupClient = createClient({
     networkRevalidationExchange(),
     emailMailboxEffectsExchange,
     traceParentExchange,
+    driveFoldersNetworkExchange,
     fetchExchange,
   ],
   fetch: dssGraphqlFetch,
@@ -651,6 +653,7 @@ function getUncachedRealtimeClient(): Client {
       ),
       emailMailboxEffectsExchange,
       traceParentExchange,
+      driveFoldersNetworkExchange,
       fetchExchange,
     ],
     fetch: dssGraphqlFetch,
@@ -1269,6 +1272,7 @@ export function getGraphqlSoupClient(): Client {
           ),
           createEmailMailboxEffectsExchange(host, refetchMissed),
           traceParentExchange,
+          driveFoldersNetworkExchange,
           fetchExchange,
         ],
         fetch: (input, init) => dssGraphqlFetch(input, init, host),
