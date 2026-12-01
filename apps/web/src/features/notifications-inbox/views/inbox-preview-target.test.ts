@@ -83,3 +83,38 @@ it("names a previewed thread's channel as its notification does", () => {
     fallbackName: 'customer-feedback',
   });
 });
+
+function discussion(
+  messageId: string,
+  state: UnifiedNotification['state']
+): UnifiedNotification {
+  return {
+    ...message('unused', 'team'),
+    id: `notification-${messageId}`,
+    entity_type: 'crm_contact',
+    entity_id: 'contact-1',
+    notification_event_type: 'crm_discussion',
+    notification_metadata: {
+      tag: 'crm_discussion',
+      content: { messageId },
+    },
+    state,
+  } as UnifiedNotification;
+}
+
+it("opens a chosen Discussion notification at its own message, even once it's done", () => {
+  const done = discussion('message-done', 'done');
+  const contact = row(
+    {
+      type: 'crm_contact',
+      id: 'contact-1',
+      name: 'Ada',
+      ownerId: 'owner',
+    } as EntityData,
+    done
+  );
+  expect(previewTargetFor(contact, done)).toMatchObject({
+    params: { comment_id: 'message-done' },
+  });
+  expect(previewTargetFor(contact)?.params).toBeUndefined();
+});

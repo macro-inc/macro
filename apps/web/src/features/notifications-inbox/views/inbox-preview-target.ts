@@ -5,7 +5,10 @@ import {
 } from '@components/app/previewTarget';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import type { EntityData } from '@entity';
-import { getCrmDiscussionMessage } from '@notifications/crm-discussion-notification';
+import {
+  crmDiscussionMessageId,
+  getCrmDiscussionMessage,
+} from '@notifications/crm-discussion-notification';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import { agentTurnParams } from '../primitives/notification-location';
@@ -56,12 +59,14 @@ export const previewTargetFor = (
   const entity = previewSelection(rowEntity(row, notification));
   if (!entity) return undefined;
   const target = previewBlockTarget(entity);
-  // The message a list's open of the row lands on, too.
-  const message = getCrmDiscussionMessage({
-    type: row.content.entity.type,
-    notifications: () =>
-      notification ? [notification] : row.content.notifications,
-  });
+  // A chosen notification names its own message, done or not; the row's is the
+  // one a list's open of the row lands on, too.
+  const message = notification
+    ? crmDiscussionMessageId(notification)
+    : getCrmDiscussionMessage({
+        type: row.content.entity.type,
+        notifications: () => row.content.notifications,
+      });
   const params =
     (notification && agentTurnParams(notification)) ??
     (message ? { [COMMENT_LINK_PARAM]: message } : undefined);

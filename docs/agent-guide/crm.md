@@ -572,7 +572,7 @@ that stays, also when another split already shows that record. A message that
 reaches a record shown on another tab (a split already showing it, handed a link
 or a Notifications row, or a phone's record page that is already open) brings it
 back to Overview, which holds the Discussion, at that message. A company or
-contact row whose newest notification is a Discussion one opens at its message
+contact row whose newest outstanding notification is a Discussion one opens at its message
 from any list, on touch too, and a desktop shift-click on it hands the message
 to a split that already shows the record.
 Deleting a thread's first message deletes the thread.
