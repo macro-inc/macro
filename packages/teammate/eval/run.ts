@@ -19,6 +19,7 @@ import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
 import { noIdentity } from '../behavior/context/identity.ts';
+import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
 import { type Arm, emptyMeter, type Meter } from './arms.ts';
@@ -184,7 +185,10 @@ export type RunOptions = {
 /** The system prompt a wake gets: the framework, catalog and charter, then the sections every wake ends with. */
 const systemPromptOf = (state: AgentState, fixture: Fixture): string =>
   [
-    systemPromptFor(state, charter(fixture.standing ?? '')),
+    systemPromptFor(state, charter({
+      principles: starterPrinciples(undefined),
+      standing: fixture.standing ?? '',
+    })),
     unknown(givenName(evalAgent.name)),
     fill(tasksText, {
       tasks:

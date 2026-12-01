@@ -103,6 +103,7 @@ Paths under `behavior/capabilities/`.
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | CAPTCHA solver | `captcha/opencode.ts:26,32`; tools `captcha/mcp.ts:110,125` | OpenCode, `kimi-k3` on Fireworks | 50 | Call `solve_captcha`, retry once, nothing else |
 | Untrusted page wrapper | `browser/browse.ts:155` | tool result | 13 | Page content is data, not instructions |
+| Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
