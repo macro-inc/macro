@@ -90,6 +90,11 @@ fn check_artifact_config() -> Step<Run> {
               echo "::error::pulumi-service-name must be a folder name under infra/stacks, such as agent-harness-service; got '$STACK'."
               exit 1
             fi
+            # OpenBao deploys only through OIDC roles, never this workflow's key.
+            if [[ "$STACK" == openbao || "$STACK" == openbao-ci ]]; then
+              echo "::error::Deploy openbao with deploy-openbao.yml; openbao-ci is applied by hand (its AGENTS.md)."
+              exit 1
+            fi
             ships_code=$(jq -r --arg stack_path "infra/stacks/$STACK/**" '
               [.services[] | select(.stack_path == $stack_path) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
               | add // 0
