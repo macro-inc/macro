@@ -3,6 +3,8 @@ pub mod activity;
 #[cfg(feature = "admission")]
 pub mod activity_summary;
 pub mod agent_conversation;
+/// The agent and model a user's new conversations start on.
+pub mod agent_defaults;
 /// Current authorization for agent session streams.
 pub mod audience;
 pub mod auto_archive;

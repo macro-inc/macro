@@ -916,6 +916,21 @@ impl AgentSessionRepo for BlockingPromptLogs {
             .await
     }
 
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        self.repo.user_agent_defaults(user_id).await
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        self.repo.set_user_agent_defaults(user_id, defaults).await
+    }
+
     async fn delete(&self, id: AgentSessionId) -> Result<()> {
         self.repo.delete(id).await
     }

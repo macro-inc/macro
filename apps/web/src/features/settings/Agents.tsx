@@ -96,6 +96,7 @@ import { CursorConnectPage } from './CursorConnectPage';
 import { AgentSetupStrips } from './components/agent-setup-strips';
 import { AutoArchiveSetting } from './components/auto-archive-setting';
 import { CodingPreferencesSetting } from './components/coding-preferences-setting';
+import { ConversationDefaultsSetting } from './components/conversation-defaults-setting';
 import { AgentInstructionsEditor } from './components/instructions-editor';
 import { SettingsSelect } from './components/settings-select';
 import { WhereItRunsOption } from './components/where-it-runs-option';
@@ -419,6 +420,14 @@ export function Agents(props: {
           title="Agents"
           description="Custom assistants with their own name, instructions, model, and place to run."
         >
+          <ConversationDefaultsSetting
+            onConnect={(agent) =>
+              agent.harness === 'cursor'
+                ? props.onCursor()
+                : props.onManageRuntimes()
+            }
+            onCreate={() => setCreating(true)}
+          />
           <AgentSetupStrips
             onCursor={props.onCursor}
             onSetUpRuntime={props.onSetUpRuntime}

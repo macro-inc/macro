@@ -617,6 +617,11 @@ export function UniversalInputFixture(
         cursorNeedsConnection: true,
       }),
     rosterLoading: () => false,
+    aiAgent: () =>
+      actions
+        .roster()
+        .find((agent) => agent.id === (state.fields().botId || 'macro')),
+    aiModel: () => state.fields().model || undefined,
     connectAgent: (agent) => setAgentAction(`connect:${agent.id}`),
     createAgent: () => setAgentAction('create'),
     attachmentCount: () => 0,

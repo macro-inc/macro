@@ -4,6 +4,7 @@
 //! exercise their own logic against a real [`AgentSessionRepo`] /
 //! [`AgentSessionLogRepo`] contract without a database.
 
+use crate::domain::agent_defaults::AgentDefaults;
 use crate::domain::coding_preferences::CodingPreferences;
 use crate::domain::error::{AgentSessionError, Result};
 use crate::domain::events::AgentSessionLifecycleEvent;
@@ -79,6 +80,7 @@ pub struct InMemoryAgentSessionRepo {
     working_branches: Arc<Mutex<HashMap<AgentSessionId, String>>>,
     user_sizes: Arc<Mutex<HashMap<String, SandboxSize>>>,
     user_coding_preferences: Arc<Mutex<HashMap<String, CodingPreferences>>>,
+    user_agent_defaults: Arc<Mutex<HashMap<String, AgentDefaults>>>,
     log_reads: Arc<AtomicUsize>,
     session_reads: Arc<AtomicUsize>,
     /// Replica heartbeats and published addresses, mirroring `harness_replica`.
@@ -770,6 +772,31 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
             .lock()
             .expect("in-memory session store is not poisoned")
             .insert(user_id.as_ref().to_owned(), preferences);
+        Ok(())
+    }
+
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        Ok(self
+            .user_agent_defaults
+            .lock()
+            .expect("in-memory session store is not poisoned")
+            .get(user_id.as_ref())
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        self.user_agent_defaults
+            .lock()
+            .expect("in-memory session store is not poisoned")
+            .insert(user_id.as_ref().to_owned(), defaults);
         Ok(())
     }
 

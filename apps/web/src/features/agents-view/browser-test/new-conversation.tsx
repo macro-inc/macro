@@ -2,6 +2,8 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { PAID_MODELS } from '@core/component/AI/constant';
+import { modelLabel } from '@core/component/AI/constant/model-label';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
 import { MACRO_AGENT_PRINCIPAL_ID } from '@core/constant/macroAgent';
 import { MACRO_CODER_PRINCIPAL_ID } from '@core/constant/macroCoder';
@@ -68,12 +70,33 @@ const QUICK_ACCESS: QuickAccessContextValue = {
   interactionForUser: () => undefined,
 };
 
+// `?catalog=full` lists Macro's paid catalog and a Claude Code agent on a
+// paired machine, as a paid user with a local runtime sees them.
+const FULL_CATALOG =
+  new URLSearchParams(location.search).get('catalog') === 'full';
+const MACHINE_ID = '0b9c7d1e-6f43-4c1a-9d5e-2b8a3f4e5c6d';
 const ROSTER = buildAgentRoster({
-  agents: [],
-  runtimes: [],
+  agents: FULL_CATALOG
+    ? [
+        {
+          bot: {
+            id: '7d2f1c3a-1e4b-4a8f-9c6d-5b3e2a1f0c9d',
+            name: 'Claude Code',
+            handle: 'claude-code',
+          },
+          harness: 'macrod',
+          harness_id: MACHINE_ID,
+          is_coding: true,
+          default_model: 'default',
+        },
+      ]
+    : [],
+  runtimes: FULL_CATALOG
+    ? [{ id: MACHINE_ID, name: 'Studio Mac', connected: true, access: 'owner' }]
+    : [],
   cursorConnected: true,
   cursorNeedsConnection: false,
-  macroDefaultModel: 'chat-default',
+  macroDefaultModel: FULL_CATALOG ? PAID_MODELS[0] : 'chat-default',
   cursorDefaultModel: 'cursor-default',
 });
 
@@ -95,6 +118,7 @@ function Fixture() {
           {(start) => (
             <p>
               Started {agentName(start.botId)}: {start.prompt}
+              {start.modelOverride ? ` on ${start.modelOverride}` : ''}
             </p>
           )}
         </For>
@@ -115,6 +139,27 @@ for (const person of PEOPLE) {
     botProfileKeys.detail(person.id.slice('bot|'.length)).queryKey,
     { name: person.data.name, avatarUrl: undefined, deleted: false }
   );
+}
+if (FULL_CATALOG) {
+  client.setQueryData(['agent-models', 'load', null, 'in-memory', null], {
+    status: 'available',
+    currentModel: PAID_MODELS[0],
+    models: PAID_MODELS.map((id) => ({
+      id,
+      name: modelLabel(id),
+      description: null,
+      group: null,
+    })),
+  });
+  client.setQueryData(['agent-models', 'load', null, 'macrod', MACHINE_ID], {
+    status: 'available',
+    currentModel: 'default',
+    models: [
+      { id: 'default', name: 'Default', description: null, group: null },
+      { id: 'opus', name: 'Opus', description: null, group: null },
+      { id: 'sonnet', name: 'Sonnet', description: null, group: null },
+    ],
+  });
 }
 render(
   () => (

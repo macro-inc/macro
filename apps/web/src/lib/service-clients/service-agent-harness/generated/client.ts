@@ -7,6 +7,7 @@
 import type {
   AgentActivityPage,
   AgentConversationsDto,
+  AgentDefaultsBody,
   AgentModeChoiceRequest,
   AgentModeChoiceResponse,
   AgentRepositoriesResponse,
@@ -613,6 +614,123 @@ export const retryAgentConversationTurn = async (
     status: res.status,
     headers: res.headers,
   } as retryAgentConversationTurnResponse;
+};
+
+/**
+ * @summary Read where the caller's new conversations start.
+ */
+export type getAgentDefaultsResponse200 = {
+  data: AgentDefaultsBody;
+  status: 200;
+};
+
+export type getAgentDefaultsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getAgentDefaultsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getAgentDefaultsResponseSuccess = getAgentDefaultsResponse200 & {
+  headers: Headers;
+};
+export type getAgentDefaultsResponseError = (
+  | getAgentDefaultsResponse401
+  | getAgentDefaultsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getAgentDefaultsResponse =
+  | getAgentDefaultsResponseSuccess
+  | getAgentDefaultsResponseError;
+
+export const getGetAgentDefaultsUrl = () => {
+  return `/agent-defaults`;
+};
+
+export const getAgentDefaults = async (
+  options?: RequestInit
+): Promise<getAgentDefaultsResponse> => {
+  const res = await fetch(getGetAgentDefaultsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentDefaultsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentDefaultsResponse;
+};
+
+/**
+ * @summary Replace where the caller's new conversations start, for both modes.
+ */
+export type putAgentDefaultsResponse200 = {
+  data: AgentDefaultsBody;
+  status: 200;
+};
+
+export type putAgentDefaultsResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type putAgentDefaultsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type putAgentDefaultsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type putAgentDefaultsResponseSuccess = putAgentDefaultsResponse200 & {
+  headers: Headers;
+};
+export type putAgentDefaultsResponseError = (
+  | putAgentDefaultsResponse400
+  | putAgentDefaultsResponse401
+  | putAgentDefaultsResponse500
+) & {
+  headers: Headers;
+};
+
+export type putAgentDefaultsResponse =
+  | putAgentDefaultsResponseSuccess
+  | putAgentDefaultsResponseError;
+
+export const getPutAgentDefaultsUrl = () => {
+  return `/agent-defaults`;
+};
+
+export const putAgentDefaults = async (
+  agentDefaultsBody: AgentDefaultsBody,
+  options?: RequestInit
+): Promise<putAgentDefaultsResponse> => {
+  const res = await fetch(getPutAgentDefaultsUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(agentDefaultsBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putAgentDefaultsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putAgentDefaultsResponse;
 };
 
 /**

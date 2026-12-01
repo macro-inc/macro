@@ -651,7 +651,7 @@ the shimmer.
   **Auto** (sparkle, the sidebar's Agents icon) hides the agent, model, effort, and speed controls. On send, the
   input is briefly blocked (“Choosing Chat or Code…”) while `POST /agent-mode-choice` on the
   agent harness asks Cloudflare's Clef Flash whether the prompt needs a coding agent. Code
-  starts the user's most recently used coding agent (else the first that can start) with its default model and
+  starts the user's saved coding default (else the most recently used coding agent, else the first that can start) with the default's model or the agent's own and
   **Auto-detect** for the repository, not the saved default; Chat starts the chat agent with the same
   model Chat mode would use. If no coding agent can start, the prompt goes to Chat
   without asking; any failure or a 3s timeout also falls back to Chat. The session opens
@@ -666,6 +666,26 @@ the shimmer.
   over 200ms, with reduced-motion preferences respected. **Agent** and **Send**
   sit inside the input on the right.
   The unified trigger shows its provider or agent icon and name, a Thinking level only when it differs from the model default, and an accent speed glyph for Fast or Ultrafast. An agent's non-default model appears separately in muted text, followed by a pin when kept. Routine configuration always retains its model label.
+- **Defaults for new conversations** (`enable-conversation-defaults`). A user
+  can save one Chat and one Code default, each an agent (which fixes where it
+  runs) and a model or the agent's own default, from Settings → Agents → New
+  conversations or from the selector card. New conversations on the Agents
+  page, Home, the phone composer and Cmd+K start on the mode's default, and
+  replace the remembered last agent, last Macro model and kept pin while one is
+  saved; with none saved those still decide. A pick in the selector lasts one
+  conversation: after a send the next one starts on the default again. The
+  card's last row (new-conversation hosts only, not session composers,
+  Cmd+K or routines) reads `Use this for every new chat?` with **Set as
+  default** when none is saved, `Your default` with **Change** (Settings →
+  Agents) on it, and `Default: <name>` with **Use default** and **Set as
+  default** after a swap. A default that can't start falls back for the
+  conversation and says why under the composer and in the card: an agent
+  deleted or unshared (Macro, or the last agent used), an agent whose machine
+  or Cursor is unavailable, or a model the catalog no longer lists or the plan
+  doesn't include (the agent's own model, with **Upgrade** for a paid model).
+  Saving: `GET`/`PUT /agent-defaults` on the agent harness; the selector traces
+  it as `agents.model_selector.set_default`. Backend-free regression:
+  `bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts conversation-defaults`.
 - When Auto is the selected model, tap its trigger to open the model list directly (the model sheet on phone). Picking a real model restores the card on the next open. Other models open their card first. This behavior is shared by Home, the full and compact Agents composers, and session composers. On desktop the card and model menu open 6px below the trigger, end-aligned, and flip above only when space requires it. Phone popovers and sheets retain their existing placement. Tap the name to reach search, recent agent bubbles, Auto, Recent models, Suggested, and More models. Suggested uses only fixed frontier matches, excludes Auto and Recent, shows at most five models, and hides when empty. Recent remembers five unique models per signed-in user. See all opens the full existing agent groups. More models opens an in-place complete provider page on desktop and the same pushed page inside the phone sheet. Search covers the full catalog. Desktop search takes focus; ArrowDown/ArrowUp enter matching rows. Escape returns directly to the card, then dismisses it. On desktop, picking returns to the card; on phone it closes the sheet. An agent's Model row opens a separate provider-grouped page without changing the agent; a single-model runtime keeps a fixed row.
   The popover is the card surface, without a second padded frame. Card content has 8px padding on desktop and 12px on phone, with 8px between the name row and fields. The Model-row and Speed controls match the name button's height, horizontal padding, text and icon sizing. Agent Model rows keep a 6px left inset on desktop or 10px on phone and no right inset; Thinking label rows keep the matching inset on both sides; the visible slider spans the content edges, while its own container padding bounds the thumb's travel. The phone thumb retains an invisible 44px hit target. Provider logos sit one spacing step closer to names than Thinking levels, and names and Thinking values share their type size. Desktop selection pages use 400px width and a content-sized, capped scroll region.
   Search is separated from the first section by a parent-owned 24px desktop gap or 16px phone gap. The search input fills its field on desktop and phone with normal text line-height. The phone search row does not initiate sheet dragging, so tapping, focusing, and selecting text keep the sheet open. Empty search shows a centered search icon, **No matches for “query”**, and a **Clear search** pill on every selection page. The pill clears the query and restores field focus; ArrowDown reaches it and Enter activates it. The phone card unmounts while its sheet is open, so keyboard viewport changes cannot reposition a hidden card. Navigation, hidden or detached triggers, outside taps, and Escape dismiss the selector; its portals retain the list composer's expanded interaction state. Open selector controls own keyboard dismissal, so touching their portaled card, sheet, or search does not blur the editor through the composer's outside-touch handler. The composer stays expanded through the closing transition and final focus handoff; afterward it remains expanded only if focus returns inside it. Repository, branch, and Add controls use the same focus-scope lifetime, including overlapping settings handoffs.

@@ -127,6 +127,13 @@ Archive state lives on `agent_session`: `archived_by`
 `user`; restoring clears both. `is_archived` remains only while older replicas
 roll out; a trigger mirrors it, and no code may read or write it.
 
+Conversation defaults (`domain/agent_defaults.rs`,
+`inbound/axum_router/agent_defaults.rs`, `GET`/`PUT /agent-defaults`): the
+agent and model a user's new conversations start on, one per composer mode,
+in `user_agent_defaults`. The server only stores them (non-blank ids of at
+most 256 characters); the web composer decides whether the agent and model
+can still start, since both change after saving.
+
 Auto-archive (`domain/auto_archive.rs`, `outbound/postgres/auto_archive.rs`,
 `inbound/axum_router/auto_archive.rs`): opt-in triggers (pull requests merged,
 runtime deliberately closed). User defaults are columns on

@@ -300,6 +300,28 @@ export type AgentConversationsDto = {
 };
 
 /**
+ * An agent, which fixes the runtime it runs on, and a model from its catalog.
+ */
+export type AgentDefaultBody = {
+    /**
+     * `macro` for Macro's own agent, else the bot id of a saved agent.
+     */
+    agentId: string;
+    /**
+     * A model id from the agent's catalog, or `null` for the agent's own default model.
+     */
+    model?: string | null;
+};
+
+/**
+ * Where the caller's new conversations start, per composer mode. `null` is no default.
+ */
+export type AgentDefaultsBody = {
+    chat?: null | AgentDefaultBody;
+    code?: null | AgentDefaultBody;
+};
+
+/**
  * Which kind of agent a prompt is sent to.
  */
 export type AgentMode = 'chat' | 'code';
@@ -3581,6 +3603,47 @@ export type RetryAgentConversationTurnResponses = {
 };
 
 export type RetryAgentConversationTurnResponse = RetryAgentConversationTurnResponses[keyof RetryAgentConversationTurnResponses];
+
+export type GetAgentDefaultsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/agent-defaults';
+};
+
+export type GetAgentDefaultsErrors = {
+    401: string;
+    500: string;
+};
+
+export type GetAgentDefaultsError = GetAgentDefaultsErrors[keyof GetAgentDefaultsErrors];
+
+export type GetAgentDefaultsResponses = {
+    200: AgentDefaultsBody;
+};
+
+export type GetAgentDefaultsResponse = GetAgentDefaultsResponses[keyof GetAgentDefaultsResponses];
+
+export type PutAgentDefaultsData = {
+    body: AgentDefaultsBody;
+    path?: never;
+    query?: never;
+    url: '/agent-defaults';
+};
+
+export type PutAgentDefaultsErrors = {
+    400: string;
+    401: string;
+    500: string;
+};
+
+export type PutAgentDefaultsError = PutAgentDefaultsErrors[keyof PutAgentDefaultsErrors];
+
+export type PutAgentDefaultsResponses = {
+    200: AgentDefaultsBody;
+};
+
+export type PutAgentDefaultsResponse = PutAgentDefaultsResponses[keyof PutAgentDefaultsResponses];
 
 export type ChooseAgentModeData = {
     body: AgentModeChoiceRequest;

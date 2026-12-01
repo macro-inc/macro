@@ -73,6 +73,14 @@ vi.mock('../agents-view/views/NewChatPage', async (importOriginal) => {
     },
   };
 });
+vi.mock('../agents-view/queries/conversation-defaults', () => ({
+  createConversationDefaults: () => ({
+    enabled: () => false,
+    loaded: () => true,
+    defaults: () => ({}),
+    save: async () => false,
+  }),
+}));
 vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: vi.fn(),
 }));
