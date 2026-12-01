@@ -869,11 +869,11 @@ A synced table mirrors an outside source: the creator's imported Granola
 meetings (Title, Date, Attendees, Summary, Granola link, Call) or a Notion data
 source read through their Notion connection (its title and every property with
 a Macro column type). The cognition routes are `GET /databases/syncs/sources`
-(Granola connected, readable Notion data sources), `POST /databases/syncs`
-(a new database named after the source), `POST|GET /databases/{id}/syncs`,
+(Granola connected, readable Notion data sources), `POST|GET /databases/{id}/syncs`,
 `POST /databases/{id}/syncs/{syncId}/run` and `DELETE /databases/{id}/syncs/{syncId}`
-(the table and rows stay). Creating takes a client-minted `id`; retrying it
-answers the same sync. The harness worker runs a new sync within seconds, a
+(the table and rows stay, and the sync's id is never used again). To sync
+into a new database, create the database first, then the sync. Creating
+takes a client-minted `id`; retrying it answers the same sync. The harness worker runs a new sync within seconds, a
 Granola sync a few seconds after each imported meeting and every 15 minutes,
 a Notion sync every 30 minutes. Rows mirror the source: editing a synced cell
 is overwritten on the next change, and a row deleted in Macro comes back. A
