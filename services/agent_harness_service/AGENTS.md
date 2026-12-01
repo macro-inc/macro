@@ -152,7 +152,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `solver_run_required`, expired 403 `solver_run_expired`, ended early 403 `solver_run_ended`, used up 429
   `solver_run_exhausted`, two calls running 429 `solver_run_busy`. A call is
   taken by one conditional `UPDATE`; starting a run and claiming a solve
-  hold a per-agent advisory lock. `track` delivers `ai_usage` tracking
+  hold a per-agent advisory lock. The end's body `{"observed": {"outcome",
+  "evidence"?}}` (`ObservedOutcome`: what the agent saw the page do; `{}` or
+  no body from older agents) is kept in `observed_outcome` /
+  `observed_evidence`, the first one sent, even on a run its last solve
+  ended; an unknown kind is a 400 that ends nothing, another agent's run
+  changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
@@ -183,7 +188,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
-  `captcha_gateway.start_run`; never record the token, site key, page path or
+  `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
+  `captcha.observed_outcome` and `captcha.observed_evidence`); never record the token, site key, page path or
   query, or vendor error text. No traceparent goes to CapSolver.
 - `src/fireworks_gateway.rs` + `src/fireworks_gateway/`:
   `POST /brain/fireworks/v1/chat/completions` (any other path is a 404), the
