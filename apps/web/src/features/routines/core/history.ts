@@ -46,6 +46,12 @@ export type HistoryAgentStep = {
   /** How long the step took, setup included; absent on older runs. */
   durationMs?: number;
   error?: string;
+  /** Its final reply, at most 400 characters; absent on older runs. */
+  reply?: string;
+  /** Tools it used in its first turn. */
+  toolCalls?: number;
+  /** Of those, the calls that changed something; absent when unknown. */
+  changes?: number;
 };
 /** A code step in a run. */
 export type HistoryCodeStep = {
@@ -65,10 +71,19 @@ export type HistoryCodeStep = {
 };
 /** What one step did in a run, in the order it happened. */
 export type HistoryStep = HistoryAgentStep | HistoryCodeStep;
+/** The item an event run was about, as it read when the run started. */
+export type HistoryItem = {
+  /** Such as email, message, task or document. */
+  kind: string;
+  /** At most 120 characters. */
+  title: string;
+  /** Who sent it, at most 80 characters, when it has a sender. */
+  from?: string;
+};
 /** What started a run. */
 export type HistoryStart =
   | { kind: 'schedule'; schedule: string; timezone: string }
-  | { kind: 'event'; event: string; entityId?: string }
+  | { kind: 'event'; event: string; entityId?: string; item?: HistoryItem }
   /** `by` is the person's user id. */
   | { kind: 'manual'; by: string };
 /** Whose name a run's code steps wrote under. */

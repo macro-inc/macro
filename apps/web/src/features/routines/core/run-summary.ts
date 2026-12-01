@@ -143,7 +143,8 @@ export function runActions(record: HistoryRecord): RunAction[] {
   let askedAi = false;
   for (const step of record.steps ?? []) {
     if (step.kind === 'agent') {
-      askedAi ||= !step.error;
+      // An Ask AI step known to have changed nothing did nothing to list.
+      askedAi ||= !step.error && step.changes !== 0;
       continue;
     }
     for (const call of step.calls) {

@@ -189,6 +189,13 @@ describe('what a run did', () => {
         steps: [{ path: '0', kind: 'agent', error: 'Model unavailable' }],
       })
     ).toEqual([]);
+    expect(
+      runActions({
+        id: 'run',
+        success: true,
+        steps: [{ path: '0', kind: 'agent', toolCalls: 4, changes: 0 }],
+      })
+    ).toEqual([]);
   });
 
   it('writes labels as sentences, keeping acronyms', () => {

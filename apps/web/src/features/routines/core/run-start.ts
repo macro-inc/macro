@@ -19,6 +19,12 @@ export function runItem(start: HistoryStart): RunItem | undefined {
   return block ? { block, id: start.entityId } : undefined;
 }
 
+/** The name of the item an event run was about, as it read then. */
+export function runItemTitle(start: HistoryStart): string | undefined {
+  if (start.kind !== 'event') return undefined;
+  return start.item?.title.trim() || undefined;
+}
+
 /** What started a run, such as "Every day at 9:00 AM (Europe/Paris)". */
 export function describeRunStart(
   start: HistoryStart,
@@ -31,8 +37,12 @@ export function describeRunStart(
         describeCronExpression(start.schedule) ?? 'On its schedule';
       return start.timezone ? `${schedule} (${start.timezone})` : schedule;
     }
-    case 'event':
-      return eventLabel(start.event);
+    case 'event': {
+      const from = start.item?.from?.trim();
+      return from
+        ? `${eventLabel(start.event)} from ${from}`
+        : eventLabel(start.event);
+    }
     case 'manual':
       return `Run by ${person(start.by)}`;
   }

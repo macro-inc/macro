@@ -19,7 +19,7 @@ import { dayLabel, runSummaryLine, runTime } from '../components/run-text';
 import type { HistoryMetadata } from '../context/history';
 import type { HistoryRecord, HistoryResource } from '../core/history';
 import type { StepDraft } from '../core/routine-steps';
-import { type RunItem, runItem } from '../core/run-start';
+import { type RunItem, runItem, runItemTitle } from '../core/run-start';
 import {
   defaultRun,
   filterCounts,
@@ -79,7 +79,15 @@ type RunNaming = (
   conversation: Accessor<HistoryResource | undefined>
 ) => JSX.Element;
 
-/** A run's conversation name, while it loads, or the run's plain title once it's gone. */
+/** The name of the item a run was about, when it recorded one. */
+function itemTitle(record: HistoryRecord): string | undefined {
+  return record.run && runItemTitle(record.run.start);
+}
+
+/**
+ * A run's item or conversation name, while that loads, or the run's plain
+ * title once the conversation is gone.
+ */
 function SessionTitle(props: {
   record: HistoryRecord;
   resource: HistoryResource;
@@ -91,6 +99,8 @@ function SessionTitle(props: {
       ? props.history.createChatMetadata(props.resource.id)
       : props.history.createAgentMetadata(props.resource.id);
   const title = () => {
+    const item = itemTitle(props.record);
+    if (item) return item;
     const current = metadata();
     if (current.status === 'pending') return t('routineRuns.loading');
     const name = current.status === 'ready' ? current.entity.name.trim() : '';
@@ -103,35 +113,41 @@ function SessionTitle(props: {
 }
 
 /**
- * What a run is called. A run that asked AI is named by its conversation;
- * other runs by what started them, until runs record the item they were about.
+ * What a run is called: the item it was about, else its conversation's name,
+ * else what started it. Only the run shown in full looks its conversation up
+ * when the item names it; a row then offers the conversation unchecked.
  */
 function RunTitle(props: {
   record: HistoryRecord;
   history: RoutineHistoryProps;
+  /** Check the conversation exists even when the item names the run. */
+  checkConversation?: boolean;
   children: RunNaming;
 }) {
   // Keyed by the conversation, so a refetched run keeps its row.
-  const conversation = () => {
+  const lookup = () => {
     const resource = props.record.resource;
-    return resource && `${resource.type}:${resource.id}`;
+    if (!resource) return undefined;
+    if (itemTitle(props.record) && !props.checkConversation) return undefined;
+    return `${resource.type}:${resource.id}`;
   };
   return (
     <Show
-      when={conversation()}
+      when={lookup()}
       keyed
       fallback={props.children(
-        () => plainTitle(props.record, props.history),
-        () => undefined
+        () =>
+          itemTitle(props.record) ?? plainTitle(props.record, props.history),
+        () => props.record.resource
       )}
     >
-      {(_conversation) => {
+      {(_lookup) => {
         const resource = props.record.resource;
         // A metadata source that suspends holds this row, never the editor.
         return resource ? (
           <Suspense
             fallback={props.children(
-              () => t('routineRuns.loading'),
+              () => itemTitle(props.record) ?? t('routineRuns.loading'),
               () => undefined
             )}
           >
@@ -415,7 +431,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 <CaretLeftIcon class="size-4" />
                 {t('routineRuns.back')}
               </Button>
-              <RunTitle record={record()} history={props}>
+              <RunTitle record={record()} history={props} checkConversation>
                 {(title, conversation) => (
                   <RunDetail
                     record={record()}

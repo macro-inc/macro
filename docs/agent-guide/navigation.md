@@ -1649,8 +1649,9 @@ instructions of the first **Ask AI** step, including unsaved edits.
 list filter it, each with its count (**Skipped** includes runs that changed
 nothing). The list groups runs under **Today**, **Yesterday** and dates; each
 row has a dot for how it ended (green when it acted, red when it failed, hollow
-when it was skipped or changed nothing), a title (the run's conversation name,
-else what started it, else its first step's title, else **Untitled run**), the
+when it was skipped or changed nothing), a title (the item an event run was
+about, such as an email's subject, else the run's conversation name, else what
+started it, else its first step's title, else **Untitled run**), the
 time, and a line with what it did (**Add label, Create draft, Asked AI**), its
 failure in red, or why it was skipped (**Condition not met · 12% likely yes**,
 **Condition couldn’t be checked**). After the first of several skips in a row
@@ -1659,7 +1660,7 @@ the rest fold into **N more skipped**, which lists them when clicked (not under
 until one is chosen it is the newest run that wasn't skipped. The run shows its
 outcome (**Failed at step N**), time, how long it took and waited, **Code acted
 as you** or **Code acted as the agent** for runs with code, what started it
-with **Open item**, then what it did (its changes, **Asked AI**, routines it
+(**New email received from <sender>**) with **Open item**, then what it did (its changes, **Asked AI**, routines it
 created), or for a failed run the step and call that failed it. **Steps** lists
 every step of the configuration the run used, with how long each took, those
 it never reached marked **didn’t run**. A code step shows what it **Returned** by field (**Show JSON**)
@@ -1671,8 +1672,9 @@ calls.** and still counts all N. **Inspect** shows a call's operation, kind,
 status, start and duration, and for a failed call its **Response** (**HTTP
 409**) and **Error** (`conflict: Label exists`), which a failed run's alert
 repeats; a step that failed opens with its failed call inspected. An **Ask
-AI** step has **Open conversation**, with **Open in new split** beside it on
-desktop. **Created by this run** lists the routines it created, each opening
+AI** step shows its reply (three lines) and **N tool calls · M changes**, and
+has **Open conversation**, with **Open in new split** beside it on desktop; one
+known to have changed nothing leaves its run **Changed nothing**. **Created by this run** lists the routines it created, each opening
 its page. Shift-click or Shift+Enter on a row opens the run's conversation in a
 new split. Below 720px the list shows alone and a run opens full width with a
 **Runs** back button. **Back to routines** returns to the list in the same pane.

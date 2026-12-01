@@ -316,6 +316,90 @@ describe('call errors, totals and step times in run history', () => {
   });
 });
 
+describe('run items and Ask AI summaries in run history', () => {
+  const record = (result: unknown) =>
+    toHistoryRecord({
+      id: 'record',
+      result,
+      start_time: '2026-11-01T09:00:00Z',
+      end_time: '2026-11-01T09:00:05Z',
+      is_success: true,
+    });
+  const started = (item: unknown) => ({
+    version: 1,
+    run: {
+      at: '2026-11-01T09:00:00Z',
+      started_by: {
+        kind: 'event',
+        event: 'email.message_received',
+        entity_id: 'thread',
+        item,
+      },
+    },
+  });
+
+  it('decodes the item a run was about and what its Ask AI step did', () => {
+    expect(
+      record(
+        started({ kind: 'email', title: 'Invoice', from: 'Example Sender' })
+      ).run?.start
+    ).toEqual({
+      kind: 'event',
+      event: 'email.message_received',
+      entityId: 'thread',
+      item: { kind: 'email', title: 'Invoice', from: 'Example Sender' },
+    });
+    expect(
+      record(started({ kind: 'task', title: 'Plan', from: null })).run?.start
+    ).toMatchObject({ item: { kind: 'task', title: 'Plan' } });
+    expect(
+      record({
+        version: 1,
+        steps: [
+          {
+            path: '0',
+            kind: 'agent',
+            reply: 'Filed the invoice.',
+            tool_calls: 2,
+            changes: 1,
+          },
+        ],
+      }).steps
+    ).toEqual([
+      {
+        path: '0',
+        kind: 'agent',
+        reply: 'Filed the invoice.',
+        toolCalls: 2,
+        changes: 1,
+      },
+    ]);
+  });
+
+  it('keeps the run when its item or summary is malformed', () => {
+    const { run } = record(started({ kind: 'email' }));
+    expect(run?.start).toEqual({
+      kind: 'event',
+      event: 'email.message_received',
+      entityId: 'thread',
+    });
+    expect(
+      record({
+        version: 1,
+        steps: [
+          {
+            path: '0',
+            kind: 'agent',
+            reply: 4,
+            tool_calls: -1,
+            changes: 'two',
+          },
+        ],
+      }).steps
+    ).toEqual([{ path: '0', kind: 'agent' }]);
+  });
+});
+
 describe('step outputs and run starts in run history', () => {
   const run = (startedBy: unknown, extra: object = {}) =>
     toHistoryRecord({

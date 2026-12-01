@@ -4,6 +4,7 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
 import type {
+  HistoryAgentStep,
   HistoryRecord,
   HistoryRun,
   HistorySkip,
@@ -43,6 +44,15 @@ const totalsSchema = z
   .optional()
   .catch(undefined);
 const durationSchema = z.number().nonnegative().optional().catch(undefined);
+const countSchema = z.number().int().nonnegative().optional().catch(undefined);
+const itemSchema = z
+  .object({
+    kind: z.string(),
+    title: z.string(),
+    from: z.string().nullish(),
+  })
+  .optional()
+  .catch(undefined);
 
 const stepSchema = z.discriminatedUnion('kind', [
   z
@@ -51,15 +61,25 @@ const stepSchema = z.discriminatedUnion('kind', [
       kind: z.literal('agent'),
       duration_ms: durationSchema,
       error: z.string().optional(),
+      reply: z.string().optional().catch(undefined),
+      tool_calls: countSchema,
+      changes: countSchema,
     })
-    .transform((step) => ({
-      path: step.path,
-      kind: step.kind,
-      ...(step.duration_ms === undefined
-        ? {}
-        : { durationMs: step.duration_ms }),
-      ...(step.error === undefined ? {} : { error: step.error }),
-    })),
+    .transform(
+      (step): HistoryAgentStep => ({
+        path: step.path,
+        kind: step.kind,
+        ...(step.duration_ms === undefined
+          ? {}
+          : { durationMs: step.duration_ms }),
+        ...(step.error === undefined ? {} : { error: step.error }),
+        ...(step.reply?.trim() ? { reply: step.reply } : {}),
+        ...(step.tool_calls === undefined
+          ? {}
+          : { toolCalls: step.tool_calls }),
+        ...(step.changes === undefined ? {} : { changes: step.changes }),
+      })
+    ),
   z
     .object({
       path: z.string(),
@@ -130,6 +150,7 @@ const runSchema = z
           kind: z.literal('event'),
           event: z.string(),
           entity_id: z.string().nullish(),
+          item: itemSchema,
         }),
         z.object({ kind: z.literal('manual'), by: z.string() }),
       ]),
@@ -147,6 +168,17 @@ const runSchema = z
               kind: 'event',
               event: run.started_by.event,
               entityId: run.started_by.entity_id ?? undefined,
+              ...(run.started_by.item
+                ? {
+                    item: {
+                      kind: run.started_by.item.kind,
+                      title: run.started_by.item.title,
+                      ...(run.started_by.item.from
+                        ? { from: run.started_by.item.from }
+                        : {}),
+                    },
+                  }
+                : {}),
             }
           : run.started_by,
     })

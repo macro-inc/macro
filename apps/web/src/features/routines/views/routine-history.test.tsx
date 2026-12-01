@@ -615,6 +615,82 @@ describe('run details', () => {
     expect(output.getByText(/"important": 3/)).toBeTruthy();
   });
 
+  it('names a run by its item, and shows what its Ask AI step replied and changed', () => {
+    const itemRun = (id: string, minute: number, agent: object) =>
+      toHistoryRecord({
+        id,
+        result: {
+          version: 1,
+          resource: { type: 'agent', id: `session-${id}` },
+          steps: [{ path: '0', kind: 'agent', duration_ms: 36000, ...agent }],
+          run: {
+            at: today(9, minute),
+            started_by: {
+              kind: 'event',
+              event: 'email.message_received',
+              entity_id: `thread-${id}`,
+              item: {
+                kind: 'email',
+                title: `Invoice ${id} is overdue`,
+                from: 'Example Supplier',
+              },
+            },
+          },
+        },
+        start_time: today(9, minute),
+        end_time: today(9, minute, 40),
+        is_success: true,
+      });
+    const source = renderHistory([
+      itemRun('a', 14, {
+        reply: 'Drafted a reply confirming the payment date.',
+        tool_calls: 9,
+        changes: 2,
+      }),
+      itemRun('b', 10, {
+        reply: 'Nothing to do here.',
+        tool_calls: 3,
+        changes: 0,
+      }),
+    ]);
+    // Rows are named by their item, without looking their conversations up.
+    expect(rowNames()).toEqual([
+      'Invoice a is overdue',
+      'Invoice b is overdue',
+    ]);
+    expect(source.createAgentMetadata).toHaveBeenCalledTimes(1);
+    // An Ask AI step known to have changed nothing changed nothing.
+    expect(
+      within(row('Invoice b is overdue')).getByText('Changed nothing', {
+        selector: ':not(.sr-only)',
+      })
+    ).toBeTruthy();
+    expect(
+      within(row('Invoice a is overdue')).getByText('Asked AI')
+    ).toBeTruthy();
+
+    const run = details();
+    expect(
+      run.getByRole('heading', { name: 'Invoice a is overdue' })
+    ).toBeTruthy();
+    expect(run.getByText('36 s')).toBeTruthy();
+    expect(
+      run.getByText('Drafted a reply confirming the payment date.').className
+    ).toContain('line-clamp-3');
+    expect(run.getByText('9 tool calls · 2 changes')).toBeTruthy();
+    fireEvent.click(run.getByRole('button', { name: /Open conversation/ }));
+    expect(source.onOpen).toHaveBeenCalledWith(
+      { type: 'agent', id: 'session-a' },
+      false
+    );
+    // Shift on a row opens its conversation, unchecked.
+    fireEvent.click(rowButton('Invoice b is overdue'), { shiftKey: true });
+    expect(source.onOpen).toHaveBeenLastCalledWith(
+      { type: 'agent', id: 'session-b' },
+      true
+    );
+  });
+
   it('opens a routine the run created', () => {
     const onOpenRoutine = vi.fn();
     renderHistory([TRIAGE], { onOpenRoutine });

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryRun } from './history';
-import { describeRunStart, runItem, runStartLine } from './run-start';
+import {
+  describeRunStart,
+  runItem,
+  runItemTitle,
+  runStartLine,
+} from './run-start';
 
 const person = (id: string) => (id === 'macro|me' ? 'you' : 'Dana');
 const time = (iso: string) => iso.slice(11, 16);
@@ -29,6 +34,16 @@ describe('what started a run', () => {
         person
       )
     ).toBe('New email received');
+    expect(
+      describeRunStart(
+        {
+          kind: 'event',
+          event: 'email.message_received',
+          item: { kind: 'email', title: 'Invoice', from: 'Example Sender' },
+        },
+        person
+      )
+    ).toBe('New email received from Example Sender');
     expect(describeRunStart({ kind: 'manual', by: 'macro|me' }, person)).toBe(
       'Run by you'
     );
@@ -51,6 +66,18 @@ describe('what started a run', () => {
         time
       )
     ).toBe('Every day at 9:00 AM (UTC) · due 09:00 · first run');
+  });
+
+  it('names the item an event run was about, when it has a name', () => {
+    const event = { kind: 'event', event: 'email.message_received' } as const;
+    expect(
+      runItemTitle({ ...event, item: { kind: 'email', title: ' Invoice ' } })
+    ).toBe('Invoice');
+    expect(
+      runItemTitle({ ...event, item: { kind: 'email', title: '  ' } })
+    ).toBeUndefined();
+    expect(runItemTitle(event)).toBeUndefined();
+    expect(runItemTitle({ kind: 'manual', by: 'macro|me' })).toBeUndefined();
   });
 
   it('opens the item of an email, channel or task event', () => {
