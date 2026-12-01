@@ -28,6 +28,11 @@ export interface EmailThreadDraftReply {
   /** Ask for a reply draft; the thread reads again once it is saved. */
   draft(): void;
   /**
+   * The reply drafts it saved in this view. They show even for a message
+   * whose earlier draft the person discarded this session.
+   */
+  saved: Accessor<readonly string[]>;
+  /**
    * Whether a saved reply draft opens its composer by itself on touch: not
    * one Macro wrote ahead of time that the person hasn't opened yet, which
    * waits behind Draft ready. Undefined while that is unknown.

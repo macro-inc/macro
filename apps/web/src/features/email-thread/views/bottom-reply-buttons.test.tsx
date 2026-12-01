@@ -55,6 +55,7 @@ function setup(options: {
     writing,
     offline: () => false,
     draft,
+    saved: () => [],
     opensItself: () => true,
     ...options.draftReply,
   };

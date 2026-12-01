@@ -35,13 +35,23 @@ export function useDraftReplySettingsQuery(enabled: Accessor<boolean>) {
   }));
 }
 
+const SAVE_SETTINGS_KEY = ['email', 'draftReplySettings', 'save'] as const;
+
+/** Whether a save made after the one settling is still pending. */
+function laterSettingsSavePending() {
+  return queryClient.isMutating({ mutationKey: [...SAVE_SETTINGS_KEY] }) > 1;
+}
+
 /**
- * Replaces the settings optimistically and rolls back if the save fails. Saves
- * run one at a time in the order made, since each sends the whole settings.
+ * Replaces the settings optimistically. Saves run one at a time in the order
+ * made, since each sends the whole settings, and only the last one pending
+ * rolls back or reads the settings again: an earlier one doing so would show,
+ * and let the next save send, a choice the person already changed.
  */
 export function useSaveDraftReplySettingsMutation() {
   const userId = useUserId();
   return useMutation(() => ({
+    mutationKey: [...SAVE_SETTINGS_KEY],
     scope: { id: 'email-draft-reply-settings' },
     mutationFn: async (settings: DraftReplySettings) =>
       throwOnErr(async () => await emailClient.putDraftReplySettings(settings)),
@@ -53,11 +63,12 @@ export function useSaveDraftReplySettingsMutation() {
       return { previous, key };
     },
     onError: (_error, _settings, context) => {
-      if (context?.previous === undefined) return;
+      if (context?.previous === undefined || laterSettingsSavePending()) return;
       queryClient.setQueryData(context.key, context.previous);
     },
     onSettled: (_data, _error, _settings, context) => {
-      if (context) queryClient.invalidateQueries({ queryKey: context.key });
+      if (!context || laterSettingsSavePending()) return;
+      queryClient.invalidateQueries({ queryKey: context.key });
     },
   }));
 }

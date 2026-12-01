@@ -12,7 +12,7 @@ import {
   useDraftReplyWriting,
   useMarkDraftReplyOpenedMutation,
 } from '@queries/email/draft-reply';
-import { type Accessor, type JSX, onMount, Show } from 'solid-js';
+import { type Accessor, createSignal, type JSX, onMount, Show } from 'solid-js';
 import { DraftOriginBar } from '../suggestions/components/draft-origin-bar';
 import { rewriteDraftReply } from '../suggestions/draft-origin';
 import type { EmailThreadDraftReply } from './context/email-thread-view-context';
@@ -34,6 +34,7 @@ export function createDraftReplyAdapter(options: {
   const writing = useDraftReplyWriting(options.threadId);
   const markOpened = useMarkDraftReplyOpenedMutation();
   const offline = createBrowserOfflineSignal();
+  const [saved, setSaved] = createSignal<readonly string[]>([]);
 
   const origin = (draftId: string) =>
     origins.isSuccess
@@ -46,6 +47,9 @@ export function createDraftReplyAdapter(options: {
       { threadId: options.threadId(), refetchThread: options.refresh },
       {
         onSuccess: (result) => {
+          const draftId = result.draft_id;
+          if (result.outcome === 'created' && draftId)
+            setSaved((ids) => [...ids, draftId]);
           if (result.outcome === 'existing')
             toast.alert(t('emailThread.draftReplyExists'));
         },
@@ -82,6 +86,7 @@ export function createDraftReplyAdapter(options: {
     writing,
     offline,
     draft,
+    saved,
     opensItself: (draftId) => {
       const seen = seenAt(draftId);
       if (flag().loading) return undefined;
