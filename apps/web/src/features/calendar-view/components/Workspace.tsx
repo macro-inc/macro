@@ -6,6 +6,7 @@ import {
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { RangeUnavailableBanner } from '@app/features/calendar/components/RangeUnavailableBanner';
+import { SharedCalendarGrid } from '@app/features/calendar/components/SharedCalendarGrid';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
@@ -162,6 +163,27 @@ function CalendarPages() {
               </SnapPager.Page>
             )}
           </For>
+          <Show
+            when={
+              !(isMobile() && calendarPager.periodView() === 'dayGridMonth') &&
+              calendarPager.activeBindings()
+            }
+          >
+            {(bindings) => (
+              <SharedCalendarGrid
+                date={calendarPager.activeDate()}
+                position={calendarPager.pager.position()}
+                trackOrigin={calendarPager.pager.trackOrigin()}
+                phase={calendarPager.pager.phase()}
+                loading={calendarPager.activeData()?.isLoading()}
+                nativeScrolling={calendarPager.pager.nativeScrolling()}
+                bindings={bindings()}
+                onHandle={calendarPager.registerSharedGrid}
+                onReady={calendarPager.notifySharedGrid}
+                onLayoutChange={calendarPager.setSharedGridLayout}
+              />
+            )}
+          </Show>
         </SnapPager.Viewport>
         <Show when={viewport()}>
           {(boundary) => (

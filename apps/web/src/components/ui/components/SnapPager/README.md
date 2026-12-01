@@ -40,26 +40,27 @@ Keep static page content inert throughout movement; enable only settled controls
 - `fractionalPosition` follows the viewport continuously; `position` rounds to
   the nearest page. Assign content from `page.position()` without waiting for
   settlement. `nativeScrolling()` stays true until a native gesture is idle.
-- Slot positions use direct offsets, not inherited CSS custom properties. Pages
-  farther than two viewports retain their DOM under `content-visibility: hidden`;
-  adjacent pages are laid out before they enter the viewport.
-- Buttons and keyboard use `next`, `previous`, or relative `goTo`. The first
-  command uses a 180ms cubic ease-out on the existing frame sampler, settling
-  at its final frame instead of waiting 350ms for native quiet. Snap is suspended
-  only during this controlled animation and restored on completion or takeover.
-  Reduced motion and rapid commands align immediately. Commands during native
-  scrolling wait until native motion ends, then animate; `targetPosition` includes them.
-- Native motion never writes `scrollLeft` while a gesture is held or moving.
+- Slot positions use direct offsets, not inherited CSS custom properties. All
+  seven page frames stay laid out, including both safety edges. During touch
+  motion, an offset beyond the mounted window clamps to its last complete frame
+  before recycling extends three pages ahead; normal in-window motion is unchanged.
+- Buttons and keyboard use `next`, `previous`, or relative `goTo` to switch the
+  logical position and align the track immediately, without a full-page animation.
+  The host owns any brief entry animation and reduced-motion behavior. Rapid
+  commands advance immediately. Commands supersede active native momentum;
+  stale momentum stays suppressed until physical quiet or a fresh contact.
+- Native motion does not write `scrollLeft` while held or moving, except the
+  touch-only safety clamp when a fling outruns the mounted frames.
   After desktop wheel or mouse motion is quiet, a fractional resting offset
   realigns to the nearest page. Touch keeps mandatory native snapping, and
   queued commands take priority over that correction. Idle track-boundary
   recentering, programmatic navigation, resize, and reset also own offset changes.
 - `onSettle` reports the distance since the last settled position. Programmatic
-  movement settles at its final frame; native wheel and pointer movement still
+  movement settles immediately; native wheel and pointer movement still
   waits for quiet. A fresh contact or rising wheel impulse calls
   `onNavigationCancel`, including when only the caller has a deferred date
   request. Settlement callbacks can replace or reset navigation; stale
   continuations do not run afterward.
 - Locking disables paging. Unlocking realigns after native motion ends.
 - The fixed snap markers add 2,001 lightweight DOM nodes. Measure slot updates,
-  natural frames, and caller-owned interactive promotion/demotion separately.
+  natural frames, and caller-owned live-grid range/event updates separately.

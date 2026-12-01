@@ -19,8 +19,6 @@ const TRACK_PAGES = TRACK_MIDDLE * 2 + 1;
 const SLOT_COUNT = 7;
 const INITIAL_POSITIONS = [0, -1, 1, -2, 2, -3, 3];
 const QUIET_MS = 350;
-const PROGRAMMATIC_MS = 180;
-const RAPID_MS = 300;
 const NO_SCROLL_MS = 150;
 const DIRECTION_LOCK_DISTANCE = 8;
 const HORIZONTAL_DIRECTION_RATIO = 1.5;
@@ -110,22 +108,10 @@ export function createSnapPager(
   let viewport: HTMLDivElement | undefined;
   let width = 0;
   let frame: number | undefined;
-  let animation:
-    | {
-        element: HTMLDivElement;
-        from: number;
-        to: number;
-        started: number;
-        snap: string;
-        priority: string;
-      }
-    | undefined;
   let noScrollTimer: ReturnType<typeof setTimeout> | undefined;
   let lastMoveAt = 0;
   let lastLeft = 0;
-  let lastCommandAt: number | undefined;
   let commandTarget: number | undefined;
-  let queuedTarget: number | undefined;
   let reportedPosition = 0;
   let touchHeld = false;
   let pointerHeld = false;
@@ -133,10 +119,23 @@ export function createSnapPager(
   let initialScroll = false;
   let resizePending = false;
   let lockedPosition = 0;
-  let lastWheelMagnitude = 0;
-  let navigationVersion = 0;
+  let momentumTimer: ReturnType<typeof setTimeout> | undefined;
+  let suppressMomentum = false;
+  const suppressOldMomentum = () => {
+    suppressMomentum = true;
+    if (momentumTimer !== undefined) clearTimeout(momentumTimer);
+    momentumTimer = setTimeout(() => {
+      momentumTimer = undefined;
+      if (held()) {
+        suppressOldMomentum();
+        return;
+      }
+      suppressMomentum = false;
+    }, QUIET_MS);
+  };
   // Keep the last native input source through late, event-only momentum tails.
   let desktopGesture = false;
+  let touchGesture = false;
   let wheelAxis: 'x' | 'y' | undefined;
   let wheelX = 0;
   let wheelY = 0;
@@ -147,12 +146,10 @@ export function createSnapPager(
     wheelX = 0;
     wheelY = 0;
     lastWheelAt = undefined;
-    lastWheelMagnitude = 0;
   };
   const unclaimed = () =>
     phase() === 'idle' &&
     commandTarget === undefined &&
-    queuedTarget === undefined &&
     !held() &&
     !needsAlignment &&
     !resizePending &&
@@ -164,22 +161,12 @@ export function createSnapPager(
       : 0;
 
   const held = () => touchHeld || pointerHeld;
-  const targetPosition = () => queuedTarget ?? commandTarget ?? position();
+  const targetPosition = () => commandTarget ?? position();
   const activePage = () =>
     pages.find((page) => page.position() === position())?.key ?? 0;
 
-  const stopAnimation = () => {
-    if (!animation) return;
-    const { element, snap, priority } = animation;
-    animation = undefined;
-    if (snap) element.style.setProperty('scroll-snap-type', snap, priority);
-    else element.style.removeProperty('scroll-snap-type');
-  };
   const cancelRequests = () => {
-    navigationVersion++;
-    stopAnimation();
     commandTarget = undefined;
-    queuedTarget = undefined;
     options.onNavigationCancel?.();
   };
 
@@ -202,7 +189,7 @@ export function createSnapPager(
   const sample = () => {
     const element = viewport;
     if (!element?.clientWidth || locked()) return;
-    const left = element.scrollLeft;
+    let left = element.scrollLeft;
     if (pageWidth(element) !== width || needsAlignment) {
       if (left !== lastLeft) {
         lastLeft = left;
@@ -219,7 +206,21 @@ export function createSnapPager(
       }
       return;
     }
-    const fractional = trackOrigin() + left / pageWidth(element) - TRACK_MIDDLE;
+    let fractional = trackOrigin() + left / pageWidth(element) - TRACK_MIDDLE;
+    if (touchGesture) {
+      const rendered = pages.map((page) => page.position());
+      const bounded = Math.max(
+        Math.min(...rendered),
+        Math.min(Math.max(...rendered), fractional)
+      );
+      if (bounded !== fractional) {
+        // A compositor fling can outrun the mounted window between samples.
+        // Stop at a complete frame, then extend the window before further motion.
+        fractional = bounded;
+        left = (TRACK_MIDDLE + bounded - trackOrigin()) * pageWidth(element);
+        element.scrollLeft = left;
+      }
+    }
     const center = Math.round(fractional);
     batch(() => {
       assign(center);
@@ -256,32 +257,14 @@ export function createSnapPager(
     lastLeft = element.scrollLeft;
   };
 
-  const writeTarget = (target: number, smooth: boolean) => {
+  const writeTarget = (target: number) => {
     const element = viewport;
-    if (!element?.clientWidth) return false;
-    const left = (TRACK_MIDDLE + target - trackOrigin()) * pageWidth(element);
-    const reduced = window.matchMedia?.(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-    if (smooth && !reduced) {
-      stopAnimation();
-      animation = {
-        element,
-        from: element.scrollLeft,
-        to: left,
-        started: Date.now(),
-        snap: element.style.getPropertyValue('scroll-snap-type'),
-        priority: element.style.getPropertyPriority('scroll-snap-type'),
-      };
-      element.style.scrollSnapType = 'none';
-    } else {
-      stopAnimation();
-      element.scrollLeft = left;
-      sample();
-    }
+    if (!element?.clientWidth) return;
+    element.scrollLeft =
+      (TRACK_MIDDLE + target - trackOrigin()) * pageWidth(element);
+    sample();
     lastMoveAt = Date.now();
     startFrame();
-    return animation !== undefined;
   };
 
   const finish = () => {
@@ -295,26 +278,12 @@ export function createSnapPager(
     }
     if (needsAlignment && !locked()) {
       needsAlignment = false;
-      writeTarget(lockedPosition, false);
+      writeTarget(lockedPosition);
     } else if (!needsAlignment) sample();
     setNativeScrolling(false);
-    if (queuedTarget !== undefined) {
-      // External settlement can reset the pager or replace navigation. Consume
-      // the old request before the callback and reject its stale continuation.
-      const target = queuedTarget;
-      const version = navigationVersion;
-      queuedTarget = undefined;
-      setPhase('idle');
-      report();
-      if (version !== navigationVersion) return;
-      commandTarget = target;
-      setPhase('scrolling');
-      if (!writeTarget(target, true)) finish();
-      return;
-    }
     if (commandTarget !== undefined) {
       if (Math.abs(fractionalPosition() - commandTarget) > 0.01 && !locked()) {
-        writeTarget(commandTarget, false);
+        writeTarget(commandTarget);
       }
       commandTarget = undefined;
     } else if (
@@ -324,7 +293,7 @@ export function createSnapPager(
     ) {
       // Desktop proximity snapping can stop mid-page. Correct only after
       // native movement is quiet; touch keeps its mandatory native snap.
-      writeTarget(position(), false);
+      writeTarget(position());
     }
     clearFrame();
     clearNoScroll();
@@ -339,27 +308,6 @@ export function createSnapPager(
     const tick = () => {
       frame = undefined;
       if (!viewport) return;
-      // Programmatic movement uses this same frame owner, but finishes at its
-      // final frame rather than entering the native quiet-time settlement path.
-      if (animation) {
-        const current = animation;
-        const progress = Math.min(
-          1,
-          (Date.now() - current.started) / PROGRAMMATIC_MS
-        );
-        current.element.scrollLeft =
-          current.from +
-          (current.to - current.from) * (1 - (1 - progress) ** 3);
-        if (animation !== current) return;
-        sample();
-        if (animation !== current) return;
-        if (progress < 1) startFrame();
-        else {
-          stopAnimation();
-          finish();
-        }
-        return;
-      }
       if (unclaimed()) {
         const distance = Math.abs(viewport.scrollLeft - logicalLeft());
         // A scroll event can precede its wheel event. Classify on the next frame;
@@ -399,20 +347,28 @@ export function createSnapPager(
 
   const beginNative = () => {
     if (locked() || nativeScrolling()) return;
-    if (commandTarget !== undefined || queuedTarget !== undefined)
-      cancelRequests();
+    if (commandTarget !== undefined) cancelRequests();
     setNativeScrolling(true);
     setPhase('scrolling');
     lastMoveAt = Date.now();
     startFrame();
   };
   const onScroll = () => {
-    if (!viewport?.clientWidth || animation) return;
+    if (!viewport?.clientWidth) return;
+    if (suppressMomentum) {
+      const expected = logicalLeft();
+      if (viewport.scrollLeft !== expected) {
+        viewport.scrollLeft = expected;
+        suppressOldMomentum();
+      }
+      lastLeft = expected;
+      return;
+    }
     if (initialScroll) {
       initialScroll = false;
       if (viewport.scrollLeft === lastLeft) return;
     }
-    if (unclaimed()) {
+    if (unclaimed() && !touchGesture) {
       sample();
       startFrame();
       return;
@@ -430,6 +386,7 @@ export function createSnapPager(
   };
   const onWheel = (event: WheelEvent) => {
     if (locked() || event.ctrlKey || !viewport) return;
+    touchGesture = false;
     const now = Date.now();
     if (lastWheelAt === undefined || now - lastWheelAt >= QUIET_MS) {
       wheelAxis = undefined;
@@ -456,18 +413,19 @@ export function createSnapPager(
       Math.hypot(wheelX, wheelY) >= DIRECTION_LOCK_DISTANCE
     ) {
       wheelAxis = wheelX > HORIZONTAL_DIRECTION_RATIO * wheelY ? 'x' : 'y';
-      if (wheelAxis === 'x') lastWheelMagnitude = 0;
     }
     lastMoveAt = now;
     startFrame();
     if (wheelAxis !== 'x') return;
-    const magnitude = Math.abs(deltaX);
-    // A fresh rising impulse supersedes a queued command, not its decaying tail.
-    if (magnitude > lastWheelMagnitude * 1.5) cancelRequests();
-    lastWheelMagnitude = magnitude;
+    if (suppressMomentum) {
+      // Suppression ends only after physical input becomes quiet. Impulse size
+      // cannot distinguish a new gesture from a fluctuating momentum tail.
+      suppressOldMomentum();
+      return;
+    }
     desktopGesture = true;
     beginNative();
-    lastMoveAt = Date.now();
+    lastMoveAt = now;
     startFrame();
   };
   const onScrollEnd = () => {
@@ -475,9 +433,13 @@ export function createSnapPager(
     if (!held() && phase() !== 'idle') startFrame();
   };
   const touchStart = () => {
+    touchGesture = true;
+    if (!touchHeld) {
+      suppressMomentum = false;
+      cancelRequests();
+    }
     desktopGesture = false;
     clearWheel();
-    if (!touchHeld) cancelRequests();
     touchHeld = true;
     clearNoScroll();
     startFrame();
@@ -489,9 +451,13 @@ export function createSnapPager(
   };
   const pointerStart = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
+    touchGesture = false;
+    if (!pointerHeld) {
+      suppressMomentum = false;
+      cancelRequests();
+    }
     clearWheel();
     desktopGesture = true;
-    if (!pointerHeld) cancelRequests();
     pointerHeld = true;
     clearNoScroll();
     startFrame();
@@ -518,28 +484,26 @@ export function createSnapPager(
 
   const command = (offset: number) => {
     if (locked() || !Number.isInteger(offset) || offset === 0) return;
-    navigationVersion++;
     const target = targetPosition() + offset;
-    if (nativeScrolling() || held()) {
-      queuedTarget = target;
-      return;
-    }
-    const now = Date.now();
-    const rapid =
-      commandTarget !== undefined ||
-      (lastCommandAt !== undefined && now - lastCommandAt < RAPID_MS);
-    lastCommandAt = now;
-    commandTarget = target;
-    setPhase('scrolling');
-    if (!viewport) {
+    cancelRequests();
+    clearFrame();
+    clearNoScroll();
+    if (!desktopGesture) clearWheel();
+    needsAlignment = false;
+    // A command supersedes motion, but does not release a physical contact.
+    if (suppressMomentum || nativeScrolling() || held()) suppressOldMomentum();
+    batch(() => {
       assign(target);
       setFractionalPosition(target);
-      commandTarget = undefined;
+      setNativeScrolling(false);
       setPhase('idle');
-      report();
-    } else if (viewport.clientWidth) {
-      if (!writeTarget(target, !rapid)) finish();
+    });
+    if (viewport?.clientWidth) {
+      viewport.scrollLeft = logicalLeft();
+      lastLeft = viewport.scrollLeft;
     }
+    report();
+    recenter();
   };
 
   const detach = (element: HTMLDivElement) => {
@@ -554,14 +518,14 @@ export function createSnapPager(
     window.removeEventListener('pointerup', pointerEnd, true);
     window.removeEventListener('pointercancel', pointerEnd, true);
     clearFrame();
-    stopAnimation();
-    navigationVersion++;
     clearNoScroll();
+    if (momentumTimer !== undefined) clearTimeout(momentumTimer);
+    suppressMomentum = false;
     viewport = undefined;
+    touchGesture = false;
     touchHeld = false;
     pointerHeld = false;
     commandTarget = undefined;
-    queuedTarget = undefined;
     setNativeScrolling(false);
     desktopGesture = false;
     clearWheel();
@@ -579,14 +543,13 @@ export function createSnapPager(
       return;
     }
     const preserved = commandTarget ?? fractionalPosition();
-    stopAnimation();
     width = nextWidth;
     resizePending = false;
     viewport.scrollLeft = (TRACK_MIDDLE + preserved - trackOrigin()) * width;
     lastLeft = viewport.scrollLeft;
     sample();
     if (commandTarget !== undefined) {
-      writeTarget(commandTarget, false);
+      writeTarget(commandTarget);
       finish();
     }
   };
@@ -606,16 +569,14 @@ export function createSnapPager(
     previous: () => command(-1),
     goTo: command,
     reset() {
-      navigationVersion++;
       clearFrame();
-      stopAnimation();
       clearNoScroll();
-      if (commandTarget !== undefined || queuedTarget !== undefined) {
+      if (suppressMomentum || nativeScrolling() || held())
+        suppressOldMomentum();
+      if (commandTarget !== undefined) {
         options.onNavigationCancel?.();
       }
       commandTarget = undefined;
-      queuedTarget = undefined;
-      lastCommandAt = undefined;
       desktopGesture = false;
       clearWheel();
       reportedPosition = 0;
@@ -647,7 +608,7 @@ export function createSnapPager(
       } else if (viewport?.clientWidth) {
         needsAlignment = false;
         commandTarget = lockedPosition;
-        writeTarget(lockedPosition, false);
+        writeTarget(lockedPosition);
         finish();
       }
     },
@@ -766,12 +727,8 @@ export function SnapPagerPage(props: SnapPagerPageProps) {
       class={`snap-pager-page ${props.class ?? ''}`}
       style={{
         left: `calc(${1000 + props.page.position() - controller.trackOrigin()} * 100% / 2001)`,
-        // Adjacent pages stay fully laid out throughout a swipe. Far recycled
-        // slots retain their DOM without forcing an invisible subtree layout.
-        'content-visibility':
-          Math.abs(props.page.position() - controller.fractionalPosition()) > 2
-            ? 'hidden'
-            : 'visible',
+        // All seven frames stay laid out, including the safety-edge pages.
+        // A fast touch fling can reach those pages before the next sample.
       }}
       aria-hidden={props.page.key !== controller.activePage()}
       inert={props.inert ?? props.page.key !== controller.activePage()}

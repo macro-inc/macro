@@ -7,11 +7,12 @@ import { readFileSync } from 'node:fs';
 import { Calendar } from '@fullcalendar/core';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
+import { createSnapPager, SnapPager } from '@ui/components/SnapPager/SnapPager';
 import {
   createEffect,
   createRoot,
   createSignal,
+  For,
   type JSX,
   onCleanup,
 } from 'solid-js';
@@ -308,37 +309,38 @@ it('matches the phone width compensation against the grid hierarchy', () => {
   }
 });
 
-describe('phone Month presentation', () => {
-  const event: CalendarEvent = {
-    id: 'month-event',
-    eventId: 'month-event',
-    occurrenceKey: '2026-11-02T09:00:00Z',
-    isCancelled: false,
-    isReadOnly: false,
-    attendees: [],
-    guestPolicy: {
-      canModify: false,
-      canInviteOthers: false,
-      canSeeOtherGuests: false,
-    },
-    viewerCan: {
-      editDetails: false,
-      inviteGuests: false,
-      organize: false,
-      removeGuests: false,
-      rsvp: false,
-      setGuestPolicy: false,
-    },
-    sourceCalendarIds: [],
-    recurrenceLines: [],
-    title: 'Planning',
-    start: '2026-11-02T09:00:00Z',
-    end: '2026-11-02T10:00:00Z',
-    allDay: false,
-    calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
-    visibleCalendars: [],
-  };
+const cachedEvent: CalendarEvent = {
+  id: 'month-event',
+  eventId: 'month-event',
+  occurrenceKey: '2026-11-02T09:00:00Z',
+  isCancelled: false,
+  isReadOnly: false,
+  attendees: [],
+  guestPolicy: {
+    canModify: false,
+    canInviteOthers: false,
+    canSeeOtherGuests: false,
+  },
+  viewerCan: {
+    editDetails: false,
+    inviteGuests: false,
+    organize: false,
+    removeGuests: false,
+    rsvp: false,
+    setGuestPolicy: false,
+  },
+  sourceCalendarIds: [],
+  recurrenceLines: [],
+  title: 'Planning',
+  start: '2026-11-02T09:00:00Z',
+  end: '2026-11-02T10:00:00Z',
+  allDay: false,
+  calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
+  visibleCalendars: [],
+};
 
+describe('phone Month presentation', () => {
+  const event = cachedEvent;
   it('keeps timed titles without time labels in the fixed weekday columns', () => {
     const days = Array.from({ length: 7 }, (_, index) => ({
       date: new Date(2026, 10, 2 + index),
@@ -651,6 +653,26 @@ describe('stationary phone time axis', () => {
 });
 
 describe('bounded calendar preload window', () => {
+  it('keeps every mounted safety-edge frame laid out before a fast swipe reaches it', () => {
+    const pager = createSnapPager();
+    const { container } = render(() => (
+      <SnapPager.Root controller={pager}>
+        <For each={pager.pages()}>
+          {(page) => (
+            <SnapPager.Page page={page}>
+              <div data-calendar-frame={page.position()} />
+            </SnapPager.Page>
+          )}
+        </For>
+      </SnapPager.Root>
+    ));
+    const frames = container.querySelectorAll('[data-calendar-frame]');
+    expect(frames).toHaveLength(7);
+    frames.forEach((frame) =>
+      expect(frame.parentElement?.style.contentVisibility).not.toBe('hidden')
+    );
+  });
+
   it.each([-1, 1])(
     'keeps three data-only ranges ahead across thirty moving pages (%s)',
     async (direction) => {
@@ -687,6 +709,16 @@ describe('bounded calendar preload window', () => {
           expect(mocks.liveRanges.size).toBeLessThanOrEqual(10);
           expect(pager.pager.pages()).toHaveLength(7);
         }
+        viewport.dispatchEvent(new Event('touchstart'));
+        const edge = pager.pager.position() + direction * 3;
+        viewport.scrollLeft =
+          base + (pager.pager.position() + direction * 12) * 100;
+        viewport.dispatchEvent(new Event('scroll'));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(pager.pager.position()).toBe(edge);
+        expect(pager.pager.phase()).toBe('scrolling');
+        const ahead = new Date(2026, 10, 15 + edge + direction * 6);
+        expect(mocks.liveRanges.has(ahead.toISOString())).toBe(true);
         const old = new Date(2026, 10, 15 - direction * 5);
         expect(mocks.liveRanges.has(old.toISOString())).toBe(false);
       } finally {

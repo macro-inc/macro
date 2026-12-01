@@ -1,7 +1,5 @@
-import {
-  CalendarPageRenderer,
-  type CalendarPageRenderHandle,
-} from '@app/features/calendar/components/CalendarPageRenderer';
+import type { CalendarPageRenderHandle } from '@app/features/calendar/components/CalendarPageRenderer';
+import type { CalendarPageBindings } from '@app/features/calendar/components/CalendarPagerContext';
 import {
   type CalendarPageId,
   useCalendarPager,
@@ -11,6 +9,7 @@ import {
   useCalendarView,
 } from '@app/features/calendar/components/CalendarViewContext';
 import { calendarSelectionToEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
+import { LightCalendarGrid } from '@app/features/calendar/components/LightCalendarGrid';
 import type { DayDraftRangeBinding } from '@app/features/calendar/core/day-draft';
 import { phoneSlotRange } from '@app/features/calendar/core/phone-slot';
 import {
@@ -176,34 +175,44 @@ function CalendarPageDataStatus(props: {
         }
         onBlockingChange={props.onLoadingBlockingChange}
       />
-      <Show when={!isRangeUnavailable() && props.data.occurrencesQuery.isError}>
-        <div
-          class="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-surface/90 p-6 text-center"
-          aria-live="polite"
-        >
-          <div class="flex max-w-sm flex-col items-center gap-3">
-            <div class="text-sm font-semibold text-ink">
-              Calendar unavailable
-            </div>
-            <p class="text-xs text-ink-muted">
-              We couldn’t load your calendar events. Try again.
-            </p>
-            <Button
-              aria-label="Retry loading calendar"
-              tooltip="Retry loading calendar"
-              variant="primary"
-              size="sm"
-              onClick={() =>
-                fireAndForget(
-                  props.data.occurrencesQuery.refetch(),
-                  'calendar-view'
-                )
-              }
+      <Show
+        when={
+          !isRangeUnavailable() &&
+          props.data.occurrencesQuery.isError &&
+          props.grid.element()
+        }
+      >
+        {(element) => (
+          <Portal mount={element()}>
+            <div
+              class="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-surface/90 p-6 text-center"
+              aria-live="polite"
             >
-              Retry
-            </Button>
-          </div>
-        </div>
+              <div class="flex max-w-sm flex-col items-center gap-3">
+                <div class="text-sm font-semibold text-ink">
+                  Calendar unavailable
+                </div>
+                <p class="text-xs text-ink-muted">
+                  We couldn’t load your calendar events. Try again.
+                </p>
+                <Button
+                  aria-label="Retry loading calendar"
+                  tooltip="Retry loading calendar"
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    fireAndForget(
+                      props.data.occurrencesQuery.refetch(),
+                      'calendar-view'
+                    )
+                  }
+                >
+                  Retry
+                </Button>
+              </div>
+            </div>
+          </Portal>
+        )}
       </Show>
     </>
   );
@@ -259,34 +268,46 @@ export function Page(props: {
   const effectiveSelectionColor = () =>
     selectionColor() ?? calendarColor(firstWritableCalendar()?.id);
   const isActive = () => pager.isActive(props.id);
+  const isInteractive = () =>
+    useSharedGrid() &&
+    !data.isLoading() &&
+    !data.occurrencesQuery.isError &&
+    pager.sharedGrid()?.api() !== undefined;
   const isPhoneMonth = () =>
     isMobile() && pager.periodView() === 'dayGridMonth';
   const dateInfo = createMemo(() => pager.pageDateInfo(props.id));
   const [pageElement, setPageElement] = createSignal<HTMLDivElement>();
-  const [renderer, setRenderer] = createSignal<CalendarPageRenderHandle>();
+  const [lightElement, setLightElement] = createSignal<HTMLDivElement>();
   const emptyElements = new Map<string, HTMLElement>();
+  const useSharedGrid = () => {
+    pager.sharedGridRevision();
+    if (!isActive() || pager.pager.phase() !== 'idle') return false;
+    const api = pager.sharedGrid()?.api();
+    return (
+      api?.view.type === pager.periodView() &&
+      api.getDate().getTime() === pager.pageDate(props.id).getTime()
+    );
+  };
   const grid: CalendarPageRenderHandle = {
-    element: () => renderer()?.element() ?? pageElement(),
-    api: () => renderer()?.api(),
+    element: () =>
+      useSharedGrid()
+        ? (pager.sharedGrid()?.element() ?? lightElement() ?? pageElement())
+        : (lightElement() ?? pageElement()),
+    api: () => (useSharedGrid() ? pager.sharedGrid()?.api() : undefined),
     dateInfo,
     get eventElements() {
-      return renderer()?.eventElements ?? emptyElements;
+      return useSharedGrid()
+        ? (pager.sharedGrid()?.eventElements ?? emptyElements)
+        : emptyElements;
     },
     chipMounts: () => {
-      renderer()?.chipMounts();
+      if (isActive()) pager.sharedGrid()?.chipMounts();
       return undefined;
     },
   };
-  function CaptureRenderer(props: { handle: CalendarPageRenderHandle }) {
-    setRenderer(props.handle);
-    onCleanup(() => setRenderer(undefined));
-    return null;
-  }
   const useNarrowWeekdayHeaders = () =>
     !isMobile() && props.useNarrowDayHeaders;
   // Let the checkbox update before remapping occurrences and redrawing the grid.
-  // Each page has its own deferred update, so the scheduler can yield between
-  // the mounted FullCalendar instances.
   const renderedHiddenSourceIds = createDeferred(calendarView.hiddenSourceIds);
   const isRenderedSourceVisible = (sourceId: string) =>
     !renderedHiddenSourceIds().has(sourceId);
@@ -321,8 +342,20 @@ export function Page(props: {
     return (selectionOnPage(selected, eventsById()) ?? selected).id;
   });
   const updateEventTime = useUpdateCalendarEventMutation();
+  let selectionCleanup: (() => void) | undefined;
+  const claimSelectionCleanup = (clear: () => void) => {
+    const cleanup = pager.claimGridSelection(clear);
+    selectionCleanup = cleanup;
+    return cleanup;
+  };
+  const releaseSelection = (cleanup: () => void) => {
+    cleanup();
+    if (selectionCleanup !== cleanup) return;
+    selectionCleanup = undefined;
+    setSelectionColor(undefined);
+  };
   const handleDateClick = (selection: DateClickArg) => {
-    if (!isActive() || pager.periodView() !== 'timeGridDay') return;
+    if (!isInteractive() || pager.periodView() !== 'timeGridDay') return;
     if (dayDraft()) {
       requestDayDraftClose?.();
       return;
@@ -331,6 +364,9 @@ export function Page(props: {
     const interaction = beginInteraction('calendar.slot.create');
     const calendar = firstWritableCalendar();
     const range = phoneSlotRange(selection.date, selection.allDay);
+    const cleanup = claimSelectionCleanup(() =>
+      selection.view.calendar.unselect()
+    );
     try {
       const draft = selection.allDay ? undefined : createDayDraftRange(range);
       if (draft) setDayDraft(draft);
@@ -350,16 +386,17 @@ export function Page(props: {
           ...calendarSelectionToEditorInitialValues(range, true),
           ...(calendar ? { calendarId: calendar.id } : {}),
         },
-        onCalendarChange: (_calendarId, color) => setSelectionColor(color),
+        onCalendarChange: (_calendarId, color) => {
+          if (selectionCleanup === cleanup) setSelectionColor(color);
+        },
         onClose: () => {
           cancelAnimationFrame(scrollFrame);
-          selection.view.calendar.unselect();
+          releaseSelection(cleanup);
           draft?.dispose();
           if (dayDraft() === draft) {
             setDayDraft(undefined);
             requestDayDraftClose = undefined;
           }
-          setSelectionColor(undefined);
         },
       });
       requestDayDraftClose = handle?.close;
@@ -368,7 +405,7 @@ export function Page(props: {
     }
   };
   const handleSelect = (selection: DateSelectArg) => {
-    if (!isActive()) return;
+    if (!isInteractive()) return;
     // The press that closes open event details also hits the grid. FullCalendar
     // selects on mouseup, after the details have already closed, so that
     // gesture must not open a new event.
@@ -378,6 +415,9 @@ export function Page(props: {
     }
     const calendar = firstWritableCalendar();
     const gridElement = pager.activePage()?.element();
+    const cleanup = claimSelectionCleanup(() =>
+      selection.view.calendar.unselect()
+    );
     setSelectionColor(calendarColor(calendar?.id));
     openEventComposer({
       anchorRect: () => {
@@ -391,12 +431,10 @@ export function Page(props: {
         ...calendarSelectionToEditorInitialValues(selection, true),
         ...(calendar ? { calendarId: calendar.id } : {}),
       },
-      onCalendarChange: (_calendarId: string, color: string) =>
-        setSelectionColor(color),
-      onClose: () => {
-        selection.view.calendar.unselect();
-        setSelectionColor(undefined);
+      onCalendarChange: (_calendarId: string, color: string) => {
+        if (selectionCleanup === cleanup) setSelectionColor(color);
       },
+      onClose: () => releaseSelection(cleanup),
     });
   };
 
@@ -405,7 +443,7 @@ export function Page(props: {
     event: CalendarEvent | undefined
   ) => {
     if (
-      !isActive() ||
+      !isInteractive() ||
       updateEventTime.isPending ||
       !event ||
       !canEditCalendarEventTime(event)
@@ -437,6 +475,59 @@ export function Page(props: {
     );
   };
 
+  const bindings: CalendarPageBindings = {
+    get events() {
+      return visibleEvents();
+    },
+    get eventsById() {
+      return eventsById();
+    },
+    get initialScrollTop() {
+      return pager.scrollTop();
+    },
+    get dayDraft() {
+      return dayDraft();
+    },
+    get settings() {
+      return {
+        initialView: pager.periodView(),
+        showWeekends: calendarView.displaySettings.showWeekends,
+        compactAllDaySlot: isMobile(),
+        weekStartsOn: calendarView.displaySettings.weekStartsOn,
+        timeFormat: calendarView.displaySettings.timeFormat,
+        useNarrowDayHeaders: useNarrowWeekdayHeaders(),
+        useNarrowEventContent: props.useNarrowDayHeaders,
+      };
+    },
+    get selection() {
+      return {
+        color: effectiveSelectionColor(),
+        eventId: isActive() ? selectedChipId() : undefined,
+        onDateSelect: isMobile() ? undefined : handleSelect,
+        onDateClick: isMobile() ? handleDateClick : undefined,
+        onEventSelect: (event: CalendarEvent, element: HTMLElement) => {
+          if (!isInteractive()) return;
+          if (dayDraft()) {
+            requestDayDraftClose?.();
+            return;
+          }
+          calendarView.selectEvent(event, element);
+        },
+        onSelectedEventMount: (event: CalendarEvent, element: HTMLElement) => {
+          if (isInteractive())
+            calendarView.reanchorSelectedEvent(event, element);
+        },
+      };
+    },
+    get eventTimeChangePending() {
+      return updateEventTime.isPending;
+    },
+    onEventTimeChange: handleEventTimeChange,
+    onEventInteractionChange: (active) => {
+      if (!active || isActive()) pager.setPagingLocked(active);
+    },
+  };
+
   return (
     <div
       ref={setPageElement}
@@ -466,50 +557,19 @@ export function Page(props: {
           />
         }
       >
-        <CalendarPageRenderer
+        <LightCalendarGrid
           date={pager.pageDate(props.id)}
           now={pager.now()}
           dateInfo={dateInfo()}
-          interactive={isActive() && pager.pager.phase() === 'idle'}
-          initialScrollTop={pager.scrollTop()}
-          dayDraft={dayDraft()}
           events={visibleEvents()}
-          eventsById={eventsById()}
-          settings={{
-            initialView: pager.periodView(),
-            showWeekends: calendarView.displaySettings.showWeekends,
-            compactAllDaySlot: isMobile(),
-            weekStartsOn: calendarView.displaySettings.weekStartsOn,
-            timeFormat: calendarView.displaySettings.timeFormat,
-            useNarrowDayHeaders: useNarrowWeekdayHeaders(),
-            useNarrowEventContent: props.useNarrowDayHeaders,
-          }}
-          selection={{
-            color: effectiveSelectionColor(),
-            eventId: isActive() ? selectedChipId() : undefined,
-            onDateSelect: isMobile() ? undefined : handleSelect,
-            onDateClick: isMobile() ? handleDateClick : undefined,
-            onEventSelect: (event, element) => {
-              if (!isActive()) return;
-              if (dayDraft()) {
-                requestDayDraftClose?.();
-                return;
-              }
-              calendarView.selectEvent(event, element);
-            },
-            onSelectedEventMount: (event, element) => {
-              if (isActive())
-                calendarView.reanchorSelectedEvent(event, element);
-            },
-          }}
-          eventTimeChangePending={updateEventTime.isPending}
-          onEventTimeChange={handleEventTimeChange}
-          onEventInteractionChange={(active) => {
-            if (!active || isActive()) pager.setPagingLocked(active);
-          }}
-        >
-          {(handle) => <CaptureRenderer handle={handle} />}
-        </CalendarPageRenderer>
+          settings={bindings.settings}
+          layout={pager.sharedGridLayout()}
+          initialScrollTop={pager.scrollTop()}
+          selectedEventId={selectedChipId()}
+          draftRange={dayDraft()?.range()}
+          selectionColor={effectiveSelectionColor()}
+          onElement={setLightElement}
+        />
       </Show>
       <CalendarPageHost
         id={props.id}
@@ -517,6 +577,7 @@ export function Page(props: {
         teamEvents={teamOoo.events}
         eventsById={eventsById}
         grid={grid}
+        bindings={bindings}
         onLoadingBlockingChange={setLoadingDecorationBlocking}
         scrollIndicators={!isMobile()}
         focusInOverlay={isPhoneMonth()}
@@ -533,6 +594,7 @@ function CalendarPageHost(props: {
   /** Occurrence events merged with the team out-of-office overlay. */
   eventsById: Accessor<Map<string, CalendarEvent>>;
   grid: CalendarPageRenderHandle;
+  bindings: CalendarPageBindings;
   onLoadingBlockingChange: (blocking: boolean) => void;
   focusInOverlay?: boolean;
   scrollIndicators: boolean;
@@ -585,6 +647,7 @@ function CalendarPageHost(props: {
       element: props.grid.element,
       data: props.data,
       teamEvents: props.teamEvents,
+      bindings: props.bindings,
     });
     onCleanup(unregister);
   });

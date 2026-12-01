@@ -318,10 +318,13 @@ describe('continuous virtual calendar track', () => {
     expect(viewport.scrollLeft).toBe(left);
   });
 
-  it('finishes a smooth command and advances each rapid command immediately', () => {
+  it('assigns every command synchronously without moving through intermediate ranges', () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const base = viewport.scrollLeft;
     pager().nextPeriod();
+    expect(pager().pager.position()).toBe(1);
+    expect(pager().navigationDate().getMonth()).toBe(11);
+    expect(pager().pager.phase()).toBe('idle');
     pager().nextPeriod();
     expect(pager().pager.position()).toBe(2);
     expect(viewport.scrollLeft).toBe(base + 200);
@@ -462,7 +465,7 @@ describe('deferred layout and native date requests', () => {
     }
   });
 
-  it('retains the last date picked during native momentum without moving the track', async () => {
+  it('uses the last date picked during native momentum immediately', async () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const left = viewport.scrollLeft + 70;
     viewport.scrollLeft = left;
@@ -470,7 +473,8 @@ describe('deferred layout and native date requests', () => {
     await vi.advanceTimersByTimeAsync(32);
     pager().gotoDate(new Date(2027, 4, 1));
     pager().gotoDate(new Date(2028, 2, 1));
-    expect(viewport.scrollLeft).toBe(left);
+    expect(viewport.scrollLeft).toBe(viewport.clientWidth * 1000);
+    expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     await vi.advanceTimersByTimeAsync(800);
     expect(pager().navigationDate()).toEqual(new Date(2028, 2, 1));
     expect(pager().activeDateInfo().view.currentStart.getFullYear()).toBe(2028);
@@ -519,7 +523,7 @@ describe('virtual track lifecycle', () => {
     }
   });
 
-  it('lets a new contact cancel a far date selected during momentum', async () => {
+  it('does not let a new contact undo an already committed far date', async () => {
     const { pager, viewport } = mountCalendar('dayGridMonth');
     const origin = viewport.scrollLeft;
     viewport.dispatchEvent(new Event('touchstart'));
@@ -532,8 +536,7 @@ describe('virtual track lifecycle', () => {
     viewport.dispatchEvent(new Event('scroll'));
     window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
     await vi.advanceTimersByTimeAsync(800);
-    expect(pager().navigationDate().getFullYear()).toBe(2027);
-    expect(pager().navigationDate().getMonth()).toBe(0);
+    expect(pager().navigationDate().getFullYear()).toBe(2030);
   });
 
   it('does not resume a queued command invalidated by a far-date settlement', async () => {
@@ -734,6 +737,7 @@ describe('calendar period keyboard routing', () => {
         document.dispatchEvent(
           new KeyboardEvent('keyup', { key, bubbles: true })
         );
+        expect(pager().pager.position()).toBe(expected);
         await vi.advanceTimersByTimeAsync(208);
         expect(pager().pager.position()).toBe(expected);
         expect(pager().pager.phase()).toBe('idle');
@@ -945,4 +949,23 @@ describe('Agenda week boundaries', () => {
       dispose();
     });
   });
+});
+
+it('ignores stale selection cleanup across recycled slots and after disposal', () => {
+  const { pager } = mountCalendar('timeGridDay');
+  const oldSelection = vi.fn();
+  const currentSelection = vi.fn();
+  const afterDisposal = vi.fn();
+  const closeOld = pager().claimGridSelection(oldSelection);
+  for (let index = 0; index < 30; index++) pager().nextPeriod();
+  const closeCurrent = pager().claimGridSelection(currentSelection);
+  closeOld();
+  expect(oldSelection).not.toHaveBeenCalled();
+  closeCurrent();
+  closeCurrent();
+  expect(currentSelection).toHaveBeenCalledTimes(1);
+  const closeAfterDisposal = pager().claimGridSelection(afterDisposal);
+  cleanup();
+  closeAfterDisposal();
+  expect(afterDisposal).not.toHaveBeenCalled();
 });

@@ -33,7 +33,7 @@ import {
   formatCompactCalendarTimeRange,
 } from '../utils/time-format';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
-import type { CalendarGridSettings } from './CalendarGrid';
+import type { CalendarGridLayout, CalendarGridSettings } from './CalendarGrid';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
 import '../calendar.css';
@@ -45,6 +45,7 @@ interface LightCalendarGridProps {
   dateInfo: CalendarPageDateInfo;
   events: CalendarEvent[];
   settings: CalendarGridSettings;
+  layout?: CalendarGridLayout;
   initialScrollTop?: number;
   selectedEventId?: string;
   draftRange?: DayDraftRange;
@@ -57,6 +58,18 @@ type LightRenderedEvent = CalendarEvent | { draft: true; title: string };
 export function LightCalendarGrid(props: LightCalendarGridProps) {
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const [axisWidth, setAxisWidth] = createSignal(50);
+  const layout = () =>
+    props.layout?.view === props.settings.initialView
+      ? props.layout
+      : undefined;
+  const renderedAxisWidth = () =>
+    layout()?.axisWidth ??
+    (props.settings.compactAllDaySlot ? 46 : axisWidth());
+  const contentWidth = () => {
+    const measured = layout()?.contentWidth;
+    if (measured !== undefined) return `${measured}px`;
+    return size.width === null ? '100%' : `${Math.floor(size.width)}px`;
+  };
   const size = createElementSize(root);
   onCleanup(() => props.onElement?.(undefined));
   const groupedEvents = createMemo(() =>
@@ -202,9 +215,7 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
           '--calendar-all-day-event-height': '20px',
           '--calendar-all-day-min-height': '24px',
           '--calendar-all-day-max-height': '48px',
-          '--calendar-light-axis': props.settings.compactAllDaySlot
-            ? '46px'
-            : `${axisWidth()}px`,
+          '--calendar-light-axis': `${renderedAxisWidth()}px`,
         }}
       >
         <Show
@@ -214,14 +225,17 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
               <table
                 class="calendar-light-month-table"
                 style={{
-                  width:
-                    size.width === null
-                      ? '100%'
-                      : `${Math.floor(size.width)}px`,
+                  width: contentWidth(),
                 }}
               >
                 <thead>
-                  <tr>
+                  <tr
+                    style={{
+                      height: layout()
+                        ? `${layout()?.headerHeight}px`
+                        : undefined,
+                    }}
+                  >
                     <Index each={weeks()[0]?.dates}>
                       {(date) => (
                         <th class="fc-col-header-cell">
@@ -315,13 +329,20 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
           <div
             class={`fc-timegrid fc-${props.settings.initialView}-view calendar-light-timegrid fc-view`}
           >
-            <div class="calendar-light-header">
+            <div
+              class="calendar-light-header"
+              style={{
+                width: contentWidth(),
+                height: layout() ? `${layout()?.headerHeight}px` : undefined,
+              }}
+            >
               <div />
               <div class="calendar-light-header-days" style={columnStyle()}>
                 <Index each={days()}>
                   {(date) => (
                     <div
                       class="fc-col-header-cell"
+                      data-date={formatLocalDate(date())}
                       classList={dayClass(date())}
                     >
                       <span class="fc-col-header-cell-cushion">
@@ -348,6 +369,7 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
             <div
               class="calendar-light-all-day"
               style={{
+                width: contentWidth(),
                 'min-height':
                   props.settings.compactAllDaySlot &&
                   props.settings.initialView === 'timeGridWeek'
@@ -439,18 +461,13 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
                   <table
                     class="calendar-light-columns fc-scrollgrid-sync-table"
                     style={{
-                      width:
-                        size.width === null
-                          ? '100%'
-                          : `${Math.floor(size.width)}px`,
+                      width: contentWidth(),
                     }}
                   >
                     <colgroup>
                       <col
                         style={{
-                          width: props.settings.compactAllDaySlot
-                            ? '46px'
-                            : `${axisWidth()}px`,
+                          width: `${renderedAxisWidth()}px`,
                         }}
                       />
                       <col span={days().length} />

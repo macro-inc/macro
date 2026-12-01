@@ -116,6 +116,14 @@ export interface CalendarGridSettings {
   useNarrowEventContent: boolean;
 }
 
+/** Measured live-grid columns shared with native-gesture projections. */
+export interface CalendarGridLayout {
+  view: CalendarGridPeriodView;
+  axisWidth: number;
+  contentWidth: number;
+  headerHeight: number;
+}
+
 export interface CalendarGridSelection {
   color: string;
   eventId?: string;

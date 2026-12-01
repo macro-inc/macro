@@ -33,9 +33,9 @@ describe('SnapPager at a fractional viewport width', () => {
     try {
       expect(viewport.scrollLeft).toBeCloseTo(1000 * WIDTH, 3);
       pager.next();
-      expect(pager.phase()).toBe('scrolling');
-      vi.advanceTimersByTime(192);
+      expect(pager.phase()).toBe('idle');
       expect(pager.position()).toBe(1);
+      vi.advanceTimersByTime(192);
       expect(viewport.scrollLeft).toBeCloseTo(1001 * WIDTH, 3);
       pager.reset();
       expect(viewport.scrollLeft).toBeCloseTo(1000 * WIDTH, 3);
@@ -60,8 +60,69 @@ describe('SnapPager at a fractional viewport width', () => {
   });
 });
 
+it.each(['next', 'reset'] as const)(
+  'allows a fresh wheel immediately after an idle %s command',
+  (command) => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager();
+    const detach = pager.attachViewport(viewport);
+    try {
+      pager[command]();
+      const origin = viewport.scrollLeft;
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 12 }));
+      expect(pager.nativeScrolling()).toBe(true);
+      viewport.scrollLeft = origin + 0.6 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(command === 'next' ? 2 : 1);
+      expect(pager.phase()).toBe('idle');
+    } finally {
+      detach();
+    }
+  }
+);
+
+it.each([
+  { direction: -1, released: false },
+  { direction: -1, released: true },
+  { direction: 1, released: false },
+  { direction: 1, released: true },
+])(
+  'clamps touch flings before exposing unmounted frames ($direction, released=$released)',
+  ({ direction, released }) => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager();
+    const detach = pager.attachViewport(viewport);
+    try {
+      viewport.dispatchEvent(new Event('touchstart'));
+      if (released)
+        window.dispatchEvent(
+          Object.assign(new Event('touchend'), { touches: [] })
+        );
+      for (let swipe = 0; swipe < 4; swipe++) {
+        const mountedPositions = pager.pages().map((page) => page.position());
+        const edge =
+          direction > 0
+            ? Math.max(...mountedPositions)
+            : Math.min(...mountedPositions);
+        viewport.scrollLeft =
+          (1000 + pager.position() + direction * 12) * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        expect(pager.position()).toBe(edge);
+        vi.advanceTimersByTime(16);
+        expect(viewport.scrollLeft).toBeCloseTo((1000 + edge) * WIDTH, 3);
+        expect(
+          pager.pages().some((page) => page.position() === edge + direction * 3)
+        ).toBe(true);
+        expect(pager.phase()).toBe('scrolling');
+      }
+    } finally {
+      detach();
+    }
+  }
+);
 describe('SnapPager programmatic navigation', () => {
-  it('eases to the fractional-width target and settles at animation end, not native quiet', () => {
+  it('switches the planned position synchronously without full-track animation', () => {
     const viewport = fractionalViewport();
     viewport.style.scrollSnapType = 'x mandatory';
     viewport.scrollTo = vi.fn();
@@ -70,24 +131,18 @@ describe('SnapPager programmatic navigation', () => {
     const detach = pager.attachViewport(viewport);
     try {
       pager.next();
-      expect(viewport.style.scrollSnapType).toBe('none');
-      vi.advanceTimersByTime(48);
-      expect(viewport.scrollLeft).toBeGreaterThan(1000 * WIDTH);
-      expect(viewport.scrollLeft).toBeLessThan(1001 * WIDTH);
+      expect(pager.phase()).toBe('idle');
+      expect(viewport.scrollLeft).toBeCloseTo(1001 * WIDTH, 3);
       expect(pager.position()).toBe(1);
-      expect(pager.fractionalPosition()).toBeGreaterThan(0.5);
+      expect(pager.fractionalPosition()).toBe(1);
       expect(new Set(pager.pages().map((page) => page.position())).size).toBe(
         7
       );
-      expect(settled).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(144);
-      expect(viewport.scrollLeft).toBeCloseTo(1001 * WIDTH, 3);
-      expect(pager.phase()).toBe('idle');
       expect(viewport.style.scrollSnapType).toBe('x mandatory');
       expect(settled).toHaveBeenCalledExactlyOnceWith(1);
-      expect(viewport.scrollTo).not.toHaveBeenCalled();
       vi.advanceTimersByTime(400);
       expect(settled).toHaveBeenCalledTimes(1);
+      expect(viewport.scrollTo).not.toHaveBeenCalled();
     } finally {
       detach();
     }
@@ -108,7 +163,7 @@ describe('SnapPager programmatic navigation', () => {
       expect(viewport.scrollLeft).toBeCloseTo(1002 * WIDTH, 3);
       vi.advanceTimersByTime(320);
       pager.previous();
-      expect(pager.phase()).toBe('scrolling');
+      expect(pager.phase()).toBe('idle');
       pager.previous();
       expect(pager.phase()).toBe('idle');
       expect(viewport.scrollLeft).toBeCloseTo(1000 * WIDTH, 3);
@@ -137,6 +192,7 @@ describe('SnapPager programmatic navigation', () => {
       window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
       vi.advanceTimersByTime(400);
       pager.next();
+      vi.advanceTimersByTime(400);
       viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 40 }));
       expect(viewport.style.scrollSnapType).toBe('');
       expect(pager.nativeScrolling()).toBe(true);
@@ -184,7 +240,7 @@ describe('SnapPager programmatic navigation', () => {
     }
   });
 
-  it('queues a command behind native motion, then animates without a second quiet wait', () => {
+  it('supersedes native momentum and ignores its late scroll events', () => {
     const viewport = fractionalViewport();
     const settled = vi.fn();
     const pager = createSnapPager({ onSettle: settled });
@@ -194,19 +250,94 @@ describe('SnapPager programmatic navigation', () => {
       viewport.scrollLeft = 1000.6 * WIDTH;
       viewport.dispatchEvent(new Event('scroll'));
       pager.next();
-      vi.advanceTimersByTime(400);
-      expect(pager.phase()).toBe('scrolling');
-      expect(viewport.style.scrollSnapType).toBe('none');
-      vi.advanceTimersByTime(192);
       expect(pager.position()).toBe(2);
-      expect(viewport.scrollLeft).toBeCloseTo(1002 * WIDTH, 3);
       expect(pager.phase()).toBe('idle');
-      expect(viewport.style.scrollSnapType).toBe('');
-      expect(settled).toHaveBeenCalledTimes(2);
+      expect(viewport.scrollLeft).toBeCloseTo(1002 * WIDTH, 3);
+      viewport.scrollLeft = 1002.4 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      expect(viewport.scrollLeft).toBeCloseTo(1002 * WIDTH, 3);
+      vi.advanceTimersByTime(400);
+      expect(pager.position()).toBe(2);
+      expect(settled).toHaveBeenCalledExactlyOnceWith(2);
     } finally {
       detach();
     }
   });
+
+  it('keeps a command through fluctuating momentum and accepts a quiet-separated smaller wheel burst', () => {
+    const viewport = fractionalViewport();
+    const pager = createSnapPager();
+    const detach = pager.attachViewport(viewport);
+    try {
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 60 }));
+      viewport.scrollLeft = 1000.6 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      pager.next();
+      for (const deltaX of [2, 8, 3, 12]) {
+        viewport.dispatchEvent(new WheelEvent('wheel', { deltaX }));
+        viewport.scrollLeft = 1002.4 * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        expect(viewport.scrollLeft).toBeCloseTo(1002 * WIDTH, 3);
+        expect(pager.position()).toBe(2);
+        vi.advanceTimersByTime(32);
+      }
+      vi.advanceTimersByTime(350);
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 10 }));
+      expect(pager.nativeScrolling()).toBe(true);
+      viewport.scrollLeft = 1002.6 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      expect(pager.position()).toBe(3);
+      vi.advanceTimersByTime(400);
+      expect(viewport.scrollLeft).toBeCloseTo(1003 * WIDTH, 3);
+    } finally {
+      detach();
+    }
+  });
+
+  it.each(['touch', 'mouse'] as const)(
+    'retains %s contact ownership through commands until release',
+    (contact) => {
+      const viewport = fractionalViewport();
+      const pager = createSnapPager();
+      const detach = pager.attachViewport(viewport);
+      try {
+        if (contact === 'touch')
+          viewport.dispatchEvent(new Event('touchstart'));
+        else
+          viewport.dispatchEvent(
+            Object.assign(new Event('pointerdown'), { pointerType: 'mouse' })
+          );
+        viewport.scrollLeft = 1000.6 * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        pager.next();
+        expect(pager.position()).toBe(2);
+        if (contact === 'touch')
+          viewport.dispatchEvent(new Event('touchstart'));
+        viewport.scrollLeft = 1002.6 * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        expect(pager.position()).toBe(2);
+        if (contact === 'touch')
+          window.dispatchEvent(new TouchEvent('touchend', { touches: [] }));
+        else
+          window.dispatchEvent(
+            Object.assign(new Event('pointerup'), { pointerType: 'mouse' })
+          );
+        vi.advanceTimersByTime(400);
+        expect(pager.position()).toBe(2);
+        if (contact === 'touch')
+          viewport.dispatchEvent(new Event('touchstart'));
+        else
+          viewport.dispatchEvent(
+            Object.assign(new Event('pointerdown'), { pointerType: 'mouse' })
+          );
+        viewport.scrollLeft = 1002.6 * WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        expect(pager.position()).toBe(3);
+      } finally {
+        detach();
+      }
+    }
+  );
 });
 describe('SnapPager wheel direction ownership', () => {
   it('waits for accumulated horizontal intent before paging, then still settles', () => {

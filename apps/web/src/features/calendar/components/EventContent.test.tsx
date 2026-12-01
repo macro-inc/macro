@@ -2,13 +2,15 @@
  * @vitest-environment jsdom
  */
 
+import 'fake-indexeddb/auto';
 import type { CalendarEvent } from '@app/features/calendar/types';
 import {
   layoutPhoneMonthWeek,
   phoneMonthBarCapacity,
 } from '@app/features/calendar-view/core/phone-month-layout';
+import { Calendar } from '@fullcalendar/core';
 import { cleanup, render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clipLightDayBars,
@@ -19,9 +21,25 @@ import {
   lightTimeBlocks,
 } from '../core/light-grid';
 import { calendarPageDateInfo } from '../core/page-range';
+import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import { attachCalendarMacroCall } from '../utils/macro-call-link';
+import type {
+  CalendarGridHandle,
+  CalendarGridLayout,
+  CalendarGridSettings,
+} from './CalendarGrid';
+import {
+  CalendarPagerContextProvider,
+  useCalendarPager,
+} from './CalendarPagerContext';
 import { EventContent } from './EventContent';
 import { LightCalendarGrid } from './LightCalendarGrid';
+import { SharedCalendarGrid } from './SharedCalendarGrid';
+
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@queries/calendar/occurrences', () => ({
+  useCalendarOccurrencesQuery: () => ({}),
+}));
 
 const CALL_URL =
   'https://macro.com/app/meet/join/8m8mGwzHqxzYjeIN5-nJRquRbzyTEhGF';
@@ -38,6 +56,8 @@ beforeEach(() =>
 );
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -605,5 +625,383 @@ describe('query-free calendar projection updates', () => {
     expect(container.querySelector('.calendar-view-host')).toBe(host);
     expectDay('2026-11-02', 1, 3);
     expectDay('2026-11-03', 1, 2);
+  });
+});
+
+const cachedEvent = event({
+  id: 'month-event',
+  eventId: 'month-event',
+  occurrenceKey: '2026-11-02T09:00:00Z',
+  start: '2026-11-02T09:00:00Z',
+  end: '2026-11-02T10:00:00Z',
+  calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
+});
+
+describe('persistent calendar event rendering', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it('shares live column widths, gutter, headers, and weekday order with gesture frames', () => {
+    const refresh: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(readonly callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          refresh.push(() =>
+            this.callback(
+              [
+                {
+                  target,
+                  contentRect: target.getBoundingClientRect(),
+                  borderBoxSize: [],
+                  contentBoxSize: [],
+                  devicePixelContentBoxSize: [],
+                },
+              ],
+              this
+            )
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const date = new Date(2026, 10, 2);
+    const settings: CalendarGridSettings = {
+      initialView: 'timeGridWeek',
+      showWeekends: false,
+      weekStartsOn: 1,
+      timeFormat: '24-hour',
+      useNarrowDayHeaders: false,
+      useNarrowEventContent: false,
+    };
+    const [layout, setLayout] = createSignal<CalendarGridLayout>();
+    const { container } = render(() => (
+      <>
+        <SharedCalendarGrid
+          date={date}
+          position={0}
+          trackOrigin={0}
+          phase="idle"
+          nativeScrolling={false}
+          bindings={{
+            events: [],
+            eventsById: new Map(),
+            settings,
+            selection: { color: 'blue' },
+          }}
+          onHandle={() => () => {}}
+          onLayoutChange={setLayout}
+        />
+        <LightCalendarGrid
+          date={date}
+          now={date}
+          settings={settings}
+          layout={layout()}
+          events={[]}
+          dateInfo={calendarPageDateInfo(date, 'timeGridWeek', {
+            weekStartsOn: 1,
+            showWeekends: false,
+            phone: false,
+          })}
+        />
+      </>
+    ));
+    const live = container.querySelector('.fc');
+    const header = live?.querySelector<HTMLElement>('.fc-col-header');
+    const axis = live?.querySelector<HTMLElement>('.fc-timegrid-axis');
+    if (!header || !axis) throw new Error('Live columns missing');
+    header.getBoundingClientRect = () => new DOMRect(0, 0, 984, 64);
+    axis.getBoundingClientRect = () => new DOMRect(0, 0, 58, 64);
+    refresh.forEach((measure) => measure());
+    const preview = container.querySelector<HTMLElement>(
+      '.calendar-light-grid'
+    );
+    expect(preview?.style.getPropertyValue('--calendar-light-axis')).toBe(
+      `${axis.getBoundingClientRect().width}px`
+    );
+    expect(
+      preview?.querySelector<HTMLElement>('.calendar-light-header')?.style.width
+    ).toBe(`${header.getBoundingClientRect().width}px`);
+    expect(
+      preview?.querySelector<HTMLElement>('.calendar-light-header')?.style
+        .height
+    ).toBe(`${header.getBoundingClientRect().height}px`);
+    expect(
+      preview?.querySelector<HTMLElement>('.calendar-light-columns')?.style
+        .width
+    ).toBe(`${header.getBoundingClientRect().width}px`);
+    expect(
+      Array.from(
+        preview?.querySelectorAll<HTMLElement>(
+          '.calendar-light-header-days [data-date]'
+        ) ?? [],
+        (day) => day.dataset.date
+      )
+    ).toEqual(
+      Array.from(
+        live?.querySelectorAll<HTMLElement>('.fc-col-header-cell[data-date]') ??
+          [],
+        (day) => day.dataset.date
+      )
+    );
+  });
+
+  it('retains one FullCalendar instance across cached next and previous ranges', () => {
+    const mounted = vi.spyOn(Calendar.prototype, 'render');
+    const destroyed = vi.spyOn(Calendar.prototype, 'destroy');
+    const [position, setPosition] = createSignal(0);
+    const [date, setDate] = createSignal(new Date(2026, 10, 1));
+    const [phase, setPhase] = createSignal<'idle' | 'scrolling'>('idle');
+    const [events, setEvents] = createSignal<CalendarEvent[]>([]);
+    let handle: CalendarGridHandle | undefined;
+    const { container } = render(() => (
+      <SharedCalendarGrid
+        date={date()}
+        position={position()}
+        trackOrigin={0}
+        phase={phase()}
+        nativeScrolling={phase() === 'scrolling'}
+        bindings={{
+          get events() {
+            return events();
+          },
+          get eventsById() {
+            return new Map(events().map((event) => [event.id, event]));
+          },
+          settings: {
+            initialView: 'timeGridDay',
+            showWeekends: true,
+            weekStartsOn: 0,
+            timeFormat: '24-hour',
+            useNarrowDayHeaders: false,
+            useNarrowEventContent: false,
+          },
+          selection: { color: 'blue' },
+        }}
+        onHandle={(grid) => {
+          handle = grid;
+          return () => {
+            handle = undefined;
+          };
+        }}
+      />
+    ));
+    const host = container.querySelector('.calendar-view-host');
+    expect(mounted).toHaveBeenCalledTimes(1);
+    for (const day of [2, 1, 2]) {
+      setEvents(day === 2 ? [cachedEvent] : []);
+      setDate(new Date(2026, 10, day));
+      setPosition(day - 1);
+      expect(handle?.api()?.getDate()).toEqual(new Date(2026, 10, day));
+      expect(container.querySelector('.calendar-view-host')).toBe(host);
+      expect(
+        handle
+          ?.api()
+          ?.getEvents()
+          .map((event) => event.id)
+      ).toEqual(day === 2 ? ['month-event'] : []);
+    }
+    setPhase('scrolling');
+    expect(
+      host?.closest<HTMLElement>('[data-calendar-live-grid]')?.style.visibility
+    ).toBe('hidden');
+    expect(host?.isConnected).toBe(true);
+    setPhase('idle');
+    expect(
+      host?.closest<HTMLElement>('[data-calendar-live-grid]')?.style.visibility
+    ).toBe('visible');
+    expect(mounted).toHaveBeenCalledTimes(1);
+    expect(destroyed).not.toHaveBeenCalled();
+  });
+
+  it('freezes hidden grid values and applies the latest binding after native settlement', () => {
+    const [date, setDate] = createSignal(new Date(2026, 10, 1));
+    const [native, setNative] = createSignal(false);
+    const [events, setEvents] = createSignal<CalendarEvent[]>([]);
+    const [weekends, setWeekends] = createSignal(true);
+    const ready = vi.fn();
+    let handle: CalendarGridHandle | undefined;
+    const { container } = render(() => (
+      <SharedCalendarGrid
+        date={date()}
+        position={0}
+        trackOrigin={0}
+        phase={native() ? 'scrolling' : 'idle'}
+        nativeScrolling={native()}
+        bindings={{
+          get events() {
+            return events();
+          },
+          get eventsById() {
+            return new Map(events().map((event) => [event.id, event]));
+          },
+          get settings() {
+            return {
+              initialView: 'timeGridWeek' as const,
+              showWeekends: weekends(),
+              weekStartsOn: 0 as const,
+              timeFormat: '24-hour' as const,
+              useNarrowDayHeaders: false,
+              useNarrowEventContent: false,
+            };
+          },
+          selection: { color: 'blue' },
+        }}
+        onReady={ready}
+        onHandle={(grid) => {
+          handle = grid;
+          return () => {
+            handle = undefined;
+          };
+        }}
+      />
+    ));
+    const api = handle?.api();
+    if (!api) throw new Error('Shared grid API missing');
+    const goto = vi.spyOn(api, 'gotoDate');
+    const readyBeforeMotion = ready.mock.calls.length;
+    const host = container.querySelector('.calendar-view-host');
+    setNative(true);
+    setDate(new Date(2026, 10, 2));
+    setEvents([cachedEvent]);
+    setWeekends(false);
+    expect(goto).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(readyBeforeMotion);
+    expect(api.getEvents()).toHaveLength(0);
+    expect(api.getOption('weekends')).toBe(true);
+    expect(host?.isConnected).toBe(true);
+    setNative(false);
+    expect(api.getDate()).toEqual(new Date(2026, 10, 2));
+    expect(ready.mock.calls.length).toBeGreaterThan(readyBeforeMotion);
+    expect(api.getEvents().map((event) => event.id)).toEqual(['month-event']);
+    expect(api.getOption('weekends')).toBe(false);
+  });
+
+  it('keeps one API across registered recycled slots, native motion, and teardown', async () => {
+    const rendered = vi.spyOn(Calendar.prototype, 'render');
+    const destroyed = vi.spyOn(Calendar.prototype, 'destroy');
+    const changed = vi.spyOn(Calendar.prototype, 'gotoDate');
+    const [cached, setCached] = createSignal(false);
+    let pager!: ReturnType<typeof useCalendarPager>;
+    let viewport!: HTMLDivElement;
+    function Slot(props: { id: number }) {
+      const context = useCalendarPager();
+      const data = useCalendarOccurrenceData({ range: () => undefined });
+      const bindings = {
+        get events() {
+          return cached() && context.pageDate(props.id).getDate() === 2
+            ? [cachedEvent]
+            : [];
+        },
+        get eventsById() {
+          return new Map(this.events.map((event) => [event.id, event]));
+        },
+        get settings() {
+          return {
+            initialView: 'timeGridDay' as const,
+            showWeekends: true,
+            weekStartsOn: 0 as const,
+            timeFormat: '24-hour' as const,
+            useNarrowDayHeaders: false,
+            useNarrowEventContent: false,
+          };
+        },
+        selection: { color: 'blue' },
+      };
+      onCleanup(
+        context.registerPage({
+          id: props.id,
+          api: () => undefined,
+          dateInfo: () => undefined,
+          element: () => undefined,
+          data,
+          bindings,
+        })
+      );
+      return (
+        <div data-slot={props.id}>{context.pageDate(props.id).getDate()}</div>
+      );
+    }
+    function Track() {
+      pager = useCalendarPager();
+      return (
+        <div ref={viewport}>
+          <For each={pager.pager.pages()}>
+            {(page) => <Slot id={page.key} />}
+          </For>
+          <Show when={pager.activeBindings()}>
+            {(bindings) => (
+              <SharedCalendarGrid
+                date={pager.activeDate()}
+                position={pager.pager.position()}
+                trackOrigin={pager.pager.trackOrigin()}
+                phase={pager.pager.phase()}
+                nativeScrolling={pager.pager.nativeScrolling()}
+                loading={!cached()}
+                bindings={bindings()}
+                onHandle={pager.registerSharedGrid}
+                onReady={pager.notifySharedGrid}
+              />
+            )}
+          </Show>
+        </div>
+      );
+    }
+    const mounted = render(() => (
+      <CalendarPagerContextProvider
+        initialView="timeGridDay"
+        initialDate={new Date(2026, 10, 1)}
+        showWeekends={() => true}
+        weekStartsOn={() => 0}
+        onNavigate={() => {}}
+        onViewChange={() => {}}
+      >
+        <Track />
+      </CalendarPagerContextProvider>
+    ));
+    Object.defineProperty(viewport, 'clientWidth', { value: 100 });
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 100, 800);
+    const detach = pager.pager.attachViewport(viewport);
+    try {
+      const api = pager.sharedGrid()?.api();
+      if (!api) throw new Error('Shared API missing');
+      const host = mounted.container.querySelector('.calendar-view-host');
+      expect(
+        host?.closest<HTMLElement>('[data-calendar-live-grid]')?.style
+          .visibility
+      ).toBe('visible');
+      pager.nextPeriod();
+      expect(api.getDate()).toEqual(new Date(2026, 10, 2));
+      expect(api.getEvents()).toHaveLength(0);
+      expect(
+        host?.closest<HTMLElement>('[data-calendar-live-grid]')?.style
+          .visibility
+      ).toBe('visible');
+      setCached(true);
+      expect(pager.activeBindings()?.events).toEqual([cachedEvent]);
+      expect(api.getDate()).toEqual(new Date(2026, 10, 2));
+      expect(api.getEvents().map((event) => event.id)).toEqual(['month-event']);
+      await vi.advanceTimersByTimeAsync(400);
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 40 }));
+      viewport.scrollLeft += 160;
+      viewport.dispatchEvent(new Event('scroll'));
+      expect(pager.pager.position()).toBe(3);
+      expect(api.getDate()).toEqual(new Date(2026, 10, 2));
+      await vi.advanceTimersByTimeAsync(400);
+      expect(pager.pager.position()).toBe(3);
+      expect(api.getDate()).toEqual(new Date(2026, 10, 4));
+      pager.pager.goTo(-2);
+      expect(pager.pager.position()).toBe(1);
+      expect(api.getEvents().map((event) => event.id)).toEqual(['month-event']);
+      expect(mounted.container.querySelector('.calendar-view-host')).toBe(host);
+      expect(rendered).toHaveBeenCalledTimes(1);
+      expect(destroyed).not.toHaveBeenCalled();
+      expect(changed).toHaveBeenCalledTimes(3);
+    } finally {
+      detach();
+      mounted.unmount();
+    }
+    expect(destroyed).toHaveBeenCalledTimes(1);
   });
 });
