@@ -65,6 +65,10 @@ const orExit = <Value>(configured: Configured<Value>): Value => {
 };
 
 const started = orExit(startup(process.env, [capabilityServer]));
+/** The stdio MCP servers every wake gets (the desktop server among them). */
+export const mcpServers = started.mcpServers;
+/** The argv prefix every child process runs under on a computer. */
+export const childSandbox = started.sandbox;
 const built = orExit(makeBase(started));
 
 export const base = built.base;
