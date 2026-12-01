@@ -568,7 +568,7 @@ is the check.
 
 ### 1. `agent_runtime_protocol` — the action
 
-`crates/agents/agent_runtime_protocol/src/domain/action.rs`.
+`crates/agents/agent_runtime_protocol/core/src/action.rs`.
 
 ```rust
 /// A JSON-RPC request id as the agent sent it, carried whole so the answer

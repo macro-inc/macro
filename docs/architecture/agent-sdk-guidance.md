@@ -48,6 +48,6 @@ the turn keeps what the other calls ranked.
 - An area's rules: its namespace's `@agent` block in `packages/sdk/src/entities/`.
 - What an entity is for: its `@routing` sentence.
 - Which entities direct hosts and MCP carry inline: `GuideHost` and
-  `mcp_guides` in `crates/agents/agent_code_mode/src/domain/documentation.rs`.
+  `mcp_guides` in `crates/agents/agent_code_mode/core/src/documentation.rs`.
 - Measure routing with `entity_route_evaluation` (ignored test in
   `agent_code_mode`; needs `TYPESAFE_API_KEY`).
