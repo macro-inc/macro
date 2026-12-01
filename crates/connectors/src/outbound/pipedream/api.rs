@@ -437,7 +437,9 @@ impl PipedreamClient {
     /// Pipedream injects server-side. A non-2xx answer from the app is a
     /// response, not an error, so callers can read its status and back off.
     /// Never log the body: some apps return secrets.
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// Never record the user id (an email) or the proxy URL, which carries it
+    /// as `external_user_id`: reqwest errors are stripped of their URL.
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method))]
     pub(crate) async fn proxy(
         &self,
         connection: &PipedreamConnection,
@@ -470,12 +472,14 @@ impl PipedreamClient {
         let response = request
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("calling the Pipedream Connect proxy")?;
         let status = response.status();
         let headers = response.headers().clone();
         let body = response
             .text()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("reading the Pipedream Connect proxy response")?;
         Ok(ApiResponse {
             status,
