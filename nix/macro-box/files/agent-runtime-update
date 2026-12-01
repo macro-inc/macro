@@ -13,6 +13,11 @@ git_metadata=$control/inspection.git
 image_marker=$bundles/image-system
 
 fail() { echo "agent runtime update: $*" >&2; exit 1; }
+# Refusals before the swap that a later attempt can get past: the agent is
+# working, landing or restarting. The rollout retries these later.
+busy() { echo "agent runtime update: $*" >&2; exit 5; }
+# The repository's behavior cannot run on this bundle; retrying cannot help.
+incompatible() { echo "agent runtime update: $*" >&2; exit 6; }
 # The controller opens a trace span per phase from these stdout lines. A phase
 # that never ends (a failure) closes when the next one starts or output ends.
 phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2" || true; }
@@ -211,7 +216,7 @@ case "$mode" in
     exec systemd-run --quiet --pipe --wait --collect \
       --unit=macro-agent-runtime-update.service \
       --property=Type=exec --property=RuntimeMaxSec=800 --property=TimeoutStopSec=10 \
-      --property="SuccessExitStatus=1 2 3" \
+      --property="SuccessExitStatus=1 2 3 5 6" \
       --property="OnFailure=macro-agent-runtime-recover.service" \
       "$self" apply
     ;;
@@ -221,7 +226,7 @@ case "$mode" in
     result=0
     "$self" transact || result=$?
     case "$result" in
-      0|1|2|3) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
+      0|1|2|3|5|6) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
     esac
     exit "$result"
     ;;
@@ -352,7 +357,7 @@ verify_revisions() {
   good=$(read_agent "$last_good") || fail 'invalid last-good revision'
   for revision in "$head" "$good"; do
     if ! verify_revision "$revision" "$candidate" || ! verify_revision "$revision" "$image_runtime"; then
-      fail "behavior revision $revision is incompatible"
+      incompatible "behavior revision $revision is incompatible"
     fi
   done
 }
@@ -374,22 +379,22 @@ chmod 440 "$fence.new"
 mv -Tf "$fence.new" "$fence"
 phase drain_wait start
 
-wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || fail 'active work did not drain'
+wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || busy 'active work did not drain'
 phase drain_wait end
 phase switch start
 exec 8>"$restart_state/lock"
-flock -n 8 || fail 'agent restart is in progress'
+flock -n 8 || busy 'agent restart is in progress'
 # The lock path belongs to the agent. A child takes it as that user and
 # holds it until this shell closes the pipe, including if systemd kills us.
 as_agent mkdir -p -- "$(dirname "$git_lock")"
 coproc LAND_LOCK { as_agent flock -n "$git_lock" bash -c 'echo locked; cat >/dev/null'; }
 land_reply=
 read -r -t 5 -u "${LAND_LOCK[0]}" land_reply && [[ $land_reply == locked ]] ||
-  fail 'a land or commit is in progress'
+  busy 'a land or commit is in progress'
 head=$(head_revision) || fail 'could not resolve the live revision'
 live_behavior "$boot_revision" "$head" || fail 'behavior changed while draining'
 [[ $(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true) == "$restart_before" ]] ||
-  fail 'agent restart requested while draining'
+  busy 'agent restart requested while draining'
 receipt "$invocation" "$previous_identity" "$boot_revision" || fail 'baseline changed while draining'
 verify_revisions
 record_transaction swapping
