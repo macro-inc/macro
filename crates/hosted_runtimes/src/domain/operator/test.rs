@@ -1,5 +1,6 @@
 use std::str::FromStr;
 mod agent;
+mod channel_images;
 mod data_disk;
 mod effect_concurrency;
 mod host_scope;
@@ -78,6 +79,8 @@ struct FakeFleet {
     stage_failures: Mutex<u32>,
     /// What `staged_image` answers, first to last; the last one repeats.
     staged: Mutex<Vec<crate::domain::image_upgrade::StagedImage>>,
+    /// What `staged_image` answers for these images, before `staged`.
+    staged_by_image: Mutex<HashMap<String, crate::domain::image_upgrade::StagedImage>>,
     /// Images whose system disk does not boot.
     broken_images: Mutex<Vec<String>>,
     /// Images whose golden is still being built.

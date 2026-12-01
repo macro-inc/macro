@@ -1,0 +1,227 @@
+//! The channel image pass against the two-host operator: the Firecracker
+//! row stages what channels want, and a candidate it holds is promoted.
+
+use semver::Version;
+
+use super::host_scope::{MICROVM, two_host_operator};
+use super::*;
+use crate::domain::fakes::{FakeReleaseCatalog, FakeReleaseChannels};
+use crate::domain::image_release::image_release_key;
+use crate::domain::image_upgrade::{ImageFile, ImageFileName, Sha256, StagedImage};
+use crate::domain::ports::ReleaseChannels;
+use crate::domain::release_channel::{
+    ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
+};
+
+const SHA: &str = "4f5c7d69c7fc685164701f4ec0a0b9b1768430a6";
+
+fn files() -> Vec<ImageFile> {
+    [
+        ImageFileName::Vmlinux,
+        ImageFileName::RootfsExt4,
+        ImageFileName::BootArgs,
+    ]
+    .into_iter()
+    .map(|name| ImageFile {
+        name,
+        sha256: Sha256::try_new(&"c".repeat(64)).unwrap(),
+        bytes: 9,
+    })
+    .collect()
+}
+
+/// Release `version` with a baked teammate runtime of `runtime`.
+fn release(catalog: &FakeReleaseCatalog, version: &str, runtime: &str) {
+    let record = serde_json::json!({
+        "version": version,
+        "sourceSha": SHA,
+        "drvPath": "/nix/store/aaaaaaaa-macro-box-firecracker.drv",
+        "runtimeVersion": runtime,
+        "files": files(),
+    });
+    catalog.put(
+        &image_release_key(&Version::parse(version).unwrap()),
+        record.to_string(),
+    );
+}
+
+async fn channel(channels: &FakeReleaseChannels, name: &str, major: u16, follow_newest: bool) {
+    channels
+        .create(
+            NewReleaseChannel {
+                name: ChannelName::try_new(name).unwrap(),
+                major: RuntimeMajor::try_new(major.into()).unwrap(),
+                settings: ChannelSettings {
+                    follow_newest,
+                    ..ChannelSettings::default()
+                },
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+}
+
+fn stage_calls(fleet: &FakeFleet) -> Vec<String> {
+    fleet
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|call| call.starts_with("stage "))
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn with_no_channels_no_host_stages_anything() {
+    let operator = two_host_operator().await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.0.0");
+
+    let pass = operator
+        .stage_channel_images(&FakeReleaseChannels::default(), &catalog)
+        .await
+        .unwrap();
+
+    assert_eq!(pass.wanted, 0);
+    assert!(stage_calls(&operator.fleet.microvm).is_empty());
+}
+
+#[tokio::test]
+async fn a_following_channels_newest_image_is_staged_then_becomes_its_target() {
+    let operator = two_host_operator().await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.4.0");
+    // Newer, but its agents take another runtime major.
+    release(&catalog, "1.1.0", "3.0.0");
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "main", 2, true).await;
+    let main = ChannelName::try_new("main").unwrap();
+    operator
+        .fleet
+        .microvm
+        .staged_by_image
+        .lock()
+        .unwrap()
+        .insert("macro-box/1.0.0".to_owned(), StagedImage::Absent);
+
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (pass.wanted, pass.hosts, pass.staged, pass.promoted),
+        (1, 1, 1, 0)
+    );
+    assert_eq!(
+        stage_calls(&operator.fleet.microvm),
+        vec!["stage macro-box/1.0.0"]
+    );
+    // The home host has no host agent: it holds no image files.
+    assert!(stage_calls(&operator.fleet.home).is_empty());
+    let stored = channels.get(&main).await.unwrap().unwrap();
+    assert_eq!(stored.image_candidate, Some(Version::new(1, 0, 0)));
+    assert_eq!(stored.image_target, None);
+
+    // Still staging: nothing changes and nothing is asked again.
+    operator
+        .fleet
+        .microvm
+        .staged_by_image
+        .lock()
+        .unwrap()
+        .insert("macro-box/1.0.0".to_owned(), StagedImage::Staging);
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert_eq!((pass.staged, pass.promoted), (0, 0));
+
+    // Held with its files: the candidate is the target.
+    operator
+        .fleet
+        .microvm
+        .staged_by_image
+        .lock()
+        .unwrap()
+        .insert(
+            "macro-box/1.0.0".to_owned(),
+            StagedImage::Ready(Some(files())),
+        );
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+    assert_eq!(pass.promoted, 1);
+    let stored = channels.get(&main).await.unwrap().unwrap();
+    assert_eq!(stored.image_target, Some(Version::new(1, 0, 0)));
+    assert_eq!(stored.image_candidate, None);
+    assert_eq!(stage_calls(&operator.fleet.microvm).len(), 1);
+}
+
+#[tokio::test]
+async fn a_host_that_does_not_admit_neither_stages_nor_holds_back_promotion() {
+    let operator = two_host_operator().await;
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.0.0");
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "stable", 2, false).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    channels
+        .set_image_candidate(&stable, &Version::new(1, 0, 0), now())
+        .await
+        .unwrap();
+
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+
+    assert_eq!((pass.hosts, pass.promoted), (0, 1));
+    assert!(stage_calls(&operator.fleet.microvm).is_empty());
+}
+
+#[tokio::test]
+async fn a_paused_channel_keeps_its_image_candidate_while_hosts_still_hold_its_images() {
+    let operator = two_host_operator().await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    let catalog = FakeReleaseCatalog::default();
+    release(&catalog, "1.0.0", "2.0.0");
+    release(&catalog, "1.0.1", "2.0.0");
+    let channels = FakeReleaseChannels::default();
+    channel(&channels, "main", 2, true).await;
+    let main = ChannelName::try_new("main").unwrap();
+    channels
+        .set_image_candidate(&main, &Version::new(1, 0, 0), now())
+        .await
+        .unwrap();
+    channels
+        .pause(&main, &PauseReason::try_new("a rollback").unwrap(), now())
+        .await
+        .unwrap();
+    operator
+        .fleet
+        .microvm
+        .staged_by_image
+        .lock()
+        .unwrap()
+        .insert(
+            "macro-box/1.0.0".to_owned(),
+            StagedImage::Ready(Some(files())),
+        );
+
+    let pass = operator
+        .stage_channel_images(&channels, &catalog)
+        .await
+        .unwrap();
+
+    // Not moved to 1.0.1 and not promoted, but its candidate stays staged.
+    assert_eq!((pass.wanted, pass.promoted), (1, 0));
+    let stored = channels.get(&main).await.unwrap().unwrap();
+    assert_eq!(stored.image_candidate, Some(Version::new(1, 0, 0)));
+    assert_eq!(stored.image_target, None);
+}
