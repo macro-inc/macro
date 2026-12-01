@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH picked AS (\n                SELECT id, due_traceparent FROM database_syncs\n                WHERE (lease_expires_at IS NULL AND due_at <= now())\n                    OR lease_expires_at < now()\n                ORDER BY due_at\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            UPDATE database_syncs\n            SET lease_id = $1,\n                lease_expires_at = now() + make_interval(secs => $2),\n                due_at = 'infinity',\n                due_traceparent = NULL,\n                -- A run with nowhere to resume starts a scan: it gets a\n                -- generation of its own, kept even if the run never finishes.\n                scan_generation = scan_generation + (read_cursor IS NULL)::int,\n                scan_clean = scan_clean OR read_cursor IS NULL\n            FROM picked\n            WHERE database_syncs.id = picked.id\n            RETURNING database_syncs.id, database_id, table_id, created_by, source,\n                source_config, columns, detached_columns, last_synced_at, last_failure,\n                last_skipped_rows, last_read_complete, created_at, read_cursor,\n                scan_generation, scan_clean, picked.due_traceparent AS traceparent\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "database_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "table_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "source_config",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "columns",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "detached_columns",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_synced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "last_failure",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_skipped_rows",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "last_read_complete",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "read_cursor",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "scan_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 15,
+        "name": "scan_clean",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 16,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "2f8224f8866682ac2f5ab04ef64be743b1b7af04fb987a44a9d5546381a570ea"
+}

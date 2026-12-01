@@ -1,4 +1,3 @@
-mod creates;
 mod fakes;
 mod notion_reads;
 
@@ -23,7 +22,7 @@ use self::fakes::{
 use super::*;
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    DetachReason, DetachedColumn, GranolaField, SyncFailure, SyncField, SyncStatus, SyncedColumn,
+    DetachReason, DetachedColumn, GranolaField, SyncFailure, SyncField, SyncStatus,
 };
 use crate::domain::plan::RowMapping;
 use crate::domain::ports::SyncTable;
@@ -119,6 +118,7 @@ fn service() -> (
     let team = FakeTeam {
         members: vec![alice(), MacroUserIdStr::parse_from_str(BOB).unwrap()],
     };
+    *tables.ledger.lock().unwrap() = Some(repository.clone());
     (
         DatabaseSyncsServiceImpl::new(
             repository.clone(),
@@ -711,7 +711,8 @@ async fn a_run_that_lost_its_lease_writes_nothing_more() {
         .await
         .unwrap();
 
-    // Another worker takes the sync over while this run inserts its rows.
+    // Another worker takes the sync over as soon as this run's insert
+    // commits (it could not before: the write holds the sync's row).
     let leases = repository.leases.clone();
     *tables.after_apply.lock().unwrap() = Some(Hook(Box::new(move || {
         leases.lock().unwrap().insert(SYNC, Uuid::from_u128(78));
@@ -725,10 +726,13 @@ async fn a_run_that_lost_its_lease_writes_nothing_more() {
             .lock()
             .unwrap()
             .iter()
-            .all(|(_, mapping)| mapping.fingerprint.is_none()),
-        "the rows were not recorded under a lease the run lost"
+            .all(|(_, mapping)| mapping.fingerprint.is_some()),
+        "the insert was recorded in its own transaction"
     );
-    assert!(repository.finished.lock().unwrap().is_empty());
+    assert!(
+        repository.finished.lock().unwrap().is_empty(),
+        "the run stopped at its next write"
+    );
 
     // A sync deleted mid-run stops the run before its next write.
     let (service, repository, tables, _, granola, _) = self::service();
@@ -745,45 +749,56 @@ async fn a_run_that_lost_its_lease_writes_nothing_more() {
     let batches_before = tables.batches.lock().unwrap().len();
     assert!(service.run_due().await.unwrap());
     assert_eq!(tables.batches.lock().unwrap().len(), batches_before + 1);
-    assert!(
-        repository
-            .rows
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(_, mapping)| mapping.fingerprint.is_none())
-    );
+    assert!(repository.finished.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn a_takeover_tried_during_a_write_lands_after_it_and_the_run_writes_nothing_more() {
-    let (service, repository, tables, _, granola, _) = service();
+async fn a_creator_who_loses_access_while_the_source_is_read_writes_nothing() {
+    let (service, repository, tables, access, granola, _) = service();
     granola.meetings.lock().unwrap().push(kickoff());
-    let sync = service
+    service
         .create_sync(alice_edits(DATABASE), granola_sync())
         .await
         .unwrap();
-    granola.meetings.lock().unwrap().push(review());
-    // Another worker tries to take the sync over while this run's insert is
-    // in flight: it gets the sync only once the insert committed.
-    let leases = repository.leases.clone();
-    *repository.while_held.lock().unwrap() = Some(Hook(Box::new(move || {
-        leases.lock().unwrap().insert(SYNC, Uuid::from_u128(78));
+    let batches = tables.batches.lock().unwrap().len();
+    // The owner removes Alice while the run reads her meetings, after it
+    // checked her access.
+    let editors = access.editors.clone();
+    *granola.during_read.lock().unwrap() = Some(Hook(Box::new(move || {
+        editors.lock().unwrap().clear();
     })));
 
     assert!(service.run_due().await.unwrap());
 
-    assert_eq!(tables.table_rows(sync.table_id).len(), 2);
-    assert!(
-        repository
-            .rows
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(_, mapping)| mapping.fingerprint.is_none()),
-        "nothing more was written under the lease the run lost"
+    assert_eq!(tables.batches.lock().unwrap().len(), batches);
+    assert_eq!(
+        repository.syncs.lock().unwrap()[0].status,
+        SyncStatus::Failed {
+            failure: SyncFailure::CreatorLostAccess
+        }
     );
-    assert!(repository.finished.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_deleted_sync_is_not_stored_again_by_a_create_still_in_flight() {
+    let (service, repository, _, _, _, _) = service();
+    service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await
+        .unwrap();
+    assert!(repository.delete_sync(DATABASE, SYNC).await.unwrap());
+
+    // A parallel request with the same id, admitted before the delete,
+    // stores its sync now.
+    let created = service
+        .create_sync(alice_edits(DATABASE), granola_sync())
+        .await;
+
+    assert!(
+        matches!(created, Err(DatabaseSyncError::IdTaken)),
+        "{created:?}"
+    );
+    assert!(repository.syncs.lock().unwrap().is_empty());
 }
 
 fn notion_page(id: &str, title: &str, status: &str, owner: &str) -> NotionPage {
@@ -979,61 +994,6 @@ async fn a_select_option_added_in_macro_under_the_same_label_is_reused() {
 }
 
 #[tokio::test]
-async fn a_synced_database_is_one_synced_table_named_after_its_source() {
-    let (service, repository, tables, access, _, notion) = service();
-    *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
-        id: "title".to_string(),
-        name: "Name".to_string(),
-        kind: NotionPropertyKind::Title,
-    }]));
-    access
-        .editors
-        .lock()
-        .unwrap()
-        .push((ALICE.to_string(), synced_database_id(SYNC)));
-
-    let sync = service
-        .create_synced_database(
-            &alice(),
-            NewSync {
-                id: SYNC,
-                source: SyncSource::NotionDataSource {
-                    data_source_id: NotionId::parse(NOTION_SOURCE).unwrap(),
-                },
-            },
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        *tables.created_databases.lock().unwrap(),
-        vec![(
-            ALICE.to_string(),
-            synced_database_id(SYNC),
-            "Tasks".to_string()
-        )]
-    );
-    let database = tables.databases.lock().unwrap()[&sync.database_id].clone();
-    assert_eq!(
-        database
-            .iter()
-            .map(|table| (table.id, table.name.as_str()))
-            .collect::<Vec<_>>(),
-        vec![(sync.table_id, "Tasks")]
-    );
-    assert_eq!(
-        sync.columns,
-        vec![SyncedColumn {
-            field: SyncField::Notion {
-                property_id: "title".to_string(),
-            },
-            column: database[0].columns[0].id,
-        }]
-    );
-    assert_eq!(repository.syncs.lock().unwrap().len(), 1);
-}
-
-#[tokio::test]
 async fn a_source_that_is_not_connected_creates_nothing() {
     let (mut service, repository, tables, _, _, _) = service();
     service.notion = FakeNotion::default();
@@ -1158,8 +1118,9 @@ async fn a_long_notion_read_writes_what_it_read_and_the_next_run_resumes() {
         )
         .await
         .unwrap();
-    // Each page takes just over half the read budget, so a run reads two.
-    *notion.page_delay.lock().unwrap() = READ_BUDGET / 2 + Duration::from_secs(1);
+    // Each page takes just under half the read budget, so a run reads two
+    // and is cut off reading the third.
+    *notion.page_delay.lock().unwrap() = READ_BUDGET / 2 - Duration::from_secs(1);
 
     assert!(service.run_due().await.unwrap());
     assert_eq!(tables.table_rows(sync.table_id).len(), 2);

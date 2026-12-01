@@ -32,6 +32,7 @@ chrono = { workspace = true, features = ["serde"] }
 databases = { path = "../databases", features = ["ports"] }
 entity_access = { path = "../entity_access", default-features = false, features = ["ports"] }
 granola_sync = { path = "../granola_sync", optional = true }
+hex = { workspace = true }
 import_notion = { path = "../import_notion" }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
 macro_user_id = { path = "../macro_user_id" }
@@ -63,3 +64,4 @@ macro_db_migrator = { path = "../macro_db_migrator" }
 macro_event_broker = { path = "../macro_event_broker", default-features = false }
 teams = { path = "../teams", default-features = false, features = ["outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tracing-subscriber = { workspace = true }

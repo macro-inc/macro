@@ -8,18 +8,15 @@ mod test;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use tracing::Instrument;
-
 use databases::domain::models::{DatabaseError, Viewer};
 use databases::domain::ports::CreatorAccess;
 use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
 };
 use import_notion::domain::inventory::all_users;
-use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name, derived_id};
+use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name};
 use import_notion::domain::model::{
-    CutReferences, NotionId, NotionPage, NotionValue, ReferenceKind, RowsNext, SearchHit,
-    SearchObject,
+    NotionId, NotionPage, NotionValue, ReferenceKind, RowsNext, SearchHit, SearchObject,
 };
 use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -31,8 +28,7 @@ use crate::domain::models::{
     NotionAvailability, NotionDataSourceSummary, SourceKind, SyncId, SyncSource,
 };
 use crate::domain::ports::{
-    CreateClaim, DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables,
-    TeamDirectory,
+    DatabaseSyncsRepo, DatabaseSyncsService, GranolaMeetings, SyncTables, TeamDirectory,
 };
 use crate::domain::source::{
     GRANOLA_TABLE_NAME, NotionColumns, SourceItem, granola_columns, granola_item, table_id,
@@ -58,38 +54,11 @@ const READ_BUDGET: Duration = Duration::from_secs(LEASE.as_secs() / 5);
 /// Pages of search results discovery reads before it stops; 100 each.
 const DISCOVERY_PAGES: usize = 20;
 
-/// Requests a run spends reading one Notion row's cut-off people and
-/// related pages before it gives the row up as unread: a bound on how far
-/// one row can carry a read past its budget.
-const ROW_REFERENCE_REQUESTS: usize = 300;
-
-/// How long the worker waits before finishing an abandoned synced create
-/// again.
-const ABANDONED_CREATE_RETRY: Duration = Duration::from_secs(10 * 60);
-
-/// How long the worker keeps trying to finish an abandoned synced create.
-const ABANDONED_CREATE_GIVE_UP: Duration = Duration::from_secs(24 * 60 * 60);
-
-/// The database a synced create makes, derived from its sync's id so every
-/// attempt names the same one.
-fn synced_database_id(sync_id: SyncId) -> DatabaseId {
-    DatabaseId::from_uuid(derived_id(sync_id, "database"))
-}
-
-/// A content-free name for a sync use case's failure.
-fn sync_error_class(error: &DatabaseSyncError) -> &'static str {
-    match error {
-        DatabaseSyncError::NotFound => "not_found",
-        DatabaseSyncError::Forbidden(_) => "forbidden",
-        DatabaseSyncError::IdTaken => "id_taken",
-        DatabaseSyncError::SourceDisconnected => "source_disconnected",
-        DatabaseSyncError::SourceNotFound => "source_not_found",
-        DatabaseSyncError::SourceUnavailable(_) => "source_unavailable",
-        DatabaseSyncError::RateLimited { .. } => "rate_limited",
-        DatabaseSyncError::Database(error) => database_error_class(error),
-        DatabaseSyncError::Repository(_) => "repository",
-    }
-}
+/// How long a run spends reading one Notion row's cut-off people and
+/// related pages before it gives the row up as unread for this scan: a
+/// bound on how far one row can carry a read past its budget, and well
+/// inside it, so every run reads at least one row.
+const ROW_BUDGET: Duration = Duration::from_secs(READ_BUDGET.as_secs() / 3);
 
 /// How long a run reads Notion's user directory before it treats people as
 /// unknown and leaves their cells as they are.
@@ -226,8 +195,6 @@ fn receipt_database_id<Level: RequiredPermission>(
         .map_err(|_| DatabaseSyncError::NotFound)
 }
 
-use self::run::database_error_class;
-
 fn database_error(error: DatabaseError) -> DatabaseSyncError {
     match error {
         DatabaseError::NotFound => DatabaseSyncError::NotFound,
@@ -276,71 +243,6 @@ where
             Ok(Some(existing))
         } else {
             Err(DatabaseSyncError::IdTaken)
-        }
-    }
-
-    /// Finish a create its request left: make or find its database and
-    /// table and store its sync, as a retry would. A create that cannot
-    /// finish for good (its source is gone or disconnected, its id taken),
-    /// or that is still unfinished after [`ABANDONED_CREATE_GIVE_UP`], is
-    /// dropped; a database it made stays with its owner, who sees it like
-    /// any other.
-    async fn finish_abandoned_create(&self, sync_id: SyncId, claim: CreateClaim) {
-        let span = tracing::info_span!(
-            "database_sync.finish_abandoned_create",
-            sync_id = %sync_id,
-            source = claim.source.kind().as_ref(),
-            outcome = tracing::field::Empty,
-        );
-        let finished = self
-            .create_synced_database(
-                &claim.created_by,
-                NewSync {
-                    id: sync_id,
-                    source: claim.source.clone(),
-                },
-            )
-            .instrument(span.clone())
-            .await;
-        let error = match finished {
-            Ok(_) => {
-                span.record("outcome", "finished");
-                return;
-            }
-            Err(error) => error,
-        };
-        let give_up = match &error {
-            DatabaseSyncError::SourceDisconnected
-            | DatabaseSyncError::SourceNotFound
-            | DatabaseSyncError::IdTaken
-            | DatabaseSyncError::Forbidden(_) => true,
-            _ => {
-                chrono::Utc::now() - claim.created_at
-                    > chrono::Duration::from_std(ABANDONED_CREATE_GIVE_UP)
-                        .unwrap_or(chrono::Duration::MAX)
-            }
-        };
-        span.in_scope(|| {
-            tracing::warn!(
-                error_class = sync_error_class(&error),
-                give_up,
-                "an abandoned synced create did not finish"
-            );
-        });
-        if !give_up {
-            span.record("outcome", "retry_later");
-            return;
-        }
-        span.record("outcome", "dropped");
-        if let Err(error) = self
-            .repository
-            .drop_claim(sync_id)
-            .instrument(span.clone())
-            .await
-        {
-            span.in_scope(|| {
-                tracing::warn!(error = ?error, "an abandoned synced create kept its claim");
-            });
         }
     }
 
@@ -513,12 +415,7 @@ where
     }
 
     /// Add the synced table to the database, then store the sync. A table an
-    /// earlier attempt of this create made is taken up, not made twice; a
-    /// table this attempt made whose sync cannot be stored is removed again.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a synced table needs its database, creator, source, name, columns and the ops riding along"
-    )]
+    /// earlier attempt of this create made is taken up, not made twice.
     async fn create_table(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -527,7 +424,6 @@ where
         sync: NewSync,
         name: String,
         wanted: Vec<WantedColumn>,
-        extra_ops: Vec<DatabaseOp>,
     ) -> Result<DatabaseSync, DatabaseSyncError> {
         let viewer = Viewer {
             user_id: creator.clone(),
@@ -541,7 +437,6 @@ where
             .ok_or(DatabaseSyncError::NotFound)?;
         let table = table_id(sync.id);
 
-        let made_here = !database.tables.iter().any(|existing| existing.id == table);
         let columns = match database.tables.iter().find(|existing| existing.id == table) {
             Some(existing) => reconcile(table, &[], &[], &existing.columns, &wanted).columns,
             None => {
@@ -558,7 +453,6 @@ where
                     },
                 })
                 .chain(changes.ops)
-                .chain(extra_ops)
                 .collect();
                 self.tables
                     .apply(receipt.clone(), viewer.clone(), ops)
@@ -570,8 +464,10 @@ where
 
         let sync_id = sync.id;
         let source = sync.source.clone();
-        let stored = self
-            .repository
+        // A table made here whose sync cannot be stored stays: a retry under
+        // the same id takes it up, and nothing here guesses whether the
+        // store failed before or after it committed.
+        self.repository
             .insert_sync(NewSyncRecord {
                 id: sync.id,
                 database_id,
@@ -580,27 +476,8 @@ where
                 source: sync.source,
                 columns,
             })
-            .await;
-        if let Err(error) = stored {
-            if !made_here {
-                return Err(DatabaseSyncError::Repository(error));
-            }
-            let _ = self
-                .tables
-                .apply(
-                    receipt,
-                    viewer,
-                    vec![DatabaseOp::Table {
-                        table,
-                        change: TableChange::Delete,
-                    }],
-                )
-                .await
-                .inspect_err(|undo| {
-                    tracing::warn!(error_class = database_error_class(undo), sync_id = %sync_id, "the synced table of a failed create stayed");
-                });
-            return Err(DatabaseSyncError::Repository(error));
-        }
+            .await
+            .map_err(DatabaseSyncError::Repository)?;
 
         // The store keeps the first sync under the id: a parallel attempt's
         // may have won, so answer only one made for this database, source and
@@ -610,9 +487,8 @@ where
             .sync(sync_id)
             .await
             .map_err(DatabaseSyncError::Repository)?
-            .ok_or_else(|| {
-                DatabaseSyncError::Repository(rootcause::report!("a stored sync was not found"))
-            })?;
+            // Deleted under this id, meanwhile or before: not stored again.
+            .ok_or(DatabaseSyncError::IdTaken)?;
         if stored.database_id != database_id
             || stored.source != source
             || &stored.created_by != creator
@@ -650,94 +526,8 @@ where
         }
 
         let (name, wanted) = self.source_columns(&creator, sync.id, &sync.source).await?;
-        self.create_table(
-            receipt,
-            &creator,
-            database_id,
-            sync,
-            name,
-            wanted,
-            Vec::new(),
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip(self, user), fields(sync_id = %sync.id, source = sync.source.kind().as_ref()), err)]
-    async fn create_synced_database(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        sync: NewSync,
-    ) -> Result<DatabaseSync, DatabaseSyncError> {
-        if let Some(existing) = self.retried(&sync, user, None).await? {
-            return Ok(existing);
-        }
-
-        // Claim the create before making anything, freezing who makes it and
-        // from what. The database's id derives from the sync's, so a retry,
-        // a parallel attempt, or the worker finishing an abandoned create
-        // makes or finds that one database; none is made twice or removed.
-        let claim = self
-            .repository
-            .claim_create(sync.id, user, &sync.source)
+        self.create_table(receipt, &creator, database_id, sync, name, wanted)
             .await
-            .map_err(DatabaseSyncError::Repository)?;
-        if &claim.created_by != user || claim.source != sync.source {
-            return Err(DatabaseSyncError::IdTaken);
-        }
-
-        let sync_id = sync.id;
-        let (name, wanted) = self.source_columns(user, sync_id, &sync.source).await?;
-        let database_id = synced_database_id(sync_id);
-        let starter_table = self
-            .tables
-            .create_database(user, database_id, name.clone())
-            .await
-            .map_err(|error| match error {
-                // The id names a database the user does not own, or one they
-                // trashed.
-                DatabaseError::Unauthorized => DatabaseSyncError::IdTaken,
-                other => database_error(other),
-            })?;
-
-        let receipt = self
-            .access
-            .edit_receipt(user, database_id)
-            .await
-            .map_err(DatabaseSyncError::Repository)?
-            .ok_or(DatabaseSyncError::Forbidden(
-                "the new database is not editable by its owner",
-            ))?;
-        // The synced table takes the starter table's place, unless an
-        // earlier attempt already removed it.
-        let starter_present = self
-            .tables
-            .database(database_id)
-            .await
-            .map_err(database_error)?
-            .ok_or(DatabaseSyncError::NotFound)?
-            .tables
-            .iter()
-            .any(|table| table.id == starter_table);
-        let remove_starter = starter_present.then_some(DatabaseOp::Table {
-            table: starter_table,
-            change: TableChange::Delete,
-        });
-        let created = self
-            .create_table(
-                receipt,
-                user,
-                database_id,
-                sync,
-                name,
-                wanted,
-                remove_starter.into_iter().collect(),
-            )
-            .await?;
-        // The sync is stored; a leftover claim only costs a row.
-        if let Err(error) = self.repository.drop_claim(sync_id).await {
-            tracing::warn!(error = ?error, sync_id = %sync_id, "a finished create kept its claim");
-        }
-        Ok(created)
     }
 
     #[tracing::instrument(skip(self, receipt), err)]
@@ -829,15 +619,6 @@ where
     }
 
     async fn run_due(&self) -> Result<bool, DatabaseSyncError> {
-        if let Some((sync_id, claim)) = self
-            .repository
-            .abandoned_create(ABANDONED_CREATE_RETRY)
-            .await
-            .map_err(DatabaseSyncError::Repository)?
-        {
-            self.finish_abandoned_create(sync_id, claim).await;
-            return Ok(true);
-        }
         let Some(claimed) = self
             .repository
             .claim_due(LEASE)
@@ -894,13 +675,15 @@ async fn notion_data_sources<Api: NotionApi>(
     Ok(summaries)
 }
 
-/// A data source's rows, from `resume`, until `deadline`. Every request,
-/// for a page of rows or of one row's cut-off references, checks the
-/// deadline first, so a read stops at most one row past it (a row's
-/// references are bounded by [`ROW_REFERENCE_REQUESTS`]); once a row is
-/// read, a read never stops without progress. A read that stops says where
-/// the next resumes, down to the rows of the page it stopped in. It is clean
-/// when every row it was given could be read.
+/// A data source's rows, from `resume`, until `deadline`. The deadline cuts
+/// every request short, so a read stops on time and says where the next
+/// resumes, down to the rows of the page it stopped in. A row's cut-off
+/// references get [`ROW_BUDGET`]; a row that outlasts it is given up as
+/// unread for this scan (its cells stay, and the scan deletes nothing). The
+/// first row of a run gets its full row budget even past the deadline, so
+/// every run moves forward. A transient failure after rows were read keeps
+/// them: the read stops there, as at the deadline. It is clean when every
+/// row it was given could be read.
 async fn notion_rows<Api: NotionApi>(
     api: &Api,
     data_source: &NotionId,
@@ -917,24 +700,51 @@ async fn notion_rows<Api: NotionApi>(
     let mut rows: Vec<NotionPage> = Vec::new();
     let mut row_index: HashMap<NotionId, usize> = HashMap::new();
     let mut progressed = false;
-    let out_of_time = |progressed: bool| progressed && tokio::time::Instant::now() >= deadline;
     let mut first_request = true;
     loop {
-        if out_of_time(progressed) {
-            return Ok(NotionRows {
-                rows,
-                clean,
-                resume: Some(position),
-            });
+        macro_rules! stop {
+            () => {
+                return Ok(NotionRows {
+                    rows,
+                    clean,
+                    resume: Some(position),
+                })
+            };
         }
-        let page = match api.query_rows(data_source, position.page.clone()).await {
+        // A transient failure keeps what was read; before any row, it fails
+        // the run, which retries on its schedule.
+        macro_rules! transient {
+            ($error:expr) => {{
+                let error = $error;
+                if progressed && transient(&error) {
+                    tracing::warn!(
+                        error_class = <&'static str>::from(error.class()),
+                        "a Notion read stopped early on a transient failure"
+                    );
+                    stop!();
+                }
+                return Err(notion_error(error));
+            }};
+        }
+        let Ok(page) =
+            tokio::time::timeout_at(deadline, api.query_rows(data_source, position.page.clone()))
+                .await
+        else {
+            if progressed {
+                stop!();
+            }
+            return Err(SourceError::Unavailable(rootcause::report!(
+                "a Notion query outlasted the read's budget"
+            )));
+        };
+        let page = match page {
             Ok(page) => page,
             // A resumed read whose starting point Notion no longer takes
             // starts over.
             Err(NotionError::Upstream { status: 400, .. }) if resumed && first_request => {
                 return Err(SourceError::ResumeRejected);
             }
-            Err(error) => return Err(notion_error(error)),
+            Err(error) => transient!(error),
         };
         first_request = false;
         if page.unread > 0 {
@@ -944,39 +754,46 @@ async fn notion_rows<Api: NotionApi>(
             if position.done.contains(&row.id) {
                 continue;
             }
-            let cut: Vec<&CutReferences> =
-                page.cut.iter().filter(|cut| cut.page == row.id).collect();
-            let mut requests = 0;
+            let row_deadline = tokio::time::Instant::now() + ROW_BUDGET;
+            // The first row of a run may run past the read's deadline, up
+            // to its own.
+            let until = if progressed {
+                row_deadline.min(deadline)
+            } else {
+                row_deadline
+            };
             let mut readable = true;
-            'references: for cut in cut {
+            'references: for cut in page.cut.iter().filter(|cut| cut.page == row.id) {
                 let mut references = Vec::new();
                 let mut cursor = None;
                 let mut seen = HashSet::new();
                 loop {
-                    if out_of_time(progressed) {
-                        return Ok(NotionRows {
-                            rows,
-                            clean,
-                            resume: Some(position),
-                        });
-                    }
-                    requests += 1;
-                    if requests > ROW_REFERENCE_REQUESTS {
-                        readable = false;
-                        break 'references;
-                    }
-                    let listed = match api
-                        .page_references(&row.id, &cut.property_id, cut.kind, cursor.take())
-                        .await
-                    {
-                        Ok(listed) => listed,
+                    let listed = tokio::time::timeout_at(
+                        until,
+                        api.page_references(&row.id, &cut.property_id, cut.kind, cursor.take()),
+                    )
+                    .await;
+                    let listed = match listed {
+                        Ok(Ok(listed)) => listed,
                         // The row is gone, or its listing is unreadable: the
                         // row is unread, the rows beside it are not.
-                        Err(NotionError::NotFound | NotionError::Decode(_)) => {
+                        Ok(Err(NotionError::NotFound | NotionError::Decode(_))) => {
                             readable = false;
                             break 'references;
                         }
-                        Err(error) => return Err(notion_error(error)),
+                        Ok(Err(error)) => transient!(error),
+                        // The row outlasted its own budget: given up for
+                        // this scan.
+                        Err(_) if tokio::time::Instant::now() >= row_deadline => {
+                            tracing::warn!(
+                                page = %row.id,
+                                "a Notion row's references outlasted its budget; it stays as it is"
+                            );
+                            readable = false;
+                            break 'references;
+                        }
+                        // The read's budget ran out: the row is read next run.
+                        Err(_) => stop!(),
                     };
                     references.extend(listed.results);
                     match listed.next_cursor {
@@ -1037,7 +854,20 @@ async fn notion_rows<Api: NotionApi>(
                     page: Some(next),
                     done: Vec::new(),
                 };
+                if tokio::time::Instant::now() >= deadline {
+                    stop!();
+                }
             }
         }
     }
+}
+
+/// Whether a Notion failure may pass with time: one the next run retries.
+fn transient(error: &NotionError) -> bool {
+    matches!(
+        error,
+        NotionError::RateLimited { .. }
+            | NotionError::Upstream { .. }
+            | NotionError::Transport { .. }
+    )
 }

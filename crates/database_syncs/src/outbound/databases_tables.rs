@@ -5,16 +5,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use databases::domain::catalog::{column_kind, option_display};
-use databases::domain::models::{CreateDatabase, DatabaseError, FirstTableIds, OpBatch, Viewer};
-use databases::domain::ports::{DatabaseRowReads, DatabasesProjectService, DatabasesService};
+use databases::domain::models::{DatabaseError, OpBatch, SyncWriteFence, Viewer};
+use databases::domain::ports::{DatabaseRowReads, DatabasesService, DatabasesSyncWrites};
 use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
-use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{DatabaseId, DatabaseOp, OpResult, OptionId, RowId, TableId};
 
 use crate::domain::columns::TableColumn;
-use crate::domain::ports::{SyncDatabase, SyncTable, SyncTables};
+use crate::domain::ports::{SyncDatabase, SyncFence, SyncTable, SyncTables, WrittenRow};
 
 /// [`SyncTables`] over the databases service.
 #[derive(Debug)]
@@ -37,6 +36,23 @@ impl<Databases> DatabasesServiceTables<Databases> {
     }
 }
 
+/// Rows as `database_sync_fenced_write` records them.
+pub(crate) fn ledger_rows(written: &[WrittenRow]) -> serde_json::Value {
+    serde_json::Value::Array(
+        written
+            .iter()
+            .map(|row| {
+                serde_json::json!({
+                    "external_id": row.external_id,
+                    "row_id": row.row_id.as_uuid(),
+                    "fingerprint": hex::encode(row.fingerprint),
+                    "revision": row.revision,
+                })
+            })
+            .collect(),
+    )
+}
+
 /// A read the syncs service has already decided may happen: it reads the
 /// schema and rows of a database whose creator it holds an edit receipt for.
 fn internal_view(database_id: DatabaseId) -> EntityAccessReceipt<ViewAccessLevel> {
@@ -48,7 +64,7 @@ fn internal_view(database_id: DatabaseId) -> EntityAccessReceipt<ViewAccessLevel
 
 impl<Databases> SyncTables for DatabasesServiceTables<Databases>
 where
-    Databases: DatabasesService + DatabasesProjectService + DatabaseRowReads,
+    Databases: DatabasesService + DatabasesSyncWrites + DatabaseRowReads,
 {
     async fn database(
         &self,
@@ -122,29 +138,29 @@ where
         ops: Vec<DatabaseOp>,
     ) -> Result<Vec<OpResult>, DatabaseError> {
         self.databases
-            .apply_ops(receipt, viewer, OpBatch::from(ops))
+            .apply_sync_ops(receipt, viewer, OpBatch::from(ops), None)
             .await
     }
 
-    async fn create_database(
+    async fn apply_fenced(
         &self,
-        owner: &MacroUserIdStr<'static>,
-        database_id: DatabaseId,
-        name: String,
-    ) -> Result<TableId, DatabaseError> {
-        // Under a known id the databases service makes the database once, and
-        // answers a replay by the same owner with the one it made.
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        ops: Vec<DatabaseOp>,
+        fence: SyncFence<'_>,
+    ) -> Result<Vec<OpResult>, DatabaseError> {
+        let ledger_rows = ledger_rows(fence.written);
         self.databases
-            .create_database_with_id(
-                database_id,
-                CreateDatabase {
-                    name,
-                    owner_id: owner.clone(),
-                    acting_bot: None,
-                    first_table: None,
-                },
+            .apply_sync_ops(
+                receipt,
+                viewer,
+                OpBatch::from(ops),
+                Some(SyncWriteFence {
+                    sync_id: fence.sync_id,
+                    lease: fence.lease,
+                    ledger_rows,
+                }),
             )
-            .await?;
-        Ok(FirstTableIds::for_database(database_id).table)
+            .await
     }
 }

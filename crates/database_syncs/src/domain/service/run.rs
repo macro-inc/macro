@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
 use databases::domain::ports::CreatorAccess;
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
 use import_notion::domain::ports::NotionConnections;
+use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::{
-    CellValue, CellWrite, DatabaseOp, OptionId, OptionRef, RowChange, RowChanges, RowId,
-    RowsChange, TableId,
+    CellValue, CellWrite, DatabaseId, DatabaseOp, OptionId, OptionRef, RowChange, RowChanges,
+    RowId, RowsChange, TableId,
 };
 use tracing::Instrument;
 use uuid::Uuid;
@@ -24,7 +24,7 @@ use crate::domain::models::{
 };
 use crate::domain::plan::{RowDelete, RowInsert, RowRetry, RowUpdate, SourceRow, plan};
 use crate::domain::ports::{
-    DatabaseSyncsRepo, GranolaMeetings, SyncTables, TeamDirectory, WrittenRow,
+    DatabaseSyncsRepo, GranolaMeetings, SyncFence, SyncTables, TeamDirectory, WrittenRow,
 };
 use crate::domain::source::SourceItem;
 
@@ -50,10 +50,16 @@ const RESUME_AFTER: Duration = Duration::from_secs(30);
 struct RunFailure {
     failure: SyncFailure,
     cause: rootcause::Report,
+    /// Whether the next run starts a scan rather than resume this one.
+    restart_scan: bool,
 }
 
 fn failed(failure: SyncFailure, cause: rootcause::Report) -> RunFailure {
-    RunFailure { failure, cause }
+    RunFailure {
+        failure,
+        cause,
+        restart_scan: false,
+    }
 }
 
 fn repository_failure(cause: rootcause::Report) -> RunFailure {
@@ -80,6 +86,7 @@ pub(super) fn database_error_class(error: &DatabaseError) -> &'static str {
         DatabaseError::InvalidSharing(_) => "invalid_sharing",
         DatabaseError::VersionConflict => "version_conflict",
         DatabaseError::InvalidOp(_) => "invalid_op",
+        DatabaseError::SyncLeaseLost => "sync_lease_lost",
         DatabaseError::Repo(_) => "repository",
     }
 }
@@ -113,10 +120,13 @@ impl From<SourceError> for RunFailure {
                 rootcause::report!("the source rate limited the run"),
             ),
             SourceError::Unavailable(cause) => failed(SyncFailure::SourceUnavailable, cause),
-            SourceError::ResumeRejected => failed(
-                SyncFailure::SourceUnavailable,
-                rootcause::report!("the source refused where the read resumed"),
-            ),
+            SourceError::ResumeRejected => RunFailure {
+                restart_scan: true,
+                ..failed(
+                    SyncFailure::SourceUnavailable,
+                    rootcause::report!("the source refused where the read resumed"),
+                )
+            },
             SourceError::Internal(cause) => failed(SyncFailure::Internal, cause),
         }
     }
@@ -151,7 +161,8 @@ struct RunColumns {
 struct Target {
     sync_id: SyncId,
     lease: Uuid,
-    receipt: EntityAccessReceipt<EditAccessLevel>,
+    database_id: DatabaseId,
+    creator: MacroUserIdStr<'static>,
     viewer: Viewer,
     table: TableId,
 }
@@ -394,8 +405,16 @@ where
                     skipped_rows: 0,
                     read_complete: true,
                     // A failed run read nothing for the scan: the next one
-                    // resumes it where the last good part stopped.
-                    scan: claimed.scan,
+                    // resumes it where the last good part stopped, unless
+                    // the source refused that point.
+                    scan: if run_failure.restart_scan {
+                        SyncScan {
+                            cursor: None,
+                            ..claimed.scan
+                        }
+                    } else {
+                        claimed.scan
+                    },
                     next_run_in: cadence(sync.source.kind()),
                 }
             }
@@ -422,27 +441,19 @@ where
         scan: SyncScan,
         columns: &mut RunColumns,
     ) -> Result<RunCounts, RunFailure> {
-        let receipt = self
-            .access
-            .edit_receipt(&sync.created_by, sync.database_id)
-            .await
-            .map_err(repository_failure)?
-            .ok_or_else(|| {
-                failed(
-                    SyncFailure::CreatorLostAccess,
-                    rootcause::report!("the sync's creator can no longer edit the database"),
-                )
-            })?;
         let target = Target {
             sync_id: sync.id,
             lease,
-            receipt,
+            database_id: sync.database_id,
+            creator: sync.created_by.clone(),
             viewer: Viewer {
                 user_id: sync.created_by.clone(),
                 acting_bot: None,
             },
             table: sync.table_id,
         };
+        // Checked before reading the source, and again before every write.
+        self.edit_receipt(&target).await?;
         let unavailable = || {
             failed(
                 SyncFailure::DatabaseUnavailable,
@@ -461,29 +472,13 @@ where
             .find(|table| table.id == sync.table_id)
             .ok_or_else(unavailable)?;
 
-        // A run with no cursor starts a new scan; one whose cursor the source
-        // refuses starts a new scan too.
-        let new_scan = SyncScan {
-            generation: scan.generation + 1,
-            clean: true,
-            cursor: None,
-        };
-        let mut scan = if scan.cursor.is_some() {
-            scan
-        } else {
-            new_scan.clone()
-        };
-        let read = match self
+        // A run with no cursor starts a scan, under the generation its claim
+        // gave it. One whose cursor the source refuses fails, and the next
+        // run starts a scan.
+        let mut scan = scan;
+        let read = self
             .read_source(&sync.created_by, sync.id, &sync.source, scan.cursor.clone())
-            .await
-        {
-            Err(SourceError::ResumeRejected) => {
-                scan = new_scan;
-                self.read_source(&sync.created_by, sync.id, &sync.source, None)
-                    .await?
-            }
-            read => read?,
-        };
+            .await?;
         let started_scan = scan.cursor.is_none();
         let ends_scan = read.resume.is_none();
         scan.clean &= read.clean;
@@ -592,6 +587,17 @@ where
                 .await?;
         }
 
+        // Rows the source still holds as written, read at a newer revision:
+        // the ledger keeps the newest revision seen, so an older read later
+        // changes nothing.
+        for revisions in planned.revisions.chunks(BATCH) {
+            self.fenced(
+                self.repository
+                    .advance_revisions(target.sync_id, target.lease, revisions)
+                    .await,
+            )?;
+        }
+
         // A scan that spans runs remembers which rows each part read, so the
         // part that ends it deletes only rows no part read.
         if !(started_scan && ends_scan) {
@@ -606,32 +612,64 @@ where
         Ok(counts)
     }
 
-    /// Apply ops to the synced table, if the run still holds its lease.
+    /// Apply ops to the synced table while the run holds its lease.
     async fn apply(&self, target: &Target, ops: Vec<DatabaseOp>) -> Result<(), RunFailure> {
-        self.try_apply(target, ops).await?.map_err(database_failure)
+        self.try_apply(target, ops, &[])
+            .await?
+            .map_err(database_failure)
     }
 
-    /// Apply ops while the run holds its lease, keeping the databases
-    /// service's answer for the caller to read.
+    /// The creator's edit access, resolved now: a creator who lost it
+    /// stops the run before its next write.
+    async fn edit_receipt(
+        &self,
+        target: &Target,
+    ) -> Result<
+        entity_access::domain::models::EntityAccessReceipt<
+            entity_access::domain::models::EditAccessLevel,
+        >,
+        RunFailure,
+    > {
+        self.access
+            .edit_receipt(&target.creator, target.database_id)
+            .await
+            .map_err(repository_failure)?
+            .ok_or_else(|| {
+                failed(
+                    SyncFailure::CreatorLostAccess,
+                    rootcause::report!("the sync's creator can no longer edit the database"),
+                )
+            })
+    }
+
+    /// Apply ops as the creator, with their access resolved for this write,
+    /// in one transaction with the lease check and the ledger record of
+    /// `written`, keeping the databases service's answer for the caller to
+    /// read.
     async fn try_apply(
         &self,
         target: &Target,
         ops: Vec<DatabaseOp>,
+        written: &[WrittenRow],
     ) -> Result<Result<(), DatabaseError>, RunFailure> {
-        // The lease is held, so the sync is neither deleted nor taken over,
-        // until the write commits.
+        let receipt = self.edit_receipt(target).await?;
         let applied = self
-            .repository
-            .while_holding(
-                target.sync_id,
-                target.lease,
-                self.tables
-                    .apply(target.receipt.clone(), target.viewer.clone(), ops),
+            .tables
+            .apply_fenced(
+                receipt,
+                target.viewer.clone(),
+                ops,
+                SyncFence {
+                    sync_id: target.sync_id,
+                    lease: target.lease,
+                    written,
+                },
             )
-            .await
-            .map_err(repository_failure)?
-            .ok_or_else(lease_lost)?;
-        Ok(applied.map(|_| ()))
+            .await;
+        match applied {
+            Err(DatabaseError::SyncLeaseLost) => Err(lease_lost()),
+            applied => Ok(applied.map(|_| ())),
+        }
     }
 
     /// A fenced repository write's answer: lost leases stop the run.
@@ -665,7 +703,8 @@ where
         Ok(Pending::Inserts(rows))
     }
 
-    /// Write rows, then record them. A row the databases service refuses
+    /// Write rows, recording them in the same transaction. A row the
+    /// databases service refuses
     /// is taken out and marked refused, and the rest are sent again; after
     /// [`REFUSALS_PER_BATCH`] refusals the rows not yet written wait for the
     /// next run. A refused insert keeps its reserved id.
@@ -676,10 +715,15 @@ where
         counts: &mut RunCounts,
     ) -> Result<(), RunFailure> {
         let mut refusals = 0;
+        let mut recorded = Vec::new();
         while rows.len() > 0 {
             let op = rows.op(target.table);
-            let error = match self.try_apply(target, vec![op]).await? {
-                Ok(()) => break,
+            let written = rows.recorded();
+            let error = match self.try_apply(target, vec![op], &written).await? {
+                Ok(()) => {
+                    recorded = written;
+                    break;
+                }
                 Err(error) => error,
             };
             let Some(index) = refused_row(&error, rows.len()) else {
@@ -705,15 +749,9 @@ where
             }
         }
 
-        let recorded = rows.recorded();
         if recorded.is_empty() {
             return Ok(());
         }
-        self.fenced(
-            self.repository
-                .record_rows(target.sync_id, target.lease, &recorded)
-                .await,
-        )?;
         match rows {
             Pending::Inserts(_) => counts.inserted += recorded.len(),
             Pending::Updates(_) => counts.updated += recorded.len(),
