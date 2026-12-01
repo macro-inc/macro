@@ -148,7 +148,7 @@ const solveWithFallback = async (
   const faux = fauxProvider({
     provider: fallbackModel.provider,
     // The default model's price per million tokens, so the budget check has a real worst case:
-    // 6 turns x (60,000 in at the cache-write price + 1,024 out) = $0.48072.
+    // 6 turns x (60,000 in at twice the input price + 1,024 out) = $0.75072.
     models: [
       {
         id: fallbackModel.id,
@@ -635,7 +635,7 @@ test.skipIf(!available)(
     await ledger.add(Temporal.PlainDate.from('2026-01-05'), {
       at: '2026-01-05T09:00:00Z',
       event: 'conversations',
-      costUsd: 49.51928,
+      costUsd: 49.24928,
     });
     const { answer, faux } = await solveWithFallback(
       [

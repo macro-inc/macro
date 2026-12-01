@@ -38,8 +38,8 @@ export const captchaConfig = ({
 }): CaptchaConfig => ({
   harnessIdFile: join(config.home, ...harnessIdPath),
   deadlineMs: 300_000,
-  // At the default model's price (input at the cache-write rate) the worst
-  // case is 6 x (60k in + 1k out), about $0.48.
+  // At the default model's price (input at its dearest, a long-lived cache
+  // write at twice input) the worst case is 6 x (60k in + 1k out), about $0.75.
   fallback: {
     model,
     timeoutMs: 60_000,

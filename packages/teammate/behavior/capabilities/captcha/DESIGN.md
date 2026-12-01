@@ -60,9 +60,9 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ harness run (relay /brain/
   puzzle's, tile's, widget's or slider's picture.
 - **Budget first.** Thinking is off for side runs; every request asks for at most 1,024 tokens out
   (in its API's own field; a model whose API isn't known here never runs) and none estimated over
-  60,000 in is sent (images at most 1,600 tokens, other text at three characters a token); with 6
-  turns and the model's catalog price that is the run's worst case (about $0.48 at the default
-  model's price, input at the cache-write rate), which the day must have room for before it
+  60,000 in is sent (images by their size at the costliest provider's rate, ASCII text at three characters a token, other characters one each, plus 1,000 for the request itself); a model that can't run with thinking off never starts; with 6
+  turns and the model's catalog price that is the run's worst case (about $0.75 at the default
+  model's price, input at its dearest: twice the input rate), which the day must have room for before it
   starts; otherwise the answer is `budgetExceeded` (`daily`), handed off as usual. Like a wake's
   check, it reads what has finished, so runs in flight can still take the day over. What a run
   spends is recorded after. `injected` also needs the token to be under 90 s old.

@@ -63,8 +63,73 @@ const verifiesCheck = new RegExp(
   'u'
 );
 /** Labels of the page's own buttons that submit its form: the calling agent's to press. */
-const submitsForm =
-  /^(continue|next|submit|confirm|proceed|done|finish|sign up|sign in|log in|register|create account)\b/u;
+const submitsFormLabels: Readonly<Record<string, readonly string[]>> = {
+  en: [
+    'continue',
+    'next',
+    'submit',
+    'confirm',
+    'proceed',
+    'done',
+    'finish',
+    'sign up',
+    'sign in',
+    'log in',
+    'register',
+    'create account',
+  ],
+  de: [
+    'weiter',
+    'fortfahren',
+    'absenden',
+    'senden',
+    'bestätigen',
+    'registrieren',
+    'anmelden',
+    'konto erstellen',
+  ],
+  es: [
+    'continuar',
+    'siguiente',
+    'enviar',
+    'confirmar',
+    'registrarse',
+    'iniciar sesión',
+    'crear cuenta',
+  ],
+  fr: [
+    'continuer',
+    'suivant',
+    'envoyer',
+    'valider',
+    'confirmer',
+    "s'inscrire",
+    'se connecter',
+    'créer un compte',
+  ],
+  it: [
+    'continua',
+    'avanti',
+    'invia',
+    'conferma',
+    'registrati',
+    'accedi',
+    'crea account',
+  ],
+  pt: [
+    'continuar',
+    'próximo',
+    'enviar',
+    'confirmar',
+    'cadastrar',
+    'entrar',
+    'criar conta',
+  ],
+};
+const submitsForm = new RegExp(
+  `^(${Object.values(submitsFormLabels).flat().map(escaped).join('|')})(\\s|\\W|$)`,
+  'u'
+);
 /** Words that make a pressable control never ours, wherever it is: deciding these is a person's. */
 const neverPress =
   /\b(buy|pay|payment|purchase|order|checkout|check out|delete|remove|cancel|unsubscribe|subscribe|subscription|transfer|send|money|donate|withdraw|close account|sign out|log ?out)\b/;
@@ -280,10 +345,15 @@ const classify = (element: unknown, given: ClassifyArguments): Classified => {
     'input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]), select, textarea:not([name$="-response"])';
   // A widget element that is none of the page's own controls, forms or
   // regions, and holds nothing pressable but the check's frames.
+  // A widget keeps its token in a hidden input of its own: that is not a control.
+  const pressablesInside = pressables.replace(
+    'input,',
+    'input:not([type="hidden"]),'
+  );
   const widgetElement = (widget: Node): boolean =>
     !widget.matches(pressables) &&
     !['FORM', 'BODY', 'MAIN', 'HTML'].includes(widget.tagName) &&
-    widget.querySelectorAll(`${pressables}, ${pageFields}`).length === 0;
+    widget.querySelectorAll(`${pressablesInside}, ${pageFields}`).length === 0;
   const textOf = (control: Node): string => short(control.textContent);
   // A captcha-named element that holds a puzzle and nothing of the page's
   // own: its buttons are image tiles or Verify-type, nothing else.
@@ -699,11 +769,13 @@ export const controlsOf = (page: Page): Controls => {
   ): Promise<boolean> => {
     try {
       const { urls, main } = await frameUrls(session);
+      // The hit test takes the document's coordinates; the press, the viewport's.
+      const { cssVisualViewport } = await session.send('Page.getLayoutMetrics');
       const { backendNodeId, frameId } = await session.send(
         'DOM.getNodeForLocation',
         {
-          x: point.x,
-          y: point.y,
+          x: Math.round(point.x + cssVisualViewport.pageX),
+          y: Math.round(point.y + cssVisualViewport.pageY),
           includeUserAgentShadowDOM: false,
           ignorePointerEventsNone: false,
         }

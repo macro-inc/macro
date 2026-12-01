@@ -196,30 +196,64 @@ export const capOutput = (
     .otherwise(() => undefined);
 };
 
-/** Tokens one image costs at most, whatever its size. */
-const imageTokens = 1_600;
+/** Tokens an image of unknown size is counted at: a large one, at the costliest provider's rate. */
+const unknownImageTokens = 6_000;
+/** What a request carries beyond its messages: the tool-use system prompt and the tools' schemas. */
+const requestOverheadTokens = 1_000;
 
 /**
- * A request's input tokens, estimated from its size: an image (a long
- * base64 string) at most {@link imageTokens}, everything else at three
- * characters a token, which over-counts most text.
+ * An image's tokens at the costliest of the providers' rates: by area
+ * (750 pixels a token), by 512-pixel tile (170 each, plus 85), or by
+ * 768-pixel tile (258 each). Read from a PNG's header; any other image is
+ * counted large.
+ */
+const imageTokensOf = (base64: string): number => {
+  const bytes = Buffer.from(base64.slice(0, 64), 'base64');
+  const png =
+    bytes.length >= 24 &&
+    bytes[0] === 0x89 &&
+    bytes.toString('latin1', 1, 4) === 'PNG';
+  if (!png) return unknownImageTokens;
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  return Math.max(
+    Math.ceil((width * height) / 750),
+    85 + 170 * Math.ceil(width / 512) * Math.ceil(height / 512),
+    258 * Math.ceil(width / 768) * Math.ceil(height / 768)
+  );
+};
+
+/**
+ * A request's input tokens, estimated from its size: each image by its
+ * dimensions, other ASCII text at three characters a token, any other
+ * character a token of its own, and the request's own overhead.
  */
 export const estimatedTokens = (payload: unknown): number => {
-  let images = 0;
+  let imageTokens = 0;
   const text = JSON.stringify(payload ?? null, (key, value: unknown) => {
     // An image's bytes: a data URL, or base64 under a `data` key (Messages' and Gemini's shape).
-    if (
-      typeof value === 'string' &&
-      value.length > 1_000 &&
-      (value.startsWith('data:image/') ||
-        (key === 'data' && /^[A-Za-z0-9+/=]+$/.test(value)))
-    ) {
-      images += 1;
-      return '';
+    if (typeof value === 'string' && value.length > 1_000) {
+      const base64 = value.startsWith('data:image/')
+        ? value.slice(value.indexOf(',') + 1)
+        : key === 'data' && /^[A-Za-z0-9+/=]+$/.test(value)
+          ? value
+          : undefined;
+      if (base64 !== undefined) {
+        imageTokens += imageTokensOf(base64);
+        return '';
+      }
     }
     return value;
   });
-  return Math.ceil(text.length / 3) + images * imageTokens;
+  let wide = 0;
+  for (const character of text)
+    if ((character.codePointAt(0) ?? 0) > 0x7f) wide += 1;
+  return (
+    Math.ceil((text.length - wide) / 3) +
+    wide +
+    imageTokens +
+    requestOverheadTokens
+  );
 };
 
 /**
@@ -261,7 +295,8 @@ export const sideRuns = ({
     const { api, cost } = cataloged;
     const worstCaseUsd =
       (call.maxTurns *
-        (call.inputCeilingTokens * Math.max(cost.input, cost.cacheWrite) +
+        // Input at the dearest it can be billed: a long-lived cache write.
+        (call.inputCeilingTokens * Math.max(cost.cacheWrite, 2 * cost.input) +
           call.maxOutputTokens * cost.output)) /
       1_000_000;
     if ((await room()) + 1e-6 < worstCaseUsd)
@@ -312,6 +347,11 @@ export const sideRuns = ({
         // Thinking would share the answer's token cap, and a capped answer can't hold it.
         thinking: 'off',
       });
+      // A model that can't turn thinking off would spend its capped answers thinking: it never runs.
+      if (session.thinkingLevel !== 'off')
+        throw new Error(
+          `side run: ${modelName(call.model)} can't run with thinking off`
+        );
       if (stopped === undefined) await session.prompt(call.prompt);
       const end: SideRunEnd =
         stopped ??
