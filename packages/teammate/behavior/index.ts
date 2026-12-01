@@ -17,6 +17,7 @@ import { captchaContext } from './capabilities/captcha/context.ts';
 import { captchaCapabilities } from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
+import { computerContext } from './capabilities/computer/context.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
@@ -40,12 +41,18 @@ import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { steerContext, steerPorts } from './capabilities/steer/context.ts';
+import {
+  type SteerNeeds,
+  steerCapabilities,
+} from './capabilities/steer/index.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
+import { computerHandlers } from './events/handlers/computer.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
@@ -53,8 +60,10 @@ import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { showJobs, steerHandlers } from './events/handlers/steer.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
+import { computerSources } from './events/sources/computer.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -75,6 +84,8 @@ export const assistant = (
   // Outgoing chat checks the agent's own function names, known once the
   // catalog below is built.
   let functionNames: readonly string[] = [];
+  // Notes for running wakes, and which wakes run, on the agent's disk.
+  const steer = steerContext(steerPorts(base));
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -132,10 +143,14 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  // Take-overs and hand-backs of the agent's screen, from the harness.
+  const computer = computerContext(base);
+  const computerEvents = computerSources({ ...base, ...computer.decorations });
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
     .use(failureHandlers())
+    .use(steer)
     .use(scheduled)
     .use(chat)
     .use(chatEvents)
@@ -167,11 +182,21 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(steerCapabilities)
+    .use(steerHandlers())
+    .use(computer)
+    .use(computerEvents)
+    .use(computerHandlers(computerEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
-        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
-      >([showIdentity, showTasks, showPeople, noteAccess])
+        Base &
+          LaterContext &
+          PeopleContext &
+          ChatContext &
+          SecretsNeeds &
+          SteerNeeds
+      >([showIdentity, showTasks, showJobs, showPeople, noteAccess])
     );
   // The agent's own capabilities join the catalog beside the package's.
   const withOwn = unclaimed(built.capabilities, own).reduce(

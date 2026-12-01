@@ -9,6 +9,9 @@ import {
   agentTelemetryId,
   telemetryEnvironment,
 } from '../../context/telemetry.ts';
+import { spans as computerSpans } from '../computer/config.ts';
+import { tellRunning } from '../computer/notify.ts';
+import type { SteerPorts } from '../steer/context.ts';
 import { endRun, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import type { Recorded } from './mcp.ts';
@@ -18,7 +21,41 @@ import { findChallenge, type Outcome } from './solve.ts';
 type Needs = Pick<
   CaptchaContext,
   'captcha' | 'shell' | 'sandbox' | 'join' | 'relay' | 'macro' | 'trace'
-> & { readonly config: Pick<CaptchaContext['config'], 'me'> };
+> & {
+  readonly config: Pick<CaptchaContext['config'], 'me'>;
+  /** The other runs working now, told while the solver has the browser. */
+  readonly steer: Pick<SteerPorts, 'running' | 'notes' | 'wakeId'>;
+  readonly clock: { readonly now: () => Temporal.Instant };
+};
+
+/** Tells every other run working now that the solver took or gave back the browser; never fails a solve. */
+const tellOthers = (
+  needs: Needs,
+  event:
+    | { readonly name: 'computer.solver.started'; readonly solveId: string }
+    | {
+        readonly name: 'computer.solver.ended';
+        readonly solveId: string;
+        readonly outcome: string;
+      }
+): Promise<void> =>
+  needs
+    .trace(computerSpans.solver, async (span) => {
+      span.set('agent.computer.event', event.name);
+      const except = needs.steer.wakeId();
+      const traceparent = span.traceparent();
+      const { told, failed } = await tellRunning(
+        needs.steer,
+        { ...event, at: needs.clock.now().toString() },
+        {
+          ...(except === undefined ? {} : { except }),
+          ...(traceparent === undefined ? {} : { traceparent }),
+        }
+      );
+      span.set('agent.computer.told', told);
+      if (failed > 0) span.set('agent.computer.not_told', failed);
+    })
+    .catch(() => undefined);
 
 export type SolveCaptchaResult =
   | Outcome
@@ -204,14 +241,24 @@ export const solveCaptcha = (
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
+    await tellOthers(needs, {
+      name: 'computer.solver.started',
+      solveId: leaseId,
+    });
+    let outcome = 'failed';
     try {
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
-      if (run.outcome !== 'started') return await answer(run);
+      if (run.outcome !== 'started') {
+        outcome = run.outcome;
+        return await answer(run);
+      }
       try {
-        return await answer(await runSolver(needs, run.runId));
+        const solved = await answer(await runSolver(needs, run.runId));
+        outcome = solved.outcome;
+        return solved;
       } finally {
         // A failure to end it only delays the next run until the run expires.
         await needs.trace('captcha.end_run', async () =>
@@ -223,6 +270,11 @@ export const solveCaptcha = (
       }
     } finally {
       await needs.captcha.driving.release(leaseId);
+      await tellOthers(needs, {
+        name: 'computer.solver.ended',
+        solveId: leaseId,
+        outcome,
+      });
     }
   });
 
@@ -239,5 +291,6 @@ Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupporte
   functions: { solveCaptcha },
 });
 
-export const captchaCapabilities =
-  behavior<CaptchaContext>().capability(captchaModule);
+export const captchaCapabilities = behavior<
+  CaptchaContext & { readonly steer: SteerPorts }
+>().capability(captchaModule);

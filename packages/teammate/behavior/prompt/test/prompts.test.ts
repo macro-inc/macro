@@ -7,7 +7,12 @@ import {
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
-import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  rescueTask,
+} from '../../capabilities/chat/prompt.ts';
+import { renderEvent } from '../../capabilities/computer/events.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
@@ -21,6 +26,13 @@ import {
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { renderNotes } from '../../capabilities/steer/deliver.ts';
+import {
+  jobsSection,
+  orphanedWork,
+  steeredNote,
+} from '../../capabilities/steer/index.ts';
+import { handedBackRequest } from '../../events/handlers/computer.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -241,6 +253,110 @@ test('side models', () => {
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
+
+test('notes for a running wake', () => {
+  expect(
+    renderNotes([
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: 'A message about this task: use the work email.',
+      },
+      {
+        id: 'note-2',
+        kind: 'computer',
+        at: '2026-11-30T12:01:00Z',
+        text: 'Your owner drove your screen.',
+      },
+    ])
+  ).toMatchSnapshot('notes');
+  expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
+    'passed on'
+  );
+  expect(
+    jobsSection([
+      {
+        wakeId: 'wake-1',
+        event: 'schedules',
+        startedAt: '2026-11-30T12:00:00Z',
+        job: { taskId: 'later-1', label: 'sign up for Slack' },
+      },
+    ])
+  ).toMatchSnapshot('tasks running now');
+  expect(
+    orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: steeredNote('Owner: "use the work email instead"'),
+      },
+    ])
+  ).toMatchSnapshot('messages its run never read');
+  expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
+});
+
+test('computer events', () => {
+  const handBack = {
+    name: 'computer.screen.handBack' as const,
+    driverName: 'Owner',
+    startedAt: '2026-11-30T12:00:00Z',
+    endedAt: '2026-11-30T12:03:00Z',
+    note: 'I cleared the check: carry on.',
+    reason: 'handBack' as const,
+  };
+  expect(
+    [
+      renderEvent({
+        name: 'computer.screen.takeOver',
+        driverName: 'Owner',
+        startedAt: '2026-11-30T12:00:00Z',
+      }),
+      renderEvent(handBack),
+      renderEvent({ ...handBack, note: null, reason: 'lapsed' }),
+      renderEvent({
+        name: 'computer.solver.started',
+        solveId: 's1',
+        at: '2026-11-30T12:00:00Z',
+      }),
+      renderEvent({
+        ...handBack,
+        driverName: null,
+        note: null,
+        reason: 'idle',
+      }),
+      renderEvent({
+        ...handBack,
+        note: null,
+        reason: 'disconnected',
+      }),
+      renderEvent({
+        name: 'computer.browser.dialog',
+        type: 'confirm',
+        message: 'Leave this page?',
+      }),
+      renderEvent({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: 'https://example.com/signup',
+      }),
+      renderEvent({
+        name: 'computer.browser.download',
+        change: 'saved',
+        file: 'invoice.pdf',
+        path: '/home/agent/Downloads/invoice.pdf',
+      }),
+      renderEvent({
+        name: 'computer.solver.ended',
+        solveId: 's1',
+        at: '2026-11-30T12:01:00Z',
+        outcome: 'solved',
+      }),
+    ].join('\n\n')
+  ).toMatchSnapshot('notes');
+  expect(handedBackRequest(handBack)).toMatchSnapshot('hand-back wake');
+});
 
 test('charter', () => {
   expect(charter(standing)).toMatchSnapshot('new teammate');

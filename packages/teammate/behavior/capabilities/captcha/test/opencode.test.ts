@@ -17,6 +17,29 @@ import { solveCaptcha } from '../index.ts';
 import { withCurrentPage } from '../page.ts';
 import { standInRunId, startFixture } from './fixture.ts';
 
+/** No other run working: the solver has nobody to tell. */
+const noOthers = {
+  running: {
+    started: async () => {},
+    ended: async () => {},
+    all: async () => [],
+    job: async () => undefined,
+    reset: async () => 0,
+  },
+  notes: {
+    add: async () => {
+      throw new Error('nobody to tell');
+    },
+    take: async () => [],
+    status: async () => 'taken' as const,
+    orphan: async () => 0,
+    claimOrphan: async () => false,
+    orphans: async () => [],
+    reset: async () => 0,
+  },
+  wakeId: () => undefined,
+};
+
 const available =
   Bun.which('chromium') !== null && Bun.which('opencode') !== null;
 const port = 9439;
@@ -95,6 +118,8 @@ test.skipIf(!available)(
         macro: () =>
           Promise.reject(new Error('no screen link is needed when solved')),
         trace: passthrough,
+        steer: noOthers,
+        clock: { now: () => Temporal.Instant.from('2026-12-01T10:00:00Z') },
       },
       { reason: 'signing in to the shop' }
     );

@@ -1,0 +1,2 @@
+They said:
+{{note}}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   constantTimeEqual,
+  longPoll,
   relayHandler,
   type SocketTarget,
   socketTarget,
@@ -211,6 +212,46 @@ describe('relayHandler: brain routes', () => {
       none.status,
     ]).toEqual([404, 404, 405, 401, 404]);
     expect(macro.seen).toEqual([]);
+  });
+  test('the agent pulls its computer events with GET, query kept, and acknowledges them with POST', async () => {
+    const macro = upstream();
+    const relay = brainHandler(macro.fetch);
+    const pulled = await relay(
+      new Request('http://127.0.0.1:1/brain/computer/events?wait_ms=8000', {
+        headers: { authorization: `Bearer ${capability}` },
+      })
+    );
+    const acked = await relay(
+      new Request('http://127.0.0.1:1/brain/computer/events/ack', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}` },
+        body: JSON.stringify({ ids: [] }),
+      })
+    );
+    const posted = await relay(
+      new Request('http://127.0.0.1:1/brain/computer/events', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${capability}` },
+      })
+    );
+    const readAck = await relay(
+      new Request('http://127.0.0.1:1/brain/computer/events/ack', {
+        headers: { authorization: `Bearer ${capability}` },
+      })
+    );
+    expect([
+      pulled.status,
+      acked.status,
+      posted.status,
+      readAck.status,
+    ]).toEqual([201, 201, 405, 405]);
+    expect(macro.seen.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      'GET https://egress.example/brain/computer/events?wait_ms=8000',
+      'POST https://egress.example/brain/computer/events/ack',
+    ]);
+    expect(macro.seen[0]?.headers.get('authorization')).toBe(
+      `Bearer ${apiKey}`
+    );
   });
 });
 
@@ -610,4 +651,25 @@ describe('startRelay sockets', () => {
       harness.stop(true);
     }
   });
+});
+
+test('only the computer events poll is a long poll the relay keeps open', () => {
+  expect(
+    longPoll(
+      new Request('http://127.0.0.1:1/brain/computer/events?wait_ms=25000')
+    )
+  ).toBe(true);
+  expect(
+    longPoll(
+      new Request('http://127.0.0.1:1/brain/computer/events', {
+        method: 'POST',
+      })
+    )
+  ).toBe(false);
+  expect(
+    longPoll(new Request('http://127.0.0.1:1/brain/computer/events/ack'))
+  ).toBe(false);
+  expect(longPoll(new Request('http://127.0.0.1:1/dss/computer/events'))).toBe(
+    false
+  );
 });

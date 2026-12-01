@@ -124,6 +124,8 @@ const forwardAnthropic = async ({
   }
 };
 
+const brainPrefix = 'brain';
+
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
  * solver's runs, its model (Kimi on Fireworks) and its solves. The harness
@@ -135,9 +137,24 @@ export const brainRoutes = [
   /^captcha\/runs$/,
   /^captcha\/runs\/[0-9a-f-]{36}\/end$/,
   /^captcha\/solve$/,
+  /^computer\/events\/ack$/,
 ] as const;
 
-const brainPrefix = 'brain';
+/**
+ * The brain routes read with GET, query and all: the agent's own process
+ * pulls its computer events (take-over, hand-back) in a long poll.
+ */
+export const brainReadRoutes = [/^computer\/events$/] as const;
+
+/** A long poll the relay must not cut for being quiet: a brain read route. */
+export const longPoll = (request: Request): boolean => {
+  const [, first = '', ...rest] = new URL(request.url).pathname.split('/');
+  return (
+    request.method === 'GET' &&
+    first === brainPrefix &&
+    brainReadRoutes.some((known) => known.test(rest.join('/')))
+  );
+};
 
 /** A request to one of `brainRoutes`, on with the agent's key as the bearer token. */
 const forwardBrain = async ({
@@ -160,12 +177,15 @@ const forwardBrain = async ({
   if (!equal(bearer(request), capability))
     return refuse(401, 'the relay needs its capability');
   const path = url.pathname.split('/').slice(2).join('/');
-  const route = brainRoutes.some((known) => known.test(path))
-    ? path
-    : undefined;
+  const read = brainReadRoutes.some((known) => known.test(path));
+  const route =
+    read || brainRoutes.some((known) => known.test(path)) ? path : undefined;
   if (route === undefined || brain === undefined)
     return refuse(404, 'the relay has no address for that path');
-  if (request.method !== 'POST') return refuse(405, 'a brain route takes POST');
+  if (read && request.method !== 'GET')
+    return refuse(405, 'that brain route takes GET');
+  if (!read && request.method !== 'POST')
+    return refuse(405, 'a brain route takes POST');
   const headers = new Headers();
   for (const [name, value] of request.headers)
     if (
@@ -177,12 +197,17 @@ const forwardBrain = async ({
   headers.set('authorization', `Bearer ${apiKey}`);
   try {
     return await send(
-      new Request(`${brain.replace(/\/+$/, '')}/${route}`, {
-        method: 'POST',
-        headers,
-        body: await request.arrayBuffer(),
-        redirect: 'manual',
-      })
+      new Request(
+        `${brain.replace(/\/+$/, '')}/${route}${read ? url.search : ''}`,
+        read
+          ? { method: 'GET', headers, redirect: 'manual' }
+          : {
+              method: 'POST',
+              headers,
+              body: await request.arrayBuffer(),
+              redirect: 'manual',
+            }
+      )
     );
   } catch {
     return refuse(502, "the relay couldn't reach the brain gateway");
@@ -402,6 +427,8 @@ export const startRelay = ({
     hostname: loopback,
     port: 0,
     fetch: (request, server) => {
+      // A long poll waits quietly for up to its own bound: Bun's idle timeout (10 s) would cut it.
+      if (longPoll(request)) server.timeout(request, 0);
       if (!isUpgrade(request)) return http(request);
       const target = socket(request);
       if (target instanceof Response) return target;

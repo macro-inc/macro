@@ -12,6 +12,29 @@ import { driverPorts } from '../../browser/driver.ts';
 import { solveCaptcha } from '../index.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
+/** No other run working: the solver has nobody to tell. */
+const noOthers = {
+  running: {
+    started: async () => {},
+    ended: async () => {},
+    all: async () => [],
+    job: async () => undefined,
+    reset: async () => 0,
+  },
+  notes: {
+    add: async () => {
+      throw new Error('nobody to tell');
+    },
+    take: async () => [],
+    status: async () => 'taken' as const,
+    orphan: async () => 0,
+    claimOrphan: async () => false,
+    orphans: async () => [],
+    reset: async () => 0,
+  },
+  wakeId: () => undefined,
+};
+
 const fixture = startFixture({
   solve: () => ({
     outcome: 'solved',
@@ -82,6 +105,8 @@ const solveWith = async (during: (advisory: string) => Promise<void>) => {
         Promise.resolve({ url: fixture.origin, token: 'relay-capability' }),
       macro: () => Promise.reject(new Error('no web app in this test')),
       trace: passthrough,
+      steer: noOthers,
+      clock: { now: () => Temporal.Instant.from('2026-12-01T10:00:00Z') },
     },
     { reason: 'signing in to the shop' }
   );

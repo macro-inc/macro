@@ -38,6 +38,7 @@ Every non-call wake is one Claude Agent SDK `query`
 | 5 | `AGENT.md`, the charter, read from disk at boot | `cli.ts:181`, `context/config.ts:75` | the teammate's repo | 2,300 |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
+| 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
 
@@ -65,7 +66,19 @@ Per-function docs reach the model only on demand, through
 | Handed-over task (`doLater`, call `hand_off`) | `schedules` | "You handed yourself this task earlier…" + task + where to report | `capabilities/later/index.ts:36` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake | `schedules` (`introduce`) | `introduce`: DM your owner, say you're new, ask what to take on | `identity/prompt.ts:39`, scheduled by `events/handlers/identity.ts:27` | 70 |
+| Hand-back with a note, no task running | `computerEvents` | `handedBackRequest` (`capabilities/computer/handed-back-wake.md`) + the hand-back note | `events/handlers/computer.ts` | 60 + note |
+| Messages a task's run never read | task schedule | `orphanedWork` (`capabilities/steer/orphaned-task.md`), wrapped as a task | `events/handlers/steer.ts` | 50 + messages |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+
+Mid-run notes: a running wake is shown the notes left for it (a message
+about its job, a change to its computer) after each tool call, as the
+hook's `additionalContext`: `renderNotes` (`capabilities/steer/notes.md`,
+`note.md`; `capabilities/steer/deliver.ts`), called from `agent/claude.ts`. A script reads the same notes with
+`checkMessages`; a reply run passes a message on to a running task with
+`steerJob` (`steered.md`), and every wake lists the tasks running now
+(`jobs.md`, `events/handlers/steer.ts`). Messages passed on to a task whose
+run ended before reading them are answered by a task of their own
+(`orphaned-task.md`, `answerOrphans` in `events/handlers/steer.ts`).
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
@@ -319,7 +332,7 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 |---|---|---|
 | muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
 | Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
-| Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
+| Gateway-spliced screen notices | done: the runtime pulls take-over and hand-back as its own `computer.*` events (`GET /brain/computer/events`), and every running wake gets a note (`capabilities/computer/*.md`); it no longer marks its model requests `x-macro-agent-loop`, so the gateway stops rewriting them | `events/sources/computer.ts`, `events/handlers/computer.ts`; gateway removal: `anthropic_gateway/screen_notices.rs` (separate PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `claude.ts` |
 
 ### Wording fixes (status after the wording PR)
