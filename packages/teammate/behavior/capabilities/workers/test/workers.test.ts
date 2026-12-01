@@ -1,7 +1,7 @@
 // Starting, following, telling and stopping coding workers, against a fake Macro.
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
-import { maxLive } from '../config.ts';
+import { coderBotId, maxLive } from '../config.ts';
 import {
   answerWorker,
   listWorkers,
@@ -279,4 +279,62 @@ test("what a worker's turn is blocked on is read off its folded log", () => {
       fields: [],
     },
   ]);
+});
+
+test("a worker runs on Macro's coding agent, or on the agent's own computer when it has one", async () => {
+  const { context, sessions, computer, tasks } = rig();
+  const first = await startWorker(context, asked);
+  expect(sessions.get(first.sessionId)?.bot).toBe(coderBotId);
+  const other = task({
+    id: '0190aaaa-0000-7000-8000-000000000003',
+    slug: 'DB-247',
+  });
+  tasks.set(other.id, other);
+  await expect(
+    startWorker(context, { ...asked, task: other.id, on: 'computer' })
+  ).rejects.toThrow('your computer has no coding agent');
+  computer.coder = { kind: 'offline' };
+  await expect(
+    startWorker(context, { ...asked, task: other.id, on: 'computer' })
+  ).rejects.toThrow("isn't reachable now");
+  const bot = '0190cccc-0000-7000-8000-000000000001';
+  computer.coder = { kind: 'ready', bot };
+  const second = await startWorker(context, {
+    ...asked,
+    task: other.id,
+    on: 'computer',
+  });
+  expect(sessions.get(second.sessionId)?.bot).toBe(bot);
+  expect(
+    (await listWorkers(context)).map(({ name, on }) => [name, on])
+  ).toEqual([
+    ['DB-245 login redirect', 'macro'],
+    ['DB-247 login redirect', 'computer'],
+  ]);
+});
+
+test("your computer runs one worker at a time; Macro's runs two", async () => {
+  const { context, computer, tasks } = rig();
+  computer.coder = {
+    kind: 'ready',
+    bot: '0190cccc-0000-7000-8000-000000000001',
+  };
+  const ids = [
+    '0190aaaa-0000-7000-8000-000000000011',
+    '0190aaaa-0000-7000-8000-000000000012',
+  ];
+  for (const [index, id] of ids.entries())
+    tasks.set(id, task({ id, slug: `DB-${400 + index}` }));
+  await startWorker(context, { ...asked, task: ids[0] ?? '', on: 'computer' });
+  await expect(
+    startWorker(context, { ...asked, task: ids[1] ?? '', on: 'computer' })
+  ).rejects.toThrow('already running on your computer');
+  await startWorker(context, { ...asked, task: ids[1] ?? '' });
+});
+
+test('a server error on a start is looked up, not taken as final', async () => {
+  const { context, sessions, failures } = rig();
+  failures.create = 'made-5xx';
+  const started = await startWorker(context, asked);
+  expect(sessions.get(started.sessionId)?.registered).toBe(true);
 });

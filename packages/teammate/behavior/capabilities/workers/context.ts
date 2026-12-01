@@ -6,7 +6,7 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import type { Base } from '../../context/index.ts';
-import { coderBotId, owner, watchEvery, watchSchedule } from './config.ts';
+import { owner, watchEvery, watchSchedule } from './config.ts';
 import type { WorkersPorts } from './index.ts';
 import { sdkCoding } from './macro.ts';
 import { diskRecords } from './records.ts';
@@ -37,11 +37,17 @@ export const watching = (
 };
 
 export const workersContext = (
-  { macro, disk, join, state }: Pick<Base, 'macro' | 'disk' | 'join' | 'state'>,
+  {
+    macro,
+    disk,
+    join,
+    state,
+    config,
+  }: Pick<Base, 'macro' | 'disk' | 'join' | 'state' | 'config'>,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
 ) => {
   const workers: WorkersPorts = {
-    coding: sdkCoding({ macro, coderBotId }),
+    coding: sdkCoding({ macro, me: () => config.me }),
     records: diskRecords({
       disk,
       join,

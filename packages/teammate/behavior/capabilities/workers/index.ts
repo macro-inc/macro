@@ -14,10 +14,21 @@ import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import type { Config } from '../../context/config.ts';
 import type { Log } from '../../context/log.ts';
 import { fill } from '../../prompt/fill.ts';
-import { confirm, endedMark, logStream, maxLive } from './config.ts';
+import {
+  coderBotId,
+  confirm,
+  endedMark,
+  logStream,
+  maxLive,
+} from './config.ts';
 import { refusal, type WorkerStatus, workerName } from './decide.ts';
 import { look } from './look.ts';
-import { type Answer, type Coding, httpStatus } from './macro.ts';
+import {
+  type Answer,
+  type Coding,
+  httpStatus,
+  type OwnCoder,
+} from './macro.ts';
 import type { Records, WorkerRecord } from './records.ts';
 import workerText from './worker.md' with { type: 'text' };
 
@@ -42,9 +53,37 @@ export type WorkersContext = {
   readonly trace: Trace;
 };
 
+/** Where a worker runs: Macro's coding agent, or the agent's own on its computer. */
+export type WorkerTarget = 'macro' | 'computer';
+
+/** The coding agent each target is now, or why there is none. */
+const targets: Readonly<
+  Record<WorkerTarget, (coding: Coding) => Promise<OwnCoder>>
+> = {
+  macro: async () => ({ kind: 'ready', bot: coderBotId }),
+  computer: (coding) => coding.ownCoder(),
+};
+
+/** Why a worker can't start on your computer, as said to you. */
+const noTarget: Readonly<Record<Exclude<OwnCoder['kind'], 'ready'>, string>> = {
+  none: "your computer has no coding agent: only a Large or XL computer has one, once it is ready. Start the worker on Macro's instead (on: 'macro')",
+  offline:
+    "your computer's coding agent isn't reachable now (the computer is asleep, restarting or offline): try again later, or start the worker on Macro's (on: 'macro')",
+};
+
+/**
+ * Two workers on your computer would share its one workspace, so it runs
+ * one at a time; Macro's runs each in a sandbox of its own.
+ */
+const maxLiveOn: Readonly<Record<WorkerTarget, number>> = {
+  macro: maxLive,
+  computer: 1,
+};
+
 /** A worker as the agent sees it. */
 export type Worker = {
   readonly name: string;
+  readonly on: WorkerTarget;
   readonly taskId: string;
   readonly sessionUrl: string;
   readonly startedAt: string;
@@ -129,6 +168,11 @@ const outcome = async (
  * what to do, in which repository, what you found, and what done looks
  * like, and name the repository by its GitHub URL in it.
  *
+ * `on` is where it runs: `macro` (the default), Macro's coding agent in a
+ * sandbox of its own; or `computer`, your own coding agent on your
+ * computer, as a user that can't read your files, which only a Large or
+ * XL computer has.
+ *
  * You are told when a worker asks something, stalls, finishes a turn or
  * ends. At most two run at once, and one per task. `warnings` lists what
  * didn't happen after it started (it runs anyway): do those yourself.
@@ -139,6 +183,7 @@ export const startWorker = (
     readonly task: string;
     readonly label: string;
     readonly prompt: string;
+    readonly on?: WorkerTarget;
   }
 ): Promise<{
   readonly name: string;
@@ -151,6 +196,26 @@ export const startWorker = (
     const { workers, config, clock } = context;
     const label = nonEmpty('label', asked.label);
     const prompt = nonEmpty('prompt', asked.prompt);
+    const on = asked.on ?? 'macro';
+    span.set('worker.on', on);
+    const target = await targets[on](workers.coding).catch(
+      async (error: unknown) => {
+        await outcome(context, span, {
+          op: 'start',
+          outcome: 'failed',
+          error: errorName(error),
+        });
+        throw error;
+      }
+    );
+    if (target.kind !== 'ready') {
+      await outcome(context, span, {
+        op: 'start',
+        outcome: `no_target_${target.kind}`,
+      });
+      throw new Error(noTarget[target.kind]);
+    }
+    const bot = target.bot;
     const [task, live, records] = await Promise.all([
       workers.coding.task(nonEmpty('task', asked.task)),
       workers.coding.live(),
@@ -158,15 +223,24 @@ export const startWorker = (
     ]);
     span.set('task.id', task.id);
     const running = new Set(live);
-    const refused = refusal({
-      task,
-      me: config.me,
-      live: running.size,
-      maxLive,
-      busy: records.some(
-        ({ taskId, sessionId }) => taskId === task.id && running.has(sessionId)
-      ),
-    });
+    const refused =
+      refusal({
+        task,
+        me: config.me,
+        live: running.size,
+        maxLive,
+        busy: records.some(
+          ({ taskId, sessionId }) =>
+            taskId === task.id && running.has(sessionId)
+        ),
+      }) ??
+      // Your computer runs one worker at a time.
+      (records.filter(
+        (record) =>
+          (record.on ?? 'macro') === on && running.has(record.sessionId)
+      ).length >= maxLiveOn[on]
+        ? `a worker is already running on your computer, the most it runs at once: wait for it, or start this one on Macro's (on: 'macro')`
+        : undefined);
     if (refused !== undefined) {
       await outcome(context, span, { op: 'start', outcome: 'refused' });
       throw new Error(refused);
@@ -178,6 +252,7 @@ export const startWorker = (
       name,
       sessionId,
       taskId: task.id,
+      on,
       startedAt: isoText(clock.now()),
       ...(span.traceparent() === undefined
         ? {}
@@ -186,6 +261,7 @@ export const startWorker = (
     const failed = await workers.coding
       .create({
         sessionId,
+        bot,
         prompt: workerPrompt({
           teammate: config.identity.name,
           task: JSON.stringify(task.name),
@@ -201,8 +277,11 @@ export const startWorker = (
       // A refusal is an answer: nothing started. A lost answer is not
       // necessarily a lost start: never start again before knowing, or one
       // task gets two workers.
+      // A server error (or a runtime that didn't answer in time) may still
+      // start it, so only a client error is final.
+      const status = httpStatus(failed);
       const known =
-        httpStatus(failed) === undefined
+        status === undefined || status >= 500
           ? await startedAfterAll(context, sessionId)
           : 'not started';
       if (known === 'not started') {
@@ -327,6 +406,7 @@ export const listWorkers = async (
         : [
             (async () => ({
               name: record.name,
+              on: record.on ?? 'macro',
               taskId: record.taskId,
               sessionUrl: await workers.coding.sessionUrl(record.sessionId),
               startedAt: record.startedAt,

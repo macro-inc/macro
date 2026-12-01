@@ -87,6 +87,13 @@ export type Answer =
     }
   | { readonly kind: 'decline' };
 
+/** The agent's own coding agent on its computer, and whether it can start a session now. */
+export type OwnCoder =
+  | { readonly kind: 'none' }
+  /** The computer is asleep, restarting or offline. */
+  | { readonly kind: 'offline' }
+  | { readonly kind: 'ready'; readonly bot: string };
+
 export type Coding = {
   readonly task: (taskId: string) => Promise<TaskFacts>;
   /** The sessions registered as the agent's work now, by id. */
@@ -99,7 +106,14 @@ export type Coding = {
   readonly create: (start: {
     readonly sessionId: string;
     readonly prompt: string;
+    /** The coding agent: Macro Coder, or the agent's own on its computer. */
+    readonly bot: string;
   }) => Promise<void>;
+  /**
+   * The agent's own coding agent on its own computer: only Large and XL
+   * computers have one, once macrod runs sessions apart from the agent.
+   */
+  readonly ownCoder: () => Promise<OwnCoder>;
   /** Whether a session with this id exists. Throws when that can't be told. */
   readonly exists: (sessionId: string) => Promise<boolean>;
   /**
@@ -250,6 +264,30 @@ export const pendingOf = (messages: unknown): readonly Pending[] =>
     })
   );
 
+/** The runtime of a coding agent on a registered machine, such as the agent's computer. */
+const macrodHarness = 'macrod';
+
+const OwnAgents = z.array(
+  z.object({
+    bot: z.object({
+      id: z.string(),
+      owner: z
+        .union([
+          z.object({ type: z.literal('user'), user_id: z.string() }),
+          z.object({ type: z.literal('team'), team_id: z.string() }),
+        ])
+        .nullish(),
+    }),
+    harness: z.string(),
+    harness_id: z.string().nullish(),
+    is_coding: z.boolean(),
+  })
+);
+
+const OwnHarnesses = z.array(
+  z.object({ id: z.string(), team_agent_user_id: z.string().nullish() })
+);
+
 const References = z.array(z.object({ entity_id: z.string() }));
 
 /** The assignees' ids, from a task's properties. */
@@ -274,10 +312,11 @@ const assigneesOf = (
 /** Coding sessions and tasks through the SDK, as the agent's own account. */
 export const sdkCoding = ({
   macro,
-  coderBotId,
+  me,
 }: {
   readonly macro: () => Promise<Macro>;
-  readonly coderBotId: string;
+  /** The agent's own Macro id: the owner of its computer's coding agent. */
+  readonly me: () => string;
 }): Coding => {
   const session = async (sessionId: string) =>
     (await macro()).agentSessions.byId(sessionId);
@@ -304,7 +343,37 @@ export const sdkCoding = ({
       (await (await macro()).agentSessions.registeredWork()).map(
         ({ session }) => session.id
       ),
-    create: async ({ sessionId, prompt }) => {
+    ownCoder: async () => {
+      const client = await macro();
+      const [harnesses, listed, available] = await Promise.all([
+        client._client.storage.listHarnesses(),
+        client._client.storage.listAgents(),
+        client.agents.coding(),
+      ]);
+      if (harnesses.error !== undefined || listed.error !== undefined)
+        throw new Error(
+          `reading your computer and agents failed (HTTP ${harnesses.response?.status ?? listed.response?.status ?? 'no answer'})`
+        );
+      // The agent's own computer is the harness Macro marks as its; an agent
+      // it owns on anyone else's machine is not a place to run its work.
+      const computer = OwnHarnesses.parse(harnesses.data).find(
+        ({ team_agent_user_id }) => team_agent_user_id === me()
+      );
+      if (computer === undefined) return { kind: 'none' };
+      const coder = OwnAgents.parse(listed.data).find(
+        ({ bot, harness, harness_id, is_coding }) =>
+          is_coding &&
+          harness === macrodHarness &&
+          harness_id === computer.id &&
+          bot.owner?.type === 'user' &&
+          bot.owner.user_id === me()
+      );
+      if (coder === undefined) return { kind: 'none' };
+      return available.some(({ agent }) => agent.id === coder.bot.id)
+        ? { kind: 'ready', bot: coder.bot.id }
+        : { kind: 'offline' };
+    },
+    create: async ({ sessionId, prompt, bot }) => {
       // The SDK's createManaged mints no id of its own; the endpoint takes
       // the caller's, so a start whose answer was lost can be looked up by
       // it instead of being started twice.
@@ -312,8 +381,8 @@ export const sdkCoding = ({
       const created = await client.agentHarness.createAgentSession({
         body: {
           id: sessionId,
-          botId: coderBotId,
-          // No repoUrl: the server takes one only for Cursor. The
+          botId: bot,
+          // No repoUrl: Macro Coder takes none (only Cursor does). The
           // repository is named in the prompt.
           prompt,
         },
