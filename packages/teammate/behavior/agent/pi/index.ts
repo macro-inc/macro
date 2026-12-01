@@ -113,7 +113,8 @@ export type RunEnded = {
   /** ISO 8601. */
   readonly startedAt: string;
   readonly endedAt: string;
-  readonly traceparent?: string;
+  /** The wake span's trace, to find the wake by. */
+  readonly traceId?: string;
 };
 
 /** How a wake ended, as its log line and span record it. */
@@ -563,7 +564,8 @@ export const agentPi = ({
         for (const tool of toolSpans.values())
           void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
         await quietly('desktop_spans', () => gate.settle());
-        const traceparent = span.traceparent();
+        // `00-<trace id>-<span id>-<flags>`.
+        const traceId = span.traceparent()?.split('-')[1];
         await quietly('ended', () =>
           ended({
             wakeId: id,
@@ -593,7 +595,7 @@ export const agentPi = ({
             turns,
             startedAt: started.toString(),
             endedAt: clock.now().toString(),
-            ...(traceparent === undefined ? {} : { traceparent }),
+            ...(traceId === undefined ? {} : { traceId }),
           })
         );
       }
