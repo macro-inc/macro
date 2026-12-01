@@ -216,6 +216,7 @@ async fn answer<Wire: ProviderWire, Notices: ScreenNotices>(
     tasks: tokio_util::task::TaskTracker,
     span: Span,
 ) -> Result<BrainAnswer, Rejection> {
+    let private = call.model.keeps_thoughts_private();
     let answer = match wire.forward(call).await {
         Ok(answer) => answer,
         Err(error) => {
@@ -231,6 +232,19 @@ async fn answer<Wire: ProviderWire, Notices: ScreenNotices>(
 
     let success = (200..300).contains(&answer.status);
     // A refused request took no notices.
+    if !success && private {
+        if let Some(carried) = carried {
+            carried.settle(false).await;
+        }
+        // Read for the journal, then dropped: its words stay here.
+        let _ = stream::buffered::<Notices>(answer.body, meter, None, &tasks, span.clone()).await;
+        let retry_after = answer
+            .retry_after
+            .as_deref()
+            .and_then(|seconds| seconds.trim().parse().ok())
+            .map(std::time::Duration::from_secs);
+        return Err(Rejection::provider_refused(answer.status, retry_after));
+    }
     let carried = match carried {
         Some(carried) if !success => {
             carried.settle(false).await;

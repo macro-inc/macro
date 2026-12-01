@@ -748,7 +748,11 @@ impl Facts {
                 if let Some(usage) = value.get("usageMetadata") {
                     self.usage = Some(usage.clone());
                 }
-                if let Some(reason) = value.pointer("/candidates/0/finishReason") {
+                // A blocked prompt ends the answer with no candidates at all.
+                let reason = value
+                    .pointer("/candidates/0/finishReason")
+                    .or_else(|| value.pointer("/promptFeedback/blockReason"));
+                if let Some(reason) = reason {
                     self.note_stop_reason(Some(reason));
                     // Earlier chunks are cumulative but not necessarily complete.
                     self.usage = value.get("usageMetadata").cloned();
@@ -908,7 +912,10 @@ fn normalize(protocol: WireProtocol, usage: &Value) -> Option<TrustedTokenUsage>
             let cached = optional_count(usage, "cachedContentTokenCount")?;
             Some(TrustedTokenUsage::from_disjoint(
                 count(usage, "promptTokenCount")?.checked_sub(cached)?,
-                count(usage, "candidatesTokenCount")?,
+                // Proto3 JSON leaves a zero out: an answer that wrote nothing
+                // (its thinking used the budget, or it was blocked) has no
+                // candidate count, and its prompt and thoughts still bill.
+                optional_count(usage, "candidatesTokenCount")?,
                 cached,
                 0,
                 optional_count(usage, "thoughtsTokenCount")?,

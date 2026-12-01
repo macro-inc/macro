@@ -139,6 +139,7 @@
     "sample_desktop_memory",
     "send_linux_notification",
     "send_macos_notification",
+    "send_windows_notification",
     "set_bundle_reload_hold",
     "stage_desktop_pasteboard_files",
     "take_native_crash_reports",

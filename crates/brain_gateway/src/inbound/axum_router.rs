@@ -1,4 +1,6 @@
-//! `/brain/openai/v1/responses` on the harness's egress listener.
+//! `/brain/openai/v1/responses` and
+//! `/brain/google/v1beta/models/{model}:{method}` on the harness's egress
+//! listener.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,7 +8,7 @@ use std::time::Duration;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
-    extract::{Request, State},
+    extract::{Path, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{any, post},
@@ -33,6 +35,36 @@ const MAIN_LOOP: &str = "main";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 
+/// The span of one brain call; the fields the domain records are its own.
+macro_rules! brain_span {
+    ($name:literal, $provider:expr) => {
+        tracing::info_span!(
+            $name,
+            gen_ai.operation.name = "chat",
+            gen_ai.provider.name = $provider.name(),
+            agent.user.id = Empty,
+            agent.team.id = Empty,
+            gen_ai.request.model = Empty,
+            gen_ai.response.id = Empty,
+            gen_ai.response.finish_reasons = Empty,
+            gen_ai.usage.input_tokens = Empty,
+            gen_ai.usage.output_tokens = Empty,
+            gen_ai.usage.cache_read.input_tokens = Empty,
+            gen_ai.usage.cache_creation.input_tokens = Empty,
+            brain.invocation = Empty,
+            brain.stream = Empty,
+            brain.notices = Empty,
+            brain.outcome = Empty,
+            brain.usage = Empty,
+            brain.pricing_id = Empty,
+            brain.caller = Empty,
+            brain.broke = Empty,
+            http.response.status_code = Empty,
+            otel.status_code = Empty,
+        )
+    };
+}
+
 /// The OpenAI routes, merged into the egress gateway router.
 pub fn openai_router<Wire, Callers, Notices>(
     gateway: BrainGateway<Wire, Callers, Notices>,
@@ -57,6 +89,53 @@ where
         )
 }
 
+/// The Gemini routes, merged into the egress gateway router.
+pub fn google_router<Wire, Callers, Notices>(
+    gateway: BrainGateway<Wire, Callers, Notices>,
+) -> Router
+where
+    Wire: ProviderWire,
+    Callers: BrainCallers,
+    Notices: ScreenNotices,
+{
+    Router::new()
+        .route(
+            "/brain/google/v1beta/models/{call}",
+            post(generate_content::<Wire, Callers, Notices>),
+        )
+        .route("/brain/google/{*rest}", any(unsupported_google))
+        .with_state(Arc::new(gateway))
+        .layer(
+            macro_tower_layers::MacroRequestIdAndTracingLayer::new(Duration::from_millis(200))
+                .into_inner(),
+        )
+}
+
+async fn unsupported_google() -> Response {
+    refusal(
+        Provider::Google,
+        Rejection::new(
+            RejectionKind::UnsupportedEndpoint,
+            "Macro's Gemini gateway serves only POST /v1beta/models/{model}:generateContent and :streamGenerateContent",
+        ),
+    )
+}
+
+async fn generate_content<Wire, Callers, Notices>(
+    State(gateway): State<Arc<BrainGateway<Wire, Callers, Notices>>>,
+    Path(call): Path<String>,
+    request: Request,
+) -> Response
+where
+    Wire: ProviderWire,
+    Callers: BrainCallers,
+    Notices: ScreenNotices,
+{
+    let span = brain_span!("brain.google.generate_content", Provider::Google);
+    let query = request.uri().query().map(str::to_owned);
+    serve(&gateway, Target::Google { call, query }, request, span).await
+}
+
 async fn unsupported_openai() -> Response {
     refusal(
         Provider::Openai,
@@ -76,30 +155,7 @@ where
     Callers: BrainCallers,
     Notices: ScreenNotices,
 {
-    let span = tracing::info_span!(
-        "brain.openai.responses",
-        gen_ai.operation.name = "chat",
-        gen_ai.provider.name = Provider::Openai.name(),
-        agent.user.id = Empty,
-        agent.team.id = Empty,
-        gen_ai.request.model = Empty,
-        gen_ai.response.id = Empty,
-        gen_ai.response.finish_reasons = Empty,
-        gen_ai.usage.input_tokens = Empty,
-        gen_ai.usage.output_tokens = Empty,
-        gen_ai.usage.cache_read.input_tokens = Empty,
-        gen_ai.usage.cache_creation.input_tokens = Empty,
-        brain.invocation = Empty,
-        brain.stream = Empty,
-        brain.notices = Empty,
-        brain.outcome = Empty,
-        brain.usage = Empty,
-        brain.pricing_id = Empty,
-        brain.caller = Empty,
-        brain.broke = Empty,
-        http.response.status_code = Empty,
-        otel.status_code = Empty,
-    );
+    let span = brain_span!("brain.openai.responses", Provider::Openai);
     serve(&gateway, Target::OpenaiResponses, request, span).await
 }
 
@@ -198,6 +254,13 @@ fn refusal(provider: Provider, rejection: Rejection) -> Response {
                 "message": rejection.message,
             },
         }),
+        Provider::Google => serde_json::json!({
+            "error": {
+                "code": rejection.kind.status(),
+                "message": rejection.message,
+                "status": google_status(rejection.kind),
+            },
+        }),
     };
     let mut response = (status, Json(body)).into_response();
     if let Some(retry_after) = rejection.retry_after {
@@ -218,5 +281,29 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
         RejectionKind::AgentHeld
         | RejectionKind::Unavailable
         | RejectionKind::UpstreamUnreachable => "service_unavailable",
+        RejectionKind::ProviderRefused(_) => "api_error",
+    }
+}
+
+/// Google's canonical status for a refusal.
+fn google_status(kind: RejectionKind) -> &'static str {
+    match kind {
+        RejectionKind::Unauthenticated => "UNAUTHENTICATED",
+        RejectionKind::Forbidden => "PERMISSION_DENIED",
+        RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "INVALID_ARGUMENT",
+        RejectionKind::UnsupportedEndpoint => "NOT_FOUND",
+        RejectionKind::AgentHeld
+        | RejectionKind::Unavailable
+        | RejectionKind::UpstreamUnreachable => "UNAVAILABLE",
+        RejectionKind::ProviderRefused(status) => match status {
+            400 => "INVALID_ARGUMENT",
+            401 => "UNAUTHENTICATED",
+            403 => "PERMISSION_DENIED",
+            404 => "NOT_FOUND",
+            429 => "RESOURCE_EXHAUSTED",
+            503 => "UNAVAILABLE",
+            _ if status >= 500 => "INTERNAL",
+            _ => "FAILED_PRECONDITION",
+        },
     }
 }
