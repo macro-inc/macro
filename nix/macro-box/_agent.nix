@@ -153,8 +153,11 @@ let
       command = lib.getExe cfg.computerUse.package;
       args = [ "mcp" ];
       env = desktopEnvironment // {
-        # The agent's desktop is plain X11 under Openbox.
+        # The agent's desktop is plain X11 under Openbox. Without the session
+        # type the server sends pointer input through ydotool, which isn't
+        # there: every click that isn't an accessibility action failed.
         COMPUTER_USE_LINUX_SCREENSHOT_BACKEND = "x11";
+        XDG_SESSION_TYPE = "x11";
       };
     };
   };
