@@ -12644,7 +12644,9 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
+ "tracing-subscriber",
  "trigger_context",
  "workspace-hack",
 ]
@@ -21254,6 +21256,7 @@ dependencies = [
  "sync_service_hex",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "workspace-hack",
 ]
