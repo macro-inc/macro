@@ -181,3 +181,24 @@ async fn the_owners_organization_is_the_owners_team(pool: PgPool) {
             .unwrap()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_keeps_no_more_pins_than_the_list_reads(pool: PgPool) {
+    person(&pool).await;
+    let pins = PgRailPins::new(pool.clone());
+    for index in 0..65u32 {
+        let id = format!("0190f5a0-0000-7000-8000-{index:012}");
+        document(&pool, &id, "Widget", "artifact").await;
+        pins.pin(&ava(), &id, at(1)).await.unwrap();
+    }
+    let owner = ava();
+    let stored = sqlx::query_scalar!(
+        "SELECT count(*) FROM artifact_rail_pins WHERE user_id = $1",
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, Some(64));
+    assert_eq!(pins.list(&ava()).await.unwrap().len(), 64);
+}

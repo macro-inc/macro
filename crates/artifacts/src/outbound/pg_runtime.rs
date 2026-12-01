@@ -59,10 +59,11 @@ impl ViewerConsents for PgViewerConsents {
         // the first in place and reads it back.
         sqlx::query!(
             r#"
-            INSERT INTO artifact_viewer_consents (document_id, user_id, granted_at)
-            VALUES ($1, $2, $3)
+            INSERT INTO artifact_viewer_consents (id, document_id, user_id, granted_at)
+            VALUES ($1, $2, $3, $4)
             ON CONFLICT (document_id, user_id) WHERE revoked_at IS NULL DO NOTHING
             "#,
+            uuid::Uuid::now_v7(),
             document_id,
             user.as_ref(),
             now,
@@ -150,7 +151,10 @@ impl RailPins for PgRailPins {
         sqlx::query!(
             r#"
             INSERT INTO artifact_rail_pins (user_id, document_id, pinned_at)
-            VALUES ($1, $2, $3)
+            SELECT $1, $2, $3
+            -- The rows a person keeps, shown or not, stay within what the
+            -- list reads (`LIMIT 64`), so every pin can be found to unpin.
+            WHERE (SELECT count(*) FROM artifact_rail_pins WHERE user_id = $1) < 64
             ON CONFLICT (user_id, document_id) DO NOTHING
             "#,
             user.as_ref(),
