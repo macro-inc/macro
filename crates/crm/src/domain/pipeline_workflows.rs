@@ -225,6 +225,79 @@ where
     Crm: CrmService,
     Access: EntityAccessService,
 {
+    /// Add an import request's entry that no write made yet: authorized on
+    /// the pipeline and on the record it tracks (its merge survivor, for a
+    /// retired id) before the request is reserved.
+    async fn fresh_entry(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        mut addition: EntryAddition,
+        team: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<ImportedEntry, WorkflowError> {
+        let edit = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
+        let view = edit.try_into_requirement::<ViewAccessLevel>()?;
+        let found = self.pipelines.get(view).await?.pipeline;
+        if found.team_id != request.team_id {
+            return Err(WorkflowError::Invalid(
+                "The pipeline is not in the team the import was planned for.".into(),
+            ));
+        }
+        // A pipeline grant does not grant the records it tracks. An import
+        // names its record by id; an id merged away tracks its survivor.
+        if let Some(record_type) = found.record_type {
+            let Some(RecordTarget::Id(record)) = addition.record else {
+                return Err(WorkflowError::Invalid(
+                    "An imported entry names its record by id.".into(),
+                ));
+            };
+            let current = self
+                .current_records(&[record])
+                .await?
+                .pop()
+                .unwrap_or(record);
+            self.access
+                .generate_entity_access_receipt::<ViewAccessLevel>(
+                    &viewer.user_id,
+                    None,
+                    &current.to_string(),
+                    match record_type {
+                        PipelineRecordType::Company => EntityType::CrmCompany,
+                        PipelineRecordType::Contact => EntityType::CrmContact,
+                    },
+                )
+                .await?;
+            addition.record = Some(RecordTarget::Id(current));
+        }
+        let receipt = self.pipelines.reserve_import_entry(team, request).await?;
+        if receipt.made {
+            return self
+                .made_entry(viewer, pipeline, &request, receipt.record_id)
+                .await;
+        }
+        let added = self
+            .add_rows(
+                viewer,
+                pipeline,
+                vec![addition],
+                true,
+                Some((request, receipt.record_id)),
+            )
+            .await?;
+        match added {
+            Some(_) => Ok(ImportedEntry::Live {
+                row: receipt.record_id,
+                replayed: false,
+            }),
+            // Another write made it while this one waited for the lock.
+            None => {
+                self.made_entry(viewer, pipeline, &request, receipt.record_id)
+                    .await
+            }
+        }
+    }
+
     /// The viewer's current team, which must be the one `request` was
     /// planned for.
     async fn import_team(
@@ -680,7 +753,6 @@ where
         Ok((inserts, already))
     }
 
-    /// Apply `ops` as the viewer, with the table's version after the write.
     /// [`Self::apply`] for an import request's entry; `None` when another
     /// write made it first.
     async fn apply_import(
@@ -708,6 +780,7 @@ where
         Ok(Some((applied.results, version)))
     }
 
+    /// Apply `ops` as the viewer, with the table's version after the write.
     async fn apply(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -1117,57 +1190,29 @@ where
                     .made_entry(viewer, pipeline, &request, receipt.record_id)
                     .await;
             }
-            // Authorized on the pipeline before anything is reserved.
-            let edit = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
-            let view = edit.clone().try_into_requirement::<ViewAccessLevel>()?;
-            let found = self.pipelines.get(view).await?.pipeline;
-            if found.team_id != request.team_id {
-                return Err(WorkflowError::Invalid(
-                    "The pipeline is not in the team the import was planned for.".into(),
-                ));
-            }
-            // So is the record the entry tracks: a pipeline grant does not
-            // grant its records.
-            if let (Some(record_type), Some(RecordTarget::Id(record))) =
-                (found.record_type, &addition.record)
+            match self
+                .fresh_entry(viewer, pipeline, addition, &team, request)
+                .await
             {
-                self.access
-                    .generate_entity_access_receipt::<ViewAccessLevel>(
-                        &viewer.user_id,
-                        None,
-                        &record.to_string(),
-                        match record_type {
-                            PipelineRecordType::Company => EntityType::CrmCompany,
-                            PipelineRecordType::Contact => EntityType::CrmContact,
-                        },
-                    )
-                    .await?;
-            }
-            let receipt = self.pipelines.reserve_import_entry(&team, request).await?;
-            if receipt.made {
-                return self
-                    .made_entry(viewer, pipeline, &request, receipt.record_id)
-                    .await;
-            }
-            let added = self
-                .add_rows(
-                    viewer,
-                    pipeline,
-                    vec![addition],
-                    true,
-                    Some((request, receipt.record_id)),
-                )
-                .await?;
-            match added {
-                Some(_) => Ok(ImportedEntry::Live {
-                    row: receipt.record_id,
-                    replayed: false,
-                }),
-                // Another write made it while this one waited for the lock.
-                None => {
-                    self.made_entry(viewer, pipeline, &request, receipt.record_id)
-                        .await
+                Ok(entry) => Ok(entry),
+                // A refusal of this create (a record no longer visible, a
+                // stage rule added) does not stand when another write made
+                // the entry meanwhile: that is replayed instead.
+                Err(error) if !error.team_changed() => {
+                    match self
+                        .pipelines
+                        .read_import_entry(&team, request)
+                        .await?
+                        .filter(|receipt| receipt.made)
+                    {
+                        Some(receipt) => {
+                            self.made_entry(viewer, pipeline, &request, receipt.record_id)
+                                .await
+                        }
+                        None => Err(error),
+                    }
                 }
+                Err(error) => Err(error),
             }
         }
         .await;

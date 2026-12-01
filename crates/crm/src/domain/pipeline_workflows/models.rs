@@ -360,6 +360,16 @@ pub enum WorkflowError {
 }
 
 impl WorkflowError {
+    /// Whether an import request was refused because the caller's team is
+    /// not the one it was planned for.
+    pub fn team_changed(&self) -> bool {
+        matches!(
+            self,
+            WorkflowError::Crm(CrmError::ImportTeamChanged)
+                | WorkflowError::Pipeline(PipelineError::Crm(CrmError::ImportTeamChanged))
+        )
+    }
+
     /// What kind of failure this is, for telemetry: unlike its message, it
     /// never quotes a pipeline's name, field or stage.
     pub fn import_error_kind(&self) -> &'static str {

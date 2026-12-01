@@ -851,6 +851,7 @@ pub(crate) fn import_blueprint(
         request,
         record_id,
         completed: true,
+        member: None,
     });
     blueprint
 }
@@ -945,8 +946,21 @@ where
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         acting_bot: Option<BotId>,
-        mut batch: OpBatch,
+        batch: OpBatch,
     ) -> Result<(Pipeline, Viewer, R::Guard, OpBatch), PipelineError> {
+        let (pipeline, viewer, guard) = self.guard_write(receipt, acting_bot, &batch).await?;
+        let batch = self.complete_batch(&pipeline, batch).await?;
+        Ok((pipeline, viewer, guard, batch))
+    }
+
+    /// Check a row or schema batch against `receipt`'s pipeline and the
+    /// records it references, then take the pipeline's write lock.
+    async fn guard_write(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        acting_bot: Option<BotId>,
+        batch: &OpBatch,
+    ) -> Result<(Pipeline, Viewer, R::Guard), PipelineError> {
         use models_databases::{DatabaseOp, TableChange};
         let pipeline = self.pipeline(&receipt).await?;
         for op in &batch.ops {
@@ -974,7 +988,7 @@ where
         // A pipeline grant does not grant access to the records it references.
         // The editor may reference records from any team they can access.
         if let Some(record_type) = pipeline.record_type {
-            for id in primary_references(&pipeline, record_type, &batch)? {
+            for id in primary_references(&pipeline, record_type, batch)? {
                 self.access
                     .generate_entity_access_receipt::<ViewAccessLevel>(
                         &viewer.user_id,
@@ -994,17 +1008,27 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        Ok((pipeline, viewer, guard))
+    }
+
+    /// Fill a guarded batch's commercial defaults and check it against the
+    /// pipeline's stage rules.
+    async fn complete_batch(
+        &self,
+        pipeline: &Pipeline,
+        mut batch: OpBatch,
+    ) -> Result<OpBatch, PipelineError> {
         // Insert defaults come first so they can satisfy a stage's required fields.
         // The table read for them also serves the stage rules.
         let mut table = None;
         if pipeline.commercial_fields.has_system_fields() {
-            let loaded = self.pipeline_table(&pipeline).await?;
+            let loaded = self.pipeline_table(pipeline).await?;
             pipeline.commercial_fields.prepare(&loaded, &mut batch)?;
             table = Some(loaded);
         }
-        self.validate_stage_requirements(&pipeline, table, &mut batch)
+        self.validate_stage_requirements(pipeline, table, &mut batch)
             .await?;
-        Ok((pipeline, viewer, guard, batch))
+        Ok(batch)
     }
 }
 
@@ -1125,8 +1149,27 @@ where
         request: ImportRequest,
         record_id: Uuid,
     ) -> Result<ImportEntryWrite, PipelineError> {
-        let (pipeline, viewer, mut guard, batch) =
-            self.prepare_write(receipt, acting_bot, batch).await?;
+        // A refusal before the guard (a record no longer visible) does not
+        // stand when another write made the entry meanwhile.
+        let (pipeline, viewer, mut guard) =
+            match self.guard_write(receipt, acting_bot, &batch).await {
+                Ok(guarded) => guarded,
+                Err(error) => {
+                    return match self
+                        .repo
+                        .read_import_request(&request)
+                        .await
+                        .map_err(storage)?
+                        .filter(|current| {
+                            current.made
+                                && current.kind == ImportRecordKind::DealEntry
+                                && current.record_id == record_id
+                        }) {
+                        Some(current) => Ok(ImportEntryWrite::Made(current)),
+                        None => Err(error),
+                    };
+                }
+            };
         if pipeline.team_id != request.team_id {
             return Err(PipelineError::Invalid(
                 "The pipeline is not in the team the import was planned for.",
@@ -1148,10 +1191,13 @@ where
                 "The import request was not reserved for this entry.",
             ))?;
         let span = tracing::Span::current();
+        // Before the create-only defaults and stage rules, which may have
+        // changed since the write that made it.
         if current.made {
             span.record("outcome", "already_made");
             return Ok(ImportEntryWrite::Made(current));
         }
+        let batch = self.complete_batch(&pipeline, batch).await?;
         let applied = self
             .databases
             .apply_storage_ops_in(&mut guard, pipeline.database_id, viewer, batch)
@@ -1160,6 +1206,7 @@ where
             request,
             record_id,
             completed: true,
+            member: None,
         };
         // The receipt is locked, so only this write can stamp it.
         if !self

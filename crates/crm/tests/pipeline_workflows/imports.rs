@@ -3,6 +3,7 @@
 
 use super::*;
 use crm::domain::import_requests::ImportRequest;
+use crm::domain::pipelines::{ImportEntryWrite, requirements::StageRequirement};
 
 async fn request(access: &Access, viewer: &Viewer) -> ImportRequest {
     let membership = access
@@ -631,5 +632,250 @@ async fn an_entry_for_a_company_the_member_cannot_see_reserves_nothing(pool: PgP
             .unwrap()
             .matched,
         0
+    );
+}
+
+/// Merge company `retired` into `survivor`, as CRM's merge leaves them.
+async fn merge_into(pool: &PgPool, retired: Uuid, survivor: Uuid) {
+    let merge = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_merges (
+             id, team_id, user_id, record_type, request_key, request_fingerprint, survivor_id, source_ids, result
+         )
+         SELECT $1, team_id, $2, 'company', $1, '', id, ARRAY[$3]::uuid[], '{}' FROM crm_companies WHERE id = $4",
+        merge,
+        OWNER,
+        retired,
+        survivor,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!("DELETE FROM crm_companies WHERE id = $1", retired)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_company_aliases (retired_id, company_id, merge_id) VALUES ($1, $2, $3)",
+        retired,
+        survivor,
+        merge,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn company(pool: &PgPool, team: Uuid, name: &str) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_companies (id, team_id, custom_name, first_interaction, last_interaction)
+         VALUES ($1, $2, $3, now(), now())",
+        id,
+        team,
+        name
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_deal_for_a_merged_company_tracks_its_survivor(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        globex,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let member = viewer(MEMBER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let team = pipeline.pipeline.pipeline.team_id;
+    // An earlier import recorded a company that was merged into Globex since.
+    let retired = company(&pool, team, "Globex old").await;
+    merge_into(&pool, retired, globex).await;
+
+    let added = row(workflows
+        .import_entry(
+            &member,
+            id,
+            deal(retired, "https://crm.example.com/1"),
+            request(&access, &member).await,
+        )
+        .await
+        .unwrap());
+
+    let found = workflows.find(&owner, id, everything()).await.unwrap();
+    assert_eq!(found.matched, 1);
+    assert_eq!(found.entries[0].entry_id.into_uuid(), added);
+    assert_eq!(found.entries[0].record.as_ref().unwrap().id, globex);
+
+    // A survivor the member cannot see is refused, reserving nothing.
+    let other_retired = company(&pool, team, "Globex older").await;
+    merge_into(&pool, other_retired, globex).await;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = true WHERE id = $1",
+        globex
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hidden_request = request(&access, &member).await;
+    let refused = workflows
+        .import_entry(
+            &member,
+            id,
+            deal(other_retired, "https://crm.example.com/2"),
+            hidden_request,
+        )
+        .await;
+    assert!(refused.is_err());
+    let reserved = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE request_id = $1"#,
+        hidden_request.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reserved, 0);
+}
+
+/// The batch a writer that read the request before another made it applies:
+/// the entry's row at its reserved id, tracking `company`, at `stage`.
+fn stale_entry_batch(
+    overview: &PipelineOverview,
+    company: Uuid,
+    stage: Option<models_databases::OptionId>,
+    row: Uuid,
+) -> databases::domain::models::OpBatch {
+    use models_databases::{CellValue, CellWrite, DatabaseOp, EntityRef, OptionRef, RowsChange};
+    let pipeline = &overview.pipeline.pipeline;
+    let mut cells = vec![CellWrite {
+        column: pipeline.primary_column_id.into(),
+        value: CellValue::Entities(vec![EntityRef {
+            entity_type: PipelineRecordType::Company.entity_kind(),
+            entity_id: company.to_string(),
+        }]),
+    }];
+    if let Some(stage) = stage {
+        cells.push(CellWrite {
+            column: overview.field("Stage").unwrap().id,
+            value: CellValue::Options(vec![OptionRef::Id(stage)]),
+        });
+    }
+    databases::domain::models::OpBatch::from(vec![DatabaseOp::Rows {
+        table: pipeline.table_id,
+        change: RowsChange::Insert {
+            rows: vec![cells],
+            ids: Some(vec![databases::domain::models::RowId::from_uuid(row)]),
+        },
+    }])
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stale_deal_writer_replays_past_a_changed_reference_or_stage_rule(pool: PgPool) {
+    let Fixture {
+        workflows,
+        pipelines,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let member = viewer(MEMBER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    // The winner made and stamped the entry.
+    let made = row(workflows
+        .import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal)
+        .await
+        .unwrap());
+    let edit = |user: &Viewer| {
+        let access = access.clone();
+        let user = user.user_id.clone();
+        async move {
+            access
+                .generate_entity_access_receipt::<EditAccessLevel>(
+                    &user,
+                    None,
+                    &id.to_string(),
+                    EntityType::CrmPipeline,
+                )
+                .await
+                .unwrap()
+        }
+    };
+    // Then a stage rule was added: Won now needs a Source link.
+    let won = pipeline
+        .field("Stage")
+        .unwrap()
+        .options
+        .iter()
+        .find(|(_, label)| label == "Won")
+        .unwrap()
+        .0;
+    pipelines
+        .set_stage_requirement(
+            edit(&owner).await,
+            StageRequirement {
+                stage_column_id: pipeline.field("Stage").unwrap().id,
+                stage_id: won,
+                required_column_ids: vec![pipeline.field("Source link").unwrap().id],
+            },
+        )
+        .await
+        .unwrap();
+
+    // The waiter, which read the request before it was made, writes a batch
+    // the new rule refuses.
+    let under_the_guard = pipelines
+        .apply_import_entry(
+            edit(&member).await,
+            Some(bot_id::MACRO_AI_BOT_ID),
+            stale_entry_batch(&pipeline, acme, Some(won), made),
+            renewal,
+            made,
+        )
+        .await
+        .unwrap();
+    // And with the company hidden from it, refused before the guard.
+    sqlx::query!("UPDATE crm_companies SET hidden = true WHERE id = $1", acme)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let before_the_guard = pipelines
+        .apply_import_entry(
+            edit(&member).await,
+            Some(bot_id::MACRO_AI_BOT_ID),
+            stale_entry_batch(&pipeline, acme, None, made),
+            renewal,
+            made,
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(under_the_guard, ImportEntryWrite::Made(_)));
+    assert!(matches!(before_the_guard, ImportEntryWrite::Made(_)));
+    assert_eq!(
+        workflows
+            .find(&owner, id, everything())
+            .await
+            .unwrap()
+            .matched,
+        1
     );
 }
