@@ -300,7 +300,7 @@ async fn end_run<Solver: CaptchaSolver>(
     State(gateway): State<Arc<CaptchaGateway<Solver>>>,
     Path(run_id): Path<Uuid>,
     headers: HeaderMap,
-    body: Bytes,
+    body: axum::body::Body,
 ) -> Response {
     let span = tracing::info_span!(
         "captcha_gateway.end_run",
@@ -330,16 +330,15 @@ async fn end_run<Solver: CaptchaSolver>(
 
     // The run ends whatever the body says: an agent that sends an outcome
     // this harness can't read must not keep its run (and so its next one)
-    // waiting for expiry. What it sent is kept as an unknown kind.
-    let observed = if body.is_empty() {
-        None
-    } else if body.len() > MAX_REQUEST_BYTES {
-        Some(Observed::Unknown(UnknownKind::unparsed()))
-    } else {
-        match serde_json::from_slice::<EndRunRequest>(&body) {
+    // waiting for expiry. What it sent is kept as an unknown kind. The body
+    // is read raw, past axum's own limit, so even an oversized one ends it.
+    let observed = match axum::body::to_bytes(body, MAX_REQUEST_BYTES).await {
+        Ok(body) if body.is_empty() => None,
+        Ok(body) => match serde_json::from_slice::<EndRunRequest>(&body) {
             Ok(request) => request.observed.map(Observed::from_value),
             Err(_) => Some(Observed::Unknown(UnknownKind::unparsed())),
-        }
+        },
+        Err(_) => Some(Observed::Unknown(UnknownKind::unparsed())),
     };
     if let Some(observed) = &observed {
         span.record("captcha.observed_outcome", observed.outcome());

@@ -1197,12 +1197,12 @@ async fn an_outcome_the_harness_cannot_read_still_ends_the_run_as_unknown(pool: 
         ended.push((status, answered, ended_run(&pool, &run).await));
     }
 
-    // Past the route's own 64 KiB limit (axum's 2 MB one still answers 413).
+    // Past both the route's 64 KiB limit and axum's default 2 MB one.
     let run = start_run(&app, "mak_agent").await;
     let oversized = Request::post(format!("/brain/captcha/runs/{run}/end"))
         .header("authorization", "Bearer mak_agent")
         .header("content-type", "application/json")
-        .body(Body::from(" ".repeat(70 * 1024)))
+        .body(Body::from(" ".repeat(3 * 1024 * 1024)))
         .unwrap();
     let (status, answered) = answer(&app, oversized).await;
     ended.push((status, answered, ended_run(&pool, &run).await));
