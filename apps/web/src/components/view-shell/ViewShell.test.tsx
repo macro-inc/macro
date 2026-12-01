@@ -1424,7 +1424,9 @@ describe('list navigation', () => {
     measurement.touch = touch;
     measurement.width = () => 1000;
     const [hasDetail, setHasDetail] = createSignal(true);
-    const returnToList = vi.fn(() => setHasDetail(false));
+    const returnToList = vi.fn(() => {
+      setHasDetail(false);
+    });
     const listReturns = createListReturns();
     render(() => (
       <SplitLayoutContext.Provider
