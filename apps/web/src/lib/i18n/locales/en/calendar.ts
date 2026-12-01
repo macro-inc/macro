@@ -221,6 +221,8 @@ export default {
   description: 'Description',
   timeZone: 'Time zone',
   yourTimeZone: 'Your time zone',
+  timeZoneUsedFor: 'Agents, routines and new events use it.',
+  timeZoneLoadFailed: 'Could not load your time zone.',
   askWhenDeviceTimeZoneDiffers: 'Ask when this device is in another time zone',
   // A composer's zone other than the device's: "New York (EST)".
   timeZoneAway: '{{place}} ({{zone}})',

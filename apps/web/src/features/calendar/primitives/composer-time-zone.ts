@@ -107,6 +107,27 @@ export function withWallClockIn<
 }
 
 /**
+ * `values` written in `timeZone` when that keeps both picked moments, else
+ * `undefined`: in a repeated daylight-saving hour two moments share one clock
+ * time there, and the draft then stays in the device's zone.
+ */
+export function inTimeZoneKeepingMoments<
+  T extends { allDay?: boolean; start?: string; end?: string },
+>(values: T, timeZone: string): T | undefined {
+  const converted = withWallClockIn(values, timeZone);
+  if (values.allDay || !values.start?.includes('T') || !values.end) {
+    return converted;
+  }
+  const kept = composerRangeInstants(
+    { allDay: false, start: converted.start ?? '', end: converted.end ?? '' },
+    timeZone
+  );
+  const sameStart = kept?.start.getTime() === new Date(values.start).getTime();
+  const sameEnd = kept?.end.getTime() === new Date(values.end).getTime();
+  return sameStart && sameEnd ? converted : undefined;
+}
+
+/**
  * The composer's zone as its control shows it: the abbreviation (EST), with
  * the place named once the zone is not the device's and `namesPlace` is on.
  */

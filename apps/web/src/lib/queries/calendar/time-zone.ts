@@ -73,14 +73,12 @@ const setTimeZoneMutationOptions = {
     { userId }: TimeZoneChange,
     snapshot: CachedQuerySnapshot<TimeZoneSettings> | undefined
   ) => {
-    if (
-      snapshot?.previous &&
-      isLastPendingSave(CALENDAR_TIME_ZONE_MUTATION_KEY)
-    )
-      queryClient.setQueryData(
-        calendarKeys.timeZone(userId).queryKey,
-        snapshot.previous
-      );
+    if (!isLastPendingSave(CALENDAR_TIME_ZONE_MUTATION_KEY)) return;
+    const queryKey = calendarKeys.timeZone(userId).queryKey;
+    if (snapshot?.previous)
+      queryClient.setQueryData(queryKey, snapshot.previous);
+    // An earlier save that failed meanwhile left its zone in that snapshot.
+    return queryClient.invalidateQueries({ queryKey });
   },
 };
 

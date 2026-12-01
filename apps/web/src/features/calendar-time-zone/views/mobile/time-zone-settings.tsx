@@ -1,5 +1,7 @@
-import { ToggleSwitch } from '@ui';
-import { Show } from 'solid-js';
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
+import { Button, ToggleSwitch } from '@ui';
+import { Match, Switch } from 'solid-js';
 import {
   SettingsCard,
   SettingsRow,
@@ -13,41 +15,46 @@ import { deviceTimeZone } from '../../core/time-zone';
 export function MobileTimeZoneSettings(props: {
   timeZone: ReturnType<typeof useCalendarTimeZone>;
 }) {
-  const zone = () => props.timeZone.timeZone() ?? deviceTimeZone() ?? 'UTC';
   return (
-    <SettingsSection title="Time zone">
+    <SettingsSection title={t('calendar.timeZone')}>
       <SettingsCard>
         <SettingsRow
-          label="Your time zone"
+          label={t('calendar.yourTimeZone')}
           description={
             props.timeZone.error
-              ? 'Could not load your time zone.'
-              : 'Agents, routines and new events use it.'
+              ? t('calendar.timeZoneLoadFailed')
+              : t('calendar.timeZoneUsedFor')
           }
         >
-          <Show
-            when={!props.timeZone.error}
-            fallback={
-              <button
-                type="button"
-                class="text-xs underline"
+          <Switch>
+            <Match when={props.timeZone.error}>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => props.timeZone.retry()}
               >
-                Retry
-              </button>
-            }
-          >
-            <TimeZonePickerButton
-              value={zone()}
-              disabled={props.timeZone.pending}
-              onPick={props.timeZone.setTimeZone}
-            />
-          </Show>
+                {t('common.retry')}
+              </Button>
+            </Match>
+            <Match when={props.timeZone.settings()}>
+              {(settings) => (
+                <TimeZonePickerButton
+                  value={
+                    settings().timeZone?.timeZone ?? deviceTimeZone() ?? 'UTC'
+                  }
+                  onPick={props.timeZone.setTimeZone}
+                />
+              )}
+            </Match>
+            <Match when={props.timeZone.pending}>
+              <ListSkeleton.Bar class="h-8 w-32 rounded-full" />
+            </Match>
+          </Switch>
         </SettingsRow>
-        <SettingsRow label="Ask when this device is in another time zone">
+        <SettingsRow label={t('calendar.askWhenDeviceTimeZoneDiffers')}>
           <ToggleSwitch
             size="md"
-            label="Ask when this device is in another time zone"
+            label={t('calendar.askWhenDeviceTimeZoneDiffers')}
             labelClass="sr-only"
             checked={props.timeZone.settings()?.askToUpdate ?? true}
             disabled={props.timeZone.settings() === undefined}

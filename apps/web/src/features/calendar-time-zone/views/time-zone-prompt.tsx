@@ -51,10 +51,12 @@ export function CalendarTimeZonePrompt() {
       icon: GlobeIcon,
       color: 'var(--color-accent)',
       dismissLabel: t('common.notNow'),
+      // The toast lives as long as the device stays in this zone, so it
+      // reads the person's zone as it is now, not as it was when it opened.
       content(): string {
         return t('calendarPrompt.timeZoneContent', {
           device: timeZonePlace(ask.deviceZone),
-          current: timeZonePlace(ask.timeZone),
+          current: timeZonePlace(timeZone.timeZone() ?? ask.timeZone),
         });
       },
       actions: [
