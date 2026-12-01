@@ -376,7 +376,7 @@ function offeredRows(
         const hashed = value.startsWith('#');
         const typedName = hashed ? value.slice(1) : value;
         const whole = (channel: string) =>
-          asValue(nameAsTyped(channel)).toLowerCase() ===
+          asSearchValue(nameAsTyped(channel)).toLowerCase() ===
           typedName.toLowerCase();
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
@@ -419,7 +419,7 @@ export function searchOperatorTypedWhole(
     name &&
     (namesMailView(name) ||
       values.channels.some(
-        (channel) => unquoted(asValue(nameAsTyped(channel.name))) === name
+        (channel) => unquoted(asSearchValue(nameAsTyped(channel.name))) === name
       ))
   ) {
     return true;
