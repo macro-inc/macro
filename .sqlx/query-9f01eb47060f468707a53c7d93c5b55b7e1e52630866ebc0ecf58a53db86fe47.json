@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_billing_day\n                (agent_user_id, day, segment_seconds, expected_entry_minutes, entry_minutes,\n                 computer_minutes, usage_rows, unmatched_usage_rows, model_cost)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n            ON CONFLICT (agent_user_id, day) DO UPDATE\n            SET segment_seconds = EXCLUDED.segment_seconds,\n                expected_entry_minutes = EXCLUDED.expected_entry_minutes,\n                entry_minutes = EXCLUDED.entry_minutes,\n                computer_minutes = EXCLUDED.computer_minutes,\n                usage_rows = EXCLUDED.usage_rows,\n                unmatched_usage_rows = EXCLUDED.unmatched_usage_rows,\n                model_cost = EXCLUDED.model_cost,\n                computed_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f01eb47060f468707a53c7d93c5b55b7e1e52630866ebc0ecf58a53db86fe47"
+}

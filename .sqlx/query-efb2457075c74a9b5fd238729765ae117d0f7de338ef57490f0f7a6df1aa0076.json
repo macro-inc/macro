@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(sum(extract(epoch FROM s.ended_at - s.started_at)), 0)::bigint AS \"segment_seconds!\",\n                   COALESCE(sum(GREATEST(1, floor((extract(epoch FROM s.ended_at - s.started_at) + 30) / 60))), 0)::bigint AS \"expected!\",\n                   COALESCE(sum(te.minutes), 0)::bigint AS \"entry_minutes!\"\n            FROM teammate_wake_segment s\n            LEFT JOIN time_entry te ON te.id = s.entry_id\n            WHERE s.agent_user_id = $1 AND s.started_at >= $2 AND s.started_at < $3\n              AND s.logged_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "segment_seconds!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "expected!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "entry_minutes!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "efb2457075c74a9b5fd238729765ae117d0f7de338ef57490f0f7a6df1aa0076"
+}

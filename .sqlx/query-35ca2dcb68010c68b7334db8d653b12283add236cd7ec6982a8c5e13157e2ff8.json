@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT min(first_seen_at) AS first\n            FROM teammate_wake\n            WHERE agent_user_id = $1 AND settled_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "35ca2dcb68010c68b7334db8d653b12283add236cd7ec6982a8c5e13157e2ff8"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_wake w\n            SET settled_at = $4\n            FROM UNNEST($2::uuid[], $3::timestamptz[]) AS read(id, last_seen_at)\n            WHERE w.agent_user_id = $1 AND w.id = read.id AND w.last_seen_at = read.last_seen_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "TimestamptzArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ce260d534807eeed263de1cf883dd01a9e81b51ec3d3869c2763006b7f9e5308"
+}

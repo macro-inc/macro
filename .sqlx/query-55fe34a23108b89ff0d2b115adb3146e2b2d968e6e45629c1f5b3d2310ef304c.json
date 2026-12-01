@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT ON (kind) kind::text AS \"kind!\", rate_minor_per_hour, currency\n            FROM teammate_price\n            WHERE (team_id = $1 OR team_id IS NULL) AND effective_from <= $2\n            ORDER BY kind, (team_id IS NULL), effective_from DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "rate_minor_per_hour",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "currency",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "55fe34a23108b89ff0d2b115adb3146e2b2d968e6e45629c1f5b3d2310ef304c"
+}

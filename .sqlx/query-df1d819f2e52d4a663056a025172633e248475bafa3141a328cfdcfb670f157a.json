@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_wake\n            SET finished_at = COALESCE(finished_at, $3),\n                time_zone = COALESCE($4, time_zone)\n            WHERE id = $1 AND agent_user_id = $2 AND settled_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df1d819f2e52d4a663056a025172633e248475bafa3141a328cfdcfb670f157a"
+}

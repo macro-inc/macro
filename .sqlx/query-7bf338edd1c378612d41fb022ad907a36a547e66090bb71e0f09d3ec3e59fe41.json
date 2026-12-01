@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.wake_id, s.started_at, s.ended_at, s.agent_user_id, s.entry_date,\n                   s.job_task_id, st.task_id AS \"standing_task_id?\"\n            FROM teammate_wake_segment s\n            LEFT JOIN teammate_standing_task st ON st.agent_user_id = s.agent_user_id\n            WHERE s.logged_at IS NULL\n              AND (s.next_try_at IS NULL OR s.next_try_at <= now())\n              AND (s.job_task_id IS NOT NULL OR st.task_id IS NOT NULL)\n            ORDER BY s.started_at\n            LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wake_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "entry_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "job_task_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "standing_task_id?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "7bf338edd1c378612d41fb022ad907a36a547e66090bb71e0f09d3ec3e59fe41"
+}

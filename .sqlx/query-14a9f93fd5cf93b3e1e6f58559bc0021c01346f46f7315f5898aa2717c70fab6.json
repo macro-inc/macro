@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"stuck!\" FROM teammate_wake_segment WHERE logged_at IS NULL AND started_at < $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stuck!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "14a9f93fd5cf93b3e1e6f58559bc0021c01346f46f7315f5898aa2717c70fab6"
+}
