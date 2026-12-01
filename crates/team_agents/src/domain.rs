@@ -2,6 +2,7 @@
 
 pub mod admission;
 pub mod models;
+pub mod oversight;
 pub mod ports;
 pub mod service;
 pub mod voice;
