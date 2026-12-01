@@ -89,7 +89,7 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Imported zero-duration events are points, not editable ranges.
 - Preserve authorization, protected guests, and read-only team projections through recomposition.
 - Distinguish initial account/range loading from background refresh; never show another range's retained events.
-- Keep mini-calendar reads bounded to its displayed grid and use exclusive event ends.
+- Keep the sidebar mini-calendar free of occurrence subscriptions; preserve today, selection, and visible-range markers.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Mount scoped popover content only while open so focus attaches and restores correctly.
