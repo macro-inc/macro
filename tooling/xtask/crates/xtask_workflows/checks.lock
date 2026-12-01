@@ -48,6 +48,7 @@ check	cargo_workspace_dependency_check.yml	dependency-check	dependency-check
 check	cargo_workspace_dependency_check.yml	hakari-and-dep-closures	hakari-and-dep-closures
 check	channels_e2e.yml	suite	Channels end-to-end
 check	channels_e2e.yml	email-e2e-alert	Tell Macro Alerts
+check	check_deploy_nix_sources.yml	check-deploy-nix-sources	check deploy nix sources
 check	check_generated.yml	check-workflows	check-workflows
 check	check_generated.yml	lint-workflows	lint-workflows
 check	check_node_modules_nix.yml	check-linux-node-modules-nix	check Linux node_modules nix
@@ -60,6 +61,7 @@ check	ci-gate-label.yml	check	Check the label can start PR CI
 check	ci-gate-reminder.yml	remind	CI not run yet
 check	cla.yml	cla	CLA
 check	cleanup_preview.yml	cleanup	cleanup
+check	code_check_analytics_proxy.yml	test	Test
 check	code_check_cloud_storage.yml	path-check	path-check
 check	code_check_cloud_storage.yml	check	check
 check	code_check_cloud_storage.yml	doppler-config	doppler-config
@@ -88,6 +90,7 @@ check	deploy_all_services.yml	warm-lambdas	Warm shared lambda deps onto sticky d
 check	deploy_all_services.yml	build-service-binaries	Build ${{ matrix.service }} binaries
 check	deploy_all_services.yml	build-lambda-artifacts	Build ${{ matrix.service }} Lambda artifacts
 check	deploy_all_services.yml	migrate-db	Run Database Migrations
+check	deploy_all_services.yml	migration-runner-watchdog	Wait for the migration runner
 check	deploy_all_services.yml	deploy-services	Deploy ${{ matrix.service }}
 check	deploy_all_services.yml	deployment-summary	Deployment Summary
 check	deploy_cla_worker.yml	deploy	Deploy to Cloudflare
@@ -103,6 +106,7 @@ check	deploy_on_push.yml	deploy-cloud-storage/warm-lambdas	Deploy Cloud Storage 
 check	deploy_on_push.yml	deploy-cloud-storage/build-service-binaries	Deploy Cloud Storage Services / Build ${{ matrix.service }} binaries
 check	deploy_on_push.yml	deploy-cloud-storage/build-lambda-artifacts	Deploy Cloud Storage Services / Build ${{ matrix.service }} Lambda artifacts
 check	deploy_on_push.yml	deploy-cloud-storage/migrate-db	Deploy Cloud Storage Services / Run Database Migrations
+check	deploy_on_push.yml	deploy-cloud-storage/migration-runner-watchdog	Deploy Cloud Storage Services / Wait for the migration runner
 check	deploy_on_push.yml	deploy-cloud-storage/deploy-services	Deploy Cloud Storage Services / Deploy ${{ matrix.service }}
 check	deploy_on_push.yml	deploy-cloud-storage/deployment-summary	Deploy Cloud Storage Services / Deployment Summary
 check	deploy_on_push.yml	deploy-sync-service/deploy	Deploy Sync Service / Deploy to Cloudflare
@@ -121,6 +125,7 @@ check	desktop_qa_macos.yml	qa-macos	QA on macOS
 check	desktop_windows.yml	build-windows-frontend	Build Windows frontend
 check	desktop_windows.yml	build-windows	Build Windows installer
 check	desktop_windows.yml	launch-windows	Launch Windows installer
+check	dev-deploy-alert.yml	alert	Tell Macro Alerts
 check	email_e2e.yml	email-e2e	Email end-to-end (${{ matrix.partition }}/3)
 check	email_e2e.yml	email-e2e-search	Email end-to-end (search)
 check	email_e2e.yml	email-e2e-known-bugs	Email end-to-end (known bugs)
@@ -167,6 +172,7 @@ check	pr-ci.yml	web-app/browser	Web App / Browser Tests
 check	pr-ci.yml	web-app/cycles	Web App / Cycles Import Check
 check	pr-ci.yml	web-app/build	Web App / Build
 check	pr-ci.yml	web-app/ios-native-check	Web App / iOS Native Check
+check	pr-ci.yml	analytics-proxy/test	Analytics Proxy / Test
 check	pr-ci.yml	infra/biome-check	Infra / Biome Check
 check	pr-ci.yml	infra/check	Infra / check
 check	pr-ci.yml	conventions/ast-grep	Conventions / ast-grep Conventions
@@ -177,6 +183,7 @@ check	pr-ci.yml	generated-workflows/check-workflows	Generated workflows / check-
 check	pr-ci.yml	generated-workflows/lint-workflows	Generated workflows / lint-workflows
 check	pr-ci.yml	node-modules-nix/check-linux-node-modules-nix	node_modules nix / check Linux node_modules nix
 check	pr-ci.yml	node-modules-nix/check-darwin-node-modules-nix	node_modules nix / check Darwin node_modules nix
+check	pr-ci.yml	deploy-nix-sources/check-deploy-nix-sources	Deploy nix sources / check deploy nix sources
 check	pr-ci.yml	tauri-lockfiles/check-tauri-lockfiles	Tauri lockfiles / check Tauri lockfiles
 check	pr-ci.yml	tauri-lockfiles/check-tauri-vendoring	Tauri lockfiles / check Tauri vendoring
 check	pr-ci.yml	desktop/test-linux	Desktop app / Test on Linux
@@ -206,6 +213,7 @@ check	release-production.yml	deploy-cloud-storage/warm-lambdas	Deploy Cloud Stor
 check	release-production.yml	deploy-cloud-storage/build-service-binaries	Deploy Cloud Storage Services / Build ${{ matrix.service }} binaries
 check	release-production.yml	deploy-cloud-storage/build-lambda-artifacts	Deploy Cloud Storage Services / Build ${{ matrix.service }} Lambda artifacts
 check	release-production.yml	deploy-cloud-storage/migrate-db	Deploy Cloud Storage Services / Run Database Migrations
+check	release-production.yml	deploy-cloud-storage/migration-runner-watchdog	Deploy Cloud Storage Services / Wait for the migration runner
 check	release-production.yml	deploy-cloud-storage/deploy-services	Deploy Cloud Storage Services / Deploy ${{ matrix.service }}
 check	release-production.yml	deploy-cloud-storage/deployment-summary	Deploy Cloud Storage Services / Deployment Summary
 check	release-production.yml	deploy-sync-service/deploy	Deploy Sync Service / Deploy to Cloudflare

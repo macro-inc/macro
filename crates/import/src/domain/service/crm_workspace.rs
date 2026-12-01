@@ -5,7 +5,7 @@
 //! cannot hold is counted as a loss. The shared workspace engine owns jobs,
 //! leases, approval, cancellation, adoption and session notifications.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use connectors::McpConnectionsService;
 use import_notion::domain::ports::NotionConnections;
@@ -170,7 +170,7 @@ struct Known {
     /// read once per write.
     deal_entries: HashMap<(Uuid, Uuid), HashMap<String, Uuid>>,
     /// Plan keys of objects the owner left out of this review.
-    left_out: std::collections::HashSet<String>,
+    left_out: HashSet<String>,
 }
 
 /// The CRM writer, for hosts that wired one.
@@ -482,9 +482,9 @@ where
         Ok(marked.map(|_| id))
     }
 
-    /// The CRM company `key` became. One a teammate's write linked after this
+    /// The CRM record `key` became. One a teammate's write linked after this
     /// write read the ledger is read again, so it is not reported missing.
-    async fn company_target(
+    async fn linked_target(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &str,
@@ -560,7 +560,7 @@ where
                     // The owner left the company out: the contact stays
                     // without one, and the report counts it.
                     Some(key) if left_out.contains(key) => None,
-                    Some(key) => Some(self.company_target(user, key, targets).await?.ok_or(
+                    Some(key) => Some(self.linked_target(user, key, targets).await?.ok_or(
                         ImportError::NotReady(
                             "Its company has not been imported. Plan again to retry this contact.",
                         ),
@@ -574,20 +574,19 @@ where
                 Ok((writer.create_contact(user, &contact).await?, true))
             }
             CrmObject::Deal(deal) => {
-                let pipeline =
-                    targets
-                        .get(deal.pipeline.as_str())
-                        .copied()
-                        .ok_or(ImportError::NotReady(
-                            "Its pipeline has not been imported. Plan again to retry this deal.",
-                        ))?;
+                let pipeline = self
+                    .linked_target(user, &deal.pipeline, targets)
+                    .await?
+                    .ok_or(ImportError::NotReady(
+                        "Its pipeline has not been imported. Plan again to retry this deal.",
+                    ))?;
                 if left_out.contains(deal.company.as_str()) {
                     return Err(ImportError::NotReady(
                         "Its company was left out of the import, and a pipeline entry tracks a company.",
                     ));
                 }
                 let company = self
-                    .company_target(user, &deal.company, targets)
+                    .linked_target(user, &deal.company, targets)
                     .await?
                     .ok_or(ImportError::NotReady(
                         "Its company has not been imported. Plan again to retry this deal.",
@@ -653,17 +652,7 @@ pub(in crate::domain::service) fn report<'a>(
         .into_iter()
         .filter(|row| row.kind.source() == kinds.source)
         .collect();
-    // Companies the owner left out: their contacts are written without them.
-    let left_out: std::collections::HashSet<&str> = rows
-        .iter()
-        .filter(|row| {
-            row.kind == kinds.company
-                && row.status == ImportStatus::Discarded
-                && review.is_some()
-                && row.review_id == review
-        })
-        .map(|row| row.foreign_id.as_str())
-        .collect();
+    let left_out = left_out(review, rows.iter().copied(), kinds);
     for row in rows {
         let Ok(meta) = serde_json::from_value::<CrmMeta>(row.metadata.clone()) else {
             continue;
@@ -682,16 +671,10 @@ pub(in crate::domain::service) fn report<'a>(
         if row.status != ImportStatus::Discarded && meta.plan.already_imported.is_some() {
             report.already_imported += 1;
         }
-        for loss in meta.losses {
+        for &loss in &meta.losses {
             *losses.entry(loss).or_default() += 1;
         }
-        if let CrmObject::Contact {
-            company: Some(company),
-            ..
-        } = &meta.object
-            && left_out.contains(company.as_str())
-            && row.status != ImportStatus::Discarded
-        {
+        if without_company(row, &meta, &left_out) {
             *losses.entry(CrmLoss::ContactWithoutCompany).or_default() += 1;
         }
         if let Some(summary) = meta.summary {
@@ -709,4 +692,72 @@ pub(in crate::domain::service) fn report<'a>(
         })
         .collect();
     any.then_some(report)
+}
+
+/// Companies the owner left out of `review`: their contacts are written
+/// without them.
+fn left_out<'a>(
+    review: Option<Uuid>,
+    rows: impl IntoIterator<Item = &'a ImportEntity>,
+    kinds: CrmKinds,
+) -> HashSet<&'a str> {
+    rows.into_iter()
+        .filter(|row| {
+            row.kind == kinds.company
+                && row.status == ImportStatus::Discarded
+                && review.is_some()
+                && row.review_id == review
+        })
+        .map(|row| row.foreign_id.as_str())
+        .collect()
+}
+
+/// Whether a selected contact is planned without its company because the
+/// owner left the company out.
+fn without_company(row: &ImportEntity, meta: &CrmMeta, left_out: &HashSet<&str>) -> bool {
+    matches!(
+        &meta.object,
+        CrmObject::Contact { company: Some(company), .. } if left_out.contains(company.as_str())
+    ) && row.status != ImportStatus::Discarded
+}
+
+/// Withdraws the planned [`CrmLoss::ContactWithoutCompany`] of each contact of
+/// `review` that was imported without a record of its own (`created` holds the
+/// rows whose CRM record this import created): the write matched it to an
+/// existing contact or linked a teammate's, which keeps its company.
+pub(in crate::domain::service) fn withdraw_kept_companies<'a>(
+    report: &mut CrmReport,
+    review: Option<Uuid>,
+    rows: impl IntoIterator<Item = &'a ImportEntity>,
+    created: &HashSet<Uuid>,
+    kinds: CrmKinds,
+) {
+    let rows: Vec<&ImportEntity> = rows
+        .into_iter()
+        .filter(|row| row.kind.source() == kinds.source)
+        .collect();
+    let left_out = left_out(review, rows.iter().copied(), kinds);
+    let kept = rows
+        .iter()
+        .filter(|row| {
+            row.kind == kinds.contact
+                && row.status == ImportStatus::Imported
+                && review.is_some()
+                && row.review_id == review
+                && !created.contains(&row.id)
+        })
+        .filter(|row| {
+            serde_json::from_value::<CrmMeta>(row.metadata.clone())
+                .is_ok_and(|meta| without_company(row, &meta, &left_out))
+        })
+        .count();
+    let kept = u32::try_from(kept).unwrap_or(u32::MAX);
+    if let Some(loss) = report
+        .losses
+        .iter_mut()
+        .find(|loss| loss.loss == CrmLoss::ContactWithoutCompany)
+    {
+        loss.count = loss.count.saturating_sub(kept);
+    }
+    report.losses.retain(|loss| loss.count > 0);
 }

@@ -8,6 +8,7 @@ mod test;
 
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument;
 
 use crate::domain::models::ImportSource;
 use crate::domain::ports::ImportRollout;
@@ -18,17 +19,25 @@ pub struct FlaggedImports<F>(pub F);
 
 #[async_trait::async_trait]
 impl<F: FeatureFlags + 'static> ImportRollout for FlaggedImports<F> {
-    #[tracing::instrument(name = "import.rollout", skip_all, fields(source = source.as_ref()))]
     async fn enabled_for(&self, user: &MacroUserIdStr<'static>, source: ImportSource) -> bool {
+        // Only a flagged source reads flags, so only it gets a span.
         let Some(flag) = source.rollout_flag() else {
             return true;
         };
-        match self.0.load(user).await {
-            Ok(flags) => flags.is_enabled(flag),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not load an import rollout flag; it stays off");
-                false
+        async {
+            match self.0.load(user).await {
+                Ok(flags) => flags.is_enabled(flag),
+                Err(error) => {
+                    tracing::warn!(error = ?error, "could not load an import rollout flag; it stays off");
+                    false
+                }
             }
         }
+        .instrument(tracing::info_span!(
+            "import.rollout",
+            source = source.as_ref(),
+            flag
+        ))
+        .await
     }
 }

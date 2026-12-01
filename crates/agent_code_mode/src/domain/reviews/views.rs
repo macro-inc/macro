@@ -78,7 +78,7 @@ impl ReviewService {
         tracing::Span::current().record("view_bytes", size);
         if size > MAX_VIEW_BYTES {
             return Err(CodeModeError::Invalid(format!(
-                "The view was not presented: it is {size} bytes, over the {MAX_VIEW_BYTES}-byte limit. Present fewer widgets."
+                "The view was not presented: it is {size} bytes, over the {MAX_VIEW_BYTES}-byte limit. Present fewer widgets, or chart fewer labels with values rounded to fewer digits."
             )));
         }
         let view = dynamic_ui::decode_view(&input.view);

@@ -371,8 +371,8 @@ export class Database extends MacroEntity<DatabaseDetail> {
 
   /**
    * Save a `SELECT` as a live question and get its answer's block. Answer
-   * a question about the data, or a request for a chart, with this: run the
-   * SQL with {@link query} first, then save exactly that SQL. The server
+   * a question about the data, or a request for a chart of it, with this:
+   * run the SQL with {@link query} first, then save exactly that SQL. The server
    * refuses anything but one `SELECT` that compiles here, and chart columns
    * the `SELECT` does not return. Put {@link SavedQuery.toBlock} in a
    * document verbatim; it re-runs for whoever views it, with their

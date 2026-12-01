@@ -64,6 +64,9 @@ export default {
   callingYou: 'Calling you',
   join: 'Join',
   openCall: 'Open call',
+  openFailed: 'Failed to open call',
+  anotherCallConnecting:
+    'Another call is connecting. Wait for it to finish before joining this call.',
   emptyChat: 'Start the conversation.',
   leave: 'Leave call',
   copyLink: 'Copy meeting link',

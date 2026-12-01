@@ -85,8 +85,8 @@ the harness list.
 2. Keys go to the computer while the hidden keyboard field has focus
    (`data-owns-keyboard`: app hotkeys stand down). After a Take over on
    desktop the field is focused. Click the picture to focus it again.
-3. **Hold Esc** for a second, or click **Hand back**, to give control back,
-   with an optional note. **Ctrl+Alt+Shift** (Control+Option+Shift on a Mac)
+3. **Hold Esc** for a second, or select **Hand back** and confirm, to give
+   control back. **Ctrl+Alt+Shift** (Control+Option+Shift on a Mac)
    leaves the keyboard without handing back. The hand-back names its drive
    (`leaseId`), so a tab that missed a newer drive of the same person's can't
    end it: the harness answers `staleHandBack`, which the viewer takes as

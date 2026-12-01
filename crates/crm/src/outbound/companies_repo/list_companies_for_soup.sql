@@ -221,4 +221,5 @@ LEFT JOIN crm_domain_directory dd
 ORDER BY
     lc.sort_ts DESC NULLS LAST,
     lc.id DESC,
-    d.created_at ASC NULLS LAST
+    d.created_at ASC NULLS LAST,
+    d.id ASC

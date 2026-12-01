@@ -266,6 +266,17 @@ export type CardItem = {
 /**  The kinds of workspace item a card shows. */
 export type CardItemType = "document" | "database" | "email_thread" | "calendar_event" | "project" | "channel" | "routine" | "form" | "initiative";
 
+export type ChartKind = "bar" | "line";
+
+export type ChartSeries = {
+	name: string,
+	/**
+	 *  One number per label, in the labels' order, rounded to the digits a
+	 *  reader needs.
+	 */
+	values: (number | null)[],
+};
+
 /**  A session control operation shown in the conversation timeline. */
 export type Control =
 /**  The runtime was asked to switch models. */
@@ -2949,9 +2960,9 @@ export type Widget_Deserialize =
  *  Markdown text: the narrative between the other widgets. Its type is
  *  "md", never "markdown".
  */
-({ type: "md"; markdown: string }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+({ type: "md"; markdown: string }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**  A chronological sequence of events. Great for "what happened" answers. */
-({ type: "timeline"; title?: string; events: TimelineEvent_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "timeline"; title?: string; events: TimelineEvent_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  A list of workspace items, fetched by a filter query or given as a
  *  fixed set of entity references.
@@ -2960,19 +2971,19 @@ export type Widget_Deserialize =
 /**  Group rows by a facet. */
 groupBy?: GroupBy;
 /**  Cap the number of rows shown. */
-limit?: number }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; items?: never; justify?: never; label?: never; markdown?: never; messageId?: never; tags?: never; wrap?: never } |
+limit?: number }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; markdown?: never; messageId?: never; series?: never; tags?: never; wrap?: never } |
 /**  A single channel message with surrounding context. */
 ({ type: "channelMessage";
 /**  The channel the message belongs to. */
 channelId: string;
 /**  The message to render. */
-messageId: string }) & { align?: never; botId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+messageId: string }) & { align?: never; botId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**
  *  A calendar agenda: the events grouped by day with their times, places
  *  and attendees, loaded live from the user's calendars. Use it whenever
  *  an answer is about calendar events instead of listing them in text.
  */
-({ type: "events"; title?: string; events: AgendaEvent_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "events"; title?: string; events: AgendaEvent_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  Rich cards for the one to four specific items the answer is about: a
  *  document or spreadsheet, a database, an email thread, a calendar event,
@@ -2980,21 +2991,21 @@ messageId: string }) & { align?: never; botId?: never; children?: never; directi
  *  item, and a routine's card can pause it or run it now. Use a list
  *  widget for longer sets.
  */
-({ type: "cards"; title?: string; items: CardItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "cards"; title?: string; items: CardItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  Tags as coloured pills, nested to any depth: the user's tags, a
  *  taxonomy the answer proposes, or any other ontology of tags, each with
  *  what it is for. Use it whenever an answer is about tags, instead of a
  *  table or a list in markdown.
  */
-({ type: "tags"; title?: string; tags: TagNode_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; wrap?: never } |
+({ type: "tags"; title?: string; tags: TagNode_Deserialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; wrap?: never } |
 /**
  *  Live cards on which the user answers coding agents' waiting
  *  permission requests and questions, and sees stalled sessions. Pass the
  *  items macro.agentSessions.updates() returned, unchanged, whenever it
  *  returns any: these cards are the only place the user can answer them.
  */
-({ type: "agentUpdates"; items: AgentUpdateItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+({ type: "agentUpdates"; items: AgentUpdateItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**
  *  A card on which the user mints a new token for a bot they manage and
  *  sees its secret, which never reaches you. Present it whenever the user
@@ -3006,11 +3017,31 @@ botId: string;
 /**  Where the token will be used, such as "github-webhook". */
 label?: string;
 /**  RFC 3339 expiry; omit for a token that does not expire. */
-expiresAt?: string }) & { align?: never; channelId?: never; children?: never; direction?: never; events?: never; gap?: never; groupBy?: never; items?: never; justify?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+expiresAt?: string }) & { align?: never; channelId?: never; children?: never; direction?: never; events?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+/**
+ *  A bar or line chart of numbers you worked out, such as a count per day
+ *  or a total per person, drawn in the conversation: each series gives
+ *  one value per label. Chart a Macro database's rows with a saved query
+ *  instead, which stays live.
+ */
+({ type: "chart";
+/**
+ *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+ *  over time and suits a longer series.
+ */
+kind: ChartKind; title: string;
+/**
+ *  The points along the axis in order, one per value: calendar days as
+ *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+ *  axis for a line; any other text is one category each.
+ */
+labels: string[];
+/**  Each series is one set of bars or one line; several get a legend. */
+series: ChartSeries[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
 /**  A nestable flex container of widgets. */
 ({ type: "container"; direction?: Direction;
 /**  Tailwind-ish gap step, 0-8. Defaults to 3. */
-gap?: Gap; wrap?: boolean; align?: Align; justify?: Justify; title?: string; children: Widget_Deserialize[] }) & { botId?: never; channelId?: never; events?: never; expiresAt?: never; groupBy?: never; items?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never };
+gap?: Gap; wrap?: boolean; align?: Align; justify?: Justify; title?: string; children: Widget_Deserialize[] }) & { botId?: never; channelId?: never; events?: never; expiresAt?: never; groupBy?: never; items?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never };
 
 /**
  *  One block of a view. Layout is order-driven; nesting is achieved with the
@@ -3021,9 +3052,9 @@ export type Widget_Serialize =
  *  Markdown text: the narrative between the other widgets. Its type is
  *  "md", never "markdown".
  */
-({ type: "md"; markdown: string }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+({ type: "md"; markdown: string }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**  A chronological sequence of events. Great for "what happened" answers. */
-({ type: "timeline"; title?: string; events: TimelineEvent_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "timeline"; title?: string; events: TimelineEvent_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  A list of workspace items, fetched by a filter query or given as a
  *  fixed set of entity references.
@@ -3032,19 +3063,19 @@ export type Widget_Serialize =
 /**  Group rows by a facet. */
 groupBy?: GroupBy;
 /**  Cap the number of rows shown. */
-limit?: number }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; items?: never; justify?: never; label?: never; markdown?: never; messageId?: never; tags?: never; wrap?: never } |
+limit?: number }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; markdown?: never; messageId?: never; series?: never; tags?: never; wrap?: never } |
 /**  A single channel message with surrounding context. */
 ({ type: "channelMessage";
 /**  The channel the message belongs to. */
 channelId: string;
 /**  The message to render. */
-messageId: string }) & { align?: never; botId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+messageId: string }) & { align?: never; botId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**
  *  A calendar agenda: the events grouped by day with their times, places
  *  and attendees, loaded live from the user's calendars. Use it whenever
  *  an answer is about calendar events instead of listing them in text.
  */
-({ type: "events"; title?: string; events: AgendaEvent_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "events"; title?: string; events: AgendaEvent_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  Rich cards for the one to four specific items the answer is about: a
  *  document or spreadsheet, a database, an email thread, a calendar event,
@@ -3052,21 +3083,21 @@ messageId: string }) & { align?: never; botId?: never; children?: never; directi
  *  item, and a routine's card can pause it or run it now. Use a list
  *  widget for longer sets.
  */
-({ type: "cards"; title?: string; items: CardItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
+({ type: "cards"; title?: string; items: CardItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; wrap?: never } |
 /**
  *  Tags as coloured pills, nested to any depth: the user's tags, a
  *  taxonomy the answer proposes, or any other ontology of tags, each with
  *  what it is for. Use it whenever an answer is about tags, instead of a
  *  table or a list in markdown.
  */
-({ type: "tags"; title?: string; tags: TagNode_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; wrap?: never } |
+({ type: "tags"; title?: string; tags: TagNode_Serialize[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; wrap?: never } |
 /**
  *  Live cards on which the user answers coding agents' waiting
  *  permission requests and questions, and sees stalled sessions. Pass the
  *  items macro.agentSessions.updates() returned, unchanged, whenever it
  *  returns any: these cards are the only place the user can answer them.
  */
-({ type: "agentUpdates"; items: AgentUpdateItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+({ type: "agentUpdates"; items: AgentUpdateItem[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; justify?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
 /**
  *  A card on which the user mints a new token for a bot they manage and
  *  sees its secret, which never reaches you. Present it whenever the user
@@ -3078,8 +3109,28 @@ botId: string;
 /**  Where the token will be used, such as "github-webhook". */
 label?: string;
 /**  RFC 3339 expiry; omit for a token that does not expire. */
-expiresAt?: string }) & { align?: never; channelId?: never; children?: never; direction?: never; events?: never; gap?: never; groupBy?: never; items?: never; justify?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+expiresAt?: string }) & { align?: never; channelId?: never; children?: never; direction?: never; events?: never; gap?: never; groupBy?: never; items?: never; justify?: never; kind?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never; title?: never; wrap?: never } |
+/**
+ *  A bar or line chart of numbers you worked out, such as a count per day
+ *  or a total per person, drawn in the conversation: each series gives
+ *  one value per label. Chart a Macro database's rows with a saved query
+ *  instead, which stays live.
+ */
+({ type: "chart";
+/**
+ *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+ *  over time and suits a longer series.
+ */
+kind: ChartKind; title: string;
+/**
+ *  The points along the axis in order, one per value: calendar days as
+ *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
+ *  axis for a line; any other text is one category each.
+ */
+labels: string[];
+/**  Each series is one set of bars or one line; several get a legend. */
+series: ChartSeries[] }) & { align?: never; botId?: never; channelId?: never; children?: never; direction?: never; events?: never; expiresAt?: never; gap?: never; groupBy?: never; items?: never; justify?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never; wrap?: never } |
 /**  A nestable flex container of widgets. */
 ({ type: "container"; direction?: Direction;
 /**  Tailwind-ish gap step, 0-8. Defaults to 3. */
-gap?: Gap; wrap?: boolean; align?: Align; justify?: Justify; title?: string; children: Widget_Serialize[] }) & { botId?: never; channelId?: never; events?: never; expiresAt?: never; groupBy?: never; items?: never; label?: never; limit?: never; markdown?: never; messageId?: never; source?: never; tags?: never };
+gap?: Gap; wrap?: boolean; align?: Align; justify?: Justify; title?: string; children: Widget_Serialize[] }) & { botId?: never; channelId?: never; events?: never; expiresAt?: never; groupBy?: never; items?: never; kind?: never; label?: never; labels?: never; limit?: never; markdown?: never; messageId?: never; series?: never; source?: never; tags?: never };

@@ -230,6 +230,10 @@ pub(super) struct Crm {
     /// When the first pipeline is created, this ledger row is linked to this
     /// company, as a teammate's write finishing meanwhile would.
     on_pipeline: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    /// When the first company is created, this teammate's ledger row and the
+    /// rows waiting on it are linked to this pipeline, as the teammate's write
+    /// finishing meanwhile would.
+    on_company: Mutex<Option<(PgPool, Uuid, Uuid)>>,
 }
 
 impl Crm {
@@ -293,6 +297,16 @@ impl CrmImportWriter for Crm {
             sqlx::query!(
                 "UPDATE import_entity SET status = 'discarded' WHERE foreign_id = $1",
                 key
+            )
+            .execute(&pool)
+            .await?;
+        }
+        let hook = self.on_company.lock().unwrap().take();
+        if let Some((pool, row, pipeline)) = hook {
+            sqlx::query!(
+                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_pipeline', waiting_on = NULL WHERE id = $2 OR waiting_on = $2",
+                pipeline.to_string(),
+                row
             )
             .execute(&pool)
             .await?;
@@ -896,6 +910,60 @@ async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_contact_matched_to_one_with_a_company_keeps_it_and_is_not_counted(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-kept-company", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // Ada is already in the CRM, filed under a company.
+    let kept = Uuid::now_v7();
+    let ada = Uuid::now_v7();
+    crm.contacts.lock().unwrap().push((
+        ada,
+        NewCrmContact {
+            name: "Ada".into(),
+            emails: vec!["ada@acme.example".into()],
+            company: Some(kept),
+        },
+    ));
+    let planned = plan(
+        &pool,
+        portal("hubspot-kept-company@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let choices = NotionWriteChoices {
+        excluded: vec![
+            row_id(&pool, &owner, "company:10").await,
+            row_id(&pool, &owner, "company:11").await,
+        ],
+        ..NotionWriteChoices::default()
+    };
+    let report = finish(planned, &owner, choices).await;
+
+    // Ada keeps her company; only Bob and Carol are created without one.
+    let contacts = crm.contacts.lock().unwrap().clone();
+    assert_eq!(contacts.len(), 4, "{contacts:?}");
+    assert_eq!(
+        contacts
+            .iter()
+            .find(|(id, _)| *id == ada)
+            .unwrap()
+            .1
+            .company,
+        Some(kept)
+    );
+    let losses = report.hubspot.unwrap().losses;
+    assert!(
+        losses.contains(&CrmLossCount {
+            loss: CrmLoss::ContactWithoutCompany,
+            count: 2
+        }),
+        "{losses:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-crash", team).await;
@@ -1086,6 +1154,62 @@ async fn a_company_a_teammate_finishes_during_the_write_is_filed_under(pool: PgP
             .iter()
             .any(|(_, contact)| contact.company == Some(acme)),
         "{contacts:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-pipeline-holder", team).await;
+    let owner = teammate(&pool, "hubspot-late-pipeline", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-late-pipeline@example.com");
+    // A teammate is writing the same pipeline in a live process...
+    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &mate,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        &mate,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: theirs.review,
+        },
+    )
+    .await
+    .unwrap();
+    let holder = row_id(&pool, &mate, "pipeline:default").await;
+    repo.claim_importing(&mate, &[holder], &[holder], Some(team))
+        .await
+        .unwrap();
+    // ...and links it while this write makes the companies, after this
+    // write's pipeline row was parked on it.
+    let pipeline = Uuid::now_v7();
+    *crm.on_company.lock().unwrap() = Some((pool.clone(), holder, pipeline));
+
+    let planned = plan(&pool, inventory, crm.clone(), &owner).await;
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    // Its deals are entered in the linked pipeline, not failed.
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert!(
+        crm.pipelines.lock().unwrap().is_empty(),
+        "{:?}",
+        crm.pipelines.lock().unwrap()
+    );
+    let entries = crm.entries.lock().unwrap().clone();
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert!(
+        entries.iter().all(|(_, p, _)| *p == pipeline),
+        "{entries:?}"
     );
 }
 

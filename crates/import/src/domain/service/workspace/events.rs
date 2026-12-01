@@ -18,6 +18,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::ImportServiceImpl;
+use super::super::hubspot_workspace::withdraw_kept_companies;
 use super::super::notion_workspace::{confirmed_import_ids, notice_import_ids, report};
 use crate::domain::models::{
     ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunErrorKind,
@@ -167,15 +168,23 @@ where
                 })
                 .map(|row| row.id)
                 .collect();
-            let created = self
+            let created: std::collections::HashSet<Uuid> = self
                 .repo
                 .written(user, &imported)
                 .await?
                 .into_iter()
                 .filter(|object| object.kind == WrittenKind::CrmRecord)
-                .count();
-            crm.created = u32::try_from(created).unwrap_or(u32::MAX);
-            crm.linked = u32::try_from(imported.len().saturating_sub(created)).unwrap_or(u32::MAX);
+                .map(|object| object.import_id)
+                .collect();
+            crm.created = u32::try_from(created.len()).unwrap_or(u32::MAX);
+            crm.linked =
+                u32::try_from(imported.len().saturating_sub(created.len())).unwrap_or(u32::MAX);
+            withdraw_kept_companies(
+                crm,
+                report.review_id,
+                rows.iter().filter(|row| row.user_id == user.as_ref()),
+                &created,
+            );
         }
         Ok(report)
     }

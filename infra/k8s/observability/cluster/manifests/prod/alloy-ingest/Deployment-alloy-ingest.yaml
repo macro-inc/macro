@@ -12,7 +12,7 @@ metadata:
   namespace: observability
 spec:
   minReadySeconds: 10
-  replicas: 2
+  replicas: 3
   selector:
     matchLabels:
       app.kubernetes.io/instance: alloy-ingest
@@ -65,6 +65,9 @@ spec:
               name: http-metrics
             - containerPort: 4318
               name: otlp-http
+              protocol: TCP
+            - containerPort: 4319
+              name: firehose
               protocol: TCP
           readinessProbe:
             httpGet:
@@ -134,6 +137,8 @@ spec:
             matchLabels:
               app.kubernetes.io/instance: alloy-ingest
               app.kubernetes.io/name: alloy
+          matchLabelKeys:
+            - pod-template-hash
           maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: DoNotSchedule
@@ -141,6 +146,8 @@ spec:
             matchLabels:
               app.kubernetes.io/instance: alloy-ingest
               app.kubernetes.io/name: alloy
+          matchLabelKeys:
+            - pod-template-hash
           maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
