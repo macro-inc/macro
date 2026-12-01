@@ -18,6 +18,13 @@ import {
   DmWorkToggle,
 } from '@app/features/agent-work/views/dm-work';
 import { TeamAgentDmStatusChip } from '@app/features/settings/views/team-agent-dm-status';
+import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+  useDmTeammate,
+} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { TraceFlow } from '@app/observability/flow';
 import { ChannelAttachmentsTab } from '@channel/Attachments/ChannelAttachmentsTab';
@@ -301,6 +308,7 @@ export function ChannelDetailActions(
         </DebugSuspense>
       </Show>
       <HeaderActionGroup label="Conversation actions">
+        <TeammateSidebarToggle grouped />
         <Show when={screenHarnessId()}>
           {(harnessId) => (
             <DebugSuspense name="ChannelDetail.screen-button">
@@ -381,6 +389,7 @@ function DesktopChannelDetailTopBar(
 }
 
 function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
+  const teammateSidebar = useTeammateSidebar();
   const channel = useChannel(props.channelId);
   const screenHarnessId = useDmScreenHarnessId(props.channelId);
   const channelName = useChannelName(props.channelId, props.fallbackName);
@@ -419,6 +428,11 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         </DebugSuspense>
       </HeaderIsland>
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Show when={teammateSidebar?.teammate()}>
+          <HeaderIsland class="px-1">
+            <TeammateSidebarToggle />
+          </HeaderIsland>
+        </Show>
         <DebugSuspense name="ChannelDetail.touch-screen">
           <Show when={screenHarnessId()}>
             {(harnessId) => (
@@ -639,6 +653,8 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   );
   onCleanup(() => callCtx?.syncCallPageTab(channelId, false));
 
+  const teammate = useDmTeammate(() => channelId);
+
   const botManagement = useChannelBotManagement({
     channelId,
     hotkeyScopeId: panel.splitHotkeyScope,
@@ -666,10 +682,13 @@ function ChannelDetailContent(props: ChannelDetailProps) {
             onHandled={() => setPendingJoinCall(undefined)}
           />
         </DebugSuspense>
+        <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
         <DmWorkProvider
           isDirectMessage={conversationType() === 'direct_message'}
           participantIds={memberIds()}
+          disabled={!!teammate()}
         >
+          <TeammateSidebarFrame>
           <ChannelDetailLayout
             scrollBehindHeader={activeTab() === 'messages'}
             header={
@@ -744,7 +763,9 @@ function ChannelDetailContent(props: ChannelDetailProps) {
               </Match>
             </Switch>
           </ChannelDetailLayout>
+          </TeammateSidebarFrame>
         </DmWorkProvider>
+        </TeammateSidebarProvider>
       </ChannelTabProvider>
     </ChannelSurface>
   );

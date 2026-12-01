@@ -1,3 +1,10 @@
+import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+  useDmTeammate,
+} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import {
   DmScreenButton,
   useDmScreenHarnessId,
@@ -170,6 +177,7 @@ function NewTop(props: { channelId: string }) {
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
   const screenHarnessId = useDmScreenHarnessId(props.channelId);
+  const teammateSidebar = useTeammateSidebar();
   const userId = useUserId();
   const renameAction = makeRenameAction({ userId });
   const participantsQuery = useChannelParticipantsQuery(() => props.channelId);
@@ -331,7 +339,12 @@ function NewTop(props: { channelId: string }) {
       </Show>
       <Show when={!isActivePhoneCall()}>
         <SplitHeaderRight>
-          {/* An agent teammate's DM: Screen opens its computer. */}
+          {/* An agent teammate's DM: its sidebar, and Screen opens its computer. */}
+          <Show when={teammateSidebar?.teammate()}>
+            <HeaderIsland class="px-1">
+              <TeammateSidebarToggle />
+            </HeaderIsland>
+          </Show>
           <Show when={screenHarnessId()}>
             {(harnessId) => (
               <HeaderIsland class="px-1">
@@ -692,6 +705,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       ? persistedChannelState?.messages
       : undefined;
 
+  const teammate = useDmTeammate(() => channelId);
+
   return (
     <ChannelSurface
       channelId={channelId}
@@ -709,6 +724,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           pendingJoinCall={pendingJoinCall}
           onHandled={() => setPendingJoinCall(undefined)}
         />
+        <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
+        <TeammateSidebarFrame>
         <div
           class={cn(
             'h-full flex flex-col px-2 touch:px-0',
@@ -773,6 +790,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
           </div>
           <NewTop channelId={channelId} />
         </div>
+        </TeammateSidebarFrame>
+        </TeammateSidebarProvider>
       </ChannelTabProvider>
     </ChannelSurface>
   );
