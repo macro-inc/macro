@@ -1,6 +1,7 @@
+import { type ResultError, ThrownResultError } from '@core/util/result';
 import { ok } from 'neverthrow';
 import { describe, expect, it, vi } from 'vitest';
-import { createArtifactsClient } from './artifacts';
+import { createArtifactsClient, isLinkOnly } from './artifacts';
 import type { dssFetch } from './client';
 
 const DOCUMENT = '0190f5a0-0000-7000-8000-000000000001';
@@ -29,6 +30,25 @@ describe('createArtifactsClient', () => {
         { method: 'POST', body: '{}' },
       ],
     ]);
+  });
+
+  it('marks only the link-only refusal of a person’s own view', async () => {
+    const { client, fetch } = recordingClient();
+    await client.view(DOCUMENT, {});
+    const init = (fetch.mock.calls[0] as unknown[])[1] as {
+      errorResponseHandler: (response: Response) => Promise<ResultError>;
+    };
+
+    const linkOnly = await init.errorResponseHandler(
+      Response.json({ code: 'link_only', message: 'link' }, { status: 403 })
+    );
+    expect(isLinkOnly(new ThrownResultError([linkOnly]))).toBe(true);
+
+    const forbidden = await init.errorResponseHandler(
+      Response.json({ message: 'no' }, { status: 403 })
+    );
+    expect(forbidden.code).toBe('FORBIDDEN');
+    expect(isLinkOnly(new ThrownResultError([forbidden]))).toBe(false);
   });
 
   it('reports a page and reviews its reports by artifact', async () => {

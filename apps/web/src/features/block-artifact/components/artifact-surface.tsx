@@ -2,9 +2,16 @@ import { liveThemeMode } from '@app/features/theme/signals/themeSignals';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { createEffect, Match, on, Show, Switch } from 'solid-js';
-import { createArtifactFrame } from '../primitives/create-artifact-frame';
+import {
+  type ArtifactViewFetcher,
+  createArtifactFrame,
+} from '../primitives/create-artifact-frame';
 import { createArtifactRuntime } from '../primitives/create-artifact-runtime';
-import { fetchArtifactView, useArtifact } from '../queries/artifact';
+import {
+  fetchArtifactView,
+  isLinkOnly,
+  useArtifact,
+} from '../queries/artifact';
 import { ArtifactFrame } from './artifact-frame';
 import { ConsentNotice } from './consent-notice';
 
@@ -32,6 +39,19 @@ export type ArtifactSurfaceProps = {
    * reads; everything else answers "Sign in to see this".
    */
   visitor?: boolean;
+  /**
+   * How the frame's view is fetched; a person's own by default. The public
+   * page passes the visitor's.
+   */
+  fetchView?: ArtifactViewFetcher;
+  /** Always show the current version, as a visitor gets it. */
+  followCurrentVersion?: boolean;
+  /**
+   * The person opens this artifact only as a visitor on its public link (the
+   * service refused their own view), so the host sends them to the public
+   * page.
+   */
+  onLinkOnly?: () => void;
 };
 
 const NO_PROPS: Record<string, unknown> = {};
@@ -50,14 +70,21 @@ function Notice(props: { text: string }) {
  * artifact block and a document embed both show a page through this.
  */
 export function ArtifactSurface(props: ArtifactSurfaceProps) {
-  const artifact = useArtifact(() => props.documentId);
+  // A visitor holds no session to read the artifact with; their surface
+  // needs nothing from it (no own database, and the name comes with the
+  // public view).
+  const artifact = useArtifact(
+    () => props.documentId,
+    () => props.visitor !== true
+  );
   let runtime: ReturnType<typeof createArtifactRuntime> | undefined;
   const frame = createArtifactFrame({
     documentId: () => props.documentId,
     version: () => props.version,
     scene: () => props.scene,
     theme: liveThemeMode,
-    fetchView: fetchArtifactView,
+    fetchView: props.fetchView ?? fetchArtifactView,
+    followCurrentVersion: props.followCurrentVersion,
     onPageMessage: (message) => runtime?.onPageMessage(message),
   });
   runtime = createArtifactRuntime({
@@ -66,16 +93,23 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     visitor: () => props.visitor === true,
     props: () => props.props ?? NO_PROPS,
     ownDatabaseId: () =>
-      artifact.isSuccess
-        ? (artifact.data.current.declares.database ?? undefined)
-        : undefined,
+      artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined,
     runtime: frame.runtime,
+    token: frame.token,
     relay: frame.relay,
     onContentHeight: (height) => props.onContentHeight?.(height),
   });
   const session = runtime.session;
   usePending('artifact.view', frame.loading);
   usePending('artifact.frame', () => !frame.loading() && !frame.ready());
+
+  createEffect(
+    on(frame.error, (error) => {
+      // Only the link-only refusal; any other refusal keeps the no-access
+      // state.
+      if (error !== undefined && isLinkOnly(error)) props.onLinkOnly?.();
+    })
+  );
 
   createEffect(
     on(frame.version, (version) => {

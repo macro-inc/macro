@@ -12,6 +12,12 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
+/**
+ * Whether a refused view means only the artifact's link lets the person in,
+ * so they belong on its public page.
+ */
+export { isLinkOnly } from '@service-storage/artifacts';
+
 function artifactQueryOptions(documentId: string) {
   return queryOptions({
     queryKey: artifactKeys.artifact(documentId).queryKey,
@@ -32,10 +38,17 @@ function versionsQueryOptions(documentId: string) {
   });
 }
 
-/** The artifact and the version it serves. */
-export function useArtifact(documentId: Accessor<string>) {
+/**
+ * The artifact and the version it serves. `enabled` off skips it: a visitor
+ * on a public link can't read it, and gets what they need from the public
+ * view instead.
+ */
+export function useArtifact(
+  documentId: Accessor<string>,
+  enabled: Accessor<boolean> = () => true
+) {
   return useQuery(
-    () => artifactQueryOptions(documentId()),
+    () => ({ ...artifactQueryOptions(documentId()), enabled: enabled() }),
     () => queryClient
   );
 }
