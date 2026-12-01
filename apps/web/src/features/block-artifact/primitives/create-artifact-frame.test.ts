@@ -91,7 +91,11 @@ describe('createArtifactFrame', () => {
       posted.length = 0;
 
       await vi.advanceTimersByTimeAsync(180_000);
-      expect(fetchView).toHaveBeenLastCalledWith(DOCUMENT, undefined, undefined);
+      expect(fetchView).toHaveBeenLastCalledWith(
+        DOCUMENT,
+        undefined,
+        undefined
+      );
       expect(posted).toEqual([]);
       expect(frame.version()).toBe(4);
       expect(new URL(frame.src() ?? '').searchParams.get('v')).toBe('4');
