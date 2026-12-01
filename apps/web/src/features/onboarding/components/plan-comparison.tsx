@@ -37,7 +37,7 @@ export function PlanComparison(props: {
   const price = (entry: AiPlanCatalogEntry | undefined) =>
     annual(entry) ?? entry?.monthly_price_cents;
   return (
-    <section class="mx-auto w-full max-w-3xl px-6 pb-20 pt-20 font-[Inter_Variable] text-sm leading-7 text-ink-muted sm:pb-28 sm:pt-24 sm:text-[15px]">
+    <section class="mx-auto w-full max-w-5xl px-6 pb-20 pt-20 font-[Inter_Variable] text-sm leading-7 text-ink-muted sm:pb-28 sm:pt-24 sm:text-[15px]">
       <div class="mb-10 h-px w-12 bg-edge" aria-hidden="true" />
       <p class="mb-4 text-xs text-ink-extra-muted">Free, Pro, Business & Max</p>
       <h2
@@ -46,7 +46,7 @@ export function PlanComparison(props: {
       >
         Choose what works for you.
       </h2>
-      <p>
+      <p class="max-w-[45rem]">
         Start with Free, with no credit card needed. Pro unlocks every AI model,
         removes the email watermark, and gives you more storage and team
         features. Business and Max add more AI, SSO, a signed DPA, and
@@ -175,9 +175,11 @@ export function PlanComparison(props: {
                     }}
                     class="flex min-h-10 w-full items-center justify-center rounded-full border border-edge px-2 py-2 text-center text-[11px] font-medium leading-4 text-ink-muted hover:border-ink-muted hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:px-3"
                   >
-                    {/* Phones show the plan alone so every plan fits on one line. */}
-                    <span class="max-sm:sr-only">Continue with </span>
-                    {plan.name}
+                    {/* One inline box: as separate flex items the label lost its space and wrapped apart. Phones show the plan alone so every plan fits on one line. */}
+                    <span class="lg:whitespace-nowrap">
+                      <span class="max-sm:sr-only">Continue with </span>
+                      {plan.name}
+                    </span>
                   </button>
                 </td>
               )}

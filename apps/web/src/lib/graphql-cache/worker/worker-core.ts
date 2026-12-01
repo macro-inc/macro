@@ -302,8 +302,11 @@ function revisionAdvancementCategory(
 }
 
 function requestPriority(request: QueuedWork): number {
+  // The debug view's lane read runs with the sync's own tasks, so polling it
+  // never goes ahead of a read or write someone waits on.
   if (
     request.kind === 'sync-task' ||
+    request.kind === 'sync-lanes' ||
     request.kind === 'hydrate' ||
     request.kind === 'people-update'
   )
@@ -1984,6 +1987,10 @@ export class CacheWorkerCore {
         await this.requireEngine().syncFence(request.keys);
         return undefined;
       })
+      .with(
+        { kind: 'sync-lanes' },
+        async () => await this.requireEngine().syncLanes()
+      )
       .with({ kind: 'sync-start' }, { kind: 'sync-stop' }, () =>
         Promise.reject(new Error('sync runs are not queued requests'))
       )

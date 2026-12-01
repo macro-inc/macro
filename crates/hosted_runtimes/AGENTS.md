@@ -96,6 +96,22 @@ read it before changing behaviour.
   which the Teammate runtime release workflow writes. Malformed records are
   skipped with a warning. Not wired into a service yet; bucket and region
   are constructor arguments.
+- `src/domain/release_channel.rs`, port `ports/release_channels.rs`
+  (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
+  (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
+  runtime release channels, rows in each environment's `release_channel`
+  (none seeded; with none, nothing rolls), each computer's
+  `hosted_runtime.runtime_channel` (NULL: the default channel) and
+  `runtime_version` (NULL: the image's runtime). A channel's major is
+  fixed; its candidate becomes its target only through `promote_candidate`;
+  storage never checks a version against the release catalog, so callers
+  of `set_candidate` and `promote_candidate` do;
+  `mark_pause_notified` names the pause it paged about (`paused_at`);
+  `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
+  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
+  `release-channel-cli`; writes need `--yes`); no operator acts on
+  channels yet. See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
 
