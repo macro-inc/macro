@@ -1,8 +1,4 @@
 import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
-import {
-  invalidateSoupEntity,
-  refetchSoupEntity,
-} from '@queries/soup/normalized-cache';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { UnifiedNotification } from '../types';
 import { handleNotificationUpdate } from '../use-notification-updates';
@@ -16,10 +12,6 @@ vi.mock('@queries/reminders/email-refresh', () => ({
 }));
 vi.mock('@queries/notification/user-notifications', () => ({
   invalidateEntityNotifications: vi.fn(),
-}));
-vi.mock('@queries/soup/normalized-cache', () => ({
-  refetchSoupEntity: vi.fn(),
-  invalidateSoupEntity: vi.fn(),
 }));
 
 beforeEach(() => vi.clearAllMocks());
@@ -59,8 +51,11 @@ it('refreshes the computers and runtimes on a computer setup notification', asyn
 });
 
 it.each([undefined, 'thread-1'])(
-  'refreshes the reaction thread row (threadId: %s)',
-  (threadId) => {
+  'refreshes the notifications of the reaction thread (threadId: %s)',
+  async (threadId) => {
+    const { invalidateEntityNotifications } = await import(
+      '@queries/notification/user-notifications'
+    );
     const notification: UnifiedNotification = {
       id: 'reaction-1',
       entity_id: 'channel-1',
@@ -84,12 +79,10 @@ it.each([undefined, 'thread-1'])(
 
     handleNotificationUpdate(notification);
 
-    expect(refetchSoupEntity).toHaveBeenCalledWith('channel-1', 'channel');
-    expect(refetchSoupEntity).toHaveBeenCalledWith(
-      threadId ?? 'message-1',
-      'channelThread'
-    );
-    expect(invalidateSoupEntity).toHaveBeenCalledWith(threadId ?? 'message-1');
+    expect(vi.mocked(invalidateEntityNotifications).mock.calls).toEqual([
+      ['channel-1'],
+      [threadId ?? 'message-1'],
+    ]);
   }
 );
 

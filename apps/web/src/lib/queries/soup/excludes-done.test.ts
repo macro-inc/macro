@@ -1,42 +1,58 @@
 import { describe, expect, it } from 'vitest';
 import { soupQueryExcludesDone } from './excludes-done';
 
-// Query keys carry the compiled filter body; done-excluding views embed
-// `emailView: 'inbox'` or a compiled `*Done: false` literal.
+const literal = (notificationState: string) => ({
+  literal: { notificationState },
+});
+const or = (left: unknown, right: unknown) => ({ or: { left, right } });
+const and = (left: unknown, right: unknown) => ({ and: { left, right } });
+
+// Keys carry the list's GraphQL Soup input; done-excluding lists read the
+// inbox or an active notification-state filter.
 describe('soupQueryExcludesDone', () => {
-  it('recognizes done-excluding views and active-state filters', () => {
+  it('recognizes the inbox and active-state filters', () => {
     const cases = [
-      [{ emailView: 'inbox' }],
-      [
-        {
-          ef: [
-            {
-              '|': [
-                { l: { NotificationState: 'unseen' } },
-                { l: { NotificationState: 'seen' } },
-              ],
-            },
-          ],
+      { emailView: 'INBOX' },
+      { filters: { emailFilter: or(literal('UNSEEN'), literal('SEEN')) } },
+      { filters: { documentFilter: literal('UNSEEN') } },
+      {
+        filters: {
+          documentFilter: and(literal('UNSEEN'), { literal: { id: 'd-1' } }),
         },
-      ],
-      [{ df: [{ '|': [{ l: { ns: 'unseen' } }, { l: { ns: 'seen' } }] }] }],
+      },
     ];
-    for (const key of cases) expect(soupQueryExcludesDone(key)).toBe(true);
+    for (const input of cases)
+      expect(soupQueryExcludesDone([input])).toBe(true);
   });
 
   it('keeps done-inclusive views', () => {
-    expect(soupQueryExcludesDone([{ emailView: 'all' }])).toBe(false);
+    expect(soupQueryExcludesDone([{ emailView: 'ALL' }])).toBe(false);
+    expect(soupQueryExcludesDone([{ filters: {} }])).toBe(false);
   });
 
   it('does not treat negated or mixed-OR state filters as active-only', () => {
-    const active = { l: { ns: 'unseen' } };
+    const active = literal('UNSEEN');
     const cases = [
-      { '!': active },
-      { '|': [active, { l: { ns: 'done' } }] },
-      { '|': [active, { l: { id: 'e-1' } }] },
-      { l: { ns: 'done' } },
+      { not: active },
+      or(active, literal('DONE')),
+      or(active, { literal: { id: 'e-1' } }),
+      literal('DONE'),
     ];
-    for (const ast of cases)
-      expect(soupQueryExcludesDone([{ df: ast }])).toBe(false);
+    for (const documentFilter of cases)
+      expect(soupQueryExcludesDone([{ filters: { documentFilter } }])).toBe(
+        false
+      );
+  });
+
+  it('accepts an arriving item only in a state every filter admits', () => {
+    const input = { filters: { documentFilter: literal('UNSEEN') } };
+    expect(soupQueryExcludesDone([input], 'unseen')).toBe(true);
+    expect(soupQueryExcludesDone([input], 'seen')).toBe(false);
+    expect(
+      soupQueryExcludesDone(
+        [{ emailView: 'INBOX', filters: { emailFilter: literal('SEEN') } }],
+        'unseen'
+      )
+    ).toBe(false);
   });
 });

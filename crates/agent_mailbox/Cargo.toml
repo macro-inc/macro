@@ -1,0 +1,63 @@
+[package]
+edition = "2024"
+name = "agent_mailbox"
+publish = false
+version = "0.1.0"
+
+[features]
+default = []
+inbound = [
+  "dep:axum",
+  "dep:macro_authorization",
+  "dep:utoipa",
+  "macro_user_id/schema",
+  "wire",
+]
+wire = ["dep:serde", "uuid/serde"]
+outbound = [
+  "dep:http",
+  "dep:macro_service_urls",
+  "dep:macro_tower_layers",
+  "dep:reqwest",
+  "dep:serde",
+  "dep:sqlx",
+  "dep:urlencoding",
+]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+chrono = { workspace = true, features = ["serde"] }
+email_validator = { path = "../email_validator" }
+lazy-regex = { workspace = true }
+http = { workspace = true, optional = true }
+macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
+macro_service_urls = { path = "../macro_service_urls", optional = true }
+macro_tower_layers = { path = "../macro_tower_layers", optional = true }
+macro_user_id = { path = "../macro_user_id" }
+reqwest = { workspace = true, optional = true }
+rootcause = { workspace = true }
+serde = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+unicode-normalization = { workspace = true }
+urlencoding = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["v5", "v7"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+agent_mailbox = { path = ".", features = ["inbound", "outbound"] }
+agent_mailbox_fake_vendor = { path = "../agent_mailbox_fake_vendor" }
+axum = { workspace = true }
+macro_authorization = { path = "../macro_authorization", default-features = false, features = ["axum"] }
+reqwest = { workspace = true, features = ["json"] }
+macro_db_migrator = { path = "../macro_db_migrator" }
+model_user = { path = "../model_user" }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+urlencoding = { workspace = true }
+wiremock = { workspace = true }

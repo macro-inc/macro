@@ -37,7 +37,8 @@ read it before changing behaviour.
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
   or the local Docker home host).
 - `src/domain/operator/`: `hosts.rs` (home registration, per-host fleets,
-  reconcile) and `effects.rs` (the effect pass: each host's effects in lease
+  reconcile, and the guest image from the same fleet lookup for tracing)
+  and `effects.rs` (the effect pass: each host's effects in lease
   order, `max_concurrent_starts` at a time).
 - `src/domain/overcommit.rs` (+ `overcommit/`): pure per-host capacity,
   admission (allocation + fresh memory report + pending starts), relief
@@ -72,6 +73,30 @@ read it before changing behaviour.
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
 
+- `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
+  the dev-only single-teammate runtime update, queued by the
+  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  moves and image upgrades while the host's fixed guest updater runs.
+  Repeated failed settlement probes past the deadline leave a recovery
+  hold that a successful image upgrade clears.
+  The controller (`outbound/configured_fleet/runtime_update.rs`) reads the
+  updater's stdout as it streams: each `macro-agent-runtime-phase=` line
+  opens or closes a `computer.runtime_update.<phase>` span under
+  `computer.runtime_update.guest`, and the drain and restart starts reach
+  the operator as `RuntimeUpdateProgress`, which stamps `fenced_at` and
+  `restarted_at` under the lease. `ComputerService::agent_online` stamps
+  `back_online_at` and emits `computer.runtime_update.back_online`
+  (`unavailable_ms`, `offline_ms`); see the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+- `src/domain/runtime_release.rs`, port `ports/runtime_releases.rs`
+  (`RuntimeReleaseCatalog`: `list_versions`, `get`, `newest_in_major` by SemVer,
+  prereleases excluded) and
+  `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
+  runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
+  which the Teammate runtime release workflow writes. Malformed records are
+  skipped with a warning. Not wired into a service yet; bucket and region
+  are constructor arguments.
+
 ## Scope
 
 - Owns: computer rows, hosts, outbox, timers, lifecycle, size catalog.
@@ -82,6 +107,7 @@ read it before changing behaviour.
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `pinned_tls` (fleets),
+  `aws-sdk-s3` via `macro_aws_config` (the release catalog),
   `feature_flags` (rollout),
   `entity_access`, `macro_authorization`; with `outbound`, `harnesses` (its
   repository for Claude logins, never its tables).

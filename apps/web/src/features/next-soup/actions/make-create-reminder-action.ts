@@ -1,5 +1,4 @@
 import { openReminderComposer } from '@app/features/reminders/reminder-composer';
-import { enableReminders, isFeatureEnabled } from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import type {
   EntityActionListState,
@@ -16,7 +15,7 @@ export const makeCreateReminderAction = (
   const canExecute = (
     entity: EntityData
   ): entity is Extract<EntityData, { type: 'email' }> =>
-    isFeatureEnabled(enableReminders) && entity.type === 'email';
+    entity.type === 'email';
 
   const execute = (entities: EntityData[]) => {
     const [entity] = entities;

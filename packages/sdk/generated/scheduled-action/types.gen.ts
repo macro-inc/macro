@@ -759,7 +759,7 @@ export type EventFilters = Array<EventFilter>;
  * Closed allowlist: unknown names, deletions and ambiguous attribution are not
  * selectors. Adding a broker variant does not automatically enable routines.
  */
-export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'email.message_received' | 'email.labeled' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
+export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'task.due' | 'task.starting' | 'email.message_received' | 'email.labeled' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
 
 /**
  * A finished run, with the routines it created.
@@ -1007,6 +1007,7 @@ export type NewSuggestion = {
      */
     about?: Array<Target>;
     action?: null | EntityAction;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
@@ -1086,6 +1087,11 @@ export type PayloadCondition = {
  * A JSON text, number, boolean or null that payload values are compared with.
  */
 export type PayloadScalar = null | boolean | number | string;
+
+/**
+ * The plans a user can be on, cheapest first.
+ */
+export type PlanTier = 'free' | 'premium' | 'business' | 'max';
 
 /**
  * Narrows a task property change filter to one property and, optionally, the
@@ -1180,6 +1186,7 @@ export type RewriteSuggestion = {
      * New items it is about.
      */
     about?: Array<Target> | null;
+    appearance?: null | EntityAppearance;
     /**
      * New categories.
      */
@@ -1213,6 +1220,26 @@ export type RewriteSuggestion = {
      * The key of the topic it now belongs to, or null for none.
      */
     topic?: string | null;
+};
+
+/**
+ * Stable code clients match on.
+ */
+export type RoutineAppsCode = 'apps_not_connected' | 'apps_unsupported';
+
+/**
+ * A run refused over the apps its routine requires.
+ */
+export type RoutineAppsErrorBody = {
+    /**
+     * The routine's apps by name, each once.
+     */
+    apps: Array<string>;
+    code: RoutineAppsCode;
+    /**
+     * Human-readable explanation naming the apps.
+     */
+    error: string;
 };
 
 /**
@@ -1379,6 +1406,30 @@ export type RoutineKnobEntityId = string;
  * task.
  */
 export type RoutineKnobEntityType = 'channel' | 'document' | 'project' | 'database' | 'user' | 'task' | 'email_thread' | 'chat' | 'crm_company' | 'crm_contact' | 'initiative';
+
+/**
+ * Stable code clients match on, distinct from AI allowance codes.
+ */
+export type RoutineLimitCode = 'routine_limit_reached';
+
+/**
+ * A write that would activate more routines than the owner's plan allows.
+ */
+export type RoutineLimitErrorBody = {
+    code: RoutineLimitCode;
+    /**
+     * Human-readable explanation.
+     */
+    error: string;
+    /**
+     * How many routines the plan allows to be active at once.
+     */
+    limit: number;
+    /**
+     * The plan the limit comes from.
+     */
+    plan: PlanTier;
+};
 
 /**
  * A nonblank model identifier. Runtime catalogs, not the scheduler, own availability.
@@ -1944,6 +1995,7 @@ export type Suggestion = SuggestionKind & {
      * The items it is about.
      */
     about: Array<Target>;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
@@ -2255,8 +2307,8 @@ export type TemplateVariable = {
 };
 
 /**
- * One thing in the person's work that several suggestions may belong to,
- * such as a customer, an event or a hire, as generation sessions named it.
+ * An area of the person's work that generation sessions sort suggestions
+ * into, such as security or hiring, named the same every night.
  */
 export type Topic = {
     /**
@@ -2403,6 +2455,10 @@ export type CreateScheduledActionData = {
 export type CreateScheduledActionErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     403: string;
     /**
      * The routine already has the most active sub-routines it can
@@ -2855,6 +2911,10 @@ export type UpdateScheduledActionData = {
 export type UpdateScheduledActionErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     404: string;
     /**
      * Configuration changed or execution is active
@@ -2969,6 +3029,10 @@ export type SetScheduledActionEnabledData = {
 export type SetScheduledActionEnabledErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     404: string;
     /**
      * Configuration changed or execution is active
@@ -3009,6 +3073,10 @@ export type ExecuteScheduledActionNowErrors = {
      * Action is already running
      */
     409: string;
+    /**
+     * The routine's apps aren't all connected, or its agent can't use apps
+     */
+    422: RoutineAppsErrorBody;
     500: string;
     /**
      * AI usage validation unavailable; retry later
@@ -3176,6 +3244,10 @@ export type ActivateScheduledActionTemplateData = {
 export type ActivateScheduledActionTemplateErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     403: string;
     /**
      * The routine is not shared

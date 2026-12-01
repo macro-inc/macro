@@ -461,9 +461,11 @@ export function PropertyEditorDialog(props: {
                   setKeybindings={keybindings}
                   onCreateProperty={openCreateProperty}
                   properties={props.availableProperties}
-                  existingPropertyIds={props.properties?.map(
-                    (p) => p.propertyDefinitionId
-                  )}
+                  existingPropertyIds={[
+                    ...(props.properties?.map((p) => p.propertyDefinitionId) ??
+                      []),
+                    ...(props.state.hiddenDefinitionIds ?? []),
+                  ]}
                   forEntityType={selectedEntityType()}
                   onTagSelected={
                     !props.onPropertyAdded &&
@@ -522,6 +524,7 @@ export function PropertyEditorDialog(props: {
             onClose={closeCreateProperty}
             onPropertyCreated={handlePropertyCreated}
             onUseBuiltIn={selectBuiltInProperty}
+            hiddenBuiltInIds={props.state.hiddenDefinitionIds}
           />
         )}
       </Show>

@@ -1,3 +1,5 @@
+import type { EntityAppearance } from '../../entity-appearance/core/appearance';
+
 /** An item a suggestion is about or produced, or a part of one such as a message. */
 export type SuggestionTarget = {
   entityType: string;
@@ -70,13 +72,11 @@ export type SuggestionKind =
  */
 export type SuggestionStatus = 'open' | 'running' | 'failed' | 'done';
 
-/** Something the person has going on that several suggestions are part of. */
+/** A section of the person's work that suggestions are sorted into, such as Security or Hiring. */
 export type Topic = {
   /** The same from one generation to the next. */
   key: string;
   name: string;
-  /** Why it matters now; absent when nothing it said still holds. */
-  reason?: string;
 };
 
 /** One proactive suggestion for the person, as the feed shows it. */
@@ -96,8 +96,10 @@ export type Suggestion = SuggestionKind & {
   /** When it was last written; accepting sends it back, so a card can't take up text it never showed. */
   updatedAt: string;
   about: SuggestionTarget[];
-  /** The topic it is part of; absent for one that stands alone. */
-  topic?: Pick<Topic, 'key' | 'name'>;
+  /** The section it is in; absent for one that stands alone. */
+  topic?: Topic;
+  /** The icon and colour its generation picked for what it is about; absent, its kind's are shown. */
+  appearance?: EntityAppearance;
   /** What a finished suggestion left to open; absent until it settled. */
   result?: SuggestionTarget;
 };

@@ -1,5 +1,8 @@
 import { Model } from '@core/component/AI/constant/model';
-import { setPreferredSpeed } from '@core/component/AI/signal/speed';
+import {
+  preferredSpeed,
+  setPreferredSpeed,
+} from '@core/component/AI/signal/speed';
 import type { TurnState } from '@service-agent-fold/generated/types';
 import type { DiscoverAgentCapabilitiesRequest } from '@service-agent-harness/generated/schemas';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
@@ -55,6 +58,9 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   capabilities: () => ({ configOptions: [] as SelectSessionConfigOption[] }),
   queued: undefined as QueuedPromptsProps | undefined,
+  queueEntries: (): { actionId: string; kind: string; prompt?: string }[] => [
+    { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
+  ],
 }));
 
 vi.mock('@app/features/changes/context/changes-controller', () => ({
@@ -100,9 +106,7 @@ vi.mock('../context/AgentSessionContext', () => ({
     pending: () => false,
     initialInput: 'Document context',
     queue: {
-      entries: () => [
-        { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
-      ],
+      entries: () => mocks.queueEntries(),
       edit: mocks.editQueued,
       remove: mocks.removeQueued,
       steer: mocks.steerQueued,
@@ -151,6 +155,9 @@ beforeEach(() => {
   mocks.capabilityTarget = undefined;
   mocks.capabilities = () => ({ configOptions: [] });
   mocks.session = () => ({ canEdit: false });
+  mocks.queueEntries = () => [
+    { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
+  ];
   mocks.issue.mockResolvedValue({ isErr: () => false });
   setPreferredSpeed('priority');
 });
@@ -294,6 +301,59 @@ describe('view-only session controls', () => {
   );
 });
 
+describe('Enter on an empty composer', () => {
+  it('steers the top rendered queued row once: the newest, not the next to send', () => {
+    mocks.session = () => ({ canEdit: true });
+    mocks.turn = () => 'running';
+    mocks.queueEntries = () => [
+      { actionId: 'oldest', kind: 'prompt', prompt: 'Next to send' },
+      { actionId: 'newest', kind: 'prompt', prompt: 'Just queued' },
+    ];
+    render(() => <AgentComposer />);
+
+    mocks.input?.onEnterEmpty?.();
+    expect(mocks.steer).toHaveBeenCalledOnce();
+    expect(mocks.steer).toHaveBeenCalledWith('newest');
+    expect(mocks.issue).not.toHaveBeenCalled();
+  });
+
+  it('steers a queued compact at the top like its Steer button', () => {
+    mocks.session = () => ({ canEdit: true });
+    mocks.turn = () => 'stopping';
+    mocks.queueEntries = () => [
+      { actionId: 'prompt-1', kind: 'prompt', prompt: 'Queued request' },
+      { actionId: 'compact-1', kind: 'compact' },
+    ];
+    render(() => <AgentComposer />);
+
+    mocks.input?.onEnterEmpty?.();
+    expect(mocks.steer).toHaveBeenCalledWith('compact-1');
+  });
+
+  it('does nothing without a queue, a turn to steer, or edit access', () => {
+    mocks.session = () => ({ canEdit: true });
+    mocks.turn = () => 'running';
+    mocks.queueEntries = () => [];
+    const { unmount } = render(() => <AgentComposer />);
+    expect(mocks.input?.onEnterEmpty).toBeUndefined();
+    unmount();
+
+    mocks.queueEntries = () => [
+      { actionId: 'queued-1', kind: 'prompt', prompt: 'Queued request' },
+    ];
+    mocks.turn = () => 'idle';
+    const idle = render(() => <AgentComposer />);
+    expect(mocks.input?.onEnterEmpty).toBeUndefined();
+    idle.unmount();
+
+    mocks.turn = () => 'running';
+    mocks.session = () => ({ canEdit: false });
+    render(() => <AgentComposer />);
+    expect(mocks.input?.onEnterEmpty).toBeUndefined();
+    expect(mocks.steer).not.toHaveBeenCalled();
+  });
+});
+
 it('keeps steering queued messages while the turn transitions', () => {
   const [turn, setTurn] = createSignal<TurnState>('running');
   mocks.turn = turn;
@@ -304,6 +364,45 @@ it('keeps steering queued messages while the turn transitions', () => {
     setTurn(next);
     expect(mocks.queued?.onSteer).toEqual(expect.any(Function));
   }
+});
+
+it('resets speed only after a confirmed in-memory model pick', async () => {
+  mocks.session = () => ({ canEdit: true, harness: 'in-memory' });
+  mocks.selectModel.mockResolvedValue(undefined);
+  render(() => <AgentComposer />);
+  expect(await mocks.model?.onModel('new-model')).toBe(true);
+  expect(preferredSpeed()).toBe('standard');
+  setPreferredSpeed('priority');
+  mocks.session = () => ({ canEdit: true, harness: 'cursor' });
+  expect(await mocks.model?.onModel('cursor-model')).toBe(true);
+  expect(preferredSpeed()).toBe('priority');
+});
+
+it('preserves later speed picks across an asynchronous model change', async () => {
+  mocks.session = () => ({ canEdit: true, harness: 'in-memory' });
+  let finish!: () => void;
+  mocks.selectModel.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+  );
+  render(() => <AgentComposer />);
+  const change = mocks.model?.onModel('new-model');
+  expect(preferredSpeed()).toBe('priority');
+  setPreferredSpeed('ultrafast');
+  setPreferredSpeed('priority');
+  finish();
+  expect(await change).toBe(true);
+  expect(preferredSpeed()).toBe('priority');
+});
+
+it('does not reset speed after a rejected model pick', async () => {
+  mocks.session = () => ({ canEdit: true, harness: 'in-memory' });
+  mocks.selectModel.mockRejectedValue(new Error('Unavailable'));
+  render(() => <AgentComposer />);
+  expect(await mocks.model?.onModel('new-model')).toBe(false);
+  expect(preferredSpeed()).toBe('priority');
 });
 
 it('retains an unsent draft when speed configuration is rejected', async () => {

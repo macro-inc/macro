@@ -13,7 +13,7 @@ pub(in crate::api::search) struct FilterChatResponse {
     pub ids_only: bool,
 }
 
-#[tracing::instrument(skip(ctx, filters), err)]
+#[tracing::instrument(skip(ctx, user_id, filters), err)]
 pub(in crate::api::search) async fn filter_chats(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -112,8 +112,7 @@ pub(in crate::api::search::simple) async fn search_names<'a>(
     filter_chat_response: &FilterChatResponse,
     term: String,
     excluded_terms: &[String],
-    tag_option_ids: &[String],
-    match_all_tags: bool,
+    tag_groups: &[Vec<String>],
     limit: u32,
     cursor: models_search_cursor::SearchCursorOption,
 ) -> Result<(Vec<SearchHit>, models_search_cursor::SearchCursorOption), SearchError> {
@@ -138,8 +137,7 @@ pub(in crate::api::search::simple) async fn search_names<'a>(
         term,
         excluded_terms,
         filter_chat_response.ids_only,
-        tag_option_ids,
-        match_all_tags,
+        tag_groups,
         limit,
         inner_cursor,
     )

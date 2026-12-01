@@ -8,8 +8,8 @@ mod mutations;
 
 pub use mutations::{
     ChannelSharePolicyInput, DuplicateEntityInput, EntityMutationPayload, EntityMutationRoot,
-    EntityRefInput, EntitySharePolicyInput, GraphqlEntityMutationError,
+    EntityRefInput, EntitySharePolicyInput, FolderCopyRequestLimit, GraphqlEntityMutationError,
     GraphqlEntityMutationErrorCode, GraphqlEntityMutationResult, GraphqlLinkShare,
     GraphqlMutationError, GraphqlMutationSuccess, GraphqlSharePolicyOperation, MoveEntityInput,
-    RenameEntityInput, UpdateEntitySharePolicyInput,
+    RenameEntityInput, SetEntityAppearanceInput, UpdateEntitySharePolicyInput,
 };

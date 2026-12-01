@@ -19,9 +19,13 @@
  */
 
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Span, Telemetry } from '@macro-inc/observability';
+import {
+  type Span,
+  Telemetry,
+  type TraceContext,
+} from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
-import type { ClaimedMutation } from '../protocol';
+import type { ClaimedMutation, EngineLockTiming } from '../protocol';
 
 export type MutationQueueEnvironment = {
   authenticated: boolean;
@@ -88,12 +92,27 @@ export type MutationAttemptDetails = {
   errorCode?: unknown;
   httpStatus?: number;
   retryDelayMs?: number;
+  /** The commit's time from the runner's call to its answer. */
+  commitMs?: number;
+  /** The native engine's wait and hold for the commit. */
+  commitEngine?: EngineLockTiming;
+  /** The write committed without the rows it returns; every list read again. */
+  rowsMissing?: boolean;
 };
 
 export interface MutationAttemptTelemetry {
-  /** Runs the network send so its spans join this attempt's trace. */
-  run<T>(send: () => T): T;
-  sent(mode: 'live' | 'replay'): void;
+  /** Runs work in this attempt's trace and can give its first span a parent. */
+  run<T>(work: () => T, parent?: TraceContext): T;
+  /**
+   * A live send's attempt joins the trace its caller named, when the attempt
+   * has not opened its span yet.
+   */
+  sent(mode: 'live' | 'replay', parent?: TraceContext): void;
+  /**
+   * The attempt's span, once open, so the reads a replay starts after its
+   * response join it. Undefined while closed or with telemetry off.
+   */
+  traceContext(): TraceContext | undefined;
   /** Ends the attempt; later calls are ignored. */
   finish(
     outcome: MutationAttemptOutcome,
@@ -110,6 +129,8 @@ export interface MutationEnqueueTelemetry {
     claimed: boolean;
     /** Persisted without its list patches after the engine rejected them. */
     linkPatchesDegraded: boolean;
+    /** The native engine's wait and hold for the enqueue. */
+    engine?: EngineLockTiming;
   }): void;
   failed(reason: MutationEnqueueFailure): void;
 }
@@ -127,6 +148,8 @@ export interface MutationQueueTelemetry {
   enqueue(item: {
     uuid?: string;
     operationName?: string;
+    /** The trace the mutation's caller named. */
+    parent?: TraceContext;
   }): MutationEnqueueTelemetry;
   attempt(mutation: ClaimedMutation): MutationAttemptTelemetry;
   /**
@@ -153,6 +176,7 @@ export type LeaseReleaseOutcome = 'released' | 'moved' | 'failed';
 export const NOOP_MUTATION_ATTEMPT_TELEMETRY: MutationAttemptTelemetry = {
   run: (send) => send(),
   sent: () => undefined,
+  traceContext: () => undefined,
   finish: () => undefined,
 };
 
@@ -298,7 +322,29 @@ function detailAttributes(
     attributes['http.response.status_code'] = details.httpStatus;
   if (details.retryDelayMs !== undefined)
     attributes['mutation_queue.retry_delay_ms'] = details.retryDelayMs;
+  if (details.commitMs !== undefined)
+    attributes['mutation_queue.commit_ms'] = details.commitMs;
+  if (details.rowsMissing) attributes['mutation_queue.rows_missing'] = 1;
+  Object.assign(
+    attributes,
+    engineAttributes('mutation_queue.commit', details.commitEngine)
+  );
   return attributes;
+}
+
+/**
+ * The native engine's wait and hold, beside the call's own time: the rest is
+ * IPC and runtime queueing.
+ */
+function engineAttributes(
+  prefix: string,
+  engine: EngineLockTiming | undefined
+): Record<string, number> {
+  if (!engine) return {};
+  return {
+    [`${prefix}.engine_lock_wait_ms`]: engine.lockWaitMs,
+    [`${prefix}.engine_lock_hold_ms`]: engine.lockHoldMs,
+  };
 }
 
 /** Classifies a failed attempt without retaining its message. */
@@ -585,9 +631,10 @@ export function createMutationQueueTelemetry({
     // Opened on first use: a head whose admission keeps deferring is claimed
     // every second and should only count, not emit a span per claim.
     let openedSpan: Span | undefined;
-    const span = (): Span => {
+    const span = (parent?: TraceContext): Span => {
       if (openedSpan) return openedSpan;
-      openedSpan = Telemetry.span('graphql.mutation_queue.attempt');
+      const open = () => Telemetry.span('graphql.mutation_queue.attempt');
+      openedSpan = parent ? parent.run(open) : open();
       for (const [key, value] of Object.entries(claimAttributes))
         openedSpan.setAttr(key, value);
       return openedSpan;
@@ -595,12 +642,13 @@ export function createMutationQueueTelemetry({
     count('attempt.started');
     let finished = false;
     return {
-      run: (send) => span().run(send),
-      sent(mode) {
-        span().setAttr('mutation_queue.send_mode', mode);
+      run: (work, parent) => span(parent).run(work),
+      sent(mode, parent) {
+        span(parent).setAttr('mutation_queue.send_mode', mode);
         span().setAttr('mutation_queue.prepare_ms', now() - startedAt);
         span().event('sent');
       },
+      traceContext: () => openedSpan?.run(() => Telemetry.captureContext()),
       finish(outcome, details = {}) {
         if (finished) return;
         finished = true;
@@ -679,16 +727,23 @@ export function createMutationQueueTelemetry({
         'graphql-cache-mutation-queue'
       );
     },
-    enqueue({ uuid, operationName }) {
+    enqueue({ uuid, operationName, parent }) {
       const startedAt = now();
-      const span = Telemetry.span('graphql.mutation_queue.enqueue');
+      const open = () => Telemetry.span('graphql.mutation_queue.enqueue');
+      const span = parent ? parent.run(open) : open();
       span.setAttr(
         'graphql.operation.name',
         operationNameAttribute(operationName)
       );
       if (uuid) span.setAttr('mutation_queue.item_id', uuid);
       return {
-        persisted({ transactionId, replaced, claimed, linkPatchesDegraded }) {
+        persisted({
+          transactionId,
+          replaced,
+          claimed,
+          linkPatchesDegraded,
+          engine,
+        }) {
           // A replacement inherits a durable time this tab learns at claim.
           if (uuid && !items.has(uuid))
             items.set(uuid, {
@@ -705,7 +760,10 @@ export function createMutationQueueTelemetry({
           );
           if (linkPatchesDegraded) count('enqueue.link-patches-degraded');
           span.setAttr('mutation_queue.enqueue_ms', now() - startedAt);
-          for (const [key, value] of Object.entries(queueAttributes()))
+          for (const [key, value] of Object.entries({
+            ...engineAttributes('mutation_queue.enqueue', engine),
+            ...queueAttributes(),
+          }))
             span.setAttr(key, value);
           count('enqueue.persisted');
           span.end();

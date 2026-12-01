@@ -13,7 +13,7 @@ use cache_core::queue::{
 use cache_core::search::{
     SearchCursor, SearchDocument, SearchDocumentRef, SearchProfile, SearchQuery,
 };
-use cache_core::store::{QueueDiagnostics, Storage};
+use cache_core::store::{QueueDiagnostics, Storage, SyncStorage};
 use cache_core::value::{EntityKey, Record};
 use cache_turso::{PhysicalResetReason, TursoStorage, TursoStorageError};
 use predicate_index::{EffectiveOptimisticProjection, RecordKey, ValidatedIndexQuery};
@@ -128,6 +128,13 @@ impl Storage for BrowserStorage {
         entries: Vec<(EntityKey<'static>, Record)>,
     ) -> Result<(), Self::Error> {
         self.inner.put_batch(entries).await
+    }
+
+    async fn put_batch_durable(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+    ) -> Result<(), Self::Error> {
+        self.inner.put_batch_durable(entries).await
     }
 
     async fn put_batch_with_projections(
@@ -355,6 +362,14 @@ impl PredicateIndexStorage for BrowserStorage {
     ) -> Result<PredicateQueryResult, Self::Error> {
         self.inner.query_predicate_index(query).await
     }
+
+    fn backfilling(&self, attribute: &predicate_index::Token) -> bool {
+        self.inner.backfilling(attribute)
+    }
+
+    fn finish_backfill(&self, attribute: &predicate_index::Token) -> Result<u64, Self::Error> {
+        self.inner.finish_backfill(attribute)
+    }
 }
 
 impl CalendarRangeStorage for BrowserStorage {
@@ -370,5 +385,51 @@ impl CalendarRangeStorage for BrowserStorage {
         commit: &CalendarCommit,
     ) -> Result<CalendarCommitOutcome, Self::Error> {
         self.inner.calendar_commit(commit).await
+    }
+
+    async fn load_calendar_coverage(
+        &self,
+    ) -> Result<Vec<cache_core::calendar::CalendarSpan>, Self::Error> {
+        self.inner.load_calendar_coverage().await
+    }
+}
+
+impl SyncStorage for BrowserStorage {
+    async fn load_sync_lanes(&self) -> Result<Vec<cache_core::sync::SyncLaneRow>, Self::Error> {
+        self.inner.load_sync_lanes().await
+    }
+
+    async fn save_sync_lane(
+        &mut self,
+        row: cache_core::sync::SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> Result<(), Self::Error> {
+        self.inner.save_sync_lane(row, members).await
+    }
+
+    async fn write_sync_page(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+        projections: Vec<ProjectionMutation>,
+        lane: cache_core::sync::SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> Result<(), Self::Error> {
+        self.inner
+            .write_sync_page(records, projections, lane, members)
+            .await
+    }
+
+    async fn load_sync_members(
+        &self,
+        lanes: &[String],
+    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
+        self.inner.load_sync_members(lanes).await
+    }
+
+    async fn put_batch_forgetting_sync(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+    ) -> Result<(), Self::Error> {
+        self.inner.put_batch_forgetting_sync(records).await
     }
 }

@@ -1,5 +1,6 @@
 use super::file::SalvageFile;
 use super::*;
+use crate::sql::Template;
 use crate::storage::test::queued;
 use crate::{PhysicalResetReason, TursoMemoryDatabase};
 use cache_core::engine::authority::AUTHORITY_META_KEY;
@@ -24,11 +25,11 @@ fn fresh() -> TursoStorage {
     TursoStorage::open_in_memory(SCOPE).unwrap()
 }
 
-fn rows(storage: &TursoStorage, sql: &str) -> Vec<Vec<Value>> {
+fn rows<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) -> Vec<Vec<Value>> {
     driver::query(&storage.connection(), sql, Vec::new()).unwrap()
 }
 
-fn execute(storage: &TursoStorage, sql: &str) {
+fn execute<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) {
     driver::execute(&storage.connection(), sql, Vec::new()).unwrap();
 }
 
@@ -268,6 +269,49 @@ proptest! {
     fn any_bytes_decode(bytes in proptest::collection::vec(any::<u8>(), 0..200)) {
         assert!(SalvageFile::decode(&bytes).queue().is_none());
     }
+}
+
+/// A queue frame of format `version` holding what `queue`'s frame holds
+/// up to its stored schema, as a storage 12 build wrote format 1. Built from
+/// the layout, not from this build's writer.
+fn schemaless_frame(queue: &SalvagedQueue, version: u8) -> Vec<u8> {
+    const HEADER: usize = 4 + 8 + 1;
+    let frame = queue.to_frame();
+    let (header, body) = frame.split_at(HEADER);
+    let [2, rest @ .., 0] = body else {
+        panic!("a format 2 frame of a queue that stores no schema")
+    };
+    let body = [&[version], rest].concat();
+    let kind = header[HEADER - 1];
+    let checksum = std::iter::once(&kind)
+        .chain(&body)
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    let mut frame = (body.len() as u32).to_le_bytes().to_vec();
+    frame.extend(checksum.to_le_bytes());
+    frame.push(kind);
+    frame.extend(body);
+    frame
+}
+
+#[test]
+fn a_side_file_a_storage_12_build_wrote_still_counts_its_writes() {
+    block_on(async {
+        let mut storage = fresh();
+        enqueue(&mut storage, "First").await;
+        enqueue(&mut storage, "Second").await;
+        let queue = carried(&storage);
+        let older = SalvageFile::decode(&schemaless_frame(&queue, 1));
+        assert_eq!(older.queue().map(SalvagedQueue::len), Some(2));
+        assert_eq!(older.into_queue(), Some(queue.clone()));
+        // A format no build wrote yet is not read.
+        assert!(
+            SalvageFile::decode(&schemaless_frame(&queue, 3))
+                .queue()
+                .is_none()
+        );
+    });
 }
 
 #[test]
@@ -872,7 +916,7 @@ fn a_queue_this_build_cannot_read_is_not_carried() {
 
 /// The copy stayed after its import, its writes settled, then `damage`.
 #[track_caller]
-fn assert_settled_stays_settled(damage: &str) {
+fn assert_settled_stays_settled(damage: &'static str) {
     let mut first = fresh();
     block_on(enqueue(&mut first, "one"));
     let queue = carried(&first);

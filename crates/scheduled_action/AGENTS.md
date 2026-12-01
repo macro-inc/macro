@@ -167,7 +167,7 @@ each run.
   /scheduled-actions/draft-jobs` validates the request and waits only for
   its usage to be admitted (the find call's admission, or a session's
   prompt; the blocking route's 400/402/503,
-  plus 409 past `MAX_DRAFTING` drafting at once), then answers 202 with the
+  plus 409 past `MAX_DRAFTING` (3) drafting at once), then answers 202 with the
   job. The body carries a client-made `clientId`; a start sent again with
   it (the client resends when its connection drops) answers with the live
   job that start began and creates no session (`client_id` and a unique
@@ -388,6 +388,15 @@ each run.
   suggestion's card; a schedule it can't word reads as its cron.
 - `src/inbound/axum_router.rs`, `src/inbound/kafka_consumer.rs`,
   `src/inbound/event_run_worker.rs`: the three inbound adapters.
+- `src/inbound/task_dates.rs`: `RoutineTaskDates`, the handler the task date
+  timer (`crates/task_date_firings`) hands each arriving due or start date to.
+  It admits a `task.due` or `task.starting` event (`EventPayload::TaskDate`)
+  whose id is the firing's (`TaskDateFiring::id`, a UUIDv7 stamped with the
+  moment), so a firing handed over twice runs each routine once, and only
+  routines turned on by its moment take it. Normalizing it checks no actor:
+  the clock starts it, so a date a routine or agent set still fires, paced by
+  the date itself. The run's event is `RoutineEvent::TaskDue` /
+  `TaskStarting` with the task as it reads then.
 - `src/domain/templates.rs` + `src/inbound/template_router.rs`: sharing a
   routine as a template and activating it as someone else's routine.
 - `services/agent_harness_service/src/scheduling.rs`: the sole runtime host;
@@ -437,7 +446,12 @@ each run.
   cancelled `NotEnabled`, and one a receipt filter took too runs as plain
   received mail, under the receipt filter's condition); the host treats
   it as on in dev and local while that key doesn't exist
-  (`FlaggedEventRoutines::with_email_labels_without_flag`).
+  (`FlaggedEventRoutines::with_email_labels_without_flag`). `task.due` and
+  `task.starting` follow `enable-task-date-triggers` the same way
+  (`TaskDatesDisabled`, 400, on save; `NotEnabled` at dispatch;
+  `with_task_dates_without_flag`). Code from before them can't read their
+  runs (see the `EventReference` note below), so turn that flag on only once
+  every replica runs code that knows them.
 - Not here: the target being run (an agent turn, a routine's tool logic) →
   `crates/agent_session`, `ai_tools`; Jev condition evaluation → `crates/jev`.
 
@@ -460,6 +474,22 @@ each run.
 - Change dispatch behavior: `src/outbound/pg_polling_dispatcher.rs` /
   `src/outbound/tokio_dispatcher.rs` → `src/domain/execution.rs`.
 
+- Active routines are capped by the owner's plan (`domain/routine_limit.rs`):
+  Free 10, Pro 1,000, Business 3,000, Max 10,000, enterprise teams as Max.
+  Active means `ScheduledAction::is_active`: enabled, and watching events or
+  holding a next run. Only a write that makes a routine active is checked
+  (create, enable, or rescheduling a finished one-off), through the
+  `RoutinePlans` port (`outbound/routine_plans.rs` calls
+  `EntitlementSource::user_plan`, so it does a single-row team-seat check
+  without loading a team's roster; defaults to `FreePlans` so an unwired host
+  fails closed). `PgScheduledActionRepo` takes a transaction-scoped advisory
+  lock per owner and runs a bounded count (`LIMIT limit`) backed by the
+  partial index `scheduled_action_active_owner_idx` so concurrent activations
+  cannot pass the cap and finished one-time routines are never scanned.
+  Refusal is 402 with `RoutineLimitErrorBody` (`code: "routine_limit_reached"`,
+  distinct from AI allowance codes). Paused saves, edits to already-active
+  routines, pauses, and deletes never look up a plan or hit the cap.
+
 ## Checks
 
 - `cargo test -p scheduled_action` (`SQLX_OFFLINE` unset).
@@ -479,9 +509,15 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   a program with apps needs one. The owner must have each connected:
   `TargetValidation` checks on save and `RoutineSessions::prepare` checks
   again on every run, then adds them to an agent limited to selected apps.
-  A run that fails that check (`AppNotConnected`) reports the routine's app
-  names as `FinishedRoutineRun::apps_to_connect`, so its notification says
-  which to reconnect.
+  A run that check refuses fails with `RoutineAppsError` (`target_runner.rs`
+  maps the session's `AppNotConnected` and `AppsUnsupported`), which names
+  the routine's apps: its text is the run's history error, a manual run
+  answers 422 `RoutineAppsErrorBody` (`code` and `apps`, for the web's
+  toast), and a `NotConnected` one reports the names as
+  `FinishedRoutineRun::apps_to_connect`, so its notification says which to
+  reconnect. The dispatchers log only its `kind()` and app count: the names
+  are the owner's configuration. Saving and checking still answer the
+  session's own message.
   The harness counts the grants connector dispatch would use: enabled rows,
   a Connect grant only where Macro Connect is configured, and for an owner
   on Connect alone only their Connect grants. An update that omits the key is rejected
@@ -599,7 +635,8 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   publisher's own. Code without inbox filters can't decode a routine that
   picks some, and skips it at intake.
 - `EventReference` rejects unknown keys, so a replica still on older code can't
-  read a run row with a new key: write a new optional key only when it is set.
+  read a run row with a new key, or a new event name such as `task.due`: write
+  a new optional key only when it is set.
   Its dispatcher fails a whole page of pending runs on one such row, stopping
   every routine's event runs, so don't store what only admission needs, as
   the received inbox.

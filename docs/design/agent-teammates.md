@@ -4,18 +4,22 @@ An agent teammate is a Macro user of its own, on a Macro computer of its own.
 It talks in channels and DMs, joins calls, uses its computer's screen and a
 browser, keeps its memory in a git repository, and can change its own code.
 The runtime is muppet (`packages/muppet`, from Eric Hayes's agent-teammates
-work); each agent's code starts as a copy of `packages/starter-agent`.
+work); what an agent does is the teammate package (`packages/teammate`,
+`@macro-inc/teammate`), and each agent's repository starts as a copy of the
+thin `packages/starter-agent` (who it is: settings, standing instructions,
+memory).
 
 ## The pieces
 
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
+| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
-| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, the agent's identity. |
+| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/starter-agent` → the agent's repo | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets. |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -46,17 +50,20 @@ Team admins and owners can read the repo with their Macro credential.
    fails a purchase: if it fails, what was made is undone and a plain computer
    is bought, which gets today's default coding agent.
 2. **The computer is created** from the agent image, because it has an agent.
-3. **Enrollment** writes `agent.env` as the agent service's systemd credential.
+3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
+   it connects; the guest installs it as `agent.env`, the agent service's
+   systemd credential.
 4. **The launcher** clones the repo into the workspace, sets the agent's git
-   identity and credential helper, links the image's packages (muppet, the
+   identity and credential helper, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
-   higher muppet API than the image has (`muppetApi` against `apiLevel`; a new
+   higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
 5. **Claude Code** reaches Anthropic through the customer's Claude login
    (harnessd), or through the Macro-credits gateway when `agent.env` says so.
 6. **The agent boots**: it reads its credentials, shows online, starts its
-   event sources and records the healthy HEAD. With no identity, its first
-   wake DMs its owner to ask who it should be; otherwise it introduces itself.
+   event sources and records the healthy HEAD. With no saved identity, its
+   first wake uses the configured name if present and DMs its owner to ask
+   what to take on.
 
 `create_default_agent` at the computer's first connection keeps creating the
 default coding agent only on computers without an agent teammate.
@@ -65,10 +72,12 @@ default coding agent only on computers without an agent teammate.
 
 The agent's process is the only one that holds its credentials.
 
-- **Code and image** ship separately: the code from the template (or the
-  agent's own lands), muppet from the image. The code declares the muppet API
-  it needs and muppet the level it has; muppet's API only grows, so any image
-  at or above the need runs it.
+- **Code and image** ship separately: the repository from the template (or
+  the agent's own lands), Muppet and the teammate package from the image or a
+  compatible runtime bundle.
+  The code declares its required API and the runtime declares its level.
+  A bundle changes SDK and Muppet without replacing the guest image.
+  See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
 - **Credentials** come from the systemd credential file
   (`MUPPET_CREDENTIALS_FILE`, read-only). A self-hosted agent can keep them in
   SOPS instead (`MUPPET_CREDENTIALS=sops`).
@@ -150,8 +159,9 @@ The agent's account appears only as a hash.
 
 ## Defaults, for review
 
-- **Identity**: seeded from the invite form when filled; otherwise the agent
-  asks its owner.
+- **Identity**: each wake uses saved identity when present. For a name-only
+  invite, the agent uses the name seeded in `agent.json` and asks its owner
+  what to take on first.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is

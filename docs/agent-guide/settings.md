@@ -44,6 +44,9 @@ confirms access. Verify counters, errors and skip
 reasons at narrow widths, using synthetic exports and a test backend rather than
 importing customer data into hosted dev.
 
+Committed import changes reach joined channel lists in other connected browser
+sessions for current participants. Reconnect refreshes lists after missed updates.
+
 For a release check, inspect the actual create request and then reload the server
 receipt: both must contain exactly the selected Slack IDs and history option.
 Select two rows with the same display name, filter both out, and confirm the
@@ -144,6 +147,13 @@ entry are absent there. The backend-free desktop, tablet and phone
 regression, which also covers the sample (`?view=settings` in the fixture), is
 `bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts row-styles.browser.e2e.ts`.
 
+### Mark email as read when opened
+
+**Settings → Email → Behavior → Mark as read when opened** is on by default
+and saves immediately on this device, on desktop and phone. Turned off,
+opening a thread leaves it unread until **Mark as read** is chosen; see
+[reading a thread](email.md).
+
 ### Notification permission prompt
 
 After onboarding, eligible desktop, Android, and web users see **Enable
@@ -233,8 +243,21 @@ A signed-out invitee who opens an emailed or link invite is sent to
 `/app/login?redirect=/team-invite?…`; once signed in or signed up (including
 desktop Google sign-in, whose `macro:///login` callback carries the redirect)
 they return to the invite before onboarding, so they join first and onboarding
-opens on the team. Channel invites (`/channel-invite`) also open before
-onboarding. Other `?redirect=` deep links, such as meetings, return there after
+opens on the team. The invite page (`/app/team-invite`, signed out, signed in,
+accept or decline, and its error states) uses the sign-in card's and
+onboarding's surface, and sign-in holds that surface while the session
+resolves and it leaves, so the whole path from the invite to the workspace
+stays on one surface in light and dark. Returning from sign-in, the page
+waits until the location shows the invite before it reads `id` or `link`.
+Finishing onboarding after joining opens Home, never the invite again: the
+app shell sends a first-run user to onboarding with the page the split
+router shows as `?next`, not Solid Router's location, which can still be the
+invite; once the location shows that page, its query (a lifecycle email's
+`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+Someone who opens the link of the team they're already on is told so instead
+of being asked to join; the page reads their team itself first, so neither a
+cached team nor a read another view started hides **Join Team**, and offline
+it offers **Join Team**. Channel invites (`/channel-invite`) also open before onboarding. Other `?redirect=` deep links, such as meetings, return there after
 sign-in, or after onboarding for a new account.
 An unanswered invite gets up to two reminder emails, with subjects starting
 **Reminder:**, 3 days after the last email and 4 days after that. Invites more
@@ -267,8 +290,8 @@ people keep their two initials. Agents have no picture editor. Under the sizes, 
 what Add charges for: "Its own computer, always on. $X/month is added to your
 team subscription, prorated for the rest of this billing period. The agent's
 seat costs nothing extra." (for an included size, "Nothing is added to your
-team subscription…"). Voice and role come later, and the agent asks what to take
-on once it is online.
+team subscription…"). Voice and role come later. Once online, the agent uses
+its invite name and asks what to take on.
 
 Sizes come from the same catalog and prices as Buy a computer
 (sold-out sizes are disabled and marked **Sold out**; Add with every size sold
@@ -448,8 +471,7 @@ other rail item; there is no separate back or fullscreen control.
 
 Settings cards use the email composer's raised surface (`SettingsSurface`) with
 subtle row separators: a fine beveled edge and small ambient shadow on desktop,
-the composer card on touch. Integrations uses the same content width and side
-padding as the other settings pages. Section headings sit above the cards, with
+the composer card on touch. Section headings sit above the cards, with
 more space between major sections and compact spacing within each group.
 Controls share rounded shapes. Nested rows share one surface instead of adding
 another box or shadow; never hand-build a flat card.
@@ -554,8 +576,8 @@ widths with
 `bunx playwright test --config src/features/settings/browser-test/native-app/playwright.config.ts`
 from `apps/web`.
 
-The sidebar rail's **Downloads** button (a download glyph in the same accent
-circle as the update button, without its comet) opens this page; Shift-click
+The sidebar rail's **Downloads** button (a plain download glyph drawn like Help
+and Settings, unlike the update button's accent badge) opens this page; Shift-click
 opens it in a new split. It shows wherever the page exists, except in the
 desktop app, which is already installed and keeps the page in Settings only.
 
@@ -760,21 +782,34 @@ Reference captures from the isolated billing fixture: [returning customer](media
 and [subscription recovery](media/billing/subscription-recovery.png). These show
 phone-width layouts; payment-provider interactions are covered separately.
 
-`Get Max` keeps standard paid terms and never offers a trial. A Pro trial that
-upgrades to Max is charged today; the card says `Charged today. The Pro trial ends.`
-A paid Pro upgrade stays prorated for the rest of the period. Prices read `/ month` for solo users and
-`per seat / month` for team accounts. Each card puts its button beside the price when wide enough and below
-the price when narrow. Free lists 2 connected email accounts; Pro and Max list
-unlimited connected email accounts. Pro users see a Max card (`Upgrade to Max`); Max
-users keep their current plan. Cards appear only for users who can
+`Get Business` and `Get Max` keep standard paid terms and never offer a trial. A
+Pro trial that upgrades to Business or Max is charged today; the card says
+`Charged today. The Pro trial ends.` A paid upgrade stays prorated for the rest
+of the period. Before a first purchase, Business ($80/mo) and Max ($200/mo)
+cards display the annual rate with the monthly rate noted (`$90 monthly` /
+`$220 monthly`), and clicking `Get Business` or `Get Max` opens a compact
+billing-cycle dialog (centered modal on desktop, bottom drawer on mobile) to
+choose Annual (default) or Monthly before Stripe Checkout; Pro is $40 monthly
+and skips the dialog. After purchase, cards price at the subscription's own
+interval, and an annual subscription offers no Pro card. Each paid card names
+its service (`Self-serve` for Pro, `White-glove onboarding` for Business and
+Max). Prices read `/ month` for solo users and `per seat / month` for team
+accounts, with `, billed annually` on annual prices. Each card puts its button
+beside the price when wide enough and below the price when narrow. Free lists 2
+connected email accounts; Pro and Max list unlimited connected email accounts.
+Each card lists its active routine limit: 10 on Free, 1,000 on Pro, 3,000 on
+Business, and 10,000 on Max. Pro users see Business and Max cards
+(`Upgrade to Business`, `Upgrade to Max`), Business users a Max card, and Max
+users keep their current plan; a card for a cheaper plan reads `Switch to …`. Cards appear only for users who can
 manage their subscription. Team-paid members see no plan options, including
 on Free seats. Member options stay hidden until the billing summary confirms
 they pay for their own seat. On a team, a plan change moves only the viewer's
-own seat. Max lists "10x more AI usage than Pro". Usage controls live in Usage.
+own seat. Business lists "3x more AI usage than Pro" and its security, billing
+and onboarding benefits; Max lists "10x more AI usage than Pro". Usage controls live in Usage.
 The upgrade modal and Billing use the same plan cards and benefits, including
 the same flag-gated AI usage label and responsive card layout. The modal offers
-Pro and Max to Free accounts, only Max to Pro accounts, and no upgrade cards to
-Max accounts. Cards in the modal show benefits without purchase buttons. The footer’s
+Pro, Business and Max to Free accounts, Business and Max to Pro accounts, Max
+to Business accounts, and no upgrade cards to Max accounts. Cards in the modal show benefits without purchase buttons. The footer’s
 `Manage plan` closes the modal and opens Billing settings, where checkout and
 plan changes take place. Team-paid members see a message
 to contact their team owner. Plan options wait for the billing summary and team
@@ -782,7 +817,7 @@ lookup; failed lookups show `Try again` rather than guessed upgrade options.
 
 On a local HMR dev server, `Preview billing & paywall` opens an opt-in preview in
 Billing. Choose Solo, a team-paid member, a self-paying member, or a team owner,
-and Free, Pro, or Max. `Permissions, loading, and feature states` exposes the
+and Free, Pro, Business, or Max. `Permissions, loading, and feature states` exposes the
 billing summary status, billing permission, active/trialing license, Pro trial
 eligibility, AI usage flag, and pending plan actions. The preview uses the real Billing UI with local
 fixtures; checkout, plan changes, Manage, and Team settings only show preview
@@ -794,19 +829,20 @@ the signed-in account. State is not persisted and resets on leaving Billing.
 These controls are excluded from deployed builds, including dev.macro.com.
 
 Billing shows the current billing period end and any scheduled downgrade date.
-Max stays active until renewal; **Keep Max plan** cancels a pending downgrade
-without resetting usage. Failed renewal-detail reads offer **Try again**.
+The current plan stays active until renewal; **Keep <plan> plan** cancels a
+pending downgrade without resetting usage. Failed renewal-detail reads offer **Try again**.
 Team members who cannot manage billing see the notice without its action.
 
 `Team → Members` (`/app/settings/team-members`; every row, owner, admin,
 member or agent, is the picture, name, email, one summary line (role, then the
 seat's plan on a paid team) and a ⋯ holding what the viewer can change: a menu
 on desktop and a sheet on touch, like Machines. Admins/owners move a seat
-between Pro and Max under the ⋯'s **Plan**; Max upgrades are immediate and prorated, except the first Max seat on a
-trialing team, which ends the trial and bills Max for a new cycle today.
-Pro downgrades start at renewal, and the row's summary says **Pro at renewal**
-until then.
-**Keep Max** appears in the ⋯ only for a confirmed pending downgrade and cancels it;
+between Pro, Business and Max under the ⋯'s **Plan**, each described by its AI
+usage; upgrades are immediate and prorated, except the first Business or Max
+seat on a trialing team, which ends the trial and bills a new cycle today.
+Downgrades start at renewal, and the row's summary says **<plan> at renewal**
+until then. An annual team has no Pro seats: members joining it start on Business.
+**Keep <plan>** appears in the ⋯ only for a confirmed pending downgrade and cancels it;
 failed scheduled-plan reads offer **Try again**, while teams without applicable
 scheduled plans show no retry notice). CRM (for owners and admins while
 `enable-crm-member-access-changes` is on, **Who can use CRM** first: each person's
@@ -853,8 +889,11 @@ width. Rows are separated by faint dividers and have Name (icon, name, an
 Macro or which accounts are connected), Category (tag pills like email tags; several per row, e.g. Email,
 Calendar), Status, and the row's actions. There is one row per integration; custom MCP
 servers come first, then integrations in use (connected, off, or needing
-attention), then the rest, then the app catalog. Below a 640px list width Category and Status hide and a status
-dot sits beside the name.
+attention), then the rest, then the app catalog. The columns follow the list's
+width, so the name keeps room in a split: below an 860px list Category hides;
+below 640px Status hides too and its dot moves beside the name. A name's badges
+wrap under it whenever the name would otherwise show less than 6rem, or less
+than its whole width when it is shorter.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
@@ -916,11 +955,12 @@ Provider Back returns to the combined integrations overview; navigation
 is local to each mounted Integrations page.
 
 Macro agents and external AI clients using Macro's MCP server can run
-`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`
-and the shared import ledger tools against the user's
+`ImportNotionPage`, `ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`,
+`ImportFromAsana` (with `enable-asana-import` on), `ImportFromClickup` (with
+`enable-clickup-import` on) and the shared import ledger tools against the user's
 connections saved in Macro.
 Verify a Notion import returns a document and a repeated import returns the
-existing document. For Linear/Jira workspace imports, verify planning writes no
+existing document. For Linear/Jira/Asana/ClickUp workspace imports, verify planning writes no
 Macro tasks before approval, source-specific reviews show task/project totals,
 and an approved import preserves task fields, comments, labels and relationships. These calls must not report that import tracking
 is unavailable.
@@ -985,7 +1025,7 @@ New macrod sessions use the agent's saved model before sending the first prompt.
 Changing that default applies to new sessions; existing sessions keep their selected model.
 If the runtime rejects the saved model, the prompt fails instead of using a different model.
 
-Under its title and description, the `Machines` section shows the MacroD `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog, except on touch devices. The `Machines` section shows built-in Macro, Cursor, and Codex configuration (under `Built-in machines`), followed by paired macrod machines. Codex's card appears only within the agents and Codex rollouts. On the desktop app only, a “This computer” card appears above the built-in machines: the bundled macrod daemon is set up from here with one click. `Set up` scans the machine for installed agents and names the one it will use (Claude Code first, then Codex, OpenCode, OpenClaw, Hermes); `Options` changes the agent, workspace folder, and a larger Full access choice labeled Suggested (unchecked until explicitly selected). `Set up <agent>` then walks a three-step checklist — Find an agent, Connect this computer (start, install the connector, link to the account; the pairing is approved automatically, no code is typed), Create your agent (a private `@<agent>` coding agent bound to this machine) — and ends on `@<agent> is ready` with `Start a session`, which opens the Agents composer in Auto with that agent as the usual coding agent. A failed step shows its error and `Try again`, which resumes at the failed step. A desktop app that was never set up also shows a one-time “Run agents on this computer” prompt whose `Set up` runs the same flow in a dialog; closing the prompt sticks. Before this computer is paired, a dismissible “Run agents on this computer” invitation also appears above the Home input and the Agents new-conversation and active-session inputs; its `Set up` runs the same flow in a dialog in place, and dismissal applies only to this user on this computer. The Machines settings tab stays available in the desktop app even if the newer Agents view is disabled. A running machine with no agent bound to it offers `Create agent`. The daemon runs with the user's interactive login-shell environment (variables exported from `.zshrc` and the like), so agents authenticate as they do in a terminal. The app then keeps the daemon up: it restarts after any unexpected exit (with backoff) and on every launch until the user presses `Stop`, and any re-pairing is approved from wherever the user is in the app, not only on this card. While running the card shows the bound agent and workspace with a `Stop` action; a stopped machine offers `Start`. The web app never shows this card. The “Bring your own agent” card sits above the Agents / Machines navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Machines` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Desktop setup's Full access choice turns the toggle on for the new machine. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. `/settings/runtimes` opens this section; legacy `/settings/harness?pair=…` links remain supported. A Macro computer is listed only under **Macro computers**, not here.
+Under its title and description, the `Machines` section shows the MacroD `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog, except on touch devices. The `Machines` section shows built-in Macro, Cursor, and Codex configuration (under `Built-in machines`), followed by paired macrod machines. Codex's card appears only within the agents and Codex rollouts. On the desktop app only, a “This computer” card appears above the built-in machines: the bundled macrod daemon is set up from here with one click. `Set up` scans the machine for installed agents and names the one it will use (Claude Code first, then Codex, OpenCode, OpenClaw, Hermes); `Options` changes the agent, workspace folder, and a larger Full access choice labeled Suggested (unchecked until explicitly selected). `Set up <agent>` then walks a three-step checklist — Find an agent, Connect this computer (start, install the connector, link to the account; the pairing is approved automatically, no code is typed), Create your agent (a private `@<agent>` coding agent bound to this machine) — and ends on `@<agent> is ready` with `Start a session`, which opens the Agents composer in Auto with that agent as the usual coding agent. A failed step shows its error and `Try again`, which resumes at the failed step. When this computer's daemon is paired to another Macro account (it keeps the first pairing made on the computer, whoever is signed in), Create your agent fails at once with “This computer is connected to another Macro account. Sign in with that account to run agents here.” and no `Try again`. A desktop app that was never set up also shows a one-time “Run agents on this computer” prompt whose `Set up` runs the same flow in a dialog; closing the prompt sticks. Before this computer is paired, a dismissible “Run agents on this computer” invitation also appears above the Home input and the Agents new-conversation and active-session inputs; its `Set up` runs the same flow in a dialog in place, and dismissal applies only to this user on this computer. The Machines settings tab stays available in the desktop app even if the newer Agents view is disabled. A running machine with no agent bound to it offers `Create agent`. The daemon runs with the user's interactive login-shell environment (variables exported from `.zshrc` and the like), so agents authenticate as they do in a terminal. The app then keeps the daemon up: it restarts after any unexpected exit (with backoff) and on every launch until the user presses `Stop`, and any re-pairing is approved from wherever the user is in the app, not only on this card. While running the card shows the bound agent and workspace with a `Stop` action; a stopped machine offers `Start`. The web app never shows this card. The “Bring your own agent” card sits above the Agents / Machines navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Machines` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Desktop setup's Full access choice turns the toggle on for the new machine. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. `/settings/runtimes` opens this section; legacy `/settings/harness?pair=…` links remain supported. A Macro computer is listed only under **Macro computers**, not here.
 Connection chips in agent replies open this page, including before any account is connected. Cursor's default-model picker uses
 the same live model discovery and retains its existing save action. Beside it,
 the composer's labeled Effort control (the bottom sheet on touch) offers the

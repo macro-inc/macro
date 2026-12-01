@@ -30,9 +30,10 @@ pub enum SearchError {
     /// The endpoint only accepts internal service authentication.
     #[error("internal access required")]
     InternalAccessRequired,
-    /// Invalid macro user id
-    #[error("invalid macro user id {0}")]
-    InvalidUserId(String),
+    /// Invalid macro user id. The id stays out of the message, which error
+    /// events record: a user id is an email address.
+    #[error("invalid macro user id")]
+    InvalidUserId,
     /// Invalid page size
     #[error("page_size must be between 0 and 100")]
     InvalidPageSize,
@@ -50,14 +51,18 @@ pub enum SearchError {
     /// Too many `in:#` channel names in one query
     #[error("a search names at most {0} channels with in:#")]
     TooManyChannelNames(usize),
+    /// Too many people's names after `from:`, `assignee:` or `author:`
+    #[error("a search holds at most {0} distinct names across from:, assignee: and author:")]
+    TooManyPersonNames(usize),
     /// Two `from:` in a search of calls, which can't require two speakers
     #[error("a call search names one speaker with from:; join several with OR")]
     SpeakersDontCombine,
-    /// Tags joined with OR beside another tag condition
+    /// `type:` names a file type and a kind of document by its sub type (a
+    /// task, a snippet or a skill), which one document filter can't join
     #[error(
-        "tags joined with OR, or a tag name shared by several tag sets, cannot be combined with another tag in one search"
+        "type: can't join a file type (type:pdf) with tasks, snippets or skills; search for them separately"
     )]
-    TagConditionsDontCombine,
+    TypesDontCombine,
     /// No query or terms provided
     #[error("query or terms must be provided")]
     NoQueryOrTermsProvided,
@@ -117,14 +122,15 @@ impl IntoResponse for SearchError {
         let status_code = match self {
             SearchError::NoUserId
             | SearchError::InternalAccessRequired
-            | SearchError::InvalidUserId(_) => StatusCode::UNAUTHORIZED,
+            | SearchError::InvalidUserId => StatusCode::UNAUTHORIZED,
             SearchError::InvalidPageSize
             | SearchError::EmptyQuery
             | SearchError::TooManyTerms
             | SearchError::OperatorsNeedAWord
             | SearchError::TooManyChannelNames(_)
-            | SearchError::TagConditionsDontCombine
+            | SearchError::TooManyPersonNames(_)
             | SearchError::SpeakersDontCombine
+            | SearchError::TypesDontCombine
             | SearchError::InvalidCursor
             | SearchError::InvalidCrmCompanyId(_)
             | SearchError::InvalidAgentSessionId(_)

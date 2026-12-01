@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH candidate AS (\n                SELECT id FROM granola_sync_connections\n                WHERE enabled AND backfill_completed_at IS NULL AND backfill_available_at <= now()\n                ORDER BY backfill_available_at LIMIT 1 FOR UPDATE SKIP LOCKED\n            )\n            UPDATE granola_sync_connections c SET backfill_lease_id = $1,\n                backfill_attempts = c.backfill_attempts + 1,\n                backfill_available_at = now() + interval '10 minutes'\n            FROM candidate WHERE c.id = candidate.id\n            RETURNING c.id, c.backfill_cursor, c.backfill_attempts, c.backfill_handled,\n                c.backfill_deferrals, c.backfill_note_failures, c.backfill_seen_cursors,\n                c.backfill_listing_failures, c.backfill_restarted",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "backfill_cursor",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "backfill_attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "backfill_handled",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "backfill_deferrals",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "backfill_note_failures",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "backfill_seen_cursors",
+        "type_info": "ByteaArray"
+      },
+      {
+        "ordinal": 7,
+        "name": "backfill_listing_failures",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "backfill_restarted",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "089c16a26237d58e6eb82eda6f4ec0768561966932df2c631807f70d49441f85"
+}

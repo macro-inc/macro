@@ -3,7 +3,6 @@ import {
   fetchCrmRecordPreviews,
 } from '@app/features/crm/preview-adapter';
 import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
-import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
 import { itemToSafeName } from '@core/constant/allBlocks';
 import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import type { ResultError } from '@core/util/result';
@@ -15,9 +14,12 @@ import { storageServiceClient } from '@service-storage/client';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
 import { entityMessagesClient } from '@service-storage/messages';
 import { formatDocumentName } from '@service-storage/util/filename';
+import { ResultAsync } from 'neverthrow';
 import { fetchAgentSessionMentionPreviews } from '../agent-session/mention-fetchers';
 import { representativeThreadMessage } from '../email/thread-subject';
 import { normalizeMessageSender } from '../messages/message-sender';
+import { fetchGraphqlSoupEntities } from '../soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '../soup/graphql/soup-entity';
 import { fetchCachedDatabaseDetail } from '../storage/databases';
 import { failedReadAccess } from './failed-read';
 import type { ItemEntity, MessageContext, PreviewItem } from './types';
@@ -254,37 +256,36 @@ async function fetchProjectPreviews(
 async function fetchInitiativePreviews(
   initiativeIds: string[]
 ): Promise<PreviewItem[]> {
-  const result = await storageServiceClient.getSoupItems({
-    params: {},
-    body: {
-      ...QUERY_FILTERS_BASE,
-      initiative_filters: { initiative_ids: initiativeIds },
-      limit: initiativeIds.length,
-    },
-  });
+  const result = await ResultAsync.fromPromise(
+    fetchGraphqlSoupEntities(
+      initiativeIds.map((entityId) => ({ entityType: 'INITIATIVE', entityId })),
+      { requestPolicy: 'network-only' }
+    ),
+    (error) => error
+  );
 
   if (result.isErr()) {
     console.error('Failed to fetch project previews');
     return [];
   }
 
-  return result.value.items.flatMap((item): PreviewItem[] =>
-    item.tag === 'initiative'
-      ? [
-          {
-            id: item.data.id,
-            type: 'initiative',
-            access: 'access',
-            loading: false,
-            rawName: item.data.name,
-            name: item.data.name,
-            appearance: readEntityAppearance(item.data.appearance),
-            owner: item.data.ownerId,
-            updatedAt: item.data.updatedAt,
-          },
-        ]
-      : []
-  );
+  return result.value.items.flatMap((record): PreviewItem[] => {
+    const entity = graphqlSoupEntity(record);
+    if (entity?.type !== 'initiative') return [];
+    return [
+      {
+        id: entity.id,
+        type: 'initiative',
+        access: 'access',
+        loading: false,
+        rawName: entity.name,
+        name: entity.name,
+        appearance: entity.appearance,
+        owner: entity.ownerId,
+        updatedAt: entity.updatedAt,
+      },
+    ];
+  });
 }
 
 async function fetchEmailPreviews(threadIds: string[]): Promise<PreviewItem[]> {

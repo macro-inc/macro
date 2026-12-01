@@ -207,6 +207,9 @@ pub enum HistoryEntry {
     },
     /// One assistant turn: text, tool calls, and tool results, flattened.
     Assistant(Vec<AssistantMessagePart>),
+    /// Private Gemini replay state for the immediately preceding assistant
+    /// turn.
+    GeminiReplay(agent::GeminiReplay),
     /// What a summary says of the conversation before it, which it stands
     /// in for. The model reads it as history it has already acted on.
     Summary(String),
@@ -348,6 +351,7 @@ pub fn messages_for_turn(history: &[HistoryEntry], prompt: &UserPrompt) -> Vec<C
         .flat_map(|entry| match entry {
             HistoryEntry::User { prompt, .. } => vec![prompt.to_chat_message()],
             HistoryEntry::Assistant(parts) => vec![assistant_message(parts.clone())],
+            HistoryEntry::GeminiReplay(_) => Vec::new(),
             HistoryEntry::Summary(summary) => vec![
                 UserPrompt::text(SUMMARY_PREAMBLE).to_chat_message(),
                 assistant_message(vec![AssistantMessagePart::Text {
@@ -359,7 +363,7 @@ pub fn messages_for_turn(history: &[HistoryEntry], prompt: &UserPrompt) -> Vec<C
         .collect()
 }
 
-fn assistant_message(parts: Vec<AssistantMessagePart>) -> ChatMessage {
+pub(crate) fn assistant_message(parts: Vec<AssistantMessagePart>) -> ChatMessage {
     ChatMessage {
         content: ChatMessageContent::AssistantMessageParts(parts),
         role: Role::Assistant,

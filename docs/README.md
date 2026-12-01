@@ -28,9 +28,14 @@ Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).
 
+Local cache fill: [streamed cache sync](architecture/streamed-cache-sync.md).
+
 Agent guidance per SDK area: [`@routing` and `@agent`](architecture/agent-sdk-guidance.md).
 
 MCP servers: [public MCP and the ChatGPT server](architecture/mcp-surfaces.md).
+
+Observability: [Grafana for Datadog users](guides/grafana-for-datadog-users.md)
+(service pages, traces, logs and queries in Grafana).
 
 Bots: [building a bot](guides/bots.md) (set one up in the app, then search and
 post from the TypeScript SDK).

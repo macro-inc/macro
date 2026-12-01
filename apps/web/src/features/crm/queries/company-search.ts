@@ -70,6 +70,5 @@ export function crmCompanySearchQueryOptions(term: string, enabled: boolean) {
         )
       ),
     enabled,
-    meta: { normalize: false },
   });
 }

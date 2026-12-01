@@ -1,8 +1,10 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useQuickAccessCrmCompaniesQuery } from './crm-search';
+import {
+  useQuickAccessCrmCompaniesQuery,
+  useQuickAccessCrmContactsQuery,
+} from './crm-search';
 import { createCrmUserCardAction } from './crm-user-action';
-import { useQuickAccessCrmContactsQuery } from './record-adapter';
 
 const state = vi.hoisted(() => ({
   allowed: (): boolean => true,
@@ -15,13 +17,31 @@ vi.mock('@service-storage/crm-access-authority', () => ({
 }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: (_args: unknown, options: typeof state.companyOptions) => {
-    state.companyOptions = options;
+  QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
+  useSoupItemsQuery: (
+    input: () => { filters?: { crmContactFilter?: unknown } | null },
+    options: typeof state.companyOptions
+  ) => {
+    if (input().filters?.crmContactFilter) state.contactOptions = options;
+    else state.companyOptions = options;
     return {
-      isSuccess: true,
-      data: [
-        { id: 'company', type: 'crm_company', name: 'Company', hidden: false },
-      ],
+      isPending: false,
+      data: {
+        entities: [
+          {
+            id: 'company',
+            type: 'crm_company',
+            name: 'Company',
+            hidden: false,
+          },
+          {
+            id: 'contact',
+            type: 'crm_contact',
+            name: 'Contact',
+            hidden: false,
+          },
+        ],
+      },
     };
   },
 }));
@@ -34,21 +54,6 @@ vi.mock('@tanstack/solid-query', async (importOriginal) => ({
   useQuery: (options: typeof state.lookupOptions) => {
     state.lookupOptions = options;
     return { isSuccess: true, data: { id: 'contact' } };
-  },
-  useInfiniteQuery: (options: typeof state.contactOptions) => {
-    state.contactOptions = options;
-    return {
-      isPending: false,
-      data: {
-        pages: [
-          {
-            contacts: [
-              { id: 'contact', crmContactName: 'Contact', hidden: false },
-            ],
-          },
-        ],
-      },
-    };
   },
 }));
 vi.mock('@queries/team/teams', () => ({

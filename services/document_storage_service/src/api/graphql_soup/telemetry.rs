@@ -27,6 +27,9 @@ const SERVER_ERROR_TEXT: &str = "graphql resolver error";
 const CLIENT_ERROR_TEXT: &str = "graphql client error";
 const DATADOG_MEASURED: i64 = 1;
 
+/// The resource kind of a streamed sync page's `graphql.execute`.
+const STREAM_PAGE_KIND: &str = "sync_stream";
+
 /// Runs `execute` inside a `graphql.execute` span that records the selected
 /// operation and logs the response's errors.
 pub(super) async fn observe<Fut>(
@@ -37,8 +40,36 @@ pub(super) async fn observe<Fut>(
 where
     Fut: Future<Output = Response>,
 {
-    let span = execute_span();
     let operation = GraphqlOperation::from_request(&mut request, authenticated);
+    observe_operation(operation, request, execute).await
+}
+
+/// [`observe`] for a page of a streamed sync, whose resource is
+/// `graphql.sync_stream.<operationName>`: lane pages run the app's own
+/// operations with much larger pages, so they are measured apart from them.
+pub(super) async fn observe_stream_page<Fut>(
+    mut request: Request,
+    execute: impl FnOnce(Request) -> Fut,
+) -> Response
+where
+    Fut: Future<Output = Response>,
+{
+    let operation = GraphqlOperation {
+        stream_page: true,
+        ..GraphqlOperation::from_request(&mut request, true)
+    };
+    observe_operation(operation, request, execute).await
+}
+
+async fn observe_operation<Fut>(
+    operation: GraphqlOperation,
+    request: Request,
+    execute: impl FnOnce(Request) -> Fut,
+) -> Response
+where
+    Fut: Future<Output = Response>,
+{
+    let span = execute_span();
     operation.record(&span);
     let response = execute(request).instrument(span.clone()).await;
     operation.record_response(&span, &response);
@@ -67,6 +98,8 @@ struct GraphqlOperation {
     kind: Option<OperationType>,
     name: Option<String>,
     authenticated: bool,
+    /// A page of a streamed sync.
+    stream_page: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +128,7 @@ impl GraphqlOperation {
             kind,
             name,
             authenticated,
+            stream_page: false,
         }
     }
 
@@ -109,6 +143,9 @@ impl GraphqlOperation {
             (Some(name), true) => name.as_str(),
             (None, true) => ANONYMOUS_OPERATION,
         };
+        if self.stream_page {
+            return format!("graphql.{STREAM_PAGE_KIND}.{name}");
+        }
         format!("graphql.{kind}.{name}")
     }
 

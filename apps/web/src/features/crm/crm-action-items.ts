@@ -12,9 +12,11 @@ import type { EntityActionListState } from '../next-soup/actions/entity-action-c
 import { makeSetCompanyPropertyAction } from './crm-actions';
 import { makeHideCompanyAction } from './crm-hide-action';
 import {
+  mergeActionLabel,
   mergeCandidates,
-  openMergeCompanies,
-  useCanMergeCompanies,
+  openMerge,
+  useCanMerge,
+  useReturnFocusToRow,
 } from './crm-merge';
 import { useSetCompanyHiddenMutation } from './record-adapter';
 
@@ -34,7 +36,8 @@ export function createCrmEntityActionItems() {
       hiddenMutation.mutateAsync({ companyId, hidden }),
   });
   const setCompanyPropertyAction = makeSetCompanyPropertyAction();
-  const canMerge = useCanMergeCompanies();
+  const canMerge = useCanMerge();
+  const returnFocusToRow = useReturnFocusToRow();
 
   return (
     entities: EntityData[],
@@ -80,15 +83,17 @@ export function createCrmEntityActionItems() {
       });
     }
 
-    const merging = canMerge() ? mergeCandidates(entities) : [];
-    if (merging.length > 0) {
+    const merging = canMerge() ? mergeCandidates(entities) : undefined;
+    if (merging) {
       crmItems.push({
-        id: 'merge-companies',
+        id: `merge-${merging.recordType}`,
         icon: GitMergeIcon,
-        label:
-          merging.length > 1 ? t('crm.mergeCompanies') : t('crm.mergeWith'),
+        label: mergeActionLabel(merging),
         onClick: () =>
-          openMergeCompanies(merging, () => soup.selection.clear()),
+          openMerge(merging, {
+            onMerged: () => soup.selection.clear(),
+            returnFocus: returnFocusToRow(soup, merging),
+          }),
       });
     }
 

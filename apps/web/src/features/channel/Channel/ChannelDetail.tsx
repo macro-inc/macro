@@ -71,23 +71,28 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import {
   ActiveCallHeader,
   JoinableCallStatus,
 } from '../Call/views/ActiveCallHeader';
+import type { MessageTimelineStateSnapshot } from './Channel';
 import { ChannelDetailLayout } from './ChannelDetailLayout';
 import { ChannelLoading } from './ChannelLoading';
 import {
   ChannelMessages,
   ChannelSurface,
+  type ChannelSurfaceApi,
   type ChannelTargetRequest,
+  useChannelFind,
 } from './ChannelSurface';
 import { ChannelTabProvider, useChannelTab } from './ChannelTabContext';
 import { ChannelLiveIndicators } from './ChannelTopBarLiveIndicators';
 import { ChannelAskMacroButton } from './channel-ask-macro';
 import { withChannelTabIcons } from './channel-tab-icons';
 import { type ChannelTabId, DEFAULT_CHANNEL_TAB } from './channel-tabs';
+import { historyRestoreSnapshot } from './history-restore';
 import {
   isOpenCallTabRequested,
   parseCallJoinIntent,
@@ -99,6 +104,16 @@ import {
   normalizeChannelTab,
   useChannelTabItems,
 } from './use-channel-tab-items';
+
+const CHANNEL_DETAIL_ENTRY_KEY = 'channel.detail';
+
+/** The conversation's position, kept on its host's history entry. */
+type ChannelDetailEntryState = {
+  channelId: string;
+  messages?: MessageTimelineStateSnapshot;
+  /** The host's target when the reader left (`targetKey`). */
+  targetKey?: string;
+};
 
 export type ChannelDetailContext = {
   channelId: string;
@@ -315,6 +330,7 @@ function DesktopChannelDetailTopBar(
   props: ChannelDetailHeaderProps & { leading?: JSX.Element }
 ) {
   const collapse = createPriorityCollapseController();
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -343,7 +359,7 @@ function DesktopChannelDetailTopBar(
             </Show>
           </DebugSuspense>
           <DebugSuspense name="ChannelDetail.title-menu">
-            <ChannelTitleMenu channelId={props.channelId} />
+            <ChannelTitleMenu channelId={props.channelId} onFind={find} />
           </DebugSuspense>
         </div>
         <DebugSuspense name="ChannelDetail.tab-strip">
@@ -372,6 +388,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
   const call = useCall(() => props.channelId);
   const { activeTab, setActiveTab } = useChannelTab();
   const tabs = useChannelTabItems(props.channelId);
+  const find = useChannelFind();
 
   return (
     <ViewShell.TopBar
@@ -382,6 +399,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         <DebugSuspense name="ChannelDetail.touch-title-menu">
           <ChannelTitleSheet
             channelId={props.channelId}
+            onFind={find}
             triggerProps={{
               class: 'min-w-0 max-w-full gap-2',
               'aria-label': 'Channel actions',
@@ -493,18 +511,55 @@ function ChannelDetailContent(props: ChannelDetailProps) {
     return `${location}:${props.navigationRequest ?? 0}`;
   };
 
+  // Back or Forward returns to where the reader left this conversation, not
+  // to the target its history entry was opened at. The host stays mounted
+  // while its list switches conversations, so the captured state names its
+  // channel and restores only into that one.
+  const currentEntry = () =>
+    untrack(() => panel.handle.currentEntryState())?.[
+      CHANNEL_DETAIL_ENTRY_KEY
+    ] as ChannelDetailEntryState | undefined;
+  const capturedEntry = currentEntry();
+  const restoredMessages = historyRestoreSnapshot(
+    untrack(() => panel.handle.lastNavigationCause()),
+    capturedEntry?.channelId === channelId ? capturedEntry.messages : undefined
+  );
+  let surfaceApi: ChannelSurfaceApi | undefined;
+  onCleanup(
+    panel.handle.registerEntryStateCaptor(
+      CHANNEL_DETAIL_ENTRY_KEY,
+      (): ChannelDetailEntryState => ({
+        channelId,
+        messages: surfaceApi?.getMessagesStateSnapshot(),
+        targetKey: targetKey(),
+      })
+    )
+  );
+
+  // Back or Forward between two entries of this conversation changes only
+  // the host's target. Returning lands on an entry the reader left at that
+  // same target (a new request makes a new entry or `seek`), and keeps them
+  // where they are instead of jumping to it.
+  const returnsToEntryAt = (key: string) => {
+    const entry = currentEntry();
+    return entry?.channelId === channelId && entry.targetKey === key;
+  };
+
   // The surface navigates on a fresh request object. The host's `target` is
   // value-semantic, so it only produces one when its value changes; a mention
-  // chip or notification arriving through the block handle always does.
+  // chip or notification arriving through the block handle always does. A
+  // restored position replaces the current target, and since `lastTargetKey`
+  // starts at it, only a later change of target navigates.
   let lastTargetKey = targetKey();
   const [targetRequest, setTargetRequest] = createSignal<
     ChannelTargetRequest | undefined
-  >(requestFromTarget(props.target));
+  >(restoredMessages ? undefined : requestFromTarget(props.target));
 
   createComputed(() => {
     const key = targetKey();
     if (key === lastTargetKey) return;
     lastTargetKey = key;
+    if (returnsToEntryAt(key)) return;
     setTargetRequest(requestFromTarget(props.target));
   });
 
@@ -517,12 +572,13 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   const [activeTab, setActiveTabInternal] = createSignal<ChannelTabId>(
     normalizeChannelTab(hasActiveCallHere ? 'call' : DEFAULT_CHANNEL_TAB)
   );
+  const [prejoinCallId, setPrejoinCallId] = createSignal<string>();
   const setActiveTab = (tab: ChannelTabId) => {
     setActiveTabInternal(
       conversationChannel()?.agentDm &&
         ['call', 'calls', 'participants'].includes(tab)
         ? DEFAULT_CHANNEL_TAB
-        : normalizeChannelTab(tab)
+        : normalizeChannelTab(tab, !!prejoinCallId())
     );
   };
   createComputed(() => {
@@ -558,12 +614,15 @@ function ChannelDetailContent(props: ChannelDetailProps) {
         if (request) setTargetRequest(request);
 
         if (isOpenCallTabRequested(params[URL_PARAMS.openCallTab])) {
-          setActiveTab(getCallJoinTab());
+          const target = parseCallJoinIntent(params[URL_PARAMS.openCallTab]);
+          setPrejoinCallId(target?.kind === 'join' ? target.callId : undefined);
+          setActiveTab(prejoinCallId() ? 'call' : getCallJoinTab());
           return;
         }
 
         const intent = parseCallJoinIntent(params[URL_PARAMS.joinCall]);
         if (intent) {
+          setPrejoinCallId(undefined);
           setActiveTab(getCallJoinTab());
           setPendingJoinCall(intent);
         }
@@ -587,7 +646,14 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   });
 
   return (
-    <ChannelSurface channelId={channelId} targetRequest={targetRequest()}>
+    <ChannelSurface
+      channelId={channelId}
+      targetRequest={targetRequest()}
+      initialMessagesState={restoredMessages}
+      ref={(api) => {
+        surfaceApi = api;
+      }}
+    >
       <DebugSuspense name="ChannelDetail.call-event-sync">
         <CallEventSync />
       </DebugSuspense>
@@ -660,11 +726,17 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                   </TraceFlow>
                 </DebugSuspense>
               </Match>
-              <Match when={activeTab() === 'call' && canUseInlineCallTab()}>
+              <Match
+                when={
+                  activeTab() === 'call' &&
+                  canUseInlineCallTab(!!prejoinCallId())
+                }
+              >
                 <DebugSuspense name="ChannelDetail.call">
                   <TraceFlow name="channel.call.view">
                     <ChannelCallTab
                       channelId={channelId}
+                      callId={prejoinCallId()}
                       pendingJoin={() => !!pendingJoinCall()}
                     />
                   </TraceFlow>

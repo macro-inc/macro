@@ -707,16 +707,20 @@ impl NotificationDbOps for PgPool {
             return Ok(None);
         }
 
-        let existing = sqlx::query_scalar!(
-            "SELECT publication_complete FROM notification WHERE id = $1",
+        let existing = sqlx::query!(
+            "SELECT publication_complete, event_item_id FROM notification WHERE id = $1",
             notification_id
         )
         .fetch_optional(tx.as_mut())
         .await?;
-        if let Some(complete) = existing {
-            if complete {
+        if let Some(existing) = existing {
+            if existing.publication_complete {
                 return Ok(None);
             }
+            let entity = request
+                .notification_entity
+                .entity_type
+                .with_entity_string(existing.event_item_id);
             let recipients = sqlx::query!(
                 r#"SELECT user_id, sent, state AS "state: NotificationState",
                     created_at::timestamptz AS "created_at!", seen_at::timestamptz AS viewed_at,
@@ -734,7 +738,7 @@ impl NotificationDbOps for PgPool {
                         owner_id: MacroUserIdStr::try_from(recipient.user_id)?,
                         notification_id,
                         notification_event_type: typename.to_string(),
-                        entity: request.notification_entity.clone().into_owned(),
+                        entity: entity.clone(),
                         sent: recipient.sent,
                         state: recipient.state,
                         created_at: recipient.created_at,
@@ -754,7 +758,10 @@ impl NotificationDbOps for PgPool {
         }
 
         // Insert notification and a pending publication checkpoint together.
-        let result = sqlx::query!(
+        // The stored entity is the one delivered: an insert trigger files a
+        // merged-away company's or contact's notification under the record that
+        // stays.
+        let Some(event_item_id) = sqlx::query_scalar!(
             r#"
             INSERT INTO notification (
                 id,
@@ -771,6 +778,7 @@ impl NotificationDbOps for PgPool {
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false)
             ON CONFLICT (id) DO NOTHING
+            RETURNING event_item_id
             "#,
             notification_id,
             typename,
@@ -783,13 +791,16 @@ impl NotificationDbOps for PgPool {
             secondary_entity_id,
             secondary_entity_type
         )
-        .execute(&mut *tx)
-        .await?;
-
-        // Return None early if notification already exists (conflict)
-        if result.rows_affected() == 0 {
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            // The notification already exists, or an insert trigger skipped it.
             return Ok(None);
-        }
+        };
+        let entity = request
+            .notification_entity
+            .entity_type
+            .with_entity_string(event_item_id);
 
         // Insert user notifications
         let user_ids: Vec<String> = request
@@ -814,7 +825,7 @@ impl NotificationDbOps for PgPool {
             notification_id,
             &user_ids,
             entity_type,
-            request.notification_entity.entity_id.as_ref(),
+            entity.entity_id.as_ref(),
             typename
         )
         .fetch_one(&mut *tx)
@@ -822,7 +833,6 @@ impl NotificationDbOps for PgPool {
 
         tx.commit().await?;
 
-        let entity = request.notification_entity.clone().into_owned();
         let sender_id = request.sender_id.as_ref().map(|id| id.clone().into_owned());
 
         let n = Arc::new(request.notification.content);

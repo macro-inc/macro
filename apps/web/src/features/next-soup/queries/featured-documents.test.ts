@@ -2,24 +2,32 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const soup = vi.hoisted(() => ({
-  args: undefined as (() => { params: { limit?: number } }) | undefined,
+  input: undefined as (() => { limit?: number | null }) | undefined,
   options: undefined as
     | (() => { enabled?: boolean; graphqlCacheFirstEntities?: unknown })
     | undefined,
   query: { isPending: false, data: { entities: [] as unknown[] } },
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    args: typeof soup.args,
+  useSoupItemsQuery: (
+    input: typeof soup.input,
     options: typeof soup.options
   ) => {
-    soup.args = args;
+    soup.input = input;
     soup.options = options;
     return soup.query;
   },
 }));
 
-import { useFeaturedDocuments } from './featured-documents';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+  recordedIds,
+} from '@queries/soup/graphql/first-page-golden';
+import {
+  featuredDocumentsSoupInput,
+  useFeaturedDocuments,
+} from './featured-documents';
 
 afterEach(() => vi.useRealTimers());
 
@@ -47,7 +55,16 @@ it('reads the featured documents once typing settles, cache first', () => {
       { entityType: 'DOCUMENT', entityId: 'task-2' },
     ],
   });
-  expect(soup.args?.().params.limit).toBe(2);
+  expect(soup.input?.().limit).toBe(2);
   expect(documents()).toEqual([{ id: 'task-1' }]);
   dispose();
 });
+
+it.each([1, 25, 50])(
+  'sends the first page and input key %i featured documents sent before',
+  (n) => {
+    expect(
+      firstPageRecord(featuredDocumentsSoupInput(recordedIds('10', n)))
+    ).toEqual(recordedFirstPage(`featured.${n}`));
+  }
+);
