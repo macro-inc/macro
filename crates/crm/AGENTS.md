@@ -196,6 +196,13 @@ tools/HTTP/GraphQL surfaces over them.
   locks, resolve authorized IDs first, then lock that set in ID order; a locking
   lateral can lock foreign rows before its outer filter and sort. Larger company
   ID sets keep their set-based join; the output page limit does not cap input IDs.
+  Such a list reads the viewer's views of its IDs once, in one `MATERIALIZED`
+  read that returns uuids (`listed_views`): under 30 ms for 500 IDs on Postgres
+  14 whatever the viewer's history. A view-time seek per company was planned as
+  a sort of the viewer's whole history for every company (about 2 s for 2,000
+  company views), and a text join cast each company's id once per view.
+  `test/list_companies_for_soup_plan.rs` holds both plan modes, on fresh and
+  stale statistics, to that one read.
 
 - A generic pipeline has `record_type: None` and an unprotected primary column,
   which can change type or be deleted, leaving `primary_column_id` naming no

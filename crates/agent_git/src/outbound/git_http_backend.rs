@@ -364,6 +364,7 @@ impl GitBackend for GitHttpBackend {
                 }
                 chunk
             })),
+            pushed: None,
         })
     }
 }

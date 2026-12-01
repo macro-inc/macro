@@ -231,6 +231,89 @@ test('the Documents filter rejects task hits from a full-text response', async (
   await expect(results).not.toContainText('Scope task');
 });
 
+test('the arrows and Enter in Search for take its suggestion rows before the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' status:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(results).toContainText('Scope guide');
+
+  await expect(query).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'status:not_started'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await expect(query).toHaveText('type:doc Scope status:not_started');
+  await expect(query).toBeFocused();
+
+  // Escape closes the rows, not the whole menu.
+  await page.keyboard.type('pri');
+  await expect(rows.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(query).toBeFocused();
+});
+
+test('ArrowDown past the last suggestion in Search for goes on to the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:calendar'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(rows).toHaveCount(0);
+  await expect(results.getByRole('option', { selected: true })).toHaveText(
+    /Scope guide/
+  );
+  await expect(query).toBeFocused();
+});
+
 test('the shared global Search input keeps mention nodes when the host acknowledges the plain query', async ({
   page,
 }) => {

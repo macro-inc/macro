@@ -1,7 +1,9 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NO_SEARCH_OPERATOR_NAMES } from '../core/search-operator-filters';
+import { SEARCH_INDEX_SEEDS } from '../core/search-query';
 import { SoupViewContextProvider, useSoupView } from './soup-view-context';
 
 // The provider builds its query options during setup. solid-query evaluates an
@@ -25,6 +27,8 @@ const mocks = vi.hoisted(() => {
     searchOptionsEvaluated: vi.fn(),
     soupParams: undefined as (() => unknown) | undefined,
     view: 'home',
+    typedSearch: true,
+    typedSearchAccessor: undefined as (() => boolean) | undefined,
   };
 });
 
@@ -129,13 +133,41 @@ vi.mock('@app/features/next-soup/use-soup-filter-persistence', () => ({
   useSoupFilterPersistence: () => [vi.fn()],
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: false }),
+  useFeatureFlag: (flag: { key: string }) => () => ({
+    enabled:
+      flag.key === 'enable-search-operators' &&
+      (mocks.typedSearchAccessor?.() ?? mocks.typedSearch),
+  }),
 }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.view = 'home';
+  mocks.typedSearch = true;
+  mocks.typedSearchAccessor = undefined;
 });
+
+function mountSearchView() {
+  mocks.view = 'search';
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let view: ReturnType<typeof useSoupView> | undefined;
+  const Probe = () => {
+    view = useSoupView();
+    return null;
+  };
+  render(() => (
+    <QueryClientProvider client={client}>
+      <SoupViewContextProvider>
+        <Probe />
+      </SoupViewContextProvider>
+    </QueryClientProvider>
+  ));
+  if (!view) throw new Error('no soup view');
+  return view;
+}
 
 describe('SoupViewContextProvider setup', () => {
   it('mounts with query options evaluated synchronously during setup', () => {
@@ -316,5 +348,61 @@ describe('SoupViewContextProvider setup', () => {
     } finally {
       mocks.view = 'home';
     }
+  });
+});
+
+describe('Search without typed search', () => {
+  it('searches for what is typed, operators included', () => {
+    mocks.typedSearch = false;
+    const view = mountSearchView();
+    view.initialize();
+    view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
+    expect(view.typedSearch()).toBe(false);
+
+    view.setSearchText('type:');
+    expect(view.searchAwaitingInput()).toBe(false);
+    view.setSearchText('type:channel from:me');
+    expect(view.searchAwaitingInput()).toBe(false);
+    view.setSearchText('-draft');
+    expect(view.searchAwaitingInput()).toBe(false);
+  });
+
+  it('opens on the filters it was given, as its filter row picks them', () => {
+    const taskFilters = SEARCH_INDEX_SEEDS.task;
+
+    mocks.typedSearch = false;
+    const plain = mountSearchView();
+    plain.initialize({ initialQuery: taskFilters });
+    expect(plain.queryFilters.state).toEqual(
+      expect.objectContaining({ include: taskFilters.include })
+    );
+    cleanup();
+
+    // Typed search keeps its filters in the field, so only the preset applies.
+    mocks.typedSearch = true;
+    const typed = mountSearchView();
+    typed.initialize({ initialQuery: taskFilters });
+    expect(typed.queryFilters.state).not.toEqual(
+      expect.objectContaining({ include: taskFilters.include })
+    );
+  });
+
+  // A flag that loads after Search opened mustn't leave filters the typed
+  // field can't show.
+  it('drops the filter row’s filters when typed search turns on', () => {
+    const taskFilters = SEARCH_INDEX_SEEDS.task;
+    const [typedSearch, setTypedSearch] = createSignal(false);
+    mocks.typedSearchAccessor = typedSearch;
+    const view = mountSearchView();
+    view.initialize({ initialQuery: taskFilters });
+    expect(view.queryFilters.state).toEqual(
+      expect.objectContaining({ include: taskFilters.include })
+    );
+
+    setTypedSearch(true);
+    expect(view.typedSearch()).toBe(true);
+    expect(view.queryFilters.state).not.toEqual(
+      expect.objectContaining({ include: taskFilters.include })
+    );
   });
 });
