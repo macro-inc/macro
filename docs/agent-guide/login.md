@@ -95,9 +95,14 @@ the web inbox link flow returns to `/app/inbox-link-callback` on the originating
 
 On desktop, connecting a Gmail or Outlook account, reconnecting one, or enabling
 calendar opens the selected provider's consent in the system browser. The app
-stays open; the callback is
-`macro:///inbox-link-callback?link_id=...`, which provisions the inbox using the
-existing app session and restores the saved layout, including its query and hash.
+stays open. The consent returns to `/app/inbox-link-return.html` on the web
+origin, which says how the connect ended (finished, canceled, expired, needs
+admin approval, email permissions not granted, or failed), opens
+`macro:///inbox-link-callback?link_id=...` itself and keeps **Return to Macro**
+for a browser that blocked or dismissed it. The deep link provisions the inbox
+using the existing app session and restores the saved layout, including its
+query and hash. Check that the browser ends on that page, not on the
+provider's last page, and that its link names the same `link_id`.
 Verify each enabled provider, including reconnects with email-only and calendar
 permissions. Check that opening consent alone does not report an account
 connected, that returning from consent shows the second account, and that
