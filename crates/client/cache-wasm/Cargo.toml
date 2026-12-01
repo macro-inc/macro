@@ -2,8 +2,8 @@
 edition = "2024"
 name = "cache-wasm"
 publish = false
-# Rebuild for the database and form Soup entities.
-version = "0.6.56"
+# Rebuild with the streamed cache sync.
+version = "0.6.55"
 
 [features]
 default = []
