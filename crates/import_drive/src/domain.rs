@@ -199,6 +199,9 @@ pub enum DriveError {
     /// (`capabilities.canDownload` is false).
     #[error("The file's owner does not allow downloading it")]
     Restricted,
+    /// The item was moved to the trash in Drive after it was planned.
+    #[error("It was moved to the trash in Google Drive")]
+    Trashed,
     /// Google would not export the item because it is too large.
     #[error("Google Drive would not export this file because it is too large")]
     ExportTooLarge,

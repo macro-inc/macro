@@ -37,6 +37,9 @@ mod test;
 /// Pipedream's proxy answers within 30 seconds, and a download is held in
 /// memory while it is stored.
 pub(in crate::domain::service) const FILE_LIMIT: u64 = 50 * 1024 * 1024;
+/// Google exports a Doc, Sheet or Slides deck only up to 10 MB; a longer
+/// export is refused as too large.
+pub(in crate::domain::service) const EXPORT_LIMIT: u64 = 10 * 1024 * 1024;
 /// The folder My Drive's top-level items are filed under.
 const ROOT_TITLE: &str = "Google Drive";
 /// Said once per plan: what a Drive import never brings over.
@@ -601,7 +604,7 @@ where
             DriveObject::Document => {
                 let exported = drive
                     .reader
-                    .export(user, &file, ExportFormat::Markdown, FILE_LIMIT)
+                    .export(user, &file, ExportFormat::Markdown, EXPORT_LIMIT)
                     .await?;
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
@@ -631,7 +634,7 @@ where
                     Some(format) => {
                         drive
                             .reader
-                            .export(user, &file, *format, FILE_LIMIT)
+                            .export(user, &file, *format, EXPORT_LIMIT)
                             .await?
                     }
                     None => drive.reader.download(user, &file, FILE_LIMIT).await?,
@@ -846,6 +849,7 @@ fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static str {
         DriveError::TooLarge { .. } => "Larger than the 50 MB import limit.",
         DriveError::SizeUnknown => "Google Drive does not say how large this file is.",
         DriveError::Restricted => "Its owner does not allow downloading it.",
+        DriveError::Trashed => "It was moved to the trash in Google Drive.",
         DriveError::AccessDenied => "Google Drive no longer lets you read it.",
         DriveError::NotFound => "It is no longer in Google Drive.",
         DriveError::NotConnected => "Google Drive is not connected; reconnect it and plan again.",

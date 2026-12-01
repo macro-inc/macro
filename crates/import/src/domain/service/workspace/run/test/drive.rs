@@ -236,8 +236,14 @@ impl DriveConnections for Reader {
         _: &MacroUserIdStr<'static>,
         file: &FileId,
         format: ExportFormat,
-        _limit: u64,
+        limit: u64,
     ) -> std::result::Result<Vec<u8>, DriveError> {
+        // Google exports up to 10 MB, apart from the 50 MB download cap.
+        assert_eq!(
+            limit,
+            crate::domain::service::drive_workspace::EXPORT_LIMIT,
+            "an export asks for Google's export cap"
+        );
         self.fetch(file)?;
         if self.too_large.contains(file.as_str()) {
             return Err(DriveError::ExportTooLarge);

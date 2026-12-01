@@ -44,11 +44,15 @@ pub(super) struct WireCapabilities {
     pub can_download: Option<bool>,
 }
 
-/// `files/{id}?fields=size,capabilities/canDownload`.
+/// `files/{id}?fields=size,trashed,capabilities/canDownload`.
 #[derive(Debug, Deserialize)]
 pub(super) struct WireCurrent {
     /// Drive sends int64 as a decimal string.
     pub size: Option<String>,
+    /// In the trash, its own or inherited from a folder: Drive still
+    /// serves it by id until it is deleted for good.
+    #[serde(default)]
+    pub trashed: bool,
     pub capabilities: Option<WireCapabilities>,
 }
 

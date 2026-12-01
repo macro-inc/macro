@@ -1058,6 +1058,7 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
         // A grant that no longer reads Drive: reconnecting fixes it.
         DriveError::MissingScope | DriveError::AccessLost => RunErrorKind::AccessLost,
         DriveError::AccessDenied | DriveError::Restricted => RunErrorKind::Forbidden,
+        DriveError::Trashed => RunErrorKind::NotFound,
         DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
             RunErrorKind::Unreachable
         }

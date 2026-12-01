@@ -32,7 +32,7 @@ const PAGE: &str = "1000";
 /// The fields a listing asks for. Nothing else is requested.
 const LIST_FIELDS: &str = "nextPageToken,incompleteSearch,files(id,name,mimeType,parents,size,createdTime,modifiedTime,capabilities/canDownload)";
 /// The fields read again right before an item's bytes are.
-const CURRENT_FIELDS: &str = "size,capabilities/canDownload";
+const CURRENT_FIELDS: &str = "size,trashed,capabilities/canDownload";
 /// How many times a listing starts over from its first page when Google
 /// rejects a paging token or says a page is incomplete.
 const LISTING_RESTARTS: usize = 2;
@@ -231,7 +231,11 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
         limit: u64,
     ) -> Result<Vec<u8>, DriveError> {
         let session = self.session(user).await?;
-        if !current(&session, file).await?.can_download() {
+        let now = current(&session, file).await?;
+        if now.trashed {
+            return Err(DriveError::Trashed);
+        }
+        if !now.can_download() {
             return Err(DriveError::Restricted);
         }
         let read = DriveRead::Export {
@@ -254,6 +258,9 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     ) -> Result<Vec<u8>, DriveError> {
         let session = self.session(user).await?;
         let now = current(&session, file).await?;
+        if now.trashed {
+            return Err(DriveError::Trashed);
+        }
         if !now.can_download() {
             return Err(DriveError::Restricted);
         }

@@ -196,7 +196,7 @@ async fn export_checks_the_doc_can_be_downloaded_then_keeps_the_bytes() {
     let calls = fake.api_calls();
     assert_eq!(
         calls[0].url,
-        "https://www.googleapis.com/drive/v3/files/1DocPlan00000000001?fields=size%2Ccapabilities%2FcanDownload"
+        "https://www.googleapis.com/drive/v3/files/1DocPlan00000000001?fields=size%2Ctrashed%2Ccapabilities%2FcanDownload"
     );
     assert_eq!(
         calls[1].url,
@@ -593,4 +593,51 @@ async fn the_same_answer_on_the_first_page_is_not_a_paging_token_and_fails() {
         "{read:?}"
     );
     assert_eq!(fake.api_calls().len(), 2);
+}
+
+#[tokio::test]
+async fn an_item_moved_to_the_trash_since_planning_is_never_read() {
+    // Drive still serves a trashed item by id, saying it is trashed.
+    let trashed = answer(
+        StatusCode::OK,
+        r#"{"size":"5","trashed":true,"capabilities":{"canDownload":true}}"#,
+    );
+    let (fake, service) = connected(vec![trashed.clone(), trashed]);
+    let drive = connections(service);
+
+    let file = drive
+        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .await;
+    let doc = drive
+        .export(
+            &user(),
+            &id("1DocPlan00000000001"),
+            ExportFormat::Markdown,
+            10,
+        )
+        .await;
+
+    assert!(matches!(file, Err(DriveError::Trashed)), "{file:?}");
+    assert!(matches!(doc, Err(DriveError::Trashed)), "{doc:?}");
+    // Only metadata was read.
+    assert_eq!(fake.api_calls().len(), 2);
+}
+
+#[tokio::test]
+async fn an_export_longer_than_its_limit_is_too_large() {
+    let (_, service) = connected(vec![now(None, true), bytes(&[b'#'; 11])]);
+
+    let exported = connections(service)
+        .export(
+            &user(),
+            &id("1DocPlan00000000001"),
+            ExportFormat::Markdown,
+            10,
+        )
+        .await;
+
+    assert!(
+        matches!(exported, Err(DriveError::ExportTooLarge)),
+        "{exported:?}"
+    );
 }

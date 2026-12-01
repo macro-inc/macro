@@ -238,3 +238,36 @@ async fn a_rerun_with_nothing_new_reports_this_drive_s_totals(pool: PgPool) {
     assert_eq!(drive.outside_my_drive, 7);
     assert_eq!(writer.documents.lock().unwrap().len(), 1);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_item_trashed_in_drive_after_planning_fails_with_that_reason(pool: PgPool) {
+    let owner = teammate(&pool, "drive-trashed-later", Uuid::now_v7()).await;
+    let reader = reader();
+    reader
+        .errors
+        .lock()
+        .unwrap()
+        .insert("1PdfBrief0000000001".to_owned(), || DriveError::Trashed);
+    let writer = Arc::new(Macro::default());
+
+    let report = import(&pool, Arc::new(reader), writer.clone(), &owner).await;
+
+    let failure = report
+        .failures
+        .iter()
+        .find(|failure| failure.title == "Brief.pdf")
+        .expect("the trashed file is a failed row");
+    assert_eq!(
+        failure.reason.as_deref(),
+        Some("It was moved to the trash in Google Drive."),
+        "{report:?}"
+    );
+    assert!(
+        !writer
+            .documents
+            .lock()
+            .unwrap()
+            .values()
+            .any(|made| made.name == "Brief.pdf")
+    );
+}
