@@ -867,10 +867,10 @@ index b6eda633183..c23ce936588 100644
  
 diff --git a/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
 new file mode 100644
-index 00000000000..89d3c96c2d6
+index 00000000000..0bb8d9eee06
 --- /dev/null
 +++ b/crates/agents/cursor_cloud_agents/inbound/src/acp/service_test.rs
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,372 @@
 +//! The session service driven through the served ACP transport: what a
 +//! client's load shows, folded as the web app folds it.
 +
@@ -932,16 +932,6 @@ index 00000000000..89d3c96c2d6
 +    CursorEvent::Result {
 +        run_id: CursorRunId::new(run),
 +        status: RunStatus::Finished,
-+        text: None,
-+        duration_ms: Some(1),
-+        git: None,
-+    }
-+}
-+
-+fn cancelled(run: &str) -> CursorEvent {
-+    CursorEvent::Result {
-+        run_id: CursorRunId::new(run),
-+        status: RunStatus::Cancelled,
 +        text: None,
 +        duration_ms: Some(1),
 +        git: None,

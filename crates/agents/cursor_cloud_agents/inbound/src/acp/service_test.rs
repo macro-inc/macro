@@ -65,16 +65,6 @@ fn finished(run: &str) -> CursorEvent {
     }
 }
 
-fn cancelled(run: &str) -> CursorEvent {
-    CursorEvent::Result {
-        run_id: CursorRunId::new(run),
-        status: RunStatus::Cancelled,
-        text: None,
-        duration_ms: Some(1),
-        git: None,
-    }
-}
-
 #[tokio::test]
 async fn standalone_recovery_does_not_require_a_host_channel() {
     crate::acp::AcpNotifier::new()
