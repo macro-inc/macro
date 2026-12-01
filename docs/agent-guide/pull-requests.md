@@ -39,7 +39,9 @@ holds the PR chip with the PR's Macro id and GitHub URL; the agent reads the dif
 through the SDK's `githubPullRequests`. On touch screens the header's actions wrap
 onto their own row below the breadcrumb when it leaves no room for them.
 The **Share** button has a **Copy Share Link** button beside it, like other
-items. The "…" menu beside the PR title (in the Reviews breadcrumb, the standalone
+items. Home's inline preview shows the same Share, pull request action,
+Changes, and details controls in the preview header's top right.
+The "…" menu beside the PR title (in the Reviews breadcrumb, the standalone
 `/app/pr/<id>` page, and PR previews) holds the same changes as the split button,
 with **Merge** only once its checks pass, plus **Reopen pull request** for a
 closed unmerged PR; then **Copy Link** (the Macro link), **Copy ID**, **Copy

@@ -46,17 +46,6 @@ fn soup_data(has_next_page: bool) -> serde_json::Value {
 }
 
 impl EngineHandle {
-    /// Saved state of every streamed sync lane, for sync tests.
-    pub(crate) async fn sync_lane_states(&self) -> Vec<cache_core::sync::SyncLaneState> {
-        self.inner
-            .lock()
-            .await
-            .engine
-            .sync_lane_states()
-            .await
-            .unwrap()
-    }
-
     /// Holds the engine as a long command does: `held` fires once it has
     /// it, and it gives it back when `release` fires.
     pub(crate) async fn hold(

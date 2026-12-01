@@ -35,6 +35,7 @@ import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
 import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
+import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 
@@ -70,7 +71,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const panel = useSplitPanelOrThrow();
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
+  const [favoritesOpen, setFavoritesOpen] = createSignal(true);
   const [openPullRequestsOpen, setOpenPullRequestsOpen] = createSignal(true);
+  const favoriteIdentities = useFavoriteConversationIdentities();
   let searchInput: HTMLInputElement | undefined;
   const factsOf = (row: AgentConversationEntity) =>
     conversationFacts(row, props.modeForConversation(row), unreadFilterFn(row));
@@ -86,19 +89,32 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     error: () => props.error,
     onLoadMore: props.onLoadMore,
     fill: () => 'conversations',
+    favorites: favoriteIdentities,
     openPullRequestOwnerId: () =>
       props.showOpenPullRequests ? props.ownerId : undefined,
   });
   const visibleCount = () =>
     listState.waiting().length +
+    listState.favorites().length +
     listState.openPullRequests().length +
     listState.conversations().length;
   const openPullRequests = listState.openPullRequests;
+  // Open pinned sections share at most 75% of the height, so Conversations
+  // keeps its header, controls and rows however many sections are pinned.
+  const pinnedSectionCap = () => {
+    const open = [
+      listState.waiting().length > 0,
+      favoritesOpen() && listState.favorites().length > 0,
+      openPullRequestsOpen() && openPullRequests().length > 0,
+    ].filter(Boolean).length;
+    return `${Math.min(40, 75 / Math.max(open, 1))}%`;
+  };
   const controller = createListController({
     items: () => [
       ...new Map(
         [
           ...listState.waiting(),
+          ...listState.favorites(),
           ...openPullRequests(),
           ...listState.conversations(),
         ].map((row) => [row.id, row])
@@ -177,10 +193,13 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
             onConversation={() => props.onOpenPage('new')}
           />
         </ViewSidebar.Primary>
-        <ViewSidebar.Content class="gap-2 overflow-hidden pt-2">
+        <ViewSidebar.Content
+          class="gap-2 overflow-hidden pt-2"
+          style={{ '--pinned-section-cap': pinnedSectionCap() }}
+        >
           <Show when={listState.waiting().length > 0}>
             <section
-              class="flex min-h-0 max-h-[40%] shrink-0 flex-col"
+              class="flex min-h-0 max-h-(--pinned-section-cap) shrink-0 flex-col"
               aria-label={t('agentWork.waitingOnYou')}
             >
               <ConversationSectionHeading
@@ -189,12 +208,41 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 icon={<SessionStatusGlyph state="waiting" />}
               />
               <ViewSidebar.Nav
-                class="min-h-0 overflow-auto"
+                class="min-h-0 shrink overflow-auto"
                 onScroll={onScroll}
               >
                 {renderRows(listState.waiting(), true)}
               </ViewSidebar.Nav>
             </section>
+          </Show>
+          <Show when={listState.favorites().length > 0}>
+            <CollapsibleSection.Root
+              open={favoritesOpen()}
+              onOpenChange={setFavoritesOpen}
+              class={cn(
+                'flex min-h-0 flex-col',
+                favoritesOpen() ? 'max-h-(--pinned-section-cap)' : 'shrink-0'
+              )}
+            >
+              <CollapsibleSection.Header>
+                <CollapsibleSection.Trigger>
+                  <span>{t('agentWork.favorites')}</span>
+                  <span class="text-ink-extra-muted tabular-nums">
+                    {listState.favorites().length}
+                  </span>
+                  <CollapsibleSection.Indicator />
+                </CollapsibleSection.Trigger>
+              </CollapsibleSection.Header>
+              <CollapsibleSection.Content class="flex min-h-0 flex-col">
+                <ViewSidebar.Nav
+                  class="min-h-0 shrink overflow-auto"
+                  aria-label={t('agentWork.favorites')}
+                  onScroll={onScroll}
+                >
+                  {renderRows(listState.favorites())}
+                </ViewSidebar.Nav>
+              </CollapsibleSection.Content>
+            </CollapsibleSection.Root>
           </Show>
           <Show when={openPullRequests().length > 0}>
             <CollapsibleSection.Root
@@ -202,7 +250,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               onOpenChange={setOpenPullRequestsOpen}
               class={cn(
                 'flex min-h-0 flex-col',
-                openPullRequestsOpen() ? 'max-h-[40%]' : 'shrink-0'
+                openPullRequestsOpen()
+                  ? 'max-h-(--pinned-section-cap)'
+                  : 'shrink-0'
               )}
             >
               <CollapsibleSection.Header>
@@ -216,7 +266,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
               </CollapsibleSection.Header>
               <CollapsibleSection.Content class="flex min-h-0 flex-col">
                 <ViewSidebar.Nav
-                  class="min-h-0 overflow-auto"
+                  class="min-h-0 shrink overflow-auto"
                   aria-label={t('agentWork.openPullRequestsLabel')}
                   onScroll={onScroll}
                 >

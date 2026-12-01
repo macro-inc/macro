@@ -25,6 +25,7 @@ mod api;
 mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
+mod brain_gateways;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -1106,8 +1107,10 @@ pub async fn run() -> anyhow::Result<()> {
     // Agents' own Anthropic and OpenAI keys, under the Cursor key's CMK this
     // role already decrypts with. Decrypt-only for the same reason as Cursor
     // keys: saving them is the authentication service's job. Only agents
-    // whose owner is on a paid plan run on them.
-    let agent_keys: Arc<dyn agent_api_keys::domain::AgentKeys> =
+    // whose owner is on a paid plan run on them. Session work runs on an
+    // agent's usable key, else Macro usage admitted against the owner's
+    // allowance: one decision for the harness and the in-memory runtime.
+    let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
             agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
@@ -1116,15 +1119,16 @@ pub async fn run() -> anyhow::Result<()> {
             agent_api_keys::outbound::EntitlementKeyPlans::new(
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
             ),
-        ));
+        )),
+        admission.clone(),
+    );
     let mut inmem_manager = InMemAgentManager::new(
         Arc::clone(&inmem_model_engine),
         frames,
         mcp_connector,
         Arc::clone(&inmem_model_access),
     )
-    .with_admission(admission.clone())
-    .with_agent_keys(Arc::clone(&agent_keys))
+    .with_session_funding(session_funding.clone())
     .with_dev_commands(enable_dev_commands);
     // Every Gemini model replays its thought signatures through this store.
     inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
@@ -1588,8 +1592,8 @@ pub async fn run() -> anyhow::Result<()> {
         config.capsolver_api_key.as_ref(),
         macro_service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
-    // CAPTCHA solves and Fireworks slot releases outlive their requests;
-    // shutdown waits for them.
+    // CAPTCHA solves, Fireworks slot releases and brain answers still being
+    // read for their usage outlive their requests; shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
@@ -1600,10 +1604,41 @@ pub async fn run() -> anyhow::Result<()> {
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
             solves: solver_runs.clone(),
+            recognitions: solver_runs.clone(),
             run_limits,
             solve_limits: captcha_gateway::SolveLimits::default(),
             tasks: brain_tasks.clone(),
         },
+    );
+    let openai_brain = brain_gateway::inbound::axum_router::openai_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::openai::OpenaiWire::new(
+                brain_gateway::outbound::openai::OPENAI_API_URL,
+                config.openai_api_key.as_ref(),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
+    );
+    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
+    // and only to Google's own host.
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google_brain = brain_gateway::inbound::axum_router::google_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::google::GoogleWire::new(
+                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                config.google_generative_ai_api_key.as_ref(),
+                config
+                    .gemini_4_api_key()
+                    .map(|key| (gemini_4_host.as_str(), key)),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
     );
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
@@ -1627,7 +1662,9 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
-    .merge(fireworks_gateway::router(fireworks));
+    .merge(fireworks_gateway::router(fireworks))
+    .merge(openai_brain)
+    .merge(google_brain);
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -1799,8 +1836,7 @@ pub async fn run() -> anyhow::Result<()> {
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
         .with_idle_release_flags(feature_flags.clone())
-        .with_admission(admission.clone())
-        .with_agent_keys(agent_keys)
+        .with_session_funding(session_funding)
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
     );
@@ -2903,7 +2939,7 @@ pub async fn run() -> anyhow::Result<()> {
         .await
         .is_err()
     {
-        tracing::warn!("CAPTCHA solves were still running at shutdown");
+        tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();

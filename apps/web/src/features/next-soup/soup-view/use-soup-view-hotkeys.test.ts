@@ -52,7 +52,8 @@ vi.mock('@core/hotkey/utils', () => ({ isScopeInActiveBranch: () => true }));
 vi.mock('@entity', () => ({
   filterNotDoneNotifications: vi.fn(),
   filterValidNotifications: vi.fn(),
-  isSearchEntity: () => false,
+  isEmailEntity: (entity: { type: string }) => entity.type === 'email',
+  isSearchEntity: (entity: object) => 'search' in entity,
   isWithNotification: () => false,
 }));
 vi.mock('@notifications', () => ({ openSingleStackNotification: vi.fn() }));
@@ -98,7 +99,10 @@ afterEach(() => {
   mocks.open.mockClear();
 });
 
-function mountHotkeys(firstRow?: { index: number }) {
+function mountHotkeys(
+  firstRow?: { index: number },
+  item: object = { type: 'email', id: 'thread' }
+) {
   createRoot((cleanup) => {
     dispose = cleanup;
     useSoupViewHotkeys({
@@ -110,7 +114,7 @@ function mountHotkeys(firstRow?: { index: number }) {
             getIsGrouped: () => false,
             getIsLoadMore: () => false,
           }),
-          item: () => ({ type: 'email', id: 'thread' }),
+          item: () => item,
         },
       },
       splitHandle: {},
@@ -151,6 +155,34 @@ describe('native reminder Enter activation', () => {
       expect(mocks.open).toHaveBeenCalledOnce();
     }
   );
+});
+
+describe('Enter on a result with one hit', () => {
+  const hit = (type: string) => ({
+    type,
+    id: `${type}-1`,
+    search: {
+      contentHitData: [{ type: 'md', location: { type: 'md', nodeId: 'n1' } }],
+    },
+  });
+
+  it("leaves a document to the row's own rule, as a click does", () => {
+    mountHotkeys(undefined, hit('document'));
+    expect(mocks.enter?.()).toBe(true);
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'document' }),
+      expect.objectContaining({ location: undefined })
+    );
+  });
+
+  it('opens an email at its one hit', () => {
+    mountHotkeys(undefined, hit('email'));
+    expect(mocks.enter?.()).toBe(true);
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'email' }),
+      expect.objectContaining({ location: { type: 'md', nodeId: 'n1' } })
+    );
+  });
 });
 
 describe('go to first item', () => {

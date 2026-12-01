@@ -293,6 +293,8 @@ async function boot(world: WorldCore) {
   const stopActivity = drafts.localDraftStore.subscribe(world.activity);
   const disposers: (() => void)[] = [];
 
+  // A busy local cache holds a composer's saves before the draft queue.
+  let draftSaveGate: Promise<void> | undefined;
   /** What `compose-adapter.ts` gives a composer whose drafts ride the queue. */
   const storageCapabilities: Pick<
     EmailDraftStorage,
@@ -317,6 +319,7 @@ async function boot(world: WorldCore) {
     readDraft: queue.readEmailDraft,
     watchDrafts: queue.watchEmailDrafts,
     async saveDraft(input: Parameters<EmailDraftStorage['saveDraft']>[0]) {
+      await draftSaveGate;
       const draftId = input.clientHandles?.draftId ?? input.draft.db_id;
       const threadId =
         input.clientHandles?.threadId ?? input.draft.thread_db_id;
@@ -399,6 +402,9 @@ async function boot(world: WorldCore) {
     let busy = false;
     let discarding = false;
     let serverGeneration = seed.draft?.generation ?? 0;
+    // As in the composers: a save captured for a draft the composer has
+    // since left (sent, discarded, settled) is dropped.
+    let identityVersion = 0;
     const replyThread = seed.reply?.threadId ?? seed.draft?.threadId;
     return solid.createRoot((dispose) => {
       disposers.push(dispose);
@@ -413,6 +419,7 @@ async function boot(world: WorldCore) {
       );
       const snapshot = () => ({
         edit,
+        generation: identityVersion,
         draft: {
           subject: 'Subject',
           to: [{ email: 'you@example.com' }],
@@ -468,6 +475,7 @@ async function boot(world: WorldCore) {
         },
       });
       const onAlreadySent = () => {
+        identityVersion += 1;
         autosave.cancel();
         fireAndForget(settleAlreadySent(), 'draft-sync-world');
       };
@@ -489,15 +497,22 @@ async function boot(world: WorldCore) {
       });
       const autosave = createDraftAutosave({
         capture: snapshot,
-        persist: (captured) =>
-          persistence.save({ draft: captured.draft, inboxId: INBOX }),
-        saveLocalSnapshot: (captured) =>
-          persistence.saveLocally({
+        persist: async (captured) => {
+          if (captured.generation !== identityVersion) return undefined;
+          return await persistence.save({
+            draft: captured.draft,
+            inboxId: INBOX,
+          });
+        },
+        saveLocalSnapshot: async (captured) => {
+          if (captured.generation !== identityVersion) return;
+          await persistence.saveLocally({
             draft: captured.draft,
             inboxId: INBOX,
             attachments: [],
             edit: captured.edit,
-          }),
+          });
+        },
         paused: () => busy || session.alreadySent(),
         // The composers report these; a rejection also latches the session.
         // They settle an already-sent refusal instead of reporting it.
@@ -533,6 +548,7 @@ async function boot(world: WorldCore) {
           }
           text = '';
           serverGeneration = 0;
+          identityVersion += 1;
           session.dispatch({ type: 'reset' });
         } finally {
           busy = false;
@@ -573,12 +589,27 @@ async function boot(world: WorldCore) {
         /** The Retry button on the sync banner. */
         retry: () => sync.retry(),
         discard,
-        /** Send: capture the newest text as the working copy, then queue it. */
+        /**
+         * Keeps the composer's saves from reaching the draft queue until the
+         * returned release, as a busy local cache does.
+         */
+        holdSaves() {
+          const gate = Promise.withResolvers<void>();
+          draftSaveGate = gate.promise;
+          return () => {
+            draftSaveGate = undefined;
+            gate.resolve();
+          };
+        },
+        /**
+         * Send: capture the newest text as the working copy, then queue it.
+         * Like the composers, it doesn't wait for saves still on their way.
+         */
         async send() {
           busy = true;
           autosave.cancel();
+          const sendGeneration = identityVersion;
           try {
-            await autosave.settled().catch(() => {});
             await autosave.saveLocal();
             const draftId = session.draftId();
             const threadId = session.threadId();
@@ -598,8 +629,13 @@ async function boot(world: WorldCore) {
               forwardedAttachmentIds: [],
             });
             const sent = { attemptId: queued.sendAttemptId, text, draftId };
+            // The draft was settled meanwhile (sent elsewhere): the composer
+            // already holds what the settlement left, as in the composers.
+            if (sendGeneration !== identityVersion) return sent;
             text = '';
             serverGeneration = 0;
+            identityVersion += 1;
+            autosave.cancel();
             session.dispatch({ type: 'reset' });
             return sent;
           } finally {

@@ -175,7 +175,10 @@ function Fixture() {
             onFinished={
               handoff ? (target) => setHandoffTarget(target) : undefined
             }
-            onRedirect={(url) => location.assign(url)}
+            onRedirect={(url) => {
+              location.assign(url);
+              return 'page-leaving';
+            }}
             onSignedOut={() => land({ t: 'signed-out' })}
             renderInviteOffer={renderInviteOfferStub}
           />
