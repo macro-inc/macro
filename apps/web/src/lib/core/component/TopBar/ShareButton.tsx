@@ -10,6 +10,7 @@ import type { SharingSource } from '@app/features/access-requests/context/contra
 import { shareEntity } from '@app/features/access-requests/core/types';
 import { useShareRequestTrigger } from '@app/features/access-requests/share-request-trigger';
 import { DirectAccessInvite } from '@app/features/access-requests/views/DirectAccessInvite';
+import { useArtifactLinkSharing } from '@app/features/block-artifact/views/artifact-link-sharing';
 import {
   updatePipelineSharePermissions,
   updatePipelineTeamShare,
@@ -423,8 +424,9 @@ function GroupChannelLabel(props: { channelId: string; fallbackName: string }) {
 interface LinkSharingControlsProps {
   editPermissionEnabled?: boolean;
   allowedAccessLevels?: readonly AccessLevel[];
-  /** Whether anyone with the link may be offered; artifacts allow team links only. */
-  allowPublicLink?: boolean;
+  /** "Anyone with the link" shows but can't be chosen, with `publicLinkNote`. */
+  publicLinkDisabled?: boolean;
+  publicLinkNote?: string;
   linkShare: LinkShare | null | undefined;
   linkShareAccessLevel: AccessLevel | null | undefined;
   hasExplicitShares: boolean;
@@ -535,17 +537,17 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
             aria-label="Link sharing scope"
             size="sm"
             value={scope()}
-            options={
-              props.allowPublicLink === false
-                ? LINK_SHARE_SCOPE_OPTIONS.filter(
-                    (option) => option.value !== 'PUBLIC'
-                  )
-                : LINK_SHARE_SCOPE_OPTIONS
-            }
+            options={LINK_SHARE_SCOPE_OPTIONS.map((option) => ({
+              ...option,
+              disabled: option.value === 'PUBLIC' && props.publicLinkDisabled,
+            }))}
             onChange={props.setLinkShareScope}
           />
         </div>
         <p class="text-sm text-ink-muted">{scopeCopy().description}</p>
+        <Show when={props.publicLinkNote}>
+          {(note) => <p class="text-sm text-ink-muted">{note()}</p>}
+        </Show>
         <Show when={scope() !== 'NONE'}>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2 text-ink-muted">
@@ -682,6 +684,8 @@ interface MobileShareDrawerProps {
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
   copyLink: () => void;
+  publicLinkDisabled?: boolean;
+  publicLinkNote?: string;
 }
 
 function MobileShareDrawer(props: MobileShareDrawerProps) {
@@ -954,7 +958,8 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                     props.itemType,
                     props.blockAlias
                   )}
-                  allowPublicLink={props.blockAlias !== 'artifact'}
+                  publicLinkDisabled={props.publicLinkDisabled}
+                  publicLinkNote={props.publicLinkNote}
                   loading={props.permissionsLoading}
                   editPermissionEnabled={props.editPermissionEnabled}
                   linkShare={props.linkShare}
@@ -1568,6 +1573,17 @@ export function ShareModal(props: ShareModalProps) {
     }
   );
 
+  const artifactLink = useArtifactLinkSharing({
+    active: () =>
+      props.open &&
+      props.blockAlias === 'artifact' &&
+      userPermissions() === Permissions.OWNER,
+    documentId: () => props.id,
+    scope: () => getLinkShareScope(linkShare()),
+    setLinkShareScope,
+    copyLink,
+  });
+
   return (
     <Show
       when={!isMobile()}
@@ -1603,9 +1619,11 @@ export function ShareModal(props: ShareModalProps) {
           navigateToChannel={navigateToChannel}
           removeChannelAccess={removeChannelAccess}
           setChannelPermissions={setChannelPermissions}
-          setLinkShareScope={setLinkShareScope}
+          setLinkShareScope={artifactLink.setLinkShareScope}
           setLinkShareAccessLevel={setLinkShareAccessLevel}
-          copyLink={copyLink}
+          copyLink={artifactLink.copyLink}
+          publicLinkDisabled={artifactLink.publicLinkDisabled()}
+          publicLinkNote={artifactLink.publicLinkNote()}
         />
       }
     >
@@ -1881,10 +1899,12 @@ export function ShareModal(props: ShareModalProps) {
                 when={props.linkSharing}
                 fallback={
                   <LinkSharingControls
-                    allowedAccessLevels={shareLevelsFor(
+                    allowedAccessLevels={linkShareLevelsFor(
                       props.itemType,
                       props.blockAlias
                     )}
+                    publicLinkDisabled={artifactLink.publicLinkDisabled()}
+                    publicLinkNote={artifactLink.publicLinkNote()}
                     loading={permissionsLoading()}
                     editPermissionEnabled={editPermissionEnabled()}
                     linkShare={linkShare()}
@@ -1894,9 +1914,9 @@ export function ShareModal(props: ShareModalProps) {
                       !!props.hasDirectShares ||
                       requests.grants().length > 0
                     }
-                    setLinkShareScope={setLinkShareScope}
+                    setLinkShareScope={artifactLink.setLinkShareScope}
                     setLinkShareAccessLevel={setLinkShareAccessLevel}
-                    copyLink={copyLink}
+                    copyLink={artifactLink.copyLink}
                     teamShare={teamShareControls()}
                   />
                 }

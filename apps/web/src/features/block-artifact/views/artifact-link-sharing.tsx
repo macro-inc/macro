@@ -1,0 +1,122 @@
+/**
+ * The share dialog's public link for an artifact. "Anyone with the link"
+ * waits for the owner's team to allow public links, and choosing it asks
+ * first: the confirmation says what a visitor gets and offers View as
+ * visitor. Once public, the copied link is the public page's.
+ */
+import type { LinkShareScope } from '@core/component/TopBar/linkShare';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { openExternalUrl } from '@core/util/url';
+import { useCopyLink } from '@core/util/useCopyLink';
+import { getWebOrigin } from '@core/util/webOrigin';
+import Eye from '@icon/system/regular/eye.svg';
+import { useCurrentTeamQuery } from '@queries/team/teams';
+import { Button, confirmDialog } from '@ui';
+import { type Accessor, getOwner } from 'solid-js';
+import { publicPageLink, visitorPreviewLink } from '../core/public-link';
+import { useArtifactTeamSettings } from '../queries/public';
+
+/** Shared links open on the web, even from the desktop app. */
+const webBase = () => `${getWebOrigin()}/app/`;
+
+/** What a visitor gets, said before the link turns public. */
+function PublicLinkConfirmation(props: { onViewAsVisitor: () => void }) {
+  return (
+    <div class="flex flex-col gap-3">
+      <p>
+        Anyone with the link can open this page, signed in or not, and always
+        gets its current version.
+      </p>
+      <p>
+        A visitor sees only what is written into the page itself and the reads
+        you share through the artifact. This artifact doesn’t share any reads
+        yet.
+      </p>
+      <p>
+        Everything else on the page reads as each viewer, so a visitor sees none
+        of it. Nothing on the page acts as the visitor.
+      </p>
+      <div>
+        <Button variant="secondary" size="sm" onClick={props.onViewAsVisitor}>
+          <Eye class="size-4" />
+          View as visitor
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The link-sharing controls' artifact rules, wrapped around the dialog's own
+ * setters. While `active` is false (another item, or the dialog is closed)
+ * everything passes through unchanged.
+ */
+export function useArtifactLinkSharing(options: {
+  /** The dialog is open on an artifact the viewer owns. */
+  active: Accessor<boolean>;
+  documentId: Accessor<string>;
+  scope: Accessor<LinkShareScope>;
+  setLinkShareScope: (scope: LinkShareScope) => void;
+  copyLink: () => void;
+}) {
+  const owner = getOwner();
+  const copyEntityLink = useCopyLink();
+  const team = useCurrentTeamQuery(options.active);
+  const settings = useArtifactTeamSettings(
+    () => options.active() && team.isSuccess && team.data !== null
+  );
+
+  /** The team's answer; `undefined` while it loads. No team allows nothing. */
+  const allowed = (): boolean | undefined => {
+    if (team.isSuccess && team.data === null) return false;
+    if (settings.isError) return false;
+    return settings.data?.publicLinksEnabled;
+  };
+
+  const confirmPublic = async () => {
+    const confirmed = await confirmDialog(
+      {
+        title: 'Make this artifact public?',
+        body: (
+          <PublicLinkConfirmation
+            onViewAsVisitor={() =>
+              openExternalUrl(
+                visitorPreviewLink(webBase(), options.documentId())
+              )
+            }
+          />
+        ),
+        confirmLabel: 'Make public',
+      },
+      { owner }
+    );
+    if (confirmed) options.setLinkShareScope('PUBLIC');
+  };
+
+  return {
+    /** "Anyone with the link" shows but can't be chosen. */
+    publicLinkDisabled: () => options.active() && allowed() !== true,
+    /** Why it can't be chosen, once the team has answered. */
+    publicLinkNote: () =>
+      options.active() && allowed() === false
+        ? 'A team admin can allow public links in team settings.'
+        : undefined,
+    setLinkShareScope: (scope: LinkShareScope) => {
+      if (!options.active() || scope !== 'PUBLIC') {
+        options.setLinkShareScope(scope);
+        return;
+      }
+      fireAndForget(confirmPublic(), 'artifact-share');
+    },
+    copyLink: () => {
+      if (!options.active() || options.scope() !== 'PUBLIC') {
+        options.copyLink();
+        return;
+      }
+      fireAndForget(
+        copyEntityLink(publicPageLink(webBase(), options.documentId())),
+        'artifact-share'
+      );
+    },
+  };
+}
