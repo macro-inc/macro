@@ -46,3 +46,9 @@ export const forgetUnseenAfterMinutes = 60;
  * registered doesn't mean it ended.
  */
 export const startGraceMinutes = 10;
+
+/**
+ * How long after its start a worker the start left unlinked is still
+ * linked by the watch; later, it is an old start, and only reported.
+ */
+export const adoptWithinMinutes = 60;
