@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM email_messages d\n                WHERE d.thread_id = (SELECT thread_id FROM email_messages WHERE id = $1)\n                  AND d.is_draft\n                  AND NOT d.is_sent\n                  AND NOT COALESCE((d.mailbox_state->>'provider_missing')::boolean, false)\n                  AND NOT EXISTS (\n                      SELECT 1 FROM email_mailbox_drafts md\n                      WHERE md.message_id = d.id AND md.delete_requested\n                  )\n            ) AS \"has_draft!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_draft!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "26d92e10d754bc8cd1055c7ff2c33075c7159b5c83ba3028be6a7d648831e86e"
+}

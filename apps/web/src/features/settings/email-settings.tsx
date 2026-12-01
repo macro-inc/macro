@@ -11,6 +11,7 @@ import {
 } from '@app/preferences/email-read-on-open';
 import { useHasPaidAccess } from '@core/auth/license';
 import {
+  currentModelId,
   FREE_DEFAULT_MODEL,
   MODEL_PRETTYNAME,
   PAID_MODELS,
@@ -220,10 +221,13 @@ function DraftReplySettingsRows() {
       (model) => ({ id: model, name: MODEL_PRETTYNAME[model] })
     ),
   ]);
-  const shownModel = (model: string | null | undefined) =>
-    model && modelOptions().some((option) => option.id === model)
-      ? model
+  // A retired choice shows its replacement, which is what drafts run on.
+  const shownModel = (model: string | null | undefined) => {
+    const current = model ? currentModelId(model) : undefined;
+    return current && modelOptions().some((option) => option.id === current)
+      ? current
       : FREE_MODEL_OPTION;
+  };
   const savedModel = (id: string) => (id === FREE_MODEL_OPTION ? null : id);
   const update = (change: Partial<DraftReplySettings>) => {
     const base = current();

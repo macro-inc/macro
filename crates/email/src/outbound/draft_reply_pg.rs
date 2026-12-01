@@ -1,11 +1,9 @@
 //! Draft reply storage on the Macro database.
 use crate::domain::draft_reply::{
-    CONTEXT_MESSAGES, DraftModelId, DraftReplyOrigin, DraftReplySettings, DraftReplyStore,
-    DraftReplyTrigger, ReplyAddress, ReplyThread, ReplyThreadMessage,
+    CONTEXT_MESSAGES, ClaimedWrite, DraftModelId, DraftReplyOrigin, DraftReplySettings,
+    DraftReplyStore, DraftReplyTrigger, ReplyAddress, ReplyThread, ReplyThreadMessage, WriteClaim,
 };
-use crate::domain::ports::EmailRepo;
-use crate::outbound::EmailPgRepo;
-use chrono::{DateTime, Utc};
+use crate::outbound::email_pg_repo::draft;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use sqlx::PgPool;
@@ -19,20 +17,16 @@ mod test;
 /// cutting quoted history.
 const BODY_CHARS: i32 = 20_000;
 
-/// Draft reply storage, reading reply drafts through the email repository.
+/// Draft reply storage.
 #[derive(Clone)]
 pub struct DraftReplyPg {
     pool: PgPool,
-    email: EmailPgRepo,
 }
 
 impl DraftReplyPg {
     /// Read and write on `pool`.
     pub fn new(pool: PgPool) -> Self {
-        Self {
-            email: EmailPgRepo::new(pool.clone()),
-            pool,
-        }
+        Self { pool }
     }
 }
 
@@ -120,6 +114,10 @@ impl DraftReplyStore for DraftReplyPg {
                       AND d.is_draft
                       AND NOT d.is_sent
                       AND NOT COALESCE((d.mailbox_state->>'provider_missing')::boolean, false)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM email_mailbox_drafts md
+                          WHERE md.message_id = d.id AND md.delete_requested
+                      )
                 ) AS "has_unsent_draft!"
             FROM email_threads t
             JOIN email_links l ON l.id = t.link_id
@@ -209,36 +207,16 @@ impl DraftReplyStore for DraftReplyPg {
         }))
     }
 
-    async fn reply_draft_to(
-        &self,
-        link_id: Uuid,
-        message_id: Uuid,
-    ) -> Result<Option<Uuid>, Report> {
-        Ok(self
-            .email
-            .get_draft_replying_to(link_id, message_id)
-            .await
-            .map_err(|error| rootcause::report!("{error}"))?
-            .map(|draft| draft.db_id))
-    }
-
-    async fn ahead_drafts_since(
+    async fn claim_write(
         &self,
         user: &MacroUserIdStr<'_>,
-        since: DateTime<Utc>,
-    ) -> Result<u32, Report> {
-        let count = sqlx::query_scalar!(
-            r#"
-            SELECT COUNT(*) AS "count!"
-            FROM email_draft_reply_origins
-            WHERE user_id = $1 AND trigger = 'ahead' AND created_at > $2
-            "#,
-            user.as_ref(),
-            since,
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+        claim: WriteClaim,
+    ) -> Result<ClaimedWrite, Report> {
+        Ok(draft::claim_macro_reply_write(&self.pool, user.as_ref(), claim).await?)
+    }
+
+    async fn finish_write(&self, write_id: Uuid) -> Result<(), Report> {
+        Ok(draft::finish_macro_reply_write(&self.pool, write_id).await?)
     }
 
     async fn origins(

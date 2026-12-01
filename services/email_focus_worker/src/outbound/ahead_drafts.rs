@@ -1,8 +1,10 @@
 //! Drafts ahead of time: for a thread whose new mail Focus says needs a
-//! reply, ask the email service to draft one as the thread's owner. The email
-//! service decides whether the owner turned that on, keeps to the day's cap,
-//! and never writes over a draft; this only asks, off the classification path.
+//! reply, ask the email service to draft one as the thread's owner, when the
+//! owner has Draft reply. The email service decides whether the owner turned
+//! drafts ahead of time on, keeps to the day's cap, and never writes over a
+//! draft; this only asks, off the classification path.
 
+use feature_flags::{FeatureFlags, outbound::posthog_local::PostHogLocalFeatureFlags};
 use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Url, header::HeaderValue};
@@ -26,6 +28,34 @@ const MAX_PENDING_DRAFTS: usize = 64;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// Draft reply's rollout, which the email service checks too.
+pub const DRAFT_REPLY_FLAG: &str = "enable-email-draft-reply";
+
+/// Whose threads may be drafted ahead of time.
+#[derive(Clone)]
+pub enum AheadRollout {
+    /// Everyone: a local stack, as the email service has it there.
+    Everyone,
+    /// Owners with [`DRAFT_REPLY_FLAG`], evaluated locally from definitions
+    /// polled for this flag alone, so it can never fail Focus's own flag reads.
+    Flagged(PostHogLocalFeatureFlags),
+}
+
+impl AheadRollout {
+    async fn allows(&self, owner: &MacroUserIdStr<'_>) -> bool {
+        match self {
+            Self::Everyone => true,
+            Self::Flagged(flags) => flags
+                .load(owner)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(?error, "draft reply flag unreadable; not asking");
+                })
+                .is_ok_and(|snapshot| snapshot.is_enabled(DRAFT_REPLY_FLAG)),
+        }
+    }
+}
+
 /// Asks the email service for drafts written ahead of time.
 #[derive(Clone)]
 pub struct AheadDrafts {
@@ -36,6 +66,7 @@ struct Inner {
     client: Client,
     base: Url,
     key: HeaderValue,
+    rollout: AheadRollout,
     slots: Arc<Semaphore>,
     pending: Arc<Semaphore>,
     tracker: TaskTracker,
@@ -43,21 +74,24 @@ struct Inner {
 }
 
 impl AheadDrafts {
-    /// Call the email service at `base` with the internal `key`; requests run
-    /// on `tracker` and stop at `shutdown`. No retries: a repeated request
-    /// could repeat a model call, and the next new message asks again.
+    /// Call the email service at `base` with the internal `key` for owners
+    /// `rollout` allows; requests run on `tracker` and stop at `shutdown`. No
+    /// retries: a repeated request could repeat a model call, and the next new
+    /// message asks again.
     pub fn new(
         base: &str,
         key: &str,
+        rollout: AheadRollout,
         tracker: TaskTracker,
         shutdown: CancellationToken,
     ) -> Result<Self, Report> {
-        Self::with_pending_limit(base, key, tracker, shutdown, MAX_PENDING_DRAFTS)
+        Self::with_pending_limit(base, key, rollout, tracker, shutdown, MAX_PENDING_DRAFTS)
     }
 
     fn with_pending_limit(
         base: &str,
         key: &str,
+        rollout: AheadRollout,
         tracker: TaskTracker,
         shutdown: CancellationToken,
         pending: usize,
@@ -76,6 +110,7 @@ impl AheadDrafts {
                 client,
                 base,
                 key,
+                rollout,
                 slots: Arc::new(Semaphore::new(MAX_CONCURRENT_DRAFTS)),
                 pending: Arc::new(Semaphore::new(pending)),
                 tracker,
@@ -101,6 +136,10 @@ impl AheadDrafts {
             async move {
                 let _place = place;
                 let request = async {
+                    if !inner.rollout.allows(&owner).await {
+                        tracing::Span::current().record("outcome", "not_enabled");
+                        return;
+                    }
                     let Ok(_slot) = Arc::clone(&inner.slots).acquire_owned().await else {
                         return;
                     };

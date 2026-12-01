@@ -77,12 +77,14 @@ tools — hexagonal, heavily feature-gated.
   beside `dynamic/query/team_scope.rs`.
 - `src/domain/draft_reply.rs` (feature `ports`): Draft reply. One operation
   for the web's click and the Focus worker's ahead-of-time request: the
-  person's own inbox, the latest message's reply draft first, the writer
-  port (the agent harness's `email_reply_writer`, through
-  `email_service`'s `outbound/draft_reply.rs`), then a create-only save
+  person's own inbox, a claim on the latest message (`claim_write`: none
+  when it has a reply draft or another write is running), the writer port
+  (the agent harness's `email_reply_writer`, through `email_service`'s
+  `outbound/draft_reply.rs`), then a create-only save
   (`service/reply_draft.rs`, `EmailRepo::insert_macro_reply_draft`) that
   records the origin row and publishes the thread's reindex.
-  `outbound/draft_reply_pg.rs` holds settings, origins and the thread read.
+  `outbound/draft_reply_pg.rs` holds settings, origins, the thread read and
+  the claim, which runs in `email_pg_repo/draft.rs` beside the save.
 - `src/outbound/email_pg_repo.rs`, `src/outbound/invitation_pg.rs`: Postgres
   adapters (feature `outbound`); `src/outbound/email_service_http.rs`: calls
   into `email_service`; `src/outbound/s3_draft_attachment_storage.rs`: staged
@@ -142,11 +144,15 @@ tools — hexagonal, heavily feature-gated.
 ## Gotchas
 
 - Macro's reply drafts never replace a draft: the ordinary draft save adopts
-  and overwrites the reply draft to the same message, so
-  `insert_macro_reply_draft` takes a transaction advisory lock on the
-  replied-to message, looks for a reply draft again under it, and inserts
-  only when there is none. A person's save doesn't take that lock, so one
-  committing in the same instant can still sit beside Macro's draft.
+  and overwrites the reply draft to the same message, so Macro's writes run
+  under a transaction advisory lock on the replied-to message. Before the
+  model runs, `claim_macro_reply_write` claims the message there (a row in
+  `email_draft_reply_writes`, which the daily cap on drafts written ahead of
+  time also counts and drafts can't delete); `insert_macro_reply_draft` looks
+  for a reply draft again under the same lock, replaces an origin whose draft
+  was discarded, and inserts only when there is none. A person's save doesn't
+  take that lock, so one committing in the same instant can still sit beside
+  Macro's draft.
 - Sender filter upsert and delete commit their rule and recomputed
   `email_threads.is_signal` together. The service publishes changed thread IDs
   after commit in batches of 50, up to 250 IDs per write. Both replies report

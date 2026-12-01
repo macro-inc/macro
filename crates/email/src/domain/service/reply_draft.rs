@@ -125,6 +125,7 @@ where
                 })
             }
             MacroDraftInsert::Existing(draft_id) => Err(SaveReplyDraftError::DraftExists(draft_id)),
+            MacroDraftInsert::ThreadHasDraft => Err(SaveReplyDraftError::ThreadHasDraft),
             MacroDraftInsert::Rejected => Err(internal("the reply draft write was refused")),
         }
     }

@@ -64,12 +64,17 @@ fn thread() -> ReplyThread {
     }
 }
 
+const WRITE: Uuid = Uuid::from_u128(70);
+
 #[derive(Default)]
 struct Store {
     thread: Option<ReplyThread>,
     settings: DraftReplySettings,
-    reply_draft: Option<Uuid>,
-    ahead_today: u32,
+    /// What claiming the message finds; it is claimed when `None`.
+    claim: Option<ClaimedWrite>,
+    claims: Vec<WriteClaim>,
+    threads_read: u32,
+    finished: Vec<Uuid>,
 }
 
 impl DraftReplyStore for Arc<Mutex<Store>> {
@@ -91,24 +96,27 @@ impl DraftReplyStore for Arc<Mutex<Store>> {
         _: &MacroUserIdStr<'_>,
         thread_id: Uuid,
     ) -> Result<Option<ReplyThread>, Report> {
-        Ok(self
-            .lock()
-            .unwrap()
+        let mut store = self.lock().unwrap();
+        store.threads_read += 1;
+        Ok(store
             .thread
             .clone()
             .filter(|thread| thread.thread_id == thread_id))
     }
 
-    async fn reply_draft_to(&self, _: Uuid, _: Uuid) -> Result<Option<Uuid>, Report> {
-        Ok(self.lock().unwrap().reply_draft)
-    }
-
-    async fn ahead_drafts_since(
+    async fn claim_write(
         &self,
         _: &MacroUserIdStr<'_>,
-        _: DateTime<Utc>,
-    ) -> Result<u32, Report> {
-        Ok(self.lock().unwrap().ahead_today)
+        claim: WriteClaim,
+    ) -> Result<ClaimedWrite, Report> {
+        let mut store = self.lock().unwrap();
+        store.claims.push(claim);
+        Ok(store.claim.unwrap_or(ClaimedWrite::Claimed(WRITE)))
+    }
+
+    async fn finish_write(&self, write_id: Uuid) -> Result<(), Report> {
+        self.lock().unwrap().finished.push(write_id);
+        Ok(())
     }
 
     async fn origins(
@@ -155,6 +163,7 @@ impl ReplyWriter for Arc<Writer> {
 struct Saver {
     saved: Mutex<Vec<MacroReplyDraft>>,
     already: Option<Uuid>,
+    thread_has_draft: bool,
 }
 
 impl ReplyDraftSaver for Arc<Saver> {
@@ -165,6 +174,9 @@ impl ReplyDraftSaver for Arc<Saver> {
     ) -> Result<SavedReplyDraft, SaveReplyDraftError> {
         if let Some(existing) = self.already {
             return Err(SaveReplyDraftError::DraftExists(existing));
+        }
+        if self.thread_has_draft {
+            return Err(SaveReplyDraftError::ThreadHasDraft);
         }
         self.saved.lock().unwrap().push(draft);
         Ok(SavedReplyDraft {
@@ -271,26 +283,63 @@ async fn a_click_saves_a_reply_all_draft_to_the_latest_message_on_the_click_mode
 }
 
 #[tokio::test]
-async fn a_message_with_a_reply_draft_keeps_it_and_writes_nothing() {
-    let store = Store {
-        reply_draft: Some(Uuid::from_u128(7)),
-        ..with_thread(DraftReplySettings::default())
-    };
-    let h = harness(store, Writer::default(), Saver::default(), true);
+async fn a_message_with_a_reply_draft_or_one_being_written_gets_no_second_write() {
+    for (found, draft_id) in [
+        (Some(Uuid::from_u128(7)), Some(Uuid::from_u128(7))),
+        (None, None),
+    ] {
+        let store = Store {
+            claim: Some(ClaimedWrite::Existing(found)),
+            ..with_thread(DraftReplySettings::default())
+        };
+        let h = harness(store, Writer::default(), Saver::default(), true);
 
-    let outcome = h
-        .service
-        .draft(user(), Uuid::from_u128(1), DraftReplyTrigger::Click, at(30))
-        .await
-        .unwrap();
+        let outcome = h
+            .service
+            .draft(user(), Uuid::from_u128(1), DraftReplyTrigger::Click, at(30))
+            .await
+            .unwrap();
 
-    assert_eq!(
-        outcome,
-        DraftReplyOutcome::Existing {
-            draft_id: Uuid::from_u128(7)
-        }
-    );
-    assert!(h.writer.requests.lock().unwrap().is_empty());
+        assert_eq!(outcome, DraftReplyOutcome::Existing { draft_id });
+        assert!(h.writer.requests.lock().unwrap().is_empty());
+        assert!(h.store.lock().unwrap().finished.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn the_latest_message_is_claimed_before_the_model_writes_and_released_after() {
+    for refuse in [
+        None,
+        Some((|| ReplyWriteError::Timeout) as fn() -> ReplyWriteError),
+    ] {
+        let writer = Writer {
+            refuse,
+            ..Writer::default()
+        };
+        let h = harness(
+            with_thread(DraftReplySettings::default()),
+            writer,
+            Saver::default(),
+            true,
+        );
+
+        let _ = h
+            .service
+            .draft(user(), Uuid::from_u128(1), DraftReplyTrigger::Click, at(30))
+            .await;
+
+        let store = h.store.lock().unwrap();
+        assert_eq!(
+            store.claims,
+            [WriteClaim {
+                link_id: Uuid::from_u128(2),
+                replying_to_id: Uuid::from_u128(11),
+                trigger: DraftReplyTrigger::Click,
+                now: at(30),
+            }]
+        );
+        assert_eq!(store.finished, [WRITE]);
+    }
 }
 
 #[tokio::test]
@@ -315,7 +364,7 @@ async fn a_draft_saved_while_the_model_wrote_wins() {
     assert_eq!(
         outcome,
         DraftReplyOutcome::Existing {
-            draft_id: Uuid::from_u128(8)
+            draft_id: Some(Uuid::from_u128(8))
         }
     );
 }
@@ -334,7 +383,7 @@ async fn ahead_of_time_drafts_follow_their_switch_their_model_and_the_daily_cap(
         ),
         (
             Store {
-                ahead_today: AHEAD_DRAFTS_PER_DAY,
+                claim: Some(ClaimedWrite::DailyCap),
                 ..with_thread(on.clone())
             },
             Some(SkipReason::DailyCap),
@@ -349,13 +398,7 @@ async fn ahead_of_time_drafts_follow_their_switch_their_model_and_the_daily_cap(
             },
             Some(SkipReason::ThreadHasDraft),
         ),
-        (
-            Store {
-                ahead_today: AHEAD_DRAFTS_PER_DAY - 1,
-                ..with_thread(on.clone())
-            },
-            None,
-        ),
+        (with_thread(on.clone()), None),
     ];
 
     for (store, skipped) in cases {
@@ -384,6 +427,52 @@ async fn ahead_of_time_drafts_follow_their_switch_their_model_and_the_daily_cap(
             }
         }
     }
+}
+
+#[tokio::test]
+async fn an_ahead_request_with_the_switch_off_reads_no_mail() {
+    let h = harness(
+        with_thread(DraftReplySettings::default()),
+        Writer::default(),
+        Saver::default(),
+        true,
+    );
+
+    let outcome = h
+        .service
+        .draft(user(), Uuid::from_u128(1), DraftReplyTrigger::Ahead, at(30))
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, DraftReplyOutcome::Skipped(SkipReason::AheadOff));
+    let store = h.store.lock().unwrap();
+    assert_eq!(store.threads_read, 0);
+    assert!(store.claims.is_empty());
+}
+
+#[tokio::test]
+async fn an_ahead_draft_that_finds_the_persons_draft_at_save_is_dropped() {
+    let on = DraftReplySettings {
+        ahead_enabled: true,
+        ..DraftReplySettings::default()
+    };
+    let saver = Saver {
+        thread_has_draft: true,
+        ..Saver::default()
+    };
+    let h = harness(with_thread(on), Writer::default(), saver, true);
+
+    let outcome = h
+        .service
+        .draft(user(), Uuid::from_u128(1), DraftReplyTrigger::Ahead, at(30))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome,
+        DraftReplyOutcome::Skipped(SkipReason::ThreadHasDraft)
+    );
+    assert_eq!(h.store.lock().unwrap().finished, [WRITE]);
 }
 
 #[tokio::test]

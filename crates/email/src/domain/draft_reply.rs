@@ -4,7 +4,7 @@
 //! asks ahead of time for threads that need a reply, when the person turned
 //! that on. A draft that already exists is never replaced or edited.
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::future::Future;
@@ -24,6 +24,9 @@ pub const CONTEXT_MESSAGES: usize = 10;
 pub const MESSAGE_CHARS: usize = 4_000;
 /// Characters of a subject or a sender's name the writer reads.
 const LINE_CHARS: usize = 300;
+/// How long a write that never finished (its process stopped) keeps its
+/// message claimed: past the whole wait on the writer.
+pub const WRITE_CLAIM_SECONDS: i64 = 120;
 /// Longest model id a setting stores.
 const MODEL_ID_CHARS: usize = 200;
 
@@ -272,6 +275,10 @@ pub enum SaveReplyDraftError {
     /// The message already has an unsent reply draft, kept as it is.
     #[error("the message already has a reply draft")]
     DraftExists(Uuid),
+    /// A draft written ahead of time found the person's own draft in the
+    /// thread.
+    #[error("the thread has an unsent draft")]
+    ThreadHasDraft,
     /// The save failed.
     #[error("the reply draft could not be saved")]
     Internal(Report),
@@ -318,6 +325,9 @@ pub enum MacroDraftInsert {
     Inserted(crate::domain::models::SettledDraftIds),
     /// The message already had an unsent reply draft; nothing was written.
     Existing(Uuid),
+    /// A draft written ahead of time found another unsent draft in the
+    /// thread; nothing was written.
+    ThreadHasDraft,
     /// An owner or sent guard refused the write; nothing was written.
     Rejected,
 }
@@ -342,18 +352,20 @@ pub trait DraftReplyStore: Send + Sync + 'static {
         user: &MacroUserIdStr<'_>,
         thread_id: Uuid,
     ) -> impl Future<Output = Result<Option<ReplyThread>, Report>> + Send;
-    /// The unsent reply draft to a message, if any.
-    fn reply_draft_to(
-        &self,
-        link_id: Uuid,
-        message_id: Uuid,
-    ) -> impl Future<Output = Result<Option<Uuid>, Report>> + Send;
-    /// How many drafts were written ahead of time for the person since `since`.
-    fn ahead_drafts_since(
+    /// Claim the replied-to message for one write, before the model runs,
+    /// unless it already has a reply draft (or a reply of Macro's on its way
+    /// out), another write for it started within [`WRITE_CLAIM_SECONDS`], or,
+    /// ahead of time, the person's writes in the day before `now` reached
+    /// [`AHEAD_DRAFTS_PER_DAY`]. A draft of Macro's that was discarded no
+    /// longer counts. The claim is kept after its draft goes, so the cap
+    /// counts it.
+    fn claim_write(
         &self,
         user: &MacroUserIdStr<'_>,
-        since: DateTime<Utc>,
-    ) -> impl Future<Output = Result<u32, Report>> + Send;
+        claim: WriteClaim,
+    ) -> impl Future<Output = Result<ClaimedWrite, Report>> + Send;
+    /// End a claimed write, whether or not it saved a draft.
+    fn finish_write(&self, write_id: Uuid) -> impl Future<Output = Result<(), Report>> + Send;
     /// The reply drafts Macro wrote in one of the person's threads.
     fn origins(
         &self,
@@ -369,6 +381,31 @@ pub trait DraftReplyStore: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Report>> + Send;
 }
 
+/// A write about to start: the message it answers, in which inbox, for whom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriteClaim {
+    /// The inbox.
+    pub link_id: Uuid,
+    /// The message the draft answers.
+    pub replying_to_id: Uuid,
+    /// Who asked.
+    pub trigger: DraftReplyTrigger,
+    /// When it starts.
+    pub now: DateTime<Utc>,
+}
+
+/// What claiming a message for a write found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimedWrite {
+    /// The message is this write's until it finishes.
+    Claimed(Uuid),
+    /// The message has a reply draft, or another write for it is running and
+    /// has none yet.
+    Existing(Option<Uuid>),
+    /// Ahead of time, the day's [`AHEAD_DRAFTS_PER_DAY`] were written.
+    DailyCap,
+}
+
 /// Whether Draft reply is on for a person (`enable-email-draft-reply`).
 pub trait DraftReplyRollout: Send + Sync + 'static {
     /// Whether it is on; an unreadable flag is off.
@@ -380,10 +417,11 @@ pub trait DraftReplyRollout: Send + Sync + 'static {
 pub enum DraftReplyOutcome {
     /// A new draft was saved.
     Created(SavedReplyDraft),
-    /// The message already had a reply draft, kept as it is.
+    /// The message already had a reply draft, kept as it is, or another
+    /// request is writing one.
     Existing {
-        /// The draft.
-        draft_id: Uuid,
+        /// The draft, once there is one.
+        draft_id: Option<Uuid>,
     },
     /// Nothing was written for a request made ahead of time.
     Skipped(SkipReason),
@@ -501,6 +539,14 @@ where
     ) -> Result<DraftReplyOutcome, DraftReplyError> {
         self.require_rollout(&user).await?;
         let span = tracing::Span::current();
+        let settings = self
+            .store
+            .settings(&user)
+            .await
+            .map_err(DraftReplyError::Internal)?;
+        if trigger == DraftReplyTrigger::Ahead && !settings.ahead_enabled {
+            return Ok(skipped(&span, SkipReason::AheadOff));
+        }
         let thread = self
             .store
             .owned_thread(&user, thread_id)
@@ -512,52 +558,75 @@ where
             .messages
             .last()
             .ok_or(DraftReplyError::NothingToReply)?;
+        // Any draft in the thread is the person's work in progress.
+        if trigger == DraftReplyTrigger::Ahead && thread.has_unsent_draft {
+            return Ok(skipped(&span, SkipReason::ThreadHasDraft));
+        }
 
-        if let Some(draft_id) = self
+        let claim = WriteClaim {
+            link_id: thread.link_id,
+            replying_to_id: latest.id,
+            trigger,
+            now,
+        };
+        let write_id = match self
             .store
-            .reply_draft_to(thread.link_id, latest.id)
+            .claim_write(&user, claim)
             .await
             .map_err(DraftReplyError::Internal)?
         {
-            span.record("outcome", "existing");
-            return Ok(DraftReplyOutcome::Existing { draft_id });
-        }
-        let settings = self
-            .store
-            .settings(&user)
-            .await
-            .map_err(DraftReplyError::Internal)?;
+            ClaimedWrite::Claimed(write_id) => write_id,
+            ClaimedWrite::Existing(draft_id) => {
+                span.record("outcome", "existing");
+                return Ok(DraftReplyOutcome::Existing { draft_id });
+            }
+            ClaimedWrite::DailyCap => return Ok(skipped(&span, SkipReason::DailyCap)),
+        };
         let model = match trigger {
             DraftReplyTrigger::Click => settings.click_model,
-            DraftReplyTrigger::Ahead => {
-                if let Some(reason) = self.ahead_skip(&user, &thread, &settings, now).await? {
-                    span.record("outcome", <&str>::from(reason));
-                    return Ok(DraftReplyOutcome::Skipped(reason));
-                }
-                settings.ahead_model
-            }
+            DraftReplyTrigger::Ahead => settings.ahead_model,
         };
+        let outcome = self
+            .write_and_save(&user, &thread, latest.id, trigger, model)
+            .await;
+        if let Err(report) = self.store.finish_write(write_id).await {
+            // The claim lapses after WRITE_CLAIM_SECONDS instead.
+            tracing::warn!(error = ?report, "draft reply claim not released");
+        }
+        outcome
+    }
 
+    /// Write the reply to `replying_to_id` and save it, under the caller's
+    /// claim on that message.
+    async fn write_and_save(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        thread: &ReplyThread,
+        replying_to_id: Uuid,
+        trigger: DraftReplyTrigger,
+        model: Option<DraftModelId>,
+    ) -> Result<DraftReplyOutcome, DraftReplyError> {
+        let span = tracing::Span::current();
         let request = ReplyRequest {
-            thread_id,
+            thread_id: thread.thread_id,
             subject: thread.subject.as_deref().map(|s| truncate(s, LINE_CHARS)),
-            messages: context_messages(&thread),
+            messages: context_messages(thread),
             model,
             trigger,
         };
         let written = self
             .writer
-            .write(&user, &request)
+            .write(user, &request)
             .await
             .inspect_err(|error| {
                 span.record("outcome", <&str>::from(error));
             })?;
         span.record("gen_ai.request.model", written.model.as_str());
 
-        let (to, cc) = reply_recipients(&thread);
+        let (to, cc) = reply_recipients(thread);
         let draft = MacroReplyDraft {
             link_id: thread.link_id,
-            replying_to_id: latest.id,
+            replying_to_id,
             subject: reply_subject(thread.subject.as_deref()),
             to,
             cc,
@@ -566,41 +635,24 @@ where
             trigger,
             model: written.model,
         };
-        match self.saver.save_reply_draft(&user, draft).await {
+        match self.saver.save_reply_draft(user, draft).await {
             Ok(saved) => {
                 span.record("outcome", "created");
                 Ok(DraftReplyOutcome::Created(saved))
             }
-            // A draft saved while the model wrote wins; the new text is dropped.
+            // A draft the person saved while the model wrote wins; the new
+            // text is dropped.
             Err(SaveReplyDraftError::DraftExists(draft_id)) => {
                 span.record("outcome", "existing");
-                Ok(DraftReplyOutcome::Existing { draft_id })
+                Ok(DraftReplyOutcome::Existing {
+                    draft_id: Some(draft_id),
+                })
+            }
+            Err(SaveReplyDraftError::ThreadHasDraft) => {
+                Ok(skipped(&span, SkipReason::ThreadHasDraft))
             }
             Err(SaveReplyDraftError::Internal(report)) => Err(DraftReplyError::Internal(report)),
         }
-    }
-
-    /// Why a draft ahead of time shouldn't be written now, if it shouldn't.
-    async fn ahead_skip(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        thread: &ReplyThread,
-        settings: &DraftReplySettings,
-        now: DateTime<Utc>,
-    ) -> Result<Option<SkipReason>, DraftReplyError> {
-        if !settings.ahead_enabled {
-            return Ok(Some(SkipReason::AheadOff));
-        }
-        // Any draft in the thread is the person's work in progress.
-        if thread.has_unsent_draft {
-            return Ok(Some(SkipReason::ThreadHasDraft));
-        }
-        let written_today = self
-            .store
-            .ahead_drafts_since(user, now - TimeDelta::days(1))
-            .await
-            .map_err(DraftReplyError::Internal)?;
-        Ok((written_today >= AHEAD_DRAFTS_PER_DAY).then_some(SkipReason::DailyCap))
     }
 
     /// The person's settings.
@@ -664,6 +716,12 @@ where
             Err(DraftReplyError::Disabled)
         }
     }
+}
+
+/// Record why nothing was written and say so.
+fn skipped(span: &tracing::Span, reason: SkipReason) -> DraftReplyOutcome {
+    span.record("outcome", <&str>::from(reason));
+    DraftReplyOutcome::Skipped(reason)
 }
 
 /// The thread's messages as the writer reads them: each one's own words,

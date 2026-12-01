@@ -59,12 +59,12 @@ use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
-    config::Config,
+    config::{Config, Environment},
     inbound::{backfill::run_backfills, kafka_consumer::run_focus_consumer, sweep::run_sweeps},
     metrics::{FocusMetrics, Metric, run_publisher},
     outbound::{
         active_enrollment::ActiveEnrollment,
-        ahead_drafts::AheadDrafts,
+        ahead_drafts::{AheadDrafts, AheadRollout, DRAFT_REPLY_FLAG},
         cloudwatch_metrics::CloudWatchMetrics,
         flag_enrollment::{EMAIL_FOCUS_FLAG, FlagEnrollment},
         gateway_notifier::{CoalescingNotifier, GatewayDelivery},
@@ -209,9 +209,25 @@ async fn main() -> Result<(), Report> {
     let brokers = config.kafka_brokers.to_string();
     // Drafts asked for ahead of time finish or stop with the worker.
     let ahead_drafts = TaskTracker::new();
+    let ahead_rollout = if matches!(config.environment, Environment::Local) {
+        AheadRollout::Everyone
+    } else {
+        AheadRollout::Flagged(PostHogLocalFeatureFlags::new(
+            config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
+            config.posthog_api_key.as_ref(),
+            config
+                .posthog_feature_flags_secure_api_key
+                .as_ref()
+                .to_owned(),
+            &[DRAFT_REPLY_FLAG],
+            FLAG_TIMEOUT,
+            config.environment,
+        )?)
+    };
     let ahead = AheadDrafts::new(
         EmailServiceUrl::new()?.as_ref(),
         config.internal_api_key.as_ref(),
+        ahead_rollout,
         ahead_drafts.clone(),
         shutdown.clone(),
     )?;

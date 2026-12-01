@@ -2,6 +2,10 @@
  * @vitest-environment jsdom
  */
 
+import {
+  MODEL_PRETTYNAME,
+  RETIRED_MODELS,
+} from '@core/component/AI/constant/model';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmailSettings } from './email-settings';
@@ -171,6 +175,17 @@ describe('Draft reply settings', () => {
       { click_model: null, ahead_enabled: true, ahead_model: null },
       expect.anything()
     );
+  });
+
+  it('shows a retired choice as the model that now writes its drafts', () => {
+    mocks.paid = true;
+    const retired = Object.keys(RETIRED_MODELS)[0];
+    loaded({ click_model: retired });
+    render(() => <EmailSettings displayOptions={false} />);
+
+    expect(
+      screen.getByRole('button', { name: /^Draft reply model/ }).textContent
+    ).toContain(MODEL_PRETTYNAME[RETIRED_MODELS[retired]]);
   });
 
   it('shows the ahead-of-time model while the switch is on', () => {

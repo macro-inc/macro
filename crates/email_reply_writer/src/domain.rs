@@ -8,7 +8,7 @@ use ai_usage::{AiFeature, UsageContext};
 use chrono::NaiveDate;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-use std::{fmt::Write as _, future::Future, sync::Arc};
+use std::{fmt::Write as _, future::Future, sync::Arc, time::Duration};
 use tracing::field::Empty;
 use uuid::Uuid;
 
@@ -23,6 +23,9 @@ pub const MAX_MESSAGE_CHARS: usize = 4_000;
 pub const MAX_LINE_CHARS: usize = 300;
 /// Longest reply kept; a model that runs on past this is cut at a line break.
 const MAX_REPLY_CHARS: usize = 6_000;
+/// How long the model may write. Under the email service's 30 s wait, so a
+/// reply it stopped waiting for is never written, and billed, afterwards.
+pub const MODEL_DEADLINE: Duration = Duration::from_secs(25);
 
 /// Who asked for the draft: the person, or the Focus worker ahead of time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr)]
@@ -90,6 +93,9 @@ pub enum WriteReplyError {
     /// The model call failed.
     #[error("the reply could not be written")]
     Model,
+    /// The model took longer than [`MODEL_DEADLINE`].
+    #[error("the reply took too long")]
+    Timeout,
 }
 
 impl From<AiAdmissionError> for WriteReplyError {
@@ -198,10 +204,17 @@ impl<M: ReplyModel> ReplyWriterService<M> {
         };
         self.admission.admit(&owner, feature).await?;
         let usage = UsageContext::new(feature, owner).with_entity(Some(request.thread_id));
-        let written = self
-            .model
-            .complete(&chosen.model, SYSTEM_PROMPT, &model_input(&request), usage)
-            .await?;
+        let input = model_input(&request);
+        // The call reads the person's mail: its spans carry no content.
+        let completion = genai_telemetry::withhold_content(self.model.complete(
+            &chosen.model,
+            SYSTEM_PROMPT,
+            &input,
+            usage,
+        ));
+        let written = tokio::time::timeout(MODEL_DEADLINE, completion)
+            .await
+            .map_err(|_| WriteReplyError::Timeout)??;
         let text = clean_reply(&written).ok_or(WriteReplyError::Refused)?;
         span.record("reply_chars", text.chars().count());
         Ok(WriteReplyResponse {

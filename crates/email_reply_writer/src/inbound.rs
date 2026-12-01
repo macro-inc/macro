@@ -104,5 +104,6 @@ fn error_response(error: WriteReplyError) -> Response {
         )
             .into_response(),
         WriteReplyError::Model => StatusCode::BAD_GATEWAY.into_response(),
+        WriteReplyError::Timeout => StatusCode::GATEWAY_TIMEOUT.into_response(),
     }
 }

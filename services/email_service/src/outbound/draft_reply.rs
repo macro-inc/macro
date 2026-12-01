@@ -18,7 +18,9 @@ mod test;
 pub const DRAFT_REPLY_FLAG: &str = "enable-email-draft-reply";
 /// The harness's internal reply route, under its service URL.
 const ROUTE: &str = "email_reply/draft";
-/// One completion over a thread; past this the person sees a timeout.
+/// One completion over a thread; past this the person sees a timeout. The
+/// writer stops its model at 25 s (`email_reply_writer::MODEL_DEADLINE`), so
+/// it answers first and nothing is written after this gives up.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 

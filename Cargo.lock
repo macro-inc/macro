@@ -8083,6 +8083,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "genai_telemetry",
  "macro_authorization",
  "macro_user_id",
  "rootcause",

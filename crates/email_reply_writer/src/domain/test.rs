@@ -41,17 +41,22 @@ fn request(model: Option<&str>) -> WriteReplyRequest {
     }
 }
 
-/// Replies with `reply` and keeps what it was asked.
+/// Replies with `reply` after `delay`, and keeps what it was asked and whether
+/// its content was withheld from telemetry.
 struct FakeModel {
     reply: Result<String, ()>,
+    delay: Duration,
     calls: Mutex<Vec<(String, AiFeature)>>,
+    withheld: Mutex<Vec<bool>>,
 }
 
 impl FakeModel {
     fn replying(reply: &str) -> Self {
         Self {
             reply: Ok(reply.to_owned()),
+            delay: Duration::ZERO,
             calls: Mutex::new(Vec::new()),
+            withheld: Mutex::new(Vec::new()),
         }
     }
 }
@@ -68,6 +73,11 @@ impl ReplyModel for Arc<FakeModel> {
             .lock()
             .unwrap()
             .push((model.to_owned(), usage.feature));
+        self.withheld
+            .lock()
+            .unwrap()
+            .push(genai_telemetry::content_withheld());
+        tokio::time::sleep(self.delay).await;
         self.reply.clone().map_err(|()| WriteReplyError::Model)
     }
 }
@@ -273,4 +283,27 @@ fn a_reply_that_runs_on_is_cut_at_a_line_break() {
 
     assert!(cut.chars().count() <= MAX_REPLY_CHARS);
     assert!(cut.ends_with("word"));
+}
+
+#[tokio::test]
+async fn the_model_call_records_none_of_the_mail_on_its_spans() {
+    let model = Arc::new(FakeModel::replying("Sounds good."));
+    let (service, _) = service(&model, Ok(true), None);
+
+    service.write(owner(), request(None)).await.unwrap();
+
+    assert_eq!(*model.withheld.lock().unwrap(), [true]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_model_past_the_deadline_is_a_timeout() {
+    let model = Arc::new(FakeModel {
+        delay: MODEL_DEADLINE + Duration::from_secs(1),
+        ..FakeModel::replying("Sounds good.")
+    });
+    let (service, _) = service(&model, Ok(true), None);
+
+    let error = service.write(owner(), request(None)).await.unwrap_err();
+
+    assert!(matches!(error, WriteReplyError::Timeout), "{error:?}");
 }

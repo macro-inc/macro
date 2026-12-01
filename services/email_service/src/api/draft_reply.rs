@@ -21,7 +21,8 @@ use uuid::Uuid;
 pub(crate) enum DraftReplyResult {
     /// A new reply draft was saved.
     Created,
-    /// The latest message already had a reply draft, kept as it is.
+    /// The latest message already had a reply draft, kept as it is, or
+    /// another request is writing one.
     Existing,
     /// Nothing was written ahead of time (internal requests only).
     Skipped,
@@ -32,7 +33,8 @@ pub(crate) enum DraftReplyResult {
 pub(crate) struct DraftReplyResponse {
     /// What happened.
     pub outcome: DraftReplyResult,
-    /// The draft, unless nothing was written ahead of time.
+    /// The draft; none when nothing was written ahead of time, or another
+    /// request is still writing it.
     pub draft_id: Option<Uuid>,
     /// Why nothing was written ahead of time.
     pub reason: Option<&'static str>,
@@ -48,7 +50,7 @@ impl From<DraftReplyOutcome> for DraftReplyResponse {
             },
             DraftReplyOutcome::Existing { draft_id } => Self {
                 outcome: DraftReplyResult::Existing,
-                draft_id: Some(draft_id),
+                draft_id,
                 reason: None,
             },
             DraftReplyOutcome::Skipped(reason) => Self {
