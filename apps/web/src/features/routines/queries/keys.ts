@@ -35,20 +35,16 @@ export const scheduledActionKeys = createQueryKeys('scheduledAction', {
     queryKey: [params.scheduleId, 'run-usage', params.runId],
   }),
   /**
-   * What a routine spent from `from` (its creation when null) until now,
-   * by day in `timeZone`.
+   * What a routine spent from `from` until now, by day in `timeZone`.
+   * `from` is an instant, `all` (since its creation), or `cycle` while the
+   * billing period "This cycle" starts at is unknown, which reads nothing.
    */
   usageSummary: (params: {
     scheduleId: string;
-    from: string | null;
+    from: string;
     timeZone: string;
   }) => ({
-    queryKey: [
-      params.scheduleId,
-      'usage',
-      params.from ?? 'all',
-      params.timeZone,
-    ],
+    queryKey: [params.scheduleId, 'usage', params.from, params.timeZone],
   }),
   /** What each of the owner's routines spent since `since`. */
   routinesUsage: (params: {

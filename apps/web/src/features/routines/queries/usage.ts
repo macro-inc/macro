@@ -13,7 +13,7 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import { addDays, startOfDay } from 'date-fns';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createMemo, untrack } from 'solid-js';
 import type { RoutinesUsage, RoutineUsage, UsageRead } from '../context/usage';
 import { type UsageUnit, usageUnit, windowStart } from '../core/usage';
 import { scheduledActionKeys } from './keys';
@@ -123,7 +123,8 @@ function usageSummaryQueryOptions(
   return queryOptions({
     queryKey: scheduledActionKeys.usageSummary({
       scheduleId,
-      from: from ?? null,
+      // A cycle whose start is unknown never shares "All"'s cache.
+      from: from === null ? 'cycle' : (from ?? 'all'),
       timeZone,
     }).queryKey,
     // `null` waits for the billing period "This cycle" starts at.
@@ -136,7 +137,8 @@ function usageSummaryQueryOptions(
             params: { from: from ?? undefined, timeZone },
           })
       ),
-    placeholderData: keepPreviousData,
+    // No placeholder: another window's totals under this one's name would
+    // be wrong, so a new window reads as loading until it arrives.
     staleTime: USAGE_STALE_TIME,
     retry: 1,
   });
@@ -219,9 +221,12 @@ function createUsagePlan() {
       periodStart: plan.period_start,
     });
   };
+  // Cached data outlives a failed refetch (FE-48).
   const periodStart = () =>
-    billing.isSuccess ? billing.data.period_start : undefined;
-  return { unit, periodStart };
+    billing.isPending ? undefined : billing.data?.period_start || undefined;
+  /** The plan was read, or failed to be, without a billing period. */
+  const periodMissing = () => !billing.isPending && !periodStart();
+  return { unit, periodStart, periodMissing };
 }
 
 /** The production `RoutineUsage`: the routine's usage reads and the plan. */
@@ -231,14 +236,23 @@ export function createRoutineUsage(routineId: Accessor<string>): RoutineUsage {
     unit: plan.unit,
     periodStart: plan.periodStart,
     summary(window) {
-      const query = useQuery(() =>
-        usageSummaryQueryOptions(
-          routineId(),
-          windowStart(window(), new Date(), plan.periodStart()),
-          viewerTimeZone()
-        )
-      );
-      return () => usageRead(query);
+      // One query per window: an observer switched to a new key keeps
+      // reporting the old key's data, so a new window would show the last
+      // one's totals under its name.
+      const read = createMemo(() => {
+        const scheduleId = routineId();
+        const from = windowStart(window(), new Date(), plan.periodStart());
+        return untrack(() => {
+          const query = useQuery(() =>
+            usageSummaryQueryOptions(scheduleId, from, viewerTimeZone())
+          );
+          return () => usageRead(query);
+        });
+      });
+      return () =>
+        window() === 'cycle' && plan.periodMissing()
+          ? { status: 'unavailable' }
+          : read()();
     },
     run(runId) {
       const query = useQuery(() => runUsageQueryOptions(routineId(), runId()));
