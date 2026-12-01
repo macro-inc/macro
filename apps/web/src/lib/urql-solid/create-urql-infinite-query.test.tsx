@@ -7,7 +7,7 @@ import {
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromValue } from 'wonka';
@@ -951,10 +951,15 @@ describe('createUrqlInfiniteQuery', () => {
 
   /**
    * Two loaded pages whose repair read fails, with the move landing after the
-   * pass saw the read fail and before the pass ends.
+   * pass took the failure and returned, and before the pass ends. `errors` holds every
+   * error the query showed from then on.
    */
   async function repairFailingAsAPageMoves(
-    move: (fake: ReturnType<typeof makeFakeClient>) => void
+    move: (fake: ReturnType<typeof makeFakeClient>) => void,
+    {
+      repairs = () => true,
+      beforeFailure,
+    }: { repairs?: () => boolean; beforeFailure?: () => void } = {}
   ) {
     const observer = InfiniteQueryObserver.prototype as unknown as {
       replacePage(...args: unknown[]): Promise<{ kind: string }>;
@@ -967,32 +972,73 @@ describe('createUrqlInfiniteQuery', () => {
     ) {
       const outcome = await replace.apply(this, args);
       if (outcome.kind === 'failed' && afterFailure) {
-        queueMicrotask(afterFailure);
+        // One microtask on, the pass has taken the failure and returned;
+        // the pass ends one after that.
+        const move = afterFailure;
+        queueMicrotask(() => queueMicrotask(move));
         afterFailure = undefined;
       }
       return outcome;
     });
-    const { fake, query } = await twoPagesRepairedWhile(() => true);
+    const { fake, query } = await twoPagesRepairedWhile(repairs);
     pushMemberAcross(fake);
     await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
     afterFailure = () => move(fake);
+    const errors: unknown[] = [];
+    createRoot((dispose) => {
+      disposals.push(dispose);
+      createComputed(() => errors.push(query.error));
+    });
+    beforeFailure?.();
     const offline = new CombinedError({ networkError: new Error('offline') });
     fake.executions[2]?.fail(offline);
-    return { fake, query, offline };
+    return { fake, query, offline, errors };
   }
 
   it('repairs from where a page moved after a repair read failed and before the pass ended', async () => {
-    const { fake, query } = await repairFailingAsAPageMoves((fake) =>
-      fake.executions[0]?.next({
-        values: ['newer', 'new'],
-        nextCursor: 'after-new',
-      })
+    const { fake, query, offline, errors } = await repairFailingAsAPageMoves(
+      (fake) =>
+        fake.executions[0]?.next({
+          values: ['newer', 'new'],
+          nextCursor: 'after-new',
+        })
     );
 
     await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
     expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-new' });
-    // The failure was for a cursor the chain has left.
+    // The failure was for a cursor the chain has left: never shown, even to
+    // the update that moved the page.
     expect(query.error).toBeNull();
+    expect(errors).not.toContain(offline);
+  });
+
+  it('arms no pause for a failed read a page outdated after repairs were turned off', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const [repairs, setRepairs] = createSignal(true);
+      const { fake, query, offline, errors } = await repairFailingAsAPageMoves(
+        (fake) =>
+          fake.executions[0]?.next({
+            values: ['newer', 'new'],
+            nextCursor: 'after-new',
+          }),
+        { repairs, beforeFailure: () => setRepairs(false) }
+      );
+      let answer: 'read' | 'unread' | undefined;
+      const read = (async () => {
+        answer = await query.readSince(0);
+      })();
+
+      // No repair would run, so a read of the list waits for no timer.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answer).toBe('read');
+      await read;
+      expect(query.isFetching).toBe(false);
+      expect(fake.executions).toHaveLength(3);
+      expect(errors).not.toContain(offline);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('pauses, doubling, between failed repair reads when a page moves after each one', async () => {
@@ -1057,17 +1103,19 @@ describe('createUrqlInfiniteQuery', () => {
   });
 
   it('clears a failed repair whose chain a page healed after the read failed and before the pass ended', async () => {
-    const { fake, query } = await repairFailingAsAPageMoves((fake) =>
-      fake.executions[0]?.next({
-        values: ['b', 'member'],
-        nextCursor: 'after-member',
-      })
+    const { fake, query, offline, errors } = await repairFailingAsAPageMoves(
+      (fake) =>
+        fake.executions[0]?.next({
+          values: ['b', 'member'],
+          nextCursor: 'after-member',
+        })
     );
 
     await vi.waitFor(() => expect(query.isFetching).toBe(false));
     expect(query.error).toBeNull();
     expect(query.data).toEqual(['b', 'member', 'c']);
     expect(fake.executions).toHaveLength(3);
+    expect(errors).not.toContain(offline);
   });
 
   it('keeps the stale page when a repair read comes back with an error', async () => {

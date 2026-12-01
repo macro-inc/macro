@@ -250,6 +250,11 @@ export class InfiniteQueryObserver<
   private repairTarget:
     | { pageIndex: number; pageParam: PageParam | null | undefined }
     | undefined;
+  /**
+   * The error of the pass's failed read, kept off the query until the pass
+   * ends and `holdRepair` knows the chain is still broken where it failed.
+   */
+  private repairFailure: CombinedError | undefined;
   /** Refetches waiting in `refetchAfter` to start; repairs wait for them. */
   private waitingRefetches = 0;
   /** Whether the refetch in `refetchPromise` throws its failures. */
@@ -859,7 +864,7 @@ export class InfiniteQueryObserver<
     } catch (cause) {
       if (!signal.aborted) {
         end = 'failed';
-        this.setState({ repairError: toCombinedError(cause) });
+        this.repairFailure = toCombinedError(cause);
       }
     } finally {
       span.setAttr('urql.repair.pages_read', counts.read);
@@ -887,7 +892,7 @@ export class InfiniteQueryObserver<
    * moved since, by an update that found the pass running and left the
    * chain to it. The read is then dropped, error and all, like one whose
    * page moved while it was out, and a chain still broken is a pass a moving
-   * page cut short. After such a pass, repairs after a pause, which doubles
+   * page cut short, while repairs are still on. After such a pass, repairs after a pause, which doubles
    * while each pass is cut short, so a page that moves after every failed
    * read never sets off reads back to back. Page updates during the pause
    * start no pass: the one at its end covers them, and meanwhile the query
@@ -896,12 +901,20 @@ export class InfiniteQueryObserver<
    */
   private holdRepair(end: RepairPassEnd): void {
     if (end === 'failed') {
+      const failure = this.repairFailure;
+      this.repairFailure = undefined;
       const chain = this.checkContinuations();
       if (this.brokenAtRepairTarget(chain)) {
+        this.setState({ repairError: failure });
         this.repairWaitsForPage = true;
       } else {
         this.setState({ repairError: undefined });
-        if (chain.kind === 'broken') end = 'moved';
+        if (
+          chain.kind === 'broken' &&
+          this.options.repairContinuations &&
+          this.state.enabled
+        )
+          end = 'moved';
       }
     }
     if (end !== 'moved') {
@@ -937,8 +950,8 @@ export class InfiniteQueryObserver<
    * rows until a clean replacement lands, and drops the pages after one that
    * now ends the list. A read whose page has moved on since is dropped,
    * failed or not, and a page behind the pass that moves ends it. A failed
-   * read keeps the stale page, reports the error and ends the repair; the
-   * next page update tries again.
+   * read keeps the stale page and ends the pass, leaving its error for
+   * `holdRepair` to report.
    */
   private async repairPass(
     signal: AbortSignal,
@@ -947,6 +960,7 @@ export class InfiniteQueryObserver<
   ): Promise<RepairPassEnd> {
     let nextIndex = 1;
     this.repairTarget = undefined;
+    this.repairFailure = undefined;
     let chain = this.checkContinuations();
     while (chain.kind === 'broken') {
       if (
@@ -985,7 +999,7 @@ export class InfiniteQueryObserver<
           }
         );
         if (outcome.kind === 'failed') {
-          this.setState({ repairError: outcome.error });
+          this.repairFailure = outcome.error;
           return 'failed';
         }
         if (outcome.kind === 'cancelled') return 'stopped';
