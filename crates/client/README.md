@@ -264,7 +264,7 @@ document the request sent for its operation, its status and counts) and the
 lanes' saved state, read once when it begins (a row that does not decode is
 treated as absent). It applies frames only to the cache it began against (its
 `RunBasis`): `clear`, an account reset, `external_reset` or a permission
-transition that retires records renews the engine's reset epoch, any
+transition that clears records renews the engine's reset epoch, any
 permission transition the authority generation, and the run's next frame fails as `SyncStreamError::Superseded`, which hosts
 report as `aborted`. A sync page never switches the account: a page for
 another account than the bound one supersedes the run, and a page for an
@@ -295,8 +295,7 @@ host runs the pass again and fetches them whole; calendar lanes that complete
 commit their coverage with the lowest per-link watermark. Lane state and
 members live in `sync_lanes` / `sync_members` (storage schema 14). `clear`,
 `reset_with_records`, format migration, a schema change that drops any type's
-records, and a retiring permission transition (its marker is written with
-`put_batch_forgetting_sync`) drop them, so the next run fetches every lane
+records, and a clearing permission transition (`clear_keeping_queue`) drop them, so the next run fetches every lane
 whole; deleting records drops their member rows in the same transaction.
 
 Stream failures carry a class (`SyncStreamFailureClass`: `decode`,

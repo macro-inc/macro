@@ -9,7 +9,7 @@ import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { queryClient, queryPersistence } from '@queries/client';
-import { crmProtectedQueryKey } from '@queries/crm-cache-scope';
+import { retiredByCrmDenial } from '@queries/crm-cache-scope';
 import { previewKeys } from '@queries/preview/keys';
 import { Button } from '@ui';
 import { createSignal, Show, Suspense } from 'solid-js';
@@ -45,7 +45,7 @@ export function SelectiveSettingsFixture() {
             setRetired(false);
             await cacheSessionGeneration.transition(async () => {
               await queryClient.cancelQueries();
-              await queryPersistence.retire(crmProtectedQueryKey);
+              await queryPersistence.retire(retiredByCrmDenial);
             });
             await queryClient.refetchQueries({ type: 'active' });
             setRetired(true);

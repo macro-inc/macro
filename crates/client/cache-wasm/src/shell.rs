@@ -1160,8 +1160,7 @@ async fn adopted_engine(
         wrap_storage(storage),
         hot_capacity.map_or(BROWSER_HOT_CAPACITY, |c| c as usize),
         adoption.schema,
-    )
-    .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+    );
     Ok(Adopted {
         engine,
         sidecar,

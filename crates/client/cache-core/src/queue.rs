@@ -163,6 +163,32 @@ pub fn encode_optimistic_source(source: &OptimisticSource) -> String {
     format!("{OPTIMISTIC_SOURCE_ENVELOPE_PREFIX}{envelope}")
 }
 
+/// What an application keeps of a queued mutation's overlay before its copied
+/// content goes: authored recovery metadata only, given the mutation's
+/// operation name. It must not copy response content into that metadata.
+pub type KeepAuthored = fn(&mut OptimisticSource, Option<&str>);
+
+/// `stored`, a queued mutation's optimistic source, with its copied response,
+/// link recipes, projections and uncertain calendar keys gone. Its identity
+/// bindings, revalidations and client metadata stay, after `keep` ran. A
+/// source that does not decode becomes an empty one: its mutation is still
+/// sent, and its layer adds nothing.
+pub fn retire_stored_overlay(stored: &str, operation: Option<&str>, keep: KeepAuthored) -> String {
+    let mut source = decode_optimistic_source(stored).unwrap_or_else(|_| OptimisticSource {
+        client_metadata: None,
+        identity_bindings: Vec::new(),
+        mutation_data: Json::Object(Default::default()),
+        link_patches: Vec::new(),
+        revalidations: Vec::new(),
+        projection_mutations: Vec::new(),
+        uncertain_calendar_event_keys: Vec::new(),
+    });
+    keep(&mut source, operation);
+    crate::schema_change::retire_overlay(&mut source);
+    source.uncertain_calendar_event_keys.clear();
+    encode_optimistic_source(&source)
+}
+
 /// Decodes a versioned optimistic source, treating legacy raw JSON as the
 /// optimistic mutation response with no relation recipes.
 pub fn decode_optimistic_source(value: &str) -> Result<OptimisticSource, String> {

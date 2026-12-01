@@ -643,10 +643,16 @@ async fn put_shadow(storage: &mut TursoStorage, key: &str, owner: MutationId) {
     )
     .unwrap()
     .unwrap();
-    storage
-        .replace_optimistic_layers(&[], &[record_key], &[shadow])
-        .await
-        .unwrap();
+    let connection = storage.connection();
+    driver::write_transaction(&connection, || {
+        insert_optimistic_projection(
+            &connection,
+            mutation_id_to_sql(shadow.owner)?,
+            shadow.state,
+            shadow.uncertainty,
+        )
+    })
+    .unwrap();
 }
 
 fn shadows(storage: &TursoStorage, key: &str) -> i64 {

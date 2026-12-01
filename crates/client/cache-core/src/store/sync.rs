@@ -55,14 +55,4 @@ impl SyncStorage for InMemoryStorage {
         keys.dedup();
         Ok(keys)
     }
-
-    async fn put_batch_forgetting_sync(
-        &mut self,
-        records: Vec<(EntityKey<'static>, Record)>,
-    ) -> Result<(), Self::Error> {
-        self.put_batch(records).await?;
-        self.sync_lanes.clear();
-        self.sync_members.clear();
-        Ok(())
-    }
 }

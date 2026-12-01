@@ -18,7 +18,7 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 ## Start here
 
 - `src/engine.rs`: the `CacheEngine` — the crate's entry point, owns queued
-  mutations, watched queries, and optimistic resolution. `with_response_records` composes application sidecars from already-normalized updates into the response transaction. `normalize_network` normalizes a response before its write (schema and parsed documents only, no storage) so a host derives its projections from the same records; `write_normalized_query` / `hydrate_normalized_query(_in_scope)` take that result instead of normalizing again, and hydration never installs its dependencies.
+  mutations, watched queries, and optimistic resolution. `normalize_network` normalizes a response before its write (schema and parsed documents only, no storage) so a host derives its projections from the same records; `write_normalized_query` / `hydrate_normalized_query(_in_scope)` take that result instead of normalizing again, and hydration never installs its dependencies.
 - `src/engine/window_observation.rs`: bounded immutable predicate-window proofs
   over the complete change journal, selected dependencies and catalog input fields;
   unknown evidence never suppresses invalidation.
@@ -27,8 +27,7 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 - `src/store.rs`: the `Storage` trait every backend (e.g. `cache-turso`) implements.
 - `src/schema_change.rs`: sorts opening a cache under another GraphQL schema into Compatible, Types or Reset, and builds the schema to store (the incoming one plus removed definitions kept records may hold). `schema_change/inputs.rs` holds `ProjectionInputs`, the fields projections read, and the derived list of fields storage's own rows read; a new store of derived rows adds its fields there. `schema_change/unrecorded.schema` is the schema caches stored before storage 13 were written under; it never changes after it ships ([schema changes](../README.md#schema-changes)).
 - `src/engine/pass_reads.rs`: reads for a write's projection passes, each stored key once, kept for the write; the write uses them only if `Storage::write_position` has not moved, and otherwise rereads everything it takes from storage in one batch.
-- `src/engine/authority.rs`: an opaque durable policy and one response generation, compared under the owner lock without read admission. Cache the authority alongside the identity in the single-owner engine and invalidate both on reset. Let the application decide whether a transition needs retirement; initial non-denials preserve offline snapshots. Carry an unfinished policy across account-witness binding and keep the closed marker until required application retirement completes; retire projection-only sources and persist rebuilt layers without changing commands or unrelated projection shadows. Generate Rust/TypeScript transport schemas with `bun run gen-cache-authority-schema --rust` from `apps/web`.
-- `src/engine/retirement.rs`: selective record/optimistic cleanup that preserves authored commands, fresh query revalidations, and canonical identity metadata; recompute affected projection shadows from every surviving layer in the same storage transaction.
+- `src/engine/authority.rs`: an opaque durable policy and one response generation, compared under the owner lock without read admission. Cache the authority alongside the identity in the single-owner engine and invalidate both on reset. `Engine::transition_authority` takes the application's decision whether the change clears the cache; initial non-denials preserve offline snapshots. A clearing transition empties the cache as an account change does, in the storage transaction that writes the new generation (`Storage::clear_keeping_queue`): queued mutations stay with their overlays retired (`queue::retire_stored_overlay`, which never fails on an unreadable one), with identity metadata. Earlier builds left a closed marker (`ready: false` with a policy) before a selective cleanup; carry it across account-witness binding, and the next transition on it clears. Generate Rust/TypeScript transport schemas with `bun run gen-cache-authority-schema --rust` from `apps/web`.
 - `src/predicate.rs` + `src/record_selection.rs`: the predicate/projection IR
   used to select which cached records satisfy a query.
 - `src/search.rs`: disposable Quick Access projection (version 6); email matches subjects and all embedded senders, never snippets or bodies; task projects (`GraphqlSoupInitiative`) index their display name with recency from `metadata`.
@@ -128,13 +127,13 @@ eviction and reset make it miss. A miss requires full registration and never reu
 - A sync run applies frames only under its `RunBasis` (reset epoch and
   authority generation); renew `Engine::reset_epoch` on every path that wipes
   or rebinds the cache (`clear`, `external_reset`, which the account-reset
-  branch of hydration calls) or retires records (a retiring authority
+  branch of hydration calls) or clears records (a clearing authority
   transition, which a run begun before any authority would otherwise adopt). A sync page never switches the account: one for
   another account than the bound one supersedes the run. A frame is a bounded
   amount of work, not one write.
-- A retiring authority transition forgets every lane's state with its marker
-  (`SyncStorage::put_batch_forgetting_sync`), and deleting records drops their
-  members, so retired or deleted records come back whole.
+- A clearing authority transition drops every lane's state and members with
+  the records (`Storage::clear_keeping_queue`), and deleting records drops their
+  members, so cleared or deleted records come back whole.
 - A complete membership listing declared with `refetch` that names a key no
   scope lane holds clears the scope lanes' `watermark`, `completedAt`,
   `resume` and `passStartedAt` once every scope lane has completed, so the next run fetches them whole

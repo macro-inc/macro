@@ -116,12 +116,19 @@ on matching startup baselines; a late error may remove only its own cache entry.
 Release PDF proxies discarded before publication without taking ownership from a
 mounted viewer.
 
-Write the durable denied policy before selective CRM retirement and resume an
-interrupted retirement before serving cached content. Preserve email thread
+A proven denial or team change clears the owner's cache in the transaction that
+records the denied policy, as an account change does, keeping queued writes with
+their copied overlays retired; owners finish a closed marker an earlier build
+left (`ready: false` with a policy) before serving cached content. Every window
+that observes such a clear (`authorityClearedStorage`) announces a storage reset
+that keeps the queue, so storage-reset listeners refill while queued writes keep
+their attempts. Preserve email thread
 persistence for allowed or pending members; exclude and retire it only on a
 proven denial. Initial allowed/team-less proofs preserve offline records and the
 existing generation. Keep the account fence independently of access policy.
-Retire all TanStack memory snapshots on permission changes. If disk pruning
+Retire every TanStack snapshot on an account change, and every one but the
+owner's privacy controls on a denial or team change (`retiredByCrmDenial` in
+`queries/crm-cache-scope.ts`, which retires any key it does not list). If disk pruning
 fails, unpause live queries and refetch while keeping the affected persistence
 scope quarantined against restore and writes until a later prune succeeds.
 While access is denied, or the startup mirror says so and this page has no

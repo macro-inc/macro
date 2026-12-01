@@ -65,46 +65,26 @@ fn permission_retirement_preserves_reply_command_without_restoring_original_thre
             .await
             .unwrap();
         let before = engine.storage().load_mutation_queue().await.unwrap();
-        let key = EntityKey("GraphqlSoupEmailThread:thread".into());
+        assert!(matches!(
+            engine
+                .read_query(None, QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
         let before_authority = engine.current_authority("viewer").await.unwrap();
-        let retiring = engine
-            .begin_authority_transition(
+        let denied = engine
+            .transition_authority(
                 "viewer",
                 before_authority.generation,
                 "team:denied".into(),
                 true,
+                |_, _| {},
             )
             .await
             .unwrap();
-        let removable = engine
-            .preserve_identity_metadata(vec![alias.clone(), key.clone()])
-            .await
-            .unwrap();
-        assert_eq!(removable, vec![key]);
-        engine
-            .delete_keys_with_projections(&removable, &[])
-            .await
-            .unwrap();
-        assert!(
-            matches!(
-                engine
-                    .read_query(None, QUERY, None, &Default::default())
-                    .await
-                    .unwrap(),
-                ReadResult::Hit { .. }
-            ),
-            "the queued response still supplies the removed base"
-        );
-        engine
-            .retire_optimistic_snapshots_where(|entry, _source| {
-                entry
-                    .optimistic
-                    .normalized_updates
-                    .keys()
-                    .any(|key| key.typename() == Some("GraphqlSoupEmailThread"))
-            })
-            .await
-            .unwrap();
+        assert!(denied.authority.ready);
+        // Neither the base nor the queued response supplies the thread now.
         assert!(matches!(
             engine
                 .read_query(None, QUERY, None, &Default::default())
@@ -112,10 +92,6 @@ fn permission_retirement_preserves_reply_command_without_restoring_original_thre
                 .unwrap(),
             ReadResult::Miss
         ));
-        engine
-            .complete_authority_transition(retiring)
-            .await
-            .unwrap();
         let after = engine.storage().load_mutation_queue().await.unwrap();
         assert_eq!(before[0].mutation, after[0].mutation);
         assert_eq!(before[0].uuid, after[0].uuid);
@@ -163,8 +139,8 @@ fn permission_retirement_preserves_reply_command_without_restoring_original_thre
 }
 
 #[test]
-#[ignore = "100k-record permission retirement measurement; run explicitly"]
-fn retire_100k_cached_records_in_bounded_pages() {
+#[ignore = "100k-record permission clear measurement; run explicitly"]
+fn clear_100k_cached_records_keeping_the_queue() {
     block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let database = TursoFileDatabase::new(directory.path().join("retirement.turso")).unwrap();
@@ -198,39 +174,27 @@ fn retire_100k_cached_records_in_bounded_pages() {
                 .unwrap();
         }
         let mut engine = Engine::new(storage);
+        let initial = engine.current_authority("viewer").await.unwrap();
         let started = std::time::Instant::now();
         engine
-            .retire_optimistic_snapshots_where(|entry, _source| {
-                entry
-                    .optimistic
-                    .normalized_updates
-                    .keys()
-                    .any(|key| key.typename() == Some("GraphqlSoupCrmContact"))
-            })
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
-        let mut count = 0;
-        let mut after = None;
-        loop {
-            let keys = engine
-                .storage()
-                .record_keys("GraphqlSoupCrmContact", after.as_deref(), 500)
-                .await
-                .unwrap();
-            if keys.is_empty() {
-                break;
-            }
-            after = keys.last().and_then(|key| key.id()).map(str::to_owned);
-            count += keys.len();
+        let elapsed = started.elapsed();
+        assert!(
             engine
-                .delete_keys_with_projections(&keys, &[])
+                .storage()
+                .get_batch(&[EntityKey::entity("GraphqlSoupCrmContact", &["099999"])])
                 .await
-                .unwrap();
-        }
-        assert_eq!(count, 100_000);
-        eprintln!(
-            "retired {count} cached records in {:?}, max page500",
-            started.elapsed()
+                .unwrap()[0]
+                .is_none()
         );
+        eprintln!("cleared 100000 cached records in {elapsed:?}");
     });
 }

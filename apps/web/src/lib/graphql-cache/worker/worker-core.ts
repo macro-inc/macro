@@ -1323,12 +1323,17 @@ export class CacheWorkerCore {
           : Telemetry.captureContext();
         const result = await context.run(() =>
           Telemetry.span('crm.access.owner.execute', async (span) => {
+            span.setAttr(
+              'crm.access.denied',
+              request.policy.endsWith(':denied')
+            );
             const result = await this.requireEngine().transitionAuthority(
               request.identity,
               request.expected,
               request.policy
             );
             span.setAttr('crm.access.changed', result.changed);
+            span.setAttr('crm.access.affected_ops', result.affectedOps.length);
             return result;
           })
         );

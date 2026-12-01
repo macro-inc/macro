@@ -13,9 +13,10 @@ import {
 } from '@graphql-cache/generation-mirror';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { fetchUserInfo } from '@queries/auth/user-info';
 import { queryClient, queryPersistence } from '@queries/client';
+import { retiredByCrmDenial } from '@queries/crm-cache-scope';
 import { focusManager, onlineManager } from '@tanstack/solid-query';
 import { dssFetch } from './client';
 import {
@@ -58,17 +59,37 @@ async function fetchProof(timeoutMs: number): Promise<string> {
     : `${result.value.team_id}:${result.value.allowed ? 'allowed' : 'denied'}`;
 }
 
-async function retireVisibleSnapshots(
+function retireVisibleSnapshots(
+  scope: CrmRetirementScope | undefined,
+  generation: string
+) {
+  return Telemetry.span('crm.access.retire', async (span) => {
+    span.setAttr('crm.access.scope', scope ?? 'none');
+    span.setAttr('crm.access.generation', generation);
+    await retireUnder(span, scope, generation);
+  });
+}
+
+async function retireUnder(
+  span: Span,
   scope: CrmRetirementScope | undefined,
   generation: string
 ) {
   try {
     await cacheSessionGeneration.transition(async () => {
       // Cancel every pre-transition query; mutations retain their real server outcome.
-      await queryClient.cancelQueries();
-      // Permission changes are rare and CRM references can appear in any query
-      // family. Retire every TanStack snapshot rather than maintain a second schema.
-      if (scope) await queryPersistence.retire(() => true);
+      await span.span('crm.access.cancel_queries', () =>
+        queryClient.cancelQueries()
+      );
+      // CRM references can appear in any query family, so every snapshot
+      // goes, as after an account change; a denial keeps only the owner's
+      // privacy controls.
+      if (scope)
+        await span.span('crm.access.retire_persisted', () =>
+          queryPersistence.retire(
+            scope === 'session' ? () => true : retiredByCrmDenial
+          )
+        );
     }, generation);
   } finally {
     // Failed disk pruning remains quarantined, but fresh server reads can still
