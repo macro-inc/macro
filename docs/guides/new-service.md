@@ -14,7 +14,7 @@ and needed a follow-up fix; those misses are called out inline.
 | --- | --- | --- |
 | HTTP service behind the gateway | `services/calendar_service` + `infra/stacks/calendar-service` | Newest full example: own stack, gateway route, local stack, OpenAPI, web and SDK clients |
 | SQS worker, no port | `services/slack_import_service` | No router, opt-in locally, deployed inside an existing stack |
-| Kafka consumer | `services/agent_trigger_service` | `KafkaConsumerAdapter` with explicit offset commits |
+| Kafka consumer | `services/email_focus_service` | `KafkaConsumerAdapter`, each record marked handled (`mark_handled`) |
 | Cloudflare Worker | `services/cla_service` | Wrangler, generated deploy workflow; none of the Rust, ECS, or Doppler steps apply |
 
 Names: the crate is `snake_case` (`calendar_service`); everything else uses the

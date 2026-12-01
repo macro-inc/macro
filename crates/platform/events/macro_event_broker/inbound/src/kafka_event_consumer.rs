@@ -105,6 +105,13 @@ impl<T: GroupName, M> KafkaConsumerAdapter<T, M> {
         })
     }
 
+    /// Marks `message` handled; the client commits it about a second later,
+    /// on revocation, or when the consumer is dropped. See
+    /// [`KafkaEventConsumer::mark_handled`].
+    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) {
+        self.inner.mark_handled(message);
+    }
+
     /// Commits a message using the caller-selected commit mode.
     pub fn commit_message(
         &self,

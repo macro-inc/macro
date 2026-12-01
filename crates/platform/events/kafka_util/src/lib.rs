@@ -3,7 +3,19 @@
 //!
 //! These adapters centralize the repository's plaintext-local versus MSK-IAM
 //! transport setup. Application inbound adapters retain responsibility for
-//! decoding, retries, poison-message handling, and deciding when to commit.
+//! decoding, retries, poison-message handling, and deciding when a record is
+//! handled.
+//!
+//! A grouped consumer marks each record handled
+//! ([`KafkaEventConsumer::mark_handled`]), which only records the partition's
+//! next offset in memory. The client commits the marked offsets about once a
+//! second, when a rebalance takes partitions away, and when the consumer is
+//! dropped. So a member that stops without closing (killed, out of memory)
+//! leaves about a second of handled records to be read again (more while the
+//! group rebalances or its coordinator doesn't answer commits), and no
+//! commit request is queued per record: committing every record queued one
+//! request each while a consumer read faster than the broker acknowledged,
+//! which grew without bound working through a backlog.
 
 #[cfg(test)]
 mod test;
@@ -43,6 +55,9 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 /// long, and caps how fast a partition of quick records drains to one fetch a
 /// second.
 const BOUNDED_FETCH_QUEUE_BACKOFF_MS: &str = "10";
+/// How often a grouped consumer commits the offsets marked handled since its
+/// last commit: the most a member that stops without closing replays.
+const COMMIT_INTERVAL_MS: &str = "1000";
 
 #[derive(Default)]
 struct TraceHeaderInjector(HashMap<String, String>);
@@ -204,8 +219,9 @@ pub trait GroupName {
     ///
     /// A grouped consumer reads every assigned partition from one local queue,
     /// in the order fetches return, so a record on a quiet partition waits
-    /// behind every record already fetched from a backlogged one.
-    const PREFETCH: Prefetch = Prefetch::Default;
+    /// behind every record already fetched from a backlogged one, and a
+    /// consumer behind on a topic holds the whole queue in memory.
+    const PREFETCH: Prefetch = Prefetch::DEFAULT;
 }
 
 /// How many records a grouped consumer keeps fetched ahead of the application,
@@ -213,8 +229,9 @@ pub trait GroupName {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Prefetch {
     /// librdkafka's defaults: fetch until 100,000 records or 64 MiB are
-    /// queued, up to 1 MiB per partition per fetch.
-    Default,
+    /// queued, up to 1 MiB per partition per fetch. Only for a consumer that
+    /// measured it needs more throughput than [`Prefetch::DEFAULT`] gives.
+    Unbounded,
     /// Fetch a partition again only once fewer than `records` are queued, at
     /// most `partition_bytes` from it per fetch, so the queue holds about
     /// `records` plus one fetch per partition. A record batch larger than
@@ -225,6 +242,16 @@ pub enum Prefetch {
         /// Most bytes one fetch takes from one partition.
         partition_bytes: u32,
     },
+}
+
+impl Prefetch {
+    /// Every group's read-ahead unless it sets its own: a few hundred records,
+    /// enough that a consumer handling records one at a time never waits on a
+    /// fetch, and a few MiB at most however far behind it is.
+    pub const DEFAULT: Self = Self::Bounded {
+        records: 500,
+        partition_bytes: 64 * 1024,
+    };
 }
 
 /// Marker type for a consumer that does not subscribe or persist offsets.
@@ -302,7 +329,14 @@ fn producer_config(brokers: &str) -> ClientConfig {
 
 fn grouped_config<T: GroupName>(brokers: &str) -> ClientConfig {
     let mut config = consumer_config(brokers);
-    config.set("group.id", T::GROUP_NAME).set(
+    config
+        .set("group.id", T::GROUP_NAME)
+        // Commit only what the application marked handled, on a timer and when
+        // partitions are revoked or the consumer closes.
+        .set("enable.auto.commit", "true")
+        .set("auto.commit.interval.ms", COMMIT_INTERVAL_MS)
+        .set("enable.auto.offset.store", "false")
+        .set(
         "auto.offset.reset",
         match T::INITIAL_OFFSET {
             InitialOffset::Earliest => "earliest",
@@ -600,6 +634,31 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// Subscribes the consumer to exactly the provided topics.
     pub fn subscribe(&self, topics: &[&str]) -> KafkaResult<()> {
         either::for_both!(&self.consumer.0, consumer => consumer.subscribe(topics))
+    }
+
+    /// Marks `message` handled: its partition's next offset is stored in
+    /// memory, and the client commits it about a second later (not while the
+    /// group rebalances or its coordinator doesn't answer), when a rebalance
+    /// revokes the partition, or when the consumer is dropped.
+    ///
+    /// A mark covers every earlier record of its partition. Mark each
+    /// partition's records in the order received, never one after a later
+    /// one: a mark that moves back is committed only if nothing higher was,
+    /// and closing the consumer hung after one in tests. A partition this
+    /// member no longer owns cannot be marked: its new owner reads the record
+    /// again, so the failure is only logged.
+    pub fn mark_handled(&self, message: &BorrowedMessage<'_>) {
+        if let Err(error) =
+            either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message))
+        {
+            tracing::warn!(
+                error = ?error,
+                topic = message.topic(),
+                partition = message.partition(),
+                offset = message.offset(),
+                "could not mark a Kafka record handled"
+            );
+        }
     }
 
     /// Commits a message using the caller-selected commit mode.

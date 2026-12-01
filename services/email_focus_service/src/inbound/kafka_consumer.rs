@@ -9,11 +9,11 @@
 //! classifier call delays only its own thread; with every slot taken the
 //! consumer stops reading until one frees.
 //!
-//! The consumer commits how far it has read about once a second, counting an
-//! event as read once it is handed off, not when its classification ends. So
-//! when a worker dies or a rebalance moves its partitions, the next reader
-//! replays at most the last second of events, and one in flight then is lost
-//! like any failed classification. The backfill and the sweep that run when
+//! The consumer marks an event handled once it is handed off, not when its
+//! classification ends, and `kafka_util` commits the marks about once a second,
+//! on a rebalance and on shutdown. So when a worker dies the next reader replays
+//! about the last second of events, and one in flight then is lost like any
+//! failed classification. The backfill and the sweep that run when
 //! the worker starts pick those up, newest first. A recheck runs to its end
 //! even then, on a task a stopping worker waits for, since nothing else makes
 //! its checks due before they expire; only a worker that dies mid-recheck
@@ -34,7 +34,7 @@ use macro_event_broker_core::{
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
+use rdkafka::Message as _;
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -146,12 +146,6 @@ fn drafts_ahead(outcome: &ClassifyOutcome) -> bool {
 /// memory and a classifier call that its own deadline bounds.
 const MAX_CONCURRENT_CLASSIFICATIONS: usize = 16;
 
-/// How often the consumer commits how far it has read. Committing every event
-/// queued one commit request per event in librdkafka whenever the consumer
-/// read faster than the broker acknowledged commits, as it does working
-/// through a backlog, until the worker ran out of memory.
-const COMMIT_INTERVAL: Duration = Duration::from_secs(1);
-
 /// How long the consumer may hold no partition before the worker stops, so it
 /// restarts. The group's one member holds all of `macro.email`'s partitions
 /// (two members share them during a deploy), and joining takes seconds, so a
@@ -182,42 +176,6 @@ async fn lost_group(mut assigned_partitions: impl FnMut() -> Result<usize, Repor
             }
             Ok(_) => unassigned_since = None,
             Err(error) => tracing::warn!(error = ?error, "kafka assignment error"),
-        }
-    }
-}
-
-/// Start committing each assigned partition's position: one past the last
-/// event the loop received there. Partitions nothing was received from yet are
-/// skipped. Whether the commit was handed to librdkafka; closing the consumer
-/// waits for the commits it holds.
-fn commit_read(consumer: &FocusConsumer) -> bool {
-    let read = match consumer.inner().position() {
-        Ok(position) => position,
-        Err(error) => {
-            tracing::error!(error = ?error, "kafka position error");
-            return false;
-        }
-    };
-    let mut offsets = TopicPartitionList::with_capacity(read.count());
-    for partition in read.elements() {
-        if let Offset::Offset(offset) = partition.offset()
-            && let Err(error) = offsets.add_partition_offset(
-                partition.topic(),
-                partition.partition(),
-                Offset::Offset(offset),
-            )
-        {
-            tracing::error!(error = ?error, "kafka offset error");
-        }
-    }
-    if offsets.count() == 0 {
-        return true;
-    }
-    match consumer.inner().commit_offsets(&offsets, CommitMode::Async) {
-        Ok(()) => true,
-        Err(error) => {
-            tracing::error!(error = ?error, "kafka commit error");
-            false
         }
     }
 }
@@ -407,10 +365,10 @@ where
 }
 
 /// Consume `macro.email` under the `email-focus` group until `shutdown`, which
-/// drops the classifications in flight and waits for the rechecks. Receive and commit failures are logged
-/// and skipped, as in the activity consumer: a restart would only re-run the
-/// startup sweep. Fails once the consumer has held no partition for
-/// [`UNASSIGNED_LIMIT`], so the worker restarts.
+/// drops the classifications in flight and waits for the rechecks. Receive
+/// failures are logged and skipped, as in the activity consumer: a restart
+/// would only re-run the startup sweep. Fails once the consumer has held no
+/// partition for [`UNASSIGNED_LIMIT`], so the worker restarts.
 pub async fn run_focus_consumer<S, P, C, N, D, E>(
     brokers: &str,
     service: Arc<FocusService<S, P, C, N, D, E>>,
@@ -437,19 +395,12 @@ where
     );
     let mut classifications = Classifications::new(MAX_CONCURRENT_CLASSIFICATIONS);
     let rechecks = TaskTracker::new();
-    let mut commits = tokio::time::interval(COMMIT_INTERVAL);
-    commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut uncommitted = false;
     let unassigned_for = {
         let mut lost_group = pin!(lost_group(|| Ok(consumer.inner().assignment()?.count())));
         loop {
             let message = tokio::select! {
                 biased;
                 () = shutdown.cancelled() => break None,
-                _ = commits.tick(), if uncommitted => {
-                    uncommitted = !commit_read(&consumer);
-                    continue;
-                }
                 () = classifications.next_finished() => continue,
                 result = consumer.recv(), if classifications.has_room() => match result {
                     Ok(message) => message,
@@ -469,7 +420,6 @@ where
                     break Some(unassigned_for);
                 }
             };
-            uncommitted = true;
             let span = kafka_util::consumer_span(&**message.inner(), EmailFocusGroup::GROUP_NAME);
             let (thread_id, owner, wrote) = match message.decode_payload() {
                 Ok(FocusEvent::EmailMacroEvent(event)) => {
@@ -519,11 +469,9 @@ where
                     ),
                 );
             }
+            consumer.inner().mark_handled(message.inner());
         }
     };
-    if uncommitted {
-        commit_read(&consumer);
-    }
     classifications.shutdown().await;
     rechecks.close();
     rechecks.wait().await;
