@@ -375,6 +375,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The runtime update pass (every 10 s) and the release rollout pass (every
+  30 s, `computers::release_rollout`) run in every environment; release
+  channel rows decide what rolls, and with none nothing does. The rollout
+  pass reads release records from, and presigns bundle downloads in, the
+  required `TEAMMATE_RUNTIME_BUCKET` (`macro-nix-cache` in dev and prd) in
+  the process's AWS region; the task role may list that bucket and read
+  only `agent-runtime-bundles/*` in it.
+  See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls
@@ -836,8 +844,9 @@ must use distinct identities; replicas of one control plane share an identity.
 An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
-The dev computer operator leases service-only runtime update requests and
-runs the fixed guest helper through the existing Firecracker mTLS identity.
+The computer operator leases service-only runtime update requests (the dev
+CLI's and release rollouts') and runs the fixed guest helper through the
+existing Firecracker mTLS identity.
 See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and

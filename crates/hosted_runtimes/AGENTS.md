@@ -88,8 +88,12 @@ read it before changing behaviour.
   rebuilt).
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
-  the dev-only single-teammate runtime update, queued by the
-  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  a single-teammate runtime update, queued by the dev
+  `agent-runtime-update` CLI or a release rollout, and run in every
+  environment by the runtime update pass. `busy` (guest result 5) and
+  `incompatible` (6) end one that could not drain or was pausing, landing
+  or frozen, or whose head the bundle cannot run. Every terminal outcome
+  stamps `finished_at`. The Postgres lease holds the computer against
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
@@ -108,8 +112,9 @@ read it before changing behaviour.
   `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
   runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
   which the Teammate runtime release workflow writes. Malformed records are
-  skipped with a warning. Not wired into a service yet; bucket and region
-  are constructor arguments.
+  skipped with a warning. The same adapter is the `BundleUrls` port,
+  presigning bundle downloads; agent_harness_service builds it from
+  `TEAMMATE_RUNTIME_BUCKET` and the process's AWS config.
 - `src/domain/release_channel.rs`, port `ports/release_channels.rs`
   (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
   (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
@@ -123,8 +128,33 @@ read it before changing behaviour.
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
   by the `release-channel` binary (`src/bin/release_channel.rs`, feature
-  `release-channel-cli`; writes need `--yes`); no operator acts on
-  channels yet. See the
+  `release-channel-cli`; writes need `--yes`; `unpause` stamps
+  `resumed_at`). See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
+- `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
+  `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
+  `services/agent_harness_service/src/computers.rs`): the release rollout.
+  Each pass, per unpaused channel: follow the newest release (settling a
+  replaced candidate first), check the release is in the catalog, skip the
+  reads when `ReleaseChannels::rollout_pending` finds nothing to do (no
+  candidate only), read the channel's computers
+  (`channel_computers`: `ready`, `held`) and this rollout's updates
+  (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
+  `channel`, `release_version`, `batch`), record applied versions, then
+  pause, start (`request_rollout_updates`: one transaction under the
+  channel row's NO KEY UPDATE lock, counts read once, only computers still
+  on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
+  channel) or promote. Sleeping computers are deferred (block nothing); the
+  update pass marks its own "not running at the claim" refusals
+  (`defer_runtime_update`, `deferred_at`), and every other refusal is a
+  try. Three refusals before the fence in a row skip a computer
+  (`exclusion`, logged once by the update pass). A newly held computer
+  pauses the channel; one held since before the last unpause is skipped.
+  No state outside channel and update rows. A pause pages once:
+  `mark_pause_notified` first, and only the replica that marks logs
+  (`rollout.halted = true`). Halting evidence older than the channel's
+  `resumed_at` is ignored. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope
