@@ -94,7 +94,7 @@ export function Card(
         data-agent-card={props['data-agent-card'] ?? ''}
         class={cn(
           'group/card w-full overflow-hidden',
-          'transition-[opacity,translate,border-color] duration-300 ease-out starting:translate-y-1 starting:opacity-0',
+          'transition-[opacity,translate,border-color] duration-300 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none',
           WIDTHS[props.width ?? 'compact'],
           props.selected &&
             'border-accent/40 shadow-[0_0_0_3px_var(--color-accent-bg)]',

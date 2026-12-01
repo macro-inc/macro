@@ -13,9 +13,8 @@ import {
   startTransition,
 } from 'solid-js';
 
-export const [PosthogProvider, usePosthog] = createAssertedContextProvider(
-  'PosthogProvider',
-  () => {
+export const [PosthogProvider, usePosthog, useOptionalPosthog] =
+  createAssertedContextProvider('PosthogProvider', () => {
     const analytics = useAnalytics();
 
     // PostHog only reports flags once `/flags` answers, but it already serves
@@ -68,8 +67,7 @@ export const [PosthogProvider, usePosthog] = createAssertedContextProvider(
       flagsLoaded,
       flagsUnreachable,
     };
-  }
-);
+  });
 
 type FeatureFlagResult<T> = {
   enabled: boolean;

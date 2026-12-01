@@ -1,8 +1,56 @@
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { aiChatTheme } from '@core/component/LexicalMarkdown/theme';
-import { ErrorBoundary, For, Suspense } from 'solid-js';
+import {
+  createSignal,
+  ErrorBoundary,
+  For,
+  type JSX,
+  Show,
+  Suspense,
+} from 'solid-js';
+import { ViewSkeleton } from './components/ViewSkeleton';
+import {
+  GenerativeUiFlag,
+  type ViewReplyHost,
+  ViewReplyProvider,
+} from './context/generative-ui';
+import SAMPLES from './generative-samples.json';
 import type { View, Widget } from './view';
 import { Widget as WidgetNS } from './widget';
+
+type Sample = { id: string; prompt: string; view: View; status?: string };
+
+/** The generative-UI samples the browser test also renders. */
+const GENERATIVE = (SAMPLES as unknown as Sample[]).filter(
+  (sample) => sample.status !== 'running'
+);
+
+/** Stands in for a session: a pick is shown as the next message. */
+function GalleryReply(props: { children: JSX.Element }) {
+  const [sent, setSent] = createSignal<string>();
+  const host: ViewReplyHost = {
+    canReply: () => true,
+    answer: sent,
+    send: async (text) => {
+      setSent(text);
+      return true;
+    },
+  };
+  return (
+    <ViewReplyProvider host={host}>
+      <div class="flex flex-col gap-2">
+        {props.children}
+        <Show when={sent()}>
+          {(text) => (
+            <p class="text-ink-muted whitespace-pre-wrap text-xs">
+              Sent: {text()}
+            </p>
+          )}
+        </Show>
+      </div>
+    </ViewReplyProvider>
+  );
+}
 
 /**
  * Debug gallery for the dynamic-ui widget library.
@@ -424,6 +472,24 @@ function GalleryBody() {
               </For>
             </div>
           </section>
+
+          <GenerativeUiFlag enabled>
+            <section class="flex flex-col gap-4">
+              <h2 class="text-ink text-base font-semibold">Generative UI</h2>
+              <DemoCell label="loading (view tool call in flight)">
+                <ViewSkeleton />
+              </DemoCell>
+              <For each={GENERATIVE}>
+                {(sample) => (
+                  <DemoCell label={`${sample.id} — “${sample.prompt}”`}>
+                    <GalleryReply>
+                      <WidgetNS.Compose view={sample.view} />
+                    </GalleryReply>
+                  </DemoCell>
+                )}
+              </For>
+            </section>
+          </GenerativeUiFlag>
 
           <section class="flex flex-col gap-4">
             <h2 class="text-ink text-base font-semibold">Composed views</h2>

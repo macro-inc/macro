@@ -2089,6 +2089,21 @@ exactly what it read before. The web renders the new widgets only with the
 flag on. `cargo run -q -p dynamic_ui --features cli --bin decode_view` checks
 a view from stdin as a host would.
 
+On the web (flag on, on in dev) each generative widget sits in the agent
+chat's card, and a view reads as one column. A table with more than three
+columns becomes one block per row on a phone; on desktop it scrolls sideways
+inside its card with its first column pinned. Stats colour a change by whether
+it is good news; a comparison lines up facts and marks the recommended option,
+stacked on a phone. Picking a choice sends its reply as the next prompt in the
+same session (several picks together, one to a line, when it allows several,
+or a typed answer when it allows one); once a later prompt exists the choices
+show the pick and take no more input. A view call still in flight shows a
+placeholder card. With the flag off a generative widget shows only its
+one-line summary, muted, and charts draw as before.
+`src/features/dynamic-ui/browser-test/views.browser.e2e.ts` screenshots the
+gallery's samples, or any views file, at desktop and phone widths in both
+themes.
+
 A list holds a fixed height and says how many
 items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;

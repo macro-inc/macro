@@ -29,6 +29,8 @@ export type ToolCallContext = {
   messageId: string;
   /** The part's index within its message. */
   partIndex: number;
+  /** The turn the part belongs to, when the transcript knows it. */
+  turn?: number;
   /** The turn is still in flight — the chat block's `isStreaming`. */
   inFlight: boolean;
   /** Whether a later part of the same turn calls this tool. */
