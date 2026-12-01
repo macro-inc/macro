@@ -299,7 +299,7 @@ export function createSnapPager(
     clearFrame();
     clearNoScroll();
     setPhase('idle');
-    lastWheelMagnitude = 0;
+    clearWheel();
     report();
     recenter();
   };
@@ -335,6 +335,7 @@ export function createSnapPager(
           // callback or interrupting the browser's native vertical momentum.
           viewport.scrollLeft = logicalLeft();
           lastLeft = viewport.scrollLeft;
+          clearWheel();
         } else {
           finish();
         }

@@ -187,6 +187,63 @@ describe('SnapPager wheel direction ownership', () => {
       detach();
     }
   });
+
+  it.each([false, true])(
+    'releases vertical ownership after quiet for scroll-only input, with keyboard command %s',
+    (command) => {
+      const viewport = fractionalViewport();
+      const pager = createSnapPager();
+      const detach = pager.attachViewport(viewport);
+      try {
+        viewport.dispatchEvent(
+          new WheelEvent('wheel', { deltaX: 0.2, deltaY: 12 })
+        );
+        if (command) pager.next();
+        vi.advanceTimersByTime(400);
+        const origin = viewport.scrollLeft;
+        viewport.scrollLeft = origin + 6;
+        viewport.dispatchEvent(new Event('scroll'));
+        vi.advanceTimersByTime(16);
+        expect(pager.phase()).toBe('idle');
+        viewport.scrollLeft = origin + WIDTH;
+        viewport.dispatchEvent(new Event('scroll'));
+        vi.advanceTimersByTime(16);
+        expect(pager.position()).toBe(command ? 2 : 1);
+        expect(pager.nativeScrolling()).toBe(true);
+        vi.advanceTimersByTime(400);
+        expect(pager.phase()).toBe('idle');
+      } finally {
+        detach();
+      }
+    }
+  );
+
+  it('does not reuse a settled horizontal lock for scroll-before-wheel vertical noise', () => {
+    const viewport = fractionalViewport();
+    const settled = vi.fn();
+    const pager = createSnapPager({ onSettle: settled });
+    const detach = pager.attachViewport(viewport);
+    try {
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaX: 12 }));
+      viewport.scrollLeft = 1001 * WIDTH;
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(400);
+      const origin = viewport.scrollLeft;
+      viewport.scrollLeft += 0.5;
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(16);
+      expect(pager.phase()).toBe('idle');
+      viewport.dispatchEvent(
+        new WheelEvent('wheel', { deltaX: 0.2, deltaY: 12 })
+      );
+      vi.advanceTimersByTime(400);
+      expect(viewport.scrollLeft).toBeCloseTo(origin, 3);
+      expect(pager.position()).toBe(1);
+      expect(settled).toHaveBeenCalledExactlyOnceWith(1);
+    } finally {
+      detach();
+    }
+  });
 });
 describe('SnapPager gesture settlement', () => {
   it('aligns a slow wheel release that proximity snapping leaves between pages', () => {
