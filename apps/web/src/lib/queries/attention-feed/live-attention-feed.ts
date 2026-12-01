@@ -171,8 +171,9 @@ export function createLiveAttentionFeed<
   );
 
   /**
-   * Queue one batch; resolves once it is in the feed's cached pages, or a
-   * read of the feed replaced them.
+   * Queue one batch; resolves once it is in the feed's cached pages, or once
+   * a read of the feed ran in its place, which can fail: a caller learns the
+   * batch is no longer queued, not that the pages show it.
    */
   const applyPatches = (
     patches: readonly Patch[],

@@ -12,6 +12,7 @@ import {
   NO_HELD_RESTORES,
   releaseRestored,
   sameHeldRestores,
+  supersededRestores,
 } from '@queries/attention-feed/attention-feed-restores';
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
@@ -245,26 +246,37 @@ export function createNotificationInboxSource(
       if (reopened.length > 0) {
         setDone((current) => unmarkRows(current, reopened));
       }
-      // A removal that arrives after an Undo's reversal landed is newer
-      // than it, so what is held from a copy under that entry goes.
-      const removedGroups = new Set(
-        patches.flatMap((patch) =>
-          patch.__typename === 'NotificationInboxEntryRemoved'
-            ? [patch.groupId]
-            : []
-        )
-      );
-      if (removedGroups.size > 0) {
+      // A change that arrives after an Undo's reversal was queued is newer
+      // than it: what it removes is no longer held from a copy, whether its
+      // whole entry or one held notification its rows leave out.
+      const removedGroups = new Set<string>();
+      const upsertedRows = new Map<string, Set<string>>();
+      for (const patch of patches) {
+        if (patch.__typename === 'NotificationInboxEntryRemoved') {
+          removedGroups.add(patch.groupId);
+        } else if (patch.__typename === 'NotificationInboxEntryUpserted') {
+          for (const row of patch.entry.rows) {
+            upsertedRows.set(
+              row.id,
+              new Set(row.notifications.map(({ id }) => id))
+            );
+          }
+        }
+      }
+      if (removedGroups.size > 0 || upsertedRows.size > 0) {
         setRestored((current) =>
           releaseRestored(
             current,
-            [...current].flatMap(([key, { copy, landedAt }]) =>
-              landedAt !== undefined &&
-              copy.groupId !== undefined &&
-              removedGroups.has(copy.groupId)
-                ? [key]
-                : []
-            )
+            supersededRestores(current, (copy) => {
+              if (copy.groupId !== undefined && removedGroups.has(copy.groupId))
+                return true;
+              const listedIds = upsertedRows.get(copy.row.id);
+              return (
+                copy.notificationId !== undefined &&
+                listedIds !== undefined &&
+                !listedIds.has(copy.notificationId)
+              );
+            })
           )
         );
       }
@@ -427,7 +439,9 @@ export function createNotificationInboxSource(
     const keys = copies.map(([key]) => key);
     if (restore.scope === restore.doneScope) {
       setRestored((current) =>
-        holdRestored(current, copies, JSON.stringify(restore.scope))
+        holdRestored(current, copies, JSON.stringify(restore.scope), {
+          queued: true,
+        })
       );
     }
     restore.reveal();

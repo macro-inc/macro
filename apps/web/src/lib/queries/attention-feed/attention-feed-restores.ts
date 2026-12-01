@@ -3,26 +3,55 @@
  * looked and the filter it was undone under. Until the reversal is in the
  * feed's pages and a read of them lists it, the feed's query can still lack
  * it (the done's change, read late), so the feed shows it from the copy.
- * `landedAt` counts the feed's page results when the reversal was written.
+ * `queued` once the reversal is queued for the pages: a change that arrives
+ * after that is newer than it. `landedAt` counts the feed's page results when
+ * the reversal was written.
  */
 export type AttentionFeedRestores<Copy> = ReadonlyMap<
   string,
-  { copy: Copy; scope: string; landedAt?: number }
+  { copy: Copy; scope: string; queued?: boolean; landedAt?: number }
 >;
 
 /**
- * Hold `copies`, each under its key, until their reversal lands; `landedAt`
- * when it already has.
+ * Hold `copies`, each under its key, until their reversal lands; `progress`
+ * when it is already queued or landed.
  */
 export function holdRestored<Copy>(
   restores: AttentionFeedRestores<Copy>,
   copies: readonly (readonly [string, Copy])[],
   scope: string,
-  landedAt?: number
+  progress: { queued?: boolean; landedAt?: number } = {}
 ): AttentionFeedRestores<Copy> {
   const next = new Map(restores);
-  for (const [key, copy] of copies) next.set(key, { copy, scope, landedAt });
+  for (const [key, copy] of copies) next.set(key, { copy, scope, ...progress });
   return next;
+}
+
+/** The reversal of these keys is queued for the pages. */
+export function queueRestored<Copy>(
+  restores: AttentionFeedRestores<Copy>,
+  keys: readonly string[]
+): AttentionFeedRestores<Copy> {
+  if (!keys.some((key) => restores.has(key))) return restores;
+  const next = new Map(restores);
+  for (const key of keys) {
+    const restore = next.get(key);
+    if (restore) next.set(key, { ...restore, queued: true });
+  }
+  return next;
+}
+
+/**
+ * The keys a change supersedes: those its reversal was queued before, and
+ * which `supersedes` says the change takes away.
+ */
+export function supersededRestores<Copy>(
+  restores: AttentionFeedRestores<Copy>,
+  supersedes: (copy: Copy, key: string) => boolean
+): string[] {
+  return [...restores].flatMap(([key, { copy, queued, landedAt }]) =>
+    (queued || landedAt !== undefined) && supersedes(copy, key) ? [key] : []
+  );
 }
 
 /** The reversal of these keys is in the pages as of the `reads`th result. */

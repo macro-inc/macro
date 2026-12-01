@@ -25,7 +25,10 @@ function operationName(query: unknown): string {
 export type FakeQuery = {
   variables: Record<string, unknown>;
   context: Partial<OperationContext>;
+  /** Answer the read; the cache holds this data from then on. */
   resolve(data: unknown): void;
+  /** Hand the query a result without touching the cache, as a reread does. */
+  emit(data: unknown): void;
 };
 
 export type FakeSubscription = {
@@ -82,6 +85,7 @@ export function createFakeAttentionFeedClient(
         cached.set(variablesKey(variables), data);
         subject.next({ operation, data } as OperationResult<D, V>);
       },
+      emit: (data) => subject.next({ operation, data } as OperationResult<D, V>),
     });
     return subject.source;
   };
@@ -153,7 +157,7 @@ export function createFakeAttentionFeedClient(
         queries
           .filter((query) => variablesKey(query.variables) === key)
           .at(-1)
-          ?.resolve(args.data);
+          ?.emit(args.data);
       if (lagging) lagging.push(reread);
       else reread();
       return {};

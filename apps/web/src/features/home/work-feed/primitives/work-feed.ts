@@ -14,8 +14,10 @@ import {
   holdRestored,
   landRestored,
   NO_HELD_RESTORES,
+  queueRestored,
   releaseRestored,
   sameHeldRestores,
+  supersededRestores,
 } from '@queries/attention-feed/attention-feed-restores';
 import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
 import {
@@ -127,16 +129,20 @@ export function createWorkFeed(options: WorkFeedOptions) {
       if (reopened.length > 0) {
         setDone((current) => unmarkWorkFeedDone(current, reopened));
       }
-      // A removal that arrives after an Undo's reversal landed is newer
+      // A removal that arrives after an Undo's reversal was queued is newer
       // than it, so a row held from its copy goes.
-      const removed = patches.flatMap((patch) =>
-        patch.__typename === 'WorkFeedEntryRemoved' &&
-        restored().get(patch.itemId)?.landedAt !== undefined
-          ? [patch.itemId]
-          : []
+      const removed = new Set(
+        patches.flatMap((patch) =>
+          patch.__typename === 'WorkFeedEntryRemoved' ? [patch.itemId] : []
+        )
       );
-      if (removed.length > 0) {
-        setRestored((current) => releaseRestored(current, removed));
+      if (removed.size > 0) {
+        setRestored((current) =>
+          releaseRestored(
+            current,
+            supersededRestores(current, (_entry, itemId) => removed.has(itemId))
+          )
+        );
       }
     },
     onRefetched: () => {
@@ -216,6 +222,7 @@ export function createWorkFeed(options: WorkFeedOptions) {
     let cycle = 0;
     let committed = false;
     let reversedAt: number | undefined;
+    let reversalQueued = false;
     let unplaced: string[] = [];
     const landReversal = async (
       patches: WorkFeedPatchFieldsFragment[],
@@ -233,6 +240,7 @@ export function createWorkFeed(options: WorkFeedOptions) {
         cycle += 1;
         committed = false;
         reversedAt = undefined;
+        reversalQueued = false;
         unplaced = [];
         setRestored((current) => releaseRestored(current, leavingIds));
         setDone((current) => markWorkFeedDone(current, leaving));
@@ -257,7 +265,7 @@ export function createWorkFeed(options: WorkFeedOptions) {
                     : [[entry.itemId, entry] as const]
                 ),
                 heldUnder,
-                reversedAt
+                { queued: reversalQueued, landedAt: reversedAt }
               )
             );
           }
@@ -291,7 +299,10 @@ export function createWorkFeed(options: WorkFeedOptions) {
               )
             );
             unplaced = leavingIds.filter((itemId) => !placed.has(itemId));
-            setRestored((current) => releaseRestored(current, unplaced));
+            reversalQueued = true;
+            setRestored((current) =>
+              queueRestored(releaseRestored(current, unplaced), leavingIds)
+            );
             // The restored places land now rather than with the stream; the
             // Undo itself does not wait for them.
             fireAndForget(landReversal(patches, generation), 'home');

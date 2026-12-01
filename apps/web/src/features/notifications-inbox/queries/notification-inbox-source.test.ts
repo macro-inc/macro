@@ -435,6 +435,54 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).not.toContain('document:doc-s#top_level');
   });
 
+  it('lets a later change that leaves out an undone notification take it away', async () => {
+    vi.useFakeTimers();
+    const withoutN2 = inboxEntry({
+      docId: 'doc-s',
+      sortAt: '2026-02-01T10:09:00Z',
+      rows: [
+        {
+          id: 'document:doc-s#top_level',
+          latestAt: '2026-02-01T10:09:00Z',
+          notificationIds: ['n-3', 'n-1'],
+        },
+      ],
+    });
+    const { fake, feed, row } = await loadedStack({
+      MarkNotificationInboxNotificationDone: {
+        markNotificationInboxNotificationDone: {
+          patches: [],
+          undoToken: 'undo-n-2',
+        },
+      },
+      UndoNotificationInboxRowsDone: {
+        undoNotificationInboxRowsDone: { patches: [upsertedPatch(stacked)] },
+      },
+    });
+    const stack = row('document:doc-s#top_level');
+    const shown = () =>
+      row('document:doc-s#top_level').content.notifications.map(({ id }) => id);
+    fake.lagRereads();
+    const done = await feed.markNotificationDone(
+      stack,
+      stack.content.notifications[1]
+    );
+    await flush();
+    await done.undo();
+    await flush();
+    expect(shown()).toEqual(['n-3', 'n-2', 'n-1']);
+
+    // Done again on another device: its change leaves n-2 out.
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(withoutN2)],
+    });
+    await flush();
+    fake.deliverReread();
+    fake.deliverReread();
+    await flush();
+    expect(shown()).toEqual(['n-3', 'n-1']);
+  });
+
   it('shows the notification again when its done fails', async () => {
     vi.useFakeTimers();
     const { feed, row, restoreNotifications } = await loadedStack();
