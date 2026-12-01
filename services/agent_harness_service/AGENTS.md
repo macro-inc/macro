@@ -163,9 +163,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/teammates.rs`: agent teammates' wakes (`crates/teammate_billing`) and
   their work log (`crates/teammate_work_log`). The Anthropic gateway stamps
   each `/brain/anthropic` message on its wake (`stamp_of`, at its start and
-  its answer's end). The runtime calls `POST /brain/teammate/wakes/{id}/finish`
-  and `/brain/teammate/work-log` with its key. People on the team read `GET
-  /teammates/{agent}/work-log`. One worker, every minute, logs take-overs.
+  its answer's end) and refuses it with 429 `teammate_budget_reached` at a
+  monthly spending limit, but for the work in hand (`BudgetCap`; a failed
+  read is a 503, never a pass). The runtime calls `POST
+  /brain/teammate/wakes/{id}/finish`, `/brain/teammate/work-log` and
+  `/brain/teammate/budget` with its key. People on the team read `GET
+  /teammates/{agent}/work-log` and `/teams/{team}/teammates/billing`; owners
+  and admins `PUT /teammates/{agent}/budget` and
+  `/teams/{team}/teammates/budget`. One worker, every minute, logs
+  take-overs.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and

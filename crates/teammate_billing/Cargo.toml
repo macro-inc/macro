@@ -12,6 +12,7 @@ outbound = ["dep:sqlx"]
 chrono = { workspace = true }
 macro_user_id = { path = "../macro_user_id" }
 rootcause = { workspace = true }
+serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
