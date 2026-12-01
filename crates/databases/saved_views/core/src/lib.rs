@@ -1,6 +1,5 @@
 //! Saved-view policy and persistence ports. Configurations belong to their consumers.
 
-use crate::View;
 use entity_kind::EntityAppearance;
 use serde_json::Value;
 use std::{
@@ -849,3 +848,7 @@ impl<R: ViewRepository, M: MembershipPort, N: ChangeNotifier> SavedViewApi
 }
 
 mod storage;
+mod view;
+
+pub use storage::{ExcludedDefaultViewStorage, ViewPatch};
+pub use view::{ExcludedDefaultView, View};

@@ -3,3 +3,5 @@
 pub mod merge;
 
 mod pgsql;
+
+pub use pgsql::PgViewStorage;
