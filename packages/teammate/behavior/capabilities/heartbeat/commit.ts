@@ -51,6 +51,17 @@ const noRemoteMain = /couldn't find remote ref/;
 const firstLine = (text: string): string =>
   text.trim().split('\n')[0]?.slice(0, 300) ?? '';
 
+/** The line of a push's output that says why it failed, not the `To <url>` before it. */
+const pushError = (text: string): string =>
+  (
+    text
+      .split('\n')
+      .find((line) => /rejected|error|fatal|denied/i.test(line)) ??
+    firstLine(text)
+  )
+    .trim()
+    .slice(0, 300);
+
 /** The state lane's paths, from the repository's top. */
 const statePaths = lanes.state.map((path) => `:(top)${path}`);
 /** The code lane's paths: everything that isn't state. */
@@ -88,19 +99,20 @@ const isAncestor = async (
   (await git(['merge-base', '--is-ancestor', ancestor, of])).code === 0;
 
 /** Whether two commits or trees differ in code, leaving state out. */
-const codeDiffers = async (
+export const codeDiffers = async (
   { git }: Pick<Repository, 'git'>,
   a: string,
   b: string
 ): Promise<boolean> =>
   (await git(['diff', '--quiet', a, b, '--', ...codePaths])).code !== 0;
 
-/** Replaces the state in an index with main's. */
+/** Replaces the state in an index with main's. Failures are logged: wip's state is then an older main's. */
 const withMainState = async (
-  { git, main }: Pick<Repository, 'git' | 'main'>,
+  repository: Pick<Repository, 'git' | 'main' | 'log'>,
   env: Readonly<Record<string, string>>
 ): Promise<void> => {
-  await git(
+  const { git, main } = repository;
+  const removed = await git(
     // Forced: this index's state is any old main's, never the tree's.
     [
       'rm',
@@ -114,6 +126,10 @@ const withMainState = async (
     ],
     { env }
   );
+  if (removed.code !== 0)
+    await repository.log(
+      `commit: wip state not refreshed: ${firstLine(removed.stderr)}`
+    );
   for (const path of lanes.state) {
     const directory = path.replace(/\/+$/, '');
     const tree = await git([
@@ -122,18 +138,23 @@ const withMainState = async (
       '-q',
       `${main}:${directory}`,
     ]);
-    if (tree.code === 0)
-      await git(['read-tree', `--prefix=${directory}/`, tree.stdout.trim()], {
-        env,
-      });
+    if (tree.code !== 0) continue;
+    const read = await git(
+      ['read-tree', `--prefix=${directory}/`, tree.stdout.trim()],
+      { env }
+    );
+    if (read.code !== 0)
+      await repository.log(
+        `commit: wip state not refreshed: ${firstLine(read.stderr)}`
+      );
   }
 };
 
-/** Main's commits replayed onto the remote's, in a worktree of its own: the new SHA, or undefined when they conflict. */
+/** Main's commits replayed onto the remote's, in a worktree of its own: the new SHA, `conflict`, or `failed` when it couldn't run. */
 const replayOnto = async (
   repository: Repository,
   theirs: string
-): Promise<string | undefined> => {
+): Promise<string | 'conflict' | 'failed'> => {
   const { git, main } = repository;
   const where = (
     await git([
@@ -147,7 +168,12 @@ const replayOnto = async (
   await git(['worktree', 'remove', '--force', where]);
   await git(['worktree', 'prune']);
   const added = await git(['worktree', 'add', '-q', '--detach', where, main]);
-  if (added.code !== 0) return undefined;
+  if (added.code !== 0) {
+    await repository.log(
+      `commit: no worktree to replay in; will retry: ${firstLine(added.stderr)}`
+    );
+    return 'failed';
+  }
   try {
     const rebased = await git(
       ['-c', 'commit.gpgsign=false', 'rebase', '-q', theirs],
@@ -156,7 +182,7 @@ const replayOnto = async (
     if (rebased.code === 0)
       return (await git(['rev-parse', 'HEAD'], { cwd: where })).stdout.trim();
     await git(['rebase', '--abort'], { cwd: where });
-    return undefined;
+    return 'conflict';
   } finally {
     await git(['worktree', 'remove', '--force', where]);
   }
@@ -212,7 +238,8 @@ export const pullMain = async (
   let target = theirs;
   if (!(await isAncestor(repository, ours, theirs))) {
     const replayed = await replayOnto(repository, theirs);
-    if (replayed === undefined)
+    if (replayed === 'failed') return 'pull-failed';
+    if (replayed === 'conflict')
       return stayLocal(
         repository,
         'rebase-conflict',
@@ -245,7 +272,7 @@ export const pushMain = async (
   ]);
   if (pushed.code === 0) return 'pushed';
   await repository.log(
-    `commit: push failed; will retry: ${firstLine(pushed.stderr)}`
+    `commit: push failed; will retry: ${pushError(pushed.stderr)}`
   );
   return 'push-failed';
 };
@@ -302,10 +329,18 @@ export const saveWip = async (
     return 'failed';
   }
   const saved = tree.stdout.trim();
-  const previous = await revision(repository, lanes.wip);
+  const local = await revision(repository, lanes.wip);
+  // A new checkout of a repository that has a wip carries it on, so the
+  // push stays a fast-forward and the earlier saves aren't lost.
+  const previous =
+    local ?? (await revision(repository, upstreamWip(repository)));
   const mainSha = (await revision(repository, main)) ?? '';
-  if (!(await codeDiffers(repository, previous ?? mainSha, saved)))
+  if (!(await codeDiffers(repository, previous ?? mainSha, saved))) {
+    // The remote's wip is this tree's: take it on as ours.
+    if (local === undefined && previous !== undefined)
+      await git(['update-ref', lanes.wip, previous, '']);
     return 'unchanged';
+  }
   const parents =
     previous === undefined
       ? [mainSha]
@@ -330,7 +365,7 @@ export const saveWip = async (
     'update-ref',
     lanes.wip,
     made.stdout.trim(),
-    previous ?? '',
+    local ?? '',
   ]);
   if (moved.code !== 0) {
     await repository.log(`commit: wip not saved: ${firstLine(moved.stderr)}`);
@@ -355,7 +390,7 @@ const pushWip = async (
   ]);
   if (pushed.code === 0) return 'pushed';
   await repository.log(
-    `commit: wip push failed; will retry: ${firstLine(pushed.stderr)}`
+    `commit: wip push failed; will retry: ${pushError(pushed.stderr)}`
   );
   return 'push-failed';
 };
@@ -404,8 +439,12 @@ const commitState = async (
   message: string
 ): Promise<'clean' | 'committed' | 'commit-failed'> => {
   const { git } = repository;
-  // Nothing under state at all is nothing to add.
-  await git(['add', '-A', '--', ...statePaths]);
+  const added = await git(['add', '-A', '--', ...statePaths]);
+  // Nothing under state at all is nothing to add, and not a failure.
+  if (added.code !== 0 && !/did not match any files/.test(added.stderr)) {
+    await repository.log(`commit: state not added: ${firstLine(added.stderr)}`);
+    return 'commit-failed';
+  }
   if (
     (await git(['diff', '--cached', '--quiet', '--', ...statePaths])).code === 0
   )
@@ -440,16 +479,17 @@ export const commitLocked = async (
 
   const state = await commitState(repository, message);
   if (state === 'commit-failed') return state;
+  const remote = await repository.hasRemote();
+  // Main first: what it takes in from the remote is in the tree, and so in
+  // the wip saved next, and in what a land of wip lands.
+  const synced =
+    remote && (pull === 'always' || (await mainAhead(repository)))
+      ? await syncMain(repository, state)
+      : state;
   const wip = await saveWip(repository, message);
   if (wip === 'failed') return 'commit-failed';
-  const local =
-    state === 'committed' || wip === 'saved' ? 'committed' : 'clean';
-  if (!(await repository.hasRemote())) return local;
-
-  const synced =
-    pull === 'always' || (await mainAhead(repository))
-      ? await syncMain(repository, local)
-      : local;
+  if (!remote)
+    return synced === 'committed' || wip === 'saved' ? 'committed' : 'clean';
   const pushedWip = await pushWip(repository);
   if (synced !== 'clean' && synced !== 'committed' && synced !== 'pushed')
     return synced;
@@ -464,7 +504,12 @@ export const commitLocked = async (
  * change can look like one; the commit then finds nothing.
  */
 export const unsaved = async (repository: Repository): Promise<boolean> => {
-  const { git } = repository;
+  // Never the index's lock: a commit holding it must not fail for a look.
+  const git: Repository['git'] = (args, options = {}) =>
+    repository.git(args, {
+      ...options,
+      env: { ...options.env, GIT_OPTIONAL_LOCKS: '0' },
+    });
   const head = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout;
   if (head.trim() !== repository.main)
     return (await git(['status', '--porcelain'])).stdout.trim() !== '';

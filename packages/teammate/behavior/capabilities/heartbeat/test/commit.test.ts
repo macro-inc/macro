@@ -350,3 +350,24 @@ test("a GitHub remote's URL names its repository; anything else doesn't", () => 
   expect(githubRepo(`git@${'github.com'}:example/agent`)).toBe('example/agent');
   expect(githubRepo('/tmp/remote.git')).toBeUndefined();
 });
+
+test('a new checkout of a repository with a wip carries it on: its pushes stay fast-forwards', async () => {
+  const box = await setup();
+  await box.write(`${box.live}/code.ts`, 'saved before\n');
+  expect(await commit(box.repository(), 'edit', wait)).toBe('pushed');
+  const before = await box.git(box.remote, 'rev-parse', 'wip');
+  // The computer is replaced: a fresh clone, the code back in its tree.
+  await box.git(box.live, 'update-ref', '-d', 'refs/heads/wip');
+  await box.write(`${box.live}/code.ts`, 'saved after\n');
+  expect(await commit(box.repository(), 'edit 2', wait)).toBe('pushed');
+  expect(
+    (
+      await box.raw(box.remote, [
+        'merge-base',
+        '--is-ancestor',
+        before.trim(),
+        'wip',
+      ])
+    ).code
+  ).toBe(0);
+});

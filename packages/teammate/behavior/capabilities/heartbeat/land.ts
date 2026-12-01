@@ -25,7 +25,13 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Ran } from '../../context/shell.ts';
-import { commitLocked, syncMain, wipTree } from './commit.ts';
+import {
+  codeDiffers,
+  commitLocked,
+  saveWip,
+  syncMain,
+  wipTree,
+} from './commit.ts';
 import { lanes } from './config.ts';
 import { branchRef, type Repository } from './repository.ts';
 
@@ -300,6 +306,19 @@ export const worktreeCheck =
     }
   };
 
+/** Whether the live checkout's code, saved now, is exactly `sha`'s. The git lock must be held. */
+const treeHolds = async (
+  repository: Repository,
+  sha: string
+): Promise<boolean> => {
+  if ((await saveWip(repository, 'land: save before moving main')) === 'failed')
+    return false;
+  const wip = (
+    await repository.git(['rev-parse', '--verify', '-q', lanes.wip])
+  ).stdout.trim();
+  return wip !== '' && !(await codeDiffers(repository, wip, sha));
+};
+
 /** Moves main to `sha`, a descendant, and the index with it; the tree is left as it is. */
 const forwardKeepingTree = async (
   { git, main }: Repository,
@@ -393,6 +412,8 @@ const landHeld = async (
 
   const held = await repository.hold(deps.lockWaitMs);
   if (held === undefined) return refuse('the git lock stayed busy; rerun.');
+  /** The land branch made here, removed unless GitHub needs it for its PR. */
+  let made: string | undefined;
   try {
     let branch = given;
     if (fromWip) {
@@ -404,14 +425,12 @@ const landHeld = async (
           `nothing to land: the code saved on ${wipName} is ${main}'s already.`
         );
       branch = squashed;
+      made = squashed;
       if (github !== undefined)
         return refuse(
           `${wipName} is on ${branch}, one commit on ${main}. CI runs on a PR: push ${branch}, open a PR against ${main}, then land ${branch}.`
         );
     }
-    // A land branch is the live checkout's own saved code: main moves to it
-    // without touching the tree.
-    const saved = branch.startsWith(landPrefix);
     const pr = await github?.pr(branch);
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       // Anything uncommitted goes on main first, and main takes in the
@@ -464,9 +483,16 @@ const landHeld = async (
           `the check didn't finish on ${short(sha)} in time; ${main} didn't move. Rerun.`
         );
 
-      // Touches only the files the branch changed; refuses rather than
-      // overwrite an unsaved edit. A land branch's files are the tree's own
-      // already: main and the index move, and the tree stays.
+      // When the tree's code is exactly what was checked (a land of wip, or
+      // a land branch made from it), main and the index move and the tree
+      // stays: the restart runs the checked code. Otherwise it touches only
+      // the files the branch changed, and refuses rather than overwrite an
+      // unsaved edit.
+      const saved = await treeHolds(repository, sha);
+      if (fromWip && !saved)
+        return refuse(
+          `the code in the live checkout changed during the check of ${short(sha)}; ${main} didn't move. Land ${wipName} again.`
+        );
       const forwarded = saved
         ? await forwardKeepingTree(repository, sha)
         : await git(['merge', '-q', '--ff-only', sha]);
@@ -484,7 +510,8 @@ const landHeld = async (
           localRow(branch, sha, at, what || `landed ${short(sha)}`)
         );
         await commitLocked(repository, `merge log: ${branch}`);
-        if (saved) await git(['branch', '-q', '-D', branch]);
+        if (branch.startsWith(landPrefix))
+          await git(['branch', '-q', '-D', branch]);
         return {
           status: 'landed',
           sha,
@@ -522,13 +549,17 @@ const landHeld = async (
         )
       );
       await commitLocked(repository, `merge log: #${pr.number}`);
-      if (saved) await git(['branch', '-q', '-D', branch]);
+      if (branch.startsWith(landPrefix))
+        await git(['branch', '-q', '-D', branch]);
       return { status: 'landed', sha, pr: pr.number, merged, restarting };
     }
     return refuse(
       `the live checkout kept refusing the fast-forward; ${branch} and ${main} are unchanged. It has unsaved code edits in files ${branch} changes: land ${wipName} first, or undo them.`
     );
   } finally {
+    // A refused land of wip leaves no branch behind: the next one makes its own.
+    if (made !== undefined && github === undefined)
+      await git(['branch', '-q', '-D', made]);
     held.release();
   }
 };

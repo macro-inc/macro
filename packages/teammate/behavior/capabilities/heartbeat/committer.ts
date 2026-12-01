@@ -30,6 +30,8 @@ export type Change = {
   readonly job?: string;
   /** Commit at the next free slot, not the next beat. */
   readonly urgent: boolean;
+  /** Take in the remote's main even with nothing to push (the tick's sync); kept across retries. */
+  readonly pull?: Pull;
 };
 
 export const pacing = {
@@ -200,7 +202,7 @@ export const committer = ({
       try {
         const result = await commit(
           batchMessage(batch),
-          always === undefined ? 'when-ahead' : 'always'
+          batch.some(({ pull }) => pull === 'always') ? 'always' : 'when-ahead'
         );
         if (
           result === 'pushed' ||
@@ -290,7 +292,9 @@ export const committer = ({
     soon,
     flush: () => run(),
     sync: async (what) => {
-      const result = await run({ always: { what, urgent: false } });
+      const result = await run({
+        always: { what, urgent: false, pull: 'always' },
+      });
       // A sync that failed left its batch pending, backing off: wait it out.
       schedule();
       return result;
