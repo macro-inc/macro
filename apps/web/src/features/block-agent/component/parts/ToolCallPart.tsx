@@ -87,6 +87,7 @@ export function ToolCallPart(props: {
             view={detail().view ?? undefined}
             error={detail().error}
             common={common()}
+            turn={props.context.turn}
           />
         )}
       </Match>

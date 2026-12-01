@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { GenerativeUiFlag } from '@app/features/dynamic-ui/context/generative-ui';
 import type { View } from '@app/features/dynamic-ui/view';
 import { cleanup, render } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
@@ -84,6 +85,22 @@ describe('DisplayResultsToolCall', () => {
       ));
 
       expect(rendered.container.textContent).toBe('');
+    }
+  );
+
+  it.each(['pending', 'running'] as const)(
+    'holds the view’s place while the call is %s, with generative UI on',
+    (status) => {
+      const rendered = render(() => (
+        <GenerativeUiFlag enabled>
+          <DisplayResultsToolCall view={undefined} common={common(status)} />
+        </GenerativeUiFlag>
+      ));
+
+      expect(rendered.getByRole('status').getAttribute('aria-label')).toBe(
+        'Preparing a view'
+      );
+      expect(rendered.queryByTestId('dashboard')).toBeNull();
     }
   );
 

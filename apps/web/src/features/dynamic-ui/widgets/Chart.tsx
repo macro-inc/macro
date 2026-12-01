@@ -1,10 +1,87 @@
+import { PlotChart } from '@app/features/database-query/components/plot-chart';
 import { QueryChart } from '@app/features/database-query/components/query-chart';
-import { createMemo } from 'solid-js';
+import { createElementSize } from '@solid-primitives/resize-observer';
+import { createMemo, createSignal, Match, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
+import { useGenerativeUi } from '../context/generative-ui';
 import { chartData } from '../core/chart';
-import type { WidgetOf } from '../view';
+import type { ChartKind, WidgetOf } from '../view';
+import { Donut } from './Donut';
+import { WidgetFrame } from './WidgetFrame';
 
-/** A bar or line chart of numbers the agent worked out, drawn as a saved query's chart is. */
-export function Chart(props: WidgetOf<'chart'>) {
+type ChartProps = WidgetOf<'chart'>;
+
+function kindLabel(kind: ChartKind): string {
+  return match(kind)
+    .with('bar', () => 'Bar chart')
+    .with('line', () => 'Line chart')
+    .with('area', () => 'Area chart')
+    .with('donut', () => 'Donut chart')
+    .exhaustive((): string => 'Chart');
+}
+
+/**
+ * Numbers the agent worked out, drawn as a saved query's chart is. With
+ * generative UI on it sits in the agent chat's card with its subtitle, and
+ * draws areas, donuts, stacks, rows, formatted values and a goal line.
+ */
+export function Chart(props: ChartProps) {
+  const state = useGenerativeUi();
   const data = createMemo(() => chartData(props));
-  return <QueryChart data={data()} />;
+  return (
+    <Switch>
+      <Match when={state() === 'on'}>
+        <GenerativeChart chart={props} />
+      </Match>
+      <Match when={state() === 'off'}>
+        <QueryChart data={data()} />
+      </Match>
+    </Switch>
+  );
+}
+
+function GenerativeChart(props: { chart: ChartProps }) {
+  // Bars stand as columns unless the chart asks for rows.
+  const data = createMemo(() => ({
+    ...chartData(props.chart),
+    orientation: props.chart.horizontal
+      ? ('rows' as const)
+      : ('columns' as const),
+  }));
+  const [element, setElement] = createSignal<HTMLElement>();
+  const size = createElementSize(element);
+  const width = () => Math.max(180, size.width || 346);
+  const label = () =>
+    [
+      `${props.chart.title}. ${kindLabel(props.chart.kind)}.`,
+      props.chart.summary,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  return (
+    <WidgetFrame
+      kind="chart"
+      title={props.chart.title}
+      subtitle={props.chart.subtitle}
+      summary={props.chart.summary}
+    >
+      <div ref={setElement} class="min-w-0">
+        <Switch>
+          <Match when={props.chart.kind === 'donut'}>
+            <Donut
+              label={label()}
+              format={props.chart.format}
+              slices={props.chart.labels.map((name, index) => ({
+                label: name,
+                value: props.chart.series[0]?.values[index] ?? 0,
+              }))}
+            />
+          </Match>
+          <Match when={props.chart.kind !== 'donut'}>
+            <PlotChart data={data()} width={width()} label={label()} />
+          </Match>
+        </Switch>
+      </div>
+    </WidgetFrame>
+  );
 }
