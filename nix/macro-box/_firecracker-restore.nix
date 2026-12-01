@@ -324,9 +324,13 @@ in
     systemd.paths.macro-agent-desktop = {
       description = "Start the desktops once the agent teammate has started";
       wantedBy = [ "macro-agent.target" ];
-      # Its directory, on the volume.
+      # Its directory, on the volume: not before paths.target, as a path
+      # unit is by default (macro-home-setup comes after basic.target).
+      unitConfig.DefaultDependencies = false;
       requires = [ "macro-home-setup.service" ];
       after = [ "macro-home-setup.service" ];
+      conflicts = [ "shutdown.target" ];
+      before = [ "shutdown.target" ];
       pathConfig = {
         PathChanged = cfg.agent.lastGood;
         Unit = "macro-agent-desktop.target";

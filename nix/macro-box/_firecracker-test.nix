@@ -206,7 +206,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("grep -Fx 'MACRO_AGENT_NAME=\"Applied\"' /var/lib/macrod/agent.env", timeout=60)
         machine.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
         machine.wait_until_succeeds("journalctl -u macro-agent.service -o cat | grep -F 'Started Macro agent teammate'")
-        machine.succeed("test ! -e /run/macro-agent-inbox/agent.env")
+        machine.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
 
     with subtest("macro's own write to the inbox is installed the same way"):
         # The fake Macro sends ApplyAgent again on every reconnect, which
@@ -219,7 +219,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("runuser -u macro -- sh -c 'echo MACRO_AGENT_NAME=Ada > /run/macro-agent-inbox/agent.partial && mv /run/macro-agent-inbox/agent.partial /run/macro-agent-inbox/agent.env'")
         machine.wait_until_succeeds("grep -x MACRO_AGENT_NAME=Ada /var/lib/macrod/agent.env")
         machine.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
-        machine.succeed("test ! -e /run/macro-agent-inbox/agent.env")
+        machine.wait_until_succeeds("test ! -e /run/macro-agent-inbox/agent.env")
         # The setup trace is installed root-owned and read-only, once.
         machine.succeed(f"grep -x {trace} /run/macrod/agent-traceparent")
         machine.succeed("stat -c '%U %a' /run/macrod/agent-traceparent | grep -x 'root 644'")
@@ -283,8 +283,8 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("curl --silent --fail http://127.0.0.1:9222/json/version", timeout=120)
         def started_us(unit):
             return int(machine.succeed(f"systemctl show {unit} --property=ActiveEnterTimestampMonotonic --value"))
-        waited = started_us("macro-agent-display.service") - started_us("macro-agent.target")
-        assert waited >= 25_000_000, waited
+        waited = started_us("macro-agent-display.service") - started_us("macro-agent-desktop.timer")
+        assert waited >= 29_000_000, waited
         # macro's lingering session skipped its desktop until then.
         machine.succeed("journalctl -b | grep -F 'ConditionPathExists=!/run/macro/desktop-deferred'")
   '';
