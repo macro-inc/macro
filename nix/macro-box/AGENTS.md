@@ -423,7 +423,10 @@ existing credentials: no new pairing and no Claude login.
   address bar, opens the system file picker from a page's file input,
   picks a file by keys (Chromium's GTK picker has no accessibility tree;
   Ctrl+L, the path, Alt+O: Enter doesn't confirm it), checking each step
-  through DevTools.
+  through DevTools. Last it opens Mousepad (the image's text editor) with
+  only the environment the agent gives its children, finds it in the
+  accessibility tree, types into it and saves with Ctrl+S
+  (`files/test-desktop-app.py`).
 - `nix build .#checks.x86_64-linux.macro-box-firecracker-restore` boots the
   guest with `_firecracker-restore.nix` in QEMU (stock kernel and disks),
   a stand-in MMDS (`files/test-mmds.py`): the

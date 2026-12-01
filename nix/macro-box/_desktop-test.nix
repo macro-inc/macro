@@ -3,7 +3,8 @@
 # same bubblewrap prefix Claude Code runs in on a computer. The server's
 # doctor must find the desktop ready; then it uses the browser's own address
 # bar and the system file picker for an upload, and checks each result
-# through Chromium's DevTools, not through the tool that acted.
+# through Chromium's DevTools, not through the tool that acted. Last, it
+# uses a native app (the image's text editor) the agent opened.
 {
   pkgs,
   guest,
@@ -99,6 +100,26 @@ pkgs.testers.runNixOSTest {
               f"{as_agent} ${pkgs.python3}/bin/python3 ${./files/test-desktop-drive.py}"
               " /etc/macro-box-test/mcp-servers.json"
               " file://${proof}/upload.html /tmp/desktop-proof/proof.txt",
+              timeout=300,
+          ))
+
+      with subtest("the desktop tools use a native app the agent opened"):
+          # Started with only what the agent gives its children once its
+          # runtime passes the desktop's bus and accessibility settings on
+          # (@macro-inc/teammate's behavior/context/children.ts `baseline`,
+          # #12604); without them an app draws on the screen but has no tree.
+          child = (
+              f"nsenter -t {display_pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups {bwrap}"
+              " env -i PATH=/run/current-system/sw/bin HOME=/home/macro/agent LANG=C.UTF-8 DISPLAY=:1"
+              " XDG_RUNTIME_DIR=/run/macro-agent DBUS_SESSION_BUS_ADDRESS=unix:path=/run/macro-agent/bus"
+              " GSETTINGS_SCHEMA_DIR=${server.env.GSETTINGS_SCHEMA_DIR} ACCESSIBILITY_ENABLED=1"
+          )
+          # An existing file, so Ctrl+S saves it rather than asking where.
+          agent.succeed(f"{child} touch /tmp/note.txt")
+          agent.succeed(f"{child} sh -c 'mousepad /tmp/note.txt >/tmp/mousepad.log 2>&1 &'")
+          print(agent.succeed(
+              f"{as_agent} ${pkgs.python3}/bin/python3 ${./files/test-desktop-app.py}"
+              " /etc/macro-box-test/mcp-servers.json /tmp/note.txt /tmp/mousepad.log",
               timeout=300,
           ))
     '';
