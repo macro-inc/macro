@@ -70,8 +70,15 @@ the due-date notification after it.
 - `minutes_before` is in the key and the id for offsets such as "a day
   before"; nothing writes anything but 0 yet.
 - The migration that created the table backfilled dates already set
-  (`20261201034809_task_date_firings.sql`); the statement is idempotent and
-  keeps newer rows, so a later migration can run it again.
+  (`20261201034809_task_date_firings.sql`), and
+  `20261201132354_backfill_task_date_firings_again.sql` ran it again once the
+  consumer was live, for dates set while the first release deployed. Both keep
+  newer rows.
+- Don't hold row locks on due rows: the claim skips locked rows, but
+  `next_wake` still returns their wake, so every instance sweeps again at once
+  until the lock goes. A statement that writes the table in bulk skips rows it
+  won't change before `ON CONFLICT`, which locks every row it meets (see the
+  second backfill).
 
 ## Related
 
