@@ -402,6 +402,15 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[&StorageRow],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
+    /// The companies or contacts `entries` track, named as
+    /// [`Self::record_previews`] names them. [`Self::entries`] already read
+    /// the references and the viewer's grant on each pipeline holding them.
+    fn entry_records(
+        &self,
+        viewer: &MacroUserIdStr<'static>,
+        record_type: PipelineRecordType,
+        entries: &[PipelineEntry],
+    ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
 
     /// Validate pipeline policy, then use the shared storage operation planner.
     /// `acting_bot` is the agent making the change for the receipt's user,
@@ -1050,6 +1059,29 @@ where
         let named = self
             .named_records(&receipt, record_type, &referenced)
             .await?;
+        tracing::Span::current().record("named", span_count(named.len()));
+        Ok(named)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.entry_records", skip_all, fields(record_type = record_type.as_str(), entries = span_count(entries.len()), named = tracing::field::Empty), err)]
+    async fn entry_records(
+        &self,
+        viewer: &MacroUserIdStr<'static>,
+        record_type: PipelineRecordType,
+        entries: &[PipelineEntry],
+    ) -> Result<Vec<PipelineRecord>, PipelineError> {
+        let mut records: Vec<Uuid> = entries.iter().map(|entry| entry.record_id).collect();
+        records.sort_unstable();
+        records.dedup();
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let named = self
+            .repo
+            .record_names(record_type, viewer.as_ref(), &records)
+            .await
+            .map_err(storage)?;
         tracing::Span::current().record("named", span_count(named.len()));
         Ok(named)
     }

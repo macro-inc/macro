@@ -117,6 +117,14 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
         unimplemented!()
     }
+    async fn entry_records(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: PipelineRecordType,
+        _: &[PipelineEntry],
+    ) -> Result<Vec<records::PipelineRecord>, PipelineError> {
+        unimplemented!()
+    }
     async fn apply_ops(
         &self,
         _: EntityAccessReceipt<EditAccessLevel>,

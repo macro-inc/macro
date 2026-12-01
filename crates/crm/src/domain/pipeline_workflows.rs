@@ -21,8 +21,8 @@ use databases::domain::{
 };
 use entity_access::domain::{
     models::{
-        AccessError, AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission,
-        EntityType, MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+        AccessError, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+        MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -35,7 +35,7 @@ use uuid::Uuid;
 use super::{
     auth::CrmTeamReceipt,
     pipelines::{
-        CreatePipeline, PipelineEntry, PipelineRecordType, PipelineService,
+        CreatePipeline, PipelineRecordType, PipelineService,
         records::{PipelineRecord, record_id},
     },
     service::CrmService,
@@ -213,42 +213,6 @@ where
             .into_iter()
             .map(|record| (record.id, record))
             .collect())
-    }
-
-    /// The records `entries` track, each named through a pipeline holding
-    /// it. `entries` already checked the viewer's grant on those pipelines,
-    /// so each receipt carries that grant rather than checking it again.
-    async fn entry_records(
-        &self,
-        viewer: &Viewer,
-        entries: &[PipelineEntry],
-    ) -> Result<HashMap<Uuid, PipelineRecord>, WorkflowError> {
-        let mut by_pipeline: HashMap<Uuid, (AccessLevel, Vec<Uuid>)> = HashMap::new();
-        for entry in entries {
-            by_pipeline
-                .entry(entry.pipeline.pipeline.id)
-                .or_insert_with(|| (entry.pipeline.grant, Vec::new()))
-                .1
-                .push(entry.record_id);
-        }
-
-        let mut named = HashMap::new();
-        for (pipeline, (grant, ids)) in by_pipeline {
-            let receipt = EntityAccessReceipt::<ViewAccessLevel>::try_new_authenticated_user(
-                viewer.user_id.clone(),
-                Entity {
-                    entity_id: pipeline.to_string(),
-                    entity_type: EntityType::CrmPipeline,
-                },
-                EntityPermission::AccessLevel {
-                    access_level: grant,
-                },
-            )?;
-            for record in self.pipelines.record_previews(receipt, &ids).await? {
-                named.insert(record.id, record);
-            }
-        }
-        Ok(named)
     }
 
     /// The records the ids name now, in order: a merged company's or
@@ -711,7 +675,13 @@ where
                 .pipelines
                 .entries(&viewer.user_id, record_type, &records)
                 .await?;
-            let named = self.entry_records(viewer, &entries).await?;
+            let named: HashMap<Uuid, PipelineRecord> = self
+                .pipelines
+                .entry_records(&viewer.user_id, record_type, &entries)
+                .await?
+                .into_iter()
+                .map(|record| (record.id, record))
+                .collect();
             for entry in entries {
                 let pipeline = entry.pipeline.pipeline.clone();
                 let fields: Vec<PipelineField> = entry
