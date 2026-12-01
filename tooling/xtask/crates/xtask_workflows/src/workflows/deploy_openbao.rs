@@ -192,10 +192,10 @@ fn credentials(name: &str, profile: &str, role: String) -> Step<Use> {
         .step()
 }
 
-/// Runs even after a failure, so no session, nor a registry login the image
-/// build left in the Docker config, outlives the job on the runner.
+/// Runs even after a failure, so no session, nor any Docker registry login,
+/// outlives the job on the runner.
 fn forget_credentials() -> Step<Run> {
-    Step::new("Remove the AWS profiles")
+    Step::new("Remove the credentials")
         .run("rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json")
         .shell("bash")
         .if_condition(always())

@@ -111,7 +111,7 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
             .find(|step| step["env"]["PULUMI_ACCESS_TOKEN"].is_string())
             .expect("the Pulumi step");
         assert_eq!(pulumi["env"]["AWS_PROFILE"].as_str(), Some("main"));
-        let cleanup = step(job, "Remove the AWS profiles");
+        let cleanup = step(job, "Remove the credentials");
         assert_eq!(cleanup["if"].as_str(), Some("always()"));
         assert!(
             cleanup["run"]
@@ -125,7 +125,7 @@ fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
             .iter()
             .filter_map(|step| step["name"].as_str())
             .collect();
-        assert_eq!(names.last(), Some(&"Remove the AWS profiles"));
+        assert_eq!(names.last(), Some(&"Remove the credentials"));
     }
 }
 

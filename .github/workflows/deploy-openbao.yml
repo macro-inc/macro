@@ -78,7 +78,7 @@ jobs:
           AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao
-      - name: Remove the AWS profiles
+      - name: Remove the credentials
         if: always()
         run: rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json
         shell: bash
@@ -153,7 +153,7 @@ jobs:
           AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao
-      - name: Remove the AWS profiles
+      - name: Remove the credentials
         if: always()
         run: rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json
         shell: bash
