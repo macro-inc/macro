@@ -42,6 +42,8 @@ export type TeamMemberMenuProps = {
 export type TeamAgentMenuProps = {
   name: string;
   onChangeVoice?: () => void;
+  /** Its connected apps and servers; for the person who invited it. */
+  onConnections?: () => void;
   onRemove?: () => void;
 };
 

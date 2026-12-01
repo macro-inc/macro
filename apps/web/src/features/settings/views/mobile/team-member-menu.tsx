@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import PlugsIcon from '@icon/system/regular/plugs.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { Button, ToggleSwitch } from '@ui';
@@ -250,7 +251,7 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
   );
 }
 
-/** An agent teammate's Change voice and Remove in a sheet. */
+/** An agent teammate's Change voice, Connections and Remove in a sheet. */
 export function TeamAgentMenu(props: TeamAgentMenuProps) {
   const [open, setOpen] = createSignal(false);
   const choose = (action: () => void) => {
@@ -259,7 +260,7 @@ export function TeamAgentMenu(props: TeamAgentMenuProps) {
   };
 
   return (
-    <Show when={props.onChangeVoice || props.onRemove}>
+    <Show when={props.onChangeVoice || props.onConnections || props.onRemove}>
       <Sheet name={props.name} open={open()} onOpenChange={setOpen}>
         <MobileDrawer.Section>
           <Show when={props.onChangeVoice}>
@@ -267,6 +268,14 @@ export function TeamAgentMenu(props: TeamAgentMenuProps) {
               <MobileDrawer.Item onClick={() => choose(changeVoice())}>
                 <WaveformIcon class="size-4 shrink-0" />
                 {t('teamAgents.changeVoice')}
+              </MobileDrawer.Item>
+            )}
+          </Show>
+          <Show when={props.onConnections}>
+            {(connections) => (
+              <MobileDrawer.Item onClick={() => choose(connections())}>
+                <PlugsIcon class="size-4 shrink-0" />
+                {t('teamAgents.connections')}
               </MobileDrawer.Item>
             )}
           </Show>
