@@ -4,13 +4,15 @@ import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler'
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import FunnelIcon from '@icon/system/regular/funnel.svg';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
+import { Button } from '@ui/components/Button';
 import { For, type JSX, Show } from 'solid-js';
 import type { ProjectReferencesSource } from '../../context/projects-context';
 import type { ProjectReference } from '../../core/project-reference';
 
 /**
  * The rows that name the project in a cell, after its properties as a
- * company's References follow its own, and only when there is one. Each row
+ * company's References follow its own, and only when there is one or the
+ * list could not be read (then with Retry). Each row
  * is the References row: the row's icon and title, with the database or
  * pipeline it lives in, since rows from several share one list.
  */
@@ -18,13 +20,24 @@ export function ProjectReferencedBy(props: {
   source: ProjectReferencesSource;
 }) {
   return (
-    <Show when={props.source.references().length > 0}>
+    <Show when={props.source.references().length > 0 || props.source.failed()}>
       <SidePanel.Section
         id="referenced-by"
         title={t('viewMenus.referencedBy')}
         defaultOpen
         order={2}
       >
+        <Show when={props.source.failed()}>
+          <div
+            role="alert"
+            class="flex items-center justify-between gap-2 py-1 text-xs text-ink-muted"
+          >
+            {t('viewMenus.referencedByFailed')}
+            <Button variant="ghost" size="xs" onClick={props.source.retry}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        </Show>
         <div class="flex min-w-0 flex-col">
           <For each={props.source.references()}>
             {(reference) => (

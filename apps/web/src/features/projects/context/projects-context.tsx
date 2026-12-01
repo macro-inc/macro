@@ -56,6 +56,9 @@ export type ProjectCreationInput = {
 /** The rows naming a project, and how one opens where it lives. */
 export type ProjectReferencesSource = {
   references: Accessor<ProjectReference[]>;
+  /** The list could not be read and holds nothing to show. */
+  failed: Accessor<boolean>;
+  retry(): void;
   open(reference: ProjectReference, newSplit: boolean): void;
 };
 

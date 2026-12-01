@@ -642,6 +642,13 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                         },
                         { label: 'selected cells' }
                       );
+                      const clearedProjects = columns().some(
+                        (column) =>
+                          writable.includes(column.id) &&
+                          column.specificEntityType === 'INITIATIVE'
+                      );
+                      if (result.isOk() && clearedProjects)
+                        props.onProjectReferencesChanged?.();
                       return result.isOk();
                     }
                   : undefined

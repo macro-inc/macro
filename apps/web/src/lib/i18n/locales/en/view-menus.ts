@@ -186,6 +186,7 @@ export default {
   searchProjectsLabel: 'Search projects',
   unavailableProject: 'Unavailable project',
   referencedBy: 'Referenced by',
+  referencedByFailed: "Couldn't load what references this project.",
   untitledRow: 'Untitled row',
   openProjectFilters: 'Open project filters',
   projectListControls: 'Project list controls',

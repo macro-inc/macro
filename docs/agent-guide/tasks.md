@@ -1527,8 +1527,9 @@ section. A row is the References row: its icon and title (a deal's company or
 contact, a database row's first column, `Untitled row` when that holds no
 text) with the database or pipeline name after it. Clicking (Shift-click for a
 new split) opens it where it lives: a deal on its company's or contact's page,
-a generic pipeline's row in its pipeline, any other row in its database at the
-row. The list reads `cache-and-network` as the project opens and again when a
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row. The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
 Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the

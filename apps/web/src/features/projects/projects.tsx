@@ -76,6 +76,8 @@ export function createProjectsContext(): ProjectsContext {
       const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
       return {
         references: query.references,
+        failed: query.failed,
+        retry: query.retry,
         open: createProjectReferenceNavigation(),
       };
     },

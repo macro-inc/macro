@@ -38,7 +38,11 @@ const shotList: ProjectReference = {
 it('lists the rows naming the project only while there are some', () => {
   const [references, setReferences] = createSignal<ProjectReference[]>([]);
   const open = vi.fn();
-  render(() => <ProjectReferencedBy source={{ references, open }} />);
+  render(() => (
+    <ProjectReferencedBy
+      source={{ references, open, failed: () => false, retry: vi.fn() }}
+    />
+  ));
 
   // A project nothing references has no section at all.
   expect(screen.queryByRole('region', { name: 'Referenced by' })).toBeNull();
@@ -76,10 +80,40 @@ it('names an untitled row', () => {
   const untitled: ProjectReference = { ...shotList, title: undefined };
   render(() => (
     <ProjectReferencedBy
-      source={{ references: () => [untitled], open: vi.fn() }}
+      source={{
+        references: () => [untitled],
+        open: vi.fn(),
+        failed: () => false,
+        retry: vi.fn(),
+      }}
     />
   ));
   expect(screen.getByRole('button').textContent).toBe(
     'Untitled rowProduction tracker'
   );
+});
+
+it('says when the list could not be read, and reads it again on Retry', () => {
+  const [failed, setFailed] = createSignal(true);
+  const [references, setReferences] = createSignal<ProjectReference[]>([]);
+  const retry = vi.fn(() => {
+    setFailed(false);
+    setReferences([deal]);
+  });
+  render(() => (
+    <ProjectReferencedBy
+      source={{ references, failed, retry, open: vi.fn() }}
+    />
+  ));
+  expect(screen.getByRole('alert').textContent).toContain(
+    "Couldn't load what references this project."
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(retry).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(
+    screen
+      .getByRole('region', { name: 'Referenced by' })
+      .querySelectorAll('[data-row-id]')
+  ).toHaveLength(1);
 });

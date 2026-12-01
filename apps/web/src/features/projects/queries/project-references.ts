@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import {
   InitiativeReferencesDocument,
@@ -83,7 +84,15 @@ export function createProjectReferencesQuery(
     () => query.refetch({ requestPolicy: 'network-only' })
   );
   return {
+    // Cached rows stay on screen through a failed refresh.
     references: (): ProjectReference[] =>
-      query.isSuccess ? (query.data ?? []) : [],
+      query.isPending ? [] : (query.data ?? []),
+    failed: () => !query.isPending && query.isError && !query.data?.length,
+    retry: () => {
+      fireAndForget(
+        query.refetch({ requestPolicy: 'network-only' }),
+        'projects'
+      );
+    },
   };
 }
