@@ -421,7 +421,8 @@ each run.
   each read for `FINISHED_SUB_ROUTINE_RUNS` runs), which accumulate without
   bound. Every read takes at most a budget of rows per path, newest first
   (`SUMMARY_BUDGET`, `LIST_BUDGET`, `RUN_CALL_BUDGET`); the routine and its
-  active sub-routines share the run budget evenly. A summary past its call
+  active sub-routines share the run budget evenly, and Ask AI turns take at
+  most the call budget in all (a summary reads the newest run first). A summary past its call
   or run budget starts later (`shortened`, from the local midnight where
   every call was read); one with more sub-routines than its read covers, a
   list entry past any budget, and a run past its budget are `partial`. Keep

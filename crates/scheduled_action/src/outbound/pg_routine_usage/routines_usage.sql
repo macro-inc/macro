@@ -2,7 +2,7 @@
 -- created included (the routines list). Stamped rows, sub-routines and runs
 -- are read as in routine_usage.sql, per routine and newest first, up to a
 -- budget each: the routine and its sub-routines still to run share its run
--- budget evenly. A routine that ran out of a budget, or has more
+-- budget evenly. Ask AI turns are read up to the call budget per routine. A routine that ran out of a budget, or has more
 -- sub-routines than one read covers, is marked partial: its totals are a
 -- lower bound. A routine with nothing read is left out unless it is
 -- partial.
@@ -106,6 +106,41 @@ WITH asked AS MATERIALIZED (
         ORDER BY r.start_time DESC
         LIMIT m.share + 1
     ) AS r
+), run_lists AS MATERIALIZED (
+    -- Each routine's runs, gathered in one pass over the runs read.
+    SELECT routine_id, array_agg(id) AS ids, array_agg(end_time) AS ends
+    FROM runs
+    GROUP BY routine_id
+), turns AS MATERIALIZED (
+    SELECT run_lists.routine_id, turn.*
+    FROM run_lists
+    CROSS JOIN LATERAL (
+        -- One range of the session index per run, its turns up to 30
+        -- seconds after it ended, stopping at the call budget (any overflow
+        -- makes the routine partial, so the order runs are read in doesn't
+        -- matter); OFFSET 0 keeps the planner from walking that index across
+        -- every session instead.
+        SELECT turn.*
+        FROM unnest(run_lists.ids, run_lists.ends) AS r(id, end_time)
+        CROSS JOIN LATERAL (
+            SELECT u.count_usage, u.agent_api_key_id IS NOT NULL AS own_key,
+                   u.total IS NULL AS unpriced,
+                   COALESCE(u.total::float8,
+                       u.input_tokens::float8 / 1000000.0 * $4
+                       + u.output_tokens::float8 / 1000000.0 * $5
+                       + u.cache_read_input_tokens::float8 / 1000000.0 * $6
+                       + u.cache_write_input_tokens::float8 / 1000000.0 * $7) AS usd,
+                   u.input_tokens, u.output_tokens,
+                   u.cache_read_input_tokens, u.cache_write_input_tokens
+            FROM ai_usage AS u
+            WHERE u.agent_session_id = r.id
+              AND u.created_at >= $3
+              AND u.created_at <= r.end_time + interval '30 seconds'
+              AND u.routine_root_id IS NULL
+            OFFSET 0
+        ) AS turn
+        LIMIT $8 + 1
+    ) AS turn
 ), calls AS (
     SELECT routine_id, FALSE AS turn, count_usage,
            agent_api_key_id IS NOT NULL AS own_key, total IS NULL AS unpriced,
@@ -117,33 +152,13 @@ WITH asked AS MATERIALIZED (
            input_tokens, output_tokens, cache_read_input_tokens, cache_write_input_tokens
     FROM stamped
     UNION ALL
-    SELECT runs.routine_id, TRUE, turn.count_usage, turn.own_key, turn.unpriced, turn.usd,
-           turn.input_tokens, turn.output_tokens,
-           turn.cache_read_input_tokens, turn.cache_write_input_tokens
-    FROM runs
-    -- One range of the session index per run, its turns up to 30 seconds
-    -- after it ended; OFFSET 0 keeps the planner from walking that index
-    -- across every session instead.
-    CROSS JOIN LATERAL (
-        SELECT u.count_usage, u.agent_api_key_id IS NOT NULL AS own_key,
-               u.total IS NULL AS unpriced,
-               COALESCE(u.total::float8,
-                   u.input_tokens::float8 / 1000000.0 * $4
-                   + u.output_tokens::float8 / 1000000.0 * $5
-                   + u.cache_read_input_tokens::float8 / 1000000.0 * $6
-                   + u.cache_write_input_tokens::float8 / 1000000.0 * $7) AS usd,
-               u.input_tokens, u.output_tokens,
-               u.cache_read_input_tokens, u.cache_write_input_tokens
-        FROM ai_usage AS u
-        WHERE u.agent_session_id = runs.id
-          AND u.created_at >= $3
-          AND u.created_at <= runs.end_time + interval '30 seconds'
-          AND u.routine_root_id IS NULL
-        OFFSET 0
-    ) AS turn
+    SELECT routine_id, TRUE, count_usage, own_key, unpriced, usd,
+           input_tokens, output_tokens, cache_read_input_tokens, cache_write_input_tokens
+    FROM turns
 ), sums AS (
     SELECT routine_id,
            COUNT(*) FILTER (WHERE NOT turn) AS stamped_calls,
+           COUNT(*) FILTER (WHERE turn) AS turn_calls,
            COUNT(*) AS calls, SUM(usd) AS usd,
            SUM(usd) FILTER (WHERE count_usage) AS counted_usd,
            SUM(usd) FILTER (WHERE own_key) AS own_key_usd,
@@ -167,7 +182,8 @@ WITH asked AS MATERIALIZED (
     ) AS over
 )
 SELECT asked.id AS "routine_id!",
-       (COALESCE(sums.stamped_calls, 0) > $8 OR ran_out.routine_id IS NOT NULL) AS "partial!",
+       (COALESCE(sums.stamped_calls, 0) > $8 OR COALESCE(sums.turn_calls, 0) > $8
+        OR ran_out.routine_id IS NOT NULL) AS "partial!",
        COALESCE(sums.calls, 0) AS "calls!",
        ROUND(COALESCE(sums.usd, 0) * 1000000)::bigint AS "cost_micros!",
        ROUND(COALESCE(sums.counted_usd, 0) * 1000000)::bigint AS "counted_cost_micros!",
