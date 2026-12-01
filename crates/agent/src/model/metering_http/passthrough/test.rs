@@ -102,3 +102,31 @@ fn an_error_body_is_a_failure_without_usage() {
         UsageEvidence::Missing(UnresolvedReason::UsageNotReported)
     );
 }
+
+#[test]
+fn a_gemini_answer_that_wrote_nothing_still_bills_its_prompt_and_thoughts() {
+    let mut usage = PassthroughUsage::new(WireProtocol::Gemini, None);
+    usage.observe_chunk(
+        b"data: {\"candidates\":[{\"finishReason\":\"MAX_TOKENS\"}],\"usageMetadata\":{\"promptTokenCount\":500,\"cachedContentTokenCount\":200,\"thoughtsTokenCount\":64,\"totalTokenCount\":564},\"responseId\":\"gem_2\"}\n\n",
+    );
+    assert!(usage.finished());
+    assert_eq!(
+        usage.evidence(),
+        UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(300, 0, 200, 0, 64))
+    );
+    assert_eq!(usage.stop_reason(), Some("MAX_TOKENS"));
+}
+
+#[test]
+fn a_blocked_gemini_prompt_ends_the_answer_and_bills_the_prompt() {
+    let mut usage = PassthroughUsage::new(WireProtocol::Gemini, None);
+    usage.observe_chunk(
+        b"data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"},\"usageMetadata\":{\"promptTokenCount\":40,\"totalTokenCount\":40}}\n\n",
+    );
+    assert!(usage.finished());
+    assert_eq!(
+        usage.evidence(),
+        UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(40, 0, 0, 0, 0))
+    );
+    assert_eq!(usage.stop_reason(), Some("SAFETY"));
+}
