@@ -41,6 +41,17 @@ describe('searchOperatorCompletions', () => {
     ]);
   });
 
+  it('offers a kind by the other name it takes that is being typed', () => {
+    expect(inserts('type:mee')).toEqual(['type:meeting']);
+    expect(inserts('type:Ev')).toEqual(['type:event']);
+    expect(inserts('type:e')).toEqual(['type:email', 'type:event']);
+    expect(inserts('type:mai')).toEqual(['type:mail']);
+    expect(inserts('type:cal')).toEqual(['type:call', 'type:calendar']);
+    expect(inserts('type:meetings')).toEqual([]);
+    expect(searchOperatorTypedWhole('type:events', VALUES)).toBe(true);
+    expect(searchOperatorTypedWhole('type:meet', VALUES)).toBe(false);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',

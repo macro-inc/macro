@@ -212,7 +212,8 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
   search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
-  call|folder|agent|calendar` (plurals and the Search view's names too,
+  call|folder|agent|calendar` (plurals, the Search view's names and
+  `event(s)`/`meeting(s)` for calendar too,
   `Kinds::named`) names the kinds (`doc` leaves tasks out through
   `excluded_sub_types`), and Drive's file types (`FileKind`: `pdf`, `md`,
   `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`,
