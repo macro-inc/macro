@@ -8,7 +8,10 @@ import { captureQueryAccount } from '@queries/auth/account-scope';
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { setEmailOutboxSession } from '@queries/email/outbox-session';
 import { setCrmAccessSession } from '@service-storage/crm-access-cache';
-import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
+import {
+  setGraphqlSoupSessionAccount,
+  setGraphqlSoupSessionActive,
+} from '@service-storage/graphql-soup';
 import { createEffect, on } from 'solid-js';
 
 /** Keep session clients and login hints in sync with definitive auth results. */
@@ -41,6 +44,7 @@ export function useSyncLoginCookie() {
         const { value, ...options } = getLoginCookieOptions(authenticated);
         updateCookie('login', value, options);
         syncLoginStorage(authenticated);
+        setGraphqlSoupSessionAccount(accountId || undefined);
         setGraphqlSoupSessionActive(authenticated);
         setEmailOutboxSession(accountId || undefined);
       }

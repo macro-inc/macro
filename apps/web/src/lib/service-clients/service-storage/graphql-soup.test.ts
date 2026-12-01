@@ -66,6 +66,19 @@ const mocks = vi.hoisted(() => {
     connected?: (socket: unknown) => void;
     closed?: (event: unknown) => void;
   }> = [];
+  // The socket identity queries each graphql-ws client was asked to run.
+  const websocketQueries: Array<{
+    query: string;
+    sink: {
+      next: (result: { data?: { user: { id: string } } }) => void;
+      complete: () => void;
+    };
+  }> = [];
+  const websocketTerminations = vi.fn();
+  // The live notification handlers each client's receipt exchange was given.
+  const notificationPatchHandlers: Array<
+    (patch: unknown, span: { error: () => void; setAttr: () => void }) => void
+  > = [];
   const platformFetch = vi.fn();
   const toastFailure = vi.fn();
   return {
@@ -93,6 +106,8 @@ const mocks = vi.hoisted(() => {
     releaseApi: () => releaseApi?.(),
     resetQueue: () => {
       websocketHandlers.length = 0;
+      websocketQueries.length = 0;
+      notificationPatchHandlers.length = 0;
       queuedMutationCount = 0;
       cleanupOrder.length = 0;
       initializationErrorHandler = undefined;
@@ -119,6 +134,9 @@ const mocks = vi.hoisted(() => {
     updatesLiveSince,
     soupSubscription,
     websocketHandlers,
+    websocketQueries,
+    websocketTerminations,
+    notificationPatchHandlers,
     initializeCrmCacheOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
     platformFetch,
@@ -295,7 +313,19 @@ vi.mock('graphql-ws', () => ({
     on?: (typeof mocks.websocketHandlers)[number];
   }) => {
     mocks.websocketHandlers.push(options.on ?? {});
-    return { subscribe: vi.fn(), dispose: vi.fn() };
+    return {
+      subscribe: vi.fn(
+        (
+          payload: { query: string },
+          sink: (typeof mocks.websocketQueries)[number]['sink']
+        ) => {
+          mocks.websocketQueries.push({ query: payload.query, sink });
+          return () => {};
+        }
+      ),
+      terminate: mocks.websocketTerminations,
+      dispose: vi.fn(),
+    };
   },
 }));
 vi.mock('../../queries/optimistic-resolvers', () => ({
@@ -310,7 +340,12 @@ vi.mock('./channel-membership', () => ({
   channelMembershipReceiptExchange: () => ({ kind: 'membership-receipt' }),
 }));
 vi.mock('./graphql-notification-receipt', () => ({
-  notificationReceiptExchange: () => ({ kind: 'notification-receipt' }),
+  notificationReceiptExchange: (
+    onPatch: (typeof mocks.notificationPatchHandlers)[number]
+  ) => {
+    mocks.notificationPatchHandlers.push(onPatch);
+    return { kind: 'notification-receipt' };
+  },
 }));
 vi.mock('./graphql-soup-websocket', () => ({
   publishNotificationPatch: vi.fn(),
@@ -1891,6 +1926,51 @@ describe('GraphQL Soup browser cache session gate', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    ['macro|new@example.com', true],
+    ['macro|old@example.com', false],
+  ])(
+    'holds live notifications until the socket is checked (socket account %s)',
+    async (socketAccount, delivered) => {
+      vi.useFakeTimers();
+      try {
+        const soup = await import('./graphql-soup');
+        const { publishNotificationPatch } = await import(
+          './graphql-soup-websocket'
+        );
+        soup.setGraphqlSoupSessionAccount('macro|new@example.com');
+        soup.getGraphqlSoupClient();
+        mocks.websocketHandlers.at(-1)?.connected?.({});
+        const check = mocks.websocketQueries.at(-1);
+        expect(check?.query).toContain('query SocketViewer');
+
+        const patch = { __typename: 'GraphqlCacheDeletion' };
+        const span = { error: vi.fn(), setAttr: vi.fn() };
+        mocks.notificationPatchHandlers.at(-1)?.(patch, span);
+        expect(span.setAttr).toHaveBeenCalledWith(
+          'notification.identity_gate',
+          'held'
+        );
+        expect(publishNotificationPatch).not.toHaveBeenCalled();
+
+        check?.sink.next({ data: { user: { id: socketAccount } } });
+        check?.sink.complete();
+        await vi.advanceTimersByTimeAsync(0);
+
+        if (delivered) {
+          expect(publishNotificationPatch).toHaveBeenCalledWith(patch, span);
+          expect(mocks.websocketTerminations).not.toHaveBeenCalled();
+        } else {
+          expect(publishNotificationPatch).not.toHaveBeenCalled();
+          expect(mocks.websocketTerminations).toHaveBeenCalledOnce();
+        }
+      } finally {
+        mocks.websocketTerminations.mockReset();
+        vi.useRealTimers();
+      }
+    }
+  );
 
   it('says since when updates reached the cache, as its subscriptions hear the socket', async () => {
     const soup = await import('./graphql-soup');
