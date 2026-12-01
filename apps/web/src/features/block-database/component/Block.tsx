@@ -385,8 +385,10 @@ const Block: Component = () => {
         >
           <MobileDatabaseHeader {...headerProps} />
         </Show>
+        {/* On touch the header floats: start the table controls, and every
+            loading and error state, below it. */}
         <div
-          class="@container/database flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-canvas-base text-ink"
+          class="@container/database flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-canvas-base text-ink touch:pt-(--mobile-content-inset-top) touch:[&>*]:[--mobile-content-inset-top:0px]"
           style={{ '--database-title-column-width': '18rem' }}
         >
           <ErrorBoundary
