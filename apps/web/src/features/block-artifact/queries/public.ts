@@ -8,8 +8,9 @@ import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { storageServiceClient } from '@service-storage/client';
 import type { ArtifactReportDecision } from '@service-storage/generated/schemas/artifactReportDecision';
+import type { ArtifactTeamSettings } from '@service-storage/generated/schemas/artifactTeamSettings';
 import type { ArtifactVisitorViewResponse } from '@service-storage/generated/schemas/artifactVisitorViewResponse';
-import { useMutation, useQuery } from '@tanstack/solid-query';
+import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
@@ -38,72 +39,82 @@ export async function reportArtifact(documentId: string, reason: string) {
   );
 }
 
+function teamSettingsQueryOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: artifactKeys.teamSettings.queryKey,
+    queryFn: async () =>
+      await throwOnErr(() => storageServiceClient.artifacts.teamSettings()),
+    enabled,
+  });
+}
+
 /**
- * Whether the caller's team allows public artifact links. Off when they
- * have no team, or while `enabled` is false.
+ * Whether the caller's team allows public artifact links; read only while
+ * `enabled`.
  */
 export function useArtifactTeamSettings(enabled: Accessor<boolean>) {
   return useQuery(
-    () => ({
-      queryKey: artifactKeys.teamSettings.queryKey,
-      queryFn: async () =>
-        await throwOnErr(() => storageServiceClient.artifacts.teamSettings()),
-      enabled: enabled(),
-    }),
+    () => teamSettingsQueryOptions(enabled()),
     () => queryClient
   );
 }
 
+const updateTeamSettingsOptions = {
+  mutationFn: async (publicLinksEnabled: boolean) =>
+    await throwOnErr(() =>
+      storageServiceClient.artifacts.updateTeamSettings({ publicLinksEnabled })
+    ),
+  onSuccess: (settings: ArtifactTeamSettings) =>
+    queryClient.setQueryData(artifactKeys.teamSettings.queryKey, settings),
+};
+
 /** Turn the team's public artifact links on or off. */
 export function useUpdateArtifactTeamSettings() {
   return useMutation(
-    () => ({
-      mutationFn: async (publicLinksEnabled: boolean) =>
-        await throwOnErr(() =>
-          storageServiceClient.artifacts.updateTeamSettings({
-            publicLinksEnabled,
-          })
-        ),
-      onSuccess: (settings) =>
-        queryClient.setQueryData(artifactKeys.teamSettings.queryKey, settings),
-    }),
+    () => updateTeamSettingsOptions,
     () => queryClient
   );
+}
+
+function reportsQueryOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: artifactKeys.reports.queryKey,
+    queryFn: async () =>
+      (await throwOnErr(() => storageServiceClient.artifacts.reports()))
+        .reports,
+    enabled,
+  });
 }
 
 /** Open reports of the team's public pages, for team admins. */
 export function useArtifactReports(enabled: Accessor<boolean>) {
   return useQuery(
-    () => ({
-      queryKey: artifactKeys.reports.queryKey,
-      queryFn: async () =>
-        (await throwOnErr(() => storageServiceClient.artifacts.reports()))
-          .reports,
-      enabled: enabled(),
-    }),
+    () => reportsQueryOptions(enabled()),
     () => queryClient
   );
 }
 
+const reviewReportsOptions = {
+  mutationFn: async (args: {
+    documentId: string;
+    decision: ArtifactReportDecision;
+  }) =>
+    await throwOnErr(() =>
+      storageServiceClient.artifacts.reviewReports(
+        args.documentId,
+        args.decision
+      )
+    ),
+  onSettled: () =>
+    queryClient.invalidateQueries({
+      queryKey: artifactKeys.reports.queryKey,
+    }),
+};
+
 /** Take a reported page down or keep it, closing its open reports. */
 export function useReviewArtifactReports() {
   return useMutation(
-    () => ({
-      mutationFn: async (args: {
-        documentId: string;
-        decision: ArtifactReportDecision;
-      }) =>
-        await throwOnErr(() =>
-          storageServiceClient.artifacts.reviewReports(
-            args.documentId,
-            args.decision
-          )
-        ),
-      onSettled: () =>
-        queryClient.invalidateQueries({
-          queryKey: artifactKeys.reports.queryKey,
-        }),
-    }),
+    () => reviewReportsOptions,
     () => queryClient
   );
 }
