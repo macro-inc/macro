@@ -2,13 +2,16 @@
 //! (`macro-inc/openbao/<env>`), started by hand. Generated into
 //! `deploy-openbao.yml`.
 //!
-//! No long-lived AWS key: each job exchanges its GitHub OIDC token for a
-//! main-account role from `infra/stacks/openbao-ci`, and the stack's
-//! `openbaoAccount` provider chains from there into the OpenBao account. The
-//! preview job always runs, read-only; `up` waits for it, then for the
-//! `openbao-<env>` GitHub environment's reviewers, and runs only from `main`.
+//! No long-lived AWS key, and no role hop between accounts: each job exchanges
+//! its GitHub OIDC token twice, once for a main-account role from
+//! `infra/stacks/openbao-ci` (the stack's main-account side), and once for a
+//! role in the OpenBao account itself, which trusts only GitHub. They become
+//! the `main` and `openbao` AWS profiles; the stack's `openbaoAccount` provider
+//! reads `openbao`. The preview job always runs, read-only; `up` waits for it,
+//! then for the `openbao-<env>` GitHub environment's reviewers, and runs only
+//! from `main`, with the same stack config the preview showed.
 
-use gh_workflow::expr::typed::{Expr, Str, github, input};
+use gh_workflow::expr::typed::{Expr, StepHandle, Str, always, github, input};
 use gh_workflow::{
     Concurrency, Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow,
     WorkflowDispatch, WorkflowInput,
@@ -26,6 +29,11 @@ const STACK_DIR: &str = "infra/stacks/openbao";
 const MAIN_ACCOUNT_ID: &str = "569036502058";
 const OPENBAO_ACCOUNT_ID: &str = "169344408001";
 const REGION: &str = "us-east-1";
+
+/// The OpenBao-account session, written as the `openbao` profile.
+const OPENBAO_CREDENTIALS: StepHandle<()> = StepHandle::new("openbao-credentials", ());
+/// The main-account session, written as the `main` profile.
+const MAIN_CREDENTIALS: StepHandle<()> = StepHandle::new("main-credentials", ());
 
 /// The `env` input: which stack, `dev` or `prod`.
 fn environment() -> Expr<Str> {
@@ -68,8 +76,8 @@ pub fn deploy_openbao() -> Workflow {
         .add_job("up", up_job())
 }
 
-/// The read-only roles: `openbao-preview-main` here, which may only read and
-/// assume `openbao-preview` in the OpenBao account.
+/// The read-only roles: `openbao-preview` in the OpenBao account and
+/// `openbao-preview-main` here, both trusting this workflow on any branch.
 fn preview_job() -> Job {
     let job = Job::default()
         .name(format!("Preview openbao/{}", environment()))
@@ -77,28 +85,22 @@ fn preview_job() -> Job {
         .timeout_minutes(30u32);
     pulumi_setup(
         job,
+        format!("arn:aws:iam::{OPENBAO_ACCOUNT_ID}:role/openbao-deploy/openbao-preview"),
         format!("arn:aws:iam::{MAIN_ACCOUNT_ID}:role/openbao-ci/openbao-preview-main"),
     )
-    .add_step(
-        pulumi(
-            "Preview",
-            indoc::indoc! {r#"
-            # The stack's `openbaoAccount` provider assumes this role instead
-            # of the deploy role, so the preview stays read-only in both accounts.
-            pulumi preview --stack "macro-inc/openbao/$OPENBAO_ENV" --diff --non-interactive \
-              --config "openbao:deployRoleArn=$OPENBAO_PREVIEW_ROLE_ARN"
+    .add_step(pulumi(
+        "Preview",
+        indoc::indoc! {r#"
+            pulumi preview --stack "macro-inc/openbao/$OPENBAO_ENV" --diff --non-interactive
         "#},
-        )
-        .add_env((
-            "OPENBAO_PREVIEW_ROLE_ARN",
-            format!("arn:aws:iam::{OPENBAO_ACCOUNT_ID}:role/openbao-deploy/openbao-preview"),
-        )),
-    )
+    ))
+    .add_step(forget_credentials())
 }
 
-/// The write roles: `openbao-deploy-main-<env>`, whose OIDC trust names only
-/// the `openbao-<env>` environment, so the environment's reviewers and branch
-/// rule gate every token.
+/// The write roles: `openbao-deploy-<env>` in the OpenBao account and
+/// `openbao-deploy-main-<env>` here. Both trust only the `openbao-<env>`
+/// environment on `main` through this workflow, so the environment's
+/// reviewers and branch rule gate every token.
 fn up_job() -> Job {
     let job = Job::default()
         .name(format!("Deploy openbao/{}", environment()))
@@ -127,6 +129,10 @@ fn up_job() -> Job {
     pulumi_setup(
         job,
         format!(
+            "arn:aws:iam::{OPENBAO_ACCOUNT_ID}:role/openbao-deploy/openbao-deploy-{}",
+            environment()
+        ),
+        format!(
             "arn:aws:iam::{MAIN_ACCOUNT_ID}:role/openbao-ci/openbao-deploy-main-{}",
             environment()
         ),
@@ -137,11 +143,12 @@ fn up_job() -> Job {
         pulumi up --yes --stack "macro-inc/openbao/$OPENBAO_ENV" --diff --non-interactive
     "#},
     ))
+    .add_step(forget_credentials())
 }
 
 /// Checkout, the infra dependencies, Docker (the stack builds the OpenBao
-/// image) and Pulumi, then OIDC credentials for `role`.
-fn pulumi_setup(job: Job, role: String) -> Job {
+/// image) and Pulumi, then one OIDC session per account, written as profiles.
+fn pulumi_setup(job: Job, openbao_role: String, main_role: String) -> Job {
     // Only these jobs mint an OIDC token, so only they ask for one.
     job.permissions(Permissions {
         contents: Some(Level::Read),
@@ -158,13 +165,23 @@ fn pulumi_setup(job: Job, role: String) -> Job {
     )
     .add_step(DockerSetupBuildxAction::new("Set up Docker Buildx"))
     .add_step(PulumiActions::new("Install Pulumi"))
-    .add_step(credentials(role))
+    .add_step(credentials(
+        "Assume the OpenBao-account role",
+        &OPENBAO_CREDENTIALS,
+        openbao_role,
+    ))
+    .add_step(credentials(
+        "Assume the main-account role",
+        &MAIN_CREDENTIALS,
+        main_role,
+    ))
+    .add_step(write_profiles())
 }
 
-/// One hour, the most a chained session gets: the stack's provider assumes
-/// the OpenBao-account role from this one.
-fn credentials(role: String) -> Step<Use> {
-    AwsActionsConfigureAwsCredentials::new("Assume the OpenBao role", REGION)
+/// A session handed back as step outputs only, never as `AWS_*` variables:
+/// with no environment credentials, each provider uses exactly its profile.
+fn credentials(name: &str, handle: &StepHandle<()>, role: String) -> Step<Use> {
+    AwsActionsConfigureAwsCredentials::new(name, REGION)
         .role_to_assume(role)
         .role_session_name(format!(
             "github-openbao-{}-{}",
@@ -172,7 +189,71 @@ fn credentials(role: String) -> Step<Use> {
             github().run_id()
         ))
         .role_duration_seconds(3600)
+        .output_credentials(true)
+        .output_env_credentials(false)
         .step()
+        .id(handle.id())
+}
+
+fn write_profiles() -> Step<Run> {
+    Step::new("Write the AWS profiles")
+        .run(indoc::indoc! {r#"
+            set -euo pipefail
+            umask 077
+            mkdir -p ~/.aws
+            cat > ~/.aws/credentials <<EOF
+            [openbao]
+            aws_access_key_id = $OPENBAO_ACCESS_KEY_ID
+            aws_secret_access_key = $OPENBAO_SECRET_ACCESS_KEY
+            aws_session_token = $OPENBAO_SESSION_TOKEN
+
+            [main]
+            aws_access_key_id = $MAIN_ACCESS_KEY_ID
+            aws_secret_access_key = $MAIN_SECRET_ACCESS_KEY
+            aws_session_token = $MAIN_SESSION_TOKEN
+            EOF
+        "#})
+        .shell("bash")
+        .add_env((
+            "OPENBAO_ACCESS_KEY_ID",
+            AwsActionsConfigureAwsCredentials::aws_access_key_id_output(OPENBAO_CREDENTIALS.id())
+                .read(),
+        ))
+        .add_env((
+            "OPENBAO_SECRET_ACCESS_KEY",
+            AwsActionsConfigureAwsCredentials::aws_secret_access_key_output(
+                OPENBAO_CREDENTIALS.id(),
+            )
+            .read(),
+        ))
+        .add_env((
+            "OPENBAO_SESSION_TOKEN",
+            AwsActionsConfigureAwsCredentials::aws_session_token_output(OPENBAO_CREDENTIALS.id())
+                .read(),
+        ))
+        .add_env((
+            "MAIN_ACCESS_KEY_ID",
+            AwsActionsConfigureAwsCredentials::aws_access_key_id_output(MAIN_CREDENTIALS.id())
+                .read(),
+        ))
+        .add_env((
+            "MAIN_SECRET_ACCESS_KEY",
+            AwsActionsConfigureAwsCredentials::aws_secret_access_key_output(MAIN_CREDENTIALS.id())
+                .read(),
+        ))
+        .add_env((
+            "MAIN_SESSION_TOKEN",
+            AwsActionsConfigureAwsCredentials::aws_session_token_output(MAIN_CREDENTIALS.id())
+                .read(),
+        ))
+}
+
+/// Runs even after a failure, so no session outlives the job on the runner.
+fn forget_credentials() -> Step<Run> {
+    Step::new("Remove the AWS profiles")
+        .run("rm -f ~/.aws/credentials")
+        .shell("bash")
+        .if_condition(always())
 }
 
 fn pulumi(name: &str, script: &str) -> Step<Run> {
@@ -181,6 +262,8 @@ fn pulumi(name: &str, script: &str) -> Step<Run> {
         .shell("bash")
         .working_directory(STACK_DIR)
         .add_env(("OPENBAO_ENV", environment()))
+        // The default provider's profile; `account.ts` names `openbao` itself.
+        .add_env(("AWS_PROFILE", "main"))
         // Only the Pulumi step sees the state token, not the actions before it.
         .add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN))
 }

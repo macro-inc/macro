@@ -12,21 +12,22 @@ OpenBao.
 - `openbao-deploy-main-<env>` trusts only GitHub's token for the
   `openbao-<env>` environment on `main`. It may change exactly the
   main-account resources of the account vault (`vault.ts`) for that
-  environment, with no IAM write but `PassRole` of the Firehose role to Logs,
-  and assume
-  `openbao-deploy/openbao-deploy-<env>` in the OpenBao account, which the
-  `openbao` stack's `openbaoAccount` provider does.
-- `openbao-preview-main` trusts any branch of this repository, reads metadata
-  only, and assumes the read-only `openbao-deploy/openbao-preview`. The
-  workflow points the stack's `openbao:deployRoleArn` at that role for previews.
+  environment, with no IAM write but `PassRole` of the Firehose role to Logs.
+  It can't assume anything in the OpenBao account.
+- `openbao-preview-main` trusts this workflow on any branch and reads
+  metadata only.
 - `openbao-passwords-jwt-sign`, an inline policy on each existing
   `cloud-storage-service-role-<env>` (managed here by role name; the role
   stays `cloud-storage-service`'s): `kms:Sign` (ES256), `kms:GetPublicKey`
   and `kms:DescribeKey` on the key aliased `alias/passwords-jwt-<env>` in the
   OpenBao account. It is the identity half of the grant whose key policy the
   `openbao` stack owns, and it lives here so CI never writes to that role.
-- The OpenBao-account roles are created by hand (account bootstrap, "Deploy
-  roles"); their trust names these role ARNs.
+- The OpenBao-account roles (`openbao-deploy-<env>`, `openbao-preview`) are
+  created by hand (account bootstrap, "Deploy roles") and trust GitHub's OIDC
+  provider in that account with the same claims, never a main-account role:
+  otherwise any main-account administrator could rewrite a role here and walk
+  in. The workflow holds both sessions as the `openbao` and `main` profiles.
+- Every trust also pins `repository_id`.
 
 ## Start here
 

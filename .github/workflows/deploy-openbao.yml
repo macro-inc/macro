@@ -51,26 +51,64 @@ jobs:
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - name: Install Pulumi
         uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
-      - name: Assume the OpenBao role
+      - id: openbao-credentials
+        name: Assume the OpenBao-account role
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::169344408001:role/openbao-deploy/openbao-preview
+          role-session-name: github-openbao-${{ inputs.env }}-${{ github.run_id }}
+          role-duration-seconds: '3600'
+          output-credentials: 'true'
+          output-env-credentials: 'false'
+      - id: main-credentials
+        name: Assume the main-account role
         uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/openbao-ci/openbao-preview-main
           role-session-name: github-openbao-${{ inputs.env }}-${{ github.run_id }}
           role-duration-seconds: '3600'
+          output-credentials: 'true'
+          output-env-credentials: 'false'
+      - name: Write the AWS profiles
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.aws
+          cat > ~/.aws/credentials <<EOF
+          [openbao]
+          aws_access_key_id = $OPENBAO_ACCESS_KEY_ID
+          aws_secret_access_key = $OPENBAO_SECRET_ACCESS_KEY
+          aws_session_token = $OPENBAO_SESSION_TOKEN
+
+          [main]
+          aws_access_key_id = $MAIN_ACCESS_KEY_ID
+          aws_secret_access_key = $MAIN_SECRET_ACCESS_KEY
+          aws_session_token = $MAIN_SESSION_TOKEN
+          EOF
+        shell: bash
+        env:
+          OPENBAO_ACCESS_KEY_ID: ${{ steps.openbao-credentials.outputs.aws-access-key-id }}
+          OPENBAO_SECRET_ACCESS_KEY: ${{ steps.openbao-credentials.outputs.aws-secret-access-key }}
+          OPENBAO_SESSION_TOKEN: ${{ steps.openbao-credentials.outputs.aws-session-token }}
+          MAIN_ACCESS_KEY_ID: ${{ steps.main-credentials.outputs.aws-access-key-id }}
+          MAIN_SECRET_ACCESS_KEY: ${{ steps.main-credentials.outputs.aws-secret-access-key }}
+          MAIN_SESSION_TOKEN: ${{ steps.main-credentials.outputs.aws-session-token }}
       - name: Preview
         run: |
           set -euo pipefail
-          # The stack's `openbaoAccount` provider assumes this role instead
-          # of the deploy role, so the preview stays read-only in both accounts.
-          pulumi preview --stack "macro-inc/openbao/$OPENBAO_ENV" --diff --non-interactive \
-            --config "openbao:deployRoleArn=$OPENBAO_PREVIEW_ROLE_ARN"
+          pulumi preview --stack "macro-inc/openbao/$OPENBAO_ENV" --diff --non-interactive
         shell: bash
         env:
           OPENBAO_ENV: ${{ inputs.env }}
+          AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
-          OPENBAO_PREVIEW_ROLE_ARN: arn:aws:iam::169344408001:role/openbao-deploy/openbao-preview
         working-directory: infra/stacks/openbao
+      - name: Remove the AWS profiles
+        if: always()
+        run: rm -f ~/.aws/credentials
+        shell: bash
   up:
     needs:
       - preview
@@ -114,13 +152,50 @@ jobs:
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - name: Install Pulumi
         uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
-      - name: Assume the OpenBao role
+      - id: openbao-credentials
+        name: Assume the OpenBao-account role
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-${{ inputs.env }}
+          role-session-name: github-openbao-${{ inputs.env }}-${{ github.run_id }}
+          role-duration-seconds: '3600'
+          output-credentials: 'true'
+          output-env-credentials: 'false'
+      - id: main-credentials
+        name: Assume the main-account role
         uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::569036502058:role/openbao-ci/openbao-deploy-main-${{ inputs.env }}
           role-session-name: github-openbao-${{ inputs.env }}-${{ github.run_id }}
           role-duration-seconds: '3600'
+          output-credentials: 'true'
+          output-env-credentials: 'false'
+      - name: Write the AWS profiles
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.aws
+          cat > ~/.aws/credentials <<EOF
+          [openbao]
+          aws_access_key_id = $OPENBAO_ACCESS_KEY_ID
+          aws_secret_access_key = $OPENBAO_SECRET_ACCESS_KEY
+          aws_session_token = $OPENBAO_SESSION_TOKEN
+
+          [main]
+          aws_access_key_id = $MAIN_ACCESS_KEY_ID
+          aws_secret_access_key = $MAIN_SECRET_ACCESS_KEY
+          aws_session_token = $MAIN_SESSION_TOKEN
+          EOF
+        shell: bash
+        env:
+          OPENBAO_ACCESS_KEY_ID: ${{ steps.openbao-credentials.outputs.aws-access-key-id }}
+          OPENBAO_SECRET_ACCESS_KEY: ${{ steps.openbao-credentials.outputs.aws-secret-access-key }}
+          OPENBAO_SESSION_TOKEN: ${{ steps.openbao-credentials.outputs.aws-session-token }}
+          MAIN_ACCESS_KEY_ID: ${{ steps.main-credentials.outputs.aws-access-key-id }}
+          MAIN_SECRET_ACCESS_KEY: ${{ steps.main-credentials.outputs.aws-secret-access-key }}
+          MAIN_SESSION_TOKEN: ${{ steps.main-credentials.outputs.aws-session-token }}
       - name: Deploy
         run: |
           set -euo pipefail
@@ -128,5 +203,10 @@ jobs:
         shell: bash
         env:
           OPENBAO_ENV: ${{ inputs.env }}
+          AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao
+      - name: Remove the AWS profiles
+        if: always()
+        run: rm -f ~/.aws/credentials
+        shell: bash

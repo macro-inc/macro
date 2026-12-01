@@ -20,6 +20,7 @@ describe('deploy roles', () => {
     expect(deployTrustPolicy('dev').Statement[0].Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+        'token.actions.githubusercontent.com:repository_id': '1092407718',
         'token.actions.githubusercontent.com:ref': 'refs/heads/main',
         'token.actions.githubusercontent.com:job_workflow_ref':
           'macro-inc/macro/.github/workflows/deploy-openbao.yml@refs/heads/main',
@@ -32,7 +33,7 @@ describe('deploy roles', () => {
   test('a dev deploy names nothing of prod', () => {
     const text = JSON.stringify(deployPolicy('dev', ZONE_ID));
     expect(text).not.toContain('prod');
-    expect(text).toContain('openbao-deploy/openbao-deploy-dev');
+    expect(text).not.toContain('169344408001:role');
   });
 
   test('hold no IAM permission but passing the Firehose role to Logs', () => {
@@ -64,6 +65,7 @@ describe('preview role', () => {
     expect(PREVIEW_TRUST_POLICY.Statement[0].Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+        'token.actions.githubusercontent.com:repository_id': '1092407718',
       },
       StringLike: {
         'token.actions.githubusercontent.com:sub':
@@ -74,14 +76,14 @@ describe('preview role', () => {
     });
   });
 
-  test('only reads, besides the hop into the read-only OpenBao role', () => {
+  test('only reads, and cannot reach the OpenBao account', () => {
     const writes = actions(previewPolicy()).filter(
       (action) =>
         !/^(ec2:Describe\w+|route53:(Get|List)\w+|logs:Describe\w+|iam:(Get|List)\w+|ecr:GetAuthorizationToken)$/.test(
           action
         )
     );
-    expect(writes).toEqual(['sts:AssumeRole']);
+    expect(writes).toEqual([]);
   });
 });
 

@@ -5,6 +5,8 @@ export const MAIN_ACCOUNT_ID = '569036502058';
 export const OPENBAO_ACCOUNT_ID = '169344408001';
 export const REGION = 'us-east-1';
 export const REPOSITORY = 'macro-inc/macro';
+/** `gh api repos/macro-inc/macro -q .id`; survives a rename or transfer. */
+export const REPOSITORY_ID = '1092407718';
 
 /** Every role here lives under this path. */
 export const ROLE_PATH = '/openbao-ci/';
@@ -35,14 +37,6 @@ export const ENVIRONMENTS: Record<
   },
 };
 
-/** The OpenBao-account role a deploy chains into (account bootstrap §6). */
-export function openbaoDeployRoleArn(environment: OpenBaoEnvironment) {
-  return `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/openbao-deploy/openbao-deploy-${environment}`;
-}
-
-/** The read-only OpenBao-account role a preview chains into. */
-export const OPENBAO_PREVIEW_ROLE_ARN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/openbao-deploy/openbao-preview`;
-
 type Statement = Record<string, unknown>;
 export type PolicyDocument = { Version: '2012-10-17'; Statement: Statement[] };
 
@@ -58,7 +52,11 @@ export function githubTrustPolicy(
   claims: Record<string, string> = {},
   likeClaims: Record<string, string> = {}
 ): PolicyDocument {
-  const exact: Record<string, string> = { aud: 'sts.amazonaws.com', ...claims };
+  const exact: Record<string, string> = {
+    aud: 'sts.amazonaws.com',
+    repository_id: REPOSITORY_ID,
+    ...claims,
+  };
   if (subject.operator === 'StringEquals') {
     exact.sub = subject.value;
   }
@@ -162,26 +160,19 @@ function readStatements(): Statement[] {
   ];
 }
 
-/** `openbao-preview-main`: reads, then the read-only OpenBao-account role. */
+/**
+ * `openbao-preview-main`: reads only. It can't reach the OpenBao account;
+ * the workflow gets the read-only role there through GitHub OIDC directly.
+ */
 export function previewPolicy(): PolicyDocument {
-  return {
-    Version: '2012-10-17',
-    Statement: [
-      {
-        Sid: 'AssumeOpenBaoPreview',
-        Effect: 'Allow',
-        Action: 'sts:AssumeRole',
-        Resource: OPENBAO_PREVIEW_ROLE_ARN,
-      },
-      ...readStatements(),
-    ],
-  };
+  return { Version: '2012-10-17', Statement: readStatements() };
 }
 
 /**
  * `openbao-deploy-main-<env>`: exactly the main-account resources the
- * openbao stack manages for this environment, plus the hop into its
- * OpenBao-account role. Everything it creates in EC2 carries the stack's
+ * openbao stack manages for this environment, and nothing in the OpenBao
+ * account: the roles there trust GitHub, not this role, so a main-account
+ * administrator who rewrites this role still can't enter that account. Everything it creates in EC2 carries the stack's
  * `project` and `environment` tags, and only tagged resources can change.
  * It holds no IAM write but `PassRole` of the Firehose role to Logs: in
  * particular nothing on the document storage role, whose signing statement
@@ -203,12 +194,6 @@ export function deployPolicy(
   return {
     Version: '2012-10-17',
     Statement: [
-      {
-        Sid: 'AssumeOpenBaoDeploy',
-        Effect: 'Allow',
-        Action: 'sts:AssumeRole',
-        Resource: openbaoDeployRoleArn(environment),
-      },
       ...readStatements(),
       // The vault's name and the certificate's validation records under it.
       {

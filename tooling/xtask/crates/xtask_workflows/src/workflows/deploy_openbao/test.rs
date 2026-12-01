@@ -5,14 +5,23 @@ fn workflow() -> serde_yaml::Value {
     serde_yaml::from_str(&yaml).expect("parse")
 }
 
-fn role_to_assume(job: &serde_yaml::Value) -> String {
+fn roles_to_assume(job: &serde_yaml::Value) -> Vec<String> {
     job["steps"]
         .as_sequence()
         .expect("steps")
         .iter()
-        .find_map(|step| step["with"]["role-to-assume"].as_str())
-        .expect("an OIDC credentials step")
-        .to_owned()
+        .filter_map(|step| step["with"]["role-to-assume"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn step<'a>(job: &'a serde_yaml::Value, name: &str) -> &'a serde_yaml::Value {
+    job["steps"]
+        .as_sequence()
+        .expect("steps")
+        .iter()
+        .find(|step| step["name"].as_str() == Some(name))
+        .unwrap_or_else(|| panic!("no step `{name}`"))
 }
 
 #[test]
@@ -47,26 +56,49 @@ fn started_by_hand_with_oidc_and_no_aws_key() {
 }
 
 #[test]
-fn preview_assumes_the_read_only_roles() {
+fn preview_assumes_the_read_only_role_in_each_account_and_keeps_the_stack_config() {
     let root = workflow();
     let preview = &root["jobs"]["preview"];
     assert!(preview["environment"].is_null());
     assert_eq!(
-        role_to_assume(preview),
-        "arn:aws:iam::569036502058:role/openbao-ci/openbao-preview-main"
+        roles_to_assume(preview),
+        vec![
+            "arn:aws:iam::169344408001:role/openbao-deploy/openbao-preview",
+            "arn:aws:iam::569036502058:role/openbao-ci/openbao-preview-main",
+        ]
     );
-    let script = preview["steps"]
-        .as_sequence()
-        .expect("steps")
-        .iter()
-        .find(|step| step["name"].as_str() == Some("Preview"))
-        .expect("preview step");
+    let run = step(preview, "Preview")["run"].as_str().expect("run");
     assert!(
-        script["run"]
-            .as_str()
-            .is_some_and(|run| run.contains("openbao:deployRoleArn=$OPENBAO_PREVIEW_ROLE_ARN")),
-        "the OpenBao-account side of a preview uses the read-only role"
+        !run.contains("--config"),
+        "a preview shows the plan `up` applies, with the same config"
     );
+}
+
+#[test]
+fn sessions_reach_pulumi_only_as_profiles_and_are_removed() {
+    let root = workflow();
+    for job in ["preview", "up"] {
+        let job = &root["jobs"][job];
+        for name in [
+            "Assume the OpenBao-account role",
+            "Assume the main-account role",
+        ] {
+            let with = &step(job, name)["with"];
+            assert_eq!(with["output-credentials"].as_str(), Some("true"));
+            assert_eq!(with["output-env-credentials"].as_str(), Some("false"));
+        }
+        let pulumi = job["steps"]
+            .as_sequence()
+            .expect("steps")
+            .iter()
+            .find(|step| step["env"]["PULUMI_ACCESS_TOKEN"].is_string())
+            .expect("the Pulumi step");
+        assert_eq!(pulumi["env"]["AWS_PROFILE"].as_str(), Some("main"));
+        assert_eq!(
+            step(job, "Remove the AWS profiles")["if"].as_str(),
+            Some("always()")
+        );
+    }
 }
 
 #[test]
@@ -84,8 +116,11 @@ fn up_waits_for_the_preview_and_the_environment_and_never_cancels() {
         Some(false)
     );
     assert_eq!(
-        role_to_assume(up),
-        "arn:aws:iam::569036502058:role/openbao-ci/openbao-deploy-main-${{ inputs.env }}"
+        roles_to_assume(up),
+        vec![
+            "arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-${{ inputs.env }}",
+            "arn:aws:iam::569036502058:role/openbao-ci/openbao-deploy-main-${{ inputs.env }}",
+        ]
     );
     assert_eq!(
         up["steps"][0]["name"].as_str(),
