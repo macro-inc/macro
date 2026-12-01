@@ -123,7 +123,6 @@ fn declarations_later_phases_enforce_are_refused_until_then() {
         Err(ArtifactError::NotYetSupported(_))
     ));
 
-
     input.declares = Declares {
         model_calls: true,
         ..Declares::default()

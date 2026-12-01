@@ -2232,20 +2232,22 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
     let artifacts_state = artifacts::inbound::axum_router::ArtifactsRouterState {
-        service: Arc::new(artifacts::domain::service::ArtifactService::new(
-            artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
-            artifacts::outbound::s3_objects::S3ArtifactObjects::new(
-                macro_aws_config::s3_client().await,
-                config.document_storage_bucket.to_string(),
-            ),
-            artifact_documents.clone(),
-            artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
-            artifacts::domain::token::ContentTokens::new(
-                config.document_permission_jwt.as_ref().as_bytes(),
-            ),
-            crate::outbound::artifacts::content_origins(config.environment)?,
-        )
-        .with_version_listener(shared_reads_service)),
+        service: Arc::new(
+            artifacts::domain::service::ArtifactService::new(
+                artifacts::outbound::pg_versions::PgArtifactVersions::new(db.clone()),
+                artifacts::outbound::s3_objects::S3ArtifactObjects::new(
+                    macro_aws_config::s3_client().await,
+                    config.document_storage_bucket.to_string(),
+                ),
+                artifact_documents.clone(),
+                artifacts::outbound::flagged_rollout::FlaggedArtifacts(flags.clone()),
+                artifacts::domain::token::ContentTokens::new(
+                    config.document_permission_jwt.as_ref().as_bytes(),
+                ),
+                crate::outbound::artifacts::content_origins(config.environment)?,
+            )
+            .with_version_listener(shared_reads_service),
+        ),
         documents: Arc::new(artifact_documents),
         access_service: entity_access_service.clone(),
         authorization_state: authorization_state.clone(),

@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use artifacts::domain::error::ArtifactError;
 use artifacts::domain::shared_reads::models::{Answer, QueryRun, QueryTarget};
-use artifacts::domain::shared_reads::ports::{
-    SharedQueries, SharedReadNotices, SharedReadPeople,
-};
+use artifacts::domain::shared_reads::ports::{SharedQueries, SharedReadNotices, SharedReadPeople};
 use databases::domain::models::{DatabaseError, DatabaseId, QueryId, SavedQueryError, Viewer};
 use databases::domain::ports::{DatabaseMetadataReads, DatabasesService};
 use databases::domain::receipt::database_receipt;
@@ -53,7 +51,9 @@ fn viewer(user: &MacroUserIdStr<'static>) -> Viewer {
 fn refused(error: &AccessError) -> bool {
     matches!(
         error,
-        AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_) | AccessError::NotFound(_)
+        AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_)
+            | AccessError::NotFound(_)
     )
 }
 

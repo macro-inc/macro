@@ -57,7 +57,10 @@ async fn approving_again_replaces_the_live_grant_and_keeps_the_old_row(pool: PgP
     let second = grant("quotas", true);
     store.approve(&second, &stored(9), None).await.unwrap();
 
-    assert_eq!(store.live_grants(DOCUMENT).await.unwrap(), vec![second.clone()]);
+    assert_eq!(
+        store.live_grants(DOCUMENT).await.unwrap(),
+        vec![second.clone()]
+    );
     assert_eq!(store.answer(first.id).await.unwrap(), None);
     assert_eq!(store.answer(second.id).await.unwrap(), Some(stored(9)));
     let reasons = sqlx::query_scalar!(
@@ -131,10 +134,7 @@ async fn a_database_change_makes_its_kept_up_to_date_reads_due(pool: PgPool) {
 
     assert_eq!(store.database_changed(SALES, now()).await.unwrap(), 1);
     assert_eq!(store.database_changed(SALES, now()).await.unwrap(), 0);
-    assert_eq!(
-        store.database_changed(Uuid::nil(), now()).await.unwrap(),
-        0
-    );
+    assert_eq!(store.database_changed(Uuid::nil(), now()).await.unwrap(), 0);
     let lease = now() + chrono::TimeDelta::minutes(2);
     assert_eq!(store.claim_due(now(), lease, 10).await.unwrap(), vec![live]);
 }
@@ -163,11 +163,5 @@ async fn a_deleted_database_stops_its_reads_and_lists_no_artifacts(pool: PgPool)
     assert_eq!(store.database_deleted(SALES, now()).await.unwrap(), 2);
     assert!(store.live_grants(DOCUMENT).await.unwrap().is_empty());
     assert!(store.exposing(SALES).await.unwrap().is_empty());
-    assert!(
-        store
-            .claim_due(now(), now(), 10)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(store.claim_due(now(), now(), 10).await.unwrap().is_empty());
 }
