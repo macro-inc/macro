@@ -578,13 +578,14 @@ pub fn transition(
             next.macrod_connected = true;
             next.macrod_misses = 0;
             let recovered = recover(state, &mut next, SignOfLife::MacrodConnected);
-            // An agent's credentials are handed over only once its
-            // computer is paid for: a charging one waits for the charge, and
-            // one that gave up waits for a retry or a recovery.
+            // An agent's credentials are handed over as soon as macrod is
+            // there, without waiting for a charge still settling: a decline
+            // takes the agent back (its keys revoked) and releases the
+            // computer, as a failed purchase does. One that gave up waits
+            // for a retry or a recovery.
             if state.awaiting_agent
                 && (recovered || !state.macrod_connected)
                 && !gave_up(&next.phase)
-                && !state.billing.is_charging()
             {
                 deliver_agent(&mut effects, now);
             }
@@ -748,11 +749,7 @@ pub fn transition(
         Event::AgentDelivered => {}
 
         Event::AgentRedeliver => {
-            if state.awaiting_agent
-                && state.macrod_connected
-                && !gave_up(&state.phase)
-                && !state.billing.is_charging()
-            {
+            if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
                 effects.push(Effect::DeliverAgent);
                 effects.push(Effect::ScheduleTimer {
                     kind: TimerKind::AgentRedeliver,

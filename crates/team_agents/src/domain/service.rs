@@ -264,6 +264,9 @@ struct Undo {
     account: Option<MacroUserIdStr<'static>>,
     joined_team: bool,
     repo: bool,
+    /// The purchase started: its computer may have been handed the agent's
+    /// credentials (key, mailbox) before the charge settled.
+    credentials: bool,
 }
 
 impl<
@@ -331,6 +334,12 @@ where
         let Some(agent) = &undo.account else {
             return;
         };
+        if undo.credentials {
+            let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
+                tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
+            });
+            self.release_mailbox(agent).await;
+        }
         if undo.repo {
             let _ = self.repos.delete(agent).await.inspect_err(|error| {
                 tracing::error!(error = ?error, "could not delete a partly invited agent's repository");
@@ -478,6 +487,10 @@ where
             size: request.size,
             name: request.name.clone(),
         };
+        // The computer is handed the agent's credentials as soon as it
+        // connects, without waiting for the charge, so a declined charge
+        // must revoke them too.
+        undo.credentials = true;
         let computer_id = match self.computers.purchase(purchase).await {
             Ok(computer_id) => computer_id,
             Err(error) => {
@@ -514,6 +527,24 @@ where
         };
         tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
         Ok(agent)
+    }
+
+    /// Whether the agent's computer was released, e.g. by a declined charge
+    /// after its agent was handed over; it must get no credentials.
+    async fn released(
+        &self,
+        team_id: Uuid,
+        computer_id: ComputerId,
+    ) -> Result<bool, AgentEnrollmentError> {
+        let state = self
+            .computers
+            .state(team_id, computer_id)
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "could not read the agent's computer");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+        Ok(state == ComputerState::Released)
     }
 
     async fn team_agent(&self, record: TeamAgentRecord) -> Result<TeamAgent, TeamAgentError> {
@@ -817,12 +848,26 @@ where
             return Ok(None);
         }
 
+        // The agent is handed over before its purchase's charge settles, so
+        // a computer released meanwhile (a declined charge) gets nothing.
+        if self.released(record.team_id, computer_id).await? {
+            return Ok(None);
+        }
         // Each guest creation gets fresh credentials; the previous ones stop
         // working, so a lost earlier guest can no longer act as the agent.
         let api_key = self.api_keys.mint(&agent).await.map_err(|error| {
             tracing::error!(error = ?error, "could not mint the agent's API key");
             AgentEnrollmentError::IssuanceFailed
         })?;
+        // A decline that released the computer while the key was minted may
+        // have revoked the agent's keys before this one existed: revoke it.
+        if self.released(record.team_id, computer_id).await? {
+            self.api_keys.revoke_all(&agent).await.map_err(|error| {
+                tracing::error!(error = ?error, "could not revoke a released computer's agent key");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+            return Ok(None);
+        }
         let repo = self
             .repos
             .create(&agent, record.team_id, &record.persona_seed)

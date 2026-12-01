@@ -394,7 +394,7 @@ fn a_second_failed_first_start_while_charging_fences_the_charge_for_a_refund() {
 }
 
 #[test]
-fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
+fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_at_once() {
     let state = ComputerState {
         awaiting_agent: true,
         ..charging(Phase::Booting)
@@ -403,7 +403,21 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
     let (connected, effects) = transition(&state, &Event::MacrodConnected, context(true)).unwrap();
     assert!(connected.macrod_connected);
     assert_eq!(connected.phase, Phase::Running);
-    assert_eq!(effects, vec![], "no credentials before the charge settles");
+    assert_eq!(
+        effects,
+        vec![
+            Effect::DeliverAgent,
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentStartDue,
+                at: now() + AGENT_START_DEADLINE,
+            },
+            Effect::ScheduleTimer {
+                kind: TimerKind::AgentRedeliver,
+                at: now() + AGENT_REDELIVERY,
+            },
+        ],
+        "the charge settling doesn't hold the agent back"
+    );
 
     let (paid, effects) = transition(
         &connected,
@@ -419,20 +433,66 @@ fn an_agent_connecting_before_its_charge_settles_gets_its_credentials_after() {
             subscription_item: item()
         }
     );
+    assert_eq!(effects, vec![], "the agent was already handed over");
+}
+
+#[test]
+fn an_agent_still_waiting_is_redelivered_while_its_charge_settles() {
+    let state = ComputerState {
+        awaiting_agent: true,
+        macrod_connected: true,
+        ..charging(Phase::Running)
+    };
+
+    let (_, effects) = transition(&state, &Event::AgentRedeliver, context(true)).unwrap();
     assert_eq!(
         effects,
         vec![
             Effect::DeliverAgent,
-            Effect::ScheduleTimer {
-                kind: TimerKind::AgentStartDue,
-                at: now() + AGENT_START_DEADLINE,
-            },
             Effect::ScheduleTimer {
                 kind: TimerKind::AgentRedeliver,
                 at: now() + AGENT_REDELIVERY,
             },
         ]
     );
+}
+
+#[test]
+fn a_decline_after_the_agent_was_handed_over_releases_the_computer() {
+    let state = ComputerState {
+        awaiting_agent: true,
+        ..charging(Phase::Booting)
+    };
+    let (connected, _) = transition(&state, &Event::MacrodConnected, context(true)).unwrap();
+
+    let (declined, effects) = transition(
+        &connected,
+        &Event::ChargeFailed {
+            seen: DeclineSeen::ByBuyer,
+        },
+        context(true),
+    )
+    .unwrap();
+    assert_eq!(declined.phase, Phase::Destroying);
+    assert_eq!(declined.failure, Some(Failure::Payment));
+    assert!(!declined.awaiting_agent);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::DeliverAgent)),
+        "nothing more is handed over"
+    );
+    // The buyer's request takes the agent back (its keys revoked); a decline
+    // found later queues the take-back here.
+    let (_, later) = transition(
+        &connected,
+        &Event::ChargeFailed {
+            seen: DeclineSeen::Later,
+        },
+        context(true),
+    )
+    .unwrap();
+    assert!(later.contains(&Effect::UndoAgentInvite));
 }
 
 #[test]

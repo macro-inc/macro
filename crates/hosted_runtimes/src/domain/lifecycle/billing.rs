@@ -5,8 +5,7 @@ use chrono::{DateTime, Utc};
 
 use super::{
     Billing, BillingPolicy, Charger, ComputerState, Context, DeclineSeen, Effect, Event, Failure,
-    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, deliver_agent, destroy,
-    gave_up, power_down,
+    HostId, LandedCharge, Phase, Power, Rejected, SetupOutcome, TimerKind, destroy, power_down,
 };
 
 /// Apply a billing or charging event to `next`. [`super::transition`] sends
@@ -168,14 +167,11 @@ pub(super) fn transition(
 
         Event::ChargeSucceeded { subscription_item } => {
             if state.billing.is_charging() {
+                // The agent was handed over when macrod connected; the charge
+                // never holds it back.
                 next.billing = Billing::Active {
                     subscription_item: subscription_item.clone(),
                 };
-                // macrod connected before the charge settled: hand the agent
-                // over now.
-                if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
-                    deliver_agent(effects, now);
-                }
             }
         }
 
