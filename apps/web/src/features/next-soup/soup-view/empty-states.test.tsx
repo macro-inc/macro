@@ -12,17 +12,18 @@ const LOOKUP: SearchOperatorLookup = {
   userId: 'macro|me@example.com',
   tags: () => [],
   inboxes: () => [],
-  channels: (name) => (name.toLowerCase() === 'battlefield' ? ['c1'] : []),
+  channels: (name) => (name.toLowerCase() === 'launchpad' ? ['c1'] : []),
 };
 const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
   tags: [],
   inboxes: [],
-  channels: [{ id: 'c1', name: 'battlefield' }],
+  channels: [{ id: 'c1', name: 'launchpad' }],
 };
 const view = vi.hoisted(() => ({
   text: '',
   awaiting: false,
+  people: undefined as SearchOperatorValues['people'] | undefined,
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
 }));
@@ -62,12 +63,16 @@ vi.mock('./soup-view-context', () => ({
   }),
 }));
 vi.mock('./filters-bar/search-operator-values', () => ({
-  createSearchOperatorValues: () => () => VALUES,
+  createSearchOperatorValues: () => () => ({
+    ...VALUES,
+    people: view.people ?? VALUES.people,
+  }),
 }));
 
 beforeEach(() => {
   view.text = '';
   view.awaiting = false;
+  view.people = undefined;
   view.setSearchText.mockReset();
   view.focusSearchField.mockReset();
 });
@@ -119,15 +124,15 @@ describe('Search with nothing found', () => {
   });
 
   it('names the channel that matched nothing and searches the closest', () => {
-    view.text = 'budget in:#battle';
+    view.text = 'budget in:#launch';
     render(() => <EmptyState listView="search" search />);
     expect(screen.getByRole('status').textContent).toContain(
-      'No channel named “battle”.'
+      'No channel named “launch”.'
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Did you mean #battlefield?' })
+      screen.getByRole('button', { name: 'Did you mean #launchpad?' })
     );
-    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#battlefield');
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
     expect(view.focusSearchField).toHaveBeenCalled();
   });
 
@@ -136,7 +141,7 @@ describe('Search with nothing found', () => {
     view.awaiting = true;
     render(() => <EmptyState listView="search" search />);
     expect(screen.getByRole('status').textContent).toContain(
-      'No person named “pine”.'
+      '“pine” isn’t an address.'
     );
     fireEvent.click(
       screen.getByRole('button', { name: 'Did you mean Pine Martin?' })
@@ -145,4 +150,15 @@ describe('Search with nothing found', () => {
       'assignee:pine.martin@example.com'
     );
   });
+});
+
+it('says no person is named that when nobody matches', () => {
+  view.text = 'assignee:pine';
+  view.awaiting = true;
+  view.people = [];
+  render(() => <EmptyState listView="search" search />);
+  expect(screen.getByRole('status').textContent).toContain(
+    'No person named “pine”.'
+  );
+  expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
 });

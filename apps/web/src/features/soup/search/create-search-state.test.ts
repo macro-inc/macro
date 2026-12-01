@@ -235,3 +235,35 @@ it('keeps the rows a search has through its refetch, and one that fails, only wh
     dispose();
   }
 });
+
+it('drops the kept rows once the field is cleared, though the next query is typed within the debounce', () => {
+  setQuery({ isSuccess: false, isFetching: false, data: [] });
+  const [text, setText] = createSignal('');
+  let state: ReturnType<typeof createSearchState> | undefined;
+  const dispose = createRoot((dispose) => {
+    state = createSearchState({
+      surface: () => 'search',
+      text,
+      disableLocalSearch: () => true,
+      keepRowsWhileSearching: () => true,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    });
+    return dispose;
+  });
+  const shown = () => state?.data().map((entity) => entity.id) ?? [];
+
+  setText('birds');
+  vi.advanceTimersByTime(300);
+  land(3);
+  expect(shown()).toEqual(['0', '1', '2']);
+
+  setText('');
+  vi.advanceTimersByTime(100);
+  setText('invoices');
+  vi.advanceTimersByTime(50);
+  expect(shown()).toEqual([]);
+  dispose();
+});

@@ -16,7 +16,7 @@ const LOOKUP: SearchOperatorLookup = {
       : [],
   inboxes: (address) =>
     address.toLowerCase() === 'me@example.com' ? ['inbox-1'] : [],
-  channels: (name) => (name.toLowerCase() === 'battlefield' ? ['c1'] : []),
+  channels: (name) => (name.toLowerCase() === 'launchpad' ? ['c1'] : []),
 };
 
 describe('unmatchedSearchOperator', () => {
@@ -27,9 +27,9 @@ describe('unmatchedSearchOperator', () => {
       start: 0,
       end: 18,
     });
-    expect(unmatchedSearchOperator('budget in:#battle', LOOKUP)).toEqual({
+    expect(unmatchedSearchOperator('budget in:#launch', LOOKUP)).toEqual({
       kind: 'channel',
-      name: 'battle',
+      name: 'launch',
       start: 7,
       end: 17,
     });
@@ -44,7 +44,7 @@ describe('unmatchedSearchOperator', () => {
   it('names nothing when every operator reaches something', () => {
     expect(
       unmatchedSearchOperator(
-        'tag:Finance in:#battlefield assignee:me inbox:me@example.com budget',
+        'tag:Finance in:#launchpad assignee:me inbox:me@example.com budget',
         LOOKUP
       )
     ).toBeUndefined();
@@ -76,11 +76,11 @@ describe('unmatchedSearchOperator', () => {
 
 describe('closestName', () => {
   it('offers a name it starts, then one holding it, then one a letter off', () => {
-    expect(closestName('battle', ['general', 'battlefield'])).toBe(
-      'battlefield'
+    expect(closestName('launch', ['general', 'launchpad'])).toBe(
+      'launchpad'
     );
-    expect(closestName('field', ['general', 'battlefield'])).toBe(
-      'battlefield'
+    expect(closestName('pad', ['general', 'launchpad'])).toBe(
+      'launchpad'
     );
     expect(closestName('finanse', ['Finance', 'Legal'])).toBe('Finance');
     expect(closestName('nonexistenttag', ['Finance', 'Legal'])).toBeUndefined();
@@ -108,7 +108,7 @@ const VALUES: SearchOperatorValues = {
   inboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'general' },
-    { id: 'c2', name: 'battle plans' },
+    { id: 'c2', name: 'launch plans' },
   ],
 };
 
@@ -119,9 +119,9 @@ describe('searchOperatorFix', () => {
   };
 
   it('writes the closest known name over the one that reaches nothing', () => {
-    expect(fix('budget in:#battle')).toEqual({
-      label: '#battle plans',
-      text: 'budget in:#"battle plans"',
+    expect(fix('budget in:#launch')).toEqual({
+      label: '#launch plans',
+      text: 'budget in:#"launch plans"',
     });
     expect(fix('tag:finanse q3')).toEqual({
       label: 'Finance',

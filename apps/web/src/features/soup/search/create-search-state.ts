@@ -175,7 +175,9 @@ export function createSearchState(options: CreateSearchStateOptions) {
   });
 
   const serviceSearchResults = createMemo<EntityData[]>((previous) => {
-    if (isServiceDisabled()) return [];
+    // A cleared field drops what it kept, even while the debounce still
+    // holds the old query.
+    if (!isSearching() || isServiceDisabled()) return [];
 
     if (options.keepRowsWhileSearching?.()) {
       // Until the next search has rows of its own, the last ones stay; rows

@@ -1,4 +1,5 @@
 import { DOCS_BASE } from '@app/constants/docs-links';
+import { t } from '@app/lib/i18n';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { EmptyStatePanel } from '@ui';
 import { createMemo } from 'solid-js';
@@ -10,9 +11,6 @@ import {
 } from '../core/search-unmatched';
 import { createSearchOperatorValues } from './filters-bar/search-operator-values';
 import { useSoupView } from './soup-view-context';
-
-const SEARCH_HINT =
-  'Search across messages, documents, tasks, and more. Try a different query or broaden your filters.';
 
 /**
  * What the Search view shows when a typed search lists nothing: what was
@@ -43,18 +41,28 @@ export function SearchEmptyState() {
 
   const description = () => {
     const operator = unmatched();
-    if (operator) return `No ${operator.kind} named “${operator.name}”.`;
-    if (!soup.searchAwaitingInput()) return SEARCH_HINT;
+    if (operator) {
+      const name = operator.name;
+      return (
+        match(operator.kind)
+          .with('tag', () => t('searchResults.noTagNamed', { name }))
+          .with('channel', () => t('searchResults.noChannelNamed', { name }))
+          .with('inbox', () => t('searchResults.noInboxNamed', { name }))
+          // A person is named by address; a name with people to pick from is
+          // not a missing person.
+          .with('person', () =>
+            fix()
+              ? t('searchResults.notAnAddress', { name })
+              : t('searchResults.noPersonNamed', { name })
+          )
+          .exhaustive()
+      );
+    }
+    if (!soup.searchAwaitingInput()) return t('searchResults.noResultsHint');
     return match(searchWaitReason(soup.searchText(), soup.searchBindings()))
-      .with(
-        'left-out',
-        () => 'Words after a minus are left out. Add a word to search for.'
-      )
-      .with('sender', () => 'A search by sender needs a word to search for.')
-      .with(
-        'unfinished',
-        () => 'Finish the filter, or add a word to search for.'
-      )
+      .with('left-out', () => t('searchResults.waitsLeftOut'))
+      .with('sender', () => t('searchResults.waitsSender'))
+      .with('unfinished', () => t('searchResults.waitsUnfinished'))
       .exhaustive();
   };
 
@@ -62,7 +70,7 @@ export function SearchEmptyState() {
     const found = fix();
     if (!found) return undefined;
     return {
-      label: `Did you mean ${found.label}?`,
+      label: t('searchResults.didYouMean', { name: found.label }),
       onClick: () => {
         soup.setSearchText(found.text);
         soup.focusSearchField();
@@ -74,7 +82,9 @@ export function SearchEmptyState() {
     <EmptyStatePanel
       centered
       graphic={EmptyStateNoSearchMatchGraphic}
-      title={`No results for "${soup.searchText().trim()}"`}
+      title={t('searchResults.noResultsFor', {
+        query: soup.searchText().trim(),
+      })}
       description={description()}
       primaryAction={fixAction()}
       documentationUrl={`${DOCS_BASE}/product/search`}
