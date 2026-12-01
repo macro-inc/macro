@@ -5,7 +5,8 @@
 Artifacts: HTML pages an agent writes and saves as Macro documents (file type
 `artifact`). This crate owns their immutable versions, their files, the
 content token and the content domain that serves each page from an origin of
-its own inside Macro's frame document. Hosted by
+its own inside Macro's frame document, and the runtime's server side: a
+page's credential, viewer consent and rail pins. Hosted by
 `services/document_storage_service`; the web block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
@@ -19,13 +20,22 @@ its own inside Macro's frame document. Hosted by
 - `src/domain/policy.rs` + `src/domain/origins.rs`: the content domain's
   headers, hosts and the runtime injection.
 - `src/domain/assets/`: Macro's own code on the content domain: the runtime
-  stub (`runtime-<n>.js`) and the frame document.
+  stub (`runtime-1.js`; runtime 2 is `code_mode_assets::ARTIFACT_RUNTIME`,
+  built from `packages/code-mode-sdk/src/artifact-runtime.ts`) and the frame
+  document, which stamps each page message with the person's gesture.
 - `src/inbound/content_router.rs`: every request on a content host.
+- `src/domain/runtime_service.rs` (`ArtifactRuntimeApi` in
+  `runtime_api.rs`, ports in `runtime_ports.rs`): the page credential,
+  consent and rail pins; `src/inbound/runtime_router.rs` their routes.
 
 ## Scope
 
-- Owns: `artifact_versions`, files under `artifacts/<document_id>/` in the
+- Owns: `artifact_versions`, `artifact_viewer_consents`,
+  `artifact_rail_pins`, files under `artifacts/<document_id>/` in the
   document bucket, `/artifacts` routes, the content domain.
+- Not here: performing a page's requests → the web app's
+  `features/block-artifact/bridge`; signing credentials → the authentication
+  service (`AuthServiceClient::issue_artifact_credential`).
 - Not here: the artifact document, its sharing and its creation activity →
   `crates/documents` (`DocumentCreator::create_artifact`, the link-share gate
   in `edit_document`); channel grants → `crates/channels`
@@ -34,15 +44,17 @@ its own inside Macro's frame document. Hosted by
 ## Boundaries
 
 - Depends on: `entity_access` receipts, `model_owner::CreationPrincipal`,
-  `feature_flags` (`enable-artifacts`).
+  `feature_flags` (`enable-artifacts`), `rate_limit` (credentials per artifact
+  and viewer), `code_mode_assets` (runtime 2).
 - Used by: `services/document_storage_service` (its only host; its
   `outbound/artifacts.rs` adapts the documents domain to `ArtifactDocuments`).
 
 ## Recipes
 
 - A new runtime contract: a `RuntimeVersion` variant →
-  `domain/assets/runtime-<n>.js` → `assets::runtime_script`; never change a
-  shipped contract's script in a way old pages would notice.
+  `domain/assets/runtime-<n>.js` (or a generated bundle) →
+  `assets::runtime_script`; never change a shipped contract's script in a way
+  old pages would notice. Runtime 2 follows the SDK, which only adds.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 
@@ -58,4 +70,10 @@ its own inside Macro's frame document. Hosted by
 - Never serve an artifact's bytes as a page from an API origin; the files
   route returns JSON.
 - The frame script's sandbox string must equal `PAGE_SANDBOX`; a test holds it.
-- Never record a content token: spans carry the viewer hash.
+- Never record a content token: spans carry the viewer hash. Never record or
+  log a page credential (`IssuedCredential`'s `Debug` redacts it).
+- Every runtime route refuses scoped credentials, internal callers and
+  programs: a page must never get a credential, grant consent or pin for
+  itself. Keep `person_in_app` on any route added there.
+- A new POST read in `agent_correlation::scope::POST_READS` also goes in the
+  web bridge's `post-reads.json`; `domain/assets/test.rs` fails otherwise.

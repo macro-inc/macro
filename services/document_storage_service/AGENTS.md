@@ -17,7 +17,8 @@ threads, pins, recents, notifications, folders, activity.
   `serve_artifact_content_by_host` in `src/api.rs` sends every request for the
   artifact content host (`ArtifactContentUrl`) to its content router before
   CORS, auth or any route; `src/outbound/artifacts.rs` adapts the documents
-  domain for it. See `docs/architecture/artifacts.md`.
+  domain, the authentication service (page credentials) and document access
+  (rail pins) for it, and the runtime routes are merged into `/artifacts`. See `docs/architecture/artifacts.md`.
 - `src/api.rs`: route module list — `documents`, `items`, `entity`,
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.

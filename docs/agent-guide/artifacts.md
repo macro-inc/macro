@@ -48,8 +48,9 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
 
 ## What the block shows
 
-- The standard document header: title menu (Versions, Scene, Rename, Move,
-  Delete; no Copy or Download), the permissions badge and Share.
+- The standard document header: title menu (Versions, Scene, Pin to sidebar
+  or Unpin from sidebar, Rename, Move, Delete; no Copy or Download), the
+  permissions badge and Share.
 - On desktop, a version picker (when there are several versions) and a scene
   picker (when the current version has scenes). On touch they are rows of the
   title menu.
@@ -58,6 +59,22 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
   `allow-scripts allow-same-origin`), which holds the page on
   `<document id>.<content host>`. Locally the content host is
   `artifacts.localhost:8086`, served by DSS.
+- A page on runtime 2 (the default) calls the SDK as the viewer. The first
+  time it asks for Macro data beyond its own database and shared reads, the
+  block opens a dialog, "Let this page act as you?", with Allow and Not now;
+  an embed shows a bar with Review instead. After Not now the bar stays, with
+  Review. Allow is remembered per artifact on the server.
+- A page's `openUrl` and Request access open Macro's own confirmation dialog
+  before anything happens.
+
+## Sidebar rail
+
+Anyone who can open an artifact can pin it from its title menu (Pin to
+sidebar). Pins are kept on the server per person. On desktop they are buttons
+on the rail under Macro's apps, below More, showing the artifact's first
+letter with its name in the tooltip; on touch they are rows of the dock's More
+drawer, after the hidden views. Either opens the artifact full screen. A pin
+to an artifact the person can no longer open is not shown.
 
 ## Driving it
 
@@ -67,6 +84,11 @@ double-click. The node keeps the scene in `subpath` and the props in `props`.
   do nothing. That is the sandbox working, not a bug.
 - The content token in the page URL lasts five minutes and the app renews it
   in place, without reloading the page.
+- A page's changes need a click or key press inside the page: a change a page
+  makes on a timer is refused with `gesture_required`.
+- The page's requests go from the app, not the frame: in the network panel
+  they are the app's requests to the gateway with a bearer token, and no
+  cookie.
 - Share: the link options for an artifact are Off and Team members, and a link
   grants View only. People and channels can get Can view, Can use or Can edit
   ("Can use" is the stored Comment level).
