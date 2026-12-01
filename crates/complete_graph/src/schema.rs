@@ -96,6 +96,7 @@ use soup_realtime::domain::ports::{
 
 use crate::SoupEdges;
 use crate::entity_property_effects::EntityPropertyEffectsRoot;
+use crate::task::TaskMutationRoot;
 
 /// Mutation root combining independent domain GraphQL adapters.
 #[derive(MergedObject)]
@@ -126,6 +127,7 @@ pub struct CompleteMutationRoot<
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
+    TaskMutationRoot<E>,
 );
 
 impl<
@@ -159,6 +161,7 @@ impl<
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
+            TaskMutationRoot::<E>::default(),
         )
     }
 }

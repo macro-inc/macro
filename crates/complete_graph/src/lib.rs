@@ -18,6 +18,8 @@ mod saved_view;
 mod schema;
 #[cfg(test)]
 mod sdl_test;
+/// Task creation under client-chosen ids.
+mod task;
 
 pub use edges::{
     AgentSessionBotDataLoader, AgentSessionBotLoader, GraphqlSessionBot, SoupAgentSessionEdges,
@@ -92,4 +94,7 @@ pub use schema::{
     EmailThreadInput, SchemaOnlySoupSchema, SchemaOnlyState, SharedSoupSchema, SoupQueryRoot,
     SoupSchema, SoupSchemaService, SoupSubscriptionRoot, build_schema, build_schema_from_arc,
     build_schema_from_arcs, build_schema_with_service, build_schema_with_services,
+};
+pub use task::{
+    NewGraphqlTask, TaskCreation, TaskCreationContext, TaskCreationError, TaskCreationFuture,
 };

@@ -16,6 +16,10 @@ export const entityResolverSchema = {
         ['input', 'sharedTeamId'],
       ],
     },
+    createTask: {
+      targets: ['GraphqlSoupDocument'],
+      argumentPaths: [['input', 'id']],
+    },
     markEmailThreadSeen: {
       targets: ['GraphqlSoupEmailThread'],
       argumentPaths: [['input', 'threadId']],

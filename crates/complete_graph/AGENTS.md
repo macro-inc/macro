@@ -168,3 +168,5 @@ Saved-view definitions live under authenticated `GraphqlUser`; reads include sha
 - Mail capsule negotiation lives in `mail_cache_profile`: absent/unknown capabilities receive v2; explicit `soup-mail-v5` receives current capsules. Never infer client support from the server version.
 
 - Agent-session activity subscriptions recheck current entity access before emitting CRM activity. Session access alone does not disclose CRM record content after revocation.
+
+- `createTask` creates a task under a client-chosen UUIDv7 and returns its Soup document from the primary, so an optimistic record keyed by that id becomes the committed one. A repeat of a create that succeeded returns the same task; any other document under the id is `CONFLICT`. The host (DSS) supplies `TaskCreationContext` for authenticated HTTP requests only, reusing the documents create path (`create_task_once`) as the request's creation principal. Run `cargo test -p complete_graph --lib task_create` after changing it.

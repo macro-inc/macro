@@ -744,6 +744,11 @@ type CompleteMutationRoot {
 	revisions are unchanged. Returns the views in their new order.
 	"""
 	reorderSavedViews(input: ReorderSavedViewsInput!): [GraphqlSavedView!]!
+	"""
+	Create a task under a client-chosen id and return it as Soup lists it.
+	A repeat of a create that already succeeded returns the same task.
+	"""
+	createTask(input: CreateTaskInput!): GraphqlSoupDocument!
 }
 
 """
@@ -1026,6 +1031,53 @@ input CreateSavedViewInput {
 	Initial icon and color metadata, validated on first creation.
 	"""
 	appearance: JSON
+}
+
+"""
+A task to create.
+"""
+input CreateTaskInput {
+	"""
+	Client-chosen UUIDv7 the task is created under. Sending the same create
+	again returns the task the first one made instead of a second task.
+	"""
+	id: ID!
+	"""
+	The task's title.
+	"""
+	name: String!
+	"""
+	Markdown body; empty when omitted.
+	"""
+	markdown: String
+	"""
+	Property values to set, at most 100.
+	"""
+	properties: [CreateTaskPropertyInput!]
+	"""
+	Property definitions pinned in the task's first snapshot; omitted keeps
+	the defaults.
+	"""
+	pinnedPropertyDefinitionIds: [ID!]
+	"""
+	Whether to share the task with the caller's team. Omitted shares it
+	unless the session may not share.
+	"""
+	shareWithTeam: Boolean
+}
+
+"""
+One property value to set on the new task.
+"""
+input CreateTaskPropertyInput {
+	"""
+	The property definition to set.
+	"""
+	propertyDefinitionId: ID!
+	"""
+	The value to set.
+	"""
+	value: GraphqlSetPropertyValue!
 }
 
 """
