@@ -33,6 +33,10 @@ import { match } from 'ts-pattern';
  * pagination isn't disturbed. Only `reset` and a successful restore clear it.
  * The restore is issued when the scroll is acknowledged — the one occurrence
  * at which the row is guaranteed mounted and the around data present.
+ *
+ * A history restore (Back to a position the reader left) also loads around a
+ * message, but without a target: it starts idle with `loadAround` set, so
+ * nothing is highlighted, and `restore-positioned` promotes its window.
  */
 
 export type Target = {
@@ -72,6 +76,11 @@ export type Event =
   | { readonly t: 'flash-elapsed' }
   /** The around-query's data was promoted to the default query. */
   | { readonly t: 'pagination-restored' }
+  /**
+   * A history restore that loaded around the row the reader left from has
+   * positioned that row, so its window can become the default one.
+   */
+  | { readonly t: 'restore-positioned' }
   /** Release the highlight if it still points at `messageId`; leaves `loadAround` alone. */
   | { readonly t: 'release'; readonly messageId: string }
   /** Channel changed. Clears everything including `loadAround`. */
@@ -113,6 +122,15 @@ function flash(s: Extract<State, { t: 'targeting' }>): Result {
   };
 }
 
+/** Promote a target-less (history restore) around window once it is positioned. */
+function promoteRestoredWindow(s: State): Result {
+  if (s.loadAround === undefined) return undefined;
+  return {
+    state: s,
+    commands: [{ t: 'restore-default-pagination', loadAround: s.loadAround }],
+  };
+}
+
 function release(s: State): Result {
   return { state: { t: 'idle', loadAround: s.loadAround } };
 }
@@ -132,6 +150,7 @@ export const targetMessageDef: MachineDef<State, Event, Command> = {
       match(e)
         .with({ t: 'navigate' }, (e) => navigate(s, e))
         .with({ t: 'pagination-restored' }, () => clearLoadAround(s))
+        .with({ t: 'restore-positioned' }, () => promoteRestoredWindow(s))
         .with({ t: 'reset' }, () => RESET)
         .with(
           { t: 'root-scroll-done' },
@@ -168,6 +187,9 @@ export const targetMessageDef: MachineDef<State, Event, Command> = {
         )
         .with({ t: 'reset' }, () => RESET)
         .with({ t: 'flash-elapsed' }, () => undefined)
+        // A target arrived before the restore positioned; the target owns
+        // the window now and promotes it on its own ack.
+        .with({ t: 'restore-positioned' }, () => undefined)
         .exhaustive(),
   },
 
@@ -184,6 +206,7 @@ export const targetMessageDef: MachineDef<State, Event, Command> = {
         .with(
           { t: 'root-scroll-done' },
           { t: 'reply-scroll-done' },
+          { t: 'restore-positioned' },
           () => undefined
         )
         .exhaustive(),
@@ -193,8 +216,11 @@ export const targetMessageDef: MachineDef<State, Event, Command> = {
 export function initialState(init: {
   readonly messageId?: string | undefined;
   readonly replyId?: string | undefined;
+  /** A history restore's message to load around, without targeting it. */
+  readonly restoreAround?: string | undefined;
 }): State {
-  if (init.messageId === undefined) return { t: 'idle', loadAround: undefined };
+  if (init.messageId === undefined)
+    return { t: 'idle', loadAround: init.restoreAround };
   return {
     t: 'targeting',
     target: { messageId: init.messageId, replyId: init.replyId },

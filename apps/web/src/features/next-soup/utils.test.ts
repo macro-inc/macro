@@ -2420,7 +2420,7 @@ const callHit = (transcriptId: string) => ({
 });
 
 const searchEntity = (
-  type: 'email' | 'call',
+  type: 'email' | 'call' | 'document' | 'channel_message',
   contentHitData: unknown[] | null
 ): EntityData =>
   ({
@@ -2462,8 +2462,32 @@ describe('getRowClickFallbackLocation', () => {
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 
-  it('returns no location for non-snippet entities', () => {
+  it('returns no location for an entity without search data', () => {
     const entity = { type: 'document', id: 'd1' } as unknown as EntityData;
+    expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+
+  it('opens a document at the hit its row shows', () => {
+    const location = { type: 'md', nodeId: 'node-2' };
+    const entity = searchEntity('document', [
+      { type: 'md', content: 'the matched paragraph', location },
+      {
+        type: 'md',
+        content: 'another',
+        location: { type: 'md', nodeId: 'n3' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toEqual(location);
+  });
+
+  it('keeps a channel message on its own message target', () => {
+    const entity = searchEntity('channel_message', [
+      {
+        type: 'channel',
+        content: 'hi',
+        location: { type: 'channel', messageId: 'm1' },
+      },
+    ]);
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 });

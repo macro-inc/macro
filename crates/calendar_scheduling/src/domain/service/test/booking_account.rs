@@ -120,3 +120,28 @@ async fn a_link_books_only_on_an_account_that_can_take_its_bookings() {
         "asking a removed account for a video meeting is a new choice"
     );
 }
+
+#[tokio::test]
+async fn a_personal_booking_page_waits_for_a_calendar_that_can_take_bookings() {
+    let calendar = Arc::new(Calendar::default());
+    calendar.no_accounts.store(true, Ordering::SeqCst);
+    let memory = Arc::new(Memory::default());
+    let service = TestService::new(memory.clone(), calendar.clone(), Members);
+
+    assert!(matches!(
+        service.save("admin", None, profile(None)).await,
+        Err(Error::Invalid(message)) if message == NO_BOOKING_CALENDAR
+    ));
+    assert_eq!(service.settings("admin", None).await.unwrap().revision, 0);
+
+    // A team page needs no personal calendar of its creator's.
+    let team = Some(Uuid::new_v4());
+    service.save("admin", team, profile(team)).await.unwrap();
+
+    // The first calendar lets the page start; a page already saved keeps
+    // saving after its calendars are gone.
+    calendar.no_accounts.store(false, Ordering::SeqCst);
+    let saved = service.save("admin", None, profile(None)).await.unwrap();
+    calendar.no_accounts.store(true, Ordering::SeqCst);
+    service.save("admin", None, saved).await.unwrap();
+}

@@ -91,6 +91,16 @@ root. Home, Chat, and the full-screen touch conversation normalize this URL in
 the shared channel search schema; an explicit message continues to target its
 reply within that thread.
 
+Back and Forward to a channel return to the message being read when the
+reader left it, at the same height on screen, not to the message the history
+entry was first opened at, and without highlighting it. When the messages
+loaded no longer include it, they load around it again; a channel left at its
+latest message comes back at latest. This holds for a channel opened as a
+split and for a conversation in the Chat view (and Home and Notifications
+previews). Check it on desktop: open a channel from a message mention in
+another pane, or a conversation in Chat, scroll to another message, open a
+link in it in place, then press Back and Forward.
+
 Bare URLs, common bare domains, and email addresses are clickable in opened
 messages, including agent/API messages and older messages. Explicit Markdown
 links still use their label. Inline code, code blocks, and escaped URLs stay

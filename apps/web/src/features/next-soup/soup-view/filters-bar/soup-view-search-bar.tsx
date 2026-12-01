@@ -164,6 +164,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     setSearchPaused,
     queryFilters,
     provideOperatorLookup,
+    provideSearchFieldFocus,
     tagFilter,
     typedSearch,
   } = useSoupView();
@@ -174,6 +175,12 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
     searchOperatorKnownNames(operatorLookup())
   );
   onCleanup(() => provideOperatorLookup(undefined));
+  provideSearchFieldFocus(() => {
+    if (!controls) return;
+    controls.focus();
+    controls.getLexical().update(() => $getRoot().selectEnd());
+  });
+  onCleanup(() => provideSearchFieldFocus(undefined));
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
   const persisted = panel.handle.currentEntryState()?.['search.text'];

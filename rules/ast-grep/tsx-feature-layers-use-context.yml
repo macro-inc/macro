@@ -217,6 +217,11 @@ files:
   - apps/web/src/features/block-form/primitives/**
   - apps/web/src/features/block-form/components/**
   - apps/web/src/features/block-form/views/**
+  - apps/web/src/features/block-video/context/**
+  - apps/web/src/features/block-video/queries/**
+  - apps/web/src/features/block-video/primitives/**
+  - apps/web/src/features/block-video/components/**
+  - apps/web/src/features/block-video/views/**
   - apps/web/src/features/prompt-block/context/**
   - apps/web/src/features/prompt-block/primitives/**
   - apps/web/src/features/prompt-block/components/**

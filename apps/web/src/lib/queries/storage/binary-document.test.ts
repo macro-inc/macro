@@ -1,8 +1,10 @@
+import { PREVIEW_PENDING } from '@core/util/preview-pending';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
 import {
   discardPrefetchedDocumentFile,
+  fetchBinaryDocumentData,
   loadDocumentFile,
   prefetchDocumentFile,
 } from './binary-document';
@@ -149,4 +151,19 @@ it('stops a discarded prefetch before it downloads the file', async () => {
   await loadDocumentFile('doc');
 
   expect(mocks.fetchBinary).toHaveBeenCalledOnce();
+});
+
+it('reports a file whose content is still pending after the wait as not ready yet', async () => {
+  mocks.waitForLocation.mockResolvedValue({
+    type: 'presignedUrl',
+    content: { state: 'pending' },
+    presignedUrl: 'https://files.example.com/doc',
+  });
+
+  const result = await fetchBinaryDocumentData('doc');
+
+  expect(result.isErr() && result.error.map(({ code }) => code)).toEqual([
+    PREVIEW_PENDING,
+  ]);
+  expect(mocks.fetchBinary).not.toHaveBeenCalled();
 });

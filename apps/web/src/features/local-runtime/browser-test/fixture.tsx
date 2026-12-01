@@ -21,7 +21,8 @@ for (const [token, value] of Object.entries(theme.colorTokens)) {
 
 /**
  * `happy` connects and creates the agent; `fail-once` loses the first
- * pairing; `none` finds no agents; `hold` stops while linking.
+ * pairing; `none` finds no agents; `hold` stops while linking;
+ * `other-account` connects to a runtime paired to another account.
  */
 const scenario = params.get('scenario') ?? 'happy';
 const delay = Number(params.get('delay') ?? 150);
@@ -75,6 +76,7 @@ const capabilities: SetupCapabilities = {
     return RUNNING;
   },
   allowPermissionBypass: async () => {},
+  canUseRuntime: async () => scenario !== 'other-account',
   listAgents: async () => [],
   loadModels: async () => ({
     status: 'available',
