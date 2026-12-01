@@ -6,11 +6,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { InlineNumberEditor } from '../editors/inline/InlineNumberEditor';
 import { InlineTextEditor } from '../editors/inline/InlineTextEditor';
 import type {
+  DateApiValue,
+  DateProperty,
   EntityProperty,
   NumberProperty,
   SelectProperty,
   StringProperty,
 } from '../types';
+import { formatDateValue } from '../utils/formatting';
 import { getSelectValues } from '../utils/typeGuards';
 import { useProperty } from './context';
 import { Root } from './Root';
@@ -487,4 +490,73 @@ it('drops a saved pick once a store source changes in place', async () => {
   );
 
   expect(screen.getByRole('button').textContent).toBe('task,doc');
+});
+
+const due: DateProperty = {
+  propertyId: 'due-assignment',
+  propertyDefinitionId: 'due-definition',
+  displayName: 'Due Date',
+  isMultiSelect: false,
+  owner: { scope: 'system' },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  valueType: 'DATE',
+  value: new Date('2026-12-06T03:00:00Z'),
+  hasTime: true,
+};
+
+function PickDate(props: { label: string; value: DateApiValue }) {
+  const ctx = useProperty();
+  const pick = async () => {
+    try {
+      await ctx.onSave?.(ctx.property(), props.value);
+    } catch {
+      // Each test settles its saves.
+    }
+  };
+  return (
+    <button onClick={() => fireAndForget(pick(), 'property-root-test')}>
+      {props.label}
+    </button>
+  );
+}
+
+it("shows a date pick's time, or its whole day, while it saves", () => {
+  const wholeDay = new Date('2026-12-06T00:00:00Z');
+  const timed = new Date('2026-12-07T02:00:00Z');
+  const [source, setSource] = createSignal<DateProperty>(due);
+  render(() => (
+    <Root
+      property={source()}
+      canEdit
+      onSave={() => Promise.withResolvers<void>().promise}
+    >
+      {(shown) => {
+        const date = () => shown() as DateProperty;
+        return (
+          <>
+            <output>
+              {formatDateValue(date().value!, date().hasTime, true)}
+            </output>
+            <PickDate
+              label="Remove time"
+              value={{ valueType: 'DATE', value: wholeDay }}
+            />
+            <PickDate
+              label="Add time"
+              value={{ valueType: 'DATE', value: timed, hasTime: true }}
+            />
+          </>
+        );
+      }}
+    </Root>
+  ));
+  const shown = () => screen.getByRole('status').textContent;
+
+  fireEvent.click(screen.getByText('Remove time'));
+  expect(shown()).toBe(formatDateValue(wholeDay, false, true));
+
+  setSource({ ...due, value: wholeDay, hasTime: undefined });
+  fireEvent.click(screen.getByText('Add time'));
+  expect(shown()).toBe(formatDateValue(timed, true, true));
 });
