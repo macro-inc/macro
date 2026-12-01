@@ -3,9 +3,6 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { useChannelParticipants } from '@channel/use-channel-participants';
-import { useUserId } from '@core/context/user';
-import { isAgentAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -14,22 +11,10 @@ import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { TeamAgentRunState } from '../core/team-agent-setup';
 import {
+  useDmAgentAccount,
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
-
-/** The agent account on the other side of a DM, if it is one. */
-function useDmAgentAccount(channelId: () => string) {
-  const userId = useUserId();
-  const participants = useChannelParticipants(channelId);
-  return () => {
-    const ids = participants.ids();
-    const other = ids.find((id) => id !== userId());
-    // A DM has two people; only an agent account can be a team agent.
-    if (!other || ids.length !== 2) return undefined;
-    return isAgentAccount(tryMacroId(other)) ? other : undefined;
-  };
-}
 
 export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 
