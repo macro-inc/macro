@@ -1,36 +1,17 @@
 import { dssFetch } from './client';
+import type { CreatePrivateLink } from './generated/schemas/createPrivateLink';
+import type { CreatePrivateLinkEntityType } from './generated/schemas/createPrivateLinkEntityType';
+import type { PrivateLinkCreated } from './generated/schemas/privateLinkCreated';
+import type { ResolvedPrivateLink } from './generated/schemas/resolvedPrivateLink';
 
-/**
- * Hand-written until the storage service's generated schemas include private
- * links (`bun run gen-api cloud-storage`); then these come from there.
- */
-export type PrivateLinkEntityType =
-  | 'document'
-  | 'chat'
-  | 'project'
-  | 'channel'
-  | 'agent_session'
-  | 'initiative'
-  | 'database'
-  | 'call'
-  | 'email_thread'
-  | 'crm_pipeline';
+export type PrivateLinkEntityType = CreatePrivateLinkEntityType;
 
-export type CreatePrivateLinkRequest = {
-  entityType: PrivateLinkEntityType;
-  entityId: string;
-  /** The in-app path relative to `/app`, e.g. `/md/<id>`. */
-  path: string;
-};
-
-export type CreatePrivateLinkResponse = { token: string };
-
-export type ResolvePrivateLinkResponse = { path: string };
+export type CreatePrivateLinkRequest = CreatePrivateLink;
 
 export const privateLinksClient = {
   /** The same item and path always answer with the same token. */
   create: (request: CreatePrivateLinkRequest) =>
-    dssFetch<CreatePrivateLinkResponse>('/private-links', {
+    dssFetch<PrivateLinkCreated>('/private-links', {
       method: 'POST',
       body: JSON.stringify(request),
     }),
@@ -39,7 +20,7 @@ export const privateLinksClient = {
    * permissions. An unknown token and no access are the same `NOT_FOUND`.
    */
   resolve: (token: string) =>
-    dssFetch<ResolvePrivateLinkResponse>(
+    dssFetch<ResolvedPrivateLink>(
       `/private-links/${encodeURIComponent(token)}`
     ),
 };
