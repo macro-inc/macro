@@ -20,7 +20,8 @@ type Agent = {
     | 'running'
     | 'paused'
     | 'failed'
-    | 'released';
+    | 'released'
+    | 'payment_declined';
   createdAt: string;
 };
 
@@ -134,6 +135,11 @@ async function scriptAuthService(
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
     refusal?: 'payment_declined' | 'no_room';
+    /**
+     * Charges refused after an invite or a buy-again answered: the agent
+     * reads `payment_declined` from its first list read on.
+     */
+    declinedCharges?: number;
     /** Whether macrod on an agent's computer has connected. */
     computerConnected?: boolean;
     /** Owners and admins own an agent computer's runtime; others don't see it. */
@@ -155,6 +161,9 @@ async function scriptAuthService(
     created: [] as unknown[],
     removed: [] as string[],
     retries: [] as string[],
+    /** Buy-agains, by agent, with their body. */
+    bought: [] as { userId: string; purchaseKey: string; size?: string }[],
+    declinedCharges: options.declinedCharges ?? 0,
     reads: 0,
     // The read on which an agent's computer came up.
     startedAt: 0,
@@ -222,6 +231,7 @@ async function scriptAuthService(
       paused: 'stopped',
       failed: 'failed',
       released: 'released',
+      payment_declined: 'released',
     }[agent.status],
     billing: 'active',
     setup:
@@ -258,6 +268,14 @@ async function scriptAuthService(
 
     if (path.endsWith('/team_agents') && request.method() === 'GET') {
       backend.reads += 1;
+      // A charge refused after the answer: the agent stays, without a
+      // computer.
+      for (const agent of backend.agents) {
+        if (agent.status === 'provisioning' && backend.declinedCharges > 0) {
+          backend.declinedCharges -= 1;
+          agent.status = 'payment_declined';
+        }
+      }
       // The computer comes up, then the agent reports itself online two
       // reads later.
       for (const agent of backend.agents) {
@@ -312,6 +330,21 @@ async function scriptAuthService(
         contentType: 'audio/wav',
         body: SILENT_WAV,
       });
+    }
+
+    // Try again: the same agent buys a computer again.
+    const buy = path.match(/\/team_agents\/([^/]+)\/computer$/);
+    if (buy && request.method() === 'POST') {
+      const userId = decodeURIComponent(buy[1] ?? '');
+      backend.bought.push({ userId, ...request.postDataJSON() });
+      const agent = backend.agents.find((item) => item.userId === userId);
+      if (!agent) return json(404, { message: 'no agent' });
+      if (agent.status !== 'payment_declined')
+        return json(409, { message: 'the agent already has a computer' });
+      agent.status = 'provisioning';
+      agent.computerId = `${agent.computerId}-again`;
+      backend.reads = 0;
+      return json(200, agent);
     }
 
     const voice = path.match(/\/team_agents\/([^/]+)\/voice$/);
@@ -728,6 +761,42 @@ test('a declined card keeps the dialog, nothing behind, and Add agent buys anew'
   await expect(dialog).toBeHidden({ timeout: 10_000 });
   const [declined, again] = backend.created as { purchaseKey: string }[];
   expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
+});
+
+test('a card declined after the invite keeps the agent, and Try again buys that agent a computer', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, { declinedCharges: 1 });
+  await page.goto('/');
+  const dialog = await openInviteAgent(page);
+  await fillAda(page);
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+
+  const notice = dialog.locator('[data-add-agent-state="declined"]');
+  await expect(notice).toContainText(
+    'Your card was declined. Nothing was charged. Ada is saved and waits in its DM'
+  );
+  await expect(
+    dialog.getByRole('button', { name: 'Update card' })
+  ).toBeVisible();
+  // The agent stays, and its row says why it isn't running.
+  const agentRow = page.locator('[data-member-kind="agent"]');
+  await expect(agentRow.getByRole('status')).toHaveText('Payment declined');
+  await screenshot(page, testInfo, 'add-agent-payment-declined');
+
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog).toBeHidden({ timeout: 10_000 });
+  // The same agent again, with a new purchase key; never a second invite.
+  expect(backend.created).toHaveLength(1);
+  const [invite] = backend.created as { purchaseKey: string }[];
+  expect(backend.bought).toEqual([
+    {
+      userId: 'macro|ada@agents.macro.invalid',
+      purchaseKey: expect.any(String),
+      size: 'standard',
+    },
+  ]);
+  expect(backend.bought[0]?.purchaseKey).not.toBe(invite?.purchaseKey);
 });
 
 test('each new invite starts from Macronaught, whatever the last one was renamed to', async ({
@@ -1319,6 +1388,46 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm).toBeVisible();
   await expect(banner).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+});
+
+test('a DM with an agent whose card was declined offers Update card and Try again', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 50, {
+    agents: [ada('payment_declined')],
+  });
+  await page.goto('/');
+  const agentRow = page.locator('[data-member-kind="agent"]');
+  await expect(agentRow.getByRole('status')).toHaveText('Payment declined');
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const banner = dm.locator('[data-agent-dm-status]');
+  await expect(banner).toContainText(
+    'Your card was declined. Nothing was charged. Ada is saved and waits in its DM; update the card, then Try again.'
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText(
+    'Payment declined'
+  );
+  await screenshot(page, testInfo, 'dm-payment-declined');
+
+  await banner.getByRole('button', { name: 'Update card' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
+    )
+    .toContain('billing');
+
+  await banner.getByRole('button', { name: 'Try again' }).click();
+  await expect(banner).toHaveText(
+    "Ada is still being set up. It'll answer once it's ready."
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setting up');
+  // The same agent, at its declined computer's size; no new invite.
+  expect(backend.bought).toEqual([
+    { userId: ADA, purchaseKey: expect.any(String) },
+  ]);
+  expect(backend.created).toEqual([]);
 });
 
 const CRM_ACCESS = { name: /^CRM access for/ };
