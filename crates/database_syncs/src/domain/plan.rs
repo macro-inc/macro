@@ -31,6 +31,9 @@ pub struct RowMapping {
     pub revision: Option<DateTime<Utc>>,
     /// The last scan that read the row.
     pub seen_generation: i64,
+    /// Whether a run left the row's write untried after its batch's
+    /// refusal budget ran out.
+    pub deferred: bool,
 }
 
 /// A row as the source holds it now: every synced column's cell, cleared
@@ -105,9 +108,10 @@ pub struct SyncPlan {
     /// Rows the table refused before, least recently refused first; a run
     /// tries them after everything else, and only some of them.
     pub retries: Vec<RowRetry>,
-    /// Rows the table holds as the source has them, read at a newer
-    /// revision than recorded: the ledger's revision moves forward.
-    pub revisions: Vec<(String, DateTime<Utc>)>,
+    /// Rows the table holds as the source has them whose ledger entry is
+    /// behind: refused or deferred before, or read at a newer revision. The
+    /// ledger settles them: no longer refused or deferred, revision forward.
+    pub settled: Vec<(String, Option<DateTime<Utc>>)>,
 }
 
 /// The fingerprint of a row's cells.
@@ -158,10 +162,11 @@ pub fn plan(
 
         let write = if present.contains(&mapping.row_id) {
             if mapping.fingerprint == Some(row_fingerprint) {
-                if let Some(revision) = row.revision
-                    && mapping.revision.is_none_or(|written| written < revision)
-                {
-                    planned.revisions.push((row.external_id, revision));
+                let newer = row.revision.is_some_and(|revision| {
+                    mapping.revision.is_none_or(|written| written < revision)
+                });
+                if newer || mapping.refused_at.is_some() || mapping.deferred {
+                    planned.settled.push((row.external_id, row.revision));
                 }
                 continue;
             }

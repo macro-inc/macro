@@ -67,9 +67,11 @@ minutes and Notion every 30.
   `ROW_BUDGET`; a row past it is unread for that scan (cells kept, no
   deletes), as is a row whose references keep failing (5xx, transport). A
   failed query page or a rate limit after rows were read keeps them.
-- `skippedRows` is counted from the ledger at finish (rows refused, or
-  reserved and never written, in any part of the scan), not from the last
-  run.
+- `skippedRows` is counted from the ledger at finish (rows refused,
+  reserved and never written, or deferred past a batch's refusal budget
+  (`deferred_at`), in any part of the scan), not from the last run. A row
+  the source holds as written is settled (`settle_rows`: refusal and
+  deferral cleared, revision forward) even with nothing to write.
 - Database errors reach logs, traces and responses by class only
   (`database_error_class`, 409 for refusals): a refusal can quote a source's
   values or titles. A synced table's create picks its name again when

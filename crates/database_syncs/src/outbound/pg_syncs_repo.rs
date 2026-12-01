@@ -391,7 +391,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         let rows = sqlx::query!(
             r#"
             SELECT external_id, row_id, fingerprint, refused_at, source_revision,
-                seen_generation
+                seen_generation, deferred_at IS NOT NULL AS "deferred!"
             FROM database_sync_rows
             WHERE sync_id = $1
             "#,
@@ -417,6 +417,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                     refused_at: row.refused_at,
                     revision: row.source_revision,
                     seen_generation: row.seen_generation,
+                    deferred: row.deferred,
                 })
             })
             .collect()
@@ -454,14 +455,15 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
     }
 
     #[tracing::instrument(skip(self, lease, rows), fields(rows = rows.len()), err)]
-    async fn advance_revisions(
+    async fn settle_rows(
         &self,
         sync_id: SyncId,
         lease: Uuid,
-        rows: &[(String, DateTime<Utc>)],
+        rows: &[(String, Option<DateTime<Utc>>)],
     ) -> Result<bool, rootcause::Report> {
         let external_ids: Vec<String> = rows.iter().map(|(id, _)| id.clone()).collect();
-        let revisions: Vec<DateTime<Utc>> = rows.iter().map(|(_, revision)| *revision).collect();
+        let revisions: Vec<Option<DateTime<Utc>>> =
+            rows.iter().map(|(_, revision)| *revision).collect();
         let mut transaction = self.pool.begin().await?;
         if !lease_held(&mut transaction, sync_id, lease).await? {
             return Ok(false);
@@ -469,15 +471,40 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         sqlx::query!(
             r#"
             UPDATE database_sync_rows AS stored
-            SET source_revision = read.revision
+            SET refused_at = NULL,
+                deferred_at = NULL,
+                source_revision = GREATEST(stored.source_revision, read.revision)
             FROM UNNEST($2::text[], $3::timestamptz[]) AS read(external_id, revision)
-            WHERE stored.sync_id = $1
-                AND stored.external_id = read.external_id
-                AND (stored.source_revision IS NULL OR stored.source_revision < read.revision)
+            WHERE stored.sync_id = $1 AND stored.external_id = read.external_id
             "#,
             sync_id,
             &external_ids,
-            &revisions,
+            &revisions as &[Option<DateTime<Utc>>],
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
+
+    #[tracing::instrument(skip(self, lease, external_ids), fields(rows = external_ids.len()), err)]
+    async fn defer_rows(
+        &self,
+        sync_id: SyncId,
+        lease: Uuid,
+        external_ids: &[String],
+    ) -> Result<bool, rootcause::Report> {
+        let mut transaction = self.pool.begin().await?;
+        if !lease_held(&mut transaction, sync_id, lease).await? {
+            return Ok(false);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE database_sync_rows SET deferred_at = now()
+            WHERE sync_id = $1 AND external_id = ANY($2) AND deferred_at IS NULL
+            "#,
+            sync_id,
+            external_ids,
         )
         .execute(&mut *transaction)
         .await?;
@@ -576,11 +603,12 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
                 last_failure = $5,
                 last_synced_at = CASE WHEN $5::text IS NULL THEN now() ELSE last_synced_at END,
                 -- What the ledger still lacks, not what this run met: rows
-                -- the table refused, or reserved and never written, in any
-                -- part of the scan.
+                -- the table refused, reserved and never written, or left
+                -- untried, in any part of the scan.
                 last_skipped_rows = CASE WHEN $5::text IS NULL THEN (
                     SELECT count(*)::int FROM database_sync_rows
-                    WHERE sync_id = $1 AND (refused_at IS NOT NULL OR fingerprint IS NULL)
+                    WHERE sync_id = $1
+                        AND (refused_at IS NOT NULL OR fingerprint IS NULL OR deferred_at IS NOT NULL)
                 ) ELSE last_skipped_rows END,
                 last_read_complete = CASE WHEN $5::text IS NULL THEN $7 ELSE last_read_complete END,
                 read_cursor = $8,
