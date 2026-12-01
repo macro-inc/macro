@@ -3500,6 +3500,10 @@ fn build_grouped_items_cte(
                 .clamp(1, 500)
                 .to_string(),
         );
+    } else {
+        // One group's next page: the window already ranked it, so cut it here
+        // and hydrate only the page, not every row after the cursor.
+        builder.push(" ORDER BY row_in_group LIMIT $3");
     }
     builder.push("), ");
     bind

@@ -291,3 +291,82 @@ async fn a_form_named_by_its_database_lists_and_sorts_under_that_name(pool: PgPo
     .unwrap();
     assert_eq!(name_of(&hydrated), "Roadmap");
 }
+
+#[sqlx::test(
+    fixtures("../database/test/drive.sql"),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_forms_bin_pages_by_name_under_the_database_name_it_follows(pool: PgPool) {
+    use crate::domain::models::{DynamicSort, SoupSortDirection};
+    use crate::outbound::pg_soup_repo::expanded::dynamic::{
+        GroupedDynamicCursorArgs, expanded_dynamic_cursor_soup_grouped,
+    };
+    use models_grouping::{GroupByField, GroupingConfig};
+    use models_pagination::{CursorVal, CursorWithValAndFilter, SortOn};
+
+    sqlx::query!(
+        "UPDATE forms SET name_follows_database = true WHERE id = $1",
+        FEATURE_REQUESTS
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let named = || {
+        drive_of(
+            None,
+            [FEATURE_REQUESTS, INTAKE_FORM, FEEDBACK]
+                .into_iter()
+                .map(|id| Expr::val(FormLiteral::Id(id)))
+                .reduce(Expr::or),
+        )
+    };
+    let sort = DynamicSort::name(SoupSortDirection::Asc);
+    let mut cursor = Query::Sort(sort, named());
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let page = expanded_dynamic_cursor_soup_grouped(
+            &pool,
+            GroupedDynamicCursorArgs {
+                user_id: viewer(),
+                limit: 1,
+                cursor,
+                exclude_frecency: false,
+                grouping: GroupingConfig {
+                    field: GroupByField::EntityType,
+                    group_key: Some("form".to_owned()),
+                    per_group_limit: None,
+                },
+            },
+        )
+        .await
+        .unwrap()
+        .collect::<Vec<_>>();
+        let Some(info) = page.first() else { break };
+        assert_eq!(page.len(), 1);
+        assert_eq!(info.index_in_group, seen.len() + 1);
+        assert_eq!(info.total_group_count, 3);
+        seen.push((info.item.id(), info.item.name().map(str::to_owned)));
+        cursor = Query::Cursor(CursorWithValAndFilter {
+            id: info.item.id(),
+            limit: 1,
+            val: CursorVal {
+                sort_type: sort,
+                last_val: sort.position(
+                    None,
+                    info.item.name(),
+                    SoupItem::sort_on(SimpleSortMethod::UpdatedAt)(&info.item).last_val,
+                ),
+            },
+            filter: named(),
+        });
+    }
+    assert_eq!(
+        seen,
+        vec![
+            (FEEDBACK, Some("Feedback".to_owned())),
+            (INTAKE_FORM, Some("Intake form".to_owned())),
+            (FEATURE_REQUESTS, Some("Roadmap".to_owned())),
+        ]
+    );
+}
