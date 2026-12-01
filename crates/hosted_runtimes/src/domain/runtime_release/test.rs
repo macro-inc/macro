@@ -115,22 +115,54 @@ async fn newest_is_by_semver_not_by_text() {
         catalog.list_versions().await.expect("versions"),
         vec![version("0.2.0"), version("0.9.0"), version("0.10.0")]
     );
-    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    let newest = catalog
+        .newest_in_major(0)
+        .await
+        .expect("catalog")
+        .expect("a release");
     assert_eq!(newest.version(), &version("0.10.0"));
+}
+
+#[tokio::test]
+async fn newest_stays_in_its_major() {
+    let catalog = catalog(&[("0.9.0", 0), ("1.0.0", 1), ("1.2.0", 1), ("2.0.0", 2)]);
+    let newest = |major| {
+        let catalog = &catalog;
+        async move {
+            catalog
+                .newest_in_major(major)
+                .await
+                .expect("catalog")
+                .map(|release| release.version().to_string())
+        }
+    };
+    assert_eq!(newest(0).await.as_deref(), Some("0.9.0"));
+    assert_eq!(newest(1).await.as_deref(), Some("1.2.0"));
+    assert_eq!(newest(2).await.as_deref(), Some("2.0.0"));
+    assert_eq!(newest(3).await, None);
 }
 
 #[tokio::test]
 async fn a_release_outranks_its_prereleases() {
     let catalog = catalog(&[("1.0.0-rc.2", 1), ("1.0.0", 1), ("0.9.0", 0)]);
-    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    let newest = catalog
+        .newest_in_major(1)
+        .await
+        .expect("catalog")
+        .expect("a release");
     assert_eq!(newest.version(), &version("1.0.0"));
 }
 
 #[tokio::test]
 async fn newest_never_takes_a_prerelease() {
-    let catalog = catalog(&[("0.9.0", 0), ("1.0.0-rc.1", 1)]);
-    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    let catalog = catalog(&[("0.9.0", 0), ("0.10.0-rc.1", 0), ("1.0.0-rc.1", 1)]);
+    let newest = catalog
+        .newest_in_major(0)
+        .await
+        .expect("catalog")
+        .expect("a release");
     assert_eq!(newest.version(), &version("0.9.0"));
+    assert!(catalog.newest_in_major(1).await.expect("catalog").is_none());
 }
 
 #[tokio::test]
@@ -138,7 +170,11 @@ async fn newest_skips_a_malformed_record() {
     let catalog = catalog(&[("0.9.0", 0)]);
     catalog.put(&release_key(&version("0.10.0")), "not json");
     catalog.put(&release_key(&version("0.11.0")), record("0.12.0", 0));
-    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    let newest = catalog
+        .newest_in_major(0)
+        .await
+        .expect("catalog")
+        .expect("a release");
     assert_eq!(newest.version(), &version("0.9.0"));
     assert!(matches!(
         catalog.get(&version("0.10.0")).await,
@@ -149,7 +185,7 @@ async fn newest_skips_a_malformed_record() {
 #[tokio::test]
 async fn an_empty_or_absent_catalog_has_no_release() {
     let catalog = catalog(&[]);
-    assert!(catalog.newest().await.expect("catalog").is_none());
+    assert!(catalog.newest_in_major(0).await.expect("catalog").is_none());
     assert!(
         catalog
             .get(&version("0.2.0"))
@@ -164,7 +200,7 @@ async fn an_unreadable_catalog_fails() {
     let catalog = catalog(&[("0.9.0", 0)]);
     catalog.unavailable.store(true, Ordering::SeqCst);
     assert!(matches!(
-        catalog.newest().await,
+        catalog.newest_in_major(0).await,
         Err(RuntimeCatalogError::Unavailable(_))
     ));
 }

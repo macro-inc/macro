@@ -112,7 +112,11 @@ async fn lists_every_page_and_picks_the_newest_by_semver() {
         .collect();
     assert_eq!(versions, expected);
 
-    let newest = catalog.newest().await.expect("catalog").expect("a release");
+    let newest = catalog
+        .newest_in_major(0)
+        .await
+        .expect("catalog")
+        .expect("a release");
     assert_eq!(newest.version().to_string(), "0.10.0");
     assert_eq!(newest.source_sha(), SHA);
     assert_eq!(newest.digest(), DIGEST);
@@ -149,4 +153,16 @@ async fn a_refused_listing_is_unavailable() {
         catalog(&server).list_versions().await,
         Err(RuntimeCatalogError::Unavailable(_))
     ));
+}
+
+#[tokio::test]
+async fn an_oversized_record_is_refused_while_it_is_read() {
+    let server = MockServer::start().await;
+    serve_record(&server, "0.3.0", " ".repeat(MAX_RECORD_BYTES + 1)).await;
+    let version = parse_version("0.3.0").expect("version");
+    let Err(RuntimeCatalogError::Malformed { source, .. }) = catalog(&server).get(&version).await
+    else {
+        panic!("an oversized record is malformed");
+    };
+    assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
 }
