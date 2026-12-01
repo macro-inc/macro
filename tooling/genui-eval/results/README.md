@@ -40,3 +40,31 @@ Expected-widget hits rose from 44-75% to 69-94%, judge component scores from
 Also seen: Gemini invents widget types (`agenda`, `plan`) and writes LaTeX
 (`$$ \$9 $$`) in prose tables; GPT sometimes formats money as plain numbers
 instead of `format: currency`.
+
+### Round 1 rendered (genui-web dbb53d8, desktop light and phone dark)
+
+Rendering problems in real model output, for the web components:
+
+1. Chart y-axis ticks repeat after compact rounding: `$1M, $1M, $1M` for 1.0M,
+   1.2M and 1.4M (budget vs actual).
+2. Wide tables are cut off with no sign that they scroll: on phone a 6-8
+   column table shows three columns, and on desktop the OKR table's last
+   column is clipped at the card edge.
+3. The view's title, `md` and `timeline` widgets sit at the page's left edge
+   at full width, while the new widgets are inset cards, so a mixed view is
+   misaligned; `md` text is also larger than the text in the cards.
+4. The comparison shows "Recommended" twice when the model sets
+   `recommended: true` and a "Recommended" badge.
+5. Dates are shown raw: steps print `2026-11-21`, a monthly line chart labels
+   `2025-12` on phone but `Jan 1, 2026` on desktop.
+6. A single stat stretches across the whole card; a progress bar repeats the
+   value (`61.6%` and `62%`); a table without a title has no space above its
+   header row.
+7. Bar charts rotate category labels 45 degrees even with room to spare, and
+   small categorical bar charts (a funnel) have no value labels, so exact
+   counts can't be read.
+
+Model-side choices visible in the shots: stats, chart and table often repeat
+the same numbers; `warning` callouts carry neutral takeaways; Gemini puts
+numbers in inline code in callouts; GPT puts item and date mention tags in
+`md` widgets.

@@ -33,6 +33,10 @@ Opus judges each final view.
   `--offer views` runs today's widgets (round 0's baseline; the default is
   `generative-ui`). Narrow with `--models`, `--cases`, `--surfaces session,chat`; `--report-only`
   rebuilds `summary.md` and `views.json` and judges unjudged records.
+- Screenshot a round (desktop light, phone dark) through the web's transcript
+  fixture (`apps/web/src/features/dynamic-ui/browser-test`): add `--screenshots
+  [--shots-dir <dir>]`, with `--report-only` to skip the model runs. It uses
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` or Nix's chromium.
 - Add a case: a `scenarios.ts` entry whose `fetch` body makes exactly its
   `reads`; `bun test tooling/genui-eval/src` checks the stub answers them.
 
@@ -49,5 +53,8 @@ Opus judges each final view.
 - The session prompt is the routed one without per-turn SDK docs or user
   memory; tools are the eager ones (`LoadTools` and the like answer "not
   available"). Chat's read tools all return the case's data.
+- The fixture has no backend: screenshots show entity-backed widgets
+  (events, list, cards, ...) as notes and item mentions as names, and drop
+  timeline events' item links.
 - `results/<round>/` holds full transcripts; commit `summary.md` and
   `views.json` (the web screenshot fixture), not the per-run JSON.

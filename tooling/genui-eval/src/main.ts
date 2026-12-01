@@ -4,7 +4,10 @@
  *
  *   bun tooling/genui-eval/src/main.ts --round 0 [--models a,b] [--cases a,b]
  *     [--surfaces session,chat] [--offer generative-ui|views] [--concurrency 6]
- *     [--no-judge] [--report-only]
+ *     [--no-judge] [--report-only] [--screenshots [--shots-dir <dir>]]
+ *
+ * --screenshots renders the round's views (desktop light, phone dark) through
+ * the web's transcript fixture, into results/<round>/shots or --shots-dir.
  *
  * Run inside `nix develop`: it builds the interface crate with cargo.
  */
@@ -16,6 +19,7 @@ import { buildInterface, dumpInterface, headCommit } from './interface';
 import { JUDGE_MODEL, judge } from './judge';
 import { MODELS } from './providers';
 import { summary, viewsFixture } from './report';
+import { renderScreenshots } from './screenshots';
 import { metricsFor, type RunRecord, runCase, type Surface } from './run';
 
 const { values } = parseArgs({
@@ -28,6 +32,8 @@ const { values } = parseArgs({
     concurrency: { type: 'string', default: '6' },
     'no-judge': { type: 'boolean', default: false },
     'report-only': { type: 'boolean', default: false },
+    screenshots: { type: 'boolean', default: false },
+    'shots-dir': { type: 'string' },
   },
 });
 if (!values.round) throw new Error('--round is required');
@@ -147,3 +153,9 @@ const meta = {
 writeFileSync(join(resultsDir, 'summary.md'), summary(round, meta, records));
 writeFileSync(join(resultsDir, 'views.json'), `${JSON.stringify(viewsFixture(records), null, 1)}\n`);
 console.error(`wrote ${join(resultsDir, 'summary.md')}`);
+
+if (values.screenshots) {
+  const shots = values['shots-dir'] ?? join(resultsDir, 'shots');
+  const count = renderScreenshots(records, resultsDir, shots);
+  console.error(`screenshotted ${count} views into ${shots}`);
+}
