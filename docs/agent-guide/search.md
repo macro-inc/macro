@@ -168,8 +168,10 @@ shared search state); other views drop them as before.
 A result with content hits folds them behind `Show N matches` under its name
 (`Show N more matches` where a host shows the first). A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
-hit does; email rows keep their own rule, and channel messages and threads
-keep their own message target. Of the kinds Drive files (chats, folders,
+hit does, unless a pane already shows the result: then it opens without the
+hit, so that pane is reused where it is (an open with a location skips reusing
+a pane); Shift and a clicked hit keep their location. Email rows keep their own
+rule, and channel messages and threads keep their own message target. Of the kinds Drive files (chats, folders,
 databases, forms, and documents other than tasks; `FILED_TYPES`), a result at
 no folder shows `My Files` or `Shared with me` only when another listed result
 of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through

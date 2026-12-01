@@ -699,10 +699,6 @@ const openEntity = async (
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
 
-  if (!location) {
-    location = getRowClickFallbackLocation(entity);
-  }
-
   // Get dependencies internally
   const splitManager = globalSplitManager();
   if (!splitManager) {
@@ -789,6 +785,16 @@ const openEntity = async (
   }
 
   const content = getEntitySplitContent(entity);
+
+  // A row opens at its first hit, unless a pane already shows the result: an
+  // open with a location skips reusing that pane and would show it twice.
+  // Shift asks for a new pane either way.
+  if (!location) {
+    const fallback = getRowClickFallbackLocation(entity);
+    if (fallback && (openInNewSplit || !splitManager.findOpenView(content))) {
+      location = fallback;
+    }
+  }
 
   const channelTarget = getChannelEntityTarget(entity, {
     channelNavigation: options.channelNavigation,

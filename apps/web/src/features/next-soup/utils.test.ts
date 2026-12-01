@@ -228,6 +228,7 @@ describe('agent session search navigation', () => {
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
         }),
+        findOpenView: vi.fn(),
         openWithSplit,
       } as unknown as SplitManager);
       await openEntityInSplitFromUnifiedList(entity, {});
@@ -2489,6 +2490,58 @@ describe('getRowClickFallbackLocation', () => {
       },
     ]);
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+});
+
+describe('a result already open in another pane', () => {
+  const location = { type: 'md', nodeId: 'node-2' };
+  const doc = {
+    ...searchEntity('document', [{ type: 'md', content: 'match', location }]),
+    fileType: 'md',
+  } as EntityData;
+  function splitsWith(openElsewhere: boolean) {
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    setGlobalSplitManager({
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      getSplitByContent: vi.fn(),
+      findOpenView: vi.fn(() =>
+        openElsewhere ? { owner: 'pane-2' } : undefined
+      ),
+      openWithSplit,
+    } as unknown as SplitManager);
+    return openWithSplit;
+  }
+  const searchOf = (open: ReturnType<typeof vi.fn>) =>
+    (open.mock.calls.at(-1)?.[1] as OpenWithSplitOptions | undefined)?.search;
+
+  it('opens a row at its first hit while no pane shows it', async () => {
+    const openWithSplit = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+  });
+
+  it('opens a row without its hit when a pane shows it, so that pane is reused', async () => {
+    const openWithSplit = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(openWithSplit).toHaveBeenCalledOnce();
+    expect(searchOf(openWithSplit)).toBeUndefined();
+  });
+
+  it('keeps the hit for Shift and for a hit that was clicked', async () => {
+    const openWithSplit = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
   });
 });
 
