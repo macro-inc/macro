@@ -450,7 +450,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     const items = listItems();
     const index = items.findIndex((item) => item.id === focused);
     const stays = (item: InboxListItem) =>
-      isInboxRow(item) && !leaving.includes(item.id);
+      isInboxRow(item) && !leaving.includes(item.id) && !folding.has(item.id);
     const successor =
       items.slice(index + 1).find(stays) ??
       items.slice(0, index).reverse().find(stays);
@@ -551,22 +551,22 @@ export function NotificationsView(props: NotificationsViewProps) {
     if (leaving.some((id) => folding.has(id))) return;
 
     settleMove();
+    // While an earlier done still folds a card of this stack away, the stack
+    // is changing under it: focus and the preview go to its row.
+    const settled = !unfolded.some((item) => folding.has(item.id));
     const shown = row.content.notifications;
     const index = shown.findIndex(
       (candidate) => candidate.id === notification.id
     );
-    const next = shown[index + 1] ?? shown[index - 1];
+    const next = settled ? (shown[index + 1] ?? shown[index - 1]) : undefined;
     if (selection.selectedNotification()?.id === notification.id) {
       if (next) preview(row, next);
       else preview(row);
     }
     const nextCard =
       row.count > 2 && next
-        ? listItems().find(
-            (item) =>
-              isInboxStackItem(item) &&
-              item.rowId === row.id &&
-              item.notificationId === next.id
+        ? unfolded.find(
+            (item) => isInboxStackItem(item) && item.notificationId === next.id
           )
         : undefined;
     focusPast(leaving, nextCard?.id ?? row.id);
