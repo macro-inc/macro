@@ -85,7 +85,7 @@ fn property_trigger(event: PropertyMacroEvent) -> DecodedTrigger {
         PropertyTopicEvent::EntityPropertyUpdated(updated) => (
             "entity_property.updated",
             TaskAssignment::from_update(envelope.event_id, updated),
-            ProjectTaskAdded::from_update(updated),
+            ProjectTaskAdded::from_update(updated, envelope.agent_correlation_id),
         ),
         PropertyTopicEvent::Created(_) => ("property.created", None, None),
         PropertyTopicEvent::Deleted(_) => ("property.deleted", None, None),

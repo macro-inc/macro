@@ -71,6 +71,10 @@ session that results.
   limit (`messages::domain::agent_hops`) is the loop guard and runs before any
   routing or judge call; a bot's message never targets its own bot's session.
   Unattributed bot posts trigger nothing.
+- A task joining a project inherits the project's agents under the agent
+  invocation that moved it (the envelope's `agent_correlation_id`, scoped with
+  `agent_correlation::context::scope`), so the assignment event it publishes,
+  and the session that starts, still name the agent's session.
 
 ## Related
 

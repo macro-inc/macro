@@ -11,6 +11,7 @@ use initiative::domain::{
     events::InitiativeEventActor,
     models::{InitiativeError, InitiativeId},
 };
+use macro_uuid::Uuid;
 use models_properties::{EntityType as PropertyEntityType, service::property_value::PropertyValue};
 use properties::domain::events::EntityPropertyUpdatedMetadata;
 use properties::{EditReceipt, PropertiesErr, PropertiesService, ViewReceipt};
@@ -28,11 +29,19 @@ pub struct ProjectTaskAdded {
     pub project_id: InitiativeId,
     /// Who set the property.
     pub actor: InitiativeEventActor,
+    /// The agent invocation that set the property, from its event. The
+    /// assignments the task inherits carry it on, so the sessions they start
+    /// know which session caused them.
+    pub correlation: Option<Uuid>,
 }
 
 impl ProjectTaskAdded {
     /// Ignore other properties, removals, unchanged saves, and unattributed writes.
-    pub fn from_update(updated: &EntityPropertyUpdatedMetadata) -> Option<Self> {
+    /// `correlation` is the agent invocation the event's envelope names.
+    pub fn from_update(
+        updated: &EntityPropertyUpdatedMetadata,
+        correlation: Option<Uuid>,
+    ) -> Option<Self> {
         if updated.entity_type != PropertyEntityType::Task
             || updated.property_definition_id != SystemPropertyKey::PROJECT_UUID
         {
@@ -57,6 +66,7 @@ impl ProjectTaskAdded {
             task_id: updated.entity_id.clone(),
             project_id,
             actor,
+            correlation,
         })
     }
 }
@@ -251,7 +261,15 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
         else {
             return Ok(());
         };
-        match self.properties.inherit(&project, &task).await {
+        // Inherited under the invocation that moved the task: the assignment
+        // event this publishes names it, as a write the agent made itself
+        // would, so the session it starts is linked to the agent's.
+        let inherited = agent_correlation::context::scope(
+            added.correlation,
+            self.properties.inherit(&project, &task),
+        )
+        .await;
+        match inherited {
             Ok(()) => {}
             Err(
                 error @ (PropertiesErr::Repo(_) | PropertiesErr::PermissionServiceNotConfigured),

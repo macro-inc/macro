@@ -44,7 +44,7 @@ fn update(
 }
 
 fn added(project: InitiativeId) -> ProjectTaskAdded {
-    ProjectTaskAdded::from_update(&update(None, Some(project))).unwrap()
+    ProjectTaskAdded::from_update(&update(None, Some(project)), None).unwrap()
 }
 
 fn receipt<T: RequiredPermission>(id: String, entity_type: EntityType) -> EntityAccessReceipt<T> {
@@ -96,13 +96,13 @@ fn additions_and_moves_are_read_from_project_updates() {
     let project = InitiativeId::generate();
     let previous = InitiativeId::generate();
 
-    let joined = ProjectTaskAdded::from_update(&update(None, Some(project))).unwrap();
+    let joined = ProjectTaskAdded::from_update(&update(None, Some(project)), None).unwrap();
     assert_eq!(joined.task_id, "task");
     assert_eq!(joined.project_id, project);
     assert_eq!(joined.actor.actor.as_user(), Some(&user()));
     assert_eq!(joined.actor.on_behalf_of, None);
     assert_eq!(
-        ProjectTaskAdded::from_update(&update(Some(previous), Some(project)))
+        ProjectTaskAdded::from_update(&update(Some(previous), Some(project)), None)
             .unwrap()
             .project_id,
         project
@@ -112,7 +112,7 @@ fn additions_and_moves_are_read_from_project_updates() {
     delegated.actor_user_id = None;
     delegated.actor = Some(ChannelSender::new_from_bot(bot_id::BotId::TEST_A));
     delegated.on_behalf_of = Some(user());
-    let delegated = ProjectTaskAdded::from_update(&delegated).unwrap();
+    let delegated = ProjectTaskAdded::from_update(&delegated, None).unwrap();
     assert!(delegated.actor.actor.as_bot().is_some());
     assert_eq!(delegated.actor.on_behalf_of, Some(user()));
 }
@@ -120,20 +120,20 @@ fn additions_and_moves_are_read_from_project_updates() {
 #[test]
 fn removals_unchanged_saves_other_properties_and_unattributed_writes_are_ignored() {
     let project = InitiativeId::generate();
-    assert!(ProjectTaskAdded::from_update(&update(Some(project), None)).is_none());
-    assert!(ProjectTaskAdded::from_update(&update(Some(project), Some(project))).is_none());
+    assert!(ProjectTaskAdded::from_update(&update(Some(project), None), None).is_none());
+    assert!(ProjectTaskAdded::from_update(&update(Some(project), Some(project)), None).is_none());
 
     let mut other_property = update(None, Some(project));
     other_property.property_definition_id = SystemPropertyKey::ASSIGNEES_UUID;
-    assert!(ProjectTaskAdded::from_update(&other_property).is_none());
+    assert!(ProjectTaskAdded::from_update(&other_property, None).is_none());
 
     let mut not_a_task = update(None, Some(project));
     not_a_task.entity_type = PropertyEntityType::Document;
-    assert!(ProjectTaskAdded::from_update(&not_a_task).is_none());
+    assert!(ProjectTaskAdded::from_update(&not_a_task, None).is_none());
 
     let mut unattributed = update(None, Some(project));
     unattributed.actor_user_id = None;
-    assert!(ProjectTaskAdded::from_update(&unattributed).is_none());
+    assert!(ProjectTaskAdded::from_update(&unattributed, None).is_none());
 }
 
 #[tokio::test]
@@ -157,6 +157,30 @@ async fn an_addition_inherits_with_its_own_receipts() {
         .returning(|_, _| Box::pin(async { Ok(()) }));
     ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
         .process(&added(project))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_s_addition_inherits_under_the_agent_s_invocation() {
+    let project = InitiativeId::generate();
+    let correlation = Uuid::now_v7();
+    let mut access = MockProjectAssignmentAccess::new();
+    access.expect_receipts().once().returning(allowed_receipts);
+    let mut properties = MockProjectAgentInheritance::new();
+    properties.expect_inherit().once().returning(move |_, _| {
+        Box::pin(async move {
+            // The assignment event is built while this runs, and names
+            // whatever invocation is current then.
+            assert_eq!(agent_correlation::context::current(), Some(correlation));
+            Ok(())
+        })
+    });
+    let addition =
+        ProjectTaskAdded::from_update(&update(None, Some(project)), Some(correlation)).unwrap();
+
+    ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
+        .process(&addition)
         .await
         .unwrap();
 }
