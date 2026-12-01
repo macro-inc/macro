@@ -7,11 +7,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
 use super::{WebCaller, WebSearchService};
-use crate::domain::models::{
+use crate::models::{
     Billed, FetchedPage, PageRequest, ProviderError, SearchQuery, WebFetch, WebFetchResponse,
     WebSearch, WebSearchError, WebSearchResponse, WebSearchResult, WebSearchTopic,
 };
-use crate::domain::ports::SearchProvider;
+use crate::ports::SearchProvider;
 
 #[derive(Default)]
 struct FakeProvider {

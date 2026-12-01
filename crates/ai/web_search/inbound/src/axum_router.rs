@@ -24,10 +24,10 @@ use rootcause::Report;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::domain::models::{
+use web_search_core::models::{
     WebFetch, WebFetchResponse, WebSearch, WebSearchError, WebSearchResponse,
 };
-use crate::domain::service::{WebCaller, WebSearchService};
+use web_search_core::service::{WebCaller, WebSearchService};
 
 #[cfg(test)]
 mod test;

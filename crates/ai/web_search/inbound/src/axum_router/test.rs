@@ -23,11 +23,11 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::{WebRouterState, web_router};
-use crate::domain::models::{
+use web_search_core::models::{
     Billed, FetchedPage, PageRequest, ProviderError, SearchQuery, WebSearchResult,
 };
-use crate::domain::ports::SearchProvider;
-use crate::domain::service::WebSearchService;
+use web_search_core::ports::SearchProvider;
+use web_search_core::service::WebSearchService;
 
 const USER_ID: &str = "macro|web-router@example.com";
 

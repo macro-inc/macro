@@ -9,14 +9,14 @@ agent tools (any model, any host) and cognition's `POST /web/search` and
 
 ## Start here
 
-- `src/domain/service.rs`: `WebSearchService` — validation, AI admission
+- `core/src/service.rs`: `WebSearchService` — validation, AI admission
   (`AiFeature::WebSearch`), the provider call, and metering the vendor's
   credits to the user (`UsageAmount::ProviderCredits`, pricing id `tavily`).
-- `src/domain/models.rs`: the request/response DTOs, shared by the HTTP routes
+- `core/src/models.rs`: the request/response DTOs, shared by the HTTP routes
   and the tools (their schemars titles are the tool names).
-- `src/outbound/tavily.rs`: typed reqwest client for `/search` and `/extract`.
-- `src/inbound/axum_router.rs`: routes, `ActingUser` auth, per-user hourly limit.
-- `src/inbound/toolset.rs`: the agent tools; `agent_tools` builds their context.
+- `outbound/src/tavily.rs`: typed reqwest client for `/search` and `/extract`.
+- `inbound/src/axum_router.rs`: routes, `ActingUser` auth, per-user hourly limit.
+- `inbound/src/toolset.rs`: the agent tools; `agent_tools` builds their context.
 
 ## Scope
 
@@ -25,14 +25,14 @@ agent tools (any model, any host) and cognition's `POST /web/search` and
 
 ## Recipes
 
-- Swap or add a vendor: implement `SearchProvider` in `src/outbound/<vendor>.rs`
+- Swap or add a vendor: implement `SearchProvider` in `outbound/src/<vendor>.rs`
   → seed its `ai_pricing` row (a migration) → construct it in
   `agent_tools::build_web_search_provider_from_env`.
 
 ## Checks
 
 - `cargo test -p web_search --features axum` (no network: Tavily is mocked with
-  the fixtures in `src/outbound/tavily/fixtures/`).
+  the fixtures in `outbound/src/tavily/fixtures/`).
 
 ## Gotchas
 

@@ -4,10 +4,10 @@ use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{TavilyApiKey, TavilyClient};
-use crate::domain::models::{
+use web_search_core::models::{
     Billed, FetchedPage, PageRequest, ProviderError, SearchQuery, WebSearchResult, WebSearchTopic,
 };
-use crate::domain::ports::SearchProvider;
+use web_search_core::ports::SearchProvider;
 
 const SEARCH: &str = include_str!("fixtures/search.json");
 const EXTRACT: &str = include_str!("fixtures/extract.json");

@@ -528,6 +528,9 @@ members = [
   "crates/ai/universal_input/core",
   "crates/ai/universal_input/inbound",
   "crates/ai/universal_input/outbound",
+  "crates/ai/web_search/core",
+  "crates/ai/web_search/inbound",
+  "crates/ai/web_search/outbound",
 ]
 
 [workspace.dependencies]
@@ -1441,6 +1444,9 @@ user_events = { path = "crates/platform/user_events" }
 user_language = { path = "crates/accounts/user_language" }
 user_quota = { path = "crates/types/user_quota" }
 web_search = { path = "crates/ai/web_search" }
+web_search_core = { path = "crates/ai/web_search/core", default-features = false }
+web_search_inbound = { path = "crates/ai/web_search/inbound", default-features = false }
+web_search_outbound = { path = "crates/ai/web_search/outbound", default-features = false }
 webhook = { path = "crates/integrations/webhook", default-features = false }
 webhook_core = { path = "crates/integrations/webhook/core", default-features = false }
 webhook_inbound = { path = "crates/integrations/webhook/inbound", default-features = false }

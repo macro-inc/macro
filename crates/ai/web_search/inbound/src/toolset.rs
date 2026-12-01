@@ -9,10 +9,10 @@ use ai_toolset::{
 use async_trait::async_trait;
 use macro_uuid::Uuid;
 
-use crate::domain::models::{
+use web_search_core::models::{
     WebFetch, WebFetchResponse, WebSearch, WebSearchError, WebSearchResponse,
 };
-use crate::domain::service::{WebCaller, WebSearchService};
+use web_search_core::service::{WebCaller, WebSearchService};
 
 #[cfg(test)]
 mod test;

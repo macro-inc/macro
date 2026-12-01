@@ -11,10 +11,10 @@ use macro_env_var::maybe_env_var;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::models::{
+use web_search_core::models::{
     Billed, FetchedPage, PageRequest, ProviderError, SearchQuery, WebSearchResult, WebSearchTopic,
 };
-use crate::domain::ports::SearchProvider;
+use web_search_core::ports::SearchProvider;
 
 #[cfg(test)]
 mod test;

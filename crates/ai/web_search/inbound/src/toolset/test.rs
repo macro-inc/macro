@@ -8,12 +8,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
 use super::WebToolContext;
-use crate::domain::models::{
+use web_search_core::models::{
     Billed, FetchedPage, PageRequest, ProviderError, SearchQuery, WebFetch, WebSearch,
     WebSearchResult,
 };
-use crate::domain::ports::SearchProvider;
-use crate::domain::service::WebSearchService;
+use web_search_core::ports::SearchProvider;
+use web_search_core::service::WebSearchService;
 
 struct Unconfigured;
 

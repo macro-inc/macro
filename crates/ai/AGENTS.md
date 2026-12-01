@@ -42,6 +42,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`universal_input/inbound`](universal_input/inbound/AGENTS.md) (package `universal_input_inbound`) | Part of `universal_input`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`universal_input/outbound`](universal_input/outbound/AGENTS.md) (package `universal_input_outbound`) | Part of `universal_input`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`web_search`](web_search/AGENTS.md) | Part of AI tools: web search and page fetch for every agent and the SDK. |
+| [`web_search/core`](web_search/core/AGENTS.md) (package `web_search_core`) | Part of `web_search`: the domain: models, ports and services. No I/O. |
+| [`web_search/inbound`](web_search/inbound/AGENTS.md) (package `web_search_inbound`) | Part of `web_search`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`web_search/outbound`](web_search/outbound/AGENTS.md) (package `web_search_outbound`) | Part of `web_search`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 
