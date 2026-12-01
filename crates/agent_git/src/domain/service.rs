@@ -1,5 +1,7 @@
 //! The agent git domain service.
 
+use std::collections::{HashMap, HashSet};
+
 use agent_credentials::AgentCreators;
 use feature_flags::FeatureFlags;
 use futures::StreamExt;
@@ -7,9 +9,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::git_slots::GitSlots;
+use crate::domain::jobs::{IndexOutcome, index_row};
 use crate::domain::models::{
     AgentGitError, AuthorizedRepo, CreatedRepo, GitAccess, GitBody, GitCredential, GitEndpoint,
-    GitHold, GitRequest, GitResponse, GitService, RepoLimits, RepoToken,
+    GitHold, GitRequest, GitResponse, GitService, PushFinished, RepoLimits, RepoToken,
 };
 use crate::domain::ports::{
     AgentGitService, GitBackend, PushRateLimiter, RepoRepository, RepoStore, TeamAdmins,
@@ -465,15 +468,95 @@ where
             }
         }
 
-        self.adapters
+        // A push's hold also says when git is done with the repository, so
+        // the caller can index what it pushed.
+        let (finished, pushed) = if receive_pack {
+            let (sender, waiter) = PushFinished::new();
+            (Some(sender), Some(waiter))
+        } else {
+            (None, None)
+        };
+        let mut response = self
+            .adapters
             .backend
             .serve(
                 &AuthorizedRepo::new(repo.agent_user_id, access, max_input_size),
                 request,
-                GitHold::new((slot, lock)),
+                GitHold::new((slot, lock, finished)),
             )
             .await
-            .map_err(internal)
+            .map_err(internal)?;
+        response.pushed = pushed;
+        Ok(response)
+    }
+
+    #[cfg_attr(any(feature = "inbound", feature = "outbound"), tracing::instrument(name = "agent_git.index_jobs", skip_all, fields(repo_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), changed, invalid, removed), err))]
+    async fn index_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<IndexOutcome, AgentGitError> {
+        let Some(listing) = self
+            .adapters
+            .store
+            .job_digests(agent_user_id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(IndexOutcome::default());
+        };
+        let indexed: HashMap<String, String> = self
+            .adapters
+            .repos
+            .indexed_jobs(agent_user_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+
+        let mut outcome = IndexOutcome::default();
+        let mut rows = Vec::new();
+        for file in &listing.files {
+            if indexed.get(&file.job_id) == Some(&file.blob_sha) {
+                continue;
+            }
+            let contents = self
+                .adapters
+                .store
+                .read_blob(agent_user_id, &file.blob_sha)
+                .await
+                .map_err(internal)?;
+            match index_row(file, &listing.commit_sha, &contents) {
+                Ok(row) => rows.push(row),
+                // The agent's file, not ours to fix: left out until a push mends it.
+                Err(_) => outcome.invalid += 1,
+            }
+        }
+        let present: HashSet<&str> = listing
+            .files
+            .iter()
+            .map(|file| file.job_id.as_str())
+            .collect();
+        let removed: Vec<String> = indexed
+            .into_keys()
+            .filter(|job_id| !present.contains(job_id.as_str()))
+            .collect();
+        outcome.changed = rows.len();
+        outcome.removed = removed.len();
+        if !rows.is_empty() || !removed.is_empty() {
+            self.adapters
+                .repos
+                .replace_indexed_jobs(agent_user_id, &rows, &removed)
+                .await
+                .map_err(internal)?;
+        }
+        #[cfg(any(feature = "inbound", feature = "outbound"))]
+        {
+            let span = tracing::Span::current();
+            span.record("changed", outcome.changed);
+            span.record("invalid", outcome.invalid);
+            span.record("removed", outcome.removed);
+        }
+        Ok(outcome)
     }
 }
 

@@ -52,6 +52,10 @@ struct FakeRepos {
     lock_log: Arc<Mutex<Vec<String>>>,
     /// Writing a row fails, as with the database down.
     fail_upsert: bool,
+    /// The job index, by agent and job id.
+    jobs: Arc<Mutex<HashMap<(String, String), crate::domain::jobs::IndexedJob>>>,
+    /// Job index writes: how many rows each wrote.
+    job_writes: Arc<Mutex<Vec<usize>>>,
 }
 
 /// Holds its repo's lock and its entry in [`FakeRepos::locked`] until dropped.
@@ -202,6 +206,40 @@ impl RepoRepository for FakeRepos {
         self.rows.lock().unwrap().remove(agent_user_id.as_ref());
         Ok(())
     }
+
+    async fn indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<(String, String)>, std::io::Error> {
+        Ok(self
+            .jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((agent, _), _)| agent == agent_user_id.as_ref())
+            .map(|((_, job_id), row)| (job_id.clone(), row.blob_sha.clone()))
+            .collect())
+    }
+
+    async fn replace_indexed_jobs(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        jobs: &[crate::domain::jobs::IndexedJob],
+        removed: &[String],
+    ) -> Result<(), std::io::Error> {
+        let mut index = self.jobs.lock().unwrap();
+        for job_id in removed {
+            index.remove(&(agent_user_id.as_ref().to_owned(), job_id.clone()));
+        }
+        for job in jobs {
+            index.insert(
+                (agent_user_id.as_ref().to_owned(), job.job_id.clone()),
+                job.clone(),
+            );
+        }
+        self.job_writes.lock().unwrap().push(jobs.len());
+        Ok(())
+    }
 }
 
 #[derive(Clone, Default)]
@@ -236,6 +274,52 @@ impl RepoStore for FakeStore {
         _agent_user_id: &MacroUserIdStr<'_>,
     ) -> Result<u64, Infallible> {
         Ok(self.size_bytes)
+    }
+
+    async fn job_digests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<crate::domain::jobs::DigestListing>, Infallible> {
+        if !self.repos.lock().unwrap().contains(agent_user_id.as_ref()) {
+            return Ok(None);
+        }
+        let prefix = format!("{}/", crate::domain::jobs::JOBS_DIRECTORY);
+        let mut files: Vec<_> = self
+            .files
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((agent, _), _)| agent == agent_user_id.as_ref())
+            .filter_map(|((_, path), (contents, _))| {
+                let job_id = path.strip_prefix(&prefix)?.strip_suffix(".json")?;
+                Some(crate::domain::jobs::DigestFile {
+                    job_id: job_id.to_owned(),
+                    blob_sha: fake_blob_sha(contents),
+                })
+            })
+            .collect();
+        files.sort_by(|a, b| a.job_id.cmp(&b.job_id));
+        Ok(Some(crate::domain::jobs::DigestListing {
+            commit_sha: "fake-main".to_owned(),
+            files,
+        }))
+    }
+
+    async fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, Infallible> {
+        Ok(self
+            .files
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|((agent, _), (contents, _))| {
+                agent == agent_user_id.as_ref() && fake_blob_sha(contents) == blob_sha
+            })
+            .map(|(_, (contents, _))| contents.clone())
+            .unwrap_or_default())
     }
 
     async fn read_file(
@@ -347,6 +431,7 @@ impl GitBackend for EchoBackend {
                     chunk
                 }),
             ),
+            pushed: None,
         })
     }
 }
@@ -956,6 +1041,12 @@ async fn recovery_preserves_live_tokens_and_recreates_missing_resources() {
     assert!(row.token_hash.matches(&original.token.hash()));
 }
 
+/// A blob id for fake contents: any stable digest will do.
+fn fake_blob_sha(contents: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(contents))
+}
+
 /// Pause recovery immediately before it publishes storage to overlap deletion.
 struct PausedStore {
     store: FakeStore,
@@ -989,6 +1080,21 @@ impl RepoStore for PausedStore {
         path: &str,
     ) -> Result<Option<Vec<u8>>, Self::Err> {
         self.store.read_file(agent, path).await
+    }
+
+    async fn job_digests(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<crate::domain::jobs::DigestListing>, Self::Err> {
+        self.store.job_digests(agent).await
+    }
+
+    async fn read_blob(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, Self::Err> {
+        self.store.read_blob(agent, blob_sha).await
     }
 
     async fn commit_file(
@@ -1425,4 +1531,144 @@ async fn a_failed_row_write_keeps_a_directory_that_was_already_there() {
         *store.repos.lock().unwrap(),
         HashSet::from([AGENT.to_owned()])
     );
+}
+
+fn job_digest(id: &str, status: &str) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({
+        "version": 1,
+        "id": id,
+        "label": format!("job {id}"),
+        "request": "do it",
+        "status": status,
+        "queuedAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:01:00Z",
+        "attempts": 0,
+        "answers": [],
+        "reports": []
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
+    let store = FakeStore::default();
+    let repos = FakeRepos::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: repos.clone(),
+            store: store.clone(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    // No repo yet: nothing to index.
+    assert_eq!(
+        service.index_jobs(&agent).await.unwrap(),
+        crate::domain::jobs::IndexOutcome::default()
+    );
+    service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    let put = |path: &str, contents: Vec<u8>| {
+        store.files.lock().unwrap().insert(
+            (AGENT.to_owned(), path.to_owned()),
+            (contents, "agent".to_owned()),
+        );
+    };
+    put("state/jobs/a.json", job_digest("a", "running"));
+    put("state/jobs/b.json", job_digest("b", "queued"));
+    put("state/jobs/bad.json", b"not json".to_vec());
+    put("state/memory/notes.md", b"not a job".to_vec());
+
+    let first = service.index_jobs(&agent).await.unwrap();
+    assert_eq!((first.changed, first.invalid, first.removed), (2, 1, 0));
+    let status = |job: &str| repos.jobs.lock().unwrap()[&(AGENT.to_owned(), job.to_owned())].status;
+    assert_eq!(status("a"), crate::domain::jobs::JobStatus::Running);
+
+    // One digest changes and one goes: only those are touched.
+    put("state/jobs/a.json", job_digest("a", "blocked"));
+    store
+        .files
+        .lock()
+        .unwrap()
+        .remove(&(AGENT.to_owned(), "state/jobs/b.json".to_owned()));
+    let second = service.index_jobs(&agent).await.unwrap();
+    assert_eq!((second.changed, second.invalid, second.removed), (1, 1, 1));
+    assert_eq!(status("a"), crate::domain::jobs::JobStatus::Blocked);
+    assert!(
+        !repos
+            .jobs
+            .lock()
+            .unwrap()
+            .contains_key(&(AGENT.to_owned(), "b".to_owned()))
+    );
+
+    // Nothing changed: no write at all.
+    let writes = repos.job_writes.lock().unwrap().len();
+    service.index_jobs(&agent).await.unwrap();
+    assert_eq!(repos.job_writes.lock().unwrap().len(), writes);
+}
+
+#[tokio::test]
+async fn a_push_says_when_git_is_done_and_a_fetch_does_not() {
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: FakeRepos::default(),
+            store: FakeStore::default(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    let created = service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    let fetched = service
+        .serve_git(
+            GitCredential::RepoToken(created.token.clone()),
+            &agent,
+            request(GitEndpoint::Rpc(GitService::UploadPack), b"want"),
+        )
+        .await
+        .unwrap();
+    assert!(fetched.pushed.is_none());
+
+    let mut pushed = service
+        .serve_git(
+            GitCredential::RepoToken(created.token),
+            &agent,
+            request(GitEndpoint::Rpc(GitService::ReceivePack), b"pack"),
+        )
+        .await
+        .unwrap();
+    let finished = pushed.pushed.take().unwrap();
+    // The echo backend holds the push until its body is read and dropped.
+    while pushed.body.next().await.is_some() {}
+    drop(pushed);
+    tokio::time::timeout(std::time::Duration::from_secs(5), finished.wait())
+        .await
+        .unwrap();
 }
