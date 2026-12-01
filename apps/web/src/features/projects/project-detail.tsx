@@ -117,8 +117,8 @@ function ProjectDetailHost(props: ProjectDetailProps) {
   const layout = useSplitLayout();
   const navigate = useNavigate();
   const timeFlag = useFeatureFlag(enableTimeTracking);
-  // The project whose description has laid out, so its discussion scrolls to
-  // a linked message only once the text above it stops moving.
+  // The project whose mounted description has laid out, so its discussion
+  // scrolls to a linked message only once the text above it stops moving.
   const [descriptionSettled, setDescriptionSettled] = createSignal<string>();
   const sections = () => projectSections(timeFlag().enabled);
   const shownSection = () =>
@@ -245,7 +245,11 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                     <ProjectDescription
                       projectId={project().id}
                       canEdit={canEditProject(project())}
-                      onSettled={() => setDescriptionSettled(project().id)}
+                      onSettledChange={(settled) =>
+                        setDescriptionSettled(
+                          settled ? project().id : undefined
+                        )
+                      }
                     />
                   }
                   discussion={
