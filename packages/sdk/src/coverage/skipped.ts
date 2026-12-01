@@ -135,6 +135,8 @@ export const authExcluded = [
   'removeUserFromTeam',
   // An agent teammate's own report that it is up; the starter agent calls it.
   'reportTeamAgentOnline',
+  // An agent teammate's computer reads its browser network before starting it.
+  'getOwnTeamAgentBrowserNetwork',
   'resendFusionauthVerifyUserEmail',
   'resolveGtmInviteLink',
   'revokeGtmInviteLink',
@@ -162,6 +164,8 @@ export const authBacklog = [
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'getTeamAgentBrowserNetwork', // An agent teammate's browser network is an admin app setting.
+  'setTeamAgentBrowserNetwork', // An agent teammate's browser network is an admin app setting.
   'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.

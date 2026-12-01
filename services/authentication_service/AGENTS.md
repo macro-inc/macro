@@ -51,6 +51,15 @@ key issuance, and account merge/link flows.
 - Set `COMPUTERS_AGENT_EFFECTS=true` wherever the computers rollout is on: it runs the computers agents worker, the only consumer of `UndoAgentInvite`. Absent means off, and those effects wait in the outbox until it is on.
 - Store computer and seat prices as `stripe::PriceId` and reject malformed configured IDs during configuration loading with `config::configured_price_id` (async-stripe's parse accepts any string), including when no fleet is attached. `Config::computer_prices` returns a validation result.
 
+## Agent browser proxy pool
+
+- `AGENT_BROWSER_PROXY_POOL_URL` (optional, secret) is the residential proxy
+  pool agent teammates' browsers may exit through, a
+  `team_agents::domain::browser_network::ProxyPoolTemplate`. Absent or blank:
+  residential isn't offered (setting it answers 409). Set but unusable (no
+  `{session}`, not `scheme://user:pass@host:port`) fails startup and the
+  Doppler check, naming the variable, never its value. Never log it.
+
 ## Checks
 
 - `cargo test -p authentication_service` (`SQLX_OFFLINE` unset).

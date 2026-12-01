@@ -6,10 +6,13 @@
  */
 import type {
   AgentApiKey,
+  AgentBrowserNetwork,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
+  BrowserNetwork,
+  BrowserNetworkSetting,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -6829,6 +6832,85 @@ export const createTeamAgent = async (
 };
 
 /**
+ * @summary The calling agent's browser network, with its own credential: what its
+computer starts the browser with, including the residential pool's
+credentials filled in for this agent. Never cached. 404 for an account
+that isn't an agent of its team; 409 for one set to residential where no
+pool is configured.
+ */
+export type getOwnTeamAgentBrowserNetworkResponse200 = {
+  data: AgentBrowserNetwork;
+  status: 200;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponseSuccess =
+  getOwnTeamAgentBrowserNetworkResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentBrowserNetworkResponseError = (
+  | getOwnTeamAgentBrowserNetworkResponse401
+  | getOwnTeamAgentBrowserNetworkResponse403
+  | getOwnTeamAgentBrowserNetworkResponse404
+  | getOwnTeamAgentBrowserNetworkResponse409
+  | getOwnTeamAgentBrowserNetworkResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentBrowserNetworkResponse =
+  | getOwnTeamAgentBrowserNetworkResponseSuccess
+  | getOwnTeamAgentBrowserNetworkResponseError;
+
+export const getGetOwnTeamAgentBrowserNetworkUrl = () => {
+  return `/team_agents/me/browser_network`;
+};
+
+export const getOwnTeamAgentBrowserNetwork = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentBrowserNetworkResponse> => {
+  const res = await fetch(getGetOwnTeamAgentBrowserNetworkUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentBrowserNetworkResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentBrowserNetworkResponse;
+};
+
+/**
  * @summary The calling agent reports that it is online, with its own credential.
 The first report makes it `running` and tells its inviter it is ready;
 later ones change nothing. 404 for an account that isn't an agent of its
@@ -6978,6 +7060,171 @@ export const deleteTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as deleteTeamAgentResponse;
+};
+
+/**
+ * @summary How the agent's browser reaches the web, and whether residential can be
+set in this environment. Requires a team admin or owner.
+ */
+export type getTeamAgentBrowserNetworkResponse200 = {
+  data: BrowserNetworkSetting;
+  status: 200;
+};
+
+export type getTeamAgentBrowserNetworkResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentBrowserNetworkResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentBrowserNetworkResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentBrowserNetworkResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentBrowserNetworkResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentBrowserNetworkResponseSuccess =
+  getTeamAgentBrowserNetworkResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentBrowserNetworkResponseError = (
+  | getTeamAgentBrowserNetworkResponse400
+  | getTeamAgentBrowserNetworkResponse401
+  | getTeamAgentBrowserNetworkResponse403
+  | getTeamAgentBrowserNetworkResponse404
+  | getTeamAgentBrowserNetworkResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentBrowserNetworkResponse =
+  | getTeamAgentBrowserNetworkResponseSuccess
+  | getTeamAgentBrowserNetworkResponseError;
+
+export const getGetTeamAgentBrowserNetworkUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_network`;
+};
+
+export const getTeamAgentBrowserNetwork = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<getTeamAgentBrowserNetworkResponse> => {
+  const res = await fetch(getGetTeamAgentBrowserNetworkUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentBrowserNetworkResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentBrowserNetworkResponse;
+};
+
+/**
+ * @summary Change how the agent's browser reaches the web: directly, or through the
+residential pool in a country. Its computer applies it the next time it
+starts the browser. Requires a team admin or owner; residential is a 409
+where no pool is configured.
+ */
+export type setTeamAgentBrowserNetworkResponse200 = {
+  data: BrowserNetworkSetting;
+  status: 200;
+};
+
+export type setTeamAgentBrowserNetworkResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setTeamAgentBrowserNetworkResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type setTeamAgentBrowserNetworkResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type setTeamAgentBrowserNetworkResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setTeamAgentBrowserNetworkResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type setTeamAgentBrowserNetworkResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type setTeamAgentBrowserNetworkResponseSuccess =
+  setTeamAgentBrowserNetworkResponse200 & {
+    headers: Headers;
+  };
+export type setTeamAgentBrowserNetworkResponseError = (
+  | setTeamAgentBrowserNetworkResponse400
+  | setTeamAgentBrowserNetworkResponse401
+  | setTeamAgentBrowserNetworkResponse403
+  | setTeamAgentBrowserNetworkResponse404
+  | setTeamAgentBrowserNetworkResponse409
+  | setTeamAgentBrowserNetworkResponse500
+) & {
+  headers: Headers;
+};
+
+export type setTeamAgentBrowserNetworkResponse =
+  | setTeamAgentBrowserNetworkResponseSuccess
+  | setTeamAgentBrowserNetworkResponseError;
+
+export const getSetTeamAgentBrowserNetworkUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_network`;
+};
+
+export const setTeamAgentBrowserNetwork = async (
+  agentUserId: string,
+  browserNetwork: BrowserNetwork,
+  options?: RequestInit
+): Promise<setTeamAgentBrowserNetworkResponse> => {
+  const res = await fetch(getSetTeamAgentBrowserNetworkUrl(agentUserId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(browserNetwork),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setTeamAgentBrowserNetworkResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setTeamAgentBrowserNetworkResponse;
 };
 
 /**

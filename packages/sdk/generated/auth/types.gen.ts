@@ -24,6 +24,37 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
+ * What an agent's computer starts its browser with: the agent's own view
+ * of its setting, with the pool filled in for it.
+ */
+export type AgentBrowserNetwork = {
+    kind: 'direct';
+} | {
+    /**
+     * Hosts the browser reaches directly: Macro's own, as the computer
+     * addresses them.
+     */
+    bypass: Array<string>;
+    /**
+     * Where the exit is.
+     */
+    country: ProxyCountry;
+    kind: 'residential';
+    /**
+     * The browser's locale.
+     */
+    locale: string;
+    /**
+     * The browser's IANA time zone.
+     */
+    timeZone: string;
+    /**
+     * Where the forwarder connects.
+     */
+    upstream: ProxyUpstream;
+};
+
+/**
  * What an agent needs to start using the SDK.
  */
 export type AgentSetupResponse = {
@@ -134,6 +165,35 @@ export type BillingInterval = 'month' | 'year';
  * Where a computer's billing stands, as its team sees it.
  */
 export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
+
+/**
+ * How an agent's browser reaches the web, as a team admin sets it.
+ */
+export type BrowserNetwork = {
+    kind: 'direct';
+} | {
+    /**
+     * Where the exit IP is, and the browser's time zone and locale.
+     */
+    country: ProxyCountry;
+    kind: 'residential';
+};
+
+/**
+ * An agent's browser network for a team admin: the setting, and whether
+ * this deployment has a pool to offer residential at all.
+ */
+export type BrowserNetworkSetting = {
+    /**
+     * The agent's setting.
+     */
+    network: BrowserNetwork;
+    /**
+     * Whether a residential pool is configured; without one only direct
+     * can be set.
+     */
+    residentialAvailable: boolean;
+};
 
 /**
  * A card network.
@@ -1827,6 +1887,44 @@ export type ProfilePictureUpload = {
 
 export type ProfilePictures = {
     pictures: Array<UserProfilePicture>;
+};
+
+/**
+ * A country a residential exit can be in, with the time zone and locale the
+ * browser takes there, so the page sees one consistent place.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
+
+/**
+ * The protocol the computer's forwarder speaks to the pool.
+ */
+export type ProxyScheme = 'http' | 'https' | 'socks5';
+
+/**
+ * The pool, filled for one agent: where its computer's forwarder connects
+ * and with which credentials.
+ */
+export type ProxyUpstream = {
+    /**
+     * The pool's host.
+     */
+    host: string;
+    /**
+     * The password.
+     */
+    password: string;
+    /**
+     * The pool's port.
+     */
+    port: number;
+    /**
+     * How the forwarder talks to the pool.
+     */
+    scheme: ProxyScheme;
+    /**
+     * The username, with the session and country in it.
+     */
+    username: string;
 };
 
 /**
@@ -5377,6 +5475,29 @@ export type CreateTeamAgentResponses = {
 
 export type CreateTeamAgentResponse = CreateTeamAgentResponses[keyof CreateTeamAgentResponses];
 
+export type GetOwnTeamAgentBrowserNetworkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network';
+};
+
+export type GetOwnTeamAgentBrowserNetworkErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
+
+export type GetOwnTeamAgentBrowserNetworkResponses = {
+    200: AgentBrowserNetwork;
+};
+
+export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
+
 export type ReportTeamAgentOnlineData = {
     body?: never;
     path?: never;
@@ -5427,6 +5548,66 @@ export type DeleteTeamAgentResponses = {
 };
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
+
+export type GetTeamAgentBrowserNetworkData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_network';
+};
+
+export type GetTeamAgentBrowserNetworkErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentBrowserNetworkError = GetTeamAgentBrowserNetworkErrors[keyof GetTeamAgentBrowserNetworkErrors];
+
+export type GetTeamAgentBrowserNetworkResponses = {
+    200: BrowserNetworkSetting;
+};
+
+export type GetTeamAgentBrowserNetworkResponse = GetTeamAgentBrowserNetworkResponses[keyof GetTeamAgentBrowserNetworkResponses];
+
+export type SetTeamAgentBrowserNetworkData = {
+    body: BrowserNetwork;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_network';
+};
+
+export type SetTeamAgentBrowserNetworkErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    /**
+     * Residential, with no pool configured in this environment
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetTeamAgentBrowserNetworkError = SetTeamAgentBrowserNetworkErrors[keyof SetTeamAgentBrowserNetworkErrors];
+
+export type SetTeamAgentBrowserNetworkResponses = {
+    200: BrowserNetworkSetting;
+};
+
+export type SetTeamAgentBrowserNetworkResponse = SetTeamAgentBrowserNetworkResponses[keyof SetTeamAgentBrowserNetworkResponses];
 
 export type GetTeamAgentVoiceData = {
     body?: never;

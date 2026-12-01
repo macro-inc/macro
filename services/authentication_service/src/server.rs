@@ -805,6 +805,7 @@ async fn run_server() -> anyhow::Result<()> {
         agent_mailboxes.clone(),
         crate::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
+            browser_proxy_pool: config.browser_proxy_pool()?,
         },
     ));
     let domain_notice_service =
