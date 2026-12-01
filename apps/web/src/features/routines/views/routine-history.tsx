@@ -42,6 +42,8 @@ export type { HistoryRecord } from '../core/history';
 
 /** Runs listed before "Load more runs", and how many more each press shows. */
 const PAGE_SIZE = 50;
+/** How long a released press waits for its click before the list moves on. */
+const CLICK_WAIT_MS = 1000;
 
 type RoutineHistoryProps = {
   records: readonly HistoryRecord[];
@@ -228,36 +230,72 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
      */
     folds: {} as Record<string, boolean>,
     /**
-     * Runs someone focused or chose where skips fold, which a fold forming
-     * never hides. Under Skipped nothing folds, so nothing is recorded there.
+     * Runs someone focused or chose that a fold forming never hides. Focus
+     * under Skipped, where nothing folds, records nothing.
      */
     seen: {} as Record<string, true>,
-    /** Whether a pointer pressed in the list is still down. */
-    pressed: false,
+    /**
+     * A press in the list, from its pointer going down (`at`) until the
+     * click after its release (`up`) lands.
+     */
+    press: undefined as
+      | { pointer: number; at: number; up: boolean }
+      | undefined,
   });
-  // A press holds the runs the list shows until it ends, so no row moves
-  // between the press and its click. The hold ends after the click.
+  // A press holds the runs the list shows until its click lands, so no row
+  // moves under the pointer between the two. A touch's click comes a moment
+  // after its release; a release no click follows lets go after a while.
   const records = createMemo<readonly HistoryRecord[]>(
-    (held) => (state.pressed ? held : props.records),
+    (held) => (state.press ? held : props.records),
     props.records
   );
-  const release = () => setState('pressed', false);
-  const releaseAfterClick = () => setTimeout(release);
-  window.addEventListener('pointerup', releaseAfterClick);
-  window.addEventListener('pointercancel', release);
-  window.addEventListener('blur', release);
-  onCleanup(() => {
-    window.removeEventListener('pointerup', releaseAfterClick);
-    window.removeEventListener('pointercancel', release);
-    window.removeEventListener('blur', release);
-  });
+  const release = () => setState('press', undefined);
   const hold = (event: PointerEvent) => {
     if (event.button > 0) return;
-    setState('pressed', true);
+    setState('press', {
+      pointer: event.pointerId,
+      at: event.timeStamp,
+      up: false,
+    });
   };
+  const pressEnded = (event: PointerEvent) => {
+    const press = state.press;
+    if (!press || press.pointer !== event.pointerId) return;
+    if (event.type === 'pointercancel') return release();
+    const at = press.at;
+    setState('press', 'up', true);
+    setTimeout(() => {
+      if (state.press?.at === at) release();
+    }, CLICK_WAIT_MS);
+  };
+  // Window listeners hear a click after the list's own handlers have.
+  const clicked = () => {
+    if (state.press?.up) release();
+  };
+  window.addEventListener('pointerup', pressEnded);
+  window.addEventListener('pointercancel', pressEnded);
+  window.addEventListener('click', clicked);
+  window.addEventListener('blur', release);
+  onCleanup(() => {
+    window.removeEventListener('pointerup', pressEnded);
+    window.removeEventListener('pointercancel', pressEnded);
+    window.removeEventListener('click', clicked);
+    window.removeEventListener('blur', release);
+  });
   const chooseFilter = (filter: RunFilter) =>
     setState({ filter, visible: PAGE_SIZE, focusedId: undefined });
   const counts = createMemo(() => filterCounts(records()));
+  // The options keep their identity, so new counts never remake the filter
+  // buttons and drop focus on one.
+  const filterOptions = RUN_FILTERS.map((filter) => ({
+    value: filter,
+    get label() {
+      return filterLabel(filter);
+    },
+    get count() {
+      return filter === 'all' ? undefined : counts()[filter];
+    },
+  }));
   const filtered = createMemo(() =>
     records().filter((record) => matchesFilter(record, state.filter))
   );
@@ -407,9 +445,11 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
     else if (record.id) {
       setState('chosenId', record.id);
       // Nothing folds under Skipped: a run chosen there opens the fold it is
-      // in elsewhere, as pressing that fold's row would.
-      if (folding()) setState('seen', record.id, true);
-      else toggleSkips(foldedWith(records(), record), true);
+      // in under All, as pressing that fold's row would, or is seen as one
+      // chosen there would be.
+      const folded = folding() ? [] : foldedWith(records(), record, skipsLead);
+      if (folded.length) toggleSkips(folded, true);
+      else setState('seen', record.id, true);
     }
   };
   const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
@@ -446,11 +486,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
               class={cn('px-1.5', !selected() && 'mx-auto w-full max-w-3xl')}
               value={state.filter}
               onChange={chooseFilter}
-              options={RUN_FILTERS.map((filter) => ({
-                value: filter,
-                label: filterLabel(filter),
-                count: filter === 'all' ? undefined : counts()[filter],
-              }))}
+              options={filterOptions}
             />
             <Show
               when={visibleRecords().length}

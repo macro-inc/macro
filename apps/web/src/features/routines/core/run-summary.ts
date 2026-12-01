@@ -438,16 +438,20 @@ export function pageEnd(
   return leadsFold ? shown + 1 : shown;
 }
 
-/** The runs folded with `record` where skips fold, or none when it shows on its own. */
+/**
+ * The runs folded with `record` where skips fold, with `lead` as the list
+ * there keeps runs ahead of its folds, or none when it shows on its own.
+ */
 export function foldedWith(
   records: readonly HistoryRecord[],
   record: HistoryRecord,
+  lead: (after: readonly HistoryRecord[]) => number,
   now = new Date()
 ): readonly HistoryRecord[] {
   const day = runDays(records, now).find((each) =>
     each.records.includes(record)
   );
-  const fold = foldSkips(day?.records ?? [], () => false).find(
+  const fold = foldSkips(day?.records ?? [], () => false, true, lead).find(
     (entry) => entry.kind === 'moreSkipped' && entry.records.includes(record)
   );
   return fold?.kind === 'moreSkipped' ? fold.records : [];
