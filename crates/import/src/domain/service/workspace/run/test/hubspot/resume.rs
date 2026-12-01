@@ -1,0 +1,135 @@
+//! Stopped and interrupted writes: what the next write finds again instead of duplicating.
+
+use super::*;
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-crash", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // The process stops after CRM made these, before the ledger recorded them.
+    crm.crash_after_create
+        .lock()
+        .unwrap()
+        .extend(["Acme".to_owned(), "Deal 31".to_owned()]);
+    let inventory = portal("hubspot-crash@example.com");
+
+    let report = import(&pool, inventory.clone(), crm.clone(), &owner).await;
+    assert!(!report.failures.is_empty());
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+    assert_eq!(crm.companies.lock().unwrap().len(), 3);
+    assert_eq!(crm.contacts.lock().unwrap().len(), 4);
+    assert_eq!(crm.entries.lock().unwrap().len(), 2);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_record_a_stopped_write_recorded_is_reused(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-marker", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-marker@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // A write that stopped after making the pipeline and recording it, before
+    // the ledger row was marked imported.
+    let pipeline = crm
+        .create_deal_pipeline(&owner, "Sales Pipeline", &[])
+        .await
+        .unwrap();
+    let row = row_id(&pool, &owner, "pipeline:default").await;
+    PgImportRepo::new(pool.clone())
+        .record_written(
+            &owner,
+            &[WrittenObject::own(row, WrittenKind::CrmRecord, pipeline)],
+        )
+        .await
+        .unwrap();
+
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+    let entries = crm.entries.lock().unwrap().clone();
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().all(|(_, p, _)| *p == pipeline));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_object_cut_short_by_shutdown_is_left_for_the_next_worker(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-handover", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let shutdown = CancellationToken::new();
+    *crm.stop_on_create.lock().unwrap() = Some(("Acme".into(), shutdown.clone()));
+    let tracker = TaskTracker::new();
+    let service = service(&pool, Writer::default(), shutdown, tracker.clone())
+        .with_hubspot(Arc::new(Reader(portal("hubspot-handover@example.com"))))
+        .with_crm_writer(crm.clone());
+    service
+        .prepare_workspace_import(&owner, ImportSource::Hubspot, None, Duration::from_secs(60))
+        .await
+        .unwrap();
+    let review = present(&pool, &service, &owner).await;
+    service
+        .start_workspace_write(
+            &owner,
+            ImportSource::Hubspot,
+            review,
+            NotionWriteChoices::default(),
+        )
+        .await
+        .unwrap();
+    tracker.close();
+    tracker.wait().await;
+
+    let rows = PgImportRepo::new(pool)
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap();
+    let acme = rows
+        .iter()
+        .find(|row| row.foreign_id == "248109388:company:10")
+        .unwrap();
+    // Still importing: the next process adopts the run and finishes it.
+    assert_eq!(acme.status, ImportStatus::Importing, "{acme:?}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_record_the_ledger_did_not_take_is_not_linked_to(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-settled", team).await;
+    let crm = crm_for(team, &[&owner]);
+    *crm.settle_on_create.lock().unwrap() =
+        Some(("Acme".into(), pool.clone(), "248109388:company:10".into()));
+
+    import(
+        &pool,
+        portal("hubspot-settled@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+
+    let acme = crm
+        .companies
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(_, name, _)| name == "Acme")
+        .map(|(id, ..)| *id)
+        .unwrap();
+    // Its row ended elsewhere, so nothing was filed under the company.
+    let contacts = crm.contacts.lock().unwrap();
+    assert!(
+        contacts
+            .iter()
+            .all(|(_, contact)| contact.company != Some(acme)),
+        "{contacts:?}"
+    );
+}
