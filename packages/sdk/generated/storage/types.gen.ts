@@ -3020,6 +3020,24 @@ export type CallRecordTranscriptSegment = {
 };
 
 /**
+ * A person's recording choices for the calls they own: channel calls they
+ * start and meetings they organize. Each call keeps the choices its owner
+ * had when it started.
+ */
+export type CallRecordingSettings = {
+    /**
+     * Tell everyone else who joins that the call is recorded. Has no effect
+     * while recording is off.
+     */
+    participantNotice: boolean;
+    /**
+     * Record and transcribe calls. Off starts no recording, transcript or
+     * AI summary.
+     */
+    recordingEnabled: boolean;
+};
+
+/**
  * Viewer-relative attendance status for a call record.
  * Serializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.
  */
@@ -3041,6 +3059,11 @@ export type CallTokenResponse = {
      * RTC participant identity.
      */
     participantId: string;
+    /**
+     * Whether to tell this participant, as they join, that the call is
+     * recorded. Only when the call's owner asked for it, and never the owner.
+     */
+    recordingNotice: boolean;
     /**
      * The RTC room name.
      */
@@ -29022,6 +29045,47 @@ export type DeclineRingResponses = {
 };
 
 export type DeclineRingResponse = DeclineRingResponses[keyof DeclineRingResponses];
+
+export type GetCallRecordingSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/call/settings';
+};
+
+export type GetCallRecordingSettingsErrors = {
+    401: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallRecordingSettingsError = GetCallRecordingSettingsErrors[keyof GetCallRecordingSettingsErrors];
+
+export type GetCallRecordingSettingsResponses = {
+    200: CallRecordingSettings;
+};
+
+export type GetCallRecordingSettingsResponse = GetCallRecordingSettingsResponses[keyof GetCallRecordingSettingsResponses];
+
+export type SetCallRecordingSettingsData = {
+    body: CallRecordingSettings;
+    path?: never;
+    query?: never;
+    url: '/call/settings';
+};
+
+export type SetCallRecordingSettingsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCallRecordingSettingsError = SetCallRecordingSettingsErrors[keyof SetCallRecordingSettingsErrors];
+
+export type SetCallRecordingSettingsResponses = {
+    200: CallRecordingSettings;
+};
+
+export type SetCallRecordingSettingsResponse = SetCallRecordingSettingsResponses[keyof SetCallRecordingSettingsResponses];
 
 export type CallWebhookData = {
     body?: never;

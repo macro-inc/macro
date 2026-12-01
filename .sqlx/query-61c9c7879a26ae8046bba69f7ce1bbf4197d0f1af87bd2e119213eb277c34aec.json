@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id)\n               VALUES ($1, NULL, $2, $3, $4, FALSE, $5)\n               RETURNING id, channel_id, room_name, created_by, created_at, egress_id",
+  "query": "\n            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, participant_notice)\n            VALUES (\n                $1, $2, $3, $4, $5,\n                (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2),\n                $6, $7\n            )\n            ON CONFLICT (channel_id) DO NOTHING\n            RETURNING id, channel_id, room_name, created_by, created_at, egress_id\n            ",
   "describe": {
     "columns": [
       {
@@ -37,10 +37,12 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
         "Text",
         "Text",
         "Text",
-        "Uuid"
+        "Bool",
+        "Bool"
       ]
     },
     "nullable": [
@@ -52,5 +54,5 @@
       true
     ]
   },
-  "hash": "ae797e47fb18348ac4fa5a204740147e4c2d6f3dbb94b4d12e4f45223ad86898"
+  "hash": "61c9c7879a26ae8046bba69f7ce1bbf4197d0f1af87bd2e119213eb277c34aec"
 }

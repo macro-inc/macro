@@ -132,6 +132,41 @@ pub struct CallTokenResponse {
     pub room_name: String,
     /// The RTC server URL for the frontend SDK to connect to.
     pub server_url: String,
+    /// Whether to tell this participant, as they join, that the call is
+    /// recorded. Only when the call's owner asked for it, and never the owner.
+    pub recording_notice: bool,
+}
+
+/// A person's recording choices for the calls they own: channel calls they
+/// start and meetings they organize. Each call keeps the choices its owner
+/// had when it started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingSettings {
+    /// Record and transcribe calls. Off starts no recording, transcript or
+    /// AI summary.
+    pub recording_enabled: bool,
+    /// Tell everyone else who joins that the call is recorded. Has no effect
+    /// while recording is off.
+    pub participant_notice: bool,
+}
+
+impl Default for CallRecordingSettings {
+    /// Calls are recorded, with no notice, as they were before the setting.
+    fn default() -> Self {
+        Self {
+            recording_enabled: true,
+            participant_notice: false,
+        }
+    }
+}
+
+impl CallRecordingSettings {
+    /// Whether someone other than the owner sees the recording notice on join.
+    pub fn notifies_participants(&self) -> bool {
+        self.recording_enabled && self.participant_notice
+    }
 }
 
 /// Options for an authenticated call join.
