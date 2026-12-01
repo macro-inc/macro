@@ -188,3 +188,63 @@ export const trailersOf = (message: string): Trailers => {
     ...(ownerSaid === undefined ? {} : { ownerSaid }),
   };
 };
+
+/** A change to the teammate's own layer, as developCharacter takes it: the whole new text of each file. */
+export type LayerChange = {
+  /** One sentence the owner reads in Activity. */
+  readonly why: string;
+  /** `wake <id>` or `reflection <id>`. */
+  readonly cause: string;
+  readonly principles?: string;
+  readonly persona?: {
+    readonly jobDescription: string;
+    readonly personality: string;
+    readonly voice?: string;
+    readonly style?: string;
+  };
+  /** Only to record what the owner said, naming their message. */
+  readonly standing?: { readonly text: string; readonly ownerSaid: string };
+};
+
+/** The files to write and the commit's trailers; throws on input that can't be a self change. */
+export const layerChange = (
+  input: LayerChange
+): {
+  readonly why: string;
+  readonly files: readonly (readonly [string, string])[];
+  readonly trailers: readonly string[];
+} => {
+  const why = input.why.trim();
+  if (why === '' || why.includes('\n')) throw new Error('why: one sentence');
+  const caused = input.cause.trim();
+  if (!cause.test(caused))
+    throw new Error('cause: `wake <id>` or `reflection <id>`');
+  if (input.standing !== undefined && input.standing.ownerSaid.trim() === '')
+    throw new Error("standing: name your owner's message in ownerSaid");
+  const files = [
+    ...(input.principles === undefined
+      ? []
+      : [[principlesFile, `${input.principles.trim()}\n`] as const]),
+    ...(input.persona === undefined
+      ? []
+      : [
+          [personaFile, `${JSON.stringify(input.persona, null, 2)}\n`] as const,
+        ]),
+    ...(input.standing === undefined
+      ? []
+      : [[standingFile, `${input.standing.text.trim()}\n`] as const]),
+  ];
+  if (files.length === 0)
+    throw new Error('nothing to change: give principles, persona or standing');
+  return {
+    why,
+    files,
+    trailers: [
+      `Self-Change: ${why}`,
+      `Caused-By: ${caused}`,
+      ...(input.standing === undefined
+        ? []
+        : [`Owner-Said: ${input.standing.ownerSaid.trim()}`]),
+    ],
+  };
+};

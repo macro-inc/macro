@@ -6,6 +6,7 @@ import {
   conflicts,
   coreResultOf,
   evalProblems,
+  layerChange,
   outsideLayer,
   shapeProblems,
   trailerProblems,
@@ -143,4 +144,47 @@ test('the rate limits count landed changes, the latest line of each standing', (
   expect(rateRefusal('config/persona.json', reverted, now)).toContain(
     'frozen for 7 days'
   );
+});
+
+test('a layer change writes the whole new files with the trailers landSelf checks', () => {
+  const change = layerChange({
+    why: 'Shorter replies in channels',
+    cause: 'reflection week-2026-12-04',
+    principles: '# How I work\n\n- short\n',
+    standing: {
+      text: '## Standing instructions\n\n- Be brief.',
+      ownerSaid: 'm-42',
+    },
+  });
+  expect(change.files).toEqual([
+    ['PRINCIPLES.md', '# How I work\n\n- short\n'],
+    ['AGENT.md', '## Standing instructions\n\n- Be brief.\n'],
+  ]);
+  expect(change.trailers).toEqual([
+    'Self-Change: Shorter replies in channels',
+    'Caused-By: reflection week-2026-12-04',
+    'Owner-Said: m-42',
+  ]);
+  expect(
+    trailerProblems(
+      ['PRINCIPLES.md', 'AGENT.md'],
+      trailersOf(`x\n\n${change.trailers.join('\n')}`)
+    )
+  ).toEqual([]);
+  expect(() =>
+    layerChange({ why: 'x', cause: 'a hunch', principles: 'p' })
+  ).toThrow('cause');
+  expect(() =>
+    layerChange({ why: 'two\nlines', cause: 'wake w1', principles: 'p' })
+  ).toThrow('why');
+  expect(() => layerChange({ why: 'x', cause: 'wake w1' })).toThrow(
+    'nothing to change'
+  );
+  expect(() =>
+    layerChange({
+      why: 'x',
+      cause: 'wake w1',
+      standing: { text: 't', ownerSaid: ' ' },
+    })
+  ).toThrow('ownerSaid');
 });

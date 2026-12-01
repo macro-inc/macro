@@ -23,6 +23,8 @@ import {
   conflicts,
   coreResultOf,
   evalProblems,
+  type LayerChange,
+  layerChange,
   outsideLayer,
   personaFile,
   shapeProblems,
@@ -240,6 +242,75 @@ export const landSelf = async (
   return landed;
 };
 
+/**
+ * Change your own layer, in one step: your guiding principles, your persona,
+ * or (only to record what your owner said, naming their message) your
+ * standing instructions. Give the whole new text of each file you change.
+ * It commits them on a branch with the trailers landSelf needs and lands
+ * them through its gates; a refusal says which gate. `why` is one sentence
+ * your owner will read in Activity; `cause` is `wake <id>` or
+ * `reflection <id>`, the run that led here.
+ */
+export const developCharacter = async (
+  context: Needs,
+  input: LayerChange
+): Promise<Landed> =>
+  context.trace('self.change', async (span) => {
+    const { why, files, trailers } = layerChange(input);
+    span.set('self.files', files.map(([path]) => path).join(','));
+    span.set('self.cause', input.cause.trim().split(' ')[0] ?? '');
+    const { join, disk, heartbeat } = context;
+    const { git, main } = repositoryOf(context);
+    const branch = `self-change-${crypto.randomUUID().slice(0, 8)}`;
+    const directory = await heartbeat.scratch.make();
+    const checkout = join(directory, 'change');
+    try {
+      const added = await git([
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        branch,
+        checkout,
+        main,
+      ]);
+      if (added.code !== 0)
+        throw new Error(
+          `can't make the change's worktree: ${added.stderr.trim()}`
+        );
+      for (const [path, text] of files) {
+        await disk.write(join(checkout, path), text);
+        await git(['add', '--', path], { cwd: checkout });
+      }
+      const committed = await git(
+        ['commit', '-q', '-m', `${why}\n\n${trailers.join('\n')}`],
+        { cwd: checkout }
+      );
+      if (committed.code !== 0)
+        throw new Error(
+          `can't commit the change: ${committed.stderr.trim() || 'nothing changed'}`
+        );
+    } finally {
+      await git(['worktree', 'remove', '--force', checkout]);
+      await heartbeat.scratch.remove(directory);
+    }
+    const landed = await landSelf(context, { branch, what: why });
+    span.set(
+      'self.outcome',
+      landed.status === 'landed' ? 'landed' : 'gate_failed'
+    );
+    if (landed.status === 'refused') {
+      span.set(
+        'self.gate',
+        /already changed|changes this week|frozen/.test(landed.reason)
+          ? 'rate_limited'
+          : 'refused'
+      );
+      await git(['branch', '-D', branch]);
+    }
+    return landed;
+  });
+
 /** How long after a revert lands its wake comes: the restart onto the reverted layer first. */
 const wakeAfterRevert = { minutes: 2 };
 
@@ -363,9 +434,9 @@ export const actOnReverts = async (
 export const selfModule = module({
   name: 'self',
   summary:
-    'Change your own layer (principles, persona, what your owner said in AGENT.md) through its gates: landSelf.',
+    'Change your own layer (principles, persona, what your owner said in AGENT.md) through its gates: developCharacter, or landSelf for a branch you made.',
   file: import.meta.path,
-  functions: { landSelf },
+  functions: { developCharacter, landSelf },
 });
 
 export const selfCapabilities = behavior<Needs>().capability(selfModule);
