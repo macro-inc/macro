@@ -46,6 +46,11 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('type:Ev')).toEqual(['type:event']);
     expect(inserts('type:e')).toEqual(['type:email', 'type:event']);
     expect(inserts('type:mai')).toEqual(['type:mail']);
+    expect(inserts('type:m'), 'kinds before file types').toEqual([
+      'type:mail',
+      'type:meeting',
+      'type:markdown',
+    ]);
     expect(inserts('type:cal')).toEqual(['type:call', 'type:calendar']);
     expect(inserts('type:meetings')).toEqual([]);
     expect(searchOperatorTypedWhole('type:events', VALUES)).toBe(true);

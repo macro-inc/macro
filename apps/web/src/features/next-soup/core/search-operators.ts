@@ -64,6 +64,13 @@ const TYPE_NAMES = new Map<string, SearchOperatorType>([
   ['meetings', 'calendar'],
 ]);
 
+/** The kind a name `type:` takes names, in any case. */
+export function searchOperatorTypeNamed(
+  name: string
+): SearchOperatorType | undefined {
+  return TYPE_NAMES.get(name.toLowerCase());
+}
+
 /** The names `type:` takes for `type`, its own first. */
 export function searchOperatorTypeNames(type: SearchOperatorType): string[] {
   return [...TYPE_NAMES].flatMap(([name, named]) =>
