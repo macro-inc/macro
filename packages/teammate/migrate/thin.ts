@@ -2,25 +2,36 @@
  * Moves a teammate's repository to the thin template: what the teammate does
  * comes from `@macro-inc/teammate`, and the repository keeps only who it is.
  *
- *   bun migrate/thin.ts <repository> [--apply] [--diff] [--json]
- *       [--template <dir>] [--ref <ref>]
+ *   bun migrate/thin.ts <repository> [--apply] [--drop-changed] [--diff]
+ *       [--json] [--template <dir>] [--ref <branch>]
  *
  * `<repository>` is a clone or a bare repository (the server's own). Without
- * `--apply` nothing changes: it prints what the commit would do. With it, the
- * one "Move to @macro-inc/teammate" commit lands on `--ref` (default `main` in
- * a bare repository, the checked-out branch in a clone), only if the ref has
+ * `--apply` nothing changes, not even its object store: it prints what the
+ * commit would do. With it, the one "Move to @macro-inc/teammate" commit lands
+ * on `--ref` (default: the repository's HEAD branch), only if the branch has
  * not moved since it was read, so a push from the teammate is never lost.
  *
  * Kept: `AGENT.md`'s standing instructions, `agent.json`, `config/`, `state/`,
  * anything the template never had, and the teammate's own capabilities
  * (`behavior/capabilities/<name>` it added move to `capabilities/<name>`).
- * Dropped: every file the old template put there. Written: the current
- * template's files, with `package.json` naming this package's version.
+ * Dropped: every file the old template put there. A dropped file no template
+ * version had, or an edited charter, is a loss `--apply` refuses unless
+ * `--drop-changed` accepts it. Written: the current template's files, with
+ * `package.json` naming this package's version.
  */
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
+import { parseArgs } from 'node:util';
 import teammatePackage from '../package.json' with { type: 'json' };
 import history from './starter-history.json' with { type: 'json' };
 
@@ -71,6 +82,10 @@ const knownBlobs = new Set(history.blobs);
 const starterTop = new Set(history.topLevel);
 const starterCapabilities = new Set(history.capabilities);
 
+/** Never the template's to write, whatever its folder holds. */
+const templated = (path: string): boolean =>
+  path !== 'agent.json' && !path.startsWith('state/');
+
 /** Template paths a teammate owns: written only where it has none. */
 const seeded = (path: string): boolean =>
   path === 'AGENT.md' ||
@@ -80,9 +95,14 @@ const seeded = (path: string): boolean =>
 const standingHeading = /^## Standing instructions[ \t]*$/m;
 const noneYet = 'None yet.';
 
+const section = (body: string): string =>
+  `## Standing instructions\n\n${body.trim() === '' ? noneYet : body.trim()}\n`;
+
 /**
- * `AGENT.md`'s standing instructions, and whether the rest of it is a
- * template's (once the whole charter, now nothing).
+ * `AGENT.md`'s standing instructions. A thin `AGENT.md` is all the owner's,
+ * kept whole. A fat one was the charter with the instructions in it: the
+ * charter resumes at the first heading after which the text is a template
+ * version's; when none is, someone edited the charter.
  */
 export const standingOf = (
   text: string
@@ -90,16 +110,22 @@ export const standingOf = (
   const heading = standingHeading.exec(text);
   if (heading === null) return undefined;
   const before = text.slice(0, heading.index);
+  if (before.trim() === '')
+    return { standing: `${text.trim()}\n`, charterEdited: false };
   const rest = text.slice(heading.index + heading[0].length);
-  const next = /^#{1,2} /m.exec(rest);
-  const body = (next === null ? rest : rest.slice(0, next.index)).trim();
-  const after = next === null ? '' : rest.slice(next.index);
-  const template = `${before}## Standing instructions\n\n${noneYet}\n${after === '' ? '' : `\n${after}`}`;
+  const starts = [
+    ...[...rest.matchAll(/^#{1,2} /gm)].map((match) => match.index),
+    rest.length,
+  ];
+  for (const at of starts) {
+    const after = rest.slice(at);
+    const template = `${before}${section('')}${after === '' ? '' : `\n${after}`}`;
+    if (knownBlobs.has(blobId(encoder.encode(template))))
+      return { standing: section(rest.slice(0, at)), charterEdited: false };
+  }
   return {
-    standing: `## Standing instructions\n\n${body === '' ? noneYet : body}\n`,
-    charterEdited:
-      (before !== '' || after !== '') &&
-      !knownBlobs.has(blobId(encoder.encode(template))),
+    standing: section(rest.slice(0, starts[0])),
+    charterEdited: true,
   };
 };
 
@@ -121,14 +147,18 @@ const toPort = async (
   read: (sha: string) => Promise<Uint8Array>
 ): Promise<string | undefined> => {
   const index = entries.get(`${root}/index.ts`);
-  if (index === undefined) return 'no index.ts';
+  if (index === undefined || index.type !== 'blob') return 'no index.ts';
   const reasons: string[] = [];
   if (
     !/export\s+const\s+capability\b/.test(decoder.decode(await read(index.sha)))
   )
     reasons.push('index.ts exports no `capability`');
   for (const [path, entry] of entries)
-    if (path.startsWith(`${root}/`) && /\.[cm]?tsx?$/.test(path)) {
+    if (
+      path.startsWith(`${root}/`) &&
+      entry.type === 'blob' &&
+      /\.[cm]?tsx?$/.test(path)
+    ) {
       const outside = escapes(
         path,
         decoder.decode(await read(entry.sha)),
@@ -184,8 +214,9 @@ export const plan = async (
     const own = /^behavior\/capabilities\/([^/]+)\/(.+)$/.exec(path);
     if (own !== null && !starterCapabilities.has(own[1] ?? '')) {
       const to = `capabilities/${own[1]}/${own[2]}`;
-      if (tree.some((other) => other.path === to))
-        problems.push({ path, reason: `${to} exists already` });
+      const root = `capabilities/${own[1]}/`;
+      if (tree.some((other) => other.path.startsWith(root)))
+        problems.push({ path, reason: `${root} exists already` });
       entries.set(to, { ...entry, path: to });
       moved.push({ from: path, to });
       ownRoots.add(`capabilities/${own[1]}`);
@@ -207,7 +238,7 @@ export const plan = async (
   }
 
   for (const file of template) {
-    if (file.path === 'AGENT.md') continue;
+    if (file.path === 'AGENT.md' || !templated(file.path)) continue;
     if (seeded(file.path) && entries.has(file.path)) continue;
     const content =
       file.path === 'package.json'
@@ -246,26 +277,59 @@ const skipped = (name: string): boolean =>
   ['node_modules', '.worktrees', '.direnv', 'biome.jsonc'].includes(name) ||
   name.startsWith('.scripts');
 
+/** The template's files: the tracked ones in a checkout, else all of them. */
 export const readTemplate = async (root: string): Promise<TemplateFile[]> => {
+  const tracked = await trackedFiles(root);
+  if (tracked !== undefined) {
+    const files: TemplateFile[] = [];
+    for (const path of tracked) {
+      if (path.split('/').some(skipped)) continue;
+      files.push(await templateFile(root, path));
+    }
+    return files;
+  }
   const files: TemplateFile[] = [];
   const walk = async (relative: string) => {
     for (const name of (await readdir(join(root, relative))).sort()) {
       if (skipped(name)) continue;
       const path = relative === '' ? name : `${relative}/${name}`;
       const full = join(root, path);
-      // Symlinks (CLAUDE.md) are seeded as their target's contents.
-      const info = await stat(full);
-      if (info.isDirectory()) await walk(path);
-      else
-        files.push({
-          path,
-          mode: info.mode & 0o100 ? '100755' : '100644',
-          content: new Uint8Array(await readFile(full)),
-        });
+      if ((await stat(full)).isDirectory()) await walk(path);
+      else files.push(await templateFile(root, path));
     }
   };
   await walk('');
   return files;
+};
+
+// Symlinks (CLAUDE.md) are seeded as their target's contents.
+const templateFile = async (
+  root: string,
+  path: string
+): Promise<TemplateFile> => {
+  const full = join(root, path);
+  return {
+    path,
+    mode: (await stat(full)).mode & 0o100 ? '100755' : '100644',
+    content: new Uint8Array(await readFile(full)),
+  };
+};
+
+/** Paths git tracks under `root`, or undefined outside a checkout. */
+const trackedFiles = async (root: string): Promise<string[] | undefined> => {
+  const child = Bun.spawn(['git', '-C', root, 'ls-files', '-z', '--', '.'], {
+    stdout: 'pipe',
+    stderr: 'ignore',
+  });
+  const [out, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    child.exited,
+  ]);
+  if (code !== 0) return undefined;
+  return out
+    .split('\0')
+    .filter((path) => path !== '')
+    .sort();
 };
 
 type Git = (
@@ -305,6 +369,8 @@ export type Outcome = {
   readonly commit: string | undefined;
   readonly applied: boolean;
   readonly plan: Plan;
+  /** What stops `--apply`: the plan's problems, and losses not accepted. */
+  readonly blockers: readonly Problem[];
   readonly stat: string;
   readonly diff: string;
 };
@@ -315,28 +381,73 @@ export const migrate = async (options: {
   readonly version?: string;
   readonly ref?: string;
   readonly apply?: boolean;
+  /** Apply even though changed files or charter edits are lost. */
+  readonly dropChanged?: boolean;
 }): Promise<Outcome> => {
-  const git = gitIn(options.repository);
+  const repositoryGit = gitIn(options.repository);
   const bare =
-    (await git(['rev-parse', '--is-bare-repository'])).trim() === 'true';
+    (await repositoryGit(['rev-parse', '--is-bare-repository'])).trim() ===
+    'true';
   const ref =
-    options.ref ??
-    (bare ? 'refs/heads/main' : (await git(['symbolic-ref', 'HEAD'])).trim());
+    options.ref === undefined
+      ? (await repositoryGit(['symbolic-ref', 'HEAD'])).trim()
+      : (
+          await repositoryGit([
+            'rev-parse',
+            '--symbolic-full-name',
+            options.ref,
+          ])
+        ).trim();
+  if (!ref.startsWith('refs/heads/'))
+    throw new Error(`${options.ref ?? 'HEAD'} is not a branch`);
+  const scratch = await mkdtemp(join(tmpdir(), 'teammate-thin-'));
+  // A dry run writes its objects beside the repository's, never into it.
+  const objects = join(
+    (await repositoryGit(['rev-parse', '--absolute-git-dir'])).trim(),
+    'objects'
+  );
+  if (!options.apply)
+    await mkdir(join(scratch, 'objects', 'info'), { recursive: true });
+  const git: Git = options.apply
+    ? repositoryGit
+    : (args, more = {}) =>
+        repositoryGit(args, {
+          ...more,
+          env: {
+            ...more.env,
+            GIT_OBJECT_DIRECTORY: join(scratch, 'objects'),
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+          },
+        });
+  try {
+    return await migrateWith(git, bare, ref, scratch, options);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+};
+
+const migrateWith = async (
+  git: Git,
+  bare: boolean,
+  ref: string,
+  scratch: string,
+  options: Parameters<typeof migrate>[0]
+): Promise<Outcome> => {
   const from = (await git(['rev-parse', '--verify', `${ref}^{commit}`])).trim();
   const tree = (await git(['ls-tree', '-r', '-z', '--full-tree', from]))
     .split('\0')
     .filter((record) => record !== '')
     .map((record): Entry => {
-      const [meta = '', path = ''] = record.split('\t');
+      const tab = record.indexOf('\t');
+      const meta = record.slice(0, tab);
+      const path = record.slice(tab + 1);
       const [mode = '', type = '', sha = ''] = meta.split(' ');
       return { mode, type, sha, path };
     });
   const read = async (sha: string) => {
     const child = Bun.spawn(
       ['git', '-C', options.repository, 'cat-file', 'blob', sha],
-      {
-        stdout: 'pipe',
-      }
+      { stdout: 'pipe', stderr: 'ignore' }
     );
     const content = new Uint8Array(
       await new Response(child.stdout).arrayBuffer()
@@ -352,10 +463,23 @@ export const migrate = async (options: {
     options.version ?? teammatePackage.version
   );
 
+  const blockers = [
+    ...migration.problems,
+    ...(options.dropChanged
+      ? []
+      : [
+          ...migration.changed.map((path) => ({
+            path,
+            reason: 'changed from every template version; lost',
+          })),
+          ...(migration.charterEdited
+            ? [{ path: 'AGENT.md', reason: 'charter edits lost' }]
+            : []),
+        ]),
+  ];
   for (const content of migration.blobs.values())
     await git(['hash-object', '-w', '--stdin'], { input: content });
-  const scratch = await mkdtemp(join(tmpdir(), 'teammate-thin-'));
-  try {
+  {
     const env = { GIT_INDEX_FILE: join(scratch, 'index') };
     await git(['update-index', '--add', '-z', '--index-info'], {
       input: migration.entries
@@ -372,6 +496,7 @@ export const migrate = async (options: {
         commit: undefined,
         applied: false,
         plan: migration,
+        blockers,
         stat: '',
         diff: '',
       };
@@ -383,11 +508,19 @@ export const migrate = async (options: {
     ).trim();
     const stat = await git(['diff', '--shortstat', from, commit]);
     const diff = await git(['diff', '--stat=100', '--patch', from, commit]);
-    if (!options.apply)
-      return { ref, from, commit, applied: false, plan: migration, stat, diff };
-    if (migration.problems.length > 0)
+    const outcome = {
+      ref,
+      from,
+      commit,
+      plan: migration,
+      blockers,
+      stat,
+      diff,
+    };
+    if (!options.apply) return { ...outcome, applied: false };
+    if (blockers.length > 0)
       throw new Error(
-        `not applied: ${migration.problems.map((problem) => `${problem.path}: ${problem.reason}`).join('; ')}`
+        `not applied (--drop-changed accepts losses): ${blockers.map((problem) => `${problem.path}: ${problem.reason}`).join('; ')}`
       );
     if (bare) await git(['update-ref', ref, commit, from]);
     else {
@@ -396,9 +529,7 @@ export const migrate = async (options: {
         throw new Error(`not applied: ${ref} is not checked out`);
       await git(['merge', '--ff-only', '--quiet', commit]);
     }
-    return { ref, from, commit, applied: true, plan: migration, stat, diff };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
+    return { ...outcome, applied: true };
   }
 };
 
@@ -461,36 +592,39 @@ export const summary = (outcome: Outcome): string => {
       'Own capabilities to port before they load:',
       ...migration.porting.map((item) => `  ${item.path}: ${item.reason}`)
     );
-  if (migration.problems.length > 0)
+  if (outcome.blockers.length > 0)
     lines.push(
       '',
-      'Blocks --apply:',
-      ...migration.problems.map((item) => `  ${item.path}: ${item.reason}`)
+      'Blocks --apply (pass --drop-changed to accept the losses):',
+      ...outcome.blockers.map((item) => `  ${item.path}: ${item.reason}`)
     );
   lines.push('', outcome.stat.trimEnd());
   return lines.join('\n');
 };
 
+const usage =
+  'usage: bun migrate/thin.ts <repository> [--apply] [--drop-changed] [--diff] [--json] [--template <dir>] [--ref <branch>]';
+
 if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const flag = (name: string) => args.includes(name);
-  const value = (name: string) => {
-    const at = args.indexOf(name);
-    return at === -1 ? undefined : args[at + 1];
-  };
-  const repository = args.find(
-    (arg, at) =>
-      !arg.startsWith('--') &&
-      !['--template', '--ref'].includes(args[at - 1] ?? '')
-  );
-  if (repository === undefined) {
-    console.error(
-      'usage: bun migrate/thin.ts <repository> [--apply] [--diff] [--json] [--template <dir>] [--ref <ref>]'
-    );
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    strict: true,
+    options: {
+      apply: { type: 'boolean' },
+      'drop-changed': { type: 'boolean' },
+      diff: { type: 'boolean' },
+      json: { type: 'boolean' },
+      template: { type: 'string' },
+      ref: { type: 'string' },
+    },
+  });
+  const [repository, ...extra] = positionals;
+  if (repository === undefined || extra.length > 0) {
+    console.error(usage);
     process.exit(2);
   }
   const template =
-    value('--template') ?? join(import.meta.dir, '..', '..', 'starter-agent');
+    values.template ?? join(import.meta.dir, '..', '..', 'starter-agent');
   if (!(await lstat(template).catch(() => undefined))?.isDirectory()) {
     console.error(`no template at ${template}; pass --template`);
     process.exit(2);
@@ -498,10 +632,11 @@ if (import.meta.main) {
   const outcome = await migrate({
     repository,
     template,
-    ref: value('--ref'),
-    apply: flag('--apply'),
+    ref: values.ref,
+    apply: values.apply,
+    dropChanged: values['drop-changed'],
   });
-  if (flag('--json'))
+  if (values.json)
     console.log(
       JSON.stringify(
         {
@@ -514,6 +649,6 @@ if (import.meta.main) {
     );
   else {
     console.log(summary(outcome));
-    if (flag('--diff')) console.log(`\n${outcome.diff}`);
+    if (values.diff) console.log(`\n${outcome.diff}`);
   }
 }
