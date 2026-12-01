@@ -53,6 +53,26 @@ flag) read and commit it through agent_git; the agent's next call uses it.
 admins behind the same flag; agent_harness_service implements its
 `VoiceProvider` and mounts it at `/voices`.
 
+An agent's browser network (`domain::browser_network`) is how its computer's
+Chromium reaches the web: `direct` (the default) or `residential` in a
+`ProxyCountry`, stored as `team_agents.browser_proxy_country` (NULL is
+direct). `GET`/`PUT /team_agents/{agent_user_id}/browser_network` (team admin,
+flag) read and change it; residential is a 409 (`ResidentialUnavailable`)
+where the deployment has no pool (`EnrollmentEnvironment::browser_proxy_pool`,
+the auth service's `AGENT_BROWSER_PROXY_POOL_URL`). The pool is one URL
+template (`ProxyPoolTemplate`, its `Debug` redacted) whose username or
+password takes `{session}` and optionally `{country}`/`{COUNTRY}`; each agent
+fills it with its own `ProxySession` (8 hex digits hashed from its id, so it
+keeps one exit IP). `GET /team_agents/me/browser_network` (the agent's own
+key, `no-store`) answers its computer with the filled pool, the country's
+time zone and locale, and the hosts of its enrollment addresses to bypass;
+an agent left on residential where the pool was removed gets the 409, never
+direct. Its computer reads it before starting the browser
+(`nix/macro-box/AGENTS.md`), so a change applies the next time the browser
+starts (re-enrollment or a restart of the computer). Spans:
+`team_agents.set_browser_network` / `.own_browser_network` record
+`browser_network` and `browser_proxy_country`, never the pool.
+
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
 `team_agents` row is for that team, `"User"."isAgent"` is set, it is still a
@@ -89,6 +109,8 @@ agent runtime reports the same way.
 - `src/domain/service.rs`: invite, list, remove and enrollment issuance.
 - `src/domain/ports.rs`: what the service needs from other crates.
 - `src/domain/admission.rs`: agent admission for the vault.
+- `src/domain/browser_network.rs`: the browser network setting and the
+  residential pool template.
 
 ## Scope
 

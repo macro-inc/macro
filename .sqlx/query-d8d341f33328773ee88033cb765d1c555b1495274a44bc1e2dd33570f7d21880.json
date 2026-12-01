@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT user_id, team_id, created_by,\n                   persona_seed AS \"persona_seed: sqlx::types::Json<PersonaSeed>\",\n                   created_at, first_online_at\n            FROM team_agents\n            WHERE team_id = $1\n            ORDER BY created_at, user_id\n            ",
+  "query": "\n            SELECT user_id, team_id, created_by,\n                   persona_seed AS \"persona_seed: sqlx::types::Json<PersonaSeed>\",\n                   created_at, first_online_at, browser_proxy_country\n            FROM team_agents\n            WHERE team_id = $1\n            ORDER BY created_at, user_id\n            ",
   "describe": {
     "columns": [
       {
@@ -32,6 +32,11 @@
         "ordinal": 5,
         "name": "first_online_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "browser_proxy_country",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -45,8 +50,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "4e9529d3baf9d7c8b9de58f4e0d9d953ca40b493dfe290f24402d22711ddc674"
+  "hash": "d8d341f33328773ee88033cb765d1c555b1495274a44bc1e2dd33570f7d21880"
 }

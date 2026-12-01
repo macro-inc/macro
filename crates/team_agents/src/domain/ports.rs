@@ -11,6 +11,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::admission::AgentAccountFacts;
+use super::browser_network::{
+    AgentBrowserNetwork, BrowserNetwork, BrowserNetworkSetting, ProxyPoolTemplate,
+};
 use super::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
     ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
@@ -65,6 +68,13 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
     fn mark_online(
         &self,
         user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store how the agent's browser reaches the web.
+    fn set_browser_network(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        network: BrowserNetwork,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
@@ -242,6 +252,10 @@ pub trait AgentReadyNotices: Send + Sync + 'static {
 pub trait EnrollmentEnvironment: Send + Sync + 'static {
     /// Variable name and value pairs, all single lines.
     fn environment(&self) -> Result<Vec<(&'static str, String)>, TeamAgentError>;
+
+    /// The residential proxy pool agents' browsers may use, if this
+    /// deployment has one.
+    fn browser_proxy_pool(&self) -> Option<&ProxyPoolTemplate>;
 }
 
 /// Agent teammates.
@@ -295,6 +309,33 @@ pub trait TeamAgentService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
+    /// How the browser of an agent on the receipt's team reaches the web,
+    /// and whether residential can be set here.
+    fn browser_network(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<BrowserNetworkSetting, TeamAgentError>> + Send;
+
+    /// Change how the browser of an agent on the receipt's team reaches the
+    /// web; its computer applies it the next time it starts the browser.
+    /// Residential is refused without a configured pool.
+    fn set_browser_network(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        network: BrowserNetwork,
+    ) -> impl Future<Output = Result<BrowserNetworkSetting, TeamAgentError>> + Send;
+
+    /// The calling agent's own browser network, with the pool filled in for
+    /// it, for its computer to start the browser with. Refused for an
+    /// account that isn't an agent of the receipt's team, and for one set
+    /// to residential where no pool is configured (never quietly direct).
+    fn own_browser_network(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+    ) -> impl Future<Output = Result<AgentBrowserNetwork, TeamAgentError>> + Send;
 
     /// The agent part of a computer's enrollment: fresh credentials and its
     /// environment, or `None` when the computer runs no agent.

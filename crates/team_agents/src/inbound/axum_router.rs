@@ -32,6 +32,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::domain::browser_network::{AgentBrowserNetwork, BrowserNetwork, BrowserNetworkSetting};
 use crate::domain::models::{
     ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
 };
@@ -84,7 +85,8 @@ impl IntoResponse for TeamAgentError {
             Self::ComputerUnavailable(_)
             | Self::NoRoom(_)
             | Self::PurchaseConfirming
-            | Self::InviteInProgress => StatusCode::CONFLICT,
+            | Self::InviteInProgress
+            | Self::ResidentialUnavailable => StatusCode::CONFLICT,
             Self::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
             Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -145,9 +147,13 @@ pub struct TeamAgentErrorBody {
 /// - `POST /` — a team admin invites an agent teammate and buys its computer.
 /// - `GET /` — a team member lists the team's agents.
 /// - `POST /me/online` — an agent reports that it is online.
+/// - `GET /me/browser_network` — an agent's computer reads how to start its
+///   browser.
 /// - `DELETE /{agent_user_id}` — a team admin removes an agent.
 /// - `GET`/`PUT /{agent_user_id}/voice` — a team admin reads or changes the
 ///   agent's call voice.
+/// - `GET`/`PUT /{agent_user_id}/browser_network` — a team admin reads or
+///   changes how the agent's browser reaches the web.
 pub fn team_agents_router<S, Eas, Auth, T>(state: TeamAgentsRouterState<S, Eas, Auth>) -> Router<T>
 where
     S: TeamAgentService,
@@ -163,6 +169,10 @@ where
         )
         .route("/me/online", post(agent_online_handler::<S, Eas, Auth>))
         .route(
+            "/me/browser_network",
+            get(own_browser_network_handler::<S, Eas, Auth>),
+        )
+        .route(
             "/{agent_user_id}",
             delete(delete_team_agent_handler::<S, Eas, Auth>),
         )
@@ -170,6 +180,11 @@ where
             "/{agent_user_id}/voice",
             get(get_team_agent_voice_handler::<S, Eas, Auth>)
                 .put(set_team_agent_voice_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/{agent_user_id}/browser_network",
+            get(get_team_agent_browser_network_handler::<S, Eas, Auth>)
+                .put(set_team_agent_browser_network_handler::<S, Eas, Auth>),
         )
         .with_state(state)
 }
@@ -412,6 +427,125 @@ where
             .set_voice(access.entity_access_receipt, &agent, voice)
             .await?,
     ))
+}
+
+/// How the agent's browser reaches the web, and whether residential can be
+/// set in this environment. Requires a team admin or owner.
+#[utoipa::path(
+    get,
+    tag = "team-agents",
+    operation_id = "get_team_agent_browser_network",
+    path = "/team_agents/{agent_user_id}/browser_network",
+    params(AgentPath),
+    responses(
+        (status = 200, body = BrowserNetworkSetting),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_team_agent_browser_network_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+) -> Result<Json<BrowserNetworkSetting>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    Ok(Json(
+        state
+            .service
+            .browser_network(access.entity_access_receipt, &agent)
+            .await?,
+    ))
+}
+
+/// Change how the agent's browser reaches the web: directly, or through the
+/// residential pool in a country. Its computer applies it the next time it
+/// starts the browser. Requires a team admin or owner; residential is a 409
+/// where no pool is configured.
+#[utoipa::path(
+    put,
+    tag = "team-agents",
+    operation_id = "set_team_agent_browser_network",
+    path = "/team_agents/{agent_user_id}/browser_network",
+    params(AgentPath),
+    request_body = BrowserNetwork,
+    responses(
+        (status = 200, body = BrowserNetworkSetting),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse, description = "Residential, with no pool configured in this environment"),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn set_team_agent_browser_network_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+    Json(network): Json<BrowserNetwork>,
+) -> Result<Json<BrowserNetworkSetting>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    Ok(Json(
+        state
+            .service
+            .set_browser_network(access.entity_access_receipt, &agent, network)
+            .await?,
+    ))
+}
+
+/// The calling agent's browser network, with its own credential: what its
+/// computer starts the browser with, including the residential pool's
+/// credentials filled in for this agent. Never cached. 404 for an account
+/// that isn't an agent of its team; 409 for one set to residential where no
+/// pool is configured.
+#[utoipa::path(
+    get,
+    tag = "team-agents",
+    operation_id = "get_own_team_agent_browser_network",
+    path = "/team_agents/me/browser_network",
+    responses(
+        (status = 200, body = AgentBrowserNetwork),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn own_browser_network_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+) -> Result<Response, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let network = state
+        .service
+        .own_browser_network(access.entity_access_receipt)
+        .await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(network)).into_response())
 }
 
 /// State for the internal enrollment route.

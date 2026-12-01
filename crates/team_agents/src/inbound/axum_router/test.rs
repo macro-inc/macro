@@ -80,6 +80,27 @@ impl TeamAgentService for Reached {
     ) -> Result<(), TeamAgentError> {
         self.reached()
     }
+    async fn browser_network(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<BrowserNetworkSetting, TeamAgentError> {
+        self.reached()
+    }
+    async fn set_browser_network(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BrowserNetwork,
+    ) -> Result<BrowserNetworkSetting, TeamAgentError> {
+        self.reached()
+    }
+    async fn own_browser_network(
+        &self,
+        _: EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<AgentBrowserNetwork, TeamAgentError> {
+        self.reached()
+    }
     async fn issue_enrollment(
         &self,
         _: ComputerId,

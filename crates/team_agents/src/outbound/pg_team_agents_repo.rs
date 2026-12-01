@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::admission::AgentAccountFacts;
+use crate::domain::browser_network::{BrowserNetwork, ProxyCountry};
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
 use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
 
@@ -25,6 +26,9 @@ pub enum PgTeamAgentsError {
     /// A stored user id is malformed; the value is not repeated.
     #[error("a stored user id is malformed")]
     MalformedUserId,
+    /// A stored browser proxy country is not one the domain knows.
+    #[error("a stored browser proxy country is malformed")]
+    MalformedBrowserNetwork,
     /// The invite with this purchase key was taken back while this one
     /// waited on it; a retry starts afresh.
     #[error("the invite with this purchase key was taken back")]
@@ -57,6 +61,7 @@ struct AgentRow {
     persona_seed: sqlx::types::Json<PersonaSeed>,
     created_at: DateTime<Utc>,
     first_online_at: Option<DateTime<Utc>>,
+    browser_proxy_country: Option<String>,
 }
 
 impl TryFrom<AgentRow> for TeamAgentRecord {
@@ -70,6 +75,12 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             persona_seed: row.persona_seed.0,
             created_at: row.created_at,
             first_online_at: row.first_online_at,
+            browser_network: BrowserNetwork::from_country(
+                row.browser_proxy_country
+                    .map(|code| code.parse::<ProxyCountry>())
+                    .transpose()
+                    .map_err(|_| PgTeamAgentsError::MalformedBrowserNetwork)?,
+            ),
         })
     }
 }
@@ -126,7 +137,7 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             r#"
             SELECT user_id, team_id, created_by,
                    persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   created_at, first_online_at
+                   created_at, first_online_at, browser_proxy_country
             FROM team_agents
             WHERE user_id = $1
             "#,
@@ -145,7 +156,7 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             r#"
             SELECT user_id, team_id, created_by,
                    persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   created_at, first_online_at
+                   created_at, first_online_at, browser_proxy_country
             FROM team_agents
             WHERE team_id = $1
             ORDER BY created_at, user_id
@@ -166,6 +177,23 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             WHERE user_id = $1 AND first_online_at IS NULL
             "#,
             user_id.as_ref(),
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(browser_network = network.kind()), err)]
+    async fn set_browser_network(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        network: BrowserNetwork,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE team_agents SET browser_proxy_country = $2 WHERE user_id = $1",
+            user_id.as_ref(),
+            network.country().map(|country| country.to_string()),
         )
         .execute(&self.pool)
         .await?;
@@ -312,7 +340,7 @@ impl PgTeamAgentsRepo {
                 r#"
                 SELECT user_id, team_id, created_by,
                        persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                       created_at, first_online_at
+                       created_at, first_online_at, browser_proxy_country
                 FROM team_agents
                 WHERE team_id = $1 AND purchase_key = $2
                 "#,

@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::*;
+use crate::domain::browser_network::BrowserNetwork;
 
 fn ready() -> SetupNotice {
     SetupNotice {
@@ -120,6 +121,14 @@ impl TeamAgentRepository for Agents {
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Unused> {
         Err(Unused)
     }
+
+    async fn set_browser_network(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: BrowserNetwork,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
 }
 
 fn ada(created_by: Option<&str>) -> TeamAgentRecord {
@@ -136,6 +145,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
+        browser_network: BrowserNetwork::Direct,
     }
 }
 
