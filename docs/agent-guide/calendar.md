@@ -46,8 +46,10 @@ calendar account metadata and other conferencing providers keep their original U
   for a direction-lock threshold rather than claiming the first noisy event.
 - Button and keyboard commands switch immediately, with a 140ms small slide/fade
   instead of a full-page transition. Rapid presses replace the previous animation;
-  reduced motion skips it. One FullCalendar instance updates its range/events
-  without remounting; native gestures hide and freeze it until settlement.
+  reduced motion skips it. One FullCalendar instance updates dates/events within
+  its current view. Changing view type remounts that engine once; native gestures
+  hide and freeze it until settlement. The active projection stays hidden under
+  the visible live grid, so its date headers never paint a second layer.
   Cold event loads keep the real grid and dates visible, with placeholders inside
   its cells rather than a lightweight-to-live swap. Adjacent periods stay prefetched.
   Gesture frames share the live axis, scrollbar-adjusted column width, and header
@@ -260,8 +262,9 @@ Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
 Noninteractive pages use query-free date/event projections. One shared FullCalendar
-instance remains mounted across period navigation and updates only its date/view
-and event bindings; native gestures freeze and hide it until settlement. Phone
+instance remains mounted across date navigation and updates its event bindings.
+A view-type boundary replaces that instance instead of changing view reactively;
+native gestures freeze and hide it until settlement. Phone
 Month always uses MonthGrid without a hidden FullCalendar. Scroll position stays shared.
 Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers

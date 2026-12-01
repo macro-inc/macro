@@ -564,6 +564,7 @@ export function Page(props: {
           events={visibleEvents()}
           settings={bindings.settings}
           layout={pager.sharedGridLayout()}
+          hidden={useSharedGrid()}
           initialScrollTop={pager.scrollTop()}
           selectedEventId={selectedChipId()}
           draftRange={dayDraft()?.range()}

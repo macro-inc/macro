@@ -46,6 +46,7 @@ interface LightCalendarGridProps {
   events: CalendarEvent[];
   settings: CalendarGridSettings;
   layout?: CalendarGridLayout;
+  hidden?: boolean;
   initialScrollTop?: number;
   selectedEventId?: string;
   draftRange?: DayDraftRange;
@@ -201,6 +202,7 @@ export function LightCalendarGrid(props: LightCalendarGridProps) {
   return (
     <div
       class="calendar-view size-full min-w-0 min-h-0 overflow-hidden"
+      style={{ visibility: props.hidden ? 'hidden' : undefined }}
       aria-hidden="true"
     >
       <div

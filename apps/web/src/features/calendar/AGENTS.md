@@ -66,7 +66,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
 - Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
-- Keep one FullCalendar across period navigation and data loading; freeze only during native paging, and share measured column, axis, and header geometry with gesture frames.
+- Reuse FullCalendar for dates within one view, remount at view-type changes, and never paint the active projection under its live grid.
 - Budget lightweight Month overflow per day, and remeasure interactive grids when their host resizes without a window event.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar; reuse date/event nodes by index while lightweight slots recycle.
 - Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.

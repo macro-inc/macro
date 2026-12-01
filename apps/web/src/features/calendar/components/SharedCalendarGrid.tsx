@@ -5,6 +5,7 @@ import {
   createSignal,
   on,
   onCleanup,
+  Show,
   untrack,
 } from 'solid-js';
 import {
@@ -67,13 +68,11 @@ export function SharedCalendarGrid(props: SharedCalendarGridProps) {
     const expected = snapshot().date.getTime();
     const view = snapshot().bindings.settings.initialView;
     const api = handle()?.api();
-    if (!api) return;
-    if (api.view.type !== view) {
-      api.changeView(view, new Date(expected));
-    } else if (api.getDate().getTime() !== expected) {
-      api.gotoDate(new Date(expected));
+    if (!api || api.view.type !== view) return;
+    if (api.getDate().getTime() !== expected) {
+      untrack(() => api.gotoDate(new Date(expected)));
     }
-    props.onReady?.();
+    untrack(() => props.onReady?.());
   });
 
   const layoutView = createMemo(() => snapshot().bindings.settings.initialView);
@@ -140,12 +139,17 @@ export function SharedCalendarGrid(props: SharedCalendarGridProps) {
           'phone-time-page': snapshot().bindings.settings.compactAllDaySlot,
         }}
       >
-        <CalendarGrid
-          {...snapshot().bindings}
-          initialDate={untrack(() => props.date)}
-        >
-          {(grid) => <Capture handle={grid} />}
-        </CalendarGrid>
+        <Show keyed when={snapshot().bindings.settings.initialView}>
+          {(view) => (
+            <CalendarGrid
+              {...snapshot().bindings}
+              settings={{ ...snapshot().bindings.settings, initialView: view }}
+              initialDate={untrack(() => snapshot().date)}
+            >
+              {(grid) => <Capture handle={grid} />}
+            </CalendarGrid>
+          )}
+        </Show>
       </div>
     </div>
   );
