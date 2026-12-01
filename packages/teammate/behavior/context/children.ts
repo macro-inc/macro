@@ -7,6 +7,9 @@ type Environment = Readonly<Record<string, string | undefined>>;
  * its environment (where its credentials are, anything a launcher left) stays
  * with it; a child is given more only by name, by whoever starts it.
  */
+/** The variable the running agent sets in a script's process: the wake it runs in. */
+export const wakeVariable = 'MUPPET_WAKE_ID';
+
 export const baseline = [
   'PATH',
   'HOME',

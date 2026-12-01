@@ -22,6 +22,7 @@ import {
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
 import { renderNotes } from '../../capabilities/steer/deliver.ts';
+import { jobsSection, steeredNote } from '../../capabilities/steer/index.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -260,6 +261,19 @@ test('notes for a running wake', () => {
       },
     ])
   ).toMatchSnapshot('notes');
+  expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
+    'passed on'
+  );
+  expect(
+    jobsSection([
+      {
+        wakeId: 'wake-1',
+        event: 'schedules',
+        startedAt: '2026-11-30T12:00:00Z',
+        job: { taskId: 'later-1', label: 'sign up for Slack' },
+      },
+    ])
+  ).toMatchSnapshot('tasks running now');
 });
 
 test('charter', () => {

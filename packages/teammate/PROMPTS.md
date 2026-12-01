@@ -70,7 +70,10 @@ Per-function docs reach the model only on demand, through
 Mid-run notes: a running wake is shown the notes left for it (a message
 about its job, a change to its computer) after each tool call, as the
 hook's `additionalContext`: `renderNotes` (`capabilities/steer/notes.md`,
-`note.md`; `capabilities/steer/deliver.ts`), called from `agent/claude.ts`.
+`note.md`; `capabilities/steer/deliver.ts`), called from `agent/claude.ts`. A script reads the same notes with
+`checkMessages`; a reply run passes a message on to a running task with
+`steerJob` (`steered.md`), and every wake lists the tasks running now
+(`jobs.md`, `events/handlers/steer.ts`).
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"

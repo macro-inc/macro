@@ -33,7 +33,11 @@ import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { jobOf } from './behavior/capabilities/later/index.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
-import { childEnvironment, claude } from './behavior/context/children.ts';
+import {
+  childEnvironment,
+  claude,
+  wakeVariable,
+} from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { timedOut } from './behavior/context/shell.ts';
@@ -53,8 +57,6 @@ import { type Assistant, assistant as makeAgent } from './behavior/index.ts';
 
 const wakesLog = 'wakes';
 const budgetOwner = 'budget';
-/** Where a script's process finds the wake it runs in (the secrets capability's session id). */
-const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';

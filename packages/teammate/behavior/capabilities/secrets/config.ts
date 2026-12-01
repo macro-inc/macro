@@ -14,7 +14,7 @@ export const pollSchedule = 'secrets-access';
 export const pollEvery = '5m';
 
 /** The variable the running agent sets in a script's process: the wake it runs in. */
-export const wakeVariable = 'MUPPET_WAKE_ID';
+export { wakeVariable } from '../../context/children.ts';
 
 /** How long a copied value stays on the clipboard, and how many pastes it serves. */
 export const clipboard = { seconds: 20, pastes: 1, readTimeoutMs: 5_000 };

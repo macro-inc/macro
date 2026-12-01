@@ -4,6 +4,7 @@
  * process builds the same, so a script can steer a job or read its notes.
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { wakeVariable } from '../../context/children.ts';
 import type { Base } from '../../context/index.ts';
 import {
   notesDirectory,
@@ -19,6 +20,8 @@ export type SteerPorts = {
   readonly notes: Notes;
   readonly running: RunningWakes;
   readonly deliver: ReturnType<typeof deliverNotes>;
+  /** The wake this process runs in: a script's, from the running agent; undefined anywhere else. */
+  readonly wakeId: () => string | undefined;
 };
 
 export const steerPorts = (
@@ -45,6 +48,10 @@ export const steerPorts = (
       clock: base.clock,
       trace: base.trace,
     }),
+    wakeId: () => {
+      const given = process.env[wakeVariable];
+      return given === undefined || given === '' ? undefined : given;
+    },
   };
 };
 

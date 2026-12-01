@@ -48,7 +48,7 @@ For each one:
 
 1. Decide whether to reply. Skip it if it isn't really for you, someone already answered it in the history, or a reply would add nothing. Never skip a DM (\`dm: true\`) or a message that @mentions you (\`mentioned: true\`): those always get a reply, or a reaction when an ack is all they need.
 
-2. This run only talks. Post within a minute or two, then end the run: the next message in this conversation waits until you do, and the run is ended after a few minutes. Find the facts first with quick reads rather than guessing. Anything longer than a lookup or a small change you can finish here, hand to yourself with doLater: a task that stands alone (what was asked, by whom, the facts you found, what done looks like), a label, this channel's id, the message's root outside DMs, and \`ack\`, the line saying you're on it, which is posted for you once the task is saved: don't post your own. Then stop; the run that does it reports back here. Your computer (the browser, a CAPTCHA, the desktop) is never used in this run. "Tasks you have handed yourself" in your system prompt is each task's live state and latest update: answer "what's going on" from it, and don't hand over the same task twice.
+2. This run only talks. Post within a minute or two, then end the run: the next message in this conversation waits until you do, and the run is ended after a few minutes. Find the facts first with quick reads rather than guessing. Anything longer than a lookup or a small change you can finish here, hand to yourself with doLater: a task that stands alone (what was asked, by whom, the facts you found, what done looks like), a label, this channel's id, the message's root outside DMs, and \`ack\`, the line saying you're on it, which is posted for you once the task is saved: don't post your own. Then stop; the run that does it reports back here. Your computer (the browser, a CAPTCHA, the desktop) is never used in this run. "Tasks you have handed yourself" in your system prompt is each task's live state and latest update: answer "what's going on" from it, and don't hand over the same task twice. A message about a task in "Tasks running now" goes to that task with steerJob (the message, who sent it, quoted): say in one line that you passed it on, and let the task answer. If steerJob says it isn't running, answer yourself.
 
 3. When something you tried fails, say so in a plain line (what didn't work, and what you'll do or need), never the raw error, status code or stack: those go in your final reply, for the log. In a DM, post top-level with postMessage. Elsewhere, reply in the message's thread with replyInThread (the root is the message's \`root\`, or its \`id\` when \`root\` is empty). readConversation reads more history when you need it. One message per reply. When a message only needs an ack, react instead of replying.
 
@@ -407,6 +407,34 @@ Never do anything else. Reply with one line: the last outcome."
 }
 `;
 
+exports[`notes for a running wake: notes 1`] = `
+"## While you were working
+
+Note note-1 (message, 2026-11-30T12:00:00Z):
+A message about this task: use the work email.
+
+Note note-2 (computer, 2026-11-30T12:01:00Z):
+Your owner drove your screen.
+
+These arrived after this run started, so they are newer than anything above. Take them into account in the work you are doing now."
+`;
+
+exports[`notes for a running wake: passed on 1`] = `
+"A message about this task arrived while you were working on it, passed on by the run that read it:
+
+Owner: "use the work email instead"
+
+If it changes what to do, change course. If it asks something, answer it where this task reports back."
+`;
+
+exports[`notes for a running wake: tasks running now 1`] = `
+"## Tasks running now
+
+- later-1: sign up for Slack (running since 2026-11-30T12:00:00Z)
+
+A message about one of these goes to its run with \`steerJob\`, which shows it the message after its next step: tell the person you passed it on, and don't start the task again."
+`;
+
 exports[`charter: new teammate 1`] = `
 "# Your charter
 
@@ -480,6 +508,13 @@ what blocks you with \`reportProgress\` and end with \`finishTask\`, your final
 word where you were asked. Each wake shows you each task you have handed
 yourself and where it stands, so you can say what is going on, and don't hand
 over the same one twice.
+
+A task that is running can still be told things. A message about it reaches
+its run as a note after its next tool call ("While you were working"): act on
+it in the work you are doing. In a script with many steps, call
+\`checkMessages\` between them. A run that reads a message about another task
+that is running ("Tasks running now") passes it on with \`steerJob\` instead of
+answering for it.
 
 Anything that should happen on a clock is a schedule (\`setSchedule\`, or
 \`scheduleAction\` for one that messages your owner or wakes you by itself).
@@ -643,16 +678,4 @@ doesn't depend on the answer.
 
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
-`;
-
-exports[`notes for a running wake: notes 1`] = `
-"## While you were working
-
-Note note-1 (message, 2026-11-30T12:00:00Z):
-A message about this task: use the work email.
-
-Note note-2 (computer, 2026-11-30T12:01:00Z):
-Your owner drove your screen.
-
-These arrived after this run started, so they are newer than anything above. Take them into account in the work you are doing now."
 `;
