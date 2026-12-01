@@ -9,9 +9,9 @@ mod one_query;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
-    BotReceiptScope, CallChannelInfo, CommentAccessLevel, EditAccessLevel, EntityAccessAuth,
-    MemberParticipantRole, MemberTeamRole, OwnerParticipantRole, ParticipantRole, UserTeamInfo,
-    ViewAccessLevel, ViewOnly,
+    BotReceiptScope, CallChannelInfo, CheckFailure, CommentAccessLevel, EditAccessLevel,
+    EmailThreadsAccess, EntityAccessAuth, MemberParticipantRole, MemberTeamRole,
+    OwnerParticipantRole, ParticipantRole, UserTeamInfo, ViewAccessLevel, ViewOnly,
 };
 use crate::domain::ports::{AccessibleForms, ScheduledActionGrants};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -37,6 +37,10 @@ struct MockRepo {
     calendar_event_access: Arc<Mutex<Option<AccessLevel>>>,
     thread_access_calls: Arc<AtomicUsize>,
     owned_email_thread_ids: Arc<Mutex<Vec<Uuid>>>,
+    failed_email_thread_ids: Arc<Mutex<HashMap<Uuid, CheckFailure>>>,
+    /// Whether the whole batched thread check fails as unavailable.
+    threads_access_unavailable: bool,
+    threads_access_calls: Arc<AtomicUsize>,
     call_access: Arc<Mutex<Option<AccessLevel>>>,
     agent_session_access: Arc<Mutex<Option<AccessLevel>>>,
     initiative_access: Arc<Mutex<Option<AccessLevel>>>,
@@ -100,6 +104,9 @@ impl MockRepo {
             calendar_event_access: Arc::new(Mutex::new(None)),
             thread_access_calls: Arc::new(AtomicUsize::new(0)),
             owned_email_thread_ids: Arc::new(Mutex::new(Vec::new())),
+            failed_email_thread_ids: Arc::new(Mutex::new(HashMap::new())),
+            threads_access_unavailable: false,
+            threads_access_calls: Arc::new(AtomicUsize::new(0)),
             call_access: Arc::new(Mutex::new(None)),
             agent_session_access: Arc::new(Mutex::new(None)),
             initiative_access: Arc::new(Mutex::new(None)),
@@ -175,6 +182,16 @@ impl MockRepo {
 
     fn with_owned_email_thread_ids(mut self, ids: Vec<Uuid>) -> Self {
         self.owned_email_thread_ids = Arc::new(Mutex::new(ids));
+        self
+    }
+
+    fn with_threads_access_unavailable(mut self) -> Self {
+        self.threads_access_unavailable = true;
+        self
+    }
+
+    fn with_failed_email_thread_ids(mut self, ids: Vec<(Uuid, CheckFailure)>) -> Self {
+        self.failed_email_thread_ids = Arc::new(Mutex::new(ids.into_iter().collect()));
         self
     }
 
@@ -424,6 +441,41 @@ impl AccessRepository for MockRepo {
             .copied()
             .filter(|id| owned.contains(id))
             .collect())
+    }
+
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<EmailThreadsAccess, AccessError> {
+        self.threads_access_calls.fetch_add(1, Ordering::SeqCst);
+        if self.threads_access_unavailable {
+            return Err(AccessError::Unavailable(
+                rootcause::report!("database unreachable").into_dynamic(),
+            ));
+        }
+        let owned = self.owned_email_thread_ids.lock().await;
+        let failed = self.failed_email_thread_ids.lock().await;
+        let shared = *self.thread_access.lock().await;
+        let levels = thread_ids
+            .iter()
+            .filter(|id| !failed.contains_key(*id))
+            .filter_map(|id| {
+                let level = if owned.contains(id) {
+                    Some(AccessLevel::Owner)
+                } else {
+                    shared
+                };
+                level.map(|level| (*id, level))
+            })
+            .collect();
+        Ok(EmailThreadsAccess {
+            levels,
+            failed: thread_ids
+                .iter()
+                .filter_map(|id| failed.get(id).map(|failure| (*id, *failure)))
+                .collect(),
+        })
     }
 
     async fn check_user_channel_membership(
@@ -1823,6 +1875,7 @@ async fn test_batch_email_receipts_use_owned_thread_fast_path() {
     let thread_id = Uuid::new_v4();
     let repo = MockRepo::new().with_owned_email_thread_ids(vec![thread_id]);
     let calls = repo.thread_access_calls.clone();
+    let batch_calls = repo.threads_access_calls.clone();
     let service = EntityAccessServiceImpl::new(repo);
     let user_id = test_user_id();
 
@@ -1832,6 +1885,7 @@ async fn test_batch_email_receipts_use_owned_thread_fast_path() {
     let receipt = receipts.remove(&thread_id.to_string()).unwrap().unwrap();
 
     assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(batch_calls.load(Ordering::SeqCst), 1);
     assert_eq!(receipt.entity().entity_type, EntityType::EmailThread);
     assert_eq!(receipt.entity().entity_id, thread_id.to_string());
     assert!(matches!(
@@ -1843,19 +1897,98 @@ async fn test_batch_email_receipts_use_owned_thread_fast_path() {
 }
 
 #[tokio::test]
-async fn test_batch_email_receipts_fall_back_for_shared_threads() {
-    let thread_id = Uuid::new_v4();
+async fn test_batch_email_receipts_check_shared_threads_in_one_call() {
+    let shared = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
     let repo = MockRepo::new().with_thread_access(AccessLevel::View);
     let calls = repo.thread_access_calls.clone();
+    let batch_calls = repo.threads_access_calls.clone();
     let service = EntityAccessServiceImpl::new(repo);
+    let user_id = test_user_id();
+    let mut ids: Vec<String> = shared.iter().map(Uuid::to_string).collect();
+    ids.push("not-a-thread".to_string());
+
+    let receipts = service
+        .generate_email_thread_view_access_receipts(&user_id, None, &ids)
+        .await;
+
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(batch_calls.load(Ordering::SeqCst), 1);
+    for id in &shared {
+        assert!(receipts[&id.to_string()].is_ok());
+    }
+    assert!(matches!(
+        receipts["not-a-thread"],
+        Err(AccessError::BadRequest(_))
+    ));
+}
+
+#[tokio::test]
+async fn test_batch_email_receipts_fail_only_the_threads_whose_check_failed() {
+    let owned = Uuid::new_v4();
+    let shared = Uuid::new_v4();
+    let failed = Uuid::new_v4();
+    let unavailable = Uuid::new_v4();
+    let repo = MockRepo::new()
+        .with_thread_access(AccessLevel::View)
+        .with_owned_email_thread_ids(vec![owned])
+        .with_failed_email_thread_ids(vec![
+            (failed, CheckFailure::Internal),
+            (unavailable, CheckFailure::Unavailable),
+        ]);
+    let service = EntityAccessServiceImpl::new(repo);
+    let user_id = test_user_id();
+    let ids = [owned, shared, failed, unavailable].map(|id| id.to_string());
+
+    let receipts = service
+        .generate_email_thread_view_access_receipts(&user_id, None, &ids)
+        .await;
+
+    assert!(receipts[&owned.to_string()].is_ok());
+    assert!(receipts[&shared.to_string()].is_ok());
+    assert!(matches!(
+        receipts[&failed.to_string()],
+        Err(AccessError::Internal(_))
+    ));
+    assert!(matches!(
+        receipts[&unavailable.to_string()],
+        Err(AccessError::Unavailable(_))
+    ));
+}
+
+#[tokio::test]
+async fn test_batch_email_receipts_keep_an_unavailable_batch_retryable() {
+    let ids = [Uuid::new_v4(), Uuid::new_v4()].map(|id| id.to_string());
+    let service = EntityAccessServiceImpl::new(MockRepo::new().with_threads_access_unavailable());
+    let user_id = test_user_id();
+
+    let receipts = service
+        .generate_email_thread_view_access_receipts(&user_id, None, &ids)
+        .await;
+
+    assert_eq!(receipts.len(), ids.len());
+    for id in &ids {
+        assert!(
+            matches!(receipts[id], Err(AccessError::Unavailable(_))),
+            "{:?}",
+            receipts[id]
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_batch_email_receipts_refuse_threads_without_a_level() {
+    let thread_id = Uuid::new_v4();
+    let service = EntityAccessServiceImpl::new(MockRepo::new());
     let user_id = test_user_id();
 
     let receipts = service
         .generate_email_thread_view_access_receipts(&user_id, None, &[thread_id.to_string()])
         .await;
 
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert!(receipts[&thread_id.to_string()].is_ok());
+    assert!(matches!(
+        receipts[&thread_id.to_string()],
+        Err(AccessError::Unauthorized)
+    ));
 }
 
 #[tokio::test]

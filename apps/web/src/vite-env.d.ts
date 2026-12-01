@@ -42,6 +42,8 @@ interface ImportMetaEnv {
   readonly VITE_DISABLE_CRM_CONTACT_SEARCH?: string;
   readonly VITE_ENABLE_CONTACT_LISTS?: string;
   readonly VITE_ENABLE_WHATSAPP_LINKED?: string;
+  readonly VITE_ENABLE_CLICKUP_IMPORT?: string;
+  readonly VITE_ENABLE_ASANA_IMPORT?: string;
 }
 
 interface ImportMeta {

@@ -6,8 +6,6 @@ import Eye from '@icon/system/regular/eye.svg';
 import FileDashed from '@icon/system/regular/file-dashed.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import XCircle from '@icon/system/regular/x-circle.svg';
-import { queryClient } from '@queries/client';
-import { soupKeys } from '@queries/soup/keys';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useSetGithubPullRequestStateMutation } from '@queries/storage/pr-state';
 import type { GithubPullRequestMergeability } from '@service-auth/generated/schemas';
@@ -73,11 +71,10 @@ export function createPrActions(
     undefined
 ): PrActions {
   const owner = getOwner();
-  // The routes patch the stored pull request first, so refetches see the
-  // change: the detail itself and the lists showing it.
+  // The routes patch stored state first. Refresh the captured merge target,
+  // even if the selected detail changes while the request is running.
   const refresh = (id = detail()?.id) => {
     if (id) invalidatePrForeignEntity(id);
-    queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
   const merge = createMergePullRequestAction({
     confirm: (target) => confirmMerge(target, owner),

@@ -99,8 +99,11 @@ marks its whole row seen. Each unfolded notification has its own **Mark done** o
 shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
-Projects open in their own view instead. Shift-click or the alternate key opens a new
-split. Hover a row and choose **Mark done**, or press `e`, to complete that row
+A project shows beside the list as well, at the discussion message its
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
@@ -177,7 +180,8 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place, tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place (a company's or contact's Discussion row at its message, as the
+desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The

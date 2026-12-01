@@ -53,6 +53,42 @@ export const fixturePage = (path: string): Response => {
           },
         };
       </script>`);
+  // Rendered from script, as some sign-up pages do: no data-callback in the
+  // DOM, the callback only in reCAPTCHA's own config, and Continue enabled
+  // only by it. The config's nesting and names mimic reCAPTCHA's minified
+  // ones, with a DOM node inside like the real thing.
+  if (path === '/recaptcha-render-callback')
+    return html(`
+      <form id="signup">
+        <div id="widget" class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+        <button id="continue" disabled>Continue</button>
+      </form>
+      <script>
+        window.grecaptcha = { getResponse: () => '' };
+        window.___grecaptcha_cfg = {
+          clients: {
+            0: {
+              id: 0,
+              // Another object with a callback but no site key: never the widget's.
+              Ya: { callback: () => { document.body.dataset.wrongCallback = 'ran'; } },
+              Qt: { element: document.getElementById('widget') },
+              Lx: {
+                Dk: {
+                  sitekey: '${recaptchaTestKey}',
+                  size: 'normal',
+                  callback: (token) => {
+                    document.getElementById('continue').disabled = false;
+                    document.body.dataset.token = token;
+                    document.body.dataset.calls = String(Number(document.body.dataset.calls ?? 0) + 1);
+                    document.body.dataset.response = window.grecaptcha.getResponse();
+                  },
+                },
+              },
+            },
+          },
+        };
+      </script>`);
   if (path === '/recaptcha-v3')
     return html(`
       <script type="text/plain" src="https://www.google.com/recaptcha/api.js?render=${recaptchaTestKey}"></script>
@@ -140,9 +176,22 @@ const streamed = (model: string, turn: ReturnType<ChatTurn>): Response => {
 export const startFixture = ({
   solve,
   chat,
+  end = () => Response.json({ outcome: 'ended' }),
+  start = () =>
+    Response.json({
+      outcome: 'started',
+      runId: standInRunId,
+      expiresAt: '2026-11-20T00:06:00Z',
+      modelCalls: 16,
+      solves: 2,
+    }),
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
   readonly chat?: ChatTurn;
+  /** The answer to ending a run; `ended` unless a test says otherwise. */
+  readonly end?: () => Response;
+  /** The answer to starting a run; a started stand-in run unless a test says otherwise. */
+  readonly start?: () => Response;
 }) => {
   const seen: BrainSeen[] = [];
   const server = Bun.serve({
@@ -158,16 +207,8 @@ export const startFixture = ({
         run: request.headers.get('x-macro-solver-run'),
         body,
       });
-      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname))
-        return Response.json({ outcome: 'ended' });
-      if (pathname === '/brain/captcha/runs')
-        return Response.json({
-          outcome: 'started',
-          runId: standInRunId,
-          expiresAt: '2026-11-20T00:06:00Z',
-          modelCalls: 16,
-          solves: 2,
-        });
+      if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname)) return end();
+      if (pathname === '/brain/captcha/runs') return start();
       if (pathname === '/brain/captcha/solve')
         return Response.json(await solve(body));
       if (

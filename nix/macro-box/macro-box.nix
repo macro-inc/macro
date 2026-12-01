@@ -63,11 +63,13 @@ in
       ...
     }:
     let
-      # `docker load < result` → <name>:latest; run as DockerFleet does
-      # (AGENTS.md).
+      # A script that streams the uncompressed image: `$(nix build
+      # --print-out-paths .#<attribute>) | docker load` → <name>:latest; run as
+      # DockerFleet does (AGENTS.md). No tarball lands in the store, and
+      # nothing gzips layers that `docker load` unpacks again.
       dockerImage =
         name: nixos:
-        pkgs.dockerTools.buildLayeredImage {
+        pkgs.dockerTools.streamLayeredImage {
           inherit name;
           tag = "latest";
           includeNixDB = true;

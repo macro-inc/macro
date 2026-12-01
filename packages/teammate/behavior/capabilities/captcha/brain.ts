@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import type { Challenge } from './detect.ts';
+import type { Evidence } from './solve.ts';
 
 /** The relay's path to the route. */
 export const solveRoute = 'brain/captcha/solve';
@@ -116,14 +117,41 @@ const post = async <Value>(
 const runEnded = z.object({ outcome: z.literal('ended') });
 
 /**
+ * What the agent saw the page do after the run, kept on the harness's run:
+ * the kind of the outcome it reports, and for `solved` how the page showed
+ * it. Nothing else of the outcome goes (no status, no vendor kind).
+ */
+export type Observed =
+  | { readonly outcome: 'solved'; readonly evidence: Evidence }
+  | { readonly outcome: Exclude<ObservedKind, 'solved'> };
+
+/** Every outcome kind the harness keeps; it refuses any other. */
+export type ObservedKind =
+  | 'solved'
+  | 'injected'
+  | 'ownerDriving'
+  | 'stillChallenged'
+  | 'noChallenge'
+  | 'unsupported'
+  | 'pageChanged'
+  | 'unsolvable'
+  | 'timeout'
+  | 'budgetExceeded'
+  | 'vendorError'
+  | 'refused'
+  | 'solverFailed';
+
+/**
  * Ends the run, so the agent may start the next one at once (the harness
- * also ends it after its last solve; expiry is the backstop).
+ * also ends it after its last solve; expiry is the backstop), and says what
+ * the page did.
  */
 export const endRun = (
   relay: Relay,
-  runId: string
+  runId: string,
+  observed: Observed
 ): Promise<z.infer<typeof runEnded> | Refused> =>
-  post(relay, `${runsRoute}/${runId}/end`, {}, {}, runEnded);
+  post(relay, `${runsRoute}/${runId}/end`, {}, { observed }, runEnded);
 
 /** Starts a solver run for the calling agent: one at a time, with a fixed allowance of model calls and solves. */
 export const startRun = (relay: Relay): Promise<RunResult | Refused> =>

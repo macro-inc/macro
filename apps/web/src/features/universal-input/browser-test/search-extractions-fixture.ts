@@ -81,6 +81,7 @@ const answers: Record<string, SearchExtraction> = {
   'search all my documents about Scope': {
     query: 'Scope',
     type: 'document-or-file',
+    author: [],
   },
 };
 
