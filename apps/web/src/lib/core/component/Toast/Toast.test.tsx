@@ -229,6 +229,22 @@ it('tells whether a toast is still the newest in its region', () => {
   expect(toast.isNewest(first)).toBe(false);
 });
 
+it('counts loading and embedded toasts as newer than an open toast', async () => {
+  render(() => <ToastRegion />);
+  const saved = toast.success('Saved', { stack: true })!;
+  const work = Promise.withResolvers<void>();
+  const loading = toast.promise(work.promise, { loading: 'Deleting…' });
+  expect(toast.isNewest(saved)).toBe(false);
+  work.resolve();
+  await loading;
+  expect(toast.isNewest(saved)).toBe(true);
+
+  const embedded = toast.embed(() => <span>Embedded</span>);
+  expect(toast.isNewest(saved)).toBe(false);
+  toast.dismiss(embedded);
+  expect(toast.isNewest(saved)).toBe(true);
+});
+
 it('opens a new toast when the one it would replace has closed', () => {
   render(() => <ToastRegion />);
   const id = toast.success('Sending…', { persistent: true });
