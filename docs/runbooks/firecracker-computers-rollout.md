@@ -247,8 +247,23 @@ path unit's restart helper can time out after 20 seconds waiting for the
 pause/restart lock. In that case the new enrollment, credentials, or
 telemetry settings take effect on the next agent service restart.
 
+A repository still on the old (fat) starter template, with its own
+`behavior/`, runs on no bundle: a plain update of it ends `needs_migration`
+(guest result 7) without changing anything. Request it again with
+`agent-runtime-update --kind migrate`: after the drain and under the git
+lock, the updater runs the bundle's own `@macro-inc/teammate/migrate/thin.ts
+--apply --drop-changed` as the agent on the live checkout (one "Move to
+@macro-inc/teammate" commit; every file it drops stays in the parent and is
+named in its message), checks the new head against the bundle and the image
+runtime, then switches and restarts as above and waits for readiness on the
+new head. A failure before readiness puts the repository back on the old
+head (while nothing is committed on the migration) and restores the
+previous runtime. The agent's next sync pushes the migration; a push since
+rebases onto it. Dry-run it first from a clone
+(`tooling/scripts/teammate-thin-dry-run.sh`, see `packages/teammate`).
+
 The workflow reports `applied`, `refused`, `rolled_back`,
-`rollback_failed`, `expired` or `needs_operator`. Use `journalctl -u macro-agent.service -u
+`rollback_failed`, `expired`, `needs_operator` or `needs_migration`. Use `journalctl -u macro-agent.service -u
 macro-agent-runtime-update.service -u macro-agent-runtime-recover.service`
 on the guest for invocation and rollback details. For emergency recovery on
 an approved dev guest, the root command

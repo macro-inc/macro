@@ -124,8 +124,8 @@ prune_bundles() {
 }
 record_transaction() {
   jq -n --arg previous "$previous" --arg head "$head" --arg invocation "$invocation" \
-    --arg token "$token" --arg phase "$1" \
-    '{previous:$previous,head:$head,invocation:$invocation,token:$token,phase:$phase}' >"$journal.new"
+    --arg token "$token" --arg phase "$1" --arg kind "$kind" \
+    '{previous:$previous,head:$head,invocation:$invocation,token:$token,phase:$phase,kind:$kind}' >"$journal.new"
   mv -Tf "$journal.new" "$journal"
   sync -f "$bundles"
 }
@@ -145,14 +145,32 @@ clear_transaction() {
   sync -f "$bundles" || return 1
   rm -f "$fence"
 }
+# A migrate's commit goes back to the head it moved while nothing is on top
+# of it, keeping uncommitted state. With anything on top, it stays: the
+# migration is in history and an operator decides.
+migration_subject='Move to @macro-inc/teammate'
+restore_repository() {
+  local head=$1 kind=$2 now
+  [[ $kind == migrate ]] || return 0
+  now=$(head_revision) || return 1
+  [[ $now == "$head" ]] && return 0
+  if [[ $(git_agent rev-parse --verify --end-of-options "$now^" 2>/dev/null) == "$head" &&
+    $(git_agent log -1 --format=%s --end-of-options "$now") == "$migration_subject" ]]; then
+    as_agent timeout 30 git -C "$workspace" -c core.hooksPath=/dev/null \
+      reset --keep --quiet --end-of-options "$head" || return 1
+    echo "restored the repository to $head"
+  fi
+  [[ $(head_revision) == "$head" ]]
+}
 reconcile() {
-  local mode=$1 previous head invocation token
+  local mode=$1 previous head invocation token kind
   if [[ ! -f $journal ]]; then
     rm -f "$fence"
     return
   fi
   previous=$(jq -er '.previous' "$journal")
   head=$(jq -er '.head' "$journal")
+  kind=$(jq -r '.kind // "update"' "$journal")
   invocation=$(jq -er '.invocation' "$journal")
   token=$(jq -er '.token' "$journal")
   if [[ $mode == boot ]]; then
@@ -164,9 +182,11 @@ reconcile() {
   if [[ $(jq -er '.phase' "$journal") == draining ]] ||
     [[ $(selected) == "$previous" && $(active_invocation || true) == "$invocation" ]]; then
     echo "aborting update before restart"
+    restore_repository "$head" "$kind" || return 1
     clear_transaction
     return
   fi
+  restore_repository "$head" "$kind" || return 1
   select_runtime "$previous" || return 1
   [[ $(selected) == "$previous" ]] || return 1
   echo "restored runtime $previous"
@@ -184,6 +204,19 @@ reconcile() {
     clear_transaction
     return 1
   fi
+}
+
+# The bundle's own migration, run as the agent on its checkout: one "Move to
+# @macro-inc/teammate" commit, fast-forwarded. Every file it drops is in that
+# commit's parent and named in its message, so nothing is lost from history.
+# The agent's next sync pushes it; a push since rebases onto it.
+migrate_repository() {
+  local scratch=$workspace/state/run/migrate
+  as_agent mkdir -p -- "$scratch" || return 1
+  as_agent env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 TMPDIR="$scratch" \
+    timeout 120 bun "$candidate/node_modules/@macro-inc/teammate/migrate/thin.ts" "$workspace" \
+    --apply --drop-changed --template "$candidate/template" >&2
 }
 
 verify_revision() {
@@ -211,7 +244,7 @@ case "$mode" in
     exec systemd-run --quiet --pipe --wait --collect \
       --unit=macro-agent-runtime-update.service \
       --property=Type=exec --property=RuntimeMaxSec=800 --property=TimeoutStopSec=10 \
-      --property="SuccessExitStatus=1 2 3" \
+      --property="SuccessExitStatus=1 2 3 7" \
       --property="OnFailure=macro-agent-runtime-recover.service" \
       "$self" apply
     ;;
@@ -221,7 +254,8 @@ case "$mode" in
     result=0
     "$self" transact || result=$?
     case "$result" in
-      0|1|2|3) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
+      # 5 and 6 are reserved for busy and incompatible.
+      0|1|2|3|7) printf 'macro-agent-runtime-result=%s\n' "$result" ;;
     esac
     exit "$result"
     ;;
@@ -271,7 +305,8 @@ esac
 request=$(head -c 16385)
 [[ ${#request} -le 16384 ]] || fail 'request exceeds size limit'
 jq -e '
-  keys == ["digest", "url", "version"] and
+  (keys == ["digest", "url", "version"] or
+    (keys == ["digest", "kind", "url", "version"] and .kind == "migrate")) and
   (.version | test("^[0-9a-f]{40}$")) and
   (.digest | test("^[0-9a-f]{64}$")) and
   (.url | contains("X-Amz-Signature=")) and
@@ -280,6 +315,8 @@ jq -e '
 version=$(jq -r .version <<<"$request")
 digest=$(jq -r .digest <<<"$request")
 url=$(jq -r .url <<<"$request")
+kind=$(jq -r '.kind // "update"' <<<"$request")
+migrated=
 [[ $url == */agent-runtime-bundles/"$version"/runtime.tar.zst\?* ]] ||
   fail 'URL does not belong to the requested version'
 candidate="$bundles/$version"
@@ -295,6 +332,13 @@ boot_revision=$(read_agent "$boot_head") || fail 'invalid boot revision'
 live_behavior "$boot_revision" "$head" || fail 'the live behavior differs from HEAD'
 receipt "$invocation" "$previous_identity" "$boot_revision" ||
   fail 'baseline has no matching chat readiness receipt'
+# A repository on the old starter template carries its own copy of what the
+# teammate package does, and no bundle runs it: it needs a migrate request.
+fat() { git_agent cat-file -e --end-of-options "$1:behavior/index.ts" 2>/dev/null; }
+if [[ $kind == update ]] && fat "$head"; then
+  echo 'agent runtime update: the repository needs migration' >&2
+  exit 7
+fi
 
 staging=
 owns_transaction=no
@@ -357,10 +401,13 @@ verify_revisions() {
     fi
   done
 }
-verify_revisions
-if [[ $previous == "$version" ]]; then
-  echo "runtime $identity is already ready"
-  exit 0
+# A migrate checks the head it makes instead, once it has made it.
+if [[ $kind == update ]]; then
+  verify_revisions
+  if [[ $previous == "$version" ]]; then
+    echo "runtime $identity is already ready"
+    exit 0
+  fi
 fi
 
 # A land already active can finish and ask the path unit for a restart
@@ -397,7 +444,31 @@ live_behavior "$boot_revision" "$head" || fail 'behavior changed while draining'
 [[ $(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true) == "$restart_before" ]] ||
   fail 'agent restart requested while draining'
 receipt "$invocation" "$previous_identity" "$boot_revision" || fail 'baseline changed while draining'
-verify_revisions
+# The head the restarted agent reports ready on: a migrate's own commit.
+ready_head=$head
+if [[ $kind == migrate ]]; then
+  phase switch end
+  phase migrate start
+  # Recorded first: recovery puts the repository back if this dies midway.
+  record_transaction migrating
+  migrate_repository || fail 'migration failed'
+  migrated=$(head_revision) || fail 'could not resolve the migrated revision'
+  # Last-good is the old template's until the migrated head boots healthy,
+  # and the fence keeps start-agent from rolling back to it meanwhile.
+  if ! verify_revision "$migrated" "$candidate" || ! verify_revision "$migrated" "$image_runtime"; then
+    fail "migrated revision $migrated is incompatible"
+  fi
+  phase migrate end
+  phase switch start
+  if [[ $previous == "$version" && $migrated == "$head" ]]; then
+    echo "runtime $identity is already ready"
+    clear_transaction
+    exit 0
+  fi
+  ready_head=$migrated
+else
+  verify_revisions
+fi
 record_transaction swapping
 
 select_runtime "$version"
@@ -405,7 +476,7 @@ phase switch end
 echo "restarting $unit with runtime $identity"
 phase restart_ready start
 timeout 100 systemctl restart "$unit"
-wait_for "$ready_timeout" baseline_ready "$identity" "$head" "$token" || fail 'candidate did not become ready'
+wait_for "$ready_timeout" baseline_ready "$identity" "$ready_head" "$token" || fail 'candidate did not become ready'
 phase restart_ready end
 echo "runtime $identity is ready"
 clear_transaction

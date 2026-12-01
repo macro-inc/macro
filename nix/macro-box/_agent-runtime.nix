@@ -3,12 +3,27 @@
 # @macro-inc/observability (TypeScript source) and @macro-inc/sdk (built)
 # placed beside them. An agent's repository is the rendered starter agent,
 # which imports the teammate package; the launcher links this node_modules
-# into it.
+# into it. `template/` is that starter, for the migration of an old one.
 { pkgs }:
 let
   inherit (pkgs) lib;
   starterAgent = ../../packages/starter-agent;
   teammate = ../../packages/teammate;
+  # What `agent_git` seeds a repository with (its build.rs skips the same);
+  # a migrate moves an old repository to it.
+  templateSource = lib.fileset.toSource {
+    root = starterAgent;
+    fileset = lib.fileset.difference starterAgent (
+      lib.fileset.unions (
+        map (name: lib.fileset.maybeMissing (starterAgent + "/${name}")) [
+          "node_modules"
+          ".worktrees"
+          ".direnv"
+          "biome.jsonc"
+        ]
+      )
+    );
+  };
   lockSource = lib.fileset.toSource {
     root = teammate;
     fileset = lib.fileset.unions [
@@ -113,6 +128,7 @@ pkgs.stdenvNoCC.mkDerivation {
     cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
     cp ${lockSource}/bun.lock $out/bun.lock
     cp ${starterAgent}/package.json $out/template.json
+    cp -r ${templateSource} $out/template
     runHook postInstall
   '';
 }
