@@ -55,6 +55,9 @@ pub enum GraphqlNotificationInboxRowType {
     /// The viewer's access to a runtime was removed, and agents of theirs
     /// living there stopped.
     AccessRemoved,
+    /// The viewer's CRM email sharing rules changed through a teammate's
+    /// action, such as a merge of companies they named.
+    CrmEmailSharingChanged,
 }
 
 impl From<GraphqlNotificationInboxRowType> for InboxRowType {
@@ -77,6 +80,7 @@ impl From<GraphqlNotificationInboxRowType> for InboxRowType {
             G::AccessRequested => Self::AccessRequested,
             G::AccessGranted => Self::AccessGranted,
             G::AccessRemoved => Self::AccessRemoved,
+            G::CrmEmailSharingChanged => Self::CrmEmailSharingChanged,
         }
     }
 }
@@ -101,6 +105,7 @@ impl From<InboxRowType> for GraphqlNotificationInboxRowType {
             D::AccessRequested => Self::AccessRequested,
             D::AccessGranted => Self::AccessGranted,
             D::AccessRemoved => Self::AccessRemoved,
+            D::CrmEmailSharingChanged => Self::CrmEmailSharingChanged,
         }
     }
 }

@@ -1401,6 +1401,30 @@
       "crates/web_search",
       "crates/workspace-hack"
     ],
+    "agent_mailbox": [
+      "crates/agent_mailbox",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/cowlike",
+      "crates/email_validator",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_service_urls",
+      "crates/macro_tower_layers",
+      "crates/macro_user_id",
+      "crates/model-error-response",
+      "crates/model_user",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
+    "agent_mailbox_fake_vendor": [
+      "crates/agent_mailbox_fake_vendor",
+      "crates/workspace-hack"
+    ],
     "agent_preview": [
       "crates/agent",
       "crates/agent_correlation",
@@ -7565,6 +7589,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_correlation",
+      "crates/agent_mailbox",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
       "crates/ai_usage",

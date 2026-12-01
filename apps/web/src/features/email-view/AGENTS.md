@@ -99,6 +99,9 @@ the Soup-backed thread list, and saved email views.
 
 - Append each new or duplicated view as a selected draft after saved email views; retain builder name, sharing, and filters until Save or Discard, and confirm leaving dirty new drafts without prompting for saved-view edits.
 - Keep saved-view appearance live in sidebar rows and breadcrumbs even with unsaved filters; expose owner-only Change icon in the shared menus behind `enableEntityAppearance`.
+- Give every inbox avatar the link's `photo_url` (`components/InboxAvatar.tsx`
+  here): an inbox's address often has no Macro profile picture, so the address
+  alone shows initials where the account picker shows a photo.
 - Keep tags in the desktop Filters menu and mobile filter drawer, not in the
   sidebar; filter changes stay on the current tab. Labels sit after Tags in
   both, except on Reminders, whose read has no label filter.

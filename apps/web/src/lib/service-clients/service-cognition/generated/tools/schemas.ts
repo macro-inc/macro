@@ -1592,6 +1592,7 @@ export const SearchToolResponse = z.object({
                 owner_id: z.union([z.string(), z.null()]).optional(),
                 channel_type: z.string(),
                 channel_id: z.string().uuid(),
+                channel_name: z.union([z.string(), z.null()]).optional(),
                 message_id: z.string().uuid(),
                 thread_id: z.union([z.string().uuid(), z.null()]).optional(),
                 sender_id: z.string(),

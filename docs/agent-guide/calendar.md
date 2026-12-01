@@ -223,6 +223,10 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
+Noninteractive pages use query-free date/event projections; FullCalendar mounts
+only for the active settled page. Phone Month always uses MonthGrid without a
+hidden FullCalendar. Promotion preserves event geometry and vertical scroll while
+the lightweight page stays visible until the interactive grid is ready.
 Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
@@ -231,16 +235,21 @@ event reads leave the grid and its loading state navigable. On the iOS and Andro
 apps, recently seen periods and the calendar
 list remain on the device for a week; fresh reads replace those restored results.
 
-Period headings follow the live viewport position. Each recycled slot retargets
-its grid immediately, independently of occurrence readiness. Calendar grids
-stay mounted and undimmed while occurrences load. An uncached range never shows events
+Period headings follow the live viewport position. Each recycled slot updates
+its lightweight grid immediately, independently of occurrence readiness. Page
+owners remain mounted and undimmed while occurrences load. An uncached range never shows events
 from the previous range. The existing representative event skeletons appear immediately,
 without synthetic FullCalendar events. Week/Day use sparse blocks with varied start times
 and durations, plus separate all-day bars. Month mixes bars and subtle text lines without
 placeholder dots or time chips. Phone Month places these skeletons on its visible card,
-not the covered FullCalendar grid. Patterns stay stable for each date and clear date headers.
+with no backing FullCalendar. Patterns stay stable for each date and clear date headers.
 There is no minimum hold: incoming events replace the skeletons as soon as they are ready,
 with the existing short fade. Changing period carries feedback into the new cells.
+Check Day, Week and three-day views after a partial swipe and after settling:
+all-day lanes, event columns, time labels and scroll position must not jump.
+Dragging, range selection and event editing belong only to the settled active
+grid. Long touch/trackpad sequences must keep adjacent projections visible;
+recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
 appear in their configured colors. A REST/GraphQL handoff for the same user and
@@ -489,8 +498,14 @@ The website can frame the booking page and receipt without duplicate Macro
 branding. A completed booking notifies the same-origin parent page; other sites
 cannot frame these routes.
 Uncertain calendar writes retain the booking and show its private receipt while automatic recovery runs.
-After a network response cannot be verified, `Check booking status` retries the original request;
-do not create a replacement booking. Receipt pages poll while the calendar update is pending. The private
+When a booking gets no answer (the connection dropped, or the server failed), the details step
+shows `Finishing your booking` and resends the original request by itself (after 1, 2, 4, 8, 15
+and 15 seconds); after four unanswered resends it says `Still finishing your booking`, and after
+six it stops and offers `Try again`, which resends the same request. Each resend that reaches the
+server before a booking exists spends the link's public booking budget, hence the cap. A refusal
+of an automatic resend also stops there with the request held, since the first send may still be
+reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
+pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. The private
 `/app/booking/:id#token` receipt supports cancellation and rescheduling; preserve
 that private link. Rescheduling defaults to the browser's time zone; `Your time
 zone` controls both the selected calendar date and the displayed times. Changing

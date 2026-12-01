@@ -62,8 +62,13 @@ import {
   soupBackfillLaneLocks,
 } from './backfill-contract';
 import { channelLaneCheckpoint } from './sync/channel-checkpoint';
-import type { SyncFallback } from './sync/policy';
+import type { PagedSyncReason, SyncFallback } from './sync/policy';
 import { runStreamedSyncUntilDone } from './sync/stream';
+import {
+  recordSyncDebug,
+  recordSyncDebugRun,
+  type SyncDebugRunOutcome,
+} from './sync/sync-debug';
 
 const PAGE_LIMIT = 100;
 // Five threads × twenty messages reaches the backend's 100-message cap.
@@ -348,12 +353,6 @@ type SoupBackfillTelemetryState =
   | 'progress'
   | 'completed'
   | 'failed';
-
-/**
- * Why the leader pages instead of streaming: the streamed sync flag is off,
- * or the streamed sync handed over (`SyncFallback`).
- */
-export type PagedSyncReason = { fallback: 'flag_off' } | SyncFallback;
 
 const FLAG_OFF: PagedSyncReason = { fallback: 'flag_off' };
 
@@ -1070,6 +1069,14 @@ const runFirstFreeLane = (
 /** One paged run: why it pages, and the pages it fetched so far. */
 type PagedRun = { reason: PagedSyncReason; pages: number };
 
+/** How a paged run ended. */
+function pagedRunOutcome(
+  exit: Exit.Exit<unknown, unknown>
+): SyncDebugRunOutcome {
+  if (Exit.isSuccess(exit)) return 'complete';
+  return Exit.hasInterrupts(exit) ? 'interrupted' : 'failed';
+}
+
 /** Records one paged run as a whole (`graphql_cache.backfill.run`), the paged
  * counterpart of the streamed sync's pass spans. */
 function recordPagedRun(
@@ -1110,16 +1117,7 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   yield* runPagedLanes(userId, host, lanes, run).pipe(
     Effect.onExit((exit) =>
       Effect.sync(() =>
-        recordPagedRun(
-          run,
-          lanes.length,
-          startedAt,
-          Exit.isSuccess(exit)
-            ? 'complete'
-            : Exit.hasInterrupts(exit)
-              ? 'interrupted'
-              : 'failed'
-        )
+        recordPagedRun(run, lanes.length, startedAt, pagedRunOutcome(exit))
       )
     )
   );
@@ -1178,8 +1176,42 @@ export function runCacheSync(
   host: CacheHost,
   streamed: StreamedSyncOptions | undefined
 ): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const run = recordSyncDebugRun(
+      streamed !== undefined,
+      streamed?.calendar ?? false
+    );
+    return syncCache(userId, host, streamed, run).pipe(
+      Effect.onInterrupt(() =>
+        Effect.sync(() => recordSyncDebug({ type: 'interrupted', run }))
+      )
+    );
+  });
+}
+
+/** `runCacheSync`'s work, recorded in the debug view as `run`. */
+function syncCache(
+  userId: string,
+  host: CacheHost,
+  streamed: StreamedSyncOptions | undefined,
+  run: number
+): Effect.Effect<void> {
   const paged = (reason: PagedSyncReason) =>
-    runSoupBackfills(userId, host, DEFAULT_SOUP_BACKFILL_LANES, reason).pipe(
+    Effect.sync(() =>
+      recordSyncDebug({ type: 'paged_start', run, reason })
+    ).pipe(
+      Effect.andThen(
+        runSoupBackfills(userId, host, DEFAULT_SOUP_BACKFILL_LANES, reason)
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() =>
+          recordSyncDebug({
+            type: 'paged_end',
+            run,
+            outcome: pagedRunOutcome(exit),
+          })
+        )
+      ),
       Effect.ignore
     );
   const sync = host.sync;

@@ -887,6 +887,10 @@
             "format": "uuid",
             "description": "The id of the channel the message belongs to"
           },
+          "channel_name": {
+            "type": ["string", "null"],
+            "description": "The channel's name as the viewer sees it: a DM or an unnamed private\nchannel is named after its other participants. None if the channel\ncould not be read."
+          },
           "channel_type": {
             "type": "string",
             "description": "The type of channel"

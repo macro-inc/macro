@@ -136,6 +136,10 @@ pub struct ChannelMessageSearchResponseItem {
     pub channel_type: String,
     /// The id of the channel the message belongs to
     pub channel_id: uuid::Uuid,
+    /// The channel's name as the viewer sees it: a DM or an unnamed private
+    /// channel is named after its other participants. None if the channel
+    /// could not be read.
+    pub channel_name: Option<String>,
     /// The channel message id
     pub message_id: uuid::Uuid,
     /// The channel message thread id

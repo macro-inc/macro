@@ -4143,14 +4143,12 @@ fn a_resync_label_event_reindexes_the_thread_the_request_did() {
         describe_email_event(&published).action,
         EmailIndexAction::ReindexThread {
             thread_id: EMAIL_THREAD_ID,
-            owner: user_id().to_string(),
         }
     );
     assert_eq!(
         describe_email_event(&replaced).action,
         EmailIndexAction::ReindexThreads {
             thread_ids: vec![EMAIL_THREAD_ID],
-            owner: user_id().to_string(),
         }
     );
 }

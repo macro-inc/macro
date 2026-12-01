@@ -1,4 +1,3 @@
-import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import {
@@ -13,6 +12,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import type { Base } from '../../context/index.ts';
+import type { Section } from './prompt.ts';
 
 /** The one-off schedule that wakes a new agent to introduce itself. */
 export const introduction = 'introduce';
@@ -45,15 +45,13 @@ export const ensureIntroduction = async (
 };
 
 /** Each wake uses saved identity when present and the configured name otherwise. */
-export const identityHandlers = () =>
-  behavior<Needs & { readonly config: Pick<Base['config'], 'identity'> }>().on(
-    (sources) => sources.hooks.preWake,
-    async ({ add }, context) => {
-      const identity = await readIdentity(context);
-      add(
-        identity === undefined
-          ? unknown(givenName(context.config.identity.name))
-          : known(identity)
-      );
-    }
+export const showIdentity: Section<
+  Needs & { readonly config: Pick<Base['config'], 'identity'> }
+> = async ({ add }, context) => {
+  const identity = await readIdentity(context);
+  add(
+    identity === undefined
+      ? unknown(givenName(context.config.identity.name))
+      : known(identity)
   );
+};

@@ -4,11 +4,14 @@ A template for a new agent on the muppet library: Claude, woken by events,
 running from this repository. Each copy is one particular agent, with an
 owner (`agent.json`).
 
-In one of the agent's own runs, `AGENT.md` is already your system prompt. In
-any other session here, you are working on the agent: read `AGENT.md` before
-changing what it does.
+In one of the agent's own runs, its charter is already your system prompt. In
+any other session here, you are working on the agent: read the charter
+(`behavior/prompt/charter.ts` and what it imports) before changing what it
+does.
 
-1. `AGENT.md` is its charter: how it works. Each wake uses the identity in
+1. The charter is how it works: product sections in `behavior/prompt/charter/`
+   and each capability's `guidance.md`, with the owner's standing
+   instructions (`AGENT.md`) among them. Each wake uses the identity in
    `state/memory/identity/identity.md` when present. Until then it uses the
    configured name in `agent.json` if present and asks its owner about the
    rest. Never write a personality into the charter or the code.
@@ -18,6 +21,15 @@ changing what it does.
 4. Its memory is `state/memory/`: `shared/notes.md` first.
 5. Chat's `DESIGN.md` describes the outgoing internal-wording advisory and its
    limits; keep the charter and reply prompt aligned when changing how it talks.
+
+## Prompts
+
+Prompt prose the agent or a side model is given is a `.md` file beside the code
+that fills it in (`fill` from `behavior/prompt/fill.ts`: `{{name}}`
+placeholders, and a missing or unused value throws). Change wording in the
+file, never in a TypeScript string. `behavior/prompt/test/prompts.test.ts`
+snapshots every prompt whole; review a wording change as its snapshot diff
+(`bun test --update-snapshots` writes it). `PROMPTS.md` maps them all.
 
 ## Capabilities
 

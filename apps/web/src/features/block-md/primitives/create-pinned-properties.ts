@@ -2,7 +2,10 @@ import {
   lexicalPinnedPropertyStore,
   type PinnedPropertyStore,
 } from '@core/component/LexicalMarkdown/plugins/pinned-properties/store';
-import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
+import {
+  pinnedTogether,
+  resolvePinnedPropertyIds,
+} from '@property/core/pinned-property-ids';
 import type { Property } from '@property/types';
 import type { LexicalEditor } from 'lexical';
 import {
@@ -30,7 +33,9 @@ export function createDocumentPinnedPropertyStore(body: {
 /** Observe and update the pins persisted in the collaborative document. */
 export function createPinnedProperties(
   store: Accessor<PinnedPropertyStore | undefined>,
-  defaultDefinitionIds: Accessor<readonly string[]> = () => []
+  defaultDefinitionIds: Accessor<readonly string[]> = () => [],
+  /** Start Date and Due Date pin and unpin together. */
+  pairsDates: Accessor<boolean> = () => false
 ) {
   const [ids, setIds] = createSignal<string[] | undefined>();
   createEffect(() => {
@@ -59,6 +64,12 @@ export function createPinnedProperties(
       propertyDefinitionId ??
       properties.find((property) => property.propertyId === id)
         ?.propertyDefinitionId;
+    const targets = pinnedTogether(
+      properties,
+      definitionId,
+      pairsDates(),
+      pin
+    ) ?? [{ propertyId: id, definitionId }];
     current.update((storedIds) => {
       const selected = resolvePinnedPropertyIds(
         properties,
@@ -77,9 +88,11 @@ export function createPinnedProperties(
           operations.push({ id: propertyId, pin: false });
         }
       }
-      operations.push({ id, pin });
-      if (!pin && definitionId) {
-        operations.push({ id: `pending:${definitionId}`, pin: false });
+      for (const target of targets) {
+        operations.push({ id: target.propertyId, pin });
+        if (!pin && target.definitionId) {
+          operations.push({ id: `pending:${target.definitionId}`, pin: false });
+        }
       }
       return operations;
     });

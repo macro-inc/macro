@@ -11,6 +11,7 @@ import {
   SEARCH_OPERATOR_TASK_STATUSES,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorName,
+  type SearchOperatorScope,
 } from './search-operators';
 
 /**
@@ -145,14 +146,14 @@ const listed = (
       insert: `${name}:${value}`,
     }));
 
-/** The rows for the operator being typed at the end of `text`. */
-export function searchOperatorCompletions(
+/** Every row for what is typed at the end of `text`, the typed token too. */
+function offeredRows(
   text: string,
   values: SearchOperatorValues
 ): SearchOperatorCompletion[] {
   const typing = searchOperatorBeingTyped(text);
   if (!typing) return [];
-  const rows = ((): SearchOperatorCompletion[] => {
+  return ((): SearchOperatorCompletion[] => {
     if ('prefix' in typing) {
       // The filter a plain word stands for comes first, then the operators
       // whose names it starts, then the person it names, as in Mail.
@@ -261,6 +262,40 @@ export function searchOperatorCompletions(
       })
       .exhaustive();
   })();
+}
+
+/**
+ * Whether the operator at the end of `text` is already one a row writes,
+ * typed whole, such as `tag:launch` beside a longer `launch-plan` tag.
+ */
+export function searchOperatorTypedWhole(
+  text: string,
+  values: SearchOperatorValues
+): boolean {
+  // Quotes around a one-word value change nothing it finds.
+  const unquoted = (token: string) =>
+    [...token.toLowerCase()].filter((char) => !isPhraseQuote(char)).join('');
+  const token = unquoted(searchTokenAtEnd(text) ?? '');
+  return offeredRows(text, values).some(
+    (row) => unquoted(row.insert) === token
+  );
+}
+
+/** The rows for the operator being typed at the end of `text`. */
+export function searchOperatorCompletions(
+  text: string,
+  values: SearchOperatorValues,
+  scope?: SearchOperatorScope
+): SearchOperatorCompletion[] {
+  const rows = offeredRows(text, values);
   const token = searchTokenAtEnd(text) ?? '';
-  return rows.filter((row) => row.insert !== token).slice(0, MAX_ROWS);
+  // A field with a scope offers only the operators it applies.
+  const offered = (row: SearchOperatorCompletion) =>
+    !scope ||
+    scope.operators.some((name) =>
+      row.insert.toLowerCase().startsWith(`${name}:`)
+    );
+  return rows
+    .filter((row) => row.insert !== token && offered(row))
+    .slice(0, MAX_ROWS);
 }
