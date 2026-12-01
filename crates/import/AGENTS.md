@@ -709,17 +709,38 @@ earlier plan's. A Doc or file row's copy has generations: the first is
 `WrittenKind::Document` marker (object `generation:N`) before it is created.
 `DriveImportWriter::prepare_target` reads the latest generation, never
 removes: a live, ready document the user owns is settled without reading
-Drive; a markdown copy whose snapshot is stored but never marked ready is
-finished in place (`finish_stored`, one conditional statement: the user's,
-untrashed, not ready; if it changes nothing the import looks again); a
-trashed copy is refused; nothing at all there is written under that id;
-anything else (a pending copy, a pending file, a snapshot whose document was
-removed) is written again as the next generation. `mark_imported` points
-the row at the new copy in its settling transaction; only then are earlier
-generations removed (`remove_superseded`, conditional: the user's own,
-untrashed, not-ready document, and a snapshot no document holds), best
-effort, so a stop or failure at any point leaves at most an unreachable
-leftover, never a loss. Left open: no sweeper removes such leftovers yet. Markdown is created with an awaited snapshot write
+Drive; a markdown copy whose snapshot is stored but never published is
+published in place; a trashed copy is refused; nothing at all there is
+written under that id; anything else (a pending copy, a pending file, a
+snapshot whose document was removed) is written again as the next
+generation.
+
+Copies are fenced on the write's attempt. The writer creates documents and
+files Pending (`DocumentCreator::create_markdown_text_pending` /
+`create_file_pending`: content stored, never marked Ready, and never cleaned
+up on failure, so a failed create leaves its row for recovery). The write
+reads its attempt once it starts (`NotionRunRepo::run_attempt`: the run's
+`lease_owner` and `adoptions`, which every adoption changes), and
+`publish_drive_copy` makes the copy Ready and settles its row in one
+transaction, locking the run row, then the ledger row, then the
+`"Document"` row (the same order in every fenced statement), and only while
+the run is still `importing` under that attempt, the row `importing`, and the
+copy its latest `WrittenKind::Document` generation. Adoption takes runs
+`FOR UPDATE SKIP LOCKED`, so it never takes a run under an in-flight publish,
+and a publish after an adoption changes nothing. A write that finds itself
+superseded (a publish that changed nothing, or a failure, while another
+attempt holds the run) stops as handed over and marks no row. Only after its
+own acknowledged publish are earlier generations removed
+(`remove_superseded_drive_copy`, under the same fence: the user's own,
+untrashed, not-ready document no row points at). A snapshot left under a
+removed id is deleted outside the database (`delete_orphaned_content`) only
+when that statement confirmed no document holds the id and the item is still
+this attempt's. That check-then-delete is safe without a lock because a
+superseded writer never reaches it, and no generation reuses an earlier id,
+so nothing can be written under that id afterwards except by a writer that
+was already superseded (whose upload leaves an unreachable snapshot). A stop
+or failure at any point leaves at most such an unreachable leftover, never a
+loss. Left open: no sweeper removes such leftovers yet. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
 lifecycles). Folders resume through a `WrittenKind::Folder` marker; a
@@ -733,9 +754,14 @@ import; status and cancel still answer for a run already there (cancel only
 reduces work) and tell the agent not to plan or approve again. The tool is
 still listed (per-user tool listing is a shared follow-up). Left open (shared with
 every reviewed importer): approval claims rows after admitting the write, and
-settles are not fenced on a lease generation, so a stale worker that outlives
-its lease can still settle a row the adopter is writing; Drive's deterministic
-ids and `prepare_target` make Docs and files converge, a folder can be made
-twice. Failed rows record
+folder rows and run settlement are not fenced on the attempt, so a stale
+worker can still mark a folder row or end the run; Drive's Docs and files are
+fenced as above, and a folder can be made twice. Shared follow-ups, next to
+the Asana approval/claim fencing (`fence_reviewed_write`): fence every
+importer's row settlement and run end on the attempt, and fence plans by a
+plan-attempt id (stage writes and Ready/Failed settlement, not only Drive's
+totals: `begin_plan_summary` marks the run with the plan attempt and
+`set_inventory_summary` writes only while the run is `running` and still
+marked by it). Failed rows record
 Macro's own reason per failure kind, never Drive's text or a name. Drive runs
 are swept with the other workspace sources when the host registered Drive.
