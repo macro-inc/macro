@@ -54,6 +54,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`properties/outbound`](properties/outbound/AGENTS.md) (package `properties_outbound`) | Part of `properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`properties_service`](properties_service/AGENTS.md) | Part of the Databases and CRM features. |
 | [`saved_views`](saved_views/AGENTS.md) |  |
+| [`saved_views/core`](saved_views/core/AGENTS.md) (package `saved_views_core`) | Part of `saved_views`: the domain: models, ports and services. No I/O. |
+| [`saved_views/outbound`](saved_views/outbound/AGENTS.md) (package `saved_views_outbound`) | Part of `saved_views`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`system_properties`](system_properties/AGENTS.md) | Part of the shared properties feature — database operations for system-managed properties: predefined properties (e.g. |
 | [`system_properties/core`](system_properties/core/AGENTS.md) (package `system_properties_core`) | Part of `system_properties`: the domain: models, ports and services. No I/O. |
 | [`system_properties/outbound`](system_properties/outbound/AGENTS.md) (package `system_properties_outbound`) | Part of `system_properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |

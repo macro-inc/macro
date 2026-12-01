@@ -1,6 +1,6 @@
-use crate::{
-    ExcludedDefaultView, View, domain::PositionedView, storage::ExcludedDefaultViewStorage,
-};
+use crate::{ExcludedDefaultView, View};
+use saved_views_core::PositionedView;
+use saved_views_core::storage::ExcludedDefaultViewStorage;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -94,7 +94,7 @@ impl ExcludedDefaultViewStorage for PgViewStorage {
     }
 }
 
-impl crate::domain::ViewRepository for PgViewStorage {
+impl saved_views_core::ViewRepository for PgViewStorage {
     type Err = sqlx::Error;
 
     #[tracing::instrument(skip(self), err)]
@@ -165,7 +165,7 @@ impl crate::domain::ViewRepository for PgViewStorage {
         viewer: &str,
         team_ids: &[Uuid],
         kind: Option<&str>,
-        after: Option<crate::domain::Cursor>,
+        after: Option<saved_views_core::Cursor>,
         limit: i64,
     ) -> Result<Vec<PositionedView>, Self::Err> {
         let rows = sqlx::query!(
@@ -245,7 +245,7 @@ impl crate::domain::ViewRepository for PgViewStorage {
         id: Uuid,
         owner: &str,
         revision: i64,
-        changes: crate::domain::ViewChanges<'_>,
+        changes: saved_views_core::ViewChanges<'_>,
     ) -> Result<Option<View>, Self::Err> {
         sqlx::query_as!(
             StoredView,

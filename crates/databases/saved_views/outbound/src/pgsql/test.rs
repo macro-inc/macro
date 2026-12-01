@@ -1,8 +1,8 @@
 use super::PgViewStorage;
-use crate::domain::{
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use saved_views_core::{
     ChangeNotifier, Error, MembershipPort, SavedViewService, ShareChange, Update, ViewsChanged,
 };
-use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::json;
 use sqlx::PgPool;
 use std::{

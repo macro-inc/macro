@@ -1,15 +1,32 @@
-pub mod domain;
-pub mod merge;
-mod pgsql;
-mod storage;
+//! Facade over the split `saved_views` crates, kept so imports such as
+//! `saved_views::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `saved_views_core`: the domain: models, ports and services. No I/O.
+//! - `saved_views_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+
+/// The domain: models, ports and services. No I/O (`saved_views_core`).
+pub use saved_views_core as domain;
+
+pub use saved_views_outbound::merge;
+
+use saved_views_outbound::pgsql;
+
+use saved_views_core::storage;
+
 use chrono::{DateTime, Utc};
+
 use macro_uuid::generate_uuid_v7;
+
 use serde::{Deserialize, Serialize};
+
 use utoipa::ToSchema;
+
 use uuid::Uuid;
 
 pub use pgsql::PgViewStorage;
+
 pub use storage::{ExcludedDefaultViewStorage, ViewPatch};
+
 #[derive(Clone, Serialize, Deserialize, Debug, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct View {

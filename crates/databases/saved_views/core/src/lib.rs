@@ -1,4 +1,5 @@
 //! Saved-view policy and persistence ports. Configurations belong to their consumers.
+
 use crate::View;
 use entity_kind::EntityAppearance;
 use serde_json::Value;
@@ -846,3 +847,5 @@ impl<R: ViewRepository, M: MembershipPort, N: ChangeNotifier> SavedViewApi
         SavedViewService::reorder(self, viewer, kind, ids).await
     }
 }
+
+mod storage;

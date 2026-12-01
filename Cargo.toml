@@ -539,6 +539,9 @@ members = [
   "crates/search/soup/inbound",
   "crates/search/soup/outbound",
   "crates/search/work_feed/core",
+  "crates/databases/saved_views",
+  "crates/databases/saved_views/core",
+  "crates/databases/saved_views/outbound",
 ]
 
 [workspace.dependencies]
@@ -1363,6 +1366,8 @@ routines = { path = "crates/agents/routines" }
 s3_client = { path = "crates/aws/s3_client" }
 s3_key = { path = "crates/types/s3_key" }
 saved_views = { path = "crates/databases/saved_views" }
+saved_views_core = { path = "crates/databases/saved_views/core", default-features = false }
+saved_views_outbound = { path = "crates/databases/saved_views/outbound", default-features = false }
 scheduled_action = { path = "crates/agents/scheduled_action" }
 scheduled_action_service_url = { path = "crates/platform/service_urls/scheduled_action_service_url" }
 search_cursor_types = { path = "crates/types/search_cursor_types" }
