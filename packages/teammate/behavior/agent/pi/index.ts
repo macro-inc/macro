@@ -49,6 +49,7 @@ import {
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
+import { dangling } from './resume.ts';
 import { guardCall } from './tools.ts';
 
 /** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
@@ -58,6 +59,10 @@ const unmaskedTools: readonly string[] = [
   'edit',
   'RunCapabilityScript',
 ];
+
+/** The custom entries a run writes into its session: where it starts, and how it ended. */
+export const wakeEntry = 'macro.wake';
+export const endEntry = 'macro.end';
 
 /** What a session belongs to: one per wake, job, call or side decision. */
 export type SessionKind = 'wake' | 'job' | 'call' | 'side';
@@ -192,6 +197,8 @@ export const agentPi = ({
   thinking,
   openSession,
   sessions,
+  thread = (_event, wake) => ({ kind: 'wake', id: wake }),
+  settled = async () => undefined,
   toolHost,
   extraTools = async () => ({
     tools: [],
@@ -216,6 +223,16 @@ export const agentPi = ({
   readonly thinking: Thinking;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
+  /**
+   * Which session a wake runs in: its own by default (`wake/<wakeId>`), or
+   * a job's, which every run of the job continues.
+   */
+  readonly thread?: (
+    event: EventContext,
+    wakeId: string
+  ) => { readonly kind: SessionKind; readonly id: string };
+  /** Called once a run has left its session: its transcript can be copied and committed. */
+  readonly settled?: (kind: SessionKind, id: string) => Promise<void>;
   /** Starts the wake's tool host, under the sandbox, with the environment its commands get. */
   readonly toolHost: (
     environment: Readonly<Record<string, string>>
@@ -257,8 +274,9 @@ export const agentPi = ({
       span.set('agent.model', modelName(model));
       span.set('agent.thinking', thinking);
       span.set('gen_ai.operation.name', 'invoke_agent');
-      span.set('gen_ai.conversation.id', id);
-      span.set('agent.session.kind', 'wake');
+      const where = thread(event, id);
+      span.set('gen_ai.conversation.id', where.id);
+      span.set('agent.session.kind', where.kind);
       const env = Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
           value === undefined ? [] : [[name, value]]
@@ -408,7 +426,30 @@ export const agentPi = ({
 
       const cancel = after(timeoutMs, () => stop('timeout'));
       try {
-        sessionManager = sessions.open('wake', id);
+        sessionManager = sessions.open(where.kind, where.id);
+        // A run that continues a session first answers what the last run left
+        // unanswered, and marks where it starts.
+        for (const cut of dangling(sessionManager.getBranch()))
+          sessionManager.appendMessage({
+            role: 'toolResult',
+            toolCallId: cut.toolCallId,
+            toolName: cut.toolName,
+            content: [{ type: 'text', text: cut.text }],
+            isError: true,
+            timestamp: started.epochMilliseconds,
+          });
+        const runs = sessionManager
+          .getEntries()
+          .filter(
+            (entry) => entry.type === 'custom' && entry.customType === wakeEntry
+          ).length;
+        const wakeEntryId = sessionManager.appendCustomEntry(wakeEntry, {
+          event: event.name,
+          wakeId: id,
+          run: runs + 1,
+          traceparent: span.traceparent() ?? null,
+        });
+        sessionManager.appendLabelChange(wakeEntryId, `run-${runs + 1}`);
         host = toolHost(env);
         extra = await extraTools();
         span.set(desktopStatusAttribute, desktopStatus(extra.servers));
@@ -437,7 +478,7 @@ export const agentPi = ({
           tools,
           hooks,
         });
-        await record(startedEntry(event, id));
+        await record(startedEntry(event, where.id));
         // A limit reached while the session opened ends the wake before its prompt.
         if (stopped === undefined)
           await session.prompt(wakePrompt(request, event, shownInRequest));
@@ -461,9 +502,16 @@ export const agentPi = ({
         span.set('agent.tokens.cache_write', tokens.cacheWrite);
         span.set('agent.tokens.output', tokens.output);
         if (outcome.kind !== 'done') span.fail?.(outcome.kind);
+        sessionManager.appendCustomEntry(endEntry, {
+          wakeId: id,
+          outcome: outcome.kind,
+          costUsd,
+          turns,
+          ms: clock.now().since(started).total('milliseconds'),
+        });
         await record(
           endedEntry(event, {
-            sessionId: id,
+            sessionId: where.id,
             result: outcome.kind === 'done' ? 'success' : outcome.kind,
             costUsd,
             turns,
@@ -517,7 +565,9 @@ export const agentPi = ({
         };
         await quietly('session', () => session?.dispose());
         if (sessionManager !== undefined)
-          await quietly('release', () => sessions.release('wake', id));
+          await quietly('release', () =>
+            sessions.release(where.kind, where.id)
+          );
         await quietly('tool_host', () => host?.close());
         await quietly('extra_tools', () => extra?.close());
         for (const turn of turnSpans.values())
@@ -525,6 +575,7 @@ export const agentPi = ({
         for (const tool of toolSpans.values())
           void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
         await quietly('desktop_spans', () => gate.settle());
+        await quietly('settled', () => settled(where.kind, where.id));
       }
     },
   });
