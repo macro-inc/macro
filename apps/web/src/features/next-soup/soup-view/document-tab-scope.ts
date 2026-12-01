@@ -1,3 +1,4 @@
+import type { EntityData } from '@entity';
 import type { SoupApiItem } from '@service-storage/generated/schemas/soupApiItem';
 import { NIL_UUID } from '../filters/filter-store';
 import type {
@@ -18,6 +19,20 @@ export function withDocumentTabItemScope(
     if (item.tag === 'document' && (!userId || item.data.ownerId === userId))
       return false;
     return filter(item);
+  };
+}
+
+/** `withDocumentTabItemScope` for mapped entities. */
+export function withDocumentTabEntityScope(
+  tab: string | undefined,
+  userId: string | undefined,
+  filter: (entity: EntityData) => boolean
+): (entity: EntityData) => boolean {
+  if (tab !== 'shared') return filter;
+  return (entity) => {
+    if (entity.type === 'document' && (!userId || entity.ownerId === userId))
+      return false;
+    return filter(entity);
   };
 }
 

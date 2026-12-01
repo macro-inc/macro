@@ -126,6 +126,45 @@ export const soupItemMatchesListView = (
     )
     .exhaustive();
 
+/**
+ * `soupItemMatchesListView` for a mapped entity, for GraphQL views that never
+ * build the REST item. `soup-view-entity-filter.test.ts` checks the two agree.
+ */
+export const entityMatchesListView = (
+  entity: EntityData,
+  view: ListView | undefined
+): boolean =>
+  match(view)
+    .with(
+      'agents',
+      () =>
+        entity.type === 'chat' ||
+        (entity.type === 'document' && entity.subType?.type === 'skill')
+    )
+    .with('mail', () => entity.type === 'email')
+    .with(
+      'documents',
+      () => entity.type === 'document' && entity.subType?.type !== 'task'
+    )
+    .with(
+      'tasks',
+      () => entity.type === 'document' && entity.subType?.type === 'task'
+    )
+    .with('channels', () => entity.type === 'channel')
+    .with('calls', () => entity.type === 'call')
+    .with('folders', () => entity.type === 'project')
+    .with('home', 'search', undefined, () => true)
+    // As for items: a server touch stamp or an outstanding own-touch floor.
+    .with(
+      'recent',
+      () => entity.touchedAt != null || hasOwnTouchFloor(entity.id)
+    )
+    .with(
+      'companies',
+      () => entity.type === 'crm_company' || entity.type === 'crm_contact'
+    )
+    .exhaustive();
+
 const propertiesMatchTagFilter = (
   properties: readonly SoupProperty[] | undefined,
   tagOptionIds: readonly string[],

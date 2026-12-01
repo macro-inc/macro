@@ -213,6 +213,7 @@ fn imported_channel_push_populates_a_bounded_live_list() {
         query: filter,
         baseline: vec![],
         selection: Arc::new(selection.clone()),
+        row: None,
     };
     pollster::block_on(async {
         for channel_count in [3500, 7000] {

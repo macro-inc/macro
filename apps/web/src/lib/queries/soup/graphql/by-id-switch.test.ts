@@ -73,12 +73,19 @@ import {
   REVISION_0,
   REVISION_1,
 } from './by-id-read.test-helpers';
+import { isChannelListRow } from './channel-list-row';
 
 const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
+// A row's source and channel name. Below the items projection, which shapes
+// every server record of a channel-list view (`createServerRowShaper`), the
+// cache's answer holds engine-shaped rows and a direct page the server's
+// records, so each assertion names the source it expects.
 const nameOf = (read: ReturnType<typeof mountById>, id: string) => {
   const row = read.query.data()?.find((item) => item.id === id);
-  return row && 'channelName' in row ? row.channelName : undefined;
+  if (!row) return undefined;
+  if (isChannelListRow(row)) return `cache:${row.name}`;
+  return `direct:${'channelName' in row ? row.channelName : '(no channelName)'}`;
 };
 
 describe('a landed direct read that the cache answers after', () => {
@@ -95,7 +102,7 @@ describe('a landed direct read that the cache answers after', () => {
       // One source at a time: the cache's own copy, without the record it
       // has no row for.
       expect(ids(read)).toEqual(['cached']);
-      expect(nameOf(read, 'cached')).toBe('old cache');
+      expect(nameOf(read, 'cached')).toBe('cache:old cache');
       expect(read.wrapped.executions).toHaveLength(1);
       const [missing] = read.wrapped.executions;
       const lookup = JSON.stringify(missing.variables);
@@ -143,12 +150,14 @@ describe('a landed direct read that the cache answers after', () => {
       first.resolve();
       await vi.advanceTimersByTimeAsync(0);
       expect(ids(read)).toEqual(['cached']);
-      expect(shown).toContain('cached:server name,direct-only:server name');
-      expect(shown).toContain('cached:old cache');
+      expect(shown).toContain(
+        'cached:direct:server name,direct-only:direct:server name'
+      );
+      expect(shown).toContain('cached:cache:old cache');
       expect(shown.filter((state) => state.includes('old cache'))).toEqual(
         shown
           .filter((state) => state.includes('old cache'))
-          .map(() => 'cached:old cache')
+          .map(() => 'cached:cache:old cache')
       );
     } finally {
       stop();
@@ -173,7 +182,7 @@ describe('a landed direct read that the cache answers after', () => {
       first.resolve();
       await vi.advanceTimersByTimeAsync(0);
       expect(ids(read)).toEqual(['cached', 'direct-only']);
-      expect(nameOf(read, 'cached')).toBe('server name');
+      expect(nameOf(read, 'cached')).toBe('direct:server name');
       expect(read.wrapped.executions).toHaveLength(0);
       expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
         kind: 'direct',
@@ -203,7 +212,7 @@ describe('a landed direct read that the cache answers after', () => {
       );
       first.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(nameOf(read, 'cached')).toBe('old cache');
+      expect(nameOf(read, 'cached')).toBe('cache:old cache');
       replaced = true;
       await changeOwner(read);
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
@@ -212,7 +221,7 @@ describe('a landed direct read that the cache answers after', () => {
       expect(read.network.executions).toHaveLength(2);
       // The first direct read's pages, which the cache's answer replaced, do
       // not come back while the new one reads.
-      expect(nameOf(read, 'cached')).not.toBe('server name');
+      expect(nameOf(read, 'cached')).not.toBe('direct:server name');
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({
           items: [{ ...newer, channelName: 'second read' }, directOnly],
@@ -221,7 +230,7 @@ describe('a landed direct read that the cache answers after', () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(ids(read)).toEqual(['cached', 'direct-only']);
-      expect(nameOf(read, 'cached')).toBe('second read');
+      expect(nameOf(read, 'cached')).toBe('direct:second read');
     } finally {
       read.dispose();
       vi.useRealTimers();
@@ -275,7 +284,7 @@ describe('a by-ID read whose cache owner changes under it', () => {
       await vi.advanceTimersByTimeAsync(0);
       // The replacement's answer replaces the direct pages whole.
       expect(ids(read)).toEqual(['cached']);
-      expect(nameOf(read, 'cached')).toBe('old cache');
+      expect(nameOf(read, 'cached')).toBe('cache:old cache');
       const missing = read.wrapped.executions.at(-1);
       expect(JSON.stringify(missing?.variables)).toContain('direct-only');
       written = true;

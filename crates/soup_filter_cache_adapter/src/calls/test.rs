@@ -191,6 +191,7 @@ fn legacy_rows_remain_unknown_and_full_pushes_change_each_bounded_list() {
                         query: query.clone(),
                         baseline: vec![],
                         selection: selection.clone(),
+                        row: None,
                     },
                     None,
                     Vec::new(),
