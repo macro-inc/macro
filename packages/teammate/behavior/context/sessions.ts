@@ -46,7 +46,13 @@ const lock = (path: string): void => {
       throw error;
   }
   const holder = Number(readFileSync(path, 'utf8'));
-  if (holder !== process.pid && alive(holder))
+  // A lock with no pid in it was left by a crash between making and writing it.
+  if (
+    Number.isInteger(holder) &&
+    holder > 0 &&
+    holder !== process.pid &&
+    alive(holder)
+  )
     throw new Error(`the session ${path} is open in process ${holder}`);
   writeFileSync(path, String(process.pid));
 };
@@ -68,7 +74,12 @@ export const sessionFiles = ({
   /** Where a session's live file is. */
   readonly file: (kind: SessionKind, id: string) => string;
 } => {
-  const live = new Map<string, SessionManager>();
+  // Each open session with how many runs have it open: the last to release
+  // it gives up the lock.
+  const live = new Map<
+    string,
+    { readonly manager: SessionManager; holders: number }
+  >();
   const file = (kind: SessionKind, id: string) =>
     join(directory, kind, `${id}${extension}`);
   const lockFile = (kind: SessionKind, id: string) =>
@@ -78,7 +89,10 @@ export const sessionFiles = ({
     open: (kind, id) => {
       const path = file(kind, id);
       const open = live.get(path);
-      if (open !== undefined) return open;
+      if (open !== undefined) {
+        open.holders += 1;
+        return open.manager;
+      }
       // A new session's file starts with its header, so Pi opens it under
       // our id and path (one it made itself would be named after its time).
       mkdirSync(dirname(path), { recursive: true });
@@ -94,12 +108,17 @@ export const sessionFiles = ({
         writeFileSync(path, `${JSON.stringify(header)}\n`, { flag: 'wx' });
       }
       const manager = SessionManager.open(path, dirname(path), cwd);
-      live.set(path, manager);
+      live.set(path, { manager, holders: 1 });
       return manager;
     },
     release: (kind, id) => {
-      if (live.delete(file(kind, id)))
-        rmSync(lockFile(kind, id), { force: true });
+      const path = file(kind, id);
+      const open = live.get(path);
+      if (open === undefined) return;
+      open.holders -= 1;
+      if (open.holders > 0) return;
+      live.delete(path);
+      rmSync(lockFile(kind, id), { force: true });
     },
   };
 };
