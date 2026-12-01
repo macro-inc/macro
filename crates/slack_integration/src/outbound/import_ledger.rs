@@ -189,7 +189,6 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         | LedgerError::NotRolledOut(_)
         | LedgerError::WriteNeverStarted
         | LedgerError::CrmAccessRequired
-        | LedgerError::NotRolledOut(_)
         | LedgerError::NotionNotConnected
         | LedgerError::NotionSharingRequired
         | LedgerError::EntityNotAccessible(_)
