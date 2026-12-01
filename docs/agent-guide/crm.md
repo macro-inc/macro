@@ -193,13 +193,18 @@ notice; when the merge flag couldn't be read, the review stays open with a
 "try again" notice (or Try again, if the review itself hit it). A review that
 gets no answer (a dropped connection) says it couldn't load and offers Try
 again; a confirm that gets none keeps the review and says to merge again under
-the same request key. Refusals keep their own message. A merge confirmed
-offline waits in the mutation queue for the connection: the dialog says so and
-can be closed (which clears the list selection), the merge still runs once, and
-its toast (or, if it is refused, a failure toast) comes when it answers. Outside
-phone sheets, keyboard focus stays in the dialog as the steps change: the
-search, the record kept, Try again or Close, a ready review's Back (never the
-merge itself), and the merge when its review stays for another try. The dialog
+the same request key. Refusals keep their own message. A merge the mutation
+queue holds can be closed: offline, the dialog says so at once; online (a cache
+owner handoff, other writes queued ahead), it says sending is taking longer once
+the merge has been held for two seconds. Once offered, Close stays until the
+merge answers, even if the connection comes back first. Closing clears the list selection, the
+merge still runs once, and its toast (or, if it is refused, a failure toast)
+comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
+as the steps change: the search, the record kept, Try again or Close, a ready
+review's Back (never the merge itself), and the merge when its review stays for
+another try. When the dialog closes, the list's focus and the keyboard return to
+the row of the record that stays after a merge, or else to the row the merge
+was opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
@@ -210,8 +215,9 @@ it at their message. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
 Verify with two throwaway companies on desktop and at phone width. The dialog's
-unanswered review and confirm, a refused review, keyboard focus, and a confirm
-made offline have a backend-free desktop/phone regression over scripted answers:
+unanswered review and confirm, a refused review, keyboard focus and where it
+lands after closing, and a confirm held offline or online have a backend-free
+desktop/phone regression over scripted answers:
 `bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
 
 Duplicate people merge the same way from a People list: Merge in the selection

@@ -129,6 +129,7 @@ import type { VirtualizerHandle } from 'virtua/solid';
 import type { CacheSnapshot } from 'virtua/unstable_core';
 import { makeMarkNotDoneAction } from '../actions/make-mark-not-done-action';
 import { SOUP_TOUR } from '../tour';
+import { createFirstRowFocus } from './first-row-focus';
 import { SearchAskAiButton } from './search-ask-ai-button';
 import { SearchMoreChats } from './search-more-chats';
 import { searchViewTips } from './search-tips';
@@ -699,7 +700,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     return CONDENSED_NARROW_LIST_VIEWS.has(view) ? 'condensed' : 'standard';
   });
 
-  const focusFirstEntity = () => {
+  const placeFirstEntity = () => {
     const allRows = rows();
     const firstEntityIndex = allRows.findIndex(
       (row) => !row.getIsGrouped() && !row.getIsLoadMore()
@@ -713,6 +714,20 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       virtualizerHandle()?.scrollToIndex(result.index, { align: 'nearest' });
     }
   };
+  const firstRowFocus = createFirstRowFocus({
+    focusedId: () => soup.focus.id(),
+    focusFirst: placeFirstEntity,
+    // In the pane but not in a field (the Search field is in the pane too).
+    keyboardInList: () => {
+      const active = document.activeElement;
+      const pane = panel.panelRef();
+      if (!(active instanceof HTMLElement) || !pane?.contains(active)) {
+        return false;
+      }
+      return !active.isContentEditable && !active.closest('input, textarea');
+    },
+  });
+  const focusFirstEntity = firstRowFocus.focusFirst;
 
   const [focusEffectsEnabled, setFocusEffectsEnabled] = createSignal(false);
   const [moveInitialFocus, setMoveInitialFocus] = createSignal(true);
@@ -737,11 +752,25 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // Focus first entity on filter/search changes
   createEffect(
     on(
-      () => [soup.predicates.activeIds(), searchText(), featuredIds()] as const,
+      () => [soup.predicates.activeIds(), searchText()] as const,
       () => {
         if (!focusEffectsEnabled()) return;
 
         focusFirstEntity();
+      },
+      { defer: true }
+    )
+  );
+
+  // Featured rows change as results arrive; a row the person moved to keeps
+  // the focus.
+  createEffect(
+    on(
+      featuredIds,
+      () => {
+        if (!focusEffectsEnabled()) return;
+
+        firstRowFocus.regrouped();
       },
       { defer: true }
     )
@@ -1288,7 +1317,13 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         ref={setLocalEntityListRef}
                         scrollerRef={setListScrollerRef}
                         virtualizerClass="scrollbar-hidden"
-                        class="overflow-hidden flex min-w-0"
+                        // Search draws the arrowed row as Mail's list does,
+                        // inverted surfaces included.
+                        class={cn(
+                          'overflow-hidden flex min-w-0',
+                          currentView() === 'search' &&
+                            '[--color-list-highlighted:var(--color-active)]'
+                        )}
                         start={props.listStart}
                         virtualizerRef={registerVirtualizerHandler}
                         onScrollBottom={debouncedFetchMore}

@@ -73,6 +73,7 @@ export function CrmMergeModal() {
               recordType={request.recordType}
               records={request.records}
               onClosedWhileHeld={settle}
+              returnFocus={request.returnFocus}
               onClosedMergeFailed={(message) => {
                 if (mayName()) toast.failure(message);
               }}
