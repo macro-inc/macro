@@ -498,6 +498,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   rewritten step, at run time or in the startup sweep) also signs the
   `dry_run` scope (`routine_claims`), so every SDK host refuses its writes
   even when code gets past the dry run inside its process.
+  A code step reaches the apps its routine lists through
+  `src/routine_code/connected_apps.rs` (`StoredRoutineRuns` over the
+  scheduler's repo, exposed as `SchedulingRuntime::routine_runs`, and
+  `EgressRoutineApps` over the egress), mounted beside the routine session
+  routes; see `crates/agent_code_mode`.
   Entity knobs' items are checked as the owner on save, and in a run when
   the first code step that uses each starts (`KnobEntityAccess`, people through notifications' user check, and
   trash and a task's subtype through `RoutineLiveItems` in
