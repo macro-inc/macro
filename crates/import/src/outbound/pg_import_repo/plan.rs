@@ -398,6 +398,22 @@ impl NotionPlanRepo for PgImportRepo {
             transaction.rollback().await?;
             return Err(self.write_refusal(user, source).await);
         };
+        // A run whose rows alone name the review (presented before runs
+        // recorded it) records it with the approval, so a write stopped
+        // before its job is saved resumes from these committed claims. Only
+        // here: Notion's standalone fence precedes its saved choices, so its
+        // adopted run must still be given up.
+        sqlx::query!(
+            r#"
+            UPDATE import_run SET review_id = $3
+            WHERE user_id = $1 AND source = $2 AND review_id IS NULL
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            review_id,
+        )
+        .execute(&mut *transaction)
+        .await?;
         // Only this review's staged rows: a row another plan took, or one
         // already written, is not this approval's to change.
         sqlx::query!(
@@ -900,15 +916,13 @@ async fn fence_reviewed_write(
     review_id: Uuid,
 ) -> Result<Option<RunStatus>> {
     // `prior` is the row as it was before this statement, which says
-    // whether the write started from a ready plan or a failed write. A run
-    // whose rows alone name the review (presented before runs recorded it)
-    // records it now, so a write adopted before its job is saved resumes.
+    // whether the write started from a ready plan or a failed write.
     let started = sqlx::query_scalar!(
         r#"
         UPDATE import_run AS run
         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
             lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-            write_review_id = $3, review_id = COALESCE(run.review_id, $3)
+            write_review_id = $3
         FROM import_run AS prior
         WHERE prior.user_id = run.user_id AND prior.source = run.source
           AND run.user_id = $1 AND run.source = $2
