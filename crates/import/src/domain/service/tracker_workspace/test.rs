@@ -21,6 +21,8 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         cycle: None,
         url: format!("https://example.com/{id}"),
         comments: Vec::new(),
+        dates: None,
+        due_at: None,
     }
 }
 
@@ -123,4 +125,36 @@ fn target_ids_are_stable_random_uuids() {
     assert_ne!(id, values::target_id(Uuid::now_v7()));
     // Project descriptions are collab surfaces, which reject non-random ids.
     assert_eq!(id.get_version(), Some(uuid::Version::Random));
+}
+
+/// A due date derived from a source instant says it is approximate and keeps
+/// the exact instant, to the millisecond, in the body; an instant no day
+/// could be derived from is kept alone.
+#[test]
+fn an_approximate_due_date_keeps_its_exact_source_instant_in_the_body() {
+    let mut issue = issue("13", None, None);
+    issue.due_date = Some("2024-03-11".into());
+    // 2024-03-10T18:00:07.123Z.
+    issue.due_at = chrono::DateTime::from_timestamp_millis(1710093607123);
+    let body = values::task_body(&issue);
+    assert!(
+        body.contains(
+            "Due: 2024-03-11 (approximate; due in the source at 2024-03-10T18:00:07.123Z)"
+        ),
+        "{body}"
+    );
+    assert_eq!(
+        values::properties(&issue).due_date.as_deref(),
+        Some("2024-03-11")
+    );
+
+    // The latest instant chrono represents: no day can be derived from it.
+    issue.due_date = None;
+    issue.due_at = chrono::DateTime::from_timestamp_millis(8210266876799999);
+    let body = values::task_body(&issue);
+    assert!(
+        body.contains("Due in the source at +262142-12-31T23:59:59.999Z"),
+        "{body}"
+    );
+    assert_eq!(values::properties(&issue).due_date, None);
 }

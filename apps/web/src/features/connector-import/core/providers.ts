@@ -19,6 +19,8 @@ export type ImportProvider = {
    * and teammates are never handed a duplicate.
    */
   ledger?: ImportSource;
+  /** A rollout flag the row waits on; without it the row is always offered. */
+  flag?: RemoteFlag;
   /**
    * A rollout flag the reviewed import (`ledger`) waits on. While it is off
    * the row is offered as the agent-led import, without a ledger.

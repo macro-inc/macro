@@ -129,7 +129,11 @@ fn map_error(error: TrackerError) -> DriveError {
             ForbiddenReason::TooLarge => DriveError::ExportTooLarge,
             ForbiddenReason::RateLimited => DriveError::RateLimited,
             ForbiddenReason::ProjectQuota => DriveError::ProjectQuota,
-            ForbiddenReason::Other => DriveError::AccessDenied,
+            // ClickUp's refusals; Google never gives them.
+            ForbiddenReason::AccessRevoked => DriveError::AccessLost,
+            ForbiddenReason::WorkspaceNotAuthorized | ForbiddenReason::Other => {
+                DriveError::AccessDenied
+            }
         },
         TrackerError::InvalidValue { page_token, .. } => DriveError::InvalidValue { page_token },
         TrackerError::Upstream { status, .. } => match StatusCode::from_u16(status) {

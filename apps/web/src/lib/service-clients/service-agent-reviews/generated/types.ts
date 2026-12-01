@@ -462,6 +462,16 @@ export type ImportKind =
   | 'hubspot_contact'
   /**  A HubSpot deal. */
   | 'hubspot_deal'
+  /**  A ClickUp Workspace. */
+  | 'clickup_workspace'
+  /**  A ClickUp Space. */
+  | 'clickup_space'
+  /**  A ClickUp Folder or subfolder. */
+  | 'clickup_folder'
+  /**  A ClickUp List. */
+  | 'clickup_list'
+  /**  A ClickUp task or subtask. */
+  | 'clickup_task'
   /**  A Google Drive folder. */
   | 'drive_folder'
   /**  A Google Doc, imported as a markdown document. */
@@ -482,6 +492,8 @@ export type ImportReviewSource =
   | 'jira'
   /**  A HubSpot plan, staged by ImportFromHubspot. */
   | 'hubspot'
+  /**  A ClickUp plan, staged by ImportFromClickup. */
+  | 'clickup'
   /**  A Google Drive plan, staged by ImportFromGoogleDrive. */
   | 'google_drive';
 

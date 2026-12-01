@@ -30,7 +30,9 @@ const MAIN_ACCOUNT_ID: &str = "569036502058";
 const OPENBAO_ACCOUNT_ID: &str = "169344408001";
 const REGION: &str = "us-east-1";
 
-/// The `env` input: which stack, `dev` or `prod`.
+/// The `env` input: which stack. Only `dev` exists; add `prod` to the choice
+/// in [`deploy_openbao`] once `infra/stacks/openbao` has a `Pulumi.prod.yaml`
+/// and accepts the stack.
 fn environment() -> Expr<Str> {
     input("env")
 }
@@ -47,7 +49,8 @@ pub fn deploy_openbao() -> Workflow {
             WorkflowDispatch::default()
                 .add_input(
                     "env",
-                    WorkflowInput::choice(["dev", "prod"])
+                    // `prod` comes back once its stack exists; see `environment`.
+                    WorkflowInput::choice(["dev"])
                         .description("The stack: macro-inc/openbao/<env>.")
                         .required(true)
                         .default("dev"),
@@ -189,10 +192,11 @@ fn credentials(name: &str, profile: &str, role: String) -> Step<Use> {
         .step()
 }
 
-/// Runs even after a failure, so no session outlives the job on the runner.
+/// Runs even after a failure, so no session, nor any Docker registry login,
+/// outlives the job on the runner.
 fn forget_credentials() -> Step<Run> {
-    Step::new("Remove the AWS profiles")
-        .run("rm -f ~/.aws/credentials ~/.aws/config")
+    Step::new("Remove the credentials")
+        .run("rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json")
         .shell("bash")
         .if_condition(always())
 }

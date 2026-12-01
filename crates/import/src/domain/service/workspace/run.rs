@@ -239,7 +239,7 @@ where
                 _ = sweep.tick() => {
                     let span = tracing::info_span!("workspace_import.sweep", adopted = tracing::field::Empty);
                     let mut adopted = self.adopt_stalled(None).instrument(span.clone()).await;
-                    for source in [ImportSource::Linear, ImportSource::Jira] {
+                    for source in [ImportSource::Linear, ImportSource::Jira, ImportSource::Clickup] {
                         if self.trackers.contains_key(&source) {
                             adopted += self.scoped(source).adopt_stalled(None).instrument(span.clone()).await;
                         }

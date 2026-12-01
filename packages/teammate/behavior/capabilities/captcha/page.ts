@@ -176,8 +176,13 @@ const responseFields: Record<Challenge['kind'], readonly string[]> = {
 /**
  * Puts `token` where the page reads it: the widget's response fields, and
  * for reCAPTCHA v3, `grecaptcha.execute`, which the page calls when it
- * wants a token. Then runs the widget's callback, if it names one, as the
- * widget would once solved.
+ * wants a token. Then runs the widget's callback as the widget would once
+ * solved: the one its `data-callback` names, or, for reCAPTCHA rendered from
+ * script (`grecaptcha.render(element, { callback })`, which names none in
+ * the DOM), the callback reCAPTCHA keeps in `___grecaptcha_cfg.clients` for
+ * this site key. Some sign-up pages enable their button only from
+ * that callback, so a filled field alone leaves them stuck. For v2,
+ * `grecaptcha.getResponse` answers the token too.
  */
 export const injectToken = (
   page: Page,
@@ -192,7 +197,7 @@ export const injectToken = (
   }
 ): Promise<Injected> =>
   page.evaluate(
-    ({ names, token, callback, v3 }) => {
+    ({ names, token, callback, v3, v2, siteKey }) => {
       const scope = globalThis as unknown as PageGlobals;
       let filled = 0;
       for (const name of names) {
@@ -209,7 +214,11 @@ export const injectToken = (
       // The page's grecaptcha is its own global; v3 asks it for a token.
       type Grecaptcha = {
         execute?: () => Promise<string>;
-        enterprise?: { execute?: () => Promise<string> };
+        getResponse?: () => string;
+        enterprise?: {
+          execute?: () => Promise<string>;
+          getResponse?: () => string;
+        };
       };
       let executeAnswered = false;
       if (v3) {
@@ -234,36 +243,115 @@ export const injectToken = (
         }
       }
 
-      if (callback === null)
-        return { filled, callback: 'none' as const, executeAnswered };
-      // `data-callback` names a global function, possibly dotted (`app.onSolved`).
-      // It is called on the object that holds it, so a method keeps its `this`.
-      let parent: unknown;
-      let target: unknown = scope;
-      for (const part of callback.split('.')) {
-        parent = target;
-        target =
-          target === null || target === undefined
-            ? undefined
-            : (target as Record<string, unknown>)[part];
+      // A v2 page often asks the widget for its answer on submit
+      // (`grecaptcha.getResponse()`), which reads reCAPTCHA's own state,
+      // not the field: answer with the token, as a solved widget would.
+      if (v2) {
+        const grecaptcha = scope.grecaptcha as Grecaptcha | undefined;
+        if (grecaptcha !== undefined) {
+          grecaptcha.getResponse = () => token;
+          if (grecaptcha.enterprise !== undefined)
+            grecaptcha.enterprise.getResponse = () => token;
+        }
       }
-      if (typeof target !== 'function')
-        return { filled, callback: 'missing' as const, executeAnswered };
-      try {
-        (target as (this: unknown, token: string) => unknown).call(
-          parent,
-          token
-        );
-        return { filled, callback: 'ran' as const, executeAnswered };
-      } catch {
-        return { filled, callback: 'threw' as const, executeAnswered };
+
+      type Callback = { readonly holder: unknown; readonly run: unknown };
+
+      // A global function named by a possibly dotted path (`app.onSolved`),
+      // with the object that holds it, so a method keeps its `this`.
+      const named = (path: string): Callback => {
+        let holder: unknown;
+        let run: unknown = scope;
+        for (const part of path.split('.')) {
+          holder = run;
+          run =
+            run === null || run === undefined
+              ? undefined
+              : (run as Record<string, unknown>)[part];
+        }
+        return { holder, run };
+      };
+
+      // reCAPTCHA keeps each widget's render parameters (`sitekey`,
+      // `callback`) somewhere inside `___grecaptcha_cfg.clients`, under
+      // property names that change between its releases: walk the plain
+      // objects (never DOM nodes or windows) a few levels down for them.
+      const rendered = (): Callback[] => {
+        const config = scope.___grecaptcha_cfg as
+          | { readonly clients?: Record<string, unknown> }
+          | undefined;
+        if (config?.clients === undefined) return [];
+        const found: Callback[] = [];
+        const seen = new Set<unknown>();
+        const walk = (value: unknown, depth: number) => {
+          if (value === null || typeof value !== 'object') return;
+          if (depth > 6 || seen.has(value)) return;
+          seen.add(value);
+          const fields = value as Record<string, unknown>;
+          if ('nodeType' in fields || 'window' in fields) return;
+          const run = fields.callback;
+          if (
+            (typeof run === 'function' || typeof run === 'string') &&
+            fields.sitekey === siteKey
+          )
+            found.push(
+              typeof run === 'string' ? named(run) : { holder: value, run }
+            );
+          for (const name of Object.keys(fields)) {
+            try {
+              walk(fields[name], depth + 1);
+            } catch {
+              // A getter that throws: not where the parameters are.
+            }
+          }
+        };
+        for (const client of Object.values(config.clients)) {
+          try {
+            walk(client, 0);
+          } catch {
+            // A client that can't be read: not where the parameters are.
+          }
+        }
+        return found;
+      };
+
+      const callbacks =
+        callback !== null ? [named(callback)] : v2 ? rendered() : [];
+      if (callbacks.length === 0)
+        return {
+          filled,
+          callback:
+            callback === null ? ('none' as const) : ('missing' as const),
+          executeAnswered,
+        };
+      // One widget's callback runs once, even if reCAPTCHA keeps it twice.
+      const called = new Set<unknown>();
+      let ran = false;
+      let threw = false;
+      for (const { holder, run } of callbacks) {
+        if (typeof run !== 'function' || called.has(run)) continue;
+        called.add(run);
+        try {
+          (run as (this: unknown, token: string) => unknown).call(
+            holder,
+            token
+          );
+          ran = true;
+        } catch {
+          threw = true;
+        }
       }
+      if (ran) return { filled, callback: 'ran' as const, executeAnswered };
+      if (threw) return { filled, callback: 'threw' as const, executeAnswered };
+      return { filled, callback: 'missing' as const, executeAnswered };
     },
     {
       names: responseFields[challenge.kind],
       token,
       callback: callback ?? null,
       v3: challenge.kind === 'recaptchaV3',
+      v2: challenge.kind === 'recaptchaV2',
+      siteKey: challenge.siteKey,
     }
   );
 

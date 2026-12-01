@@ -94,7 +94,7 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'google_drive';
+  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'clickup' | 'google_drive';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -104,7 +104,7 @@ function WorkspaceScanProgress(props: {
           {scanned().pages}{' '}
           {match(props.source)
             .with('notion', () => 'pages')
-            .with('linear', 'jira', () => 'issues')
+            .with('linear', 'jira', 'clickup', () => 'issues')
             .with('hubspot', () => 'records')
             .with('google_drive', () => 'items')
             .exhaustive()}
@@ -127,10 +127,17 @@ function WorkspaceImportTool(
     | 'ImportFromLinear'
     | 'ImportFromJira'
     | 'ImportFromHubspot'
+    | 'ImportFromClickup'
     | 'ImportFromGoogleDrive'
   > &
     RenderContext & {
-      source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'google_drive';
+      source:
+        | 'notion'
+        | 'linear'
+        | 'jira'
+        | 'hubspot'
+        | 'clickup'
+        | 'google_drive';
     }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
@@ -142,6 +149,7 @@ function WorkspaceImportTool(
       .with('linear', () => 'Linear')
       .with('jira', () => 'Jira')
       .with('hubspot', () => 'HubSpot')
+      .with('clickup', () => 'ClickUp')
       .with('google_drive', () => 'Google Drive')
       .exhaustive();
   const label = () =>
@@ -191,6 +199,10 @@ export const importFromLinearHandler = createToolRenderer({
 export const importFromJiraHandler = createToolRenderer({
   name: 'ImportFromJira',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="jira" />,
+});
+export const importFromClickupHandler = createToolRenderer({
+  name: 'ImportFromClickup',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="clickup" />,
 });
 export const importFromHubspotHandler = createToolRenderer({
   name: 'ImportFromHubspot',

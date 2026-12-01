@@ -940,6 +940,7 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('linear', () => 'Linear')
     .with('jira', () => 'Jira')
     .with('hubspot', () => 'HubSpot')
+    .with('clickup', () => 'ClickUp')
     .with('google_drive', () => 'Google Drive')
     .exhaustive();
 }
@@ -955,7 +956,7 @@ function scanUnits(source: ImportDraft['source']): {
       items: ['page', 'pages'] as [string, string],
       groups: ['database', 'databases'] as [string, string],
     }))
-    .with('linear', 'jira', () => ({
+    .with('linear', 'jira', 'clickup', () => ({
       items: ['issue', 'issues'] as [string, string],
       groups: ['project', 'projects'] as [string, string],
     }))

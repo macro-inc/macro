@@ -163,7 +163,13 @@ export type RunImportOutcome = {
 export const importClient = {
   /** Report on the selected reviewed workspace source. */
   async getWorkspaceReport(
-    source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'google_drive'
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'clickup'
+      | 'google_drive'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}`,
@@ -172,7 +178,13 @@ export const importClient = {
   },
   /** Stop this source only, preserving completed entities. */
   async cancelWorkspace(
-    source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'google_drive'
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'clickup'
+      | 'google_drive'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}/cancel`,

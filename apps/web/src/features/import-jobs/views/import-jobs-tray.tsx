@@ -19,6 +19,7 @@ const SOURCE_NAMES: Record<WorkspaceSource, string> = {
   linear: 'Linear',
   jira: 'Jira',
   hubspot: 'HubSpot',
+  clickup: 'ClickUp',
   google_drive: 'Google Drive',
 };
 

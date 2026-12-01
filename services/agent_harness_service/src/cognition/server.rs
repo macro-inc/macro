@@ -740,6 +740,12 @@ pub async fn build(
                 Arc::clone(&connections),
             )),
         )
+        .with_clickup(Arc::new(
+            import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+        ))
+        .with_import_rollout(ai_tools::import_rollout(
+            side_effect_clients.feature_flags.clone(),
+        ))
         .with_notion_connections(Arc::new(
             import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
         ))
@@ -763,9 +769,6 @@ pub async fn build(
                 document_tool_context.sync_service_client.as_ref().clone(),
             )),
         )
-        .with_import_rollout(ai_tools::import_rollout(
-            side_effect_clients.feature_flags.clone(),
-        ))
         .with_admission(admission.clone())
         .with_notifier(import_notify)
         .with_job_shutdown(import_jobs.shutdown.clone(), import_jobs.tracker.clone()),
@@ -1043,8 +1046,8 @@ pub async fn build(
     })
 }
 
-/// The apps Macro imports from, and what each import reads: Linear, Jira and
-/// Notion through the app's REST API, Slack's channels and the agent-led
+/// The apps Macro imports from, and what each import reads: Linear, Jira,
+/// ClickUp and Notion through the app's REST API, Slack's channels and the agent-led
 /// imports (the web's connector-import catalog) through the app's MCP tools.
 /// Google Drive's reviewed import reads its REST API where its rollout flag
 /// is on; elsewhere it stays an agent-led import.
@@ -1056,12 +1059,12 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     for (slug, surface) in [
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
+        ("clickup", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
         ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
-        ("clickup", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),
         ("dropbox", ImportSurface::Mcp),

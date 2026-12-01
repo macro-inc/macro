@@ -1255,6 +1255,8 @@ export type ImportWorkspace =
 "jira" |
 /**  HubSpot deal pipelines, companies, contacts and deals. */
 "hubspot" |
+/**  ClickUp Workspaces, Spaces, Folders, Lists and tasks. */
+"clickup" |
 /**  Google Drive folders, Docs and files. */
 "google_drive";
 

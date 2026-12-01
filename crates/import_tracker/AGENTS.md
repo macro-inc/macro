@@ -25,6 +25,10 @@ writes to the connected provider. Keep pagination complete and reject cursors
 that repeat instead of silently truncating a workspace.
 A 401/403 becomes `TrackerError::Forbidden` with a typed `ForbiddenReason`;
 the provider's text is dropped at the transport because it can name people.
+A provider whose refusals or rate-limit headers differ from Linear's says so on
+`Connections` (`with_forbidden_classifier`, `with_rate_limit_headers`), never
+in the shared transport: a reset read in the wrong unit would hold an account
+for days.
 `Session::read_bytes` downloads a fixed resource byte for byte (file contents,
 exports) with the same pacing and retries as `read`. Google's 403
 `userRateLimitExceeded`/`rateLimitExceeded` are rate limits, held and retried;

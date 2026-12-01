@@ -1,42 +1,61 @@
 import { enableGoogleDriveImport } from '@core/constant/featureFlags';
 import { describe, expect, it } from 'vitest';
 import { agentImportHandoff } from './agent-handoff';
-import { IMPORT_CATEGORIES, importSourceFor, offeredCategory } from './catalog';
+import { type FlagOn, IMPORT_CATEGORIES, offeredCategory } from './catalog';
 
-const files = IMPORT_CATEGORIES.files;
-const withDriveFlag = (override: boolean) => ({
-  ...files,
-  providers: files.providers.map((provider) =>
-    provider.appSlug === 'google_drive'
+const crm = IMPORT_CATEGORIES.crm;
+const flagged = {
+  ...crm,
+  providers: crm.providers.map((provider) =>
+    provider.appSlug === 'hubspot'
       ? {
           ...provider,
-          ledgerFlag: { key: 'enable-google-drive-import', override },
+          flag: { key: 'enable-example-import', override: undefined },
         }
       : provider
   ),
-});
-const drive = (config: typeof files) =>
-  offeredCategory(config).providers.find(
+};
+const off: FlagOn = () => false;
+const on: FlagOn = () => true;
+const slugs = (config: typeof crm, flagOn: FlagOn) =>
+  offeredCategory(config, flagOn).providers.map((provider) => provider.appSlug);
+const files = IMPORT_CATEGORIES.files;
+const drive = (flagOn: FlagOn) =>
+  offeredCategory(files, flagOn).providers.find(
     (provider) => provider.appSlug === 'google_drive'
   )!;
 
 describe('offered import providers', () => {
-  it('leaves every row without a rollout flag as it is', () => {
+  it('offers every row that waits on no flag', () => {
     for (const config of Object.values(IMPORT_CATEGORIES)) {
-      const offered = offeredCategory(config).providers;
-      expect(offered.map((row) => row.appSlug)).toEqual(
-        config.providers.map((row) => row.appSlug)
+      expect(slugs(config, off)).toEqual(
+        config.providers
+          .filter((provider) => !provider.flag)
+          .map((provider) => provider.appSlug)
       );
-      for (const row of config.providers.filter((row) => !row.ledgerFlag)) {
-        expect(offered).toContainEqual(row);
-      }
     }
   });
 
+  it('hides a flagged row while its flag is off and offers it once on', () => {
+    expect(slugs(flagged, off)).not.toContain('hubspot');
+    expect(slugs(flagged, on)).toContain('hubspot');
+    expect(slugs(flagged, off)).toContain('salesforce_rest_api');
+  });
+
+  it('keeps ClickUp behind enable-clickup-import, recorded under its ledger', () => {
+    const clickup = IMPORT_CATEGORIES.tasks.providers.find(
+      (provider) => provider.appSlug === 'clickup'
+    );
+    expect(clickup?.ledger).toBe('clickup');
+    expect(clickup?.flag?.key).toBe('enable-clickup-import');
+    expect(slugs(IMPORT_CATEGORIES.tasks, off)).not.toContain('clickup');
+    expect(slugs(IMPORT_CATEGORIES.tasks, on)).toContain('clickup');
+  });
+
   it('offers Google Drive as the agent-led import while its flag is off', () => {
-    const off = drive(withDriveFlag(false));
-    expect(off.ledger).toBeUndefined();
-    const handoff = agentImportHandoff(files, off);
+    const agentLed = drive(off);
+    expect(agentLed.ledger).toBeUndefined();
+    const handoff = agentImportHandoff(files, agentLed);
     expect(handoff.input).toBe(
       'Import my most recent documents and files from Google Drive into my Macro Drive.'
     );
@@ -45,16 +64,15 @@ describe('offered import providers', () => {
   });
 
   it("runs Macro's Drive importer once its flag is on", () => {
-    const on = drive(withDriveFlag(true));
-    expect(on.ledger).toBe('google_drive');
-    const handoff = agentImportHandoff(files, on);
+    const reviewed = drive((flag) => flag.key === 'enable-google-drive-import');
+    expect(reviewed.ledger).toBe('google_drive');
+    const handoff = agentImportHandoff(files, reviewed);
     expect(handoff.input).toBe('Import my Google Drive into Macro.');
     expect(handoff.instructions).toContain('ImportFromGoogleDrive');
   });
 
   it('keeps the Drive importer off by default', () => {
-    // No env override and no PostHog answer: the flag reads off.
+    // No env override: the flag reads off until PostHog turns it on.
     expect(enableGoogleDriveImport.override).toBeUndefined();
-    expect(importSourceFor('google_drive')?.provider.ledger).toBeUndefined();
   });
 });

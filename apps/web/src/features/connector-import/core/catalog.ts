@@ -1,6 +1,7 @@
 import {
+  enableClickupImport,
   enableGoogleDriveImport,
-  isFeatureEnabled,
+  type RemoteFlag,
 } from '@core/constant/featureFlags';
 import IconAirtable from '@icon/import/airtable.svg';
 import IconAsana from '@icon/import/asana.svg';
@@ -119,6 +120,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         name: 'ClickUp',
         detail: 'Tasks',
         icon: ClickUpIcon,
+        ledger: 'clickup',
+        flag: enableClickupImport,
       },
       {
         appSlug: 'github',
@@ -200,31 +203,40 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
   },
 };
 
+/** Whether a row's rollout flag is on for the user. */
+export type FlagOn = (flag: RemoteFlag) => boolean;
+
 /**
- * A category as it is offered now: a row whose reviewed import waits on a
- * rollout flag that is off is the agent-led import, without its ledger.
- * Read it in a reactive scope.
+ * A category as it is offered now: a row waiting on a rollout flag
+ * (`flag`) shows while `flagOn` says its flag is on, and a row whose
+ * reviewed import waits on one (`ledgerFlag`) is the agent-led import,
+ * without its ledger, while that flag is off. Pass a reactive `flagOn`
+ * (`useImportFlags`) and read the result in a reactive scope.
  */
 export function offeredCategory(
-  config: ImportCategoryConfig
+  config: ImportCategoryConfig,
+  flagOn: FlagOn
 ): ImportCategoryConfig {
   return {
     ...config,
-    providers: config.providers.map((provider) => {
-      if (!provider.ledgerFlag || isFeatureEnabled(provider.ledgerFlag))
-        return provider;
-      const { ledger: _ledger, ledgerFlag: _flag, ...agentLed } = provider;
-      return agentLed;
-    }),
+    providers: config.providers
+      .filter((provider) => !provider.flag || flagOn(provider.flag))
+      .map((provider) => {
+        if (!provider.ledgerFlag || flagOn(provider.ledgerFlag))
+          return provider;
+        const { ledger: _ledger, ledgerFlag: _flag, ...agentLed } = provider;
+        return agentLed;
+      }),
   };
 }
 
 /** Where Macro can import an app's data from, if it can. */
 export function importSourceFor(
-  appSlug: string
+  appSlug: string,
+  flagOn: FlagOn
 ): { config: ImportCategoryConfig; provider: ImportProvider } | undefined {
   for (const category of Object.values(IMPORT_CATEGORIES)) {
-    const config = offeredCategory(category);
+    const config = offeredCategory(category, flagOn);
     const provider = config.providers.find((row) => row.appSlug === appSlug);
     if (provider) return { config, provider };
   }

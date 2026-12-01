@@ -66,6 +66,9 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
+    /// in.
+    Clickup,
     /// Google Drive's My Drive: folders, Docs, Sheets, Slides and files.
     GoogleDrive,
 }
@@ -79,18 +82,20 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::Clickup => "ClickUp",
             Self::GoogleDrive => "Google Drive",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 6] {
+    pub fn all() -> [ImportSource; 7] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::Clickup,
             ImportSource::GoogleDrive,
         ]
     }
@@ -106,6 +111,7 @@ impl ImportSource {
             | ImportSource::Notion
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
+            ImportSource::Clickup => Some("enable-clickup-import"),
             ImportSource::GoogleDrive => Some("enable-google-drive-import"),
         }
     }
@@ -120,6 +126,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::Clickup => "clickup",
             ImportSource::GoogleDrive => "google_drive",
         })
     }
@@ -133,6 +140,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Clickup => ImportKind::ClickupTask,
             ImportSource::GoogleDrive => ImportKind::DriveDocument,
         }
     }
@@ -141,7 +149,7 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira => "task",
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -166,6 +174,7 @@ impl ImportSource {
             ImportSource::Linear
             | ImportSource::Jira
             | ImportSource::Hubspot
+            | ImportSource::Clickup
             | ImportSource::GoogleDrive => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
@@ -236,6 +245,16 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// A ClickUp Workspace.
+    ClickupWorkspace,
+    /// A ClickUp Space.
+    ClickupSpace,
+    /// A ClickUp Folder or subfolder.
+    ClickupFolder,
+    /// A ClickUp List.
+    ClickupList,
+    /// A ClickUp task or subtask.
+    ClickupTask,
     /// A Google Drive folder.
     DriveFolder,
     /// A Google Doc, imported as a markdown document.
@@ -261,6 +280,11 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList
+            | ImportKind::ClickupTask => ImportSource::Clickup,
             ImportKind::DriveFolder | ImportKind::DriveDocument | ImportKind::DriveFile => {
                 ImportSource::GoogleDrive
             }
@@ -889,6 +913,10 @@ pub fn validate_metadata(
         ImportSource::Hubspot => Err(serde::de::Error::custom(
             "HubSpot rows are staged only by the HubSpot importer",
         )),
+        // Only the reviewed workspace importer stages ClickUp rows.
+        ImportSource::Clickup => Err(serde::de::Error::custom(
+            "ClickUp rows are staged only by the ClickUp importer",
+        )),
         ImportSource::GoogleDrive => Err(serde::de::Error::custom(
             "Google Drive rows are staged only by the Google Drive importer",
         )),
@@ -903,6 +931,7 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Jira
         | ImportSource::Notion
         | ImportSource::Hubspot
+        | ImportSource::Clickup
         | ImportSource::GoogleDrive => "title",
         ImportSource::Slack => "name",
     };

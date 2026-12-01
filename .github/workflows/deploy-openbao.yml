@@ -10,7 +10,6 @@ on:
         type: choice
         options:
           - dev
-          - prod
         default: dev
       action:
         description: preview only, or preview then `pulumi up` once the openbao-<env> environment's reviewers approve. `up` runs only from main.
@@ -79,9 +78,9 @@ jobs:
           AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao
-      - name: Remove the AWS profiles
+      - name: Remove the credentials
         if: always()
-        run: rm -f ~/.aws/credentials ~/.aws/config
+        run: rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json
         shell: bash
   up:
     needs:
@@ -154,7 +153,7 @@ jobs:
           AWS_PROFILE: main
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao
-      - name: Remove the AWS profiles
+      - name: Remove the credentials
         if: always()
-        run: rm -f ~/.aws/credentials ~/.aws/config
+        run: rm -f ~/.aws/credentials ~/.aws/config ~/.docker/config.json
         shell: bash

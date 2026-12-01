@@ -5,7 +5,13 @@ export const importKeys = createQueryKeys('import', {
   state: null,
   /** Report for one reviewed workspace source. */
   workspace: (
-    source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'google_drive'
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'clickup'
+      | 'google_drive'
   ) => [source],
   /** The Notion workspace import report. */
   notion: null,

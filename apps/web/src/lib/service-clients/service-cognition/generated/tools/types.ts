@@ -1050,6 +1050,7 @@ export type ImportSource =
   | 'notion'
   | 'slack'
   | 'hubspot'
+  | 'clickup'
   | 'google_drive';
 /**
  * Status values accepted by [`CreateImportEntity`].
@@ -3733,6 +3734,10 @@ export type Granularity = 'day' | 'week' | 'month' | 'summary';
  */
 export type NotionImportAction = 'plan' | 'status' | 'cancel';
 /**
+ * Who a Notion workspace import shares what it writes with.
+ */
+export type NotionSharing = 'team' | 'personal' | 'ai';
+/**
  * Why an item was left for the user in the reviewed plan.
  */
 export type NotionReviewOmissionKind = 'left_out' | 'excluded' | 'by_hand';
@@ -3757,6 +3762,11 @@ export type ImportKind =
   | 'hubspot_company'
   | 'hubspot_contact'
   | 'hubspot_deal'
+  | 'clickup_workspace'
+  | 'clickup_space'
+  | 'clickup_folder'
+  | 'clickup_list'
+  | 'clickup_task'
   | 'drive_folder'
   | 'drive_document'
   | 'drive_file';
@@ -3829,10 +3839,6 @@ export type DriveLoss =
   | 'unsupported_file_type'
   | 'unsupported_google_type'
   | 'shortcut';
-/**
- * Who a Notion workspace import shares what it writes with.
- */
-export type NotionSharing = 'team' | 'personal' | 'ai';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -11281,21 +11287,19 @@ export interface ToolAddedOptions {
   labels: string[];
 }
 /**
- * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
+ * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
  */
-export interface ImportFromGoogleDrive {
+export interface ImportFromClickup {
   action: NotionImportAction;
+  /**
+   * The user's visibility choice: team, personal or AI. Ask if required.
+   */
+  sharing?: NotionSharing | null;
 }
 /**
- * Where a Google Drive import stands and what the agent should do next.
+ * Where a reviewed tracker import stands and what the agent should do next.
  */
-export interface GoogleDriveImportResponse {
-  /**
-   * Whether the Google Drive import is available to this user. `false`
-   * while it is not rolled out to them: nothing was read, and `message`
-   * says to use the connector-based import instead.
-   */
-  available: boolean;
+export interface TrackerImportResponse {
   report: NotionImportReport;
   /**
    * Guidance on presenting or approving the current plan.
@@ -11813,6 +11817,28 @@ export interface DriveLossCount {
   count: number;
 }
 /**
+ * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
+ */
+export interface ImportFromGoogleDrive {
+  action: NotionImportAction;
+}
+/**
+ * Where a Google Drive import stands and what the agent should do next.
+ */
+export interface GoogleDriveImportResponse {
+  /**
+   * Whether the Google Drive import is available to this user. `false`
+   * while it is not rolled out to them: nothing was read, and `message`
+   * says to use the connector-based import instead.
+   */
+  available: boolean;
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
+}
+/**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
  */
 export interface ImportFromHubspot {
@@ -11837,16 +11863,6 @@ export interface ImportFromJira {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
-}
-/**
- * Where a reviewed tracker import stands and what the agent should do next.
- */
-export interface TrackerImportResponse {
-  report: NotionImportReport;
-  /**
-   * Guidance on presenting or approving the current plan.
-   */
-  message: string;
 }
 /**
  * Import a Linear workspace into Macro: issues become tasks, and teams, projects and initiatives become Macro projects. Plan reads only through the user's connected Linear account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: linear}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.
