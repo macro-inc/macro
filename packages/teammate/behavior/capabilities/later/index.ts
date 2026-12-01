@@ -30,6 +30,7 @@ import {
 } from '../jobs/digest.ts';
 import { shouldPost } from '../jobs/reports.ts';
 import type { JobStore } from '../jobs/store.ts';
+import type { JobTasks } from '../jobs/tasks.ts';
 import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
@@ -97,6 +98,7 @@ export const later = ({
   post,
   trace = passthrough,
   queued = () => {},
+  tasks,
 }: {
   readonly jobs: Pick<JobStore, 'change' | 'list'>;
   readonly clock: Clock;
@@ -107,6 +109,8 @@ export const later = ({
   readonly trace?: Trace;
   /** Says a job was saved, in this process: the agent's own starts it at once. */
   readonly queued?: () => void;
+  /** Makes the Macro task a job someone asked for is tracked by. */
+  readonly tasks?: Pick<JobTasks, 'create'>;
 }): Work => ({
   // In the trace of whatever handed it over (a reply run's script, a call),
   // which the run that does it joins through the digest's traceparent.
@@ -149,6 +153,24 @@ export const later = ({
           );
         } catch {
           span.set('agent.task.ack_unrecorded', true);
+        }
+      // Someone asked: the work is a Macro task of the teammate's own. A
+      // task that can't be made leaves the job as it is, said on the span.
+      if (tasks !== undefined && asked.channelId !== undefined)
+        try {
+          const taskId = await tasks.create(asked.label, asked.task);
+          await jobs.change(jobId, (now) =>
+            now === undefined
+              ? undefined
+              : {
+                  ...now,
+                  macroTaskId: taskId,
+                  updatedAt: clock.now().toString(),
+                }
+          );
+          span.set('agent.job.macro_task', true);
+        } catch {
+          span.set('agent.job.macro_task', false);
         }
       const result: Acknowledged =
         ack.status === 'posted'

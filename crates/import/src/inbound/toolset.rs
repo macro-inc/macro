@@ -38,7 +38,9 @@ fn failure_reason(source: ImportSource, kind: Option<RunErrorKind>) -> String {
 mod import_from_notion;
 mod import_from_tracker;
 pub use import_from_hubspot::{HubspotImportResponse, ImportFromHubspot};
-pub use import_from_tracker::{ImportFromJira, ImportFromLinear, TrackerImportResponse};
+pub use import_from_tracker::{
+    ImportFromClickup, ImportFromJira, ImportFromLinear, TrackerImportResponse,
+};
 
 pub use import_from_notion::{ImportFromNotion, ImportFromNotionResponse, NotionImportAction};
 
@@ -95,6 +97,7 @@ pub fn import_toolset<T: ImportStager + NotionPageImporter + WorkspaceImporter>(
         .add_tool::<ImportFromNotion, ImportToolContext<T>>()
         .add_tool::<ImportFromLinear, ImportToolContext<T>>()
         .add_tool::<ImportFromJira, ImportToolContext<T>>()
+        .add_tool::<ImportFromClickup, ImportToolContext<T>>()
         .add_tool::<ImportFromHubspot, ImportToolContext<T>>()
         .add_tool::<DeleteImportEntity, ImportToolContext<T>>()
         .add_tool::<ListImportEntities, ImportToolContext<T>>()
@@ -112,13 +115,12 @@ fn tool_error(description: String, e: impl Into<anyhow::Error>) -> ToolCallError
     }
 }
 
-/// What an import tool tells the agent when the source's import is not
-/// rolled out to the user: plain and calm, so the agent neither retries nor
-/// works around it.
+/// What the agent says when a source's import is not rolled out to the user:
+/// calmly, without a retry, and without recreating the source by hand.
 fn not_rolled_out_message(source: ImportSource) -> String {
     let label = source.label();
     format!(
-        "The {label} import is in early access and not turned on for this account yet. Nothing is wrong with the user's {label} connection or data, and nothing was read or changed. Tell the user plainly that importing from {label} isn't available to them yet; do not retry, and do not recreate their {label} records with other tools."
+        "The {label} import is in early access and not turned on for this account yet. Nothing is wrong with the user's {label} connection or data, and nothing was read or changed. Tell the user plainly that importing from {label} isn't available to them yet; do not retry, and do not recreate their {label} items with other tools."
     )
 }
 

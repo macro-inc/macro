@@ -244,7 +244,16 @@ pkgs.testers.runNixOSTest {
           server = json.loads(machine.succeed("cat /home/macro/.claude.json"))["mcpServers"]["chrome-devtools"]
           connector = shlex.join([server["command"], *server["args"]])
           initialize = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}})
-          probe = f"(echo {shlex.quote(initialize)}; sleep 10) | timeout 15 {connector} | head -n 1"
+          # The first session starts the server on demand, which on a loaded
+          # machine takes longer than the 10 s a fixed window allowed (seen on
+          # a builder running three VM tests at once): wait up to 60 s for the
+          # answer, and return as soon as it comes.
+          probe = (
+              "coproc MCP { timeout 70 " + connector + "; }; "
+              + f"echo {shlex.quote(initialize)} >&\"''${{MCP[1]}}\"; "
+              + "IFS= read -r -t 60 answer <&\"''${MCP[0]}\"; "
+              + "kill \"$MCP_PID\" 2>/dev/null; printf '%s\\n' \"$answer\""
+          )
           for _ in range(2):
               answer = json.loads(machine.succeed(f"su - macro -c {shlex.quote(probe)}"))
               assert answer["result"]["serverInfo"]["name"], answer
@@ -260,11 +269,13 @@ pkgs.testers.runNixOSTest {
               {"jsonrpc": "2.0", "method": "notifications/initialized"},
               {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_pages", "arguments": {}}},
           ])
-          call = f"(echo {shlex.quote(calls)}; sleep 20) | timeout 25 {connector} > /tmp/browser-call.out"
+          # A window long enough for a loaded machine (the server's and
+          # Chromium's cold starts); the wait below returns at the answer.
+          call = f"(echo {shlex.quote(calls)}; sleep 60) | timeout 70 {connector} > /tmp/browser-call.out"
           machine.succeed(f"su - macro -c {shlex.quote(call)} >&2 &")
           machine.sleep(2)
           machine.succeed(f"{user_systemctl} start macro-chromium.service")
-          answer = json.loads(machine.wait_until_succeeds("grep '\"id\":2' /tmp/browser-call.out", timeout=20))
+          answer = json.loads(machine.wait_until_succeeds("grep '\"id\":2' /tmp/browser-call.out", timeout=60))
           assert not answer["result"].get("isError"), answer
 
       with subtest("an image update keeps homes, credentials and enrollment"):

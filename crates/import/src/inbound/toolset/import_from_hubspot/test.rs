@@ -77,7 +77,7 @@ fn a_source_not_rolled_out_is_refused_calmly_and_without_retrying() {
     );
     assert!(text.contains("do not retry"), "{text}");
     assert!(
-        text.contains("do not recreate their HubSpot records with other tools"),
+        text.contains("do not recreate their HubSpot items with other tools"),
         "{text}"
     );
 }

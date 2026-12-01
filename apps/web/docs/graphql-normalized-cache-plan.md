@@ -1104,15 +1104,26 @@ or a project list reads its loaded pages again in cursor order, through the
 `networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
 moved page boundary neither repeats nor drops a row; a refetch already running
 when the write commits is followed by another, and a page whose request is
-still in flight is sent again, since urql joins a new read onto it. The owner
-reads only while its list reads the network (enabled, not paused), and a paused
-list's pages are left alone; once the list leaves a chain, a page key of it is
+still in flight is sent again, since urql joins a new read onto it. The write
+counts as read once every page shows the network's answer to a request sent
+after it committed (`readSince`): a page answering such a request with an
+error fails it, unless the cache exchange kept the live view the error failed
+over, and one whose request is still out is waited for. A pagination reset can
+cancel the owner's read, before it went out or after, and leave a page showing
+an earlier answer, and a cache that comes back meanwhile answers the list with
+rows from before the write; the owner then reads again, three reads at most,
+and starts none once the exchange stops waiting for it, not even one already
+queued behind an earlier refetch. The owner reads only while its list reads
+the network (enabled, not paused), and a paused list's pages are left alone; a
+list that stops during its read leaves the write unread
+(`networkRevalidationIncomplete`), though it reads again as it resumes. Once
+the list leaves a chain, a page key of it is
 sent again for any reader still holding it. Each owner is also registered with
 its client, because a list mounted while another list's request for the same
 page is in flight never sends its own operation. The exchange records a
 `graphql.mutation.network_revalidation` span, in the trace the write's caller
-named, with the queries it sent, the lists it read, failed or cut off at 15 s,
-and `revalidation.complete`; every query it sends, and every page a paged list
+named, with the queries it sent, the lists it read, that stopped, failed or
+were cut off at 15 s, and `revalidation.complete`; every query it sends, and every page a paged list
 sends before the exchange stops waiting at 15 s, joins that span for that send
 only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
 are sent again page by page. A write whose response was lost (a network error)
@@ -1120,7 +1131,7 @@ may still have committed, so its queries are read again in the background,
 without holding back its error. Mail archive and read-state writes add no
 refresh of their own. Notification status writes and renames add none when
 `networkRevalidated(result)` says every read succeeded; when
-`networkRevalidationIncomplete(result)` says one failed or timed out, they
+`networkRevalidationIncomplete(result)` says one failed, stopped or timed out, they
 read every mounted Soup list again through its own refresh
 (`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
 already in flight), with their other readers, in the background, so the write
@@ -1547,6 +1558,156 @@ so equal IDs in different entity types remain independent. Channel lookups use
 refreshes. Soup exposes generic revalidation descriptors rather than registering
 channel notification readers. Consumers receive rows and unresolved IDs without
 coordinating query lifetimes.
+
+A by-ID read has no server input until the cache says which records it lacks,
+so it waits; nothing builds a page without an input. Server pages come from a
+read chain (its first input, whether it reads directly, and the cache
+generation that decided it) that fixes the variables of every page, so a cache
+reset, owner handoff or changed request starts a new chain from its own first
+page instead of leaving a page without input or continuing an old cursor. A
+next page asked for outside a loaded chain is skipped (`waiting`,
+`no-next-page`, `unbuildable`), never an error. The policy lives in
+`queries/cache-read-policy.ts`; the by-ID chain decisions in
+`soup/graphql/by-id-read.ts`. After one second of visible time without the
+cache's answer (`CACHE_READ_DEADLINE_MS` in `queries/cache-read.ts`; hidden
+time does not count), the read sends its whole request through the fetch-only
+client beside the cache path. That request admits nothing to the cache: it
+would queue behind the owner it bypassed. If the cache answers first the direct
+read is dropped (`cache-won`); a cache that fails or can't be reached decides
+nothing, so the direct read keeps running. A by-ID read shows one source's
+whole answer at a time, never a mix of the two. If the direct read answers
+first its pages show, and stay through cache resets and owner changes, until the
+current cache generation answers, the scope changes or the login changes. The
+cache's answer then replaces them whole (`createByIdRead`, `followCache`): the
+read moves to the cache's own chain, and the records that answer has no row for
+(rows the cache keeps only from older membership evidence do not count) are
+read through the cache client by the missing-entity path above, which shows
+them when the server answers, while the cache writes them. Until then those
+records are missing from the list. The direct pages and the cache's rows never
+show together, also within the update that moves the read from one chain to
+the other. A record whose direct copy is newer than the cache's shows the
+cache's copy until the cache hears of the change. A cache that fails or can't
+be reached never replaces a landed read. After the switch, a cache reset or
+owner change waits for the new cache again, and its deadline starts a new
+direct read. A direct read that has not answered after 30 s of visible time
+(`DIRECT_READ_DEADLINE_MS`) is ended and counts as failed (`timed-out`). If it
+fails the read waits for the cache's answer, which the host bounds at ten
+seconds; a cache failure after it then reads the records through the cache
+path. A new login ends a direct read; only one still in flight counts as
+`account-changed`. An explicit `refresh()` on a by-ID read waits for the
+server's answer: when a reset replaces the chain it was reading, a pagination
+reset cancels it (also while it waits behind a Load More), or the reader moves
+to another scope, it reads again, at most three reads, then fails; it returns
+once the read ends, and waits again for a reader that stops and resumes, which
+sends its pages at once. A chain's refresh answers only once each page the
+read holds shows a whole answer, in any order, to a request sent after the
+refresh was asked for and after its own refetch began (`refetchFrom`), and
+again only after a stop, which cancels every request in flight (on the cache
+path a reread that a write caused is no answer). A refetch it waited for, such
+as another write's reread, goes out after it was asked, but its pages can be
+ones the refresh's own read then moves away from (a first page that now leads
+to another cursor, whose page answers nothing), so only the refresh's own run
+counts. A page fetched apart to replace one counts among the query's sends
+while it is out, kept or not. Every observer send carries a number from one page-wide counter
+(`urql-solid/send-order.ts`), which urql keeps on the operation of each of
+its results, so the refresh tells its own answers from those to a request
+already out: urql hands every result of a query to all of its readers, so a
+request another reader of the same key sent earlier answers this one too,
+and settles its refetch, which is then `unanswered`. Each page counts the
+answer it shows now: such an earlier answer arriving after the refresh's own
+replaces it on the page, and takes that page's answer away, also when it
+carries errors with its rows, since the page shows those rows and the answer
+is not whole. One case misses this: an earlier answer the revalidation
+exchange drops, because it answers a send older than the key's latest, has
+already been applied to the key's shared live view by the cache exchange, so
+the page shows its rows and keeps the newer answer. A network reply with
+errors that the cache exchange does not apply, because the page already shows
+a view it keeps through a failed reply (`keepsLiveQueryView`), changes
+nothing, and so do a reply with neither data nor an error and urql's replay
+of the answer a page shows, which it marks stale while another request of the
+same query is out. One part of a streamed reply, another request's rows
+marked stale, or the cache's rows, also under the order of the request whose
+answer the page shows (a re-executed operation keeps it), leave the page no
+answer, also when that request ends without the rest. A page counts by its position and
+its cursor: a page the refresh's own first page moved to another cursor is
+replaced, and what the old page is handed before the replacement takes its
+place is not the replacement's answer. A
+fully cached lookup's refresh reads its records through the cache and ends
+with that request. A reader that stops and stays stopped, or now reads
+nothing (no input, which leaves it disabled), returns `unanswered`, as does a
+refresh whose request ends without the whole answer to every page (it
+settles on the pages it kept). A strict `refreshActiveGraphqlSoupQueries` does not
+count `unanswered` as refreshed: if the reader still reads, or reads again, by
+the end of the pass, the pass fails and a deletion guard reads again rather
+than releasing its keys; one still stopped then is not waited for. A direct
+read's requests stay out of mutation revalidation (`skipNetworkRevalidation`),
+and their answers always reach the read without settling a write's wait for a
+tracked send of the same query: a write made while its pages show appears once
+the cache's answer replaces them. Only the tracked send the write waits for
+settles it, also when it answers after such a send took its key, and when the
+cache came back while it waited: an older answer of the key is no answer to
+it. A later tracked send of the key takes the wait over, and the cache can
+answer that send: once the cache is back, a cache-first read of an unpaged
+query settles the write on the cache's rows while its network reread is still
+out. The base does the same; tightening it is a follow-up. A cache host that
+is present but disabled never answers, so there the list's revalidation owner,
+registered with the cached client, still reads its pages again after a write.
+Each tab counts
+these outcomes unsampled and sends them as `graphql_cache.read.summary` (reads
+by surface, source, skip reason and wait bucket) on the first outcome five
+minutes after the last summary and whenever the page is hidden. The routed
+flow's span carries the read's source, its visible wait
+(`cache_read.waited_ms`, which the buckets count) and its time to the answer
+with hidden time included (`cache_read.elapsed_ms`). Each direct read has its
+own `cache_read.direct` span, a child of the flow while it loads and a trace of
+its own after: its requests run in it while it is in flight (a later refresh or
+page starts its own), it holds an event when it starts, fails, times out, loses
+to the cache or is ended by a login change, and it ends with
+`cache_read.direct_outcome`, which alone records that it landed or was dropped.
+The summary also counts the landed reads the cache's answer replaced
+(`direct.replaced`).
+
+Four refresh cases are left open. An affected cache reread that starts after a
+network result is published and before that operation's own write lands reads
+rows from before the write: the engine leaves the origin out of a write's
+affected operations (`engine.rs`), and the read a watching host makes once the
+write lands replaces the view only while it still shows the network result
+(`normalized-cache-exchange.ts`), so the reread's rows stay. A page leaves its
+count unchanged on such a reread, so a refresh whose write changes the page
+still answers. The fix is for the exchange to hold an operation's affected
+rereads until its own write lands. An older reply that reaches a reader after
+its refresh answered (another reader's earlier request of the key, or one
+batch of a strict `refreshActiveGraphqlSoupQueries` pass answering while
+another is out) shows its older rows, though the reader was already counted;
+a deletion guard protects only until it releases. Closing it needs pages, and
+the shared live view, to drop answers older than the one they show. A
+refresh holds for as long as a retired first page hangs, as the infinite
+query's own refetch awaits its first page with no deadline. A streamed reply
+(`@defer`, `@stream`) counts as whole only on the part urql's parser marks
+final (`hasNext: false`); incremental delivery is outside the cache's
+contract, and the refresh does not check the parts itself.
+
+Calendar viewports follow the same policy (`calendar/graphql/viewport.ts`). A
+cache that refuses the read, fails, or cannot be brought forward reads the
+server at once; a cache path still running after the deadline starts a direct
+read beside it, and a cache answer aborts that read. A direct read fails after
+`DIRECT_READ_DEADLINE_MS` of visible time; one that fails waits up to ten more
+visible seconds for the cache path (the host's request bound, which does not
+cover the path's coverage commits and write acknowledgements), so offline a
+week the cache answers in that time still shows. Until the host answers its
+first calendar read, concurrent viewports share one startup read bounded by the
+same deadline: a viewport past it reads directly with reason `not-ready`; if
+that read fails, it waits the same ten seconds for the starting host to answer
+its own range. The first read's own failure or `unsupported` answer reaches
+every viewport waiting on it. A cancelled viewport stops waiting at once and
+records no outcome. A direct calendar read, and every viewport read on a host
+without calendar ranges or with the flag off, asks the server's GraphQL
+`CalendarOccurrences` through the fetch-only client (`fetchUncached`), which
+writes nothing to the cache; spans call that path `direct`. A viewport read
+while calendars do not read the cache fails after `DIRECT_READ_DEADLINE_MS`
+too. The account fence
+is the query key, which carries the user. Outcomes go to the same summary
+under surface `calendar`, with the reason a read went direct.
 
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.

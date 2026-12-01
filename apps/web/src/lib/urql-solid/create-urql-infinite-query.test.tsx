@@ -1,102 +1,29 @@
 import {
-  networkRevalidated,
-  networkRevalidationExchange,
-} from '@graphql-cache/exchange/network-revalidation-exchange';
-import {
-  type Span,
-  Telemetry,
-  type TraceContext,
-} from '@macro-inc/observability';
-import {
   type Client,
   CombinedError,
-  createClient,
   type GraphQLRequest,
-  gql,
   type Operation,
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import {
-  empty,
-  fromPromise,
-  fromValue,
-  makeSubject,
-  mergeMap,
-  onEnd,
-  pipe,
-} from 'wonka';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fromValue } from 'wonka';
 import { createUrqlInfiniteQuery } from './create-urql-infinite-query';
+import {
+  DOCUMENT,
+  disposals,
+  disposeAll,
+  makeFakeClient,
+  type Page,
+  type Variables,
+} from './create-urql-infinite-query.test-helpers';
 import { InfiniteQueryObserver } from './infinite-query-observer';
-import { createPagedNetworkRevalidation } from './paged-network-revalidation';
-import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
+import { lastSendOrder } from './send-order';
 
-type Page = {
-  values: string[];
-  nextCursor: string | null;
-};
-type Variables = { cursor: string | null };
-
-type FakeExecution = {
-  variables: Variables;
-  next(data: Page): void;
-  fail(error: CombinedError): void;
-  readonly unsubscribed: boolean;
-};
-
-function makeFakeClient(): {
-  client: Client;
-  executions: FakeExecution[];
-} {
-  const executions: FakeExecution[] = [];
-  const execute = (
-    request: GraphQLRequest<Page, Variables>,
-    context: Partial<OperationContext>
-  ) => {
-    const subject = makeSubject<OperationResult<Page, Variables>>();
-    let unsubscribed = false;
-    const operation = {
-      kind: 'query',
-      context,
-    } as Operation<Page, Variables>;
-    executions.push({
-      variables: request.variables,
-      next: (data) =>
-        subject.next({ operation, data } as OperationResult<Page, Variables>),
-      fail: (error) =>
-        subject.next({ operation, error } as OperationResult<Page, Variables>),
-      get unsubscribed() {
-        return unsubscribed;
-      },
-    });
-    return pipe(
-      subject.source,
-      onEnd(() => {
-        unsubscribed = true;
-      })
-    );
-  };
-
-  return {
-    executions,
-    client: {
-      executeQuery: execute,
-    } as unknown as Client,
-  };
-}
-
-const DOCUMENT = gql`
-  query Page($cursor: String) {
-    page(cursor: $cursor)
-  }
-`;
-
-const disposals: Array<() => void> = [];
 afterEach(() => {
-  for (const dispose of disposals.splice(0)) dispose();
+  disposeAll();
   vi.restoreAllMocks();
 });
 
@@ -173,6 +100,82 @@ describe('createUrqlInfiniteQuery', () => {
 
     observer.destroy();
   });
+
+  it.each([
+    ['no data', 'null'],
+    ['part of a stream that ends', 'partial'],
+    ['rows marked stale and no fresh reply after them', 'stale'],
+  ] as const)(
+    'counts a reply with %s as no read of its send',
+    async (_reply, shape) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      if (shape === 'null') reply?.reply(null);
+      else {
+        reply?.reply(
+          { values: ['part'], nextCursor: null },
+          shape === 'partial' ? { hasNext: true } : { stale: true }
+        );
+        reply?.complete();
+      }
+      await read;
+
+      // The page shows no whole answer to the send after the cutoff.
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
+
+  it.each(['normalized-cache-hit', 'affected-cache-reread'] as const)(
+    'counts no read once a %s marked stale replaces the answer of the same send',
+    async (source) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      reply?.next({ values: ['after'], nextCursor: null });
+      await read;
+      // A re-executed operation keeps its send's order; the cache answers it
+      // with older rows, and the request ends without a fresh reply.
+      reply?.reply(
+        { values: ['before'], nextCursor: null },
+        { stale: true, source }
+      );
+      reply?.complete();
+
+      expect(observer.getCurrentResult().data?.pages[0]?.values).toEqual([
+        'before',
+      ]);
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
 
   it('reselects unchanged pages when the selector changes', () => {
     const fake = makeFakeClient();
@@ -476,123 +479,6 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.data).toEqual(['first-refreshed', 'second-refreshed']);
   });
 
-  it('reports the error when a strict refetch loses a replacement page', async () => {
-    const fake = makeFakeClient();
-    let query!: ReturnType<
-      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
-    >;
-    const dispose = createRoot((rootDispose) => {
-      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
-        () => ({
-          query: DOCUMENT,
-          client: fake.client,
-          initialPageParam: null,
-          variables: (cursor) => ({ cursor }),
-          getNextPageParam: (lastPage) => lastPage.nextCursor,
-          select: ({ pages }) => pages.flatMap((page) => page.values),
-        })
-      );
-      return rootDispose;
-    });
-    disposals.push(dispose);
-
-    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
-    const nextPage = query.fetchNextPage();
-    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
-    await nextPage;
-
-    const refetch = query.refetch({ throwOnError: true });
-    fake.executions[2]?.next({
-      values: ['first-refreshed'],
-      nextCursor: 'cursor-2',
-    });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
-    const offline = new CombinedError({ networkError: new Error('offline') });
-    fake.executions[3]?.fail(offline);
-
-    await expect(refetch).rejects.toBe(offline);
-    expect(query.data).toEqual(['first-refreshed', 'second']);
-    expect(query.error).toBe(offline);
-    expect(fake.executions[3]?.unsubscribed).toBe(true);
-  });
-
-  it('keeps a failed strict refetch from failing the actions that wait on it', async () => {
-    const fake = makeFakeClient();
-    let query!: ReturnType<
-      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
-    >;
-    const dispose = createRoot((rootDispose) => {
-      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
-        () => ({
-          query: DOCUMENT,
-          client: fake.client,
-          initialPageParam: null,
-          variables: (cursor) => ({ cursor }),
-          getNextPageParam: (lastPage) => lastPage.nextCursor,
-          select: ({ pages }) => pages.flatMap((page) => page.values),
-        })
-      );
-      return rootDispose;
-    });
-    disposals.push(dispose);
-    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
-
-    // A background reread after a write, then the user's own actions.
-    const strict = query.refetch({ throwOnError: true });
-    const joined = query.refetch();
-    const loadMore = query.fetchNextPage();
-    const offline = new CombinedError({ networkError: new Error('offline') });
-    fake.executions[1]?.fail(offline);
-
-    await expect(strict).rejects.toBe(offline);
-    await expect(joined).resolves.toBeDefined();
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
-    expect(fake.executions[2]?.variables).toEqual({ cursor: 'cursor-1' });
-    fake.executions[2]?.next({ values: ['second'], nextCursor: null });
-    await expect(loadMore).resolves.toBeDefined();
-    expect(query.data).toEqual(['first', 'second']);
-  });
-
-  it('releases a pending replacement page as soon as the refetch is cancelled', async () => {
-    const fake = makeFakeClient();
-    let query!: ReturnType<
-      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
-    >;
-    const dispose = createRoot((rootDispose) => {
-      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
-        () => ({
-          query: DOCUMENT,
-          client: fake.client,
-          initialPageParam: null,
-          variables: (cursor) => ({ cursor }),
-          getNextPageParam: (lastPage) => lastPage.nextCursor,
-          select: ({ pages }) => pages.flatMap((page) => page.values),
-        })
-      );
-      return rootDispose;
-    });
-    disposals.push(dispose);
-
-    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
-    const nextPage = query.fetchNextPage();
-    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
-    await nextPage;
-
-    const refetch = query.refetch();
-    fake.executions[2]?.next({
-      values: ['first-refreshed'],
-      nextCursor: 'cursor-2',
-    });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
-    expect(fake.executions[3]?.unsubscribed).toBe(false);
-
-    query.resetToInitialPage();
-    expect(fake.executions[3]?.unsubscribed).toBe(true);
-    await refetch;
-    expect(query.data).toEqual(['first-refreshed']);
-    expect(fake.executions).toHaveLength(4);
-  });
-
   it('disables page subscriptions and re-enables them', () => {
     const fake = makeFakeClient();
     const [enabled, setEnabled] = createSignal(true);
@@ -627,6 +513,102 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.isEnabled).toBe(true);
     expect(query.data).toEqual(['first']);
     expect(fake.executions).toHaveLength(2);
+  });
+
+  it('keeps its pages and asks for nothing while it has no variables', async () => {
+    const fake = makeFakeClient();
+    const [ready, setReady] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => {
+          const common = {
+            query: DOCUMENT,
+            client: fake.client,
+            initialPageParam: null,
+            getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+            select: ({ pages }: { pages: Page[] }) =>
+              pages.flatMap((page) => page.values),
+          };
+          return ready()
+            ? { ...common, variables: (cursor: string | null) => ({ cursor }) }
+            : { ...common, enabled: false };
+        }
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    setReady(false);
+
+    expect(query.isEnabled).toBe(false);
+    expect(query.data).toEqual(['first']);
+    await query.fetchNextPage();
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+
+    setReady(true);
+    expect(query.isEnabled).toBe(true);
+    expect(query.data).toEqual(['first']);
+  });
+
+  it('reads no selector while it has no pages', () => {
+    const fake = makeFakeClient();
+    const readSelect = vi.fn(() => {
+      throw new Error('the selector is not ready');
+    });
+    const dispose = createRoot((rootDispose) => {
+      createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(() => ({
+        query: DOCUMENT,
+        client: fake.client,
+        enabled: false,
+        initialPageParam: null,
+        getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+        get select() {
+          return readSelect();
+        },
+      }));
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    expect(readSelect).not.toHaveBeenCalled();
+    expect(fake.executions).toHaveLength(0);
+  });
+
+  it('ends a next page whose variables fail to build', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => {
+            if (cursor !== null) throw new Error('no input for this page');
+            return { cursor };
+          },
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    await expect(query.fetchNextPage()).rejects.toThrow(
+      'no input for this page'
+    );
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+    expect(query.data).toEqual(['first']);
   });
 
   it('retains selected data while a changed query loads', () => {
@@ -724,437 +706,5 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.error?.networkError?.message).toBe('pagination failed');
     expect(query.isError).toBe(true);
     expect(query.hasNextPage).toBe(false);
-  });
-});
-
-describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
-  const LIST = gql`
-    query List($cursor: String) {
-      page(cursor: $cursor)
-    }
-  `;
-  const ARCHIVE = gql`
-    mutation Archive {
-      archive
-    }
-  `;
-
-  /** A server listing `rows` two at a time, after the row named by a cursor. */
-  function serve(
-    rows: string[],
-    {
-      failReadsAfterWrite = false,
-      onRead,
-    }: {
-      failReadsAfterWrite?: boolean;
-      onRead?: (operation: Operation) => void;
-    } = {}
-  ) {
-    const reads: (string | null)[] = [];
-    let written = false;
-    const client = createClient({
-      url: 'http://test/graphql',
-      exchanges: [
-        networkRevalidationExchange(),
-        () => (operations$) =>
-          pipe(
-            operations$,
-            mergeMap((operation) => {
-              if (operation.kind === 'teardown') return empty;
-              if (operation.kind === 'mutation') {
-                rows.shift();
-                written = true;
-              }
-              if (operation.kind === 'query' && failReadsAfterWrite && written)
-                return fromPromise(
-                  Promise.resolve({
-                    operation,
-                    error: new CombinedError({
-                      networkError: new Error('offline'),
-                    }),
-                    stale: false,
-                    hasNext: false,
-                  } as OperationResult)
-                );
-              const cursor: string | null = operation.variables?.cursor ?? null;
-              if (operation.kind === 'query') {
-                reads.push(cursor);
-                onRead?.(operation);
-              }
-              const start = cursor === null ? 0 : rows.indexOf(cursor) + 1;
-              const values = rows.slice(start, start + 2);
-              const data =
-                operation.kind === 'mutation'
-                  ? { archive: true }
-                  : {
-                      page: {
-                        values,
-                        nextCursor:
-                          start + 2 < rows.length ? values.at(-1) : null,
-                      },
-                    };
-              return fromPromise(
-                Promise.resolve({
-                  operation,
-                  data,
-                  stale: false,
-                  hasNext: false,
-                } as OperationResult)
-              );
-            })
-          ),
-      ],
-    });
-    return { client, reads };
-  }
-
-  it('reads a scrolled list again in cursor order after a write', async () => {
-    const server = serve(['a', 'b', 'c', 'd', 'e']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      // As a Soup list does: its pages are read again through its own chain.
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: () => null,
-        reads: () => true,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      await query.fetchNextPage();
-      expect(query.data).toEqual(['a', 'b', 'c', 'd']);
-      server.reads.length = 0;
-
-      // Removing the first row moves the page boundary from b to c.
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      // Re-sending page 2 after b would show c twice.
-      expect(query.data).toEqual(['b', 'c', 'd', 'e']);
-      expect(server.reads).toEqual([null, 'c']);
-    });
-  });
-
-  it("sends every page it reads again after a write in the write's trace", async () => {
-    let trace = 'none';
-    const sentIn: string[] = [];
-    const reread = {
-      setAttr: () => {},
-      run: <T,>(work: () => T) => {
-        trace = 'reread';
-        try {
-          return work();
-        } finally {
-          trace = 'none';
-        }
-      },
-    } as unknown as Span;
-    const original = Telemetry.span.bind(Telemetry);
-    // Only the exchange's reread span is faked; the queries keep their own.
-    const span = vi
-      .spyOn(Telemetry, 'span')
-      .mockImplementation(((...args: Parameters<typeof Telemetry.span>) =>
-        args[0] === 'graphql.mutation.network_revalidation'
-          ? (args.at(-1) as (span: Span) => unknown)(reread)
-          : original(...args)) as typeof Telemetry.span);
-    onTestFinished(() => span.mockRestore());
-    const server = serve(['a', 'b', 'c', 'd', 'e'], {
-      // As the trace exchange's fetch does when it sends.
-      onRead: (operation) => {
-        const parent: TraceContext | undefined =
-          operation.context[TRACE_PARENT_CONTEXT_KEY];
-        sentIn.push(parent ? parent.run(() => trace) : trace);
-      },
-    });
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: () => null,
-        reads: () => true,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      await query.fetchNextPage();
-      sentIn.length = 0;
-
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-      // Page 2 is sent after page 1's await, outside the span's own run.
-      expect(sentIn).toEqual(['reread', 'reread']);
-
-      // A later read of the same pages is not part of the write.
-      await query.refetch({ requestPolicy: 'network-only' });
-      expect(sentIn).toEqual(['reread', 'reread', 'none', 'none']);
-    });
-  });
-
-  it('does not report a write as read again when the list read fails', async () => {
-    const server = serve(['a', 'b', 'c'], { failReadsAfterWrite: true });
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: () => null,
-        reads: () => true,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-
-      const result = await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      // A caller that would read the list itself must still do so.
-      expect(result.data).toEqual({ archive: true });
-      expect(networkRevalidated(result)).toBe(false);
-    });
-  });
-
-  it('reads both copies of a list mounted twice', async () => {
-    const server = serve(['a', 'b', 'c', 'd', 'e']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const mountList = () => {
-        const networkRevalidation = createPagedNetworkRevalidation(
-          () => query,
-          {
-            client: () => server.client,
-            chain: () => null,
-            reads: () => true,
-          }
-        );
-        const query = createUrqlInfiniteQuery(() => ({
-          client: server.client,
-          query: LIST,
-          initialPageParam: null as string | null,
-          context: { networkRevalidation: networkRevalidation() },
-          variables: (cursor: string | null) => ({ cursor }),
-          getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-          select: ({ pages }: { pages: { page: Page }[] }) =>
-            pages.flatMap((data) => data.page.values),
-        }));
-        return query;
-      };
-      const lists = [mountList(), mountList()];
-      for (const list of lists) {
-        await vi.waitFor(() => expect(list.data).toEqual(['a', 'b']));
-        await list.fetchNextPage();
-      }
-      expect(lists[1].data).toEqual(['a', 'b', 'c', 'd']);
-
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      // Each list re-reads its own chain, though they share page keys.
-      for (const list of lists) expect(list.data).toEqual(['b', 'c', 'd', 'e']);
-    });
-  });
-
-  it('reads again after a refetch that started before the write', async () => {
-    const server = serve(['a', 'b', 'c', 'd', 'e']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const before = vi.fn();
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: () => null,
-        reads: () => true,
-        before,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      await query.fetchNextPage();
-
-      server.reads.length = 0;
-
-      // A refetch reads the first page before the write commits.
-      const earlier = query.refetch({ requestPolicy: 'network-only' });
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-      await earlier;
-
-      expect(query.data).toEqual(['b', 'c', 'd', 'e']);
-      // The earlier chain, then the owner's own after it: no third read.
-      expect(server.reads).toEqual([null, 'b', null, 'c']);
-      expect(before).toHaveBeenCalledOnce();
-    });
-  });
-
-  it('leaves a page the list moved away from to its other reader', async () => {
-    const server = serve(['a', 'b', 'c', 'd', 'e']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const [filter, setFilter] = createSignal('all');
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: filter,
-        reads: () => true,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        variables: (cursor: string | null) => ({ cursor, filter: filter() }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      // Another reader keeps the list's first page mounted.
-      const other: unknown[] = [];
-      const reader = server.client
-        .query(LIST, { cursor: null, filter: 'all' })
-        .subscribe((result) => other.push(result.data));
-      await vi.waitFor(() => expect(other).toHaveLength(1));
-      setFilter('mine');
-      await vi.waitFor(() => expect(server.reads).toHaveLength(3));
-      server.reads.length = 0;
-
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      // The list reads its new chain; the page it left is re-sent.
-      expect(server.reads).toEqual([null, null]);
-      expect(other.at(-1)).toEqual({
-        page: { values: ['b', 'c'], nextCursor: 'c' },
-      });
-      reader.unsubscribe();
-    });
-  });
-
-  it('keeps a paused list from reading the network after a write', async () => {
-    const server = serve(['a', 'b', 'c']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const [paused, setPaused] = createSignal(false);
-      const before = vi.fn();
-      const networkRevalidation = createPagedNetworkRevalidation(() => query, {
-        client: () => server.client,
-        chain: () => null,
-        reads: () => !paused(),
-        before,
-      });
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        context: { networkRevalidation: networkRevalidation() },
-        requestPolicy: paused() ? 'cache-only' : 'cache-and-network',
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      setPaused(true);
-      server.reads.length = 0;
-      // A reader sharing its page key would otherwise have it read the
-      // network through this owner.
-      expect(networkRevalidation().active()).toBe(false);
-
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      expect(server.reads).toEqual([]);
-      expect(before).not.toHaveBeenCalled();
-    });
-  });
-
-  it('reads a list whose requests urql joined onto another list', async () => {
-    const server = serve(['a', 'b', 'c', 'd', 'e']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const mountList = () => {
-        const networkRevalidation = createPagedNetworkRevalidation(
-          () => query,
-          {
-            client: () => server.client,
-            chain: () => null,
-            reads: () => true,
-          }
-        );
-        const query = createUrqlInfiniteQuery(() => ({
-          client: server.client,
-          query: LIST,
-          initialPageParam: null as string | null,
-          context: { networkRevalidation: networkRevalidation() },
-          variables: (cursor: string | null) => ({ cursor }),
-          getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-          select: ({ pages }: { pages: { page: Page }[] }) =>
-            pages.flatMap((data) => data.page.values),
-        }));
-        return query;
-      };
-      // Mounted together, the second list's pages join the first's requests,
-      // so its operations (and its owner) never reach the exchange.
-      const lists = [mountList(), mountList()];
-      for (const list of lists) {
-        await vi.waitFor(() => expect(list.data).toEqual(['a', 'b']));
-      }
-      await Promise.all(lists.map((list) => list.fetchNextPage()));
-      for (const list of lists) expect(list.data).toEqual(['a', 'b', 'c', 'd']);
-
-      await server.client.mutation(ARCHIVE, {}).toPromise();
-
-      for (const list of lists) expect(list.data).toEqual(['b', 'c', 'd', 'e']);
-    });
-  });
-
-  it('never lets a refetch that throws join one that keeps its failures', async () => {
-    const server = serve(['a', 'b', 'c']);
-    await createRoot(async (dispose) => {
-      disposals.push(dispose);
-      const query = createUrqlInfiniteQuery(() => ({
-        client: server.client,
-        query: LIST,
-        initialPageParam: null as string | null,
-        variables: (cursor: string | null) => ({ cursor }),
-        getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
-        select: ({ pages }: { pages: { page: Page }[] }) =>
-          pages.flatMap((data) => data.page.values),
-      }));
-      await vi.waitFor(() => expect(query.data).toEqual(['a', 'b']));
-      server.reads.length = 0;
-
-      const loose = query.refetch({ requestPolicy: 'network-only' });
-      const strict = query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-      });
-      const looseAgain = query.refetch({ requestPolicy: 'network-only' });
-      await Promise.all([loose, strict, looseAgain]);
-
-      // The strict caller reads after the loose one; a loose caller joins.
-      expect(server.reads).toEqual([null, null]);
-    });
   });
 });
