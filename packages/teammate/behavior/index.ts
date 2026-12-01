@@ -63,7 +63,12 @@ import {
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
 import { telemetryContext } from './capabilities/telemetry/context.ts';
+import {
+  failuresAt,
+  telemetryOwner,
+} from './capabilities/telemetry/failures.ts';
 import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
+import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -132,7 +137,13 @@ export const assistant = (
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
     sections: [],
-    prune: [],
+    // Two weeks of failures and wakes, then one line a day each.
+    prune: rollupRules({
+      failures: failuresAt(base.state, base.join),
+      wakes: base.join(base.state.jobs, wakesDirectory),
+      daily: base.join(base.state.memory(telemetryOwner), dailyFile),
+      days: base.config.keep.detailDays,
+    }),
     restart,
   });
   // The one committer of what the library writes to the repository (jobs,

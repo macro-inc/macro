@@ -187,7 +187,10 @@ running), and only if that wake didn't go on to run a script that worked;
 at most once an hour per kind and class (every script is
 `RunCapabilityScript`) and six times a day; never once the day has spent 80%
 of its cap; never for a diagnosis's own failure. What came of each failure
-is a line beside it, dated when it was decided.
+is a line beside it, dated when it was decided. After two weeks, the
+heartbeat's prune folds the failures' day files, and the wakes digest's,
+into one line per day and kind in `state/memory/telemetry/daily.jsonl`
+(counts by what and outcome, and the wakes' cost), and removes them.
 
 ## Defaults, for review
 
