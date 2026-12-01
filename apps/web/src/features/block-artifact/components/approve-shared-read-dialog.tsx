@@ -50,14 +50,16 @@ function ApproveSharedReadDialog(
     () => props.name
   );
   const actions = useSharedReadActions(() => props.documentId);
-  // A public link freezes shared rows unless the owner chooses otherwise,
-  // so the choice starts on Freeze while the artifact's link is public.
+  // A public link holds shared rows unless the owner chooses otherwise, so
+  // the choice starts on Freeze while the artifact's link is public, and
+  // choosing to keep it up to date then keeps it current there too.
   const sharing = useQuery(
     () => sharePermissionsQueryOptions(props.documentId, 'document'),
     () => queryClient
   );
   const [choice, setFrozen] = createSignal<boolean>();
-  const frozen = () => choice() ?? sharing.data?.linkShare === 'PUBLIC';
+  const linkIsPublic = () => sharing.data?.linkShare === 'PUBLIC';
+  const frozen = () => choice() ?? linkIsPublic();
   /** Why approving failed: the answer is too large, or anything else. */
   const [failed, setFailed] = createSignal<false | 'tooLarge' | 'other'>(false);
 
@@ -73,6 +75,7 @@ function ApproveSharedReadDialog(
         name: props.name,
         savedQueryId: preview.data.savedQueryId,
         frozen: frozen(),
+        currentOnPublicLink: !frozen() && linkIsPublic(),
       });
       props.onOpenChange(false);
     } catch (error) {

@@ -6,7 +6,10 @@ use chrono::TimeZone;
 use entity_access::domain::models::{BotReceiptScope, EntityType};
 
 use super::*;
-use crate::domain::models::{Publisher, RuntimeVersion, SharedReadDeclaration, VersionSummary};
+use crate::domain::models::{
+    PublicLinkFacts, Publisher, RuntimeVersion, SharedReadDeclaration, TeamArtifactSettings,
+    VersionSummary,
+};
 use crate::domain::shared_reads::models::{Answer, PublicVisitor, QueryTarget};
 
 const DOCUMENT: &str = "0193e1a0-0000-7000-8000-000000000001";
@@ -61,6 +64,8 @@ struct World {
     teams: HashMap<String, Uuid>,
     /// Who the artifact is shared with.
     artifact_audience: Vec<String>,
+    /// Whether the artifact's public page serves.
+    public_link: bool,
     /// Notices sent: (owner, actor, names).
     notices: Vec<(String, Option<String>, Vec<String>)>,
 }
@@ -453,7 +458,52 @@ type Service = SharedReadsService<
     FakeQueries,
     FakePeople,
     FakeNotices,
+    FakePolicies,
 >;
+
+/// Whether the artifact's public page serves.
+struct FakePolicies(Shared);
+
+impl ArtifactPolicies for FakePolicies {
+    async fn public_link(
+        &self,
+        _document_id: &str,
+    ) -> Result<Option<PublicLinkFacts>, ArtifactError> {
+        let public = self.0.lock().unwrap().public_link;
+        Ok(Some(PublicLinkFacts {
+            link_is_public: public,
+            team_allows: public,
+        }))
+    }
+
+    async fn team_settings(&self, _team_id: Uuid) -> Result<TeamArtifactSettings, ArtifactError> {
+        Ok(TeamArtifactSettings::default())
+    }
+
+    async fn set_team_settings(
+        &self,
+        _team_id: Uuid,
+        settings: TeamArtifactSettings,
+    ) -> Result<TeamArtifactSettings, ArtifactError> {
+        Ok(settings)
+    }
+
+    async fn in_owner_team(
+        &self,
+        _document_id: &str,
+        _user: &MacroUserIdStr<'static>,
+    ) -> Result<bool, ArtifactError> {
+        Ok(false)
+    }
+
+    async fn owned_in_team(
+        &self,
+        _document_id: &str,
+        _team_id: Uuid,
+    ) -> Result<bool, ArtifactError> {
+        Ok(false)
+    }
+}
 
 fn declaring(reads: &[(&str, Uuid)]) -> Declares {
     Declares {
@@ -492,6 +542,7 @@ fn world() -> (Shared, Service) {
         FakeQueries(world.clone()),
         FakePeople(world.clone()),
         FakeNotices(world.clone()),
+        FakePolicies(world.clone()),
     );
     (world, service)
 }
@@ -504,9 +555,16 @@ fn viewer(user: MacroUserIdStr<'static>) -> EntityAccessReceipt<ViewAccessLevel>
     EntityAccessReceipt::dangerously_assert_authenticated_user(user, DOCUMENT, EntityType::Document)
 }
 
+fn kept(frozen: bool) -> GrantConfig {
+    GrantConfig {
+        frozen,
+        ..GrantConfig::default()
+    }
+}
+
 async fn approved(service: &Service, frozen: bool) -> SharedReadState {
     service
-        .approve(&owner_receipt(ava()), "quotas", QUOTAS, frozen, now())
+        .approve(&owner_receipt(ava()), "quotas", QUOTAS, kept(frozen), now())
         .await
         .expect("the owner shares her own database")
 }
@@ -575,7 +633,7 @@ async fn only_the_recorded_owner_in_person_approves() {
     for receipt in [owner_receipt(ben()), bot_for_ava] {
         assert!(matches!(
             service
-                .approve(&receipt, "quotas", QUOTAS, false, now())
+                .approve(&receipt, "quotas", QUOTAS, kept(false), now())
                 .await,
             Err(ArtifactError::NotArtifactOwner)
         ));
@@ -584,7 +642,7 @@ async fn only_the_recorded_owner_in_person_approves() {
     world.lock().unwrap().owner = None;
     assert!(matches!(
         service
-            .approve(&owner_receipt(ava()), "quotas", QUOTAS, false, now())
+            .approve(&owner_receipt(ava()), "quotas", QUOTAS, kept(false), now())
             .await,
         Err(ArtifactError::NotArtifactOwner)
     ));
@@ -601,7 +659,7 @@ async fn approving_needs_owner_on_the_database_and_todays_declaration() {
         .insert((ava().as_ref().to_owned(), SALES), false);
     assert!(matches!(
         service
-            .approve(&owner_receipt(ava()), "quotas", QUOTAS, false, now())
+            .approve(&owner_receipt(ava()), "quotas", QUOTAS, kept(false), now())
             .await,
         Err(ArtifactError::DatabaseNotOwned)
     ));
@@ -613,7 +671,13 @@ async fn approving_needs_owner_on_the_database_and_todays_declaration() {
         .insert((ava().as_ref().to_owned(), SALES), true);
     assert!(matches!(
         service
-            .approve(&owner_receipt(ava()), "quotas", OTHER_QUERY, false, now())
+            .approve(
+                &owner_receipt(ava()),
+                "quotas",
+                OTHER_QUERY,
+                kept(false),
+                now()
+            )
             .await,
         Err(ArtifactError::DeclarationChanged(_))
     ));
@@ -648,7 +712,13 @@ async fn a_changed_declaration_waits_while_the_approved_query_keeps_serving() {
     // Approving the change replaces the grant and keeps the old one as the
     // audit trail.
     service
-        .approve(&owner_receipt(ava()), "quotas", OTHER_QUERY, false, now())
+        .approve(
+            &owner_receipt(ava()),
+            "quotas",
+            OTHER_QUERY,
+            kept(false),
+            now(),
+        )
         .await
         .unwrap();
     let reasons: Vec<Option<RevokeReason>> = world
@@ -744,7 +814,7 @@ async fn an_answer_over_the_limit_is_never_stored() {
     ));
     assert!(too_large(
         service
-            .approve(&owner_receipt(ava()), "quotas", QUOTAS, false, now())
+            .approve(&owner_receipt(ava()), "quotas", QUOTAS, kept(false), now())
             .await
             .map(|_| ())
     ));
@@ -806,6 +876,75 @@ async fn a_read_stops_when_its_approver_loses_access_or_leaves_the_team() {
             ));
         }
     }
+}
+
+#[tokio::test]
+async fn a_public_link_holds_a_kept_up_to_date_read_unless_the_owner_chose_otherwise() {
+    let (world, service) = world();
+    approved(&service, false).await;
+    world.lock().unwrap().public_link = true;
+    world.lock().unwrap().answers_by_query.insert(QUOTAS, 7);
+
+    // The database changed, but the public page holds the rows it had.
+    assert_eq!(service.database_changed(SALES, now()).await.unwrap(), 1);
+    let later = now() + chrono::TimeDelta::minutes(1);
+    assert_eq!(service.refresh_due(later, 10).await.unwrap(), 1);
+    let served = service
+        .serve(SharedReadReader::Viewer(&viewer(ben())), "quotas")
+        .await
+        .unwrap();
+    assert_eq!(served.answer, answer(6));
+
+    // The owner's own refresh shares today's rows once.
+    service
+        .refresh(&owner_receipt(ava()), "quotas", later)
+        .await
+        .unwrap();
+    let served = service
+        .serve(SharedReadReader::Viewer(&viewer(ben())), "quotas")
+        .await
+        .unwrap();
+    assert_eq!(served.answer, answer(7));
+
+    // Approved to stay current on the public link, it is re-run as before.
+    service
+        .approve(
+            &owner_receipt(ava()),
+            "quotas",
+            QUOTAS,
+            GrantConfig {
+                frozen: false,
+                current_on_public_link: true,
+            },
+            later,
+        )
+        .await
+        .unwrap();
+    world.lock().unwrap().answers_by_query.insert(QUOTAS, 8);
+    assert_eq!(service.database_changed(SALES, later).await.unwrap(), 1);
+    let latest = later + chrono::TimeDelta::minutes(1);
+    assert_eq!(service.refresh_due(latest, 10).await.unwrap(), 1);
+    let served = service
+        .serve(SharedReadReader::Viewer(&viewer(ben())), "quotas")
+        .await
+        .unwrap();
+    assert_eq!(served.answer, answer(8));
+
+    // Frozen, keeping it current means nothing.
+    let state = service
+        .approve(
+            &owner_receipt(ava()),
+            "quotas",
+            QUOTAS,
+            GrantConfig {
+                frozen: true,
+                current_on_public_link: true,
+            },
+            latest,
+        )
+        .await
+        .unwrap();
+    assert!(!state.grant.unwrap().config.current_on_public_link);
 }
 
 #[tokio::test]

@@ -2209,6 +2209,8 @@ async fn run_server() -> anyhow::Result<()> {
             crate::outbound::artifact_shared_reads::DssSharedReadNotices {
                 ingress: notification_ingress_service.clone(),
             },
+            // A public page holds its kept-up-to-date reads' rows.
+            artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
         ),
     );
     let artifact_content_tokens = artifacts::domain::token::ContentTokens::new(

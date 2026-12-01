@@ -482,7 +482,7 @@ adapts the databases SQL service, entity access and the notification ingress.
 artifact_grants                      one approval; revoked rows stay as the audit trail
   id, document_id → "Document" ON DELETE CASCADE, name, kind ('shared_read')
   target_id (saved query), database_id (the one database it reads)
-  config {"frozen"}, approved_by, team_id, approved_at, revoked_at, revoked_reason
+  config {"frozen", "currentOnPublicLink"}, approved_by, team_id, approved_at, revoked_at, revoked_reason
   UNIQUE (document_id, name) WHERE revoked_at IS NULL; INDEX (document_id);
   INDEX (database_id) WHERE revoked_at IS NULL
 artifact_shared_results              the stored answer, the only thing served
@@ -531,7 +531,8 @@ artifact_shared_results              the stored answer, the only thing served
   LOCKED`) and re-runs each as its approver. A read stops (`access_lost`)
   when the approver can no longer read the query or view its database, and
   (`left_team`) when they left the team they were on at approval; a frozen
-  read is checked on the same schedule but never re-run. A refresh whose
+  read is checked on the same schedule but never re-run, and so is a read
+  held on a public link (see [Public links](#public-links)). A refresh whose
   answer grew past `MAX_ANSWER_BYTES` keeps serving the answer stored before
   and is tried again an hour later; the owner's own refresh answers 422. The
   consumer and the refresher open a span per event and per round, never one
@@ -593,12 +594,18 @@ first, says what a visitor sees and offers "View as visitor".
   everything else answers `sign_in_required`. The public page shows the
   artifact through the same `ArtifactSurface` as the block, in visitor mode,
   and reads nothing else: the name comes with the public view.
-- **Frozen on a public link, unless the owner chooses otherwise.** A shared
+- **Held on a public link, unless the owner chooses otherwise.** A shared
   read is frozen or kept up to date by its approval, the same for every
-  reader. While the link is public the approval dialog starts on Freeze, and
-  turning the link public offers, checked, to freeze every approved read kept
-  up to date first (each is approved again, frozen); a failed freeze leaves
-  the link as it was. There is no separate visitor snapshot.
+  reader. While the public page serves (`PublicLinkFacts::serves`), the
+  refresher re-checks a kept-up-to-date read's access but does not re-run it
+  (`RefreshOutcome::Held`), so visitors keep the rows it had, unless its
+  approval set `currentOnPublicLink`. The server holds it however the link
+  turned public; the owner's own refresh still shares today's rows once.
+  While the link is public the approval dialog starts on Freeze, and keeping
+  a read up to date there sets `currentOnPublicLink`. Turning the link public
+  offers, unchecked, to keep the held reads up to date for visitors (each is
+  approved again with `currentOnPublicLink`); a failed approval leaves the
+  link as it was. There is no separate visitor snapshot.
 - **The visitor's token** is a content token whose viewer is `visitor`, not a
   person's keyed hash. It names the current version only, lasts five minutes,
   and carries no credential, so a visitor gets the page's files and nothing

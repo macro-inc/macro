@@ -823,6 +823,7 @@ pub(crate) type SharedReadsServiceType =
         crate::outbound::artifact_shared_reads::DssSharedQueries,
         crate::outbound::artifact_shared_reads::DssSharedReadPeople,
         crate::outbound::artifact_shared_reads::DssSharedReadNotices,
+        artifacts::outbound::pg_records::PgArtifactRecords,
     >;
 
 /// The `/artifacts/{id}/shared` routes' state.

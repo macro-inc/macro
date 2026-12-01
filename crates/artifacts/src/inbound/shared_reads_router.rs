@@ -37,8 +37,8 @@ use crate::domain::error::ArtifactError;
 use crate::domain::models::Audience;
 use crate::domain::shared_reads::api::{SharedReadReader, SharedReadsApi};
 use crate::domain::shared_reads::models::{
-    ExposingArtifact, Person, PublicVisitor, ServedRead, SharedReadPreview, SharedReadState,
-    SharedReadStatus, SharedReadsOverview,
+    ExposingArtifact, GrantConfig, Person, PublicVisitor, ServedRead, SharedReadPreview,
+    SharedReadState, SharedReadStatus, SharedReadsOverview,
 };
 use crate::domain::token::ContentTokens;
 use crate::inbound::axum_router::PublicLimiter;
@@ -151,6 +151,9 @@ pub struct SharedReadResponse {
     pub granted_query_id: Option<Uuid>,
     /// Whether the served answer is frozen.
     pub frozen: Option<bool>,
+    /// Whether a read kept up to date stays current while the artifact's
+    /// public page serves; otherwise that page holds the rows it had.
+    pub current_on_public_link: Option<bool>,
     /// When it was approved.
     pub approved_at: Option<DateTime<Utc>>,
     /// The database the served query reads.
@@ -169,6 +172,10 @@ impl From<SharedReadState> for SharedReadResponse {
             declared_query_id: state.declared_query,
             granted_query_id: state.grant.as_ref().map(|grant| grant.saved_query),
             frozen: state.grant.as_ref().map(|grant| grant.config.frozen),
+            current_on_public_link: state
+                .grant
+                .as_ref()
+                .map(|grant| grant.config.current_on_public_link),
             approved_at: state.grant.as_ref().map(|grant| grant.approved_at),
             database_name: state.database_name,
             row_count: state.row_count,
@@ -257,6 +264,11 @@ pub struct ApproveSharedReadRequest {
     /// Store today's answer once and never re-run it.
     #[serde(default)]
     pub frozen: bool,
+    /// Keep a read that is not frozen up to date even while the artifact's
+    /// public page serves. Off by default: a public link holds the rows a
+    /// read had, so a visitor never sees rows that match later.
+    #[serde(default)]
+    pub current_on_public_link: bool,
 }
 
 /// Who shared a read.
@@ -619,7 +631,10 @@ where
             &access.entity_access_receipt,
             &path.name,
             request.saved_query_id,
-            request.frozen,
+            GrantConfig {
+                frozen: request.frozen,
+                current_on_public_link: request.current_on_public_link,
+            },
             Utc::now(),
         )
         .await?;

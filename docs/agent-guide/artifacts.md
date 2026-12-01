@@ -112,9 +112,10 @@ to an artifact the person can no longer open is not shown.
   **Allow public artifact links**. Then choosing it opens a confirmation (a
   sheet on phones) that says people in the organization see what they could
   already open, read-only, that everyone else sees only the page and its
-  shared reads, lists each approved read (frozen or kept up to date), offers
-  (checked) to freeze the reads kept up to date first, and offers **View as
-  visitor** (the public page with `?preview=true`, in a new tab); only
+  shared reads, lists each approved read (frozen, kept up to date, or held
+  at its current rows), says reads kept up to date stop refreshing while the
+  link is public, offers (unchecked) to keep them up to date for visitors
+  instead, and offers **View as visitor** (the public page with `?preview=true`, in a new tab); only
   **Make public** sets the link. While it is public, Copy Link copies the
   public page's URL, and approving a shared read starts on Freeze.
 - A visitor's token names nobody and is always for the current version: when

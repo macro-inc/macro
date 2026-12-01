@@ -20,8 +20,8 @@ import { type Accessor, createSignal, For, getOwner, Show } from 'solid-js';
 import { publicPageLink, visitorPreviewLink } from '../core/public-link';
 import { useArtifactTeamSettings } from '../queries/public';
 import {
-  freezeSharedReads,
-  readsToFreeze,
+  keepSharedReadsCurrent,
+  readsHeldOnPublicLink,
   sharedReadsQueryOptions,
 } from '../queries/shared-reads';
 
@@ -34,17 +34,21 @@ function sharedReadLine(read: SharedReadResponse): string {
     read.rowCount == null
       ? ''
       : `, ${read.rowCount} ${read.rowCount === 1 ? 'row' : 'rows'}`;
-  const freshness = read.frozen ? 'frozen' : 'kept up to date';
+  const freshness = read.frozen
+    ? 'frozen'
+    : read.currentOnPublicLink
+      ? 'kept up to date'
+      : 'held at its current rows';
   return `${read.name}${read.databaseName ? ` (${read.databaseName}${rows})` : rows}, ${freshness}`;
 }
 
 /** What a visitor gets, said before the link turns public. */
 function PublicLinkConfirmation(props: {
   reads: SharedReadResponse[];
-  /** How many approved reads are kept up to date, which a public link freezes. */
-  toFreeze: number;
-  freeze: Accessor<boolean>;
-  setFreeze: (freeze: boolean) => void;
+  /** How many approved reads kept up to date a public link holds at their rows. */
+  held: number;
+  keepCurrent: Accessor<boolean>;
+  setKeepCurrent: (keepCurrent: boolean) => void;
   onViewAsVisitor: () => void;
 }) {
   return (
@@ -74,19 +78,22 @@ function PublicLinkConfirmation(props: {
           </ul>
         </div>
       </Show>
-      <Show when={props.toFreeze > 0}>
+      <Show when={props.held > 0}>
+        <p>
+          While the link is public, reads kept up to date stop refreshing, so
+          visitors see the rows they have now and not rows that match later.
+        </p>
         <label class="flex items-start gap-2">
           <input
             type="checkbox"
-            checked={props.freeze()}
-            onChange={(event) => props.setFreeze(event.currentTarget.checked)}
+            checked={props.keepCurrent()}
+            onChange={(event) =>
+              props.setKeepCurrent(event.currentTarget.checked)
+            }
           />
           <span>
-            Freeze{' '}
-            {props.toFreeze === 1
-              ? 'the read kept up to date'
-              : `the ${props.toFreeze} reads kept up to date`}{' '}
-            first, so visitors see today’s rows and not rows that match later.
+            Keep {props.held === 1 ? 'that read' : `those ${props.held} reads`}{' '}
+            up to date for visitors instead.
           </span>
         </label>
       </Show>
@@ -136,18 +143,19 @@ export function useArtifactLinkSharing(options: {
     const reads = (overview?.reads ?? []).filter(
       (read) => read.grantedQueryId != null
     );
-    // A public link freezes shared rows unless the owner chooses otherwise.
-    const toFreeze = readsToFreeze(reads);
-    const [freeze, setFreeze] = createSignal(true);
+    // A public link holds shared rows unless the owner chooses otherwise;
+    // the server holds them, and choosing otherwise approves them again.
+    const held = readsHeldOnPublicLink(reads);
+    const [keepCurrent, setKeepCurrent] = createSignal(false);
     const confirmed = await confirmDialog(
       {
         title: 'Make this artifact public?',
         body: (
           <PublicLinkConfirmation
             reads={reads}
-            toFreeze={toFreeze.length}
-            freeze={freeze}
-            setFreeze={setFreeze}
+            held={held.length}
+            keepCurrent={keepCurrent}
+            setKeepCurrent={setKeepCurrent}
             onViewAsVisitor={() =>
               openExternalUrl(
                 visitorPreviewLink(webBase(), options.documentId())
@@ -160,10 +168,10 @@ export function useArtifactLinkSharing(options: {
       { owner }
     );
     if (!confirmed) return;
-    if (freeze() && toFreeze.length > 0) {
-      const failed = await freezeSharedReads(options.documentId(), toFreeze);
+    if (keepCurrent() && held.length > 0) {
+      const failed = await keepSharedReadsCurrent(options.documentId(), held);
       if (failed > 0) {
-        toast.failure('Some shared reads weren’t frozen', {
+        toast.failure('Some shared reads weren’t kept up to date', {
           subtext: 'The link stays as it was. Try again from the Access tab.',
         });
         return;

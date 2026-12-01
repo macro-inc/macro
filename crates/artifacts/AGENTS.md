@@ -109,6 +109,10 @@ block is
 - Shared reads never run a query for a reader: serving reads the stored
   answer only. Never record an answer's rows in a span. Every answer goes
   through `Answer::within_limit` before it is stored (`MAX_ANSWER_BYTES`).
+- A public link holds shared rows on the server: while the public page
+  serves, the refresher does not re-run a kept-up-to-date read unless its
+  approval set `current_on_public_link` (`held_on_public_link`). Never move
+  that rule into a client.
 - Previewing, approving, revoking and refreshing are person-only
   (`person_only` in `shared_reads_router.rs`, `is_program_run`); the last
   three also need the recorded owner, not an Owner grant: an Owner receipt can come from

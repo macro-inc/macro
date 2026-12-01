@@ -28,7 +28,10 @@ fn grant(name: &str, frozen: bool) -> SharedReadGrant {
         name: name.to_owned(),
         saved_query: QUERY,
         database_id: SALES,
-        config: GrantConfig { frozen },
+        config: GrantConfig {
+            frozen,
+            ..GrantConfig::default()
+        },
         approved_by: MacroUserIdStr::try_from("macro|ava@example.com".to_owned()).unwrap(),
         team_id: None,
         approved_at: now(),

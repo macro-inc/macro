@@ -5,7 +5,7 @@ import type { SharedReadsResponse } from '@service-storage/generated/schemas/sha
 import { describe, expect, it } from 'vitest';
 import {
   isSharedReadTooLarge,
-  readsToFreeze,
+  readsHeldOnPublicLink,
   sharesData,
   waitingCount,
 } from './shared-reads';
@@ -21,6 +21,7 @@ function read(
     declaredQueryId: 'query-1',
     grantedQueryId,
     frozen: null,
+    currentOnPublicLink: null,
     approvedAt: null,
     databaseName: null,
     rowCount: null,
@@ -79,13 +80,18 @@ describe('isSharedReadTooLarge', () => {
   });
 });
 
-describe('readsToFreeze', () => {
-  it('freezes only approved reads kept up to date', () => {
+describe('readsHeldOnPublicLink', () => {
+  it('holds only approved reads kept up to date and not kept current there', () => {
     const frozen = { ...read('frozen', 'approved', 'query-2'), frozen: true };
+    const current = {
+      ...read('current', 'approved', 'query-4'),
+      currentOnPublicLink: true,
+    };
     expect(
-      readsToFreeze([
+      readsHeldOnPublicLink([
         read('live', 'approved', 'query-1'),
         frozen,
+        current,
         read('changed', 'changed', 'query-3'),
         read('waiting', 'waiting', null),
       ])
