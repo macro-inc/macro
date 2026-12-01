@@ -84,6 +84,10 @@ impl ComputerAgents for FakeComputers {
         }
         Ok(self.live)
     }
+
+    async fn declined_settling(&self, _: &MacroUserIdStr<'_>) -> Result<bool, Down> {
+        unreachable!("admission doesn't buy computers")
+    }
 }
 
 fn admission(

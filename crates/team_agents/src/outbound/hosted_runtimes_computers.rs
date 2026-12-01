@@ -141,6 +141,16 @@ where
 
     #[tracing::instrument(name = "team_agents.invite.purchase", skip_all, fields(team_id = %purchase.team_id), err)]
     async fn purchase(&self, purchase: ComputerPurchase) -> Result<ComputerId, TeamAgentError> {
+        // Buying again before the declined computer's hold and teardown ran
+        // would take the agent's link out from under them.
+        if self
+            .agents
+            .declined_settling(&purchase.agent)
+            .await
+            .map_err(TeamAgentError::internal)?
+        {
+            return Err(TeamAgentError::PurchaseConfirming);
+        }
         self.service
             .purchase_for_agent(
                 models::PurchaseRequest {

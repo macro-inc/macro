@@ -121,3 +121,40 @@ async fn a_notice_that_cannot_be_sent_is_retried_and_never_fails_the_computer() 
     assert_eq!(computer.state.failure, None);
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 0);
 }
+
+/// An agent whose card was refused stays, and its DM shows the decline: no
+/// notice on top. A plain computer's buyer is still told.
+#[tokio::test]
+async fn an_agents_payment_failure_sends_no_notice() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    operator.run_fleet_effects().await.unwrap();
+    let agent = MacroUserIdStr::try_from("macro|ada@agents.macro.invalid".to_owned()).unwrap();
+    operator.repo.agents.lock().unwrap().insert(id, agent);
+    operator.repo.effects.lock().unwrap().push(PendingEffect {
+        id: 9_001,
+        computer_id: id,
+        effect: Effect::NotifySetup {
+            outcome: SetupOutcome::Failed {
+                failure: Failure::Payment,
+                failed_at: now(),
+            },
+        },
+        attempts: 0,
+        queued_at: now(),
+    });
+
+    operator.run_fleet_effects().await.unwrap();
+
+    assert!(operator.notices.sent.lock().unwrap().is_empty());
+    assert!(
+        !operator
+            .repo
+            .effects
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|pending| pending.id == 9_001),
+        "the skipped notice is done, not retried"
+    );
+}

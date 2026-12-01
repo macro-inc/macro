@@ -55,6 +55,12 @@ impl ComputerAgents for PgComputerRepo {
             .has_live_computer(team_id, agent)
             .await
     }
+
+    async fn declined_settling(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, PgComputerError> {
+        PgComputerAgents::new(self.pool.clone())
+            .declined_settling(agent)
+            .await
+    }
 }
 
 /// The harness listings mark an agent teammate's computer by its agent.
@@ -163,6 +169,24 @@ impl ComputerAgents for PgComputerAgents {
             ) AS "live!"
             "#,
             team_id,
+            agent.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    #[tracing::instrument(skip(self, agent), err)]
+    async fn declined_settling(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, PgComputerError> {
+        // One computer per agent (unique index); its outbox rows are
+        // deleted as they finish, so the effect table stays small.
+        Ok(sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM hosted_runtime runtime
+                JOIN hosted_runtime_effect effect ON effect.computer_id = runtime.id
+                WHERE runtime.agent_user_id = $1 AND runtime.state->>'failure' = 'payment'
+            ) AS "settling!"
+            "#,
             agent.as_ref(),
         )
         .fetch_one(&self.pool)
