@@ -32,12 +32,17 @@ const KEY_ADMINISTRATION_ACTIONS = [
  * and signs cross-account. Its private half never leaves KMS;
  * OpenBao's JWT mounts trust its public half (README "JWT signing key"). Only
  * the document storage task role may sign, and only with ECDSA_SHA_256.
+ *
+ * This stack writes nothing in the main account for it: the identity half of
+ * the cross-account grant is a static inline policy on the document storage
+ * role, applied by hand from `infra/stacks/openbao-ci`, so the CI roles that
+ * deploy this stack can never rewrite that role's permissions.
  */
 export function createJwtSigningKey(args: {
   name: string;
   stack: string;
   openbaoAccount: aws.Provider;
-  documentStorageRoleArn: pulumi.Output<string>;
+  documentStorageRoleArn: pulumi.Input<string>;
   tags: Record<string, string>;
 }) {
   const { name, stack, openbaoAccount, documentStorageRoleArn, tags } = args;
@@ -97,33 +102,6 @@ export function createJwtSigningKey(args: {
     { name: `alias/passwords-jwt-${stack}`, targetKeyId: key.keyId },
     { provider: openbaoAccount }
   );
-
-  // Cross-account use needs both halves: the key policy above, and this
-  // identity policy on the document storage role in the main account
-  // (default provider).
-  new aws.iam.RolePolicy(`${name}-passwords-jwt-sign-${stack}`, {
-    role: documentStorageRoleArn.apply((arn) => arn.split('/').slice(-1)[0]),
-    policy: key.arn.apply((keyArn) =>
-      JSON.stringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Action: 'kms:Sign',
-            Resource: keyArn,
-            Condition: {
-              StringEquals: { 'kms:SigningAlgorithm': SIGNING_ALGORITHM },
-            },
-          },
-          {
-            Effect: 'Allow',
-            Action: ['kms:GetPublicKey', 'kms:DescribeKey'],
-            Resource: keyArn,
-          },
-        ],
-      })
-    ),
-  });
 
   // Read through the deploy role, which can call GetPublicKey; the operators'
   // view-only access can't. Provisioning trusts exactly this PEM.

@@ -358,8 +358,11 @@ exist before any `pulumi up`.
 The private half never leaves KMS. The key policy gives the OpenBao account's
 root administration only: no `kms:Sign` and no `kms:CreateGrant`. Only the
 document storage task role in the main account may sign, and only with `ECDSA_SHA_256`; it may also
-read the public key. Cross-account use needs the matching IAM statement on that
-role, which this stack adds in the main account. Callers name the key by ARN,
+read the public key. Cross-account use also needs the matching IAM statement on
+that role. That statement is a static inline policy, `openbao-passwords-jwt-sign`,
+applied by hand from `infra/stacks/openbao-ci` (scoped by the key's alias). This
+stack writes nothing to the role, so the CI roles that deploy it can't change
+what the document storage service may do. Callers name the key by ARN,
 because aliases don't resolve across accounts. No service signs with it yet;
 the JWT mounts are to trust its public half, the stack output
 `passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the

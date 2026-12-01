@@ -133,9 +133,8 @@ const jwtSigningKey = createJwtSigningKey({
   name: BASE_NAME,
   stack,
   openbaoAccount,
-  documentStorageRoleArn: cloudStorageService.requireOutput(
-    'cloudStorageServiceRoleArn'
-  ) as pulumi.Output<string>,
+  // The role `infra/stacks/openbao-ci` gives the matching identity policy.
+  documentStorageRoleArn: `arn:aws:iam::569036502058:role/cloud-storage-service-role-${stack}`,
   tags,
 });
 new aws.kms.Alias(`${BASE_NAME}-seal-key-alias`, {

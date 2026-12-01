@@ -75,7 +75,9 @@ set Pulumi mocks and module mocks globally.
   provider. Only the document storage task role may `kms:Sign` with it, and only
   `ECDSA_SHA_256`; the OpenBao account's root administers it without signing.
   Never grant another principal. It is `protect` + `retainOnDelete` because every
-  namespace trusts its public key.
+  namespace trusts its public key. The DSS role's identity half lives in
+  `infra/stacks/openbao-ci`, applied by hand; never add an `aws.iam.RolePolicy`
+  or any other write to the DSS role here, because CI deploys this stack.
 - The `openbao` Doppler project has a dev config only and is created by hand.
   Don't add it to `doppler-projects`, which would also create `prd`.
 - The stack is not in `services-config.json`; deploys are manual.

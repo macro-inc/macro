@@ -169,31 +169,9 @@ describe('Passwords JWT signing key', () => {
     expect(await resolved(publicKeyPem)).toBe(`synthetic PEM for ${KEY_ARN}`);
   });
 
-  test('adds the matching statement to the DSS role in the main account', async () => {
-    const rolePolicy = only('aws:iam/rolePolicy:RolePolicy');
-    expect(rolePolicy.provider ?? '').not.toContain('openbao-account');
-    expect(await resolved(rolePolicy.inputs.role)).toBe(
-      'cloud-storage-service-role-dev'
-    );
+  test('writes nothing in the main account, so its deploy role never edits the DSS role', () => {
     expect(
-      JSON.parse(await resolved(rolePolicy.inputs.policy as string))
-    ).toEqual({
-      Version: '2012-10-17',
-      Statement: [
-        {
-          Effect: 'Allow',
-          Action: 'kms:Sign',
-          Resource: KEY_ARN,
-          Condition: {
-            StringEquals: { 'kms:SigningAlgorithm': 'ECDSA_SHA_256' },
-          },
-        },
-        {
-          Effect: 'Allow',
-          Action: ['kms:GetPublicKey', 'kms:DescribeKey'],
-          Resource: KEY_ARN,
-        },
-      ],
-    });
+      resources.filter((resource) => resource.type.startsWith('aws:iam/'))
+    ).toEqual([]);
   });
 });
