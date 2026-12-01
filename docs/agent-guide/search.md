@@ -185,6 +185,8 @@ person target. Resolving 500 selected people keeps all 500 and looks up self
 separately when that would otherwise overflow the batch.
 On phones, name-result icons and avatars are scaled to 150% (16px artwork
 becomes 24px), preserving row height and text alignment.
+A name written as a channel, `#launch`, searches Channels for `launch` from All
+or Channels, in mobile name search as in Cmd+K; `#` alone lists recent channels.
 
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays
