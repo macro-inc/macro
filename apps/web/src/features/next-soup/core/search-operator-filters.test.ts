@@ -1,11 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import type * as FeatureFlags from '@core/constant/featureFlags';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const flags = vi.hoisted(() => ({ calendarSearch: true }));
+
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof FeatureFlags>()),
+  isCalendarSearchUiEnabled: () => flags.calendarSearch,
+}));
+
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
   bothTargetAsts,
   compileToAst,
   NIL_UUID,
+  type Query,
   queryStateFrom,
 } from '../filters/filter-store';
+import { getViewPreset } from '../sidebar/soup-filter-presets';
 import {
   NO_SEARCH_OPERATOR_NAMES,
   type SearchOperatorLookup,
@@ -58,7 +69,79 @@ const compile = (query: string, bindings: SearchOperatorBinding[] = []) =>
     LOOKUP
   );
 
+/** The feed request a query's filters compile to. */
+const feedOf = (query: Query) => compileToAst(queryStateFrom(query));
+
+/** The Search view's own filters, as its preset sets them. */
+const searchPreset = () =>
+  queryStateFrom(getViewPreset('search')?.filters ?? {});
+
+const EXCLUDED_NIL = new RegExp(
+  `\\{"!":\\{"l":\\{"\\w+":"${NIL_UUID}"\\}\\}\\}`,
+  'g'
+);
+
+/** A target the NIL id shuts; an excluded NIL id (`!id=NIL`) leaves it open. */
+const pinned = (target: unknown) =>
+  JSON.stringify(target ?? {})
+    .replace(EXCLUDED_NIL, '')
+    .includes(NIL_UUID);
+
 describe('searchOperatorQuery', () => {
+  afterEach(() => {
+    flags.calendarSearch = true;
+  });
+
+  it('lists calendar events for type:calendar alone, and only them', () => {
+    const feed = feedOf(searchOperatorQuery(compile('type:calendar')));
+    expect(pinned(feed.calf)).toBe(false);
+    for (const target of ['df', 'ef', 'cf', 'pf', 'chanf', 'callf'] as const)
+      expect(pinned(feed[target])).toBe(true);
+
+    // Beside another type, both stay open and the rest stay shut.
+    const both = feedOf(
+      searchOperatorQuery(compile('type:calendar OR type:task'))
+    );
+    expect(pinned(both.calf)).toBe(false);
+    expect(pinned(both.df)).toBe(false);
+    expect(pinned(both.chanf)).toBe(true);
+
+    // The Search view's own filters give way.
+    const view = compileToAst(
+      withSearchOperatorQuery(
+        searchPreset(),
+        searchOperatorQuery(compile('type:calendar'))
+      )
+    );
+    expect(pinned(view.calf)).toBe(false);
+  });
+
+  it('keeps calendar events out unless type: names them, and beside a tag', () => {
+    for (const query of [
+      'type:task',
+      'tag:finance',
+      'type:task OR type:doc',
+      'type:calendar tag:finance',
+      'type:calendar OR type:task tag:finance',
+    ])
+      expect(pinned(feedOf(searchOperatorQuery(compile(query))).calf)).toBe(
+        true
+      );
+  });
+
+  it('leaves calendar events out while calendar search is off', () => {
+    flags.calendarSearch = false;
+    for (const query of ['type:calendar', 'type:calendar OR type:task']) {
+      const operators = searchOperatorQuery(compile(query));
+      expect(pinned(feedOf(operators).calf)).toBe(true);
+      expect(
+        pinned(
+          compileToAst(withSearchOperatorQuery(searchPreset(), operators)).calf
+        )
+      ).toBe(true);
+    }
+  });
+
   it('keeps the feed to the types the operators leave, as one type does', () => {
     // `in:#` alone reads channels and calls: the feed is asked for those
     // only, so the channel lists rather than a page of other kinds.

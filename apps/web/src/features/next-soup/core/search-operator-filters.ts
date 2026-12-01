@@ -5,6 +5,7 @@ import {
   bothTargetAsts,
   compileToAst,
   defineQueryFilters,
+  NIL_UUID,
   type Query,
   type QueryState,
   queryStateFrom,
@@ -29,6 +30,7 @@ import {
 } from './search-operators';
 import {
   compileSearchQuery,
+  SEARCH_INDEX_SEEDS,
   searchIndexesFilters,
   TAG_SEARCH_TYPES,
 } from './search-query';
@@ -94,6 +96,8 @@ export type SearchOperatorFilters = {
   indexes: SearchIndexId[] | undefined;
   /** The operators ask for something no item the client lists can be. */
   matchesNothing: boolean;
+  /** A `type:` operator chose the types, not the other operators alone. */
+  typeChosen: boolean;
   /**
    * An `in:` name without a `#` names a Mail label too, which the view's
    * feed can't check: listed through it, the operators leave mail out, and
@@ -271,6 +275,7 @@ export function searchOperatorFilters(
     state,
     indexes: allIndexes ? undefined : indexes,
     matchesNothing,
+    typeChosen: read.types !== undefined,
     labelsMail,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
   };
@@ -331,6 +336,7 @@ export function searchOperatorQuery({
   state,
   indexes: searched,
   matchesNothing,
+  typeChosen,
   labelsMail,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
@@ -344,17 +350,25 @@ export function searchOperatorQuery({
   // One type's compile keeps the feed to it. Several (`in:#` reads channels
   // and calls) are kept to their targets together, or the feed pages through
   // every other kind for rows the view then drops.
+  const several = indexes && (indexes.length > 1 || state.type === 'all');
   const include = {
-    ...(indexes && (indexes.length > 1 || state.type === 'all')
-      ? searchIndexesFilters(indexes)
-      : {}),
+    ...(several ? searchIndexesFilters(indexes) : {}),
     ...query.include,
   };
+  // Calendar events list beside other types only when `type:` names them:
+  // a tag alone keeps leaving them out of the feed.
+  const exclude =
+    several && typeChosen && indexes.includes('calendar')
+      ? { ...query.exclude, ...SEARCH_INDEX_SEEDS.calendar.exclude }
+      : query.exclude;
   // A tag narrows every kind that carries tags, as on the service, while a
   // type's own compile keeps tags to the types whose facets offer them.
   if (state.tags.length) {
     include.tagFilters = state.tags;
     if (state.tagMode === 'all') include.tagFilterMode = 'all';
+    // The feed's calendar leg checks a tag by reading every item's
+    // properties, so a tag keeps calendar events out of the feed.
+    include.calendarEventId = [NIL_UUID];
   }
   if (state.email.inboxIds?.length) include.emailLinkId = state.email.inboxIds;
   if (state.channels.in.length) include.channelId = state.channels.in;
@@ -382,7 +396,7 @@ export function searchOperatorQuery({
     })),
   ];
   if (properties.length) include.properties = properties;
-  return { include, exclude: query.exclude };
+  return { include, exclude };
 }
 
 /**
