@@ -47,14 +47,56 @@ pub struct MonthlyBill {
     pub month: Month,
     /// The rates it was priced at.
     pub prices: Prices,
-    /// What it came to.
+    /// What it came to, work still running included: the number the cap
+    /// counts.
     pub bill: Bill,
+    /// Agent minutes of work still running (not settled into time entries
+    /// yet), counted in `bill` and on today.
+    pub running_agent_minutes: i64,
     /// Each day with time.
     pub days: Vec<BillDay>,
     /// The budget, if set.
     pub budget: Option<Budget>,
     /// The month's likely total, for the current month.
     pub forecast_minor: Option<i64>,
+}
+
+/// A teammate's time and cost over a month, counted one way for the Costs
+/// read, the team's page and the cap, so they always agree.
+struct MonthToDate {
+    prices: Prices,
+    bill: Bill,
+    running_agent_minutes: i64,
+    days: Vec<BillDay>,
+    computer_days: Vec<(NaiveDate, ComputerSize, i64)>,
+}
+
+/// One teammate's line on its team's month.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeammateMonth {
+    /// The teammate.
+    pub agent_user_id: String,
+    /// What its month came to, work still running included.
+    pub bill: Bill,
+    /// Agent minutes of work still running.
+    pub running_agent_minutes: i64,
+    /// Its budget, if set.
+    pub budget: Option<Budget>,
+}
+
+/// A team's month of teammates: a line each and their total.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMonth {
+    /// The month.
+    pub month: Month,
+    /// ISO 4217 code.
+    pub currency: String,
+    /// One line per teammate on the team, most expensive first.
+    pub teammates: Vec<TeammateMonth>,
+    /// The lines' sum.
+    pub total_minor: i64,
 }
 
 /// What the budget says about the teammate's next model call.
@@ -102,6 +144,18 @@ impl DayReconciliation {
     pub fn drift_minutes(&self) -> i64 {
         self.entry_minutes - self.expected_entry_minutes
     }
+}
+
+/// Each size's awake minutes on or after `since`.
+fn sized(
+    computer_days: &[(NaiveDate, ComputerSize, i64)],
+    since: NaiveDate,
+) -> Vec<(ComputerSize, i64)> {
+    computer_days
+        .iter()
+        .filter(|(date, _, _)| *date >= since)
+        .map(|(_, size, minutes)| (*size, *minutes))
+        .collect()
 }
 
 /// Bills, budgets and reconciliation over a store and a clock.
@@ -164,9 +218,61 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
         {
             return Err(BillingError::NotFound("teammate"));
         }
-        // A month is priced at the rates in effect at its end (or now, for
-        // the current month), so reading a past month never reprices it.
-        let as_of = self.clock.now().min(
+        let MonthToDate {
+            prices,
+            bill,
+            running_agent_minutes,
+            days,
+            computer_days,
+        } = self.month_to_date(agent, team, month).await?;
+        let today = self.clock.now().date_naive();
+        let forecast = if month.start <= today && today < month.end {
+            let window_start = (today - TimeDelta::days(FORECAST_WINDOW_DAYS - 1)).max(month.start);
+            let recent = Bill::priced(
+                days.iter()
+                    .filter(|day| day.date >= window_start)
+                    .map(|day| day.agent_minutes)
+                    .sum(),
+                &sized(&computer_days, window_start),
+                &prices,
+            )?;
+            Some(forecast_minor(
+                bill.total_minor,
+                recent.total_minor,
+                (today - window_start).num_days() + 1,
+                (month.end - today).num_days() - 1,
+            ))
+        } else {
+            None
+        };
+        let budget = self.store.budget(agent).await.map_err(internal)?;
+        let span = tracing::Span::current();
+        span.record("agent_minutes", bill.agent_minutes);
+        span.record("total_minor", bill.total_minor);
+        Ok(MonthlyBill {
+            month,
+            prices,
+            bill,
+            running_agent_minutes,
+            days,
+            budget,
+            forecast_minor: forecast,
+        })
+    }
+
+    /// The teammate's month: settled time entries and awake computer
+    /// minutes, plus, for the current month, work still running, priced at
+    /// the rates in effect at the month's end (or now, for the current
+    /// month), so reading a past month never reprices it. The one count the
+    /// Costs read, the team's page and the cap share.
+    async fn month_to_date(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team: uuid::Uuid,
+        month: Month,
+    ) -> Result<MonthToDate, BillingError> {
+        let now = self.clock.now();
+        let as_of = now.min(
             month.end.and_hms_opt(0, 0, 0).unwrap_or_default().and_utc() - TimeDelta::seconds(1),
         );
         let prices = self
@@ -189,6 +295,24 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
             .computer_minutes(agent, month.start, month.end)
             .await
             .map_err(internal)?;
+        let today = now.date_naive();
+        let running_agent_minutes = if month.start <= today && today < month.end {
+            self.store
+                .open_wake_seconds(
+                    agent,
+                    month
+                        .start
+                        .and_hms_opt(0, 0, 0)
+                        .unwrap_or_default()
+                        .and_utc(),
+                    now,
+                )
+                .await
+                .map_err(internal)?
+                / 60
+        } else {
+            0
+        };
         let mut days: HashMap<NaiveDate, BillDay> = HashMap::new();
         let blank = |date| BillDay {
             date,
@@ -200,6 +324,11 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
                 .or_insert_with(|| blank(*date))
                 .agent_minutes += minutes;
         }
+        if running_agent_minutes > 0 {
+            days.entry(today)
+                .or_insert_with(|| blank(today))
+                .agent_minutes += running_agent_minutes;
+        }
         for (date, _, minutes) in &computer_days {
             days.entry(*date)
                 .or_insert_with(|| blank(*date))
@@ -207,47 +336,74 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
         }
         let mut days: Vec<BillDay> = days.into_values().collect();
         days.sort_by_key(|day| day.date);
-        let sized = |since: NaiveDate| -> Vec<(ComputerSize, i64)> {
-            computer_days
-                .iter()
-                .filter(|(date, _, _)| *date >= since)
-                .map(|(_, size, minutes)| (*size, *minutes))
-                .collect()
-        };
-        let agent_minutes = days.iter().map(|day| day.agent_minutes).sum();
-        let bill = Bill::priced(agent_minutes, &sized(month.start), &prices)?;
-
-        let today = self.clock.now().date_naive();
-        let forecast = if month.start <= today && today < month.end {
-            let window_start = (today - TimeDelta::days(FORECAST_WINDOW_DAYS - 1)).max(month.start);
-            let recent = Bill::priced(
-                days.iter()
-                    .filter(|day| day.date >= window_start)
-                    .map(|day| day.agent_minutes)
-                    .sum(),
-                &sized(window_start),
-                &prices,
-            )?;
-            Some(forecast_minor(
-                bill.total_minor,
-                recent.total_minor,
-                (today - window_start).num_days() + 1,
-                (month.end - today).num_days() - 1,
-            ))
-        } else {
-            None
-        };
-        let budget = self.store.budget(agent).await.map_err(internal)?;
-        let span = tracing::Span::current();
-        span.record("agent_minutes", bill.agent_minutes);
-        span.record("total_minor", bill.total_minor);
-        Ok(MonthlyBill {
-            month,
+        let bill = Bill::priced(
+            days.iter().map(|day| day.agent_minutes).sum(),
+            &sized(&computer_days, month.start),
+            &prices,
+        )?;
+        Ok(MonthToDate {
             prices,
             bill,
+            running_agent_minutes,
             days,
-            budget,
-            forecast_minor: forecast,
+            computer_days,
+        })
+    }
+
+    /// The team's month of teammates, for people on the team: each
+    /// teammate's line, counted as its Costs tab counts it, and the total.
+    #[tracing::instrument(
+        name = "teammate.billing.team_read",
+        skip_all,
+        fields(month = %month.start, teammates = Empty, total_minor = Empty),
+        err(level = Level::INFO)
+    )]
+    pub async fn team_monthly(
+        &self,
+        reader: &MacroUserIdStr<'_>,
+        team: uuid::Uuid,
+        month: Month,
+    ) -> Result<TeamMonth, BillingError> {
+        if self
+            .store
+            .role_on(reader, team)
+            .await
+            .map_err(internal)?
+            .is_none()
+        {
+            return Err(BillingError::NotFound("team"));
+        }
+        let currency = self.prices(team).await?.currency()?.to_string();
+        let mut teammates = Vec::new();
+        for agent in self
+            .store
+            .team_agents(team, month.start, month.end)
+            .await
+            .map_err(internal)?
+        {
+            let counted = self.month_to_date(&agent, team, month).await?;
+            teammates.push(TeammateMonth {
+                agent_user_id: agent.as_ref().to_string(),
+                budget: self.store.budget(&agent).await.map_err(internal)?,
+                bill: counted.bill,
+                running_agent_minutes: counted.running_agent_minutes,
+            });
+        }
+        teammates.sort_by(|a, b| {
+            b.bill
+                .total_minor
+                .cmp(&a.bill.total_minor)
+                .then_with(|| a.agent_user_id.cmp(&b.agent_user_id))
+        });
+        let total_minor = teammates.iter().map(|line| line.bill.total_minor).sum();
+        let span = tracing::Span::current();
+        span.record("teammates", teammates.len());
+        span.record("total_minor", total_minor);
+        Ok(TeamMonth {
+            month,
+            currency,
+            teammates,
+            total_minor,
         })
     }
 
@@ -365,33 +521,12 @@ impl<S: BillingStore, C: Clock> TeammateBills<S, C> {
             return Ok(BudgetGate::Open);
         };
         let team = self.team(agent).await?;
-        let prices = self.prices(team).await?;
-        let now = self.clock.now();
-        let month = Month::of(now.date_naive());
-        let agent_minutes: i64 = self
-            .store
-            .agent_minutes(agent, month.start, month.end)
-            .await
-            .map_err(internal)?
-            .iter()
-            .map(|(_, minutes)| minutes)
-            .sum();
-        let open_minutes = self
-            .store
-            .open_wake_seconds(agent, now)
-            .await
-            .map_err(internal)?
-            / 60;
-        let computer_minutes: Vec<(ComputerSize, i64)> = self
-            .store
-            .computer_minutes(agent, month.start, month.end)
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .map(|(_, size, minutes)| (size, minutes))
-            .collect();
-        let spent =
-            Bill::priced(agent_minutes + open_minutes, &computer_minutes, &prices)?.total_minor;
+        let month = Month::of(self.clock.now().date_naive());
+        let spent = self
+            .month_to_date(agent, team, month)
+            .await?
+            .bill
+            .total_minor;
         if spent < budget.monthly_limit_minor {
             return Ok(BudgetGate::Open);
         }

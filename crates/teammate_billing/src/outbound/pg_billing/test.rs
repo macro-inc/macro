@@ -344,3 +344,117 @@ async fn a_working_hours_rates_are_for_people_on_the_team(pool: PgPool) {
         Err(BillingError::NotFound(_))
     ));
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("billing"))
+)]
+async fn running_work_counts_the_same_on_costs_the_team_page_and_the_cap(pool: PgPool) {
+    // A wake running since 11:00 (the clock is at 12:00 on Nov 21), not
+    // settled yet: an hour on top of the two settled.
+    sqlx::query!(
+        r#"INSERT INTO teammate_wake (id, agent_user_id, team_id, first_seen_at, last_seen_at)
+           VALUES ($1, $2, '00000000-0000-0000-0000-0000000007ea', '2026-11-21T11:00:00Z', '2026-11-21T12:00:00Z')"#,
+        Uuid::now_v7(),
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let team = Uuid::parse_str("00000000-0000-0000-0000-0000000007ea").unwrap();
+    let bills = bills(&pool);
+    let november = Month::parse("2026-11").unwrap();
+    let month = bills
+        .monthly(&user(MEMBER), &user(AGENT), november)
+        .await
+        .unwrap();
+    assert_eq!(month.running_agent_minutes, 60);
+    assert_eq!(month.bill.agent_minutes, 180);
+    assert_eq!(month.bill.total_minor, 4500, "three hours at $15");
+    let today = month.days.last().unwrap();
+    assert_eq!(
+        (today.date.to_string().as_str(), today.agent_minutes),
+        ("2026-11-21", 90)
+    );
+
+    let page = bills
+        .team_monthly(&user(MEMBER), team, november)
+        .await
+        .unwrap();
+    assert_eq!(page.teammates.len(), 1);
+    assert_eq!(page.teammates[0].bill, month.bill);
+    assert_eq!(page.total_minor, 4500);
+
+    bills
+        .set_budget(
+            &user(OWNER),
+            &user(AGENT),
+            Some(Budget::new(4500, "USD").unwrap()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        bills.gate(&user(AGENT)).await.unwrap(),
+        BudgetGate::Reached {
+            spent_minor: 4500,
+            limit_minor: 4500,
+            first: true
+        }
+    );
+    // An October stretch still waiting to be written is October's, never
+    // November's.
+    let october_wake = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO teammate_wake (id, agent_user_id, team_id, first_seen_at, last_seen_at, settled_at)
+           VALUES ($1, $2, '00000000-0000-0000-0000-0000000007ea', '2026-10-30T10:00:00Z', '2026-10-30T12:00:00Z', '2026-10-30T12:30:00Z')"#,
+        october_wake,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO teammate_wake_segment (wake_id, started_at, ended_at, agent_user_id, entry_date, entry_id)
+           VALUES ($1, '2026-10-30T10:00:00Z', '2026-10-30T12:00:00Z', $2, '2026-10-30', $3)"#,
+        october_wake,
+        AGENT,
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let clipped = bills_on(&pool, 2026, 11, 21)
+        .monthly(&user(MEMBER), &user(AGENT), november)
+        .await
+        .unwrap();
+    assert_eq!(clipped.running_agent_minutes, 60);
+
+    // A past month has nothing running.
+    let october = bills
+        .monthly(
+            &user(MEMBER),
+            &user(AGENT),
+            Month::parse("2026-10").unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (october.running_agent_minutes, october.bill.total_minor),
+        (0, 0)
+    );
+    assert!(matches!(
+        bills.team_monthly(&user(STRANGER), team, november).await,
+        Err(BillingError::NotFound(_))
+    ));
+
+    // A teammate that left the team mid-month still counts on its month.
+    sqlx::query!("DELETE FROM team_agents WHERE user_id = $1", AGENT)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let left = bills
+        .team_monthly(&user(MEMBER), team, november)
+        .await
+        .unwrap();
+    assert_eq!(left.total_minor, 4500);
+}

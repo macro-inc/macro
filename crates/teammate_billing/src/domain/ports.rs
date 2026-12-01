@@ -176,6 +176,16 @@ pub trait BillingStore: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
 
+    /// The teammates with time on the team in `[from, to)`: those on it now,
+    /// and those whose wakes or computers were the team's then, so a
+    /// teammate that left mid-month still counts on its month.
+    fn team_agents(
+        &self,
+        team_id: Uuid,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
     /// The person's role on the team: `owner`, `admin`, `member`; none when
     /// they are not on it.
     fn role_on(
@@ -220,10 +230,12 @@ pub trait BillingStore: Send + Sync + 'static {
         >,
     > + Send;
 
-    /// Time its unsettled wakes have run so far, by `now`, in seconds.
+    /// Time its unsettled wakes, and settled time not written as entries
+    /// yet, have run since `since` (a month's start) by `now`, in seconds.
     fn open_wake_seconds(
         &self,
         agent: &MacroUserIdStr<'_>,
+        since: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<i64, Self::Err>> + Send;
 

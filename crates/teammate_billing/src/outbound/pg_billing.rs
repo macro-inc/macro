@@ -51,6 +51,44 @@ impl BillingStore for PgBillingStore {
         .await
     }
 
+    async fn team_agents(
+        &self,
+        team_id: Uuid,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT user_id AS "user_id!" FROM team_agents WHERE team_id = $1
+            UNION
+            SELECT agent_user_id FROM teammate_wake
+            WHERE team_id = $1 AND first_seen_at >= $2 AND first_seen_at < $3
+            UNION
+            SELECT computer.agent_user_id FROM hosted_runtime computer
+            WHERE computer.team_id = $1 AND computer.agent_user_id IS NOT NULL
+              AND EXISTS (
+                  SELECT 1 FROM hosted_runtime_awake_hour awake
+                  WHERE awake.computer_id = computer.id
+                    AND awake.hour >= $2 AND awake.hour < $3
+              )
+            ORDER BY 1
+            "#,
+            team_id,
+            day_start(from),
+            day_start(to),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids
+            .iter()
+            .filter_map(|id| {
+                MacroUserIdStr::parse_from_str(id)
+                    .ok()
+                    .map(CowLike::into_owned)
+            })
+            .collect())
+    }
+
     async fn role_on(
         &self,
         person: &MacroUserIdStr<'_>,
@@ -182,17 +220,21 @@ impl BillingStore for PgBillingStore {
     async fn open_wake_seconds(
         &self,
         agent: &MacroUserIdStr<'_>,
+        since: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<i64, Self::Err> {
-        // What the server has seen of open wakes (first call to latest, at
-        // most the wake cap), as a union so overlapping wakes count once,
-        // plus settled time whose entries aren't written yet.
+        // What the server has seen of open wakes since `since` (first call
+        // to latest, at most the wake cap), as a union so overlapping wakes
+        // count once, plus settled time since then whose entries aren't
+        // written yet.
         let open = sqlx::query!(
             r#"
-            SELECT first_seen_at, LEAST(last_seen_at, $2, first_seen_at + $3::interval) AS "until!"
+            SELECT GREATEST(first_seen_at, $4) AS "from!",
+                   LEAST(last_seen_at, $2, first_seen_at + $3::interval) AS "until!"
             FROM teammate_wake
             WHERE agent_user_id = $1 AND settled_at IS NULL
-            ORDER BY first_seen_at
+              AND LEAST(last_seen_at, $2, first_seen_at + $3::interval) > $4
+            ORDER BY 1
             "#,
             agent.as_ref(),
             now,
@@ -201,13 +243,14 @@ impl BillingStore for PgBillingStore {
                 days: 0,
                 microseconds: WAKE_MAX.num_microseconds().unwrap_or(i64::MAX),
             },
+            since,
         )
         .fetch_all(&self.pool)
         .await?;
         let mut union = 0i64;
         let mut covered: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
         for row in open {
-            let (start, end) = (row.first_seen_at, row.until.max(row.first_seen_at));
+            let (start, end) = (row.from, row.until.max(row.from));
             covered = match covered {
                 Some((from, to)) if start <= to => Some((from, to.max(end))),
                 Some((from, to)) => {
@@ -222,11 +265,12 @@ impl BillingStore for PgBillingStore {
         }
         let unwritten = sqlx::query_scalar!(
             r#"
-            SELECT COALESCE(sum(extract(epoch FROM ended_at - started_at)), 0)::bigint AS "seconds!"
+            SELECT COALESCE(sum(extract(epoch FROM ended_at - GREATEST(started_at, $2))), 0)::bigint AS "seconds!"
             FROM teammate_wake_segment
-            WHERE agent_user_id = $1 AND logged_at IS NULL
+            WHERE agent_user_id = $1 AND logged_at IS NULL AND ended_at > $2
             "#,
             agent.as_ref(),
+            since,
         )
         .fetch_one(&self.pool)
         .await?;

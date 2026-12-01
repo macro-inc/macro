@@ -31,7 +31,7 @@ use macro_authorization::{
 use macro_user_id::user_id::MacroUserIdStr;
 use teammate_billing::{
     domain::{
-        bills::{BudgetGate, MonthlyBill, TeammateBills},
+        bills::{BudgetGate, MonthlyBill, TeamMonth, TeammateBills},
         models::{
             BillingError, Stretch, TASK_HEADER, TIME_ZONE_HEADER, WAKE_HEADER, WakeId, WakeStamp,
         },
@@ -766,6 +766,10 @@ where
             axum::routing::put(set_budget::<Auth>),
         )
         .route("/teams/{team_id}/teammates/rates", get(read_rates::<Auth>))
+        .route(
+            "/teams/{team_id}/teammates/billing",
+            get(read_team_billing::<Auth>),
+        )
         .with_state(state)
 }
 
@@ -907,6 +911,57 @@ where
                 Json(bill)
             })
             .map_err(|error| billing_refusal(&span, error))
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// `GET /teams/{team_id}/teammates/billing?month=YYYY-MM`, for people on the
+/// team: each teammate's month, counted as its Costs tab counts it, and the
+/// team's total.
+async fn read_team_billing<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(team_id): Path<Uuid>,
+    Query(query): Query<BillingQuery>,
+) -> Result<Json<TeamMonth>, Response>
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.billing.team_read_request",
+        team.id = %team_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let month = match query.month.as_deref() {
+            Some(text) => Month::parse(text).map_err(|error| {
+                refusal(
+                    &span,
+                    StatusCode::BAD_REQUEST,
+                    "invalid_input",
+                    &error.to_string(),
+                )
+            })?,
+            None => Month::of(Utc::now().date_naive()),
+        };
+        let reader = &caller.authorization.user.macro_user_id;
+        match state.bills.team_monthly(reader, team_id, month).await {
+            Ok(page) => {
+                span.record("http.response.status_code", 200);
+                span.record("outcome", "read");
+                Ok(Json(page))
+            }
+            Err(BillingError::NotFound(_)) => Err(refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such team",
+            )),
+            Err(error) => Err(billing_refusal(&span, error)),
+        }
     }
     .instrument(span.clone())
     .await

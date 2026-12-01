@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT user_id AS \"user_id!\" FROM team_agents WHERE team_id = $1\n            UNION\n            SELECT agent_user_id FROM teammate_wake\n            WHERE team_id = $1 AND first_seen_at >= $2 AND first_seen_at < $3\n            UNION\n            SELECT computer.agent_user_id FROM hosted_runtime computer\n            WHERE computer.team_id = $1 AND computer.agent_user_id IS NOT NULL\n              AND EXISTS (\n                  SELECT 1 FROM hosted_runtime_awake_hour awake\n                  WHERE awake.computer_id = computer.id\n                    AND awake.hour >= $2 AND awake.hour < $3\n              )\n            ORDER BY 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3aa731dbb4c0d80124e85219cab3a4d6506fafb8427bc730f23112d700d7a1b8"
+}

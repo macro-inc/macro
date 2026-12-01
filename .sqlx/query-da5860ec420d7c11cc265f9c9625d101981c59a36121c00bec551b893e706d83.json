@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(sum(extract(epoch FROM ended_at - GREATEST(started_at, $2))), 0)::bigint AS \"seconds!\"\n            FROM teammate_wake_segment\n            WHERE agent_user_id = $1 AND logged_at IS NULL AND ended_at > $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seconds!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "da5860ec420d7c11cc265f9c9625d101981c59a36121c00bec551b893e706d83"
+}
