@@ -76,12 +76,8 @@ describe('unmatchedSearchOperator', () => {
 
 describe('closestName', () => {
   it('offers a name it starts, then one holding it, then one a letter off', () => {
-    expect(closestName('launch', ['general', 'launchpad'])).toBe(
-      'launchpad'
-    );
-    expect(closestName('pad', ['general', 'launchpad'])).toBe(
-      'launchpad'
-    );
+    expect(closestName('launch', ['general', 'launchpad'])).toBe('launchpad');
+    expect(closestName('pad', ['general', 'launchpad'])).toBe('launchpad');
     expect(closestName('finanse', ['Finance', 'Legal'])).toBe('Finance');
     expect(closestName('nonexistenttag', ['Finance', 'Legal'])).toBeUndefined();
     expect(
