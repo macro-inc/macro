@@ -42,8 +42,8 @@ export function DisplayResultsToolCall(props: {
             </Show>
           }
         >
-          {/* Cards narrower than the transcript center in it. */}
-          <div class="w-full min-w-0 [&_[data-agent-card]]:mx-auto [&_[data-view-card]]:mx-auto">
+          {/* Cards narrower than the transcript center in it; cards in a cards group stay under its title. */}
+          <div class="w-full min-w-0 [&_[data-agent-card]:not([data-view-card]_*)]:mx-auto [&_[data-view-card]]:mx-auto">
             <DashboardToolView view={props.view} pending={pending()} />
           </div>
         </Suspense>
