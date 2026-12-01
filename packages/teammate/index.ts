@@ -9,12 +9,18 @@ import 'temporal-polyfill/global';
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { query, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
-import { inSubprocess } from '@macro-inc/muppet/core/code';
+import {
+  inSubprocess,
+  resultLine,
+  typeErrors,
+} from '@macro-inc/muppet/core/code';
 import type { Scripts } from '@macro-inc/muppet/runtimes/pieces';
 import {
-  type Checker,
   checker,
   loader,
+  type RemoteChecker,
+  scriptCheck,
+  sourceHash,
 } from '@macro-inc/muppet/utilities/scripts';
 import { authorized } from './behavior/agent/authority.ts';
 import {
@@ -27,6 +33,7 @@ import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { conversationsSource } from './behavior/capabilities/chat/entry.ts';
@@ -54,6 +61,11 @@ const budgetOwner = 'budget';
 /** Where a script's process finds the wake it runs in (the secrets capability's session id). */
 const wakeVariable = 'MUPPET_WAKE_ID';
 const restartVariable = 'MUPPET_RESTART_FILE';
+/**
+ * The `sourceHash` of the script on a script process's stdin, when the
+ * agent's process has checked it already: that exact script runs unchecked.
+ */
+export const checkedVariable = 'MUPPET_SCRIPT_CHECKED';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';
 
@@ -105,72 +117,190 @@ export const sandboxProgram = (): string | undefined => {
   return found;
 };
 
-// One type checker per process, made when first needed: in the agent's
-// process by its first `describe` (signatures), and in each script's own
-// `cli.ts exec` process by that script's check. It pays for loading
-// TypeScript and reading the agent's code; a start needs neither. A failure
-// to make it (a broken tsconfig) fails that call and is tried again by the
-// next, so fixing the config needs no restart.
-let made: Promise<Checker> | undefined;
-const check = (): Promise<Checker> => {
-  made ??= trace('agent.script_checker.build', async (span) => {
+// One type checker per process, made when first needed. In the agent's
+// process it is on a thread of its own (`checkScriptsOnThread`), built and
+// warmed after the start, and kept for the process's life: a check never
+// holds up chat or the heartbeat. A CLI command (`exec`, `describe`, a
+// function) checks on its main thread instead: it has nothing else to do,
+// and must end when its work does, which a Bun worker thread prevents. The build reads TypeScript and the
+// agent's code; a start needs neither. A failure to make it (a broken
+// tsconfig), or its thread ending, fails that call, and the next makes
+// another, so fixing the config needs no restart.
+let onThread = false;
+type Made = RemoteChecker & { readonly stop: () => Promise<void> };
+let made: Promise<Made> | undefined;
+
+/** Makes this process's script checks on a thread of their own: for the agent's process, which lives long. */
+export const checkScriptsOnThread = (): void => {
+  onThread = true;
+};
+
+const here = async (): Promise<Made> => {
+  const { default: typescript } = await import('typescript');
+  const built = checker({ typescript, config: base.config.tsconfig });
+  return {
+    check: async (files) => built.check(files),
+    signatures: async (file, names) => built.signatures(file, names),
+    stop: async () => {},
+  };
+};
+
+const threaded = async (forget: () => void): Promise<Made> => {
+  const thread = scriptChecker({
+    config: base.config.tsconfig,
+    died: forget,
+  });
+  try {
+    await thread.ready;
+    return thread;
+  } catch (error) {
+    await thread.stop();
+    throw error;
+  }
+};
+
+const check = (): Promise<Made> => {
+  if (made !== undefined) return made;
+  const forget = () => {
+    if (made === building) made = undefined;
+  };
+  const building = trace('agent.script_checker.build', async (span) => {
+    span.set('agent.script_checker.thread', onThread);
     try {
-      const { default: typescript } = await import('typescript');
-      const built = checker({ typescript, config: base.config.tsconfig });
+      const built = await (onThread ? threaded(forget) : here());
       span.set('agent.script_checker.outcome', 'built');
       return built;
     } catch (error) {
       span.set('agent.script_checker.outcome', 'failed');
       throw error;
     }
-  }).catch((error: unknown) => {
-    made = undefined;
-    throw error;
   });
-  return made;
+  made = building;
+  building.catch(forget);
+  return building;
 };
 
-const load = loader({
-  directory: base.config.scripts,
-  script: { file: base.config.scriptType, name: 'Script' },
-  // The type check of one script: with the checker's build, most of a
-  // script's start, so it is a span of its own.
-  check: (files) =>
-    trace('agent.capability_script.check', async (span) => {
-      const errors = (await check()).check(files);
+const script = { file: base.config.scriptType, name: 'Script' };
+
+// The type check of one script: with the checker's build, most of a
+// script's start, so it is a span of its own.
+const checkFiles = (files: Readonly<Record<string, string>>) =>
+  trace('agent.capability_script.check', async (span) => {
+    const errors = await (await check()).check(files);
+    span.set(
+      'agent.script_check.outcome',
+      errors === undefined ? 'passed' : 'type_errors'
+    );
+    if (errors !== undefined)
       span.set(
-        'agent.script_check.outcome',
-        errors === undefined ? 'passed' : 'type_errors'
+        'agent.script_check.errors',
+        errors.match(/error TS\d+/g)?.length ?? 0
       );
-      if (errors !== undefined)
-        span.set(
-          'agent.script_check.errors',
-          errors.match(/error TS\d+/g)?.length ?? 0
-        );
-      return errors;
-    }),
+    return errors;
+  });
+
+/** Loads a script, checking it unless it is the one whose hash is `checked`. */
+export const loadScript = (checked?: string) =>
+  loader({
+    directory: base.config.scripts,
+    script,
+    check: checkFiles,
+    id: () => crypto.randomUUID(),
+    ...(checked === undefined ? {} : { checked }),
+    write: async (path, text) => {
+      await Bun.write(path, text);
+    },
+    remove: (path) => rm(path, { force: true }),
+    load: (path) => import(path),
+  });
+
+const checkScript = scriptCheck({
+  directory: base.config.scripts,
+  script,
+  check: checkFiles,
   id: () => crypto.randomUUID(),
-  write: async (path, text) => {
-    await Bun.write(path, text);
-  },
-  remove: (path) => rm(path, { force: true }),
-  load: (path) => import(path),
 });
 
+/**
+ * Builds this process's checker and reads the agent's code into it, by
+ * checking a script that does nothing: so the agent's first script is
+ * checked warm. Never fails; the first real check would say what is wrong.
+ */
+export const warmScripts = (): Promise<void> =>
+  trace('agent.script_checker.warm', async () => {
+    await checkScript('export const main = () => undefined;');
+  }).catch(() => undefined);
+
+/**
+ * How long the agent's process gives a script's check. One that takes
+ * longer (a type that never stops expanding) would hold up every check
+ * after it: the checker is stopped, the next check makes another, and the
+ * script's own process checks it, under the script's timeout.
+ */
+const checkDeadlineMs = 60_000;
+
+/** Ends this process's checker, so the next check makes another. */
+const stopChecker = async (): Promise<void> => {
+  const current = made;
+  made = undefined;
+  await (await current?.catch(() => undefined))?.stop();
+};
+
+/** A script checked here, or not, if this process can't check (its own process then does). */
+type Precheck =
+  | { readonly kind: 'checked'; readonly errors: string | undefined }
+  | { readonly kind: 'unchecked' };
+const precheck = async (source: string): Promise<Precheck> => {
+  const late = Promise.withResolvers<Precheck>();
+  const deadline = setTimeout(
+    () => late.resolve({ kind: 'unchecked' }),
+    checkDeadlineMs
+  );
+  try {
+    const checked = await Promise.race([
+      checkScript(source).then(
+        (errors): Precheck => ({ kind: 'checked', errors })
+      ),
+      late.promise,
+    ]);
+    if (checked.kind === 'unchecked') await stopChecker();
+    return checked;
+  } catch {
+    return { kind: 'unchecked' };
+  } finally {
+    clearTimeout(deadline);
+  }
+};
+
 // A script the agent writes runs in a process of its own, with none of this
-// one's environment or credentials: `cli.ts exec`, which type-checks it the
-// same way, and reaches Macro through this process's relay. Each script that
-// passes is written to the repository, so it can import its packages, under
+// one's environment or credentials: `cli.ts exec`, which reaches Macro
+// through this process's relay. This process checks it first, with its warm
+// checker: one that doesn't type-check never starts a process, and one that
+// does runs there unchecked, if it is the very text checked (its hash goes
+// along). If this process can't check, the script's own process does. Each
+// script is written to the repository, so it can import its packages, under
 // a fresh name, and only for as long as it takes to import it.
 export const scripts: Scripts = {
-  script: { file: base.config.scriptType, name: 'Script' },
-  load,
+  script,
+  load: loadScript(),
   signatures: async (file, names) => (await check()).signatures(file, names),
   run: inSubprocess({
     timeoutMs: base.config.scriptTimeoutMs,
     run: (source, { timeoutMs, wakeId }) =>
       trace('agent.capability_script', async (span) => {
         if (wakeId !== undefined) span.set('agent.wake_id', wakeId);
+        const checked = await precheck(source);
+        if (checked.kind === 'checked' && checked.errors !== undefined) {
+          // As the script's process would have said it.
+          span.set('agent.script_outcome', 'failed');
+          span.set('agent.script_failure', 'type_errors');
+          return {
+            kind: 'exited',
+            code: 1,
+            stdout: resultLine(typeErrors(checked.errors)),
+            stderr: '',
+          };
+        }
         const parent = span.traceparent();
         const ran = await base.shell.run(
           [
@@ -191,6 +321,9 @@ export const scripts: Scripts = {
               ...(parent === undefined
                 ? {}
                 : { [traceparentVariable]: parent }),
+              ...(checked.kind === 'checked'
+                ? { [checkedVariable]: sourceHash(source) }
+                : {}),
               ...telemetryEnvironment(process.env),
             },
             timeoutMs,
