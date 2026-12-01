@@ -1,19 +1,23 @@
 import {
   CollapsibleSection,
+  createCollapsedSidebarSectionsStorage,
+  setSidebarSectionCollapsed,
   useViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
 import { CopyAvailabilityButton } from '@app/features/calendar/availability/CopyAvailabilityButton';
 import { CalendarSettingsDropdown } from '@app/features/calendar/components/CalendarSettingsDropdown';
+import { CalendarSwatch } from '@app/features/calendar/components/CalendarSwatch';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { MonthYearPickerPopover } from '@app/features/calendar/components/month-picker/MonthPickerPopover';
 import { SourceControls } from '@app/features/calendar/components/SourceControls';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
+import { useCalendarTeamOooFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import {
   type TeamOooWindow,
-  useHasTeammates,
+  teamOooSourceId,
   useUpcomingTeamOoo,
 } from '@app/features/calendar/hooks/use-team-ooo';
 import {
@@ -24,12 +28,15 @@ import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label'
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
 import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
-import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { makePersistedState } from '@app/lib/persistence';
 import { UserIcon } from '@core/component/UserIcon';
-import { enableCalendarTeamOoo } from '@core/constant/featureFlags';
+import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { getDisplayName, tryMacroId } from '@core/user';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import { useCurrentTeamQuery } from '@queries/team/teams';
+import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import { Key } from '@solid-primitives/keyed';
 import {
   Button,
@@ -40,7 +47,16 @@ import {
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { format, getDaysInMonth } from 'date-fns';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  batch,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
 import { CALENDAR_TOUR } from '../tour';
@@ -136,22 +152,47 @@ function UpcomingEventsSection() {
   );
 }
 
-function CalendarSourcesSection() {
+export function CalendarSourcesSection() {
   const calendarView = useCalendarView();
   const setCalendarColor = useSetCalendarColor();
-  const [open, setOpen] = createSignal(true);
-
+  const userId = useUserId();
+  const teamOooEnabled = useCalendarTeamOooFlag();
+  const teamQuery = useCurrentTeamQuery(teamOooEnabled);
+  const members = createMemo(() =>
+    (teamQuery.isSuccess ? (teamQuery.data?.members ?? []) : []).filter(
+      (member) => member.user_id !== userId()
+    )
+  );
+  const showTeam = () => teamOooEnabled() && members().length > 0;
+  const ownSources = createMemo(() =>
+    calendarView
+      .sources()
+      .filter((source) => source.id !== DEFAULT_CALENDAR_SOURCE.id)
+  );
+  const [groups, setGroups] = makePersistedState(
+    createStore({ collapsedSidebarSectionIds: [TEAM_OOO_SOURCE_ID] }),
+    {
+      storages: createCollapsedSidebarSectionsStorage({
+        key: 'calendar-sidebar-groups',
+        userId,
+        restore: true,
+      }),
+    }
+  );
+  const isGroupOpen = (id: string) =>
+    !groups.collapsedSidebarSectionIds.includes(id);
+  const setGroupOpen = (id: string, open: boolean) =>
+    setGroups(
+      'collapsedSidebarSectionIds',
+      setSidebarSectionCollapsed(id, open)
+    );
   return (
-    <Show
-      when={calendarView
-        .sources()
-        .some((source) => source.id !== DEFAULT_CALENDAR_SOURCE.id)}
-    >
+    <Show when={showTeam() || ownSources().length > 0}>
       <CollapsibleSection.Root
         sectionId="calendars"
         sectionLabel="Calendars"
-        open={open()}
-        onOpenChange={setOpen}
+        open={isGroupOpen('calendars')}
+        onOpenChange={(open) => setGroupOpen('calendars', open)}
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger>
@@ -162,12 +203,23 @@ function CalendarSourcesSection() {
         <CollapsibleSection.Content>
           <SourceControls
             ref={tourTarget(CALENDAR_TOUR.sources)}
-            sources={calendarView.sources()}
+            sources={ownSources()}
             isVisible={calendarView.isSourceVisible}
             onVisibilityChange={calendarView.setSourceVisibility}
             onGroupVisibilityChange={calendarView.setSourcesVisibility}
             onColorChange={setCalendarColor}
+            isGroupOpen={(key) => isGroupOpen(`account:${key}`)}
+            onGroupOpenChange={(key, open) =>
+              setGroupOpen(`account:${key}`, open)
+            }
           />
+          <Show when={showTeam()}>
+            <CalendarTeamOooSources
+              members={members()}
+              open={isGroupOpen(TEAM_OOO_SOURCE_ID)}
+              onOpenChange={(open) => setGroupOpen(TEAM_OOO_SOURCE_ID, open)}
+            />
+          </Show>
         </CollapsibleSection.Content>
       </CollapsibleSection.Root>
     </Show>
@@ -322,46 +374,106 @@ export function TeamOooUpcomingList() {
   );
 }
 
-function CalendarTeamOooSection() {
+function CalendarTeamOooSources(props: {
+  members: TeamWithMembers['members'];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const calendarView = useCalendarView();
-  const hasTeammates = useHasTeammates();
-  const [open, setOpen] = createSignal(true);
+  const sourceIds = () =>
+    props.members.map((member) => teamOooSourceId(member.user_id));
+  const visibleCount = () =>
+    calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)
+      ? sourceIds().filter(calendarView.isSourceVisible).length
+      : 0;
 
   return (
-    <Show when={hasTeammates()}>
-      <CollapsibleSection.Root
-        sectionId="team-ooo"
-        sectionLabel="Team out of office"
-        open={open()}
-        onOpenChange={setOpen}
-      >
-        <CollapsibleSection.Header>
-          <Checkbox
-            size="sm"
-            checked={calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)}
-            onChange={(visible) =>
-              calendarView.setSourceVisibility(TEAM_OOO_SOURCE_ID, visible)
-            }
-            title="Show on calendar"
-            class="h-full shrink-0 pr-1 pl-(--sidebar-item-inset)"
-          >
-            <Checkbox.Control />
-            <Checkbox.Label class="absolute inset-0">
-              <span class="sr-only">
-                Show team out of office on the calendar
-              </span>
-            </Checkbox.Label>
-          </Checkbox>
-          <CollapsibleSection.Trigger class="min-w-0 flex-1 pl-1">
+    <div class="min-w-0">
+      <div class="relative min-w-0">
+        <Checkbox
+          size="md"
+          checked={
+            visibleCount() > 0 && visibleCount() === props.members.length
+          }
+          indeterminate={
+            visibleCount() > 0 && visibleCount() < props.members.length
+          }
+          onChange={(visible) =>
+            calendarView.setSourcesVisibility(
+              [TEAM_OOO_SOURCE_ID, ...sourceIds()],
+              visible
+            )
+          }
+          class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) pr-9 text-sm text-ink-muted hover:bg-hover hover:text-ink"
+        >
+          <Checkbox.Control />
+          <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-2 font-medium">
+            <CalendarSwatch color="var(--color-ink-muted)" />
             <span class="min-w-0 truncate">Team out of office</span>
-            <CollapsibleSection.Indicator />
-          </CollapsibleSection.Trigger>
-        </CollapsibleSection.Header>
-        <CollapsibleSection.Content>
-          <TeamOooUpcomingList />
-        </CollapsibleSection.Content>
-      </CollapsibleSection.Root>
-    </Show>
+          </Checkbox.Label>
+        </Checkbox>
+        <span class="absolute right-(--sidebar-action-inset) top-1/2 flex -translate-y-1/2">
+          <ViewSidebar.Control
+            aria-label={`${props.open ? 'Collapse' : 'Expand'} Team out of office`}
+            aria-expanded={props.open}
+            onClick={() => props.onOpenChange(!props.open)}
+          >
+            <CaretDownIcon
+              class="size-3 -rotate-90 transition-transform"
+              classList={{ 'rotate-0': props.open }}
+            />
+          </ViewSidebar.Control>
+        </span>
+      </div>
+      <ViewSidebar.Branch open={props.open}>
+        <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
+          <Key each={props.members} by={(member) => member.user_id}>
+            {(member) => {
+              const sourceId = () => teamOooSourceId(member().user_id);
+              return (
+                <Checkbox
+                  size="md"
+                  checked={
+                    calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID) &&
+                    calendarView.isSourceVisible(sourceId())
+                  }
+                  onChange={(visible) => {
+                    if (visible) {
+                      batch(() => {
+                        if (!calendarView.isSourceVisible(TEAM_OOO_SOURCE_ID)) {
+                          calendarView.setSourcesVisibility(
+                            sourceIds().filter((id) => id !== sourceId()),
+                            false
+                          );
+                        }
+                        calendarView.setSourcesVisibility(
+                          [TEAM_OOO_SOURCE_ID, sourceId()],
+                          true
+                        );
+                      });
+                    } else {
+                      calendarView.setSourceVisibility(sourceId(), false);
+                    }
+                  }}
+                  class="flex h-(--sidebar-row-height) w-full min-w-0 gap-3 rounded-lg px-(--sidebar-item-inset) text-sm text-ink-muted hover:bg-hover hover:text-ink"
+                >
+                  <Checkbox.Control />
+                  <UserIcon
+                    id={member().user_id}
+                    size="sm"
+                    suppressClick
+                    showTooltip={false}
+                  />
+                  <Checkbox.Label class="min-w-0 flex-1 truncate">
+                    {getDisplayName(tryMacroId(member().user_id))}
+                  </Checkbox.Label>
+                </Checkbox>
+              );
+            }}
+          </Key>
+        </div>
+      </ViewSidebar.Branch>
+    </div>
   );
 }
 
@@ -411,14 +523,9 @@ function DesktopCalendarSidebar() {
         >
           <CalendarMiniCalendar />
         </ViewSidebar.Section>
-        <Show when={shell.breakpoints.narrow?.()}>
-          <CalendarSchedulingActions sidebar />
-        </Show>
+        <CalendarSchedulingActions sidebar />
         <UpcomingEventsSection />
         <CalendarSourcesSection />
-        <ShowFeatureFlag flag={enableCalendarTeamOoo}>
-          <CalendarTeamOooSection />
-        </ShowFeatureFlag>
       </ViewSidebar.Content>
       {/* Outside the scrolling list, so a long list never slides it under Settings. */}
       <ConnectCalendarsPromotion class="px-(--sidebar-gutter) pt-2" />

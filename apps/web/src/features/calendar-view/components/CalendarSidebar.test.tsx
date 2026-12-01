@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import 'fake-indexeddb/auto';
 import type { CalendarOccurrenceDataOptions } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
 import {
   type CalendarEvent,
@@ -20,15 +21,20 @@ import { addDays, format } from 'date-fns';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarFocusOccurrence } from '../calendar-focus-target';
-import { CalendarMiniCalendar, TeamOooUpcomingList } from './CalendarSidebar';
+import {
+  CalendarMiniCalendar,
+  CalendarSourcesSection,
+  TeamOooUpcomingList,
+} from './CalendarSidebar';
 
 const requests = vi.hoisted(() => ({
   teamOoo: vi.fn<() => Promise<TeamOutOfOfficeItem[]>>(),
   occurrences: vi.fn<(options: CalendarOccurrenceDataOptions) => void>(),
+  userId: 'viewer',
 }));
 
 vi.mock('@core/context/user', () => ({
-  useUserId: () => () => 'macro|gab@macro.com',
+  useUserId: () => () => requests.userId,
 }));
 vi.mock('@core/user', () => ({
   getDisplayName: (id: string) =>
@@ -58,11 +64,41 @@ vi.mock('@app/features/calendar/hooks/use-calendar-occurrence-data', () => ({
     return { visibleEvents: () => [] };
   },
 }));
+vi.mock('@app/features/calendar/hooks/use-calendar-color', () => ({
+  useSetCalendarColor: () => vi.fn(),
+}));
+vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
+  useCalendarTeamOooFlag: () => () => true,
+}));
+vi.mock('@queries/team/teams', () => ({
+  useCurrentTeamQuery: () => ({
+    isSuccess: true,
+    data: {
+      members: [
+        { user_id: 'viewer' },
+        { user_id: 'macro|teammate-1@example.com' },
+        { user_id: 'macro|teammate-2@example.com' },
+      ],
+    },
+  }),
+}));
 
 const [selectedEvent, setSelectedEvent] = createSignal<CalendarEvent>();
 const [selectedEventAnchor, setSelectedEventAnchor] =
   createSignal<HTMLElement>();
 const [overlayVisible, setOverlayVisible] = createSignal(false);
+const [hiddenSources, setHiddenSources] = createSignal(new Set<string>());
+const setSourcesVisibility = vi.fn((ids: string[], visible: boolean) => {
+  if (ids.includes(TEAM_OOO_SOURCE_ID)) setOverlayVisible(visible);
+  setHiddenSources((current) => {
+    const next = new Set(current);
+    for (const id of ids) {
+      if (visible) next.delete(id);
+      else next.add(id);
+    }
+    return next;
+  });
+});
 const selectEvent = vi.fn(
   (event: CalendarEvent, anchor: HTMLElement, _origin?: 'grid' | 'agenda') => {
     setSelectedEvent(event);
@@ -81,13 +117,28 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
   useCalendarView: () => ({
     displaySettings: { weekStartsOn: 1 },
     sourceById: () => new Map(),
+    sources: () => [
+      {
+        id: 'work',
+        name: 'Work',
+        color: '#517be6',
+        emailAddress: 'owner@example.com',
+        emailLinkId: 'account',
+        isPrimary: true,
+      },
+    ],
+    setSourceVisibility: (id: string, visible: boolean) =>
+      setSourcesVisibility([id], visible),
+    setSourcesVisibility,
     sourcesReady: () => true,
     selectedEvent,
     selectedEventAnchor,
     selectEvent,
     closeEventDetails,
     isSourceVisible: (sourceId: string) =>
-      sourceId === TEAM_OOO_SOURCE_ID ? overlayVisible() : true,
+      sourceId === TEAM_OOO_SOURCE_ID
+        ? overlayVisible()
+        : !hiddenSources().has(sourceId),
   }),
 }));
 vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
@@ -101,7 +152,8 @@ vi.mock('@app/features/calendar/context/calendar-navigation-context', () => ({
 vi.mock('../calendar-focus-target', () => ({
   useCalendarFocus: () => ({ focusOccurrence }),
 }));
-vi.mock('@app/components/view-shell', () => ({
+vi.mock('@app/components/view-shell', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   useViewShell: () => ({ aside: { isOverlay: () => false } }),
 }));
 
@@ -147,8 +199,17 @@ const toggle = () =>
 
 const scrollIntoView = vi.fn();
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   Element.prototype.scrollIntoView = scrollIntoView;
   vi.stubGlobal('scrollTo', vi.fn());
+  localStorage.removeItem('calendar-sidebar-groups:viewer');
 });
 
 afterEach(() => {
@@ -156,11 +217,98 @@ afterEach(() => {
   setSelectedEvent(undefined);
   setSelectedEventAnchor(undefined);
   setOverlayVisible(false);
+  setHiddenSources(new Set<string>());
   vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
 
+describe('calendar source groups', () => {
+  it('persists the initially folded team group and controls nested member visibility', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const App = () => (
+      <QueryClientProvider client={client}>
+        <CalendarSourcesSection />
+      </QueryClientProvider>
+    );
+    const first = render(App);
+    expect(
+      screen
+        .getByRole('checkbox', { name: /Work/ })
+        .closest('[data-view-sidebar-branch]')
+    ).not.toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse owner@example.com' })
+    );
+    expect(setSourcesVisibility).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole('button', { name: 'Expand Team out of office' })
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand Team out of office' })
+    );
+    const member = await screen.findByRole('checkbox', { name: 'Teammate 1' });
+    expect(member.closest('[data-view-sidebar-branch]')).not.toBeNull();
+    fireEvent.click(member);
+    expect(setSourcesVisibility).toHaveBeenLastCalledWith(
+      [TEAM_OOO_SOURCE_ID, 'team-ooo:macro|teammate-1@example.com'],
+      true
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
+      'checked',
+      false
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Team out of office' })
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teammate 1' })).toHaveProperty(
+      'checked',
+      true
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
+      'checked',
+      true
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Team out of office' })
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teammate 1' })).toHaveProperty(
+      'checked',
+      false
+    );
+    expect(screen.getByRole('checkbox', { name: 'Teammate 2' })).toHaveProperty(
+      'checked',
+      false
+    );
+    first.unmount();
+    const second = render(App);
+    expect(
+      screen
+        .getByRole('button', { name: 'Expand owner@example.com' })
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Team out of office' })
+        .getAttribute('aria-expanded')
+    ).toBe('true');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Team out of office' })
+    );
+    second.unmount();
+    render(App);
+    expect(
+      screen
+        .getByRole('button', { name: 'Expand Team out of office' })
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    client.clear();
+  });
+});
 describe('CalendarMiniCalendar', () => {
   it('browses the mini month without reading occurrences or navigating the main grid', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

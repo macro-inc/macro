@@ -262,7 +262,13 @@ export function useTeamOooEvents(
   }));
   const events = createMemo(() => {
     if (!isOverlayVisible() || !isRangeSupported()) return [];
-    return teamOoo.items().map(mapTeamOooItem);
+    return teamOoo
+      .items()
+      .filter(
+        (item) =>
+          options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
+      )
+      .map(mapTeamOooItem);
   });
   const eventsById = createMemo(
     () => new Map(events().map((event) => [event.id, event]))

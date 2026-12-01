@@ -116,6 +116,46 @@ function TeamOooTitles(props: {
 }
 
 describe('useTeamOooEvents', () => {
+  it('filters one member without refetching or hiding other members', async () => {
+    const range = localRange(new Date(), 7);
+    requests.teamOoo.mockResolvedValue([
+      vacation(range),
+      { ...vacation(range), eventId: 'other', ownerId: 'other-member' },
+    ]);
+    const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
+    let data: ReturnType<typeof useTeamOooEvents> | undefined;
+    function Harness() {
+      data = useTeamOooEvents({
+        range: () => range,
+        isSourceVisible: (id) => !hidden().has(id),
+      });
+      return null;
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    await waitFor(() =>
+      expect(data?.events().map((event) => event.eventId)).toEqual([
+        'other',
+        'vacation',
+      ])
+    );
+    const reads = requests.teamOoo.mock.calls.length;
+    setHidden(new Set(['team-ooo:teammate']));
+    expect(data?.events().map((event) => event.eventId)).toEqual(['other']);
+    setHidden(new Set<string>());
+    expect(data?.events().map((event) => event.eventId)).toEqual([
+      'other',
+      'vacation',
+    ]);
+    expect(requests.teamOoo).toHaveBeenCalledTimes(reads);
+    client.clear();
+  });
   it('exposes loading and failure only while the overlay is enabled', async () => {
     let reject!: (error: Error) => void;
     requests.teamOoo.mockReturnValue(
