@@ -45,6 +45,17 @@ const PAGE_SIZE = 50;
 /** How long a released press waits for its click before the list moves on. */
 const CLICK_WAIT_MS = 1000;
 
+/** A pointer pressing in the runs list. */
+type Press = {
+  pointer: number;
+  /** When it went down, telling one press of a pointer from the next. */
+  at: number;
+  /** What it went down on, which its click lands on, in or around. */
+  target: Element;
+  /** Released, waiting for its click. */
+  up: boolean;
+};
+
 type RoutineHistoryProps = {
   records: readonly HistoryRecord[];
   isPending: boolean;
@@ -235,52 +246,78 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
      */
     seen: {} as Record<string, true>,
     /**
-     * A press in the list, from its pointer going down (`at`) until the
-     * click after its release (`up`) lands.
+     * Presses in the list, one per pointer, from going down until the click
+     * after their release (`up`) lands.
      */
-    press: undefined as
-      | { pointer: number; at: number; up: boolean }
-      | undefined,
+    presses: [] as Press[],
   });
-  // A press holds the runs the list shows until its click lands, so no row
-  // moves under the pointer between the two. A touch's click comes a moment
+  // Presses hold the runs the list shows until their clicks land, so no row
+  // moves under a pointer between the two. A touch's click comes a moment
   // after its release; a release no click follows lets go after a while.
   const records = createMemo<readonly HistoryRecord[]>(
-    (held) => (state.press ? held : props.records),
+    (held) => (state.presses.length ? held : props.records),
     props.records
   );
-  const release = () => setState('press', undefined);
+  const endPress = (pointer: number, at: number) =>
+    setState('presses', (presses) =>
+      presses.filter((press) => press.pointer !== pointer || press.at !== at)
+    );
+  const awaitClick = (press: Press) => {
+    setState('presses', (each) => each.pointer === press.pointer, 'up', true);
+    setTimeout(() => endPress(press.pointer, press.at), CLICK_WAIT_MS);
+  };
   const hold = (event: PointerEvent) => {
-    if (event.button > 0) return;
-    setState('press', {
+    if (event.button > 0 || !(event.target instanceof Element)) return;
+    const press: Press = {
       pointer: event.pointerId,
       at: event.timeStamp,
+      target: event.target,
       up: false,
-    });
+    };
+    setState('presses', (presses) => [
+      ...presses.filter((each) => each.pointer !== press.pointer),
+      press,
+    ]);
   };
   const pressEnded = (event: PointerEvent) => {
-    const press = state.press;
-    if (!press || press.pointer !== event.pointerId) return;
-    if (event.type === 'pointercancel') return release();
-    const at = press.at;
-    setState('press', 'up', true);
-    setTimeout(() => {
-      if (state.press?.at === at) release();
-    }, CLICK_WAIT_MS);
+    const press = state.presses.find(
+      (each) => each.pointer === event.pointerId
+    );
+    if (!press) return;
+    if (event.type === 'pointercancel')
+      return endPress(press.pointer, press.at);
+    if (!press.up) awaitClick(press);
   };
-  // Window listeners hear a click after the list's own handlers have.
-  const clicked = () => {
-    if (state.press?.up) release();
+  // A pointer's click ends the released presses it lands with: on the element
+  // a press went down on, inside it, or around it (where a press dragged off
+  // its row ends). Window listeners hear it after the list's own handlers.
+  const clicked = (event: MouseEvent) => {
+    const target = event.target;
+    if (event.detail === 0 || !(target instanceof Node)) return;
+    setState('presses', (presses) =>
+      presses.filter(
+        (press) =>
+          !press.up ||
+          !(press.target.contains(target) || target.contains(press.target))
+      )
+    );
   };
+  // A context menu can take a press's release and click with it.
+  const menuOpened = () => {
+    for (const press of state.presses) if (!press.up) awaitClick(press);
+  };
+  const blurred = () => setState('presses', []);
   window.addEventListener('pointerup', pressEnded);
   window.addEventListener('pointercancel', pressEnded);
   window.addEventListener('click', clicked);
-  window.addEventListener('blur', release);
+  window.addEventListener('contextmenu', menuOpened);
+  window.addEventListener('blur', blurred);
   onCleanup(() => {
     window.removeEventListener('pointerup', pressEnded);
     window.removeEventListener('pointercancel', pressEnded);
     window.removeEventListener('click', clicked);
-    window.removeEventListener('blur', release);
+    window.removeEventListener('contextmenu', menuOpened);
+    window.removeEventListener('blur', blurred);
   });
   const chooseFilter = (filter: RunFilter) =>
     setState({ filter, visible: PAGE_SIZE, focusedId: undefined });
