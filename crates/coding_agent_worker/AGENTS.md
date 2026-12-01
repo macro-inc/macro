@@ -289,6 +289,11 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - MCP server selection is supplied by `agent_harness` when the session binds;
   native launch forwards that list, with credentials refreshed on launch/resume.
 
+`macrod enroll` also records the enrollment's `deployment.runtime_bucket_url`
+in `/var/lib/macrod/runtime-bucket-url` (root's, one line, no trailing slash;
+removed when the enrollment names none): the one origin the agent runtime
+updater (`nix/macro-box/files/agent-runtime-update`) downloads bundles from.
+
 Macro computers replace the managed `/workspace` placeholder with their configured
 workspace on session start. The enrollment deployment's egress URL is
 stored as `[macro].egress_url`; computer sessions route first-party MCP and
