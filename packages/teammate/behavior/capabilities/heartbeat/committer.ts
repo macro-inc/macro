@@ -1,0 +1,181 @@
+/**
+ * The one committer: everything the library writes to the agent's
+ * repository (job digests now, sessions later) reaches `main` through it,
+ * in batches, so the history reads as a work log and pushes stay well
+ * inside agent_git's per-repo budget. It asks for a commit with `soon`, and
+ * the commit itself is the heartbeat's (`commit` in `commit.ts`), under the
+ * same git lock as every other commit and landing, so there is still one
+ * thing at a time touching git.
+ *
+ * Pacing: an urgent change (a job created, blocked, reporting or ending)
+ * commits within `settle` of the first ask, once at least `gap` has passed
+ * since the last commit; anything else waits for the next `idle` beat.
+ * Asks that arrive while one waits or runs join the next batch.
+ */
+import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { CommitResult } from './commit.ts';
+
+/** Why the library wants a commit: what changed, and for which job. */
+export type Change = {
+  /** What happened, a few words: `created`, `blocked`, `reported`, `done`. */
+  readonly what: string;
+  /** The job's label, when it is about a job. */
+  readonly job?: string;
+  /** Commit at the next free slot, not the next beat. */
+  readonly urgent: boolean;
+};
+
+export const pacing = {
+  /** How long the first urgent ask waits for others to join it. */
+  settle: Temporal.Duration.from({ seconds: 2 }),
+  /** The least time between two commits: at most 6 pushes a minute, against agent_git's 30. */
+  gap: Temporal.Duration.from({ seconds: 10 }),
+  /** How long a change that isn't urgent waits. */
+  idle: Temporal.Duration.from({ seconds: 60 }),
+} as const;
+
+export type Pacing = {
+  readonly settle: Temporal.Duration;
+  readonly gap: Temporal.Duration;
+  readonly idle: Temporal.Duration;
+};
+
+/** How long to wait before committing what is pending, from when it was first asked for and the last commit. */
+export const waitFor = (
+  {
+    firstAsked,
+    urgent,
+    lastCommit,
+    now,
+  }: {
+    readonly firstAsked: Temporal.Instant;
+    readonly urgent: boolean;
+    readonly lastCommit: Temporal.Instant | undefined;
+    readonly now: Temporal.Instant;
+  },
+  { settle, gap, idle }: Pacing = pacing
+): Temporal.Duration => {
+  const due = firstAsked.add(urgent ? settle : idle);
+  const allowed = lastCommit === undefined ? due : lastCommit.add(gap);
+  const at = Temporal.Instant.compare(due, allowed) >= 0 ? due : allowed;
+  const left = at.since(now);
+  return left.sign < 0 ? Temporal.Duration.from({ seconds: 0 }) : left;
+};
+
+const quoted = (label: string): string =>
+  JSON.stringify(label.length > 60 ? `${label.slice(0, 57)}...` : label);
+
+/** One commit's message for a batch: what happened to which job, in plain words. */
+export const batchMessage = (changes: readonly Change[]): string => {
+  const [only] = changes;
+  if (changes.length === 1 && only !== undefined)
+    return only.job === undefined
+      ? `teammate: ${only.what}`
+      : `teammate: job ${quoted(only.job)} ${only.what}`;
+  const jobs = new Set(
+    changes.flatMap(({ job }) => (job === undefined ? [] : [job]))
+  );
+  const [one] = jobs;
+  if (
+    jobs.size === 1 &&
+    one !== undefined &&
+    changes.every(({ job }) => job !== undefined)
+  ) {
+    const whats = [...new Set(changes.map(({ what }) => what))].join(', ');
+    return `teammate: job ${quoted(one)} ${whats}`;
+  }
+  const about =
+    jobs.size === 0 ? '' : ` (${jobs.size} job${jobs.size === 1 ? '' : 's'})`;
+  return `teammate: ${changes.length} updates${about}`;
+};
+
+export type Committer = {
+  /** Asks for a commit of what changed. Never throws; the commit happens later. */
+  readonly soon: (change: Change) => void;
+  /** Commits what is pending now, e.g. before a restart. */
+  readonly flush: () => Promise<CommitResult | undefined>;
+};
+
+export const committer = ({
+  commit,
+  clock,
+  log,
+  pace = pacing,
+}: {
+  /** The heartbeat's commit, under the git lock, with this message. */
+  readonly commit: (message: string) => Promise<CommitResult>;
+  readonly clock: Pick<Clock, 'now' | 'sleep'>;
+  readonly log: (line: string) => void;
+  readonly pace?: Pacing;
+}): Committer => {
+  let pending: Change[] = [];
+  let firstAsked: Temporal.Instant | undefined;
+  let lastCommit: Temporal.Instant | undefined;
+  /** When the commit now waited for will run; a sooner ask replaces it. */
+  let target: Temporal.Instant | undefined;
+  let running: Promise<CommitResult | undefined> = Promise.resolve(undefined);
+
+  /** Commits the pending batch after whatever commit is running. */
+  const run = (): Promise<CommitResult | undefined> => {
+    running = running.then(async () => {
+      const batch = pending;
+      pending = [];
+      firstAsked = undefined;
+      if (batch.length === 0) return undefined;
+      try {
+        const result = await commit(batchMessage(batch));
+        lastCommit = clock.now();
+        // A push refused (rate, race, no network) stays committed locally,
+        // and the next batch pushes it.
+        if (result !== 'pushed' && result !== 'clean' && result !== 'committed')
+          log(`committer: ${result}; the next batch retries`);
+        return result;
+      } catch (error) {
+        // The changes are still in the tree: ask again so they aren't stranded.
+        pending = [...batch, ...pending];
+        firstAsked ??= clock.now();
+        log(`committer: failed: ${String(error)}`);
+        return undefined;
+      }
+    });
+    return running;
+  };
+
+  const schedule = (): void => {
+    if (firstAsked === undefined) return;
+    const now = clock.now();
+    const at = now.add(
+      waitFor(
+        {
+          firstAsked,
+          urgent: pending.some(({ urgent }) => urgent),
+          lastCommit,
+          now,
+        },
+        pace
+      )
+    );
+    // One already waits for as soon or sooner: it takes this change too.
+    if (target !== undefined && Temporal.Instant.compare(target, at) <= 0)
+      return;
+    target = at;
+    const mine = at;
+    void clock.sleep(at.since(now).total('milliseconds')).then(async () => {
+      // A sooner ask replaced this wait, and its commit took the batch.
+      if (target !== mine) return;
+      target = undefined;
+      await run();
+      // What arrived while committing goes in the next batch.
+      schedule();
+    });
+  };
+
+  return {
+    soon: (change) => {
+      pending.push(change);
+      firstAsked ??= clock.now();
+      schedule();
+    },
+    flush: () => run(),
+  };
+};
