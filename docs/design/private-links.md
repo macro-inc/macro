@@ -20,18 +20,31 @@ opening it never counts the public link.
   (22 random alphanumerics), `entity_type`, `entity_id`, `path` (the in-app path
   that shows it, relative to `/app`), `created_by`. Unique on
   `(entity_type, entity_id, path)`, so copying the same link again returns the
-  same token. The row grants nothing.
-- **Create** (`POST /private-links`, document storage): the caller must be able
-  to see the item. The path must be an in-app path naming the item's id.
+  same token; at most 200 links per item. The row grants nothing.
+- **Path**: an in-app path with a segment equal to the item's id. Its query
+  keeps only keys that say where on the page to open (a message, comment, PDF
+  position, database row, a pane's `s0.*` view state); anything that starts
+  something (`join_call`) is dropped. The web app checks the path against the
+  agent-navigable route table again before opening it.
+- **Create** (`POST /private-links`, document storage): the caller must be
+  someone the link would open for. A public link isn't enough, since the same
+  item shares one token and making it would tell an outsider which item a
+  token points at.
 - **Open** (`GET /private-links/{token}`): returns `{ path }` only when
-  `entity_access`'s `has_access_beyond_public_link` says the viewer can see the
-  item without the public link. Otherwise 404, identical for an unknown token.
-- **Access beyond a public link** (`crates/entity_access`): reuses the existing
-  checks. The viewer's level and the signed-out (public link) level come from
-  `get_access_level`; a level above the public link's, or any level when there
-  is no public link, comes from somewhere else. When the two are equal, only an
-  `entity_access` grant on one of the viewer's sources (user, team, channel)
-  proves another path; without one the answer is no.
+  `entity_access`'s `has_access_beyond_public_link` says yes. Otherwise 404,
+  identical for an unknown token, and any refusal from the access check reads
+  the same.
+- **Access without link shares** (`crates/entity_access`): reuses
+  `get_access_level` and the `entity_access` grants table. For kinds a public or
+  team link share can open, directly or through a parent (documents and tasks,
+  chats, folders, calls, agent sessions, task projects, email threads, forms,
+  databases), only an `entity_access` grant on one of the viewer's sources
+  (user, team, channel, which also carries owners, shares, team and channel
+  shares and project membership) counts. Kinds with no link to share
+  (channels, calendar events, CRM records and pipelines, routines) need only a
+  level. It never compares with the signed-out level, because inherited link
+  access (an agent session from a public call, an attachment from a public
+  document) applies only to signed-in users.
 - **Web app**: `/app/l/<token>` resolves the token once the viewer is signed in,
   checks the path against the agent-navigable route table (no side-effect pages),
   and replaces itself with the item's page. Without access it shows a generic
@@ -52,9 +65,12 @@ pins that.
 
 ## Limits
 
-- An item whose only non-public path isn't an `entity_access` grant at the same
-  level as its public link (a team link share on a publicly linked item, an
-  email attachment reached through its thread) answers no; the person can still
-  use the ordinary URL.
+- Access that comes only from a team link share ("anyone on the team with the
+  link") or from a parent without a grant of its own (an email attachment
+  reached through its thread, a session reached through its call) doesn't open
+  a private link; the person can still use the ordinary URL.
+- A path names the item's id but isn't tied to its type, so a link can open
+  another page that shows the item (a task inside its project). That page runs
+  its own access check.
 - The no-access page has no Request access button yet: the viewer asks whoever
   shared the link. A request made through the token would be a follow-up.

@@ -8,7 +8,8 @@ fn paths_to_the_item_are_accepted() {
     for path in [
         "/md/0190f5a4-0000-7000-8000-000000000001",
         "/task/0190f5a4-0000-7000-8000-000000000001",
-        "/channel/0190f5a4-0000-7000-8000-000000000001?message=m1&thread=t1",
+        "/channel/0190f5a4-0000-7000-8000-000000000001?channel_message_id=m1&channel_thread_id=t1",
+        "/channel/0190f5a4-0000-7000-8000-000000000001?s0.channels.messageId=m1",
         "/projects/0190f5a4-0000-7000-8000-000000000001/tasks",
     ] {
         assert_eq!(
@@ -64,4 +65,29 @@ fn malformed_tokens_are_not_found() {
     for token in ["", "short", "abcdefghijklmnopqrstu!", "abcdefghijklmnopqrstuvw"] {
         assert!(PrivateLinkToken::from_str(token).is_err(), "{token}");
     }
+}
+
+#[test]
+fn only_location_keys_stay_in_the_query() {
+    let path = AppPath::parse(
+        "/channel/0190f5a4-0000-7000-8000-000000000001?join_call=1&channel_message_id=m1&referral_code=r&open_call_tab",
+        DOCUMENT_ID,
+    )
+    .expect("path");
+
+    assert_eq!(
+        path.as_str(),
+        "/channel/0190f5a4-0000-7000-8000-000000000001?channel_message_id=m1"
+    );
+}
+
+#[test]
+fn a_query_with_nothing_to_keep_is_dropped() {
+    let path = AppPath::parse(
+        "/md/0190f5a4-0000-7000-8000-000000000001?join_call=1",
+        DOCUMENT_ID,
+    )
+    .expect("path");
+
+    assert_eq!(path.as_str(), "/md/0190f5a4-0000-7000-8000-000000000001");
 }

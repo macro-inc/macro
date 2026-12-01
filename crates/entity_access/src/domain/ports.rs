@@ -1077,13 +1077,12 @@ pub trait SourceGrantRepository: Clone + Send + Sync + 'static {
 }
 
 /// Access a signed-in user holds through Macro's own permissions (ownership,
-/// shares, teams, channels, projects) rather than through a public link that
-/// lets anyone with the link in.
+/// shares, team and channel shares, projects, channel membership) rather than
+/// through a link share that lets anyone with the link in.
 pub trait AccessBeyondPublicLink: Clone + Send + Sync + 'static {
-    /// Whether the user could still see the entity if its public link were
-    /// turned off. Answers `false` when in doubt: when the user's level equals
-    /// the public link's and no grant of theirs proves another path, the public
-    /// link may be all they have.
+    /// Whether the user could still see the entity if every link share were
+    /// turned off. For kinds a link can open, only a grant to one of the
+    /// user's sources counts, so it answers `false` when unsure.
     fn has_access_beyond_public_link(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,

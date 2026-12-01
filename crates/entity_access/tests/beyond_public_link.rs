@@ -1,6 +1,7 @@
-//! Access beyond a public link, over the documents fixture: a private link
-//! opens only for people the public link is not the only way in for, and
-//! public links themselves keep working exactly as before.
+//! Access beyond link shares, over the documents fixture: a private link
+//! opens only through grants (owner, share, team, channel, project), never
+//! through a public or team link share, and those link shares themselves keep
+//! working exactly as before.
 
 use entity_access::{
     domain::{
@@ -21,6 +22,7 @@ const EDIT_GRANT_AND_PUBLIC_VIEW: &str = "d0000000-0000-0000-0000-000000000003";
 const PUBLIC_COMMENT_ONLY: &str = "d0000000-0000-0000-0000-000000000004";
 const TEAMMATE_TEAM_LINK: &str = "d0000000-0000-0000-0000-000000000005";
 const OTHER_TEAM_LINK: &str = "d0000000-0000-0000-0000-000000000006";
+const ATTACHMENT_ON_PUBLIC_PARENT: &str = "d0000000-0000-0000-0000-000000000017";
 const VIEW_GRANT: &str = "d0000000-0000-0000-0000-000000000002";
 const NOTHING: &str = "d0000000-0000-0000-0000-000000000025";
 const PUBLIC_AND_GRANTED: &str = "d0000000-0000-0000-0000-000000000030";
@@ -42,7 +44,8 @@ async fn only_macro_permissions_count_beyond_a_public_link(pool: PgPool) {
     let cases = [
         (VIEWER, EDIT_GRANT_AND_PUBLIC_VIEW, true),
         (VIEWER, VIEW_GRANT, true),
-        (VIEWER, TEAMMATE_TEAM_LINK, true),
+        (VIEWER, TEAMMATE_TEAM_LINK, false),
+        (VIEWER, ATTACHMENT_ON_PUBLIC_PARENT, false),
         (VIEWER, PUBLIC_AND_GRANTED, true),
         (VIEWER, PUBLIC_AND_TEAM_GRANTED, true),
         (VIEWER, PUBLIC_COMMENT_ONLY, false),
@@ -62,8 +65,8 @@ async fn only_macro_permissions_count_beyond_a_public_link(pool: PgPool) {
     }
 }
 
-/// Public links are untouched: anyone, signed in or not, still gets what the
-/// link grants through the ordinary access check.
+/// Link shares are untouched: anyone (or, for a team link, any teammate)
+/// still gets what the link grants through the ordinary access check.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
@@ -74,12 +77,14 @@ async fn only_macro_permissions_count_beyond_a_public_link(pool: PgPool) {
 async fn public_links_still_open_for_anyone(pool: PgPool) {
     let service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
     let outsider = user(OUTSIDER);
+    let viewer = user(VIEWER);
     let cases = [
         (None, PUBLIC_COMMENT_ONLY, Some(AccessLevel::Comment)),
         (Some(&outsider.0), PUBLIC_COMMENT_ONLY, Some(AccessLevel::Comment)),
         (None, EDIT_GRANT_AND_PUBLIC_VIEW, Some(AccessLevel::View)),
         (Some(&outsider.0), EDIT_GRANT_AND_PUBLIC_VIEW, Some(AccessLevel::View)),
         (Some(&outsider.0), PUBLIC_AND_GRANTED, Some(AccessLevel::View)),
+        (Some(&viewer.0), TEAMMATE_TEAM_LINK, Some(AccessLevel::Edit)),
         (None, VIEW_GRANT, None),
     ];
 

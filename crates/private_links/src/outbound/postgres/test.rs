@@ -29,10 +29,10 @@ async fn a_stored_link_is_found_by_its_token(pool: PgPool) {
     let repo = PgPrivateLinkRepository::new(pool);
     let new = link("/md/0190f5a4-0000-7000-8000-000000000001");
 
-    let token = repo.get_or_create(&new).await.expect("stored");
-    let found = repo.find(&token).await.expect("read");
+    let token = repo.insert(&new).await.expect("stored");
+    let found = repo.find(&new.token).await.expect("read");
 
-    assert_eq!(token, new.token);
+    assert_eq!(token, Some(new.token.clone()));
     assert_eq!(found, Some(new.target));
 }
 
@@ -43,12 +43,21 @@ async fn the_same_target_keeps_its_first_token(pool: PgPool) {
     let again = link("/md/0190f5a4-0000-7000-8000-000000000001");
     let other_path = link("/task/0190f5a4-0000-7000-8000-000000000001");
 
-    let first_token = repo.get_or_create(&first).await.expect("stored");
-    let again_token = repo.get_or_create(&again).await.expect("stored");
-    let other_token = repo.get_or_create(&other_path).await.expect("stored");
+    repo.insert(&first).await.expect("stored");
+    let again_insert = repo.insert(&again).await.expect("no conflict error");
+    repo.insert(&other_path).await.expect("stored");
 
-    assert_eq!(first_token, again_token);
-    assert_ne!(first_token, other_token);
+    assert_eq!(again_insert, None);
+    assert_eq!(
+        repo.find_token(&again.target).await.expect("read"),
+        Some(first.token)
+    );
+    assert_eq!(
+        repo.count_for_item(EntityType::Document, DOCUMENT_ID)
+            .await
+            .expect("count"),
+        2
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -1,4 +1,4 @@
-use super::PrivateLinkService;
+use super::{MAX_LINKS_PER_ITEM, PrivateLinkService};
 use crate::domain::{
     models::{
         CreatePrivateLink, NewPrivateLink, PrivateLinkError, PrivateLinkTarget, PrivateLinkToken,
@@ -22,16 +22,42 @@ fn user(email: &str) -> MacroUserIdStr<'static> {
 struct MemoryLinks(Arc<Mutex<Vec<(PrivateLinkToken, PrivateLinkTarget)>>>);
 
 impl PrivateLinkRepository for MemoryLinks {
-    async fn get_or_create(
+    async fn find_token(
+        &self,
+        target: &PrivateLinkTarget,
+    ) -> Result<Option<PrivateLinkToken>, PrivateLinkError> {
+        let links = self.0.lock().expect("lock");
+        Ok(links
+            .iter()
+            .find(|(_, stored)| stored == target)
+            .map(|(token, _)| token.clone()))
+    }
+
+    async fn count_for_item(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<u64, PrivateLinkError> {
+        let links = self.0.lock().expect("lock");
+        let count = links
+            .iter()
+            .filter(|(_, target)| {
+                target.entity_type == entity_type && target.entity_id == entity_id
+            })
+            .count();
+        Ok(u64::try_from(count).expect("count fits"))
+    }
+
+    async fn insert(
         &self,
         link: &NewPrivateLink,
-    ) -> Result<PrivateLinkToken, PrivateLinkError> {
+    ) -> Result<Option<PrivateLinkToken>, PrivateLinkError> {
         let mut links = self.0.lock().expect("lock");
-        if let Some((token, _)) = links.iter().find(|(_, target)| *target == link.target) {
-            return Ok(token.clone());
+        if links.iter().any(|(_, target)| *target == link.target) {
+            return Ok(None);
         }
         links.push((link.token.clone(), link.target.clone()));
-        Ok(link.token.clone())
+        Ok(Some(link.token.clone()))
     }
 
     async fn find(
@@ -46,25 +72,15 @@ impl PrivateLinkRepository for MemoryLinks {
     }
 }
 
-/// Who sees the document, and how.
+/// Who can see the document without its public link; everyone else can see
+/// it only through that link.
 #[derive(Clone)]
 struct Grants {
     /// People who can see it through Macro's own permissions.
     members: Vec<MacroUserIdStr<'static>>,
-    /// Whether its public link lets anyone in.
-    public: bool,
 }
 
 impl ItemAccess for Grants {
-    async fn can_view(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        _: &str,
-        _: EntityType,
-    ) -> Result<bool, AccessError> {
-        Ok(self.public || self.members.contains(user))
-    }
-
     async fn has_access_beyond_public_link(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -75,12 +91,11 @@ impl ItemAccess for Grants {
     }
 }
 
-fn service(public: bool) -> PrivateLinkService<MemoryLinks, Grants> {
+fn service() -> PrivateLinkService<MemoryLinks, Grants> {
     PrivateLinkService::new(
         MemoryLinks::default(),
         Grants {
             members: vec![user("owner@test.example"), user("teammate@test.example")],
-            public,
         },
     )
 }
@@ -95,7 +110,7 @@ fn request(path: &str) -> CreatePrivateLink {
 
 #[tokio::test]
 async fn a_member_opens_a_link_another_member_made() {
-    let service = service(false);
+    let service = service();
     let token = service
         .create(user("owner@test.example"), request(DOCUMENT_PATH))
         .await
@@ -111,7 +126,7 @@ async fn a_member_opens_a_link_another_member_made() {
 
 #[tokio::test]
 async fn someone_without_access_gets_what_a_missing_link_gets() {
-    let service = service(false);
+    let service = service();
     let token = service
         .create(user("owner@test.example"), request(DOCUMENT_PATH))
         .await
@@ -130,7 +145,7 @@ async fn someone_without_access_gets_what_a_missing_link_gets() {
 
 #[tokio::test]
 async fn a_public_link_does_not_open_a_private_link() {
-    let service = service(true);
+    let service = service();
     let token = service
         .create(user("owner@test.example"), request(DOCUMENT_PATH))
         .await
@@ -145,7 +160,7 @@ async fn a_public_link_does_not_open_a_private_link() {
 
 #[tokio::test]
 async fn the_same_item_and_path_get_the_same_token() {
-    let service = service(false);
+    let service = service();
 
     let first = service
         .create(user("owner@test.example"), request(DOCUMENT_PATH))
@@ -160,8 +175,10 @@ async fn the_same_item_and_path_get_the_same_token() {
 }
 
 #[tokio::test]
-async fn only_someone_who_can_see_the_item_can_link_to_it() {
-    let service = service(false);
+async fn only_someone_the_link_would_open_for_can_make_it() {
+    // An outsider can see the document through its public link, but making
+    // its link would tell them which item that token points at.
+    let service = service();
 
     let result = service
         .create(user("outsider@test.example"), request(DOCUMENT_PATH))
@@ -172,7 +189,7 @@ async fn only_someone_who_can_see_the_item_can_link_to_it() {
 
 #[tokio::test]
 async fn a_path_to_another_page_is_refused() {
-    let service = service(false);
+    let service = service();
 
     let result = service
         .create(
@@ -186,7 +203,7 @@ async fn a_path_to_another_page_is_refused() {
 
 #[tokio::test]
 async fn kinds_without_their_own_access_check_are_refused() {
-    let service = service(false);
+    let service = service();
 
     let result = service
         .create(
@@ -200,4 +217,28 @@ async fn kinds_without_their_own_access_check_are_refused() {
         .await;
 
     assert!(matches!(result, Err(PrivateLinkError::BadRequest(_))));
+}
+
+#[tokio::test]
+async fn an_item_has_a_bounded_number_of_links() {
+    let service = service();
+    for message in 0..MAX_LINKS_PER_ITEM {
+        service
+            .create(
+                user("owner@test.example"),
+                request(&format!("{DOCUMENT_PATH}?comment_id={message}")),
+            )
+            .await
+            .expect("created");
+    }
+
+    let over = service
+        .create(user("owner@test.example"), request(&format!("{DOCUMENT_PATH}?comment_id=over")))
+        .await;
+    let existing = service
+        .create(user("owner@test.example"), request(&format!("{DOCUMENT_PATH}?comment_id=0")))
+        .await;
+
+    assert!(matches!(over, Err(PrivateLinkError::BadRequest(_))));
+    assert!(existing.is_ok());
 }

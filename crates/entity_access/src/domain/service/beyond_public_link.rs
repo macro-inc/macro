@@ -1,7 +1,7 @@
-//! Access that does not depend on an entity's public link.
+//! Access that does not depend on any link share.
 
 use crate::domain::{
-    models::{AccessError, AccessLevel, EntityType},
+    models::{AccessError, EntityType},
     ports::{AccessBeyondPublicLink, AccessRepository, EntityAccessService, SourceGrantRepository},
     service::EntityAccessServiceImpl,
 };
@@ -9,33 +9,39 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use tracing::Level;
 use uuid::Uuid;
 
-/// What the two access levels alone settle about access beyond a public link.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum LevelsVerdict {
-    /// The user has no access at all.
-    NoAccess,
-    /// Some path other than the public link gives the user their level: there
-    /// is no public link, or the user's level is above it.
-    BeyondPublicLink,
-    /// The public link alone gives the user's level; only a grant of the
-    /// user's own can show another path.
-    NeedsGrant,
-}
-
-/// The access levels' verdict. The user's level is the highest of every path
-/// they have, the public link included, so a level above the link's comes
-/// from somewhere else.
-pub(crate) fn levels_verdict(
-    user_level: Option<AccessLevel>,
-    public_level: Option<AccessLevel>,
-) -> LevelsVerdict {
-    let Some(user_level) = user_level else {
-        return LevelsVerdict::NoAccess;
-    };
-
-    match public_level {
-        Some(public_level) if user_level <= public_level => LevelsVerdict::NeedsGrant,
-        _ => LevelsVerdict::BeyondPublicLink,
+/// Whether some of a kind's access can come from a link share: its own
+/// (`SharePermission.linkShare`, public or team) or one it inherits (an agent
+/// session from its call, an attachment from the document it hangs on, a
+/// database from a form). For these kinds only a grant to one of the user's
+/// sources proves access the link isn't needed for. The other kinds have no
+/// link to share, so any access is Macro's own.
+fn reachable_through_a_link(entity_type: EntityType) -> bool {
+    match entity_type {
+        EntityType::Document
+        | EntityType::Chat
+        | EntityType::Project
+        | EntityType::Call
+        | EntityType::AgentSession
+        | EntityType::Initiative
+        | EntityType::EmailThread
+        | EntityType::Form
+        | EntityType::Database
+        | EntityType::DatabaseRow
+        | EntityType::ExternalChat
+        | EntityType::ForeignEntity
+        | EntityType::StaticFile
+        | EntityType::Skill
+        | EntityType::ChannelMessage => true,
+        EntityType::Channel
+        | EntityType::CalendarEvent
+        | EntityType::CrmCompany
+        | EntityType::CrmContact
+        | EntityType::CrmPipeline
+        | EntityType::ScheduledAction
+        | EntityType::Reminder
+        | EntityType::Harness
+        | EntityType::Team
+        | EntityType::User => false,
     }
 }
 
@@ -56,25 +62,17 @@ where
         if user_level.is_none() {
             return Ok(false);
         }
-
-        // A signed-out viewer reaches exactly what the public link opens.
-        let public_level = self.get_access_level(None, entity_id, entity_type).await?;
-
-        match levels_verdict(user_level, public_level) {
-            LevelsVerdict::NoAccess => Ok(false),
-            LevelsVerdict::BeyondPublicLink => Ok(true),
-            LevelsVerdict::NeedsGrant => {
-                // Ids that are not UUIDs can hold no grant.
-                let Ok(entity_uuid) = Uuid::parse_str(entity_id) else {
-                    return Ok(false);
-                };
-                self.repo
-                    .has_source_grant(&entity_uuid, entity_type, user_id)
-                    .await
-            }
+        if !reachable_through_a_link(entity_type) {
+            return Ok(true);
         }
+
+        // Owners, shares, team and channel shares and project membership are
+        // all `entity_access` grants. Ids that are not UUIDs hold none.
+        let Ok(entity_uuid) = Uuid::parse_str(entity_id) else {
+            return Ok(false);
+        };
+        self.repo
+            .has_source_grant(&entity_uuid, entity_type, user_id)
+            .await
     }
 }
-
-#[cfg(test)]
-mod test;

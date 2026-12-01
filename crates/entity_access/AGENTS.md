@@ -112,9 +112,11 @@ the entity-access domain service.
   of `get_document_access`; change both together (`document_access/test.rs`
   compares their answers).
 - `AccessBeyondPublicLink::has_access_beyond_public_link` (private links) is
-  access a public link isn't needed for: the user's level when there is no
-  public link or it is above the link's, else an `entity_access` grant on one of
-  the user's sources (`SourceGrantRepository`). It answers `false` when unsure;
+  access without any link share: for kinds a public or team link can open,
+  directly or through a parent (`reachable_through_a_link`), only an
+  `entity_access` grant on one of the user's sources counts
+  (`SourceGrantRepository`); other kinds need just a level. Never compare with
+  the signed-out level: inherited link access applies only to signed-in users.
   `tests/beyond_public_link.rs` also pins that public links still open for anyone.
 - `EntityAccessServiceImpl::for_one_query` gives a service for one read-only
   request: `get_entity_permissions` and `generate_document_view_access_receipts`

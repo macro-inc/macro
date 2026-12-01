@@ -27,18 +27,59 @@ fn internal(error: sqlx::Error) -> PrivateLinkError {
 
 impl PrivateLinkRepository for PgPrivateLinkRepository {
     #[tracing::instrument(err, skip_all)]
-    async fn get_or_create(
+    async fn find_token(
+        &self,
+        target: &PrivateLinkTarget,
+    ) -> Result<Option<PrivateLinkToken>, PrivateLinkError> {
+        let token = sqlx::query_scalar!(
+            r#"
+            SELECT token
+            FROM private_links
+            WHERE entity_type = $1 AND entity_id = $2 AND path = $3
+            "#,
+            target.entity_type.as_ref(),
+            target.entity_id,
+            target.path.as_str(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(internal)?;
+
+        token.as_deref().map(PrivateLinkToken::from_str).transpose()
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn count_for_item(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<u64, PrivateLinkError> {
+        let count = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*) AS "count!"
+            FROM private_links
+            WHERE entity_type = $1 AND entity_id = $2
+            "#,
+            entity_type.as_ref(),
+            entity_id,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(internal)?;
+
+        Ok(count.unsigned_abs())
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn insert(
         &self,
         link: &NewPrivateLink,
-    ) -> Result<PrivateLinkToken, PrivateLinkError> {
-        // The no-op update makes RETURNING hand back the existing row's token
-        // when the target already has a link.
+    ) -> Result<Option<PrivateLinkToken>, PrivateLinkError> {
         let token = sqlx::query_scalar!(
             r#"
             INSERT INTO private_links (token, entity_type, entity_id, path, created_by)
             VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (entity_type, entity_id, path)
-                DO UPDATE SET entity_type = EXCLUDED.entity_type
+            ON CONFLICT (entity_type, entity_id, path) DO NOTHING
             RETURNING token
             "#,
             link.token.as_str(),
@@ -47,11 +88,11 @@ impl PrivateLinkRepository for PgPrivateLinkRepository {
             link.target.path.as_str(),
             link.created_by.0.as_ref(),
         )
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
         .map_err(internal)?;
 
-        PrivateLinkToken::from_str(&token)
+        token.as_deref().map(PrivateLinkToken::from_str).transpose()
     }
 
     #[tracing::instrument(err, skip_all)]

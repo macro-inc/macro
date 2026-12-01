@@ -5,15 +5,52 @@ use nom::{
     IResult, Parser,
     bytes::complete::{tag, take_while, take_while1},
     combinator::{all_consuming, opt},
-    multi::many1,
+    multi::{many1, separated_list1},
     sequence::preceded,
 };
 
 /// Longest path accepted, query included.
 const MAX_PATH_BYTES: usize = 2048;
 
+/// Query keys that say where on an item's page to open, which a link keeps.
+/// Every other key is dropped: some start something when a page opens
+/// (`join_call` joins a call), and none of them is a place.
+const LOCATION_KEYS: &[&str] = &[
+    // Documents and their comments.
+    "node_id",
+    "location",
+    "comment_id",
+    // Channel messages and threads.
+    "channel_message_id",
+    "channel_thread_id",
+    // Email messages.
+    "email_message_id",
+    // Call transcripts and chat.
+    "call_transcript_id",
+    "call_message_id",
+    // PDF positions and annotations.
+    "pdf_page_number",
+    "pdf_page_y",
+    "pdf_page_x",
+    "pdf_width",
+    "pdf_height",
+    "pdf_ann_id",
+    // Canvas viewports.
+    "canvas_x",
+    "canvas_y",
+    "canvas_scale",
+    // Database tables, views and rows.
+    "tableId",
+    "viewId",
+    "rowId",
+];
+
+/// The prefix of a pane's own view state (`s0.<namespace>.<field>`), which
+/// the router reads as where the pane is, never as an action.
+const PANE_SEARCH_PREFIX: &str = "s0.";
+
 /// A path inside the web app, relative to `/app`: `/md/<id>`,
-/// `/channel/<id>?message=<id>`. Only the app's own pages, and only one that
+/// `/channel/<id>?channel_message_id=<id>`. Only the app's own pages, and only one that
 /// names the linked item's id, so a link can't be pointed somewhere else. The
 /// web app checks it again against its route table before opening it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,7 +65,7 @@ impl AppPath {
             return Err(invalid);
         }
 
-        let (segments, _query) = all_consuming(path_parts)
+        let (segments, query) = all_consuming(path_parts)
             .parse(path)
             .map(|(_, parts)| parts)
             .map_err(|_| invalid)?;
@@ -50,7 +87,23 @@ impl AppPath {
             ));
         }
 
-        Ok(Self(path.to_owned()))
+        let segments_end = path.find('?').unwrap_or(path.len());
+        let mut kept = path[..segments_end].to_owned();
+        let location = query
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(key, _)| LOCATION_KEYS.contains(key) || key.starts_with(PANE_SEARCH_PREFIX))
+            .map(|(key, value)| match value {
+                Some(value) => format!("{key}={value}"),
+                None => key.to_owned(),
+            })
+            .collect::<Vec<_>>();
+        if !location.is_empty() {
+            kept.push('?');
+            kept.push_str(&location.join("&"));
+        }
+
+        Ok(Self(kept))
     }
 
     /// A stored path, which was checked when the link was made.
@@ -70,16 +123,25 @@ fn is_segment_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~' | '%')
 }
 
-/// Characters a query may hold; no `#`, so there is no fragment.
+/// Characters a query key or value may hold; no `#`, so there is no
+/// fragment, and no `&` or `=`, which separate them.
 fn is_query_char(c: char) -> bool {
-    c.is_ascii_graphic() && c != '#' && c != '\\'
+    c.is_ascii_graphic() && !matches!(c, '#' | '\\' | '&' | '=')
 }
 
-/// `/a/b?query`: one or more segments after slashes, then an optional query.
-fn path_parts(input: &str) -> IResult<&str, (Vec<&str>, Option<&str>)> {
+/// One `key` or `key=value` of a query.
+type QueryPair<'a> = (&'a str, Option<&'a str>);
+
+/// `/a/b?k=v&k2`: one or more segments after slashes, then an optional query
+/// of `&`-separated keys with optional values.
+fn path_parts(input: &str) -> IResult<&str, (Vec<&str>, Option<Vec<QueryPair<'_>>>)> {
+    let pair = (
+        take_while1(is_query_char),
+        opt(preceded(tag("="), take_while(is_query_char))),
+    );
     (
         many1(preceded(tag("/"), take_while1(is_segment_char))),
-        opt(preceded(tag("?"), take_while(is_query_char))),
+        opt(preceded(tag("?"), separated_list1(tag("&"), pair))),
     )
         .parse(input)
 }

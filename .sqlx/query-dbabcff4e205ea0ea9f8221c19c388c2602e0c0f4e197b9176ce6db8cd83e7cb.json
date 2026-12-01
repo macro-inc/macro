@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT token\n            FROM private_links\n            WHERE entity_type = $1 AND entity_id = $2 AND path = $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dbabcff4e205ea0ea9f8221c19c388c2602e0c0f4e197b9176ce6db8cd83e7cb"
+}

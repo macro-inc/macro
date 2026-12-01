@@ -85,7 +85,7 @@ pub struct CreatePrivateLink {
     /// Id of the item.
     pub entity_id: String,
     /// The in-app path that shows the item, relative to `/app` (such as
-    /// `/md/<id>` or `/channel/<id>?message=<id>`). It must name the item's id.
+    /// `/md/<id>` or `/channel/<id>?channel_message_id=<id>`). It must name the item's id.
     pub path: String,
 }
 

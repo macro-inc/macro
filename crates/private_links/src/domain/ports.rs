@@ -1,22 +1,31 @@
 //! Storage the private link service needs.
 
 use super::models::{NewPrivateLink, PrivateLinkError, PrivateLinkTarget, PrivateLinkToken};
-use entity_access::domain::{
-    models::AccessError,
-    ports::{AccessBeyondPublicLink, EntityAccessService},
-};
+use entity_access::domain::{models::AccessError, ports::AccessBeyondPublicLink};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::EntityType;
 use std::future::Future;
 
 /// Stored private links.
 pub trait PrivateLinkRepository: Clone + Send + Sync + 'static {
-    /// The token of the link for `link.target`, storing `link` when there is
-    /// none yet. Repeating a request returns the same token.
-    fn get_or_create(
+    /// The token of the stored link for `target`, if there is one.
+    fn find_token(
+        &self,
+        target: &PrivateLinkTarget,
+    ) -> impl Future<Output = Result<Option<PrivateLinkToken>, PrivateLinkError>> + Send;
+
+    /// How many links point at one item, whatever their paths.
+    fn count_for_item(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> impl Future<Output = Result<u64, PrivateLinkError>> + Send;
+
+    /// Store `link`; `None` when a link for its target was stored first.
+    fn insert(
         &self,
         link: &NewPrivateLink,
-    ) -> impl Future<Output = Result<PrivateLinkToken, PrivateLinkError>> + Send;
+    ) -> impl Future<Output = Result<Option<PrivateLinkToken>, PrivateLinkError>> + Send;
 
     /// What the link points at, if it exists.
     fn find(
@@ -25,18 +34,10 @@ pub trait PrivateLinkRepository: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<PrivateLinkTarget>, PrivateLinkError>> + Send;
 }
 
-/// The access checks private links rely on.
+/// The access check private links rely on: access through Macro's own
+/// permissions, never a link share; see [`AccessBeyondPublicLink`].
 pub trait ItemAccess: Clone + Send + Sync + 'static {
-    /// Whether the user can see the item at all, public link included.
-    fn can_view(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        entity_id: &str,
-        entity_type: EntityType,
-    ) -> impl Future<Output = Result<bool, AccessError>> + Send;
-
-    /// Whether the user can see the item through Macro's own permissions,
-    /// without its public link; see [`AccessBeyondPublicLink`].
+    /// Whether the user can see the item without any link share.
     fn has_access_beyond_public_link(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -47,20 +48,8 @@ pub trait ItemAccess: Clone + Send + Sync + 'static {
 
 impl<T> ItemAccess for T
 where
-    T: EntityAccessService + AccessBeyondPublicLink,
+    T: AccessBeyondPublicLink,
 {
-    async fn can_view(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        entity_id: &str,
-        entity_type: EntityType,
-    ) -> Result<bool, AccessError> {
-        let level =
-            EntityAccessService::get_access_level(self, Some(&user.0), entity_id, entity_type)
-                .await?;
-        Ok(level.is_some())
-    }
-
     async fn has_access_beyond_public_link(
         &self,
         user: &MacroUserIdStr<'static>,
