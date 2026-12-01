@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { useBlockId } from '@core/block';
 import { toast } from '@core/component/Toast/Toast';
 import { useCanEdit } from '@core/signal/permissions';
+import { useNavigate } from '@solidjs/router';
 import { Show } from 'solid-js';
 import { ArtifactSurface } from '../components/artifact-surface';
 import { SharedReadsBar } from '../components/shared-reads-bar';
@@ -13,6 +14,7 @@ import { useSharedReads, waitingCount } from '../queries/shared-reads';
 
 /** The page of the version and scene the block shows, in Macro's frame. */
 export function ArtifactView(props: { selection: ArtifactSelection }) {
+  const navigate = useNavigate();
   const blockId = useBlockId();
   const canEdit = useCanEdit();
   const artifact = useArtifact(() => blockId);
@@ -65,6 +67,11 @@ export function ArtifactView(props: { selection: ArtifactSelection }) {
           version={props.selection.version()}
           scene={props.selection.scene()}
           host="page"
+          onLinkOnly={() =>
+            navigate(`/artifact/${encodeURIComponent(blockId)}/public`, {
+              replace: true,
+            })
+          }
         />
       </div>
     </div>

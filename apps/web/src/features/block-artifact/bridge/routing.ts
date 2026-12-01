@@ -97,6 +97,14 @@ export function sharedPath(documentId: string, name: string): string {
 }
 
 /**
+ * `/artifacts/{id}/public/shared/{name}`: a shared read for a visitor, who
+ * proves the public link let them in with its content token in the body.
+ */
+export function visitorSharedPath(documentId: string, name: string): string {
+  return `/artifacts/${encodeURIComponent(documentId)}/public/shared/${encodeURIComponent(name)}`;
+}
+
+/**
  * Whether `path` is the stored answer of one of this artifact's shared reads:
  * exactly `/artifacts/{id}/shared/{name}`. Anything below a name (the owner's
  * preview of what approving would share) is not, so it never skips consent.

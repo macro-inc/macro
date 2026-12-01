@@ -22,6 +22,7 @@ function setup(overrides: Partial<BridgeDeps> = {}) {
     ownDatabaseId: () => undefined,
     hosts: { storage: 'https://gateway.test/dss' },
     credential: async () => 'credential-1',
+    visitorToken: () => 'visitor-token',
     renewCredential: async () => 'credential-2',
     consent,
     admit: () => true,
@@ -146,9 +147,51 @@ describe('createBridge', () => {
     const answer = await bridge.handle(message, false);
     expect(answer).toMatchObject({ shared: { ok: true } });
     expect(new Headers(sent[0]?.init.headers).get('authorization')).toBeNull();
+    expect(sent[0]?.url).toBe(
+      `https://gateway.test/dss/artifacts/${ARTIFACT}/public/shared/quotas`
+    );
+    expect(sent[0]?.init.method).toBe('POST');
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({
+      token: 'visitor-token',
+    });
+
+    // The page's own SDK call for a shared read goes the same way.
+    const viaSdk = await bridge.handle(
+      request('GET', `/artifacts/${ARTIFACT}/shared/quotas`),
+      false
+    );
+    expect(viaSdk).toMatchObject({ status: 200 });
+    expect(sent[1]?.url).toBe(
+      `https://gateway.test/dss/artifacts/${ARTIFACT}/public/shared/quotas`
+    );
 
     const refused = await bridge.handle(request('GET', '/documents'), false);
     expect(refusal(refused)).toMatchObject({ code: 'sign_in_required' });
+  });
+
+  it('sends a "Can use" own-database batch to the artifact as the page wrote it', async () => {
+    const database = '0190f5a0-0000-7000-8000-0000000000db';
+    const { bridge, sent } = setup({ ownDatabaseId: () => database });
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ ops: [], baseVersions: {} })
+    );
+    const batch = new ArrayBuffer(bytes.length);
+    new Uint8Array(batch).set(bytes);
+    const answer = await bridge.handle(
+      request('POST', `/databases/${database}/ops`, { body: batch }),
+      true
+    );
+    expect(answer).toMatchObject({ status: 200 });
+    expect(sent[0]?.url).toBe(
+      `https://gateway.test/dss/artifacts/${ARTIFACT}/database/ops`
+    );
+    expect(sent[0]?.init.method).toBe('POST');
+    expect(new Headers(sent[0]?.init.headers).get('content-type')).toBe(
+      'application/json'
+    );
+    expect(new TextDecoder().decode(sent[0]?.init.body as ArrayBuffer)).toBe(
+      '{"ops":[],"baseVersions":{}}'
+    );
   });
 
   it('types a shared read that waits for approval', async () => {

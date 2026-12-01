@@ -311,7 +311,23 @@ impl ArtifactDocuments for FakeDocuments {
             document_id: DOCUMENT.to_owned(),
             name: "Board".to_owned(),
             owner: self.0.lock().unwrap().owner.clone(),
+            trashed: false,
         }))
+    }
+
+    async fn granted_level(
+        &self,
+        _document_id: &str,
+        _user: &MacroUserIdStr<'static>,
+    ) -> Result<
+        Option<models_permissions::share_permission::access_level::AccessLevel>,
+        ArtifactError,
+    > {
+        unimplemented!("shared reads ask about no grants")
+    }
+
+    async fn turn_off_link(&self, _document_id: &str) -> Result<(), ArtifactError> {
+        unimplemented!("shared reads turn off no links")
     }
 }
 

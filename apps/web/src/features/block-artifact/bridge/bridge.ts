@@ -14,6 +14,7 @@ import {
   type ServiceHosts,
   sharedPath,
   type ViewerLevel,
+  visitorSharedPath,
 } from './routing';
 
 /** Why a request was refused, as the page's `macro.refusal(error)` reads it. */
@@ -75,6 +76,11 @@ export type BridgeDeps = {
   hosts: ServiceHosts;
   /** The current credential, renewed before it expires. */
   credential: () => Promise<string>;
+  /**
+   * A visitor's content token from the public link, which the visitor route
+   * for shared reads checks; `undefined` until the frame has one.
+   */
+  visitorToken: () => string | undefined;
   /** A new credential, after a 401. */
   renewCredential: () => Promise<string>;
   /** Whether the viewer lets the page act as them; asks when they have not. */
@@ -205,6 +211,27 @@ export function createBridge(deps: BridgeDeps) {
     return await attempt(await deps.renewCredential());
   };
 
+  /** A shared read for a visitor, who holds no credential. */
+  const visitorShared = async (name: string): Promise<Response> => {
+    const host = deps.hosts.storage;
+    const token = deps.visitorToken();
+    if (!host || !token) {
+      return new Response(null, { status: 401 });
+    }
+    return await send(
+      `${host}${visitorSharedPath(deps.documentId, name)}`,
+      {
+        method: 'POST',
+        headers: [
+          ['accept', 'application/json'],
+          ['content-type', 'application/json'],
+        ],
+        body: JSON.stringify({ token }),
+      },
+      false
+    );
+  };
+
   const request = async (
     message: PageRequestMessage,
     gesture: boolean,
@@ -240,15 +267,23 @@ export function createBridge(deps: BridgeDeps) {
         : undefined;
     let response: Response;
     try {
-      response = await send(
-        route.url,
-        {
-          method,
-          headers: headerPairs(message.headers, REQUEST_HEADERS),
-          body,
-        },
-        context.level !== undefined
-      );
+      // A visitor's shared read goes to the visitor route with their token.
+      const sharedName =
+        route.kind === 'shared' && context.level === undefined
+          ? decodeURIComponent(route.path.split('/').pop() ?? '')
+          : undefined;
+      response =
+        sharedName !== undefined
+          ? await visitorShared(sharedName)
+          : await send(
+              route.url,
+              {
+                method,
+                headers: headerPairs(message.headers, REQUEST_HEADERS),
+                body,
+              },
+              context.level !== undefined
+            );
     } catch {
       return refuseRequest(observe, id, 'unavailable', route.kind);
     }
@@ -294,11 +329,14 @@ export function createBridge(deps: BridgeDeps) {
     if (!host) return answer(refuse('unavailable'));
     let response: Response;
     try {
-      response = await send(
-        `${host}${sharedPath(deps.documentId, message.name)}`,
-        { method: 'GET', headers: [['accept', 'application/json']] },
-        deps.level() !== undefined
-      );
+      response =
+        deps.level() === undefined
+          ? await visitorShared(message.name)
+          : await send(
+              `${host}${sharedPath(deps.documentId, message.name)}`,
+              { method: 'GET', headers: [['accept', 'application/json']] },
+              true
+            );
     } catch {
       return answer(refuse('unavailable'));
     }
