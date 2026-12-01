@@ -8,6 +8,7 @@ import type { StepDraft } from './routine-steps';
 import {
   type RunOutcome,
   runDayKey,
+  runDays,
   runOutcome,
   stepAtPath,
 } from './step-history';
@@ -413,6 +414,43 @@ export function foldReach(
   let end = shown;
   while (continuesFold(records[end])) end += 1;
   return end;
+}
+
+/**
+ * Where a page of the first `shown` runs ends: one run further when it would
+ * stop on the first of three or more skips in a row, so the fold under that
+ * skip lists a run and shows its row.
+ */
+export function pageEnd(
+  records: readonly HistoryRecord[],
+  shown: number,
+  now = new Date()
+): number {
+  const last = records[shown - 1];
+  if (!last?.skipped) return shown;
+  const day = runDayKey(last, now);
+  const inRun = (record: HistoryRecord | undefined) =>
+    record ? Boolean(record.skipped) && runDayKey(record, now) === day : false;
+  const leadsFold =
+    !inRun(records[shown - 2]) &&
+    inRun(records[shown]) &&
+    inRun(records[shown + 1]);
+  return leadsFold ? shown + 1 : shown;
+}
+
+/** The runs folded with `record` where skips fold, or none when it shows on its own. */
+export function foldedWith(
+  records: readonly HistoryRecord[],
+  record: HistoryRecord,
+  now = new Date()
+): readonly HistoryRecord[] {
+  const day = runDays(records, now).find((each) =>
+    each.records.includes(record)
+  );
+  const fold = foldSkips(day?.records ?? [], () => false).find(
+    (entry) => entry.kind === 'moreSkipped' && entry.records.includes(record)
+  );
+  return fold?.kind === 'moreSkipped' ? fold.records : [];
 }
 
 /** The run shown before anyone chooses one: the newest that wasn't skipped, else the newest. */

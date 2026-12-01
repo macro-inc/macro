@@ -450,6 +450,52 @@ describe('runs list', () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it('keeps a focused fold on its row when a late run splits its skips', () => {
+    const source = sources();
+    const [skip1, skip2, skip3, skip4] = SKIPS;
+    const ran = Array.from({ length: 48 }, (_, index) => ({
+      ...ASK_ONLY,
+      id: `run-${index}`,
+      resource: { type: 'chat' as const, id: `chat-${index}` },
+    }));
+    const [records, setRecords] = createSignal([
+      ...ran,
+      skip1!,
+      skip2!,
+      skip3!,
+      skip4!,
+    ]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('1 more skipped');
+    more.focus();
+    // A run that started between the first two skips finishes late.
+    const late = { ...ASK_ONLY, id: 'run-late', startedAt: today(7, 45) };
+    setRecords([...ran, skip1!, late, skip2!, skip3!, skip4!]);
+    expect(rowButton('1 more skipped')).toBe(more);
+    expect(document.activeElement).toBe(more);
+  });
+
+  it('holds the rows still while a press on the list is down', async () => {
+    const source = sources();
+    const [records, setRecords] = createSignal([TRIAGE, ...SKIPS]);
+    render(() => (
+      <RoutineHistory {...source} records={records()} isPending={false} />
+    ));
+    const more = rowButton('3 more skipped');
+    const before = rowNames();
+    fireEvent.pointerDown(more);
+    setRecords([{ ...TRIAGE, id: 'run-newer' }, TRIAGE, ...SKIPS]);
+    expect(rowNames()).toEqual(before);
+    fireEvent.pointerUp(more);
+    fireEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(rowNames()).toHaveLength(before.length + 4);
+    expect(rowButton('3 more skipped')).toBe(more);
+  });
+
   it('keeps the rows still when focus leaves the list for Load more', () => {
     const source = sources();
     const [skip1, skip2, skip3] = SKIPS;
@@ -578,6 +624,28 @@ describe('runs list', () => {
       'button'
     );
     expect(oldest.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('keeps the fold a choice under Skipped opened as focus moves into it', () => {
+    renderHistory([TRIAGE, ...SKIPS]);
+    const filters = within(
+      screen.getByRole('radiogroup', { name: 'Show runs' })
+    );
+    fireEvent.click(filters.getByText('Skipped'));
+    fireEvent.click(
+      within(runs().getAllByRole('listitem')[3]!).getByRole('button')
+    );
+    fireEvent.click(filters.getByText('All'));
+    const more = rowButton('3 more skipped');
+    const before = rowNames();
+    const first = within(runs().getAllByRole('listitem')[3]!).getByRole(
+      'button'
+    );
+    first.focus();
+    expect(rowNames()).toEqual(before);
+    expect(rowButton('3 more skipped')).toBe(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(first);
   });
 
   it('filters by how runs ended, with a count on each filter', () => {

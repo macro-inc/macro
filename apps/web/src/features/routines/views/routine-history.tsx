@@ -7,6 +7,7 @@ import {
   For,
   type JSX,
   Match,
+  onCleanup,
   Show,
   Suspense,
   Switch,
@@ -23,9 +24,11 @@ import { type RunItem, runItem } from '../core/run-start';
 import {
   defaultRun,
   filterCounts,
+  foldedWith,
   foldReach,
   foldSkips,
   matchesFilter,
+  pageEnd,
   RUN_FILTERS,
   type RunFilter,
   type RunListEntry,
@@ -219,31 +222,59 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
      * fold row it landed on; the page keeps it until focus lands elsewhere.
      */
     focusedId: undefined as string | undefined,
-    /** Folded skips someone opened (true) or closed (false), by run. */
-    folds: {} as Record<string, boolean | undefined>,
+    /**
+     * Folded skips someone opened (true) or closed (false), by run; choosing
+     * a run under Skipped opens its fold.
+     */
+    folds: {} as Record<string, boolean>,
     /**
      * Runs someone focused or chose where skips fold, which a fold forming
      * never hides. Under Skipped nothing folds, so nothing is recorded there.
      */
     seen: {} as Record<string, true>,
+    /** Whether a pointer pressed in the list is still down. */
+    pressed: false,
   });
+  // A press holds the runs the list shows until it ends, so no row moves
+  // between the press and its click. The hold ends after the click.
+  const records = createMemo<readonly HistoryRecord[]>(
+    (held) => (state.pressed ? held : props.records),
+    props.records
+  );
+  const release = () => setState('pressed', false);
+  const releaseAfterClick = () => setTimeout(release);
+  window.addEventListener('pointerup', releaseAfterClick);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', release);
+  onCleanup(() => {
+    window.removeEventListener('pointerup', releaseAfterClick);
+    window.removeEventListener('pointercancel', release);
+    window.removeEventListener('blur', release);
+  });
+  const hold = (event: PointerEvent) => {
+    if (event.button > 0) return;
+    setState('pressed', true);
+  };
   const chooseFilter = (filter: RunFilter) =>
     setState({ filter, visible: PAGE_SIZE, focusedId: undefined });
-  const counts = createMemo(() => filterCounts(props.records));
+  const counts = createMemo(() => filterCounts(records()));
   const filtered = createMemo(() =>
-    props.records.filter((record) => matchesFilter(record, state.filter))
+    records().filter((record) => matchesFilter(record, state.filter))
   );
   // Skips fold everywhere but under Skipped, which is asking for them.
   const folding = () => state.filter !== 'skipped';
-  // Newer runs arriving never push the chosen or focused run off the page.
+  // Newer runs arriving never push the chosen or focused run off the page,
+  // and the page never stops on the skip a fold follows.
   const visibleRecords = createMemo(() => {
     const records = filtered();
     const through = (id: string | undefined) =>
       id ? records.findIndex((record) => record.id === id) + 1 : 0;
-    return records.slice(
-      0,
-      Math.max(state.visible, through(state.chosenId), through(state.focusedId))
+    const end = Math.max(
+      state.visible,
+      through(state.chosenId),
+      through(state.focusedId)
     );
+    return records.slice(0, folding() ? pageEnd(records, end) : end);
   });
   const chosen = () =>
     state.chosenId
@@ -270,15 +301,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   };
   // A fold keeps what someone last did to it, read from its newest run that
   // remembers, so runs arriving or loading around it don't undo that; one
-  // holding a seen or chosen run that was never closed in it opens.
-  const isChosen = (record: HistoryRecord) =>
-    Boolean(record.id) && record.id === state.chosenId;
+  // holding a seen run that was never closed in it opens.
   const skipsOpen = (folded: readonly HistoryRecord[]) => {
     if (
-      folded.some(
-        (record) =>
-          (wasSeen(record) || isChosen(record)) && remembered(record) !== false
-      )
+      folded.some((record) => wasSeen(record) && remembered(record) !== false)
     )
       return true;
     for (const record of folded) {
@@ -380,10 +406,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
       props.onOpen(conversation, true);
     else if (record.id) {
       setState('chosenId', record.id);
-      // Nothing folds under Skipped: the fold a run chosen there is in
-      // opens once it shows.
+      // Nothing folds under Skipped: a run chosen there opens the fold it is
+      // in elsewhere, as pressing that fold's row would.
       if (folding()) setState('seen', record.id, true);
-      else setState('folds', record.id, undefined);
+      else toggleSkips(foldedWith(records(), record), true);
     }
   };
   const openIn = (resource: HistoryResource | undefined, newSplit: boolean) =>
@@ -391,6 +417,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   return (
     <div class="@container/runs flex min-h-0 flex-1">
       <div
+        onPointerDown={hold}
         class={cn(
           'flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto px-2 py-2.5',
           selected()
@@ -400,7 +427,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
         )}
       >
         <Switch>
-          <Match when={props.records.length === 0}>
+          <Match when={records().length === 0}>
             <div
               role="status"
               class="px-4 py-16 text-center text-sm text-ink-muted"
@@ -410,7 +437,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 : t('routineRuns.empty')}
             </div>
           </Match>
-          <Match when={props.records.length}>
+          <Match when={records().length}>
             <Tabs
               aria-label={t('routineRuns.filtersLabel')}
               variant="pills"
