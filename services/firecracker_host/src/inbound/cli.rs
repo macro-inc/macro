@@ -259,7 +259,7 @@ pub async fn run(
 ) -> Result<i32, Report> {
     let result = match connect(&endpoint, transport) {
         Ok(Connected::Rest(host)) => run_command(&host, command).await,
-        Ok(Connected::Grpc(host)) => run_command(&host, command).await,
+        Ok(Connected::Grpc(host)) => run_command(host.as_ref(), command).await,
         Err(error) => Err(error),
     };
     match result {
@@ -271,7 +271,7 @@ pub async fn run(
 
 enum Connected {
     Rest(RestHost),
-    Grpc(HostRpcClient),
+    Grpc(Box<HostRpcClient>),
 }
 
 fn connect(endpoint: &std::path::Path, transport: Transport) -> Result<Connected, CommandError> {
@@ -303,10 +303,10 @@ fn connect(endpoint: &std::path::Path, transport: Transport) -> Result<Connected
                 server_certificate_pem,
                 connect_timeout: CONNECT_TIMEOUT,
             };
-            Connected::Grpc(
+            Connected::Grpc(Box::new(
                 HostRpcClient::new(&endpoint, REQUEST_TIMEOUT)
                     .map_err(|error| rootcause::report!("{error}"))?,
-            )
+            ))
         }
     })
 }
