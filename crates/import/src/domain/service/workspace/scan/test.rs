@@ -12,6 +12,23 @@ use crate::domain::ports::{PlanRow, Result};
 struct Recorder(mpsc::UnboundedSender<(Instant, ScanCounts)>);
 
 impl NotionPlanRepo for Recorder {
+    async fn set_plan_warnings(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: &[String],
+    ) -> Result<bool> {
+        unreachable!("recording a scan never plans")
+    }
+
+    async fn plan_warnings(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+    ) -> Result<Vec<String>> {
+        unreachable!("recording a scan never reports")
+    }
+
     async fn dependency_ids(&self, _: &MacroUserIdStr<'static>, _: Uuid) -> Result<Vec<Uuid>> {
         unreachable!("scan does not review dependencies")
     }

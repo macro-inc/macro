@@ -1342,6 +1342,23 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         source: ImportSource,
         scanned: ScanCounts,
     ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Keep what the source's inventory warned about on `user`'s `running`
+    /// run for `source`, replacing what an earlier plan kept. Returns whether
+    /// the run was still running.
+    fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// What the inventory of `user`'s current plan for `source` warned about.
+    fn plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> impl Future<Output = Result<Vec<String>>> + Send;
 }
 
 /// Who holds the user's Notion run, so an import outlives the process running

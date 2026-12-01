@@ -13,6 +13,7 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         priority: Some("Highest".into()),
         assignee_email: Some("owner@example.com".into()),
         due_date: Some("2026-11-01".into()),
+        due_at: None,
         labels: vec!["bug".into()],
         estimate: Some(3.0),
         parent: parent.map(|id| ObjectId::parse(id).unwrap()),
@@ -174,4 +175,22 @@ fn tracker_failures_are_classified_by_status() {
     assert_eq!(kind(429), RunErrorKind::RateLimited);
     assert_eq!(kind(451), RunErrorKind::Forbidden);
     assert_eq!(kind(500), RunErrorKind::Unreachable);
+}
+
+/// A task due at a time keeps that time in its details; its Due property,
+/// which holds a date, takes the date.
+#[test]
+fn a_deadline_with_a_time_keeps_the_time_in_the_task_body() {
+    let mut task = issue("1301", None, None);
+    task.due_date = Some("2026-12-15".into());
+    task.due_at = Some("2026-12-15T23:30:00.000Z".into());
+    assert_eq!(
+        values::properties(&task).due_date.as_deref(),
+        Some("2026-12-15")
+    );
+    assert!(
+        values::task_body(&task).contains("Due: 2026-12-15T23:30:00.000Z"),
+        "{}",
+        values::task_body(&task)
+    );
 }

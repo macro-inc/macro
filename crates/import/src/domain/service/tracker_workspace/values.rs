@@ -66,7 +66,9 @@ pub(in crate::domain::service) fn task_body(issue: &Issue) -> String {
     if let Some(assignee) = &issue.assignee_email {
         details.push(format!("Assignee: {assignee}"));
     }
-    if let Some(due) = &issue.due_date {
+    // A time-of-day deadline keeps its full timestamp here; the task's Due
+    // property holds only its date.
+    if let Some(due) = issue.due_at.as_ref().or(issue.due_date.as_ref()) {
         details.push(format!("Due: {due}"));
     }
     if let Some(estimate) = issue.estimate {

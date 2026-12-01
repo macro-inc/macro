@@ -269,9 +269,13 @@ where
                     .await
             }
             ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
+                self.claim_approved(user, review).await?;
                 self.write_tracker(user, review, control).await
             }
-            ImportSource::Hubspot => self.write_hubspot(user, review, control).await,
+            ImportSource::Hubspot => {
+                self.claim_approved(user, review).await?;
+                self.write_hubspot(user, review, control).await
+            }
             ImportSource::Slack => Err(ImportError::NotReady("Slack uses channel discovery.")),
         }
     }

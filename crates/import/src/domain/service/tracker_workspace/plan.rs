@@ -67,11 +67,6 @@ pub(in crate::domain::service) fn rows(
         placed.insert(row.foreign_id.clone());
         ordered.push(row);
     }
-    if let Some(row) = ordered.first_mut() {
-        let mut meta: TrackerMeta = serde_json::from_value(row.metadata.clone())?;
-        meta.warnings = inventory.warnings.clone();
-        row.metadata = serde_json::to_value(meta)?;
-    }
     Ok(ordered)
 }
 

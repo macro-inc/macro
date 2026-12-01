@@ -24,6 +24,7 @@ fn snapshot() -> Inventory {
             priority: None,
             assignee_email: None,
             due_date: None,
+            due_at: None,
             labels: vec!["bug".into()],
             estimate: None,
             parent: None,
@@ -616,3 +617,183 @@ async fn shared_tracker_retry_clears_the_sources_personal_omission_notice(pool: 
 }
 
 mod lifecycle;
+
+/// A process that stops after approval saved the write job, before claiming
+/// any row, still writes what the owner approved: the adopted write claims
+/// the review's rows itself. The row the owner left out stays out, and a
+/// row staged under another review is not this write's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_adopted_write_claims_the_approved_rows_itself(pool: PgPool) {
+    use crate::domain::service::workspace::Importer;
+    let owner = user("asana-adopted-write");
+    let source = ImportSource::Asana;
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .scoped(source);
+    let repo = service.repo.clone();
+    let mut found = snapshot();
+    let template = found.issues[0].clone();
+    found.issues = ["keep", "drop", "stale"]
+        .into_iter()
+        .map(|id| Issue {
+            id: ObjectId::parse(id).unwrap(),
+            title: id.into(),
+            ..template.clone()
+        })
+        .collect();
+    let rows = tracker_plan::rows(source, &found, NotionSharing::Personal, false).unwrap();
+    let rows =
+        tracker_plan::decide(&rows, &Default::default(), NotionSharing::Personal, false).unwrap();
+    repo.start_run(&owner, source, &[]).await.unwrap();
+    let (review, _) = approved_source(&pool, &owner, &rows, source).await;
+    repo.finish_run(&owner, source, RunStatus::Ready, None)
+        .await
+        .unwrap();
+    let row = |id: &'static str| {
+        let repo = repo.clone();
+        let owner = owner.clone();
+        async move {
+            repo.get_own_by_foreign_id(&owner, source, id)
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+
+    // Approval up to the saved job: the fence, then the owner's exclusion.
+    repo.start_reviewed_write(&owner, source, review)
+        .await
+        .unwrap();
+    repo.discard(&owner, row("drop").await.id).await.unwrap();
+    // A row no longer under this review: a newer plan took it.
+    sqlx::query!(
+        "UPDATE import_entity SET review_id = NULL WHERE id = $1",
+        row("stale").await.id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The process stops; the adopted job writes from the review alone.
+    service
+        .write(&owner, review, &JobControl::new(CancellationToken::new()))
+        .await
+        .unwrap();
+
+    assert_eq!(service.creator.tracker_tasks.lock().unwrap().len(), 1);
+    assert_eq!(row("keep").await.status, ImportStatus::Imported);
+    assert_eq!(row("drop").await.status, ImportStatus::Discarded);
+    assert_eq!(row("stale").await.status, ImportStatus::Staged);
+}
+
+/// A rollout with every import on.
+struct AllRolledOut;
+
+#[async_trait::async_trait]
+impl crate::domain::ports::ImportRollout for AllRolledOut {
+    async fn enabled_for(&self, _: &MacroUserIdStr<'static>, _: ImportSource) -> bool {
+        true
+    }
+}
+
+/// A tracker whose inventory is fixed, warnings included.
+struct Fixed(std::sync::Mutex<Inventory>);
+
+#[async_trait::async_trait]
+impl import_tracker::domain::model::TrackerConnections for Fixed {
+    async fn inventory(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &(dyn Fn(usize, usize) + Send + Sync),
+    ) -> std::result::Result<Inventory, import_tracker::domain::model::TrackerError> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+}
+
+/// What the inventory warned about stays in the report however the plan
+/// turns out: with no rows at all, and on a re-plan whose rows an earlier
+/// import already holds, where the new warnings replace the old.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn inventory_warnings_survive_an_empty_or_already_imported_plan(pool: PgPool) {
+    let owner = user("asana-plan-warnings");
+    let source = ImportSource::Asana;
+    let tracker = Arc::new(Fixed(std::sync::Mutex::new(Inventory {
+        warnings: vec!["Skipped 2 unreadable Asana projects (1201, 1202).".into()],
+        ..Inventory::default()
+    })));
+    let task_tracker = TaskTracker::new();
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        task_tracker.clone(),
+    )
+    .with_tracker_connections(tracker.clone(), tracker.clone(), tracker.clone())
+    .with_import_rollout(Arc::new(AllRolledOut))
+    .scoped(source);
+    let repo = service.repo.clone();
+    let control = JobControl::new(CancellationToken::new());
+
+    // No rows at all.
+    repo.start_run(&owner, source, &[]).await.unwrap();
+    service
+        .plan_tracker(&owner, NotionSharing::Personal, &control)
+        .await
+        .unwrap();
+    let report = service.current_report(&owner).await.unwrap();
+    assert!(
+        report
+            .warnings
+            .contains(&"Skipped 2 unreadable Asana projects (1201, 1202).".to_string()),
+        "{:?}",
+        report.warnings
+    );
+
+    // Everything imported, then planned again with a new warning.
+    let rows = tracker_plan::rows(source, &snapshot(), NotionSharing::Personal, false).unwrap();
+    let rows =
+        tracker_plan::decide(&rows, &Default::default(), NotionSharing::Personal, false).unwrap();
+    let (review, _) = approved_source(&pool, &owner, &rows, source).await;
+    repo.finish_run(&owner, source, RunStatus::Ready, None)
+        .await
+        .unwrap();
+    service
+        .start_workspace_write(&owner, source, review, NotionWriteChoices::default())
+        .await
+        .unwrap();
+    task_tracker.close();
+    task_tracker.wait().await;
+    *tracker.0.lock().unwrap() = Inventory {
+        warnings: vec![
+            "1 Asana task came back without some of its fields; those were left empty.".into(),
+        ],
+        ..snapshot()
+    };
+    repo.start_run(&owner, source, &[RunStatus::Completed])
+        .await
+        .unwrap();
+    service
+        .plan_tracker(&owner, NotionSharing::Personal, &control)
+        .await
+        .unwrap();
+    let report = service.current_report(&owner).await.unwrap();
+    assert!(
+        report.warnings.contains(
+            &"1 Asana task came back without some of its fields; those were left empty."
+                .to_string()
+        ),
+        "{:?}",
+        report.warnings
+    );
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("unreadable Asana projects")),
+        "{:?}",
+        report.warnings
+    );
+}

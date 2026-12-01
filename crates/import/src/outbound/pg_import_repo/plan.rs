@@ -475,6 +475,48 @@ impl NotionPlanRepo for PgImportRepo {
         Ok(result.rows_affected() > 0)
     }
 
+    #[tracing::instrument(skip(self, user, warnings), fields(warnings = warnings.len()), err)]
+    async fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
+    ) -> Result<bool> {
+        let result = sqlx::query!(
+            r#"
+            UPDATE import_run
+            SET plan_warnings = $3
+            WHERE user_id = $1 AND source = $2 AND status = 'running'
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            serde_json::to_value(warnings)?,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    #[tracing::instrument(skip(self, user), err)]
+    async fn plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> Result<Vec<String>> {
+        let warnings = sqlx::query_scalar!(
+            r#"SELECT plan_warnings FROM import_run WHERE user_id = $1 AND source = $2"#,
+            user.as_ref(),
+            source.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        Ok(match warnings {
+            Some(warnings) => serde_json::from_value(warnings)?,
+            None => Vec::new(),
+        })
+    }
+
     #[tracing::instrument(skip(self, foreign_ids, user), fields(objects = foreign_ids.len()), err)]
     async fn team_copies(
         &self,

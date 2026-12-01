@@ -3,7 +3,8 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear and Jira issues, Notion pages, Slack channels) as they're discovered,
+(Linear, Jira and Asana issues, Notion pages, HubSpot CRM records, Slack
+channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -56,12 +57,15 @@ says which runs a new plan may replace. A failed plan or write records its
 `RunErrorKind` (`import_run.error_kind`, from `failure_kind`; `Interrupted`
 when a run is given up on); the report and runs carry it, and the agent's
 messages (`explain_failure`, `UnreviewableRun::describe`) and the web
-copy are written from the kind. For workspace imports (Notion, Linear and
-Jira runs and their rows), a run's and a row's error text is `failure_text`
+copy are written from the kind. For workspace imports (Notion, Linear, Jira,
+Asana and HubSpot runs and their rows), a run's and a row's error text is `failure_text`
 (a sentence from the kind) and the import settlement carries `error_kind`;
 their raw error is only logged, and the report never serializes `error`. The
-single-page `ImportNotionPage` path and tracker inventory warnings still
-carry raw text (bead mac-il0j). A stored kind this build does not know reads as `Internal`.
+single-page `ImportNotionPage` path still carries raw text (bead mac-il0j);
+tracker errors keep a status and a typed reason, never the provider's text.
+A tracker inventory's warnings are kept on the run (`import_run.plan_warnings`,
+replaced by each plan) and put first in the report, so a plan with no rows,
+or one whose rows an earlier import holds, still shows them. A stored kind this build does not know reads as `Internal`.
 The imports tray lists a failed run until it is dismissed or a week has
 passed since it last changed, and one that finished with failures (it needs
 action) until it is dismissed; `/import/state` itself lists every run.
@@ -360,6 +364,11 @@ Teammate copies are linked without editing them; only the holder keeps `team_id`
 A selected parent/project that failed or is still waiting is reported for retry.
 Optional task properties and tags follow the existing best-effort enrichment
 contract; original source values remain in the task body.
+
+Approval discards the owner's exclusions and Skip rows before it saves the
+write job; the write (fresh or adopted) claims the review's rows still staged
+as Copy itself, so a process that stops between saving the job and claiming
+leaves nothing unwritten.
 
 Jira ids include the cloud id. Epic groups have a separate identity from their
 issue task. Asana gids are global and used as they are; Asana rows are

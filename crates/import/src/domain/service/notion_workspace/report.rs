@@ -401,6 +401,20 @@ fn add_note(
     add_warning(report, message);
 }
 
+/// Put what the plan's inventory warned about (kept on the run) ahead of the
+/// rows' own warnings, once each.
+pub(in crate::domain::service) fn add_plan_warnings(
+    report: &mut NotionImportReport,
+    plan: Vec<String>,
+) {
+    let rows = std::mem::take(&mut report.warnings);
+    for warning in plan.into_iter().chain(rows) {
+        if !report.warnings.contains(&warning) {
+            add_warning(report, warning);
+        }
+    }
+}
+
 fn add_warning(report: &mut NotionImportReport, message: String) {
     if report.warnings.len() < REPORT_LIST_LIMIT {
         report.warnings.push(message);
