@@ -500,7 +500,13 @@ async fn an_internal_service_removes_every_connection_of_an_account() {
     };
 
     assert!(remove(None).await.unwrap().status().is_client_error());
-    assert!(remove(Some("wrong")).await.unwrap().status().is_client_error());
+    assert!(
+        remove(Some("wrong"))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
     // Not even the account itself: a person removes one at a time.
     let (as_agent, _) = harness.send("DELETE", &path, "agent", None).await;
     assert!(as_agent.is_client_error());
