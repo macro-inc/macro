@@ -173,22 +173,30 @@ not shared across `zfs send`.
 ### Service-only runtime updates in dev
 
 Runtime releases publish themselves. Every push to `main` that touches
-the runtime's inputs runs **Teammate runtime release**. It evaluates
-`.#macro-agent-runtime`'s derivation and stops without building when a
-release already has it (`agent-runtime-bundles/derivations/<drv>.json`
-maps it to the version). Otherwise it builds the runtime and stops when a
-release of the same major.minor holds the same archive. Otherwise it
-publishes the bundle under `agent-runtime-bundles/<sha>/` and the immutable
-record `agent-runtime-bundles/releases/<version>.json` (`version`,
-`sourceSha`, `digest`, `drvPath`, `muppetApi`, `major`, `packages`) at the
-next free patch. `packages/teammate`'s `version` owns major.minor: the
-first release of a major.minor takes it as written, and later ones count
-up the patch; nothing is committed back. Raise the major when the starter
-template's dependency fields or `muppetApi` change (the
-`teammate runtime version` PR check says so), and the minor when you
-choose. Prerelease versions are refused. The workflow writes no database
-and updates no computer. To retry a failed release, dispatch it from
-`main`. The harness does not read the catalog yet
+the runtime's inputs runs **Teammate runtime release**, which releases only
+`main`'s tip. It evaluates `.#macro-agent-runtime`'s derivation and stops
+without building when the newest release of `packages/teammate`'s
+major.minor has it. Otherwise it builds the runtime and stops when that
+newest release holds the same archive. Otherwise it publishes the bundle
+under `agent-runtime-bundles/<sha>/` and the immutable record
+`agent-runtime-bundles/releases/<version>.json` (`version`, `sourceSha`,
+`digest`, `drvPath`, `templateContract`, `muppetApi`, `major`, `packages`)
+at the next patch, so a revert to an older runtime becomes the newest
+release again. `packages/teammate`'s `version` owns major.minor: the first
+release of a major.minor takes it as written (patch 0), and later ones
+count up the patch; nothing is committed back, and a pull request never
+changes the patch. Raise the major when the starter template's dependency
+fields or `muppetApi` change (the `teammate runtime version` PR check says
+so), and the minor when you choose. The first release of a major pins its
+template contract in `agent-runtime-bundles/contracts/<major>.json`; a
+later release of that major with another contract fails and asks for the
+next major. Prerelease versions are refused. The workflow writes no
+database and updates no computer. A run whose commit is no longer `main`'s
+tip fails instead of releasing older code as a newer patch; to retry,
+dispatch the workflow from `main`, which releases the tip. The manual
+rollout below and the release publish the same `<sha>/` bundle key: when a
+build is not byte-for-byte reproducible, the second publish for that commit
+fails, which is expected. The harness does not read the catalog yet
 (`hosted_runtimes::domain::runtime_release`).
 
 To put one dev computer on one commit's runtime, dispatch
