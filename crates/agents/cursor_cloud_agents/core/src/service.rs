@@ -646,7 +646,7 @@ pub struct CursorSessionService<Cursor, Notifier, Chooser, Store> {
 
 /// Hooks for the inbound adapter's tests, which drive the service through the
 /// served ACP transport and can't reach its session state.
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 impl<Cursor, Notifier, Chooser, Store> CursorSessionService<Cursor, Notifier, Chooser, Store>
 where
     Cursor: CursorAgents + CursorArtifacts + RunStream,
