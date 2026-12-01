@@ -1,12 +1,17 @@
 import { t } from '@app/lib/i18n';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { InlineTagsPill } from '@property/tags/EntityRowTags';
+import {
+  InlineTagsPill,
+  InlineTagsSheetPill,
+} from '@property/tags/EntityRowTags';
+import { useTagSetsReady } from '@property/tags/tag-sets-context';
 import { useLocalDocTags } from '@property/tags/useDocTags';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
@@ -14,6 +19,7 @@ import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
 import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
@@ -120,7 +126,19 @@ export function CreateProject(props: {
     editor.update(() => $getRoot().getFirstChild()?.selectStart());
     editor.focus();
   };
+  const tagSetsReady = useTagSetsReady();
+  // A tag deleted while the draft was open would fail the whole create.
+  const dropDeletedTags = () => {
+    if (!tagSetsReady()) return;
+    const known = new Set(tags.appliedTags().map((tag) => tag.optionId));
+    for (const draft of composer.tags())
+      composer.setTagOptionIds(
+        draft.propertyDefinitionId,
+        draft.optionIds.filter((id) => known.has(id))
+      );
+  };
   const submit = () => {
+    dropDeletedTags();
     const submission = composer.submit();
     if (submission) props.onSubmit(submission);
   };
@@ -234,7 +252,11 @@ export function CreateProject(props: {
           <div>
             <EntityComposer.Properties>
               <Show when={!composer.pending()}>
-                <InlineTagsPill
+                {/* The same pill picks tags in a stacked sheet on touch. */}
+                <Dynamic
+                  component={
+                    isTouchDevice() ? InlineTagsSheetPill : InlineTagsPill
+                  }
                   docTags={tags}
                   variant="secondary"
                   size="xs"

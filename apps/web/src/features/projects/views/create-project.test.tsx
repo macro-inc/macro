@@ -58,7 +58,11 @@ vi.mock('@property/component/PropertyValuePill', () => ({
     </>
   ),
 }));
-// The tag picker is covered by the tags feature; this applies one ENG tag.
+// The tag picker is covered by the tags feature; this applies one ENG tag,
+// and ENG is the one tag that still exists.
+vi.mock('@property/tags/tag-sets-context', () => ({
+  useTagSetsReady: () => () => true,
+}));
 vi.mock('@property/tags/useDocTags', () => ({
   useLocalDocTags: (
     applied: (definitionId: string) => string[],
@@ -66,6 +70,10 @@ vi.mock('@property/tags/useDocTags', () => ({
   ) => ({
     applyTag: (_scope: string, optionId: string) =>
       set({ id: 'team-tags' }, [...applied('team-tags'), optionId]),
+    appliedTags: () =>
+      applied('team-tags')
+        .filter((optionId) => optionId === 'eng')
+        .map((optionId) => ({ optionId })),
   }),
 }));
 vi.mock('@property/tags/EntityRowTags', () => ({
@@ -291,6 +299,22 @@ it('creates the project with the tags drafted in the composer', () => {
     expect.objectContaining({ name: 'Platform', tags })
   );
   expect(onSubmit.mock.calls[0][0].draft.tags).toEqual(tags);
+});
+
+it('drops a drafted tag deleted before the project is created', () => {
+  const { service } = setup(commands(), {
+    name: 'Platform',
+    description: '',
+    shareWithTeam: true,
+    properties: [],
+    tags: [{ propertyDefinitionId: 'team-tags', optionIds: ['eng', 'gone'] }],
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Create Project/ }));
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tags: [{ propertyDefinitionId: 'team-tags', optionIds: ['eng'] }],
+    })
+  );
 });
 
 const systemDueDate: Property = {
