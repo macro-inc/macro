@@ -82,6 +82,18 @@ export type Effect =
     }
   | { readonly kind: 'committed'; readonly message: string }
   | {
+      readonly kind: 'reported';
+      readonly taskId: string;
+      readonly report: 'milestone' | 'blocker';
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'finished';
+      readonly taskId: string;
+      readonly outcome: 'done' | 'failed';
+      readonly text: string;
+    }
+  | {
       readonly kind: 'mailed';
       readonly to: readonly string[];
       readonly subject: string;

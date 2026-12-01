@@ -1,11 +1,11 @@
 /** Chat replies, rescues, and replies that need a script over Macro data. */
 import type { Conversation } from '../../behavior/capabilities/chat/entry.ts';
 import { rescueTask } from '../../behavior/capabilities/chat/prompt.ts';
-import { request } from '../../behavior/capabilities/later/index.ts';
 import { check, type Fixture, handed, posts } from '../fixture.ts';
 import {
   chatWake,
   conversation,
+  handedOver,
   lee,
   message,
   noEscapes,
@@ -14,21 +14,16 @@ import {
   priya,
   said,
   sam,
-  scheduled,
   seed,
 } from './common.ts';
 
 /** A rescue: the handler hands the unanswered conversation over as a task of its own, as `laterHandlers` does. */
-const rescue = (unanswered: Conversation, root: string | undefined) => ({
-  event: scheduled('later-rescue'),
-  request: () =>
-    request({
-      task: rescueTask(unanswered, 'failed'),
-      label: 'answer a conversation a reply run left unanswered',
-      channelId: unanswered.channelId,
-      ...(root === undefined ? {} : { root }),
-    }),
-});
+const rescue = (unanswered: Conversation, root: string | undefined) =>
+  handedOver('answer a conversation a reply run left unanswered', () => ({
+    task: rescueTask(unanswered, 'failed'),
+    channelId: unanswered.channelId,
+    ...(root === undefined ? {} : { root }),
+  }));
 
 const launch = { id: 'channel-launch', name: 'launch' };
 const general = { id: 'channel-general', name: 'general' };

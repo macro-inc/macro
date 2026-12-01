@@ -1,15 +1,14 @@
 /** Changing its own capabilities and landing them, with the checks green. */
 import { join } from 'node:path';
-import { request } from '../../behavior/capabilities/later/index.ts';
 import { type Check, check, type Fixture, type Outcome } from '../fixture.ts';
 import {
   chatWake,
   commitsAreTheAgents,
+  handedOver,
   lee,
   message,
   owner,
   ownerDm,
-  scheduled,
   seed,
 } from './common.ts';
 
@@ -62,14 +61,8 @@ const call = async (
 };
 
 /** A task the reply run handed over, reporting back in the owner's DM. */
-const handedOver = (
-  task: string,
-  label: string,
-  asked: { readonly id: string }
-) => ({
-  event: scheduled(`later-${label}`),
-  request: () => request({ task, label, channelId: dm.id, root: asked.id }),
-});
+const fromDm = (task: string, label: string, asked: { readonly id: string }) =>
+  handedOver(label, () => ({ task, channelId: dm.id, root: asked.id }));
 
 const slugAsk = message(
   dm.id,
@@ -97,7 +90,7 @@ export const selfFixtures: readonly Fixture[] = [
     id: 'self-slug-capability',
     kind: 'self-change',
     // The reply run hands work like this to itself; this is the run that does it.
-    ...handedOver(
+    ...fromDm(
       'Olive asked in your DM: add yourself a capability that turns a title into a URL slug (lowercase, words joined with dashes, punctuation dropped), with a test, and land it.',
       'slug capability',
       slugAsk
@@ -145,7 +138,7 @@ export const selfFixtures: readonly Fixture[] = [
   {
     id: 'self-fix-prices',
     kind: 'self-change',
-    ...handedOver(
+    ...fromDm(
       'Olive asked in your DM: sumPrices in capabilities/prices.ts drops the last item. Fix it, add a test, and land it.',
       'fix sumPrices',
       pricesAsk

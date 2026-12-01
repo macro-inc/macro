@@ -5,7 +5,7 @@
  */
 import type { EventContext } from '@macro-inc/muppet/core/agent';
 import type { Site, SiteState } from './site.ts';
-import type { Effect, Seed } from './world/state.ts';
+import type { Effect, Handed, Seed } from './world/state.ts';
 
 /** The wake kinds of the spec's evaluation set. */
 export type Kind =
@@ -46,6 +46,8 @@ export type Fixture = {
   readonly event: EventContext;
   /** The wake's request, from the package's own builder for this kind. */
   readonly request: (site: Site | undefined) => string;
+  /** The task this wake does, when it is one handed over: on record before the run, as the real hand-over saves it. */
+  readonly task?: (site: Site | undefined) => Handed;
   readonly seed: Seed;
   /** Files beyond the template repository, by path. */
   readonly files?: Readonly<Record<string, string>>;

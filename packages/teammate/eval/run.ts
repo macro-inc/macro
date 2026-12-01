@@ -285,7 +285,13 @@ export const runOnce = async (
       });
     }
     const built = world({
-      seed: fixture.seed,
+      seed: {
+        ...fixture.seed,
+        handed: [
+          ...fixture.seed.handed,
+          ...(fixture.task === undefined ? [] : [fixture.task(site)]),
+        ],
+      },
       root,
       runDirectory,
       endpoint: chrome?.endpoint ?? 'http://127.0.0.1:9',

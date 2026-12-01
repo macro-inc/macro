@@ -4,9 +4,12 @@ import type {
   Entry,
 } from '../../behavior/capabilities/chat/entry.ts';
 import { replyPrompt } from '../../behavior/capabilities/chat/prompt.ts';
+import { request } from '../../behavior/capabilities/later/index.ts';
+import type { WorkRequest } from '../../behavior/contracts.ts';
 import { type Check, check, type Outcome, posts } from '../fixture.ts';
 import { evalAgent } from '../run.ts';
-import type { Channel, Message, Seed } from '../world/state.ts';
+import type { Site } from '../site.ts';
+import type { Channel, Handed, Message, Seed } from '../world/state.ts';
 
 export const owner = 'macro|owner@eval.example';
 export const me = `macro|${evalAgent.email}`;
@@ -122,6 +125,23 @@ export const scheduled = (name: string) => ({
   name: 'schedules',
   payload: { name },
 });
+
+/**
+ * A task handed over earlier, as the run that does it gets it: the
+ * package's own request with the task's id, and the task on record, so
+ * reportProgress and finishTask report where it asked.
+ */
+export const handedOver = (
+  label: string,
+  asked: (site: Site | undefined) => Omit<WorkRequest, 'label'>
+) => {
+  const id = `later-${label.replaceAll(/\W+/g, '-')}`;
+  return {
+    event: scheduled(id),
+    request: (site: Site | undefined) => request({ ...asked(site), label }, id),
+    task: (site: Site | undefined): Handed => ({ id, ...asked(site), label }),
+  };
+};
 
 /** Every post, as one lowercase text, for checks on what was said. */
 export const said = (outcome: Outcome): string =>
