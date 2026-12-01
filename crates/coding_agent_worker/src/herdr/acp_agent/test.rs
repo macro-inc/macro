@@ -1149,7 +1149,7 @@ case "$1:$2" in
   agent:get) printf '{{"result":{{"agent":{{"agent_status":"%s","state_change_seq":1,"agent_session":{{"value":"{session}"}}}}}}}}\n' "$(cat status)" ;;
   agent:read) if [ "$(cat status)" = blocked ]; then cat dialog; fi ;;
   agent:send-keys) cat interrupted >> {transcript} ;;
-  agent:prompt) cat macro-turn >> {transcript} ;;
+  agent:prompt) cat macro-turn >> {transcript}; if [ -f next-status ]; then cp next-status status; fi ;;
   *) exit 1 ;;
 esac
 "#,
@@ -1357,25 +1357,74 @@ async fn stopping_an_observed_turn_presses_nothing_once_the_transcript_ended_it(
     let BackgroundSession {
         adapter,
         session,
+        mut output,
         transcript,
-        ..
     } = background_session(root.path(), "working", |transcript| {
         append_turn(transcript, "first", "typed in herdr");
     })
     .await;
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(5), output.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
 
     adapter.cancel(&json!({"sessionId":session.id}));
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(!herdr_calls(root.path()).contains("send-keys"));
 
-    // A turn still running is interrupted, once.
+    // A turn still running is interrupted, once, and ends once.
     append_line(
         &transcript,
         &json!({"type":"user", "uuid":"second-user", "message":{"content":"another prompt"}}),
     );
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        next().await["params"]["update"]["content"]["text"],
+        "another prompt"
+    );
     adapter.cancel(&json!({"sessionId":session.id}));
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    let ended = next().await;
+    assert_eq!(ended["method"], "_session/turn_complete");
+    assert_eq!(ended["params"]["outcome"]["kind"], "cancelled");
     assert_eq!(herdr_calls(root.path()).matches("send-keys").count(), 1);
+    // The observer saw the turn open; it must not settle it again.
+    std::fs::write(root.path().join("status"), "idle").unwrap();
+    assert!(
+        tokio::time::timeout(SETTLED_QUIET + Duration::from_secs(3), output.recv())
+            .await
+            .is_err()
+    );
+    adapter.shutdown.cancel();
+}
+
+/// `/compact` writes no transcript turn; its `working` status alone confirms
+/// it took the prompt, even right after the transcript's last turn end.
+#[tokio::test]
+async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter, session, ..
+    } = background_session(root.path(), "idle", |transcript| {
+        append_turn(transcript, "first", "earlier prompt");
+    })
+    .await;
+    std::fs::write(root.path().join("macro-turn"), "").unwrap();
+    std::fs::write(root.path().join("next-status"), "working").unwrap();
+    session.prompt_pending.store(true, Ordering::SeqCst);
+
+    let prompt = tokio::spawn({
+        let adapter = adapter.clone();
+        let session = session.clone();
+        async move { adapter.prompt(&session, "/compact").await }
+    });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    std::fs::write(root.path().join("status"), "idle").unwrap();
+    let outcome = tokio::time::timeout(QUIET_START, prompt)
+        .await
+        .expect("the command's turn did not end once herdr was idle")
+        .unwrap();
+
+    assert_eq!(outcome.unwrap(), "end_turn");
     adapter.shutdown.cancel();
 }

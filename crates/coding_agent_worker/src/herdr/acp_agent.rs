@@ -402,6 +402,17 @@ fn turn_running(status: &str, live: &Live) -> bool {
     status == "working" && live.turn == TranscriptTurn::Open
 }
 
+/// How pressing Esc to stop a native turn went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Interrupted {
+    /// The transcript recorded the turn's end, for this reason.
+    Ended(&'static str),
+    /// herdr reports the agent stopped; the transcript has not said so yet.
+    Stopped,
+    /// The turn kept running after every press.
+    Running,
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -499,8 +510,10 @@ impl Adapter {
                 return;
             }
             match adapter.interrupt(&herdr, &session, live, &mut None).await {
-                Ok(true) => {}
-                Ok(false) => tracing::warn!(%name, "the native turn kept running after Esc"),
+                Ok(Interrupted::Ended(_) | Interrupted::Stopped) => {}
+                Ok(Interrupted::Running) => {
+                    tracing::warn!(%name, "the native turn kept running after Esc");
+                }
                 Err(error) => {
                     tracing::warn!(error = %error.message, "could not interrupt native turn");
                 }
@@ -762,7 +775,10 @@ impl Adapter {
                             last_output = Instant::now();
                             settled = 0;
                         }
-                        open = ended.is_none() && (open || moved);
+                        // A prompt's wait or a Stop may have relayed the
+                        // turn's end meanwhile.
+                        open =
+                            ended.is_none() && live.turn == TranscriptTurn::Open && (open || moved);
                     }
                     Err(error) => {
                         tracing::warn!(session = %session.id, error = %error.message, "native transcript observation stopped");
@@ -783,6 +799,7 @@ impl Adapter {
                         if settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET {
                             tracing::info!(session = %session.id, "native turn settled without a transcript ending");
                             adapter.turn_complete(&session.id, "end_turn");
+                            live.turn = TranscriptTurn::Ended;
                             open = false;
                             settled = 0;
                         }
@@ -1165,9 +1182,13 @@ impl Adapter {
         loop {
             tokio::select! {
                 () = cancel.cancelled(), if !interrupt_failed => {
-                    if self.interrupt(herdr, session, live, &mut open_tool).await? {
-                        self.forward(session, live, &mut open_tool)?;
-                        return Ok("cancelled");
+                    match self.interrupt(herdr, session, live, &mut open_tool).await? {
+                        Interrupted::Ended(stop) => return Ok(stop),
+                        Interrupted::Stopped => {
+                            self.forward(session, live, &mut open_tool)?;
+                            return Ok("cancelled");
+                        }
+                        Interrupted::Running => {}
                     }
                     // Answering `cancelled` now would end the turn in Macro
                     // while the agent keeps working; follow it to its end.
@@ -1233,18 +1254,19 @@ impl Adapter {
                         self.ask_permission(session, live, open_tool.clone(), current, &generation);
                     }
                 }
-                status if turn_running(status, live) => {
+                // Even after the transcript's turn end: a slash command such
+                // as `/compact` works without writing a transcript turn, and
+                // only its status shows it took the prompt.
+                "working" => {
                     active = true;
                     settled = 0;
                 }
-                // `working` here is background work after the transcript's
-                // turn end: ready, like idle. A prompt it never records
-                // still fails as unconfirmed instead of waiting on the work.
-                "idle" | "done" | "working" => {
+                "idle" | "done" => {
                     settled += 1;
                     if active && settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET
                     {
                         self.forward(session, live, &mut open_tool)?;
+                        live.turn = TranscriptTurn::Ended;
                         return Ok("end_turn");
                     }
                     if !active && started.elapsed() > QUIET_START {
@@ -1321,7 +1343,7 @@ impl Adapter {
     }
 
     /// Press Esc until herdr reports the agent `idle` or `done` or the
-    /// transcript records the turn's end, and say whether either happened.
+    /// transcript records the turn's end, and say which happened.
     /// One press is not proof: in Claude Code's vim editor mode the first
     /// Esc only leaves insert mode. No press follows a stop, since Esc at an
     /// idle Claude Code prompt opens its rewind menu; while a background
@@ -1339,32 +1361,33 @@ impl Adapter {
         session: &Session,
         live: &mut Live,
         open_tool: &mut Option<OpenTool>,
-    ) -> Result<bool, RpcError> {
+    ) -> Result<Interrupted, RpcError> {
         let mut presses = 0;
-        let stopped = 'pressing: loop {
+        let outcome = 'pressing: loop {
             // A turn end not yet relayed needs no press.
-            if self.forward(session, live, open_tool)?.1.is_some() {
-                break true;
+            if let Some(stop) = self.forward(session, live, open_tool)?.1 {
+                break Interrupted::Ended(stop);
             }
             if presses == INTERRUPT_PRESSES {
-                break false;
+                break Interrupted::Running;
             }
             presses += 1;
             herdr.send_keys(&live.name, &["esc"]).await?;
             for _ in 0..INTERRUPT_CHECKS {
                 tokio::time::sleep(POLL).await;
                 let status = herdr.agent_info(&live.name).await?.status;
-                if matches!(status.as_str(), "idle" | "done")
-                    || self.forward(session, live, open_tool)?.1.is_some()
-                {
-                    break 'pressing true;
+                if let Some(stop) = self.forward(session, live, open_tool)?.1 {
+                    break 'pressing Interrupted::Ended(stop);
+                }
+                if matches!(status.as_str(), "idle" | "done") {
+                    break 'pressing Interrupted::Stopped;
                 }
             }
         };
         let span = tracing::Span::current();
         span.record("presses", presses);
-        span.record("stopped", stopped);
-        Ok(stopped)
+        span.record("stopped", !matches!(outcome, Interrupted::Running));
+        Ok(outcome)
     }
 
     /// Where the agent writes the session's transcript, once it exists.
