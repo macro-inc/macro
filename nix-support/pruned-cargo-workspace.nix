@@ -100,9 +100,9 @@ let
     if isAttrs spec then spec.package or entry.key else entry.key;
 
   usedWorkspaceKeys = lib.unique (
-    concatMap (manifest: map (entry: entry.key) (filter isWorkspaceEntry (dependencyEntries manifest))) (
-      attrValues manifests
-    )
+    concatMap (
+      manifest: map (entry: entry.key) (filter isWorkspaceEntry (dependencyEntries manifest))
+    ) (attrValues manifests)
   );
 
   # Package name → the names of its normal and build dependencies.
@@ -218,7 +218,9 @@ let
   };
 
   # ── Root manifest ───────────────────────────────────────────
-  lockedSources = lib.unique (concatMap (package: lib.optional (package ? source) package.source) reachable);
+  lockedSources = lib.unique (
+    concatMap (package: lib.optional (package ? source) package.source) reachable
+  );
   localNames = map (package: package.name) (filter isLocal reachable);
   usedPatches = lib.filterAttrs (
     key: spec:
@@ -280,14 +282,19 @@ let
     if isAttrs spec && spec ? git then
       builtins.any (package: lib.hasPrefix "git+${spec.git}" package.source) candidates
     else
-      builtins.any (package: satisfies (if isAttrs spec then spec.version else spec) package.version) candidates;
+      builtins.any (
+        package: satisfies (if isAttrs spec then spec.version else spec) package.version
+      ) candidates;
 
   pruneHakariTable = lib.filterAttrs hakariKeeps;
   pruneHakariTables =
     table:
     lib.mapAttrs (
       section: value:
-      if section == "dependencies" || section == "build-dependencies" then pruneHakariTable value else value
+      if section == "dependencies" || section == "build-dependencies" then
+        pruneHakariTable value
+      else
+        value
     ) table;
 
   prunedHakariManifest =

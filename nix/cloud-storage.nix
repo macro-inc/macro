@@ -701,7 +701,9 @@
       guestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
         name = "macro-box-guest";
         root = ../.;
-        memberDirs = builtins.concatMap (def: workspaceDepClosures.${def.packageName}) guestBinaryDefinitions;
+        memberDirs = builtins.concatMap (
+          def: workspaceDepClosures.${def.packageName}
+        ) guestBinaryDefinitions;
         inherit crateDirSrc rootDepsSrc;
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
