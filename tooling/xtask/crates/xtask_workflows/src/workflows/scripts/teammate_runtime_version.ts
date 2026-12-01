@@ -1,5 +1,8 @@
 // The PR check `PR CI` runs when packages/teammate's or the starter
-// template's package.json changes. It guards the template contract: when
+// template's package.json changes. People own the version's major.minor and
+// the release workflow owns its patch, so a PR keeps the base's version or
+// moves to a greater major or minor at patch 0. It guards the template
+// contract: when
 // the template's dependency fields (the ones the guest updater compares,
 // `verify_revision` in nix/macro-box/files/agent-runtime-update) or
 // packages/teammate's `muppetApi` change against the base (`BASE_REV`), the
@@ -25,6 +28,20 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /// A plain major.minor.patch version.
 export type Version = { major: bigint; minor: bigint; patch: bigint };
+
+export function formatVersion(version: Version): string {
+  return `${version.major}.${version.minor}.${version.patch}`;
+}
+
+/// Negative when `a` is lower, zero when equal.
+export function compareVersions(a: Version, b: Version): number {
+  for (const field of ['major', 'minor', 'patch'] as const) {
+    if (a[field] !== b[field]) {
+      return a[field] < b[field] ? -1 : 1;
+    }
+  }
+  return 0;
+}
 
 const PLAIN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
@@ -96,22 +113,39 @@ export function verdict(input: Input): Verdict {
   if (canonical(baseApi) !== canonical(headApi)) {
     reasons.push(`"muppetApi" changed from ${canonical(baseApi)} to ${canonical(headApi)}`);
   }
-  if (reasons.length === 0) {
+  const headText = formatVersion(head);
+  const nextMajor = `${base.major + 1n}.0.0`;
+  if (reasons.length > 0 && head.major <= base.major) {
     return {
-      ok: true,
-      message: "The template contract is unchanged; the release workflow numbers this runtime's patch.",
+      ok: false,
+      message: `${TEAMMATE_PACKAGE}: bump "version" from ${baseText} to ${nextMajor}: ${reasons.join(', and ')}.`,
     };
   }
-  if (head.major > base.major) {
+  if (compareVersions(head, base) < 0) {
     return {
-      ok: true,
-      message: `The template contract changed and "version" goes from ${baseText} to a new major.`,
+      ok: false,
+      message: `${TEAMMATE_PACKAGE}: "version" ${headText} is lower than the base's ${baseText}; set it back to ${baseText}, or raise the major or minor.`,
     };
   }
-  return {
-    ok: false,
-    message: `${TEAMMATE_PACKAGE}: bump "version" from ${baseText} to ${base.major + 1n}.0.0: ${reasons.join(', and ')}.`,
-  };
+  if (head.major === base.major && head.minor === base.minor) {
+    if (head.patch !== base.patch) {
+      return {
+        ok: false,
+        message: `${TEAMMATE_PACKAGE}: set "version" back to ${baseText}: the Teammate runtime release numbers patches on main, so a pull request changes only the major or minor.`,
+      };
+    }
+    return {
+      ok: true,
+      message: "The template contract and version are unchanged; the release workflow numbers this runtime's patch.",
+    };
+  }
+  if (head.patch !== 0n) {
+    return {
+      ok: false,
+      message: `${TEAMMATE_PACKAGE}: set "version" to ${head.major}.${head.minor}.0: a new major or minor starts at patch 0, and the Teammate runtime release numbers patches on main.`,
+    };
+  }
+  return { ok: true, message: `"version" goes from ${baseText} to ${headText}.` };
 }
 
 function env(name: string): string {

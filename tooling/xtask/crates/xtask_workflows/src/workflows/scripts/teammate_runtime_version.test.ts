@@ -55,7 +55,7 @@ describe('verdict', () => {
         'packages/teammate/package.json: bump "version" from 0.2.0 to 1.0.0: the template\'s ' +
         'dependencies changed (packages/starter-agent/package.json: dependencies).',
     });
-    for (const version of ['0.3.0', '0.2.1']) {
+    for (const version of ['0.3.0', '0.2.0']) {
       assert.equal(verdict({ ...template, headTeammate: { ...template.headTeammate, version } }).ok, false, version);
     }
     assert.equal(verdict({ ...template, headTeammate: { ...template.headTeammate, version: '1.0.0' } }).ok, true);
@@ -77,5 +77,41 @@ describe('verdict', () => {
     const result = verdict({ ...unchanged, headTeammate: { ...unchanged.headTeammate, version: '0.3.0-rc.1' } });
     assert.equal(result.ok, false);
     assert.match(result.message, /"version" "0\.3\.0-rc\.1" must be major\.minor\.patch/);
+  });
+
+  const bumped = (version: string): Input => ({
+    ...unchanged,
+    headTeammate: { ...unchanged.headTeammate, version },
+  });
+
+  test('passes a new major or minor at patch 0', () => {
+    for (const version of ['0.3.0', '1.0.0', '2.0.0']) {
+      assert.equal(verdict(bumped(version)).ok, true, version);
+    }
+  });
+
+  test('leaves patches to the release workflow', () => {
+    assert.deepEqual(verdict(bumped('0.2.1')), {
+      ok: false,
+      message:
+        'packages/teammate/package.json: set "version" back to 0.2.0: the Teammate runtime release ' +
+        'numbers patches on main, so a pull request changes only the major or minor.',
+    });
+    assert.deepEqual(verdict(bumped('0.3.1')), {
+      ok: false,
+      message:
+        'packages/teammate/package.json: set "version" to 0.3.0: a new major or minor starts at ' +
+        'patch 0, and the Teammate runtime release numbers patches on main.',
+    });
+    assert.equal(verdict(bumped('1.0.2')).ok, false);
+  });
+
+  test('refuses a lower version', () => {
+    for (const version of ['0.1.0', '0.1.9']) {
+      assert.deepEqual(verdict(bumped(version)), {
+        ok: false,
+        message: `packages/teammate/package.json: "version" ${version} is lower than the base's 0.2.0; set it back to 0.2.0, or raise the major or minor.`,
+      });
+    }
   });
 });
