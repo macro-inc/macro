@@ -345,7 +345,7 @@ fn a_person_takes_every_email_and_their_company() {
 }
 
 #[test]
-fn deal_outcomes_follow_celebration_and_the_lost_title() {
+fn a_won_deal_carries_its_amount_owner_and_losses() {
     let rows = rows(&inventory());
     let CrmObject::Deal(won) = meta(&rows[5]).object else {
         panic!("not a deal");
@@ -359,6 +359,72 @@ fn deal_outcomes_follow_celebration_and_the_lost_title() {
     assert_eq!(won.owner.as_deref(), Some("macro|member@example.com"));
     assert_eq!(renewal.losses, [CrmLoss::DealPeople]);
     assert_eq!(renewal.plan.decision, Some(NotionDecision::Copy));
+}
+
+#[test]
+fn confetti_does_not_decide_a_deals_outcome() {
+    let mut inventory = inventory();
+    inventory.stages = vec![
+        Stage {
+            id: stage(61),
+            title: "Negotiation".into(),
+            celebration_enabled: true,
+            archived: false,
+        },
+        Stage {
+            id: stage(62),
+            title: "Lost".into(),
+            celebration_enabled: true,
+            archived: false,
+        },
+        Stage {
+            id: stage(63),
+            title: "Won".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+        Stage {
+            id: stage(64),
+            title: "Closed Won".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+        Stage {
+            id: stage(65),
+            title: "In Progress".into(),
+            celebration_enabled: false,
+            archived: false,
+        },
+    ];
+
+    let crm = plan::inventory(&inventory);
+
+    let outcomes: Vec<(&str, DealOutcome)> = crm.pipelines[0]
+        .stages
+        .iter()
+        .map(|stage| (stage.label.as_str(), stage.outcome))
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("Negotiation", DealOutcome::Open),
+            ("Lost", DealOutcome::Lost),
+            ("Won", DealOutcome::Won),
+            ("Closed Won", DealOutcome::Won),
+            ("In Progress", DealOutcome::Open),
+        ]
+    );
+    let stage_warnings: Vec<&String> = crm
+        .warnings
+        .iter()
+        .filter(|warning| warning.starts_with("Attio deal stage"))
+        .collect();
+    assert_eq!(
+        stage_warnings,
+        [
+            "Attio deal stage \"Negotiation\" shows confetti but is not named Won, so its deals are imported as open."
+        ]
+    );
 }
 
 #[test]

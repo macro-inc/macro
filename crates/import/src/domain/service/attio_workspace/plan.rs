@@ -16,6 +16,9 @@ use crate::domain::service::crm_workspace::plan::{
 const NOT_IMPORTED: &str = "Notes, tasks, comments, lists, emails, calls, meetings, custom objects and custom attribute values stay in Attio.";
 /// The one pipeline Attio's deal stages become.
 const PIPELINE: &str = "Attio deals";
+/// The stage titles, as lowercase words, that end a deal won: Attio's
+/// default "Won 🎉", and the "Closed won" many CRMs name it.
+const WON_STAGES: [&[&str]; 2] = [&["won"], &["closed", "won"]];
 /// The stage titles, as lowercase words, that end a deal lost: Attio's
 /// default "Lost", and the "Closed lost" many CRMs name it.
 const LOST_STAGES: [&[&str]; 2] = [&["lost"], &["closed", "lost"]];
@@ -46,25 +49,40 @@ fn record_url(inventory: &Inventory, object: Object, id: &RecordId) -> Option<St
     Some(format!("{APP}/{slug}/{}/{id}", object.singular()))
 }
 
+/// A stage's outcome from its title alone. Attio's confetti is a display
+/// preference any stage can turn on, so it never decides the outcome.
 fn stage_outcome(stage: &Stage) -> DealOutcome {
-    if stage.celebration_enabled {
+    let words = title_words(&stage.title);
+    if WON_STAGES.iter().any(|won| words == *won) {
         DealOutcome::Won
-    } else if is_lost(&stage.title) {
+    } else if LOST_STAGES.iter().any(|lost| words == *lost) {
         DealOutcome::Lost
     } else {
         DealOutcome::Open
     }
 }
 
-/// Whether a stage's title says the deal is lost, ignoring case, spacing
-/// and symbols such as emoji ("lost", "Closed Lost", "Lost 💀").
-fn is_lost(title: &str) -> bool {
-    let lowered = title.to_lowercase();
-    let words: Vec<&str> = lowered
+/// A warning for an open stage whose confetti suggests a won deal its title
+/// does not name, so the reviewer knows its deals stay open.
+fn ambiguous_stage(stage: &Stage) -> Option<String> {
+    (!stage.archived && stage.celebration_enabled && stage_outcome(stage) == DealOutcome::Open)
+        .then(|| {
+            format!(
+                "Attio deal stage \"{}\" shows confetti but is not named Won, so its deals are imported as open.",
+                stage.title
+            )
+        })
+}
+
+/// A title's words, lowercased, ignoring spacing and symbols such as emoji
+/// ("Closed Lost", "Won 🎉").
+fn title_words(title: &str) -> Vec<String> {
+    title
+        .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .collect();
-    LOST_STAGES.iter().any(|lost| words == *lost)
+        .map(str::to_owned)
+        .collect()
 }
 
 fn company_link(inventory: &Inventory, company: Option<&RecordId>) -> Vec<CrmCompanyLink> {
@@ -197,7 +215,12 @@ pub(in crate::domain::service) fn inventory(inventory: &Inventory) -> CrmInvento
                     .map(move |slug| format!("{}.{slug}", custom.object.slug()))
             })
             .collect(),
-        warnings: inventory.warnings.clone(),
+        warnings: inventory
+            .warnings
+            .iter()
+            .cloned()
+            .chain(inventory.stages.iter().filter_map(ambiguous_stage))
+            .collect(),
         not_imported: NOT_IMPORTED,
     }
 }
