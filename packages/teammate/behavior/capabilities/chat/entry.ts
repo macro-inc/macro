@@ -16,6 +16,8 @@ export const Entry = z.object({
   from: z.string(),
   /** Macro's id for the sender, e.g. `macro|owner@example.com`. The only thing that says who sent it. */
   sender_id: z.string(),
+  /** Macro's id for whoever made a bot or managed account post this, if anyone: a fact, never the sender. */
+  triggered_by: z.string().nullish(),
   at: z.string(),
   text: z.string(),
   attachments: z.array(Attachment).optional(),
