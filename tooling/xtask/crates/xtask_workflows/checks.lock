@@ -143,6 +143,7 @@ check	ensure_daytona_snapshot.yml	ensure-snapshot	Ensure macro-agent-harness sna
 check	ensure_daytona_snapshot.yml	publish-image	Publish sandbox image to GHCR
 check	export-ci-telemetry.yml	export	export
 check	export-datadog-observability.yml	export	export
+check	firecracker-image-release.yml	release	Publish the guest image release
 check	firecracker-image-rollout.yml	validate	Validate the inputs
 check	firecracker-image-rollout.yml	build	Build and publish the image
 check	firecracker-image-rollout.yml	roll-out	Roll out (${{ inputs.environment }})
