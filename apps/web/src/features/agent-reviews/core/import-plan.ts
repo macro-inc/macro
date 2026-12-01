@@ -197,6 +197,8 @@ export type DrivePlanReport = {
   bytes: number;
   /** Sheets and Slides, whose size is known only once exported. */
   exports: number;
+  /** Items of this Drive still in Macro from an earlier import. */
+  alreadyImported: number;
   losses: { loss: DriveLoss; count: number }[];
 };
 
@@ -733,6 +735,9 @@ export function driveTotals(
     })),
     ...(report.outsideMyDrive > 0
       ? [{ label: 'Outside My Drive', value: `${report.outsideMyDrive}` }]
+      : []),
+    ...(report.alreadyImported > 0
+      ? [{ label: 'Already in Macro', value: `${report.alreadyImported}` }]
       : []),
   ];
 }

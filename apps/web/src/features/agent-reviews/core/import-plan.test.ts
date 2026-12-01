@@ -684,6 +684,7 @@ describe('HubSpot plans', () => {
         fileLimit: 50 * 1024 * 1024,
         bytes: 12.4 * 1024 * 1024,
         exports: 2,
+        alreadyImported: 4,
         losses: [
           { loss: 'too_large', count: 1 },
           { loss: 'shortcut', count: 2 },
@@ -698,6 +699,7 @@ describe('HubSpot plans', () => {
       { label: 'Files over 50 MB', value: '1' },
       { label: 'Shortcuts', value: '2' },
       { label: 'Outside My Drive', value: '3' },
+      { label: 'Already in Macro', value: '4' },
     ]);
     expect(driveTotals(null)).toEqual([]);
   });

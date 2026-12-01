@@ -180,6 +180,7 @@ export function decodeImportProgress(
           fileLimit: report.drive.fileLimit,
           bytes: report.drive.bytes,
           exports: report.drive.exports ?? 0,
+          alreadyImported: report.drive.alreadyImported,
           losses: report.drive.losses,
         }
       : null,
