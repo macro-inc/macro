@@ -61,7 +61,8 @@ released runs it (`ComputerAgents::has_live_computer`, one read on the pool; a
 purchase still confirming doesn't count). It returns the responsible human, a
 typed `NotAdmitted` reason, or `Unavailable` when any dependency fails (fail
 closed). `resolve(agent)` admits an account to its own team, for the vault's
-`AgentDirectory`, whose adapter lives in document_storage_service's outbound.
+`AgentDirectory`, whose adapter is document_storage_service's
+`outbound/agent_directory.rs`.
 
 An agent's status comes from its computer (`provisioning`, `paused`,
 `unhealthy`, `failed`, `released`), except that an up computer is `starting`
