@@ -5158,6 +5158,7 @@ dependencies = [
  "apollo-compiler",
  "async-graphql",
  "async-stream",
+ "async-trait",
  "attention_feed",
  "axum",
  "bot_id",

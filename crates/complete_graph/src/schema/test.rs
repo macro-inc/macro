@@ -62,6 +62,7 @@ mod initiative;
 mod notification_inbox;
 mod registered_work;
 mod scheduled_actions;
+mod share_provenance;
 mod soup_patches;
 mod stale_client;
 mod team_activity;
@@ -1545,6 +1546,7 @@ struct TestHarness {
     email_content_reader: RecordingEmailContentReader,
     thread_reader: RecordingThreadReader,
     activity_reader: RecordingActivityReader,
+    share_provenance: share_provenance::RecordingShareProvenance,
     authorization_calls: Arc<AtomicUsize>,
     inbox_calls: Arc<AtomicUsize>,
     thread_reads: Arc<AtomicUsize>,
@@ -1592,6 +1594,7 @@ fn harness() -> TestHarness {
         email_content_reader,
         thread_reader,
         activity_reader,
+        share_provenance: share_provenance::RecordingShareProvenance::default(),
         authorization_calls,
         inbox_calls,
         thread_reads,
@@ -1676,6 +1679,10 @@ impl TestHarness {
             .data(graphql_properties::entity_properties_loader(
                 user_id.clone(),
                 NoOpEntityPropertyReader,
+            ))
+            .data(graphql_soup::share_provenance_loader(
+                user_id.clone(),
+                Arc::new(self.share_provenance.clone()),
             ))
             .data(graphql_email::email_content_loader(
                 user_id.clone(),
