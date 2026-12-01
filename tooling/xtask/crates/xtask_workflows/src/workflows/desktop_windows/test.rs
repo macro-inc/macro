@@ -37,3 +37,20 @@ fn only_the_smoke_build_opens_devtools() {
         .expect("release workflow should serialize");
     assert!(!release.contains("DEVTOOLS_PORT: "), "{release}");
 }
+
+/// The bundler downloads NSIS itself unless it is in place before the build,
+/// in the pull request build and the release alike.
+#[test]
+fn nsis_is_prepared_before_every_installer_build() {
+    let release = crate::workflows::build_desktop_on_tag::build_desktop_on_tag()
+        .to_string()
+        .expect("release workflow should serialize");
+    for yaml in [smoke_yaml(), release] {
+        let prepare = yaml.find("name: Prepare NSIS").expect("prepares NSIS");
+        let build = yaml
+            .find("name: Build installer")
+            .expect("builds the installer");
+        assert!(prepare < build, "{yaml}");
+        assert!(yaml.contains(&format!("NSIS_SHA1: {NSIS_SHA1}")), "{yaml}");
+    }
+}

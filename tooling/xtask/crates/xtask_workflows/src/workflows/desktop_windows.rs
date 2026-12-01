@@ -28,7 +28,7 @@ use gh_workflow::{
 };
 use xtask_paths::RepoGlob;
 
-use crate::workflows::actions::ActionsDownloadArtifact;
+use crate::workflows::actions::{ActionsCacheRestore, ActionsCacheSave, ActionsDownloadArtifact};
 use crate::workflows::{build_appimage_on_tag, runners, steps, vars};
 
 #[cfg(test)]
@@ -66,6 +66,10 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("tooling/xtask/crates/xtask_workflows/src/workflows/scripts/*windows*"),
     xtask_paths::repo_glob!(".github/workflows/desktop_windows.yml"),
 ];
+
+/// Files under [`PATHS`] that never reach the installer: a PR changing only
+/// these skips the smoke build.
+pub const IGNORED: &[RepoGlob<'static>] = &[xtask_paths::repo_glob!("**/*.md")];
 
 /// Builds the frontend the Windows job bundles.
 pub(crate) const WINDOWS_FRONTEND: JobHandle<()> = JobHandle::new("build-windows-frontend", ());
@@ -208,7 +212,8 @@ pub(crate) fn windows_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
                 .run(include_str!("scripts/build_agent_daemon_windows.sh"))
                 .shell("bash")
                 .add_env(("TARGET", "x86_64-pc-windows-msvc")),
-        )
+        );
+    let job = add_prepare_nsis(job)
         .add_step(
             Step::new("Build installer")
                 .run(include_str!("scripts/build_windows_installer.sh"))
@@ -252,6 +257,69 @@ pub(crate) fn windows_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
             .add_env(("WINDOWS_DESKTOP_RELEASE", vars::WINDOWS_DESKTOP_RELEASE)),
         Purpose::Smoke => job,
     }
+}
+
+/// The NSIS toolset tauri-bundler 2.9.4 (tauri-cli [`TAURI_CLI_VERSION`])
+/// downloads when its tools directory lacks it: `NSIS_URL`, `NSIS_SHA1`,
+/// `NSIS_TAURI_UTILS_URL` and `NSIS_TAURI_UTILS_SHA1` in its
+/// `bundle/windows/nsis/mod.rs`. A tauri-cli bump that moves them leaves the
+/// prepared directory unused (the bundler downloads again, as before) until
+/// these follow.
+const NSIS_URL: &str =
+    "https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip";
+const NSIS_SHA1: &str = "EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D";
+/// The folder `NSIS_URL` unpacks to, which the bundler renames to `NSIS`.
+const NSIS_FOLDER: &str = "nsis-3.11";
+const NSIS_TAURI_UTILS_URL: &str = "https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.5.3/nsis_tauri_utils.dll";
+const NSIS_TAURI_UTILS_SHA1: &str = "75197FEE3C6A814FE035788D1C34EAD39349B860";
+
+/// Where the NSIS downloads are cached between runs, as `actions/cache`
+/// spells it; `prepare_windows_nsis.ps1` reads `$env:USERPROFILE`, which is
+/// what `~` means to it.
+const NSIS_CACHE_DIR: &str = "~/.cache/tauri-nsis";
+
+/// The cache entry: the checksums name it, so new pins get a new entry.
+fn nsis_cache_key() -> String {
+    format!("tauri-nsis-{NSIS_SHA1}-{NSIS_TAURI_UTILS_SHA1}")
+}
+
+/// The step that restores the cached NSIS downloads.
+const RESTORE_NSIS: StepHandle<()> = StepHandle::new("restore-nsis", ());
+
+/// Puts the NSIS toolset in tauri-bundler's tools directory before the build,
+/// so the bundler finds it and downloads nothing: its own download has no
+/// retry, and a bad answer from GitHub (an error page or a cut-off body)
+/// failed the build with `hash mismatch of downloaded file`. The downloads
+/// come from the Actions cache when it holds them, and otherwise from GitHub,
+/// retried until their checksums match. A cache failure only costs the
+/// download.
+fn add_prepare_nsis(job: Job) -> Job {
+    job.add_step(
+        ActionsCacheRestore::new("Restore NSIS", NSIS_CACHE_DIR, nsis_cache_key())
+            .step()
+            .id(RESTORE_NSIS.id())
+            .continue_on_error(true),
+    )
+    .add_step(
+        Step::new("Prepare NSIS")
+            .run(include_str!("scripts/prepare_windows_nsis.ps1"))
+            .shell("pwsh")
+            .add_env(("NSIS_URL", NSIS_URL))
+            .add_env(("NSIS_SHA1", NSIS_SHA1))
+            .add_env(("NSIS_FOLDER", NSIS_FOLDER))
+            .add_env(("NSIS_TAURI_UTILS_URL", NSIS_TAURI_UTILS_URL))
+            .add_env(("NSIS_TAURI_UTILS_SHA1", NSIS_TAURI_UTILS_SHA1)),
+    )
+    .add_step(
+        ActionsCacheSave::new("Save NSIS", NSIS_CACHE_DIR, nsis_cache_key())
+            .step()
+            .if_condition(
+                ActionsCacheRestore::cache_hit_output(RESTORE_NSIS.id())
+                    .read()
+                    .ne("true"),
+            )
+            .continue_on_error(true),
+    )
 }
 
 fn configure_signing() -> Step<Run> {
