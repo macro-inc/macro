@@ -14,18 +14,18 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use computer_screen_core::service::{
-    HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
-    THAW_FAILURES_BEFORE_DEAD_MAN,
-};
+use crate::lease_changes::PgLeaseChanges;
+use crate::pg::{PgScreenError, PgScreenRepo};
 use computer_screen_core::models::{
     Access, AgentNotPaused, Caller, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim,
     NoticeName, OwedThaw, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId,
     Surface, TakeOver, ThawFailed, ThawSettled, Thawed, TicketRequest, TicketSecret, Transport,
 };
 use computer_screen_core::ports::{DriverSignal, People, ScreenAccess, ScreenRepo, TicketHash};
-use crate::lease_changes::PgLeaseChanges;
-use crate::pg::{PgScreenError, PgScreenRepo};
+use computer_screen_core::service::{
+    HOLD_RECHECK, Hold, MAX_SOCKETS_PER_VIEWER, MAX_TICKETS_PER_WINDOW, ScreenError, ScreenService,
+    THAW_FAILURES_BEFORE_DEAD_MAN,
+};
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(0xC0));
 
@@ -86,9 +86,9 @@ struct ObservedRepo {
     agent_lease_read: Arc<Notify>,
     /// Answered by the next agent lease read instead of the database: a
     /// read that happened before what the test does next.
-    earlier_agent_lease: Mutex<Option<Lease>>,
+    earlier_agent_lease: Arc<Mutex<Option<Lease>>>,
     /// Agent lease reads never answer: a stalled database.
-    agent_lease_stalls: AtomicBool,
+    agent_lease_stalls: Arc<AtomicBool>,
 }
 
 impl ScreenRepo for ObservedRepo {
@@ -339,6 +339,25 @@ async fn service_with(
     pool: PgPool,
     access: FixedAccess,
 ) -> (Arc<Service>, RecordedSignal, Arc<Notify>) {
+    let (service, signal, agent_lease_read, _) = observed_service(pool, access).await;
+    (service, signal, agent_lease_read)
+}
+
+/// What the tests that steer the repository's agent lease reads hold on to:
+/// the lease the next read answers with, and whether reads stall.
+struct RepoControls {
+    earlier_agent_lease: Arc<Mutex<Option<Lease>>>,
+    agent_lease_stalls: Arc<AtomicBool>,
+}
+
+async fn observed_service(
+    pool: PgPool,
+    access: FixedAccess,
+) -> (Arc<Service>, RecordedSignal, Arc<Notify>, RepoControls) {
+    let controls = RepoControls {
+        earlier_agent_lease: Arc::new(Mutex::new(None)),
+        agent_lease_stalls: Arc::new(AtomicBool::new(false)),
+    };
     let signal = RecordedSignal::default();
     let agent_lease_read = Arc::new(Notify::new());
     let changes =
@@ -347,8 +366,8 @@ async fn service_with(
         ObservedRepo {
             inner: PgScreenRepo::new(pool),
             agent_lease_read: Arc::clone(&agent_lease_read),
-            earlier_agent_lease: Mutex::new(None),
-            agent_lease_stalls: AtomicBool::new(false),
+            earlier_agent_lease: Arc::clone(&controls.earlier_agent_lease),
+            agent_lease_stalls: Arc::clone(&controls.agent_lease_stalls),
         },
         signal.clone(),
         changes,
@@ -357,7 +376,7 @@ async fn service_with(
             agents: vec![agent().as_ref().to_owned()],
         },
     );
-    (Arc::new(service), signal, agent_lease_read)
+    (Arc::new(service), signal, agent_lease_read, controls)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -895,11 +914,8 @@ async fn the_hold_gives_up_at_its_bound(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_hold_gives_up_at_its_bound_while_the_database_stalls(pool: PgPool) {
-    let (service, _, _) = service(pool).await;
-    service
-        .repo
-        .agent_lease_stalls
-        .store(true, Ordering::SeqCst);
+    let (service, _, _, controls) = observed_service(pool, granted()).await;
+    controls.agent_lease_stalls.store(true, Ordering::SeqCst);
 
     let hold = tokio::time::timeout(
         Duration::from_secs(5),
@@ -914,7 +930,7 @@ async fn the_hold_gives_up_at_its_bound_while_the_database_stalls(pool: PgPool) 
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_lapsed_lease_replaced_before_its_release_still_holds_the_agent(pool: PgPool) {
-    let (service, _, _) = service(pool.clone()).await;
+    let (service, _, _, controls) = observed_service(pool.clone(), granted()).await;
     let alice = grant(Mode::Drive);
     let alice_session = service.open_session(&alice).await.unwrap();
     let TakeOver::Taken(mut lapsed) = service.take_over(&alice, alice_session).await.unwrap()
@@ -938,7 +954,7 @@ async fn a_lapsed_lease_replaced_before_its_release_still_holds_the_agent(pool: 
         TakeOver::Taken(_)
     ));
     // The hold read alice's lapsed lease just before bob took over.
-    *service.repo.earlier_agent_lease.lock().unwrap() = Some(lapsed);
+    *controls.earlier_agent_lease.lock().unwrap() = Some(lapsed);
 
     let hold = service
         .hold_agent(&agent(), Duration::from_millis(50))
