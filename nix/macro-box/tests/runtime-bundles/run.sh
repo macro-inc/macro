@@ -287,9 +287,9 @@ migrated=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-par
 guest "jq -e '.head == \"$migrated\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
 
 echo 'Recovery undoes a migration that memory was committed on, and keeps the memory'
-journal() { # journal <head> [phase]: a migrate the guest died in, on the live selection and invocation
+journal() { # journal <head> [phase] [invocation]: a migrate the guest died in, on the live selection (and invocation)
   guest "jq -n --arg previous \"\$(readlink /home/.macro-agent-runtime/current)\" --arg head '$1' \
-    --arg invocation \"\$(systemctl show -P InvocationID macro-agent)\" \
+    --arg invocation \"${3:-\$(systemctl show -P InvocationID macro-agent)}\" \
     '{previous:\$previous,head:\$head,invocation:\$invocation,token:\"t\",phase:\"${2:-migrating}\",kind:\"migrate\"}' \
     > /home/.macro-agent-runtime/transaction.json
   echo t > /run/macro-agent-runtime/fence"
@@ -305,6 +305,17 @@ journal "$moved"
 guest '/opt/fixture/bin/update recover'
 in_workspace 'test -f behavior/index.ts && test "$(cat state/note)" = kept
 git log -1 --format=%s | grep -q "^revert(agent): undo Move to @macro-inc/teammate"'
+guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
+
+echo 'A migrate that restarted rolls back and is ready on the undo commit'
+in_workspace "mkdir -p behavior && echo 'export const again = 1;' > behavior/index.ts && git add behavior && $commit fat"
+moved=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+in_workspace "git rm -rq behavior && $commit 'Move to @macro-inc/teammate' && echo later > state/note && git add state && $commit memory"
+journal "$moved" swapping restarted
+guest '/opt/fixture/bin/update recover' | grep -q 'is ready'
+undo=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-parse HEAD')
+guest "jq -e '.head == \"$undo\"' /run/macro-agent-runtime/receipts/ready" >/dev/null
+in_workspace 'test -f behavior/index.ts && test "$(cat state/note)" = later'
 guest 'test ! -e /home/.macro-agent-runtime/transaction.json && test ! -e /run/macro-agent-runtime/fence'
 
 echo 'Memory committed during a drain does not wedge the recovery of a migrate'
