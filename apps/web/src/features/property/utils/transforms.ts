@@ -28,7 +28,11 @@ export function withApiValues(
       )
       .with(
         [{ valueType: 'DATE' }, { valueType: 'DATE' }],
-        ([property, apiValues]) => ({ ...property, value: apiValues.value })
+        ([{ hasTime: _, ...property }, apiValues]) => ({
+          ...property,
+          value: apiValues.value,
+          ...(apiValues.hasTime ? { hasTime: true } : {}),
+        })
       )
       .with(
         [{ valueType: 'DATE_RANGE' }, { valueType: 'DATE_RANGE' }],
