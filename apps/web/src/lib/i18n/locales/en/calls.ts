@@ -174,6 +174,8 @@ export default {
   detailSidePanel: 'Call side panel',
   detailSummary: 'Summary',
   detailTranscript: 'Transcript',
+  detailNotRecorded:
+    'This call wasn’t recorded, so it has no transcript or summary.',
   detailChat: 'Chat',
   detailCallChat: 'Call chat',
   detailDetails: 'Details',

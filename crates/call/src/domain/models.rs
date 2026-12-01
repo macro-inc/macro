@@ -756,6 +756,9 @@ pub struct CallRecord {
     pub share_with_team: bool,
     /// Whether the call is currently active (from `calls` table).
     pub is_active: bool,
+    /// Whether the call's owner recorded it. When false, no recording,
+    /// transcript or AI summary was made. Imported calls are always true.
+    pub recording_enabled: bool,
     /// Viewer-relative call status when fetched in the context of a specific user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<CallStatus>,

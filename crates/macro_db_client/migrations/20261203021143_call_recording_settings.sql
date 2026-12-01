@@ -15,3 +15,8 @@ CREATE TABLE call_recording_settings (
 ALTER TABLE calls
     ADD COLUMN recording_enabled boolean NOT NULL DEFAULT true,
     ADD COLUMN participant_notice boolean NOT NULL DEFAULT false;
+
+-- Whether the archived call was recorded, so its record can say why it has
+-- no recording, transcript or summary.
+ALTER TABLE call_records
+    ADD COLUMN recording_enabled boolean NOT NULL DEFAULT true;

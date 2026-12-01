@@ -77,8 +77,25 @@ async fn a_channel_call_keeps_the_choices_it_started_with(
         Some(CallRecordingSettings::default())
     );
 
+    let live = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("live record");
+    assert!(!live.recording_enabled);
+
+    // The archived record still says it was not recorded.
     repo.archive_call(&id).await?;
     assert_eq!(repo.get_call_recording(&id).await?, None);
+    let archived = repo
+        .get_call_record_by_call_id(&id)
+        .await?
+        .expect("archived record");
+    assert!(!archived.recording_enabled);
+    let fixture = repo
+        .get_call_record_by_call_id(&CALL1)
+        .await?
+        .expect("fixture call");
+    assert!(fixture.recording_enabled);
     Ok(())
 }
 
