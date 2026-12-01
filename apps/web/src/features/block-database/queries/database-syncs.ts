@@ -161,51 +161,80 @@ export type SyncedDatabaseAttempt = {
 
 const ATTEMPT_STORAGE_PREFIX = 'macro.synced-database-attempt.';
 
+function attemptStorageKey(userId: string, sourceKey: string) {
+  return `${ATTEMPT_STORAGE_PREFIX}${userId}.${sourceKey}`;
+}
+
+function storedAttempt(storageKey: string): SyncedDatabaseAttempt | undefined {
+  const stored = sessionStorage.getItem(storageKey);
+  const parsed: unknown = stored ? JSON.parse(stored) : undefined;
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    'databaseId' in parsed &&
+    'syncId' in parsed &&
+    typeof parsed.databaseId === 'string' &&
+    typeof parsed.syncId === 'string'
+  ) {
+    return {
+      databaseId: parsed.databaseId,
+      syncId: parsed.syncId,
+      databaseMade: 'databaseMade' in parsed && parsed.databaseMade === true,
+    };
+  }
+  return undefined;
+}
+
 /**
- * The attempt for creating a synced database from the source keyed `key`:
- * one left unfinished in this tab (kept in session storage, so a reload
- * retries it), or new ids.
+ * The attempt for `userId` creating a synced database from the source keyed
+ * `sourceKey`: one left unfinished in this tab, or new ids. It is kept in
+ * session storage before any request, so a reload mid-create retries the
+ * same ids instead of making a second database.
  */
-export function syncedDatabaseAttempt(key: string): SyncedDatabaseAttempt {
+export function beginSyncedDatabaseAttempt(
+  userId: string,
+  sourceKey: string
+): SyncedDatabaseAttempt {
+  const storageKey = attemptStorageKey(userId, sourceKey);
+  let attempt: SyncedDatabaseAttempt | undefined;
   try {
-    const stored = sessionStorage.getItem(ATTEMPT_STORAGE_PREFIX + key);
-    const parsed: unknown = stored ? JSON.parse(stored) : undefined;
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      'databaseId' in parsed &&
-      'syncId' in parsed &&
-      typeof parsed.databaseId === 'string' &&
-      typeof parsed.syncId === 'string'
-    ) {
-      return {
-        databaseId: parsed.databaseId,
-        syncId: parsed.syncId,
-        databaseMade: 'databaseMade' in parsed && parsed.databaseMade === true,
-      };
-    }
+    attempt = storedAttempt(storageKey);
+  } catch {
+    // Unreadable storage: start a new attempt.
+  }
+  attempt ??= { databaseId: uuidv7(), syncId: uuidv7() };
+  keepSyncedDatabaseAttempt(userId, sourceKey, attempt);
+  return attempt;
+}
+
+/** Save an unfinished attempt's progress for its retry. */
+export function keepSyncedDatabaseAttempt(
+  userId: string,
+  sourceKey: string,
+  attempt: SyncedDatabaseAttempt
+) {
+  try {
+    sessionStorage.setItem(
+      attemptStorageKey(userId, sourceKey),
+      JSON.stringify(attempt)
+    );
   } catch {
     // No storage: the attempt lasts as long as the dialog.
   }
-  return { databaseId: uuidv7(), syncId: uuidv7() };
 }
 
-/** Keep an unfinished attempt for its retry, or forget a finished one. */
-export function keepSyncedDatabaseAttempt(
-  key: string,
-  attempt: SyncedDatabaseAttempt | undefined
+/**
+ * Forget an attempt: once it finished, or to start over. A database it made
+ * stays where it is.
+ */
+export function discardSyncedDatabaseAttempt(
+  userId: string,
+  sourceKey: string
 ) {
   try {
-    if (attempt) {
-      sessionStorage.setItem(
-        ATTEMPT_STORAGE_PREFIX + key,
-        JSON.stringify(attempt)
-      );
-    } else {
-      sessionStorage.removeItem(ATTEMPT_STORAGE_PREFIX + key);
-    }
+    sessionStorage.removeItem(attemptStorageKey(userId, sourceKey));
   } catch {
-    // No storage: nothing to keep.
+    // No storage: nothing kept.
   }
 }
 
@@ -217,6 +246,11 @@ export type SyncedDatabaseFailure = {
   retryAfterSeconds?: number;
   /** Whether the source asked to slow down. */
   rateLimited: boolean;
+  /**
+   * Whether the attempt's database can no longer be used (trashed, moved
+   * into a project, or gone), so retrying it can't succeed.
+   */
+  stale: boolean;
 };
 
 function failure(
@@ -228,6 +262,11 @@ function failure(
     step,
     rateLimited: limited !== undefined,
     retryAfterSeconds: limited?.retryAfterSeconds,
+    stale:
+      step === 'database' &&
+      errors.some((error) =>
+        ['FORBIDDEN', 'NOT_FOUND', 'GONE'].includes(error.code)
+      ),
   };
 }
 

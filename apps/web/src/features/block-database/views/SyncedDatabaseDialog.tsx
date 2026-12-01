@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { useSettingsState } from '@core/constant/SettingsState';
+import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import type { DatabaseSyncSource } from '@service-cognition/generated/schemas/databaseSyncSource';
@@ -12,10 +13,11 @@ import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { SyncSourceOptions } from '../component/SyncSourceOptions';
 import { syncSourceKey, syncSourceName } from '../core/database-syncs';
 import {
+  beginSyncedDatabaseAttempt,
   createSyncedDatabase,
+  discardSyncedDatabaseAttempt,
   keepSyncedDatabaseAttempt,
   type SyncedDatabaseFailure,
-  syncedDatabaseAttempt,
   useDatabaseSyncSources,
 } from '../queries/database-syncs';
 
@@ -26,6 +28,7 @@ function createFailureMessage(failure: SyncedDatabaseFailure): string {
       ? t('databaseSyncs.sourceBusy')
       : t('databaseSyncs.sourceBusyFor', { count: failure.retryAfterSeconds });
   }
+  if (failure.stale) return t('databaseSyncs.staleAttempt');
   return failure.step === 'sync'
     ? t('databaseSyncs.syncAddFailed')
     : t('databaseSyncs.createDatabaseFailed');
@@ -42,7 +45,10 @@ export function SyncedDatabaseDialog(
   const sources = useDatabaseSyncSources();
   const { openSettings } = useSettingsState();
   const [pendingKey, setPendingKey] = createSignal<string>();
-  const [failed, setFailed] = createSignal<SyncedDatabaseFailure>();
+  const userId = useUserId();
+  const [failed, setFailed] = createSignal<
+    SyncedDatabaseFailure & { sourceKey: string }
+  >();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -58,7 +64,8 @@ export function SyncedDatabaseDialog(
   async function create(source: DatabaseSyncSource) {
     if (pendingKey()) return;
     const key = syncSourceKey(source);
-    const attempt = syncedDatabaseAttempt(key);
+    const user = userId() ?? '';
+    const attempt = beginSyncedDatabaseAttempt(user, key);
     setPendingKey(key);
     setFailed(undefined);
     const result = await Telemetry.span(
@@ -78,11 +85,17 @@ export function SyncedDatabaseDialog(
         return created;
       }
     );
-    keepSyncedDatabaseAttempt(key, result.isErr() ? attempt : undefined);
+    if (result.isOk() || result.error.stale) {
+      // A finished attempt is done; a stale one can't finish, so the next
+      // choice starts a new database.
+      discardSyncedDatabaseAttempt(user, key);
+    } else {
+      keepSyncedDatabaseAttempt(user, key, attempt);
+    }
     if (disposed) return;
     setPendingKey(undefined);
     if (result.isErr()) {
-      setFailed(result.error);
+      setFailed({ ...result.error, sourceKey: key });
       return;
     }
     props.onOpenChange(false);
@@ -135,9 +148,28 @@ export function SyncedDatabaseDialog(
             </Switch>
             <Show when={failed()}>
               {(failure) => (
-                <p class="text-sm text-failure" role="alert">
-                  {createFailureMessage(failure())}
-                </p>
+                <div class="flex flex-col items-start gap-2">
+                  <p class="text-sm text-failure" role="alert">
+                    {createFailureMessage(failure())}
+                  </p>
+                  <Show when={failure().step === 'sync' && !failure().stale}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={pendingKey() !== undefined}
+                      onClick={() => {
+                        discardSyncedDatabaseAttempt(
+                          userId() ?? '',
+                          failure().sourceKey
+                        );
+                        setFailed(undefined);
+                      }}
+                    >
+                      {t('databaseSyncs.startOver')}
+                    </Button>
+                  </Show>
+                </div>
               )}
             </Show>
             <div class="flex justify-end">

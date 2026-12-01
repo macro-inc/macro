@@ -68,6 +68,9 @@ export default {
   createDatabaseFailed: 'Could not create the synced database.',
   syncAddFailed:
     'The database was created, but adding its sync failed. Try again to finish it.',
+  staleAttempt:
+    'The database from the earlier attempt can no longer be used. Choose the source again to create a new one.',
+  startOver: 'Start over with a new database',
   sourceBusy: 'The source is busy. Try again shortly.',
   sourceBusyFor: {
     one: 'The source is busy. Try again in {{count}} second.',

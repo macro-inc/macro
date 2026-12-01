@@ -1,17 +1,27 @@
 import type { Span } from '@macro-inc/observability';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  beginSyncedDatabaseAttempt,
   createSyncedDatabase,
+  discardSyncedDatabaseAttempt,
   type SyncedDatabaseAttempt,
 } from './database-syncs';
+
+/** Session storage that outlives a reload of the module, as a tab's does. */
+const tabStorage = new Map<string, string>();
+vi.stubGlobal('sessionStorage', {
+  getItem: (key: string) => tabStorage.get(key) ?? null,
+  setItem: (key: string, value: string) => tabStorage.set(key, value),
+  removeItem: (key: string) => tabStorage.delete(key),
+});
 
 /** What the stand-in services saw and will answer, in order. */
 const world = vi.hoisted(() => ({
   databaseCreates: [] as { id: string | undefined; parent: unknown }[],
   syncCreates: [] as { databaseId: string; id: string; parent: unknown }[],
   /** Answers for the next database creates; then success. */
-  databaseAnswers: [] as ('ok' | 'lost')[],
+  databaseAnswers: [] as ('ok' | 'lost' | 'refused' | 'pending')[],
   /** Answers for the next sync creates; then success. */
   syncAnswers: [] as ('ok' | 'failed' | { retryAfterSeconds?: number })[],
   databases: new Set<string>(),
@@ -28,6 +38,14 @@ vi.mock('@service-storage/databases', () => ({
       // The server keeps the id: a replay answers the database it made.
       if (request.id) world.databases.add(request.id);
       const answer = world.databaseAnswers.shift() ?? 'ok';
+      if (answer === 'pending') {
+        // The tab reloads before this response arrives.
+        return new ResultAsync<never, never>(new Promise(() => {}));
+      }
+      if (answer === 'refused') {
+        // The server refuses a replay of a database since trashed or filed.
+        return errAsync([{ code: 'FORBIDDEN', message: 'Forbidden' }]);
+      }
       return answer === 'lost'
         ? errAsync([{ code: 'NETWORK_ERROR', message: 'response lost' }])
         : okAsync({ id: request.id });
@@ -92,6 +110,7 @@ beforeEach(() => {
   world.databaseAnswers = [];
   world.syncAnswers = [];
   world.databases = new Set();
+  tabStorage.clear();
 });
 
 describe('createSyncedDatabase', () => {
@@ -147,6 +166,7 @@ describe('createSyncedDatabase', () => {
       step: 'sync',
       rateLimited: false,
       retryAfterSeconds: undefined,
+      stale: false,
     });
     expect(attempt.databaseMade).toBe(true);
 
@@ -185,6 +205,7 @@ describe('createSyncedDatabase', () => {
       step: 'sync',
       rateLimited: true,
       retryAfterSeconds: 20,
+      stale: false,
     });
   });
 
@@ -209,5 +230,74 @@ describe('createSyncedDatabase', () => {
     ]);
     expect(world.databaseCreates[0]?.parent).toBe(children[0]?.span);
     expect(world.syncCreates[0]?.parent).toBe(children[1]?.span);
+  });
+
+  it('reuses the ids after a reload while the first create was still in flight', async () => {
+    const { parent } = parentSpan();
+    world.databaseAnswers = ['pending'];
+    const first = beginSyncedDatabaseAttempt('user-1', 'granola');
+    void createSyncedDatabase(
+      first,
+      source,
+      'Granola meetings',
+      'test',
+      parent
+    );
+
+    vi.resetModules();
+    const reloaded = await import('./database-syncs');
+    const resumed = reloaded.beginSyncedDatabaseAttempt('user-1', 'granola');
+    const created = await reloaded.createSyncedDatabase(
+      resumed,
+      source,
+      'Granola meetings',
+      'test',
+      parent
+    );
+
+    expect(created.isOk()).toBe(true);
+    expect(resumed).toMatchObject({
+      databaseId: first.databaseId,
+      syncId: first.syncId,
+    });
+    expect(new Set(world.databaseCreates.map(({ id }) => id)).size).toBe(1);
+  });
+
+  it('keeps attempts apart per signed-in user', () => {
+    const mine = beginSyncedDatabaseAttempt('user-1', 'granola');
+    const theirs = beginSyncedDatabaseAttempt('user-2', 'granola');
+
+    expect(theirs.databaseId).not.toBe(mine.databaseId);
+  });
+
+  it('reports a refused replay as stale, and a fresh attempt then proceeds', async () => {
+    const { parent } = parentSpan();
+    const stale = beginSyncedDatabaseAttempt('user-1', 'granola');
+    world.databaseAnswers = ['refused'];
+
+    const refused = await createSyncedDatabase(
+      stale,
+      source,
+      'Granola meetings',
+      'test',
+      parent
+    );
+    expect(refused.isErr() && refused.error.stale).toBe(true);
+
+    discardSyncedDatabaseAttempt('user-1', 'granola');
+    const fresh = beginSyncedDatabaseAttempt('user-1', 'granola');
+    const created = await createSyncedDatabase(
+      fresh,
+      source,
+      'Granola meetings',
+      'test',
+      parent
+    );
+
+    expect(fresh.databaseId).not.toBe(stale.databaseId);
+    expect(created.isOk()).toBe(true);
+    expect(world.syncCreates.map(({ databaseId }) => databaseId)).toEqual([
+      fresh.databaseId,
+    ]);
   });
 });
