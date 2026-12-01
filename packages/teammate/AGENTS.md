@@ -27,6 +27,21 @@ the repository's `AGENT.md`. Change wording in the file, never in a TypeScript
 string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
 wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 
+## Moving a repository to the thin template
+
+`migrate/thin.ts` turns a repository seeded from an older, fat template
+(its own copy of `behavior/`) into the thin one in one "Move to
+@macro-inc/teammate" commit, on a clone or the server's bare repository. It
+keeps `AGENT.md`'s standing instructions, `agent.json`, `config/`, `state/`,
+what the template never had, and own capabilities (moved to
+`capabilities/<name>`, named when they need porting); it drops what any
+template version seeded (`migrate/starter-history.json`) and names dropped
+files someone changed. Dry run by default; `--apply` moves the ref only if it
+hasn't moved since. For a dev teammate,
+`MACRO_DEV_API_KEY=... tooling/scripts/teammate-thin-dry-run.sh <agent user id>`
+prints the plan from a read-only clone. When `../starter-agent` changes, run
+`bun migrate/starter-history.ts` (its test fails until you do).
+
 ## Boundaries
 
 - Depends on: `@macro-inc/muppet` (runtime, `muppetApi` here ≤ its

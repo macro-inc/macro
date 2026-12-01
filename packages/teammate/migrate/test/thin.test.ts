@@ -1,0 +1,268 @@
+import { afterAll, expect, test } from 'bun:test';
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readlink,
+  rm,
+  unlink,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import teammatePackage from '../../package.json' with { type: 'json' };
+import history from '../starter-history.json' with { type: 'json' };
+import { blobId, migrate, readTemplate, standingOf } from '../thin.ts';
+
+// Teammate repositories as the server seeded them from real template
+// versions, plus what a teammate adds while it works: its memory, an
+// instruction from its owner, and a capability of its own.
+
+const monorepo = join(import.meta.dir, '..', '..', '..', '..');
+const template = join(monorepo, 'packages', 'starter-agent');
+const scratch = await mkdtemp(join(tmpdir(), 'teammate-thin-test-'));
+afterAll(() => rm(scratch, { recursive: true, force: true }));
+
+const run = async (cwd: string, ...argv: string[]): Promise<string> => {
+  const child = Bun.spawn(argv, {
+    cwd,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    },
+  });
+  const [out, error, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (code !== 0) throw new Error(`${argv.join(' ')}: ${error}`);
+  return out;
+};
+
+const write = async (path: string, text: string) => {
+  await mkdir(dirname(path), { recursive: true });
+  await Bun.write(path, text);
+};
+
+/** Fat layouts keep their capabilities in `behavior/capabilities`. */
+const ownCapability = `import type { Context } from '../../context/index.ts';
+
+/** The weather where the owner is. */
+export const weather = async (context: Context) => context;
+`;
+
+const instruction = '- 2026-11-28: Post the launch summary every Friday.';
+
+/** A repository seeded from the template at `commit`, after some work. */
+const seededAt = async (commit: string, name: string): Promise<string> => {
+  const root = join(scratch, name);
+  await mkdir(root, { recursive: true });
+  const archive = join(scratch, `${name}.tar`);
+  await run(
+    monorepo,
+    'git',
+    'archive',
+    '-o',
+    archive,
+    commit,
+    'packages/starter-agent'
+  );
+  await run(root, 'tar', '-xf', archive, '--strip-components=2');
+  // The server seeds a symlink as its target's contents.
+  const claude = join(root, 'CLAUDE.md');
+  if ((await lstat(claude).catch(() => undefined))?.isSymbolicLink()) {
+    const target = join(root, await readlink(claude));
+    await unlink(claude);
+    await cp(target, claude);
+  }
+  await cp(join(root, 'agent.example.json'), join(root, 'agent.json'));
+  await write(
+    join(root, 'state/memory/identity/identity.md'),
+    '# Ada\n\nI keep the launch on track.\n'
+  );
+  await write(
+    join(root, 'state/memory/shared/notes.md'),
+    '- The launch is on Friday.\n'
+  );
+  const agent = await Bun.file(join(root, 'AGENT.md')).text();
+  await Bun.write(
+    join(root, 'AGENT.md'),
+    agent.replace('None yet.', instruction)
+  );
+  const fat = await Bun.file(join(root, 'behavior/index.ts')).exists();
+  if (fat) {
+    await write(
+      join(root, 'behavior/capabilities/weather/index.ts'),
+      ownCapability
+    );
+    await Bun.write(
+      join(root, 'behavior/index.ts'),
+      `${await Bun.file(join(root, 'behavior/index.ts')).text()}\nexport * from './capabilities/weather/index.ts';\n`
+    );
+  } else
+    await write(
+      join(root, 'capabilities/weather/index.ts'),
+      'export const capability = { name: "weather" };\n'
+    );
+  await run(root, 'git', 'init', '-q', '-b', 'main');
+  await run(root, 'git', 'add', '-A');
+  await run(root, 'git', 'commit', '-q', '-m', 'Seed');
+  return root;
+};
+
+const fixtures = [
+  // The template a teammate made on 2026-11-25 got.
+  { commit: 'b368800bd4a', name: 'november-25', fat: true },
+  // Before the prompts moved into files (#12547).
+  { commit: '65483ad035f', name: 'before-prompt-files', fat: true },
+  // Before persona as data and own capabilities (#12561).
+  { commit: '40dd79ef1d8', name: 'before-persona-data', fat: false },
+];
+
+for (const fixture of fixtures)
+  test(`a repository seeded ${fixture.name} keeps who it is and drops what the template gave it`, async () => {
+    const repository = await seededAt(fixture.commit, fixture.name);
+    const head = (await run(repository, 'git', 'rev-parse', 'HEAD')).trim();
+
+    const dry = await migrate({ repository, template });
+    expect(dry.applied).toBe(false);
+    expect((await run(repository, 'git', 'rev-parse', 'HEAD')).trim()).toBe(
+      head
+    );
+    expect(dry.plan.problems).toEqual([]);
+    expect(dry.plan.charterEdited).toBe(false);
+    expect(dry.plan.standing).toBe(
+      `## Standing instructions\n\n${instruction}\n`
+    );
+    expect(dry.plan.kept).toEqual(
+      expect.arrayContaining([
+        'agent.json',
+        'state/memory/identity/identity.md',
+        'state/memory/shared/notes.md',
+      ])
+    );
+    if (fixture.fat) {
+      expect(dry.plan.moved).toEqual([
+        {
+          from: 'behavior/capabilities/weather/index.ts',
+          to: 'capabilities/weather/index.ts',
+        },
+      ]);
+      // Registering it edited a template file, which is named, then dropped.
+      expect(dry.plan.changed).toEqual(['behavior/index.ts']);
+      expect(dry.plan.porting).toEqual([
+        {
+          path: 'capabilities/weather',
+          reason:
+            'index.ts exports no `capability`; index.ts imports ../../context/index.ts',
+        },
+      ]);
+    } else {
+      expect(dry.plan.kept).toContain('capabilities/weather/index.ts');
+      expect(dry.plan.changed).toEqual([]);
+    }
+
+    const applied = await migrate({ repository, template, apply: true });
+    expect(applied.applied).toBe(true);
+    const files = (await run(repository, 'git', 'ls-files')).split('\n');
+    expect(files.filter((path) => path.startsWith('behavior/'))).toEqual([]);
+    expect(await Bun.file(join(repository, 'AGENT.md')).text()).toBe(
+      dry.plan.standing
+    );
+    expect(await Bun.file(join(repository, 'cli.ts')).text()).toBe(
+      await Bun.file(join(template, 'cli.ts')).text()
+    );
+    const manifest = await Bun.file(join(repository, 'package.json')).json();
+    expect(manifest.teammate).toBe(teammatePackage.version);
+    expect(manifest.dependencies).toBeUndefined();
+    expect(
+      await Bun.file(join(repository, 'capabilities/weather/index.ts')).exists()
+    ).toBe(true);
+    expect(
+      await Bun.file(join(repository, 'config/screen.json')).exists()
+    ).toBe(true);
+    expect(
+      (
+        await run(repository, 'git', 'log', '-1', '--format=%s%n%an <%ae>')
+      ).trim()
+    ).toBe('Move to @macro-inc/teammate\nMacro <agents@macro.com>');
+    expect((await run(repository, 'git', 'status', '--porcelain')).trim()).toBe(
+      ''
+    );
+
+    // Run again (a later rollout), it has nothing left to do.
+    const again = await migrate({ repository, template, apply: true });
+    expect(again.commit).toBeUndefined();
+  }, 60_000);
+
+test('on a bare repository it moves the branch, and only from what it read', async () => {
+  const seeded = await seededAt('b368800bd4a', 'bare-source');
+  const repository = join(scratch, 'bare.git');
+  await run(scratch, 'git', 'clone', '-q', '--bare', seeded, repository);
+  const outcome = await migrate({ repository, template, apply: true });
+  expect(outcome.ref).toBe('refs/heads/main');
+  expect((await run(repository, 'git', 'rev-parse', 'main')).trim()).toBe(
+    outcome.commit ?? ''
+  );
+
+  // A push that lands between the read and the write is never overwritten.
+  const moved = (
+    await run(
+      repository,
+      'git',
+      'commit-tree',
+      'main^{tree}',
+      '-p',
+      'main',
+      '-m',
+      'memory'
+    )
+  ).trim();
+  await run(repository, 'git', 'update-ref', 'refs/heads/main', moved);
+  await expect(
+    run(
+      repository,
+      'git',
+      'update-ref',
+      'refs/heads/main',
+      outcome.commit ?? '',
+      outcome.from
+    )
+  ).rejects.toThrow();
+}, 60_000);
+
+test('charter text an owner edited is reported, and only the standing instructions are kept', async () => {
+  const charter = await run(
+    monorepo,
+    'git',
+    'show',
+    '65483ad035f:packages/starter-agent/AGENT.md'
+  );
+  expect(standingOf(charter)).toEqual({
+    standing: '## Standing instructions\n\nNone yet.\n',
+    charterEdited: false,
+  });
+  expect(
+    standingOf(charter.replace('# Your charter', '# My charter'))?.charterEdited
+  ).toBe(true);
+  expect(standingOf('## Standing instructions\n\n- Be brief.\n')).toEqual({
+    standing: '## Standing instructions\n\n- Be brief.\n',
+    charterEdited: false,
+  });
+  expect(standingOf('# Notes\n')).toBeUndefined();
+});
+
+test('the template history knows every file the current template seeds', async () => {
+  const known = new Set(history.blobs);
+  const unknown = (await readTemplate(template))
+    .filter((file) => !known.has(blobId(file.content)))
+    .map((file) => file.path);
+  // Fix: `bun migrate/starter-history.ts` from packages/teammate.
+  expect(unknown).toEqual([]);
+});
