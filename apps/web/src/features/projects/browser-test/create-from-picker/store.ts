@@ -10,6 +10,11 @@ export const [projects, setProjects] = createSignal<
   { id: 'project-hiring', name: 'Hiring' },
 ]);
 
+/** A project a later page lists, after the ones already shown. */
+export function listLater(name: string) {
+  setProjects((listed) => [...listed, { id: `project-later-${name}`, name }]);
+}
+
 /** Every create the server received, by name. */
 export const [creates, setCreates] = createSignal<string[]>([]);
 

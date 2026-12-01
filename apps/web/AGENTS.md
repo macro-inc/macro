@@ -263,6 +263,7 @@ A task's Project picker creating a project (the real pill, `EntityEditor`,
 picker, create row, composer dialog and `CreateProject` over an in-memory
 project create) has a backend-free desktop/phone regression: a typed name no
 project has is created, selected and listed, an existing name offers nothing,
+a create row reached by keyboard or hover keeps Enter as a page lands above it,
 and New project opens the composer, keeps a refused draft with its reason and
 selects what it creates. `CREATE_FROM_PICKER_SCREENSHOT_DIR` saves its
 screenshots:

@@ -27,7 +27,7 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { EntityComposer, ImperativeDialogHost } from '@ui';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { creates, projects } from './store';
+import { creates, listLater, projects } from './store';
 
 const VIEWER = 'macro|viewer@example.com';
 
@@ -173,6 +173,14 @@ function Fixture() {
     </QueryClientProvider>
   );
 }
+
+declare global {
+  interface Window {
+    /** Lists a project as a later page would, for the spec to call. */
+    listLaterProject: (name: string) => void;
+  }
+}
+window.listLaterProject = listLater;
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 applyTheme('Macro Light');

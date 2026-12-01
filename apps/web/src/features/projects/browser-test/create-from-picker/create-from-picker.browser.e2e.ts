@@ -50,6 +50,34 @@ test('a typed name no project has is created, selected and listed', async ({
   await expect(page.getByText(/Create project/)).toBeHidden();
 });
 
+for (const move of ['keyboard', 'hover'] as const) {
+  test(`a create row reached by ${move} keeps Enter as a page lands above it`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      move === 'hover' && info.project.name === 'phone',
+      'Touch has no hover.'
+    );
+    await page.getByRole('button', { name: /Project/ }).click();
+    const search = page.getByLabel('Change project...');
+    await search.fill('Road');
+    const create = page.getByText('Create project “Road”');
+    await expect(create).toBeVisible();
+    if (move === 'keyboard') await search.press('ArrowDown');
+    else await create.hover();
+
+    await page.evaluate(() => window.listLaterProject('Roadmap 2027'));
+    await expect(
+      page.locator('[data-entity-index]').filter({ hasText: 'Roadmap 2027' })
+    ).toBeVisible();
+    await search.press('Enter');
+
+    await expect(page.getByTestId('creates')).toHaveText('Road');
+    // The fourth project listed, after the later page's.
+    await expect(page.getByTestId('project')).toHaveText('project-4');
+  });
+}
+
 test('an existing name offers no creation', async ({ page }) => {
   await page.getByRole('button', { name: /Project/ }).click();
   await page.getByLabel('Change project...').fill('hiring');
