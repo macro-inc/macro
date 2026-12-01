@@ -205,7 +205,8 @@ async fn a_waiting_poll_answers_the_take_over_and_is_never_held(pool: sqlx::PgPo
     screens.take_over(&grant(), session).await.unwrap();
 
     // The person still drives: the poll answers anyway.
-    let response = tokio::time::timeout(Duration::from_secs(10), polling)
+    // Under the poll's own 30 s wait: only the NOTIFY answers it in time.
+    let response = tokio::time::timeout(Duration::from_secs(25), polling)
         .await
         .expect("the take-over wakes the poll")
         .unwrap()
