@@ -1,6 +1,7 @@
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getSafeAreaInset } from '@core/mobile/safeAreaInsets';
+import { MOBILE_EDGE_FADE_FALLOFF, mobileEdgeFade } from '@core/util/edge-fade';
 import { autoUpdate } from '@floating-ui/dom';
 import { Layer } from '@ui';
 import {
@@ -24,11 +25,10 @@ import { useFloatRegionAnchor } from './float-regions/FloatRegionScope';
  */
 
 /** Extra distance the gradients bleed past the chrome they cover. */
-const TOP_FALLOFF = '32px';
-const BOTTOM_FALLOFF = '32px';
+const TOP_FALLOFF = `${MOBILE_EDGE_FADE_FALLOFF}px`;
+const BOTTOM_FALLOFF = `${MOBILE_EDGE_FADE_FALLOFF}px`;
 
-const TOP_FADE_BACKGROUND =
-  'linear-gradient(to bottom, var(--color-surface) 10%, 70%, transparent)';
+const TOP_FADE_BACKGROUND = mobileEdgeFade('top');
 
 type SafeColumn = { left: number; width: number };
 
@@ -199,8 +199,7 @@ export function MobileBottomEdgeFade() {
         class="pointer-events-none absolute inset-x-0 bottom-0 -z-10"
         style={{
           top: `calc(${BOTTOM_FALLOFF} * -1)`,
-          background:
-            'linear-gradient(to top, var(--color-surface), 60%, transparent)',
+          background: mobileEdgeFade('bottom'),
         }}
       />
     </Layer>

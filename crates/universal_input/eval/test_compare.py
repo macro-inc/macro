@@ -17,6 +17,19 @@ class BaselineComparisonTests(unittest.TestCase):
         )
         self.assertTrue(all(field["pass"] for field in fields.values()))
 
+    def test_document_authors_resolve_and_me_stays_me(self):
+        fields = compare_fields(
+            {"author": ["teo@macro.com"], "assignees": ["me"]},
+            "search", {"type": "document-or-file", "author": ["Teo"], "assignees": ["me"]}, SUITE,
+        )
+        self.assertTrue(fields["author"]["pass"])
+        self.assertTrue(fields["assignees"]["pass"])
+        missing = compare_fields({"author": ["teo@macro.com"]}, "search", {"type": "document-or-file"}, SUITE)
+        self.assertFalse(missing["author"]["pass"])
+        first_person = compare_fields({"author": ["me"], "created_by": ["me"]}, "search", {"author": ["my"], "created_by": ["I"]}, SUITE)
+        self.assertTrue(first_person["author"]["pass"])
+        self.assertTrue(first_person["created_by"]["pass"])
+
     def test_invitee_order_and_case_do_not_change_the_result(self):
         fields = compare_fields(
             {"guests": ["julia@macro.com", "teo@macro.com"]},

@@ -220,7 +220,7 @@ impl TeamMembersService for TeamRepositoryImpl {
 }
 
 impl TeamRepository for TeamRepositoryImpl {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn is_seat_included(
         &self,
         team_id: &uuid::Uuid,
@@ -693,7 +693,7 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(reminders)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn remove_user_from_team(
         &self,
         team_id: &uuid::Uuid,
@@ -1864,7 +1864,7 @@ impl TeamRepository for TeamRepositoryImpl {
         .ok_or(TeamError::TeamDoesNotExist)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn add_user_to_team(
         &self,
         team_id: &uuid::Uuid,

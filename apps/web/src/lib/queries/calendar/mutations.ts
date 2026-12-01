@@ -43,6 +43,7 @@ import { invalidateCalendarEventPreviews } from './mention-preview';
 import {
   type CalendarOccurrencesData,
   invalidateCalendarOccurrences,
+  snapshotOccurrenceViewports,
 } from './occurrences';
 
 export type {
@@ -72,17 +73,9 @@ async function patchOccurrenceCaches(
   await queryClient.cancelQueries({
     queryKey: calendarKeys.occurrences._def,
   });
-  const previous = queryClient.getQueriesData<CalendarOccurrencesData>({
-    queryKey: calendarKeys.occurrences._def,
-  });
+  const rollback = snapshotOccurrenceViewports(queryClient);
   patchOccurrenceQueries(update);
-  return {
-    rollback: () => {
-      for (const [queryKey, data] of previous) {
-        queryClient.setQueryData(queryKey, data);
-      }
-    },
-  };
+  return { rollback };
 }
 
 /**
@@ -720,7 +713,7 @@ type UpdateCallbacks = MutationCallbacks<
 function applyCopyPatch<
   T extends Pick<
     CalendarEventEntity,
-    'title' | 'description' | 'location' | 'reminders'
+    'title' | 'description' | 'location' | 'reminders' | 'visibility'
   >,
 >(copy: T, patch: UpdateCalendarEventArgs['patch']): T {
   const next = { ...copy };
@@ -732,6 +725,9 @@ function applyCopyPatch<
   }
   if (patch.location !== undefined) {
     next.location = patch.location;
+  }
+  if (patch.visibility !== undefined && patch.visibility !== null) {
+    next.visibility = patch.visibility;
   }
   if (patch.reminders !== undefined && patch.reminders !== null) {
     next.reminders = patch.reminders;

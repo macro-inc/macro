@@ -511,3 +511,40 @@ fn channel_directory_pages_carry_no_scope_soup_turns_into_channel_ids() {
         }
     }
 }
+
+#[test]
+fn crm_company_search_reaches_the_listing_request() {
+    let filter = |tree: Expr<CrmCompanyLiteral>| EntityFilterAst {
+        crm_company_filter: Some(Arc::new(tree)),
+        ..EntityFilterAst::default()
+    };
+    let search = |text: &str| Expr::val(CrmCompanyLiteral::Search(text.to_owned()));
+    let build = |tree: Expr<CrmCompanyLiteral>, follow_up: bool| {
+        request(Some(filter(tree)), follow_up).build_crm_company_request(&Some(team_receipt()))
+    };
+    for follow_up in [false, true] {
+        let built = build(search("acme"), follow_up).expect("a company leg");
+        assert_eq!(built.search.as_deref(), Some("acme"));
+        assert!(built.company_ids.is_empty());
+
+        let built = build(
+            Expr::and(
+                Expr::and(search("acme"), Expr::val(CrmCompanyLiteral::Hidden(true))),
+                Expr::val(CrmCompanyLiteral::Id(id(5))),
+            ),
+            follow_up,
+        )
+        .expect("a company leg");
+        assert_eq!(built.search.as_deref(), Some("acme"));
+        assert_eq!(built.hidden, Some(true));
+        assert_eq!(built.company_ids, [id(5)]);
+
+        // One listing takes one text, and an `Or` over a search is no id list.
+        for tree in [
+            Expr::and(search("acme"), search("bolt")),
+            Expr::or(search("acme"), Expr::val(CrmCompanyLiteral::Id(id(5)))),
+        ] {
+            assert!(build(tree, follow_up).is_none(), "follow_up={follow_up}");
+        }
+    }
+}

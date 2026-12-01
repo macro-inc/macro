@@ -97,6 +97,7 @@ sfs_delete = []
 
 [dependencies]
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
+agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
 calendar_events = { path = "../../crates/calendar_events", features = ["gateway-refresh", "google", "inbound", "postgres", "schema"] }
 anyhow = { workspace = true }
 authentication_service_client = { path = "../../crates/authentication_service_client" }

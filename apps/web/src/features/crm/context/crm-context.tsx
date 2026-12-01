@@ -29,7 +29,7 @@ import type {
   EmailPrivacyChange,
   ExcludedThreads,
 } from '../core/email-privacy';
-import type { MergeCommands } from '../core/merge';
+import type { MergeCommands, MergeRecordType } from '../core/merge';
 import type { CrmActivityTab } from '../core/navigation';
 import type { Pipeline } from '../core/pipeline';
 import type { PipelineEntryRecord } from '../core/pipeline-entry';
@@ -92,6 +92,13 @@ export type CrmContext = {
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
+  /**
+   * Whether the record's Pipelines card has yet to answer. Reads the card's
+   * own query cache-first, so it sends no request of its own.
+   */
+  createPipelineEntriesLoading(
+    record: Accessor<PipelineEntryRecord>
+  ): Accessor<boolean>;
   /** Call when the record page's Add to pipeline menu first opens. */
   createAddToPipeline(
     record: Accessor<PipelineEntryRecord>
@@ -180,20 +187,21 @@ export type CrmContext = {
   ): ItemListSource;
   /** The record's Tasks tab, scoped to tasks associated with it. */
   RecordTasks: Component<{ scope: CrmRecordScope }>;
+  /** The record's Projects tab, scoped to projects linked to it. */
+  RecordProjects: Component<{ scope: CrmRecordScope }>;
   /** The record's Activity section in its side panel. */
   RecordActivity: Component<{
     record: { type: 'company' | 'contact'; id: string };
     order: number;
   }>;
   createPropertyCommands(): PropertyCommands;
-  /** Review and commit company merges; admins and owners only. */
-  createMergeCommands(): MergeCommands;
+  /** Review and commit merges of one record type; admins and owners only. */
+  createMergeCommands(recordType: MergeRecordType): MergeCommands;
   /** A stored property value as text, by its property, for a merge review. */
   createPropertyValueLabel(): (
     propertyId: string,
     value: unknown
   ) => string | undefined;
-  hydrateCompany(company: CrmCompanyEntity): CrmCompanyEntity;
   createSettingsCommands(): CrmMutation<
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }
@@ -203,13 +211,67 @@ export type CrmContext = {
   createExportDefinitions(enabled: Accessor<boolean>): ExportDefinitionsSource;
   createCompanySuggestions(): {
     companies: Accessor<
-      { id: string; name: string; domains: { domain: string }[] }[]
+      {
+        id: string;
+        name: string;
+        domains: { domain: string }[];
+        teamId?: string | null;
+      }[]
     >;
     query: { readonly isLoading: boolean };
   };
+  /**
+   * Every company the search service matches for a typed query, page by
+   * page: Quick Access keeps only the most recently updated ones.
+   */
+  createCompanySearch(search: Accessor<string>): {
+    companies: Accessor<
+      readonly {
+        id: string;
+        name: string;
+        domains: { domain: string }[];
+        teamId?: string | null;
+      }[]
+    >;
+    isLoading: () => boolean;
+    hasMore: () => boolean;
+    isLoadingMore: () => boolean;
+    loadMore: () => Promise<void>;
+    error: () => unknown;
+    retry: () => Promise<void>;
+  };
   createContactSuggestions(): {
-    contacts: Accessor<{ id: string; name: string; email?: string | null }[]>;
+    contacts: Accessor<
+      {
+        id: string;
+        name: string;
+        email?: string | null;
+        companyName?: string | null;
+        teamId?: string | null;
+      }[]
+    >;
     query: { readonly isLoading: boolean };
+  };
+  /**
+   * Every person the server matches for a typed query, across the viewer's
+   * CRM teams, page by page; two people holding one address stay two.
+   */
+  createContactSearch(search: Accessor<string>): {
+    contacts: Accessor<
+      readonly {
+        id: string;
+        name: string;
+        email?: string | null;
+        companyName?: string | null;
+        teamId?: string | null;
+      }[]
+    >;
+    isLoading: () => boolean;
+    hasMore: () => boolean;
+    isLoadingMore: () => boolean;
+    loadMore: () => Promise<void>;
+    error: () => unknown;
+    retry: () => Promise<void>;
   };
   exportCompanies(
     signal: AbortSignal,
@@ -239,14 +301,15 @@ export type CrmContext = {
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;
-  createCompany(): CrmMutation<
-    { name: string; domain?: string },
-    { id: string }
-  >;
+  createCompany(
+    allowQueue?: boolean
+  ): CrmMutation<{ name: string; domain?: string }, { id?: string }>;
   createCompanyImporter(): CompanyImporter;
-  createContact(): CrmMutation<
+  createContact(
+    allowQueue?: boolean
+  ): CrmMutation<
     { companyId?: string; name: string; email?: string },
-    { id: string }
+    { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
   renameContact(): CrmMutation<{

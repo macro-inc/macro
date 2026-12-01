@@ -8,7 +8,7 @@ version = "0.1.0"
 client = ["dep:macro_authorization", "dep:macro_tower_layers", "dep:reqwest", "dep:tracing", "dep:urlencoding"]
 default = ["client", "inbound", "outbound"]
 inbound = ["dep:axum", "dep:axum-extra", "dep:macro_authorization", "dep:tracing", "dep:urlencoding"]
-outbound = ["dep:httparse", "dep:rustix", "dep:sqlx", "dep:teams", "dep:tokio-util", "dep:tracing"]
+outbound = ["dep:httparse", "dep:rustix", "dep:sqlx", "dep:teams", "dep:tempfile", "dep:tokio-util", "dep:tracing"]
 
 [dependencies]
 agent_credentials = { path = "../agent_credentials" }
@@ -33,6 +33,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 teams = { path = "../teams", optional = true, default-features = false, features = ["ports"] }
+tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["io", "rt"] }
@@ -42,6 +43,8 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 rand = { workspace = true }
 rustix = { workspace = true, features = ["event", "process"] }
 flate2 = { workspace = true }
@@ -53,3 +56,6 @@ sqlx = { workspace = true }
 teams = { path = "../teams", default-features = false, features = ["outbound", "ports"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

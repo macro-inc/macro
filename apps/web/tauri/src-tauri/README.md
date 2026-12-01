@@ -43,6 +43,19 @@ the old cache file, so the first launch after this native update requires
 sign-in again. Cookie expiry, refresh, and write behavior are unchanged. This
 requires a native app release; an OTA frontend bundle cannot relocate the jar.
 
+The native GraphQL cache's streamed sync opens its stream in Rust with the same
+jar: setup installs `sync_stream::CookieSyncOpener` on
+`graphql_cache_plugin::CacheState`, which builds a `reqwest` client with the
+jar as its cookie provider for each stream. A stream is one long request, so
+it gains nothing from a pool, and a fresh client never sends it on a
+connection that died while the app slept or was suspended. Without the opener,
+`graphql_cache_sync_start` answers `unsupported`. The client asks for gzip and
+decodes it (`reqwest`'s `gzip` feature, below). A suspended mobile app
+stops the run (`CacheState::stop_sync`); the next run resumes from the last
+written page. App exit and the desktop installer go through
+`CacheState::shutdown`, which stops the run and waits for the page being
+written, so the database still closes cleanly.
+
 ## Native HTTP connections
 
 Service requests from the native apps go through the HTTP plugin
@@ -70,6 +83,14 @@ dropped after twenty more without an answer. The wait is that long because the
 answer queues behind data in flight, and a shorter one drops connections that
 are slow, not dead. An HTTP/1.1 connection, such as one to file storage, has no
 probe and waits for TCP to give up. All of this needs a native app release.
+
+A request that sends no `Origin` of its own gets the origin the plugin
+recorded when the webview's page started (and finished) loading; the plugin
+reads the webview's URL only before it has seen a load. The app builds the
+plugin with `unsafe-headers`, so a request's own `Origin` is kept, and an empty
+one removes the header. A webview getter waits for the UI thread while
+holding the async runtime worker that asked, so one per request stalled every
+async command under load; keep webview getters off per-request paths.
 
 Requests on a shared connection share its flow control, so a response body the
 page neither reads nor cancels holds data against the others until it is read
@@ -1102,29 +1123,49 @@ and abrupt exit, export failures, or buffer overflow can lose telemetry.
 
 Memory fields (bytes):
 
-- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process.
-- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend WebContent processes.
-- `macro.memory.gpu.*` / `macro.memory.network.*`: attributed WebKit helpers.
-- `macro.memory.frontend.footprint_bytes`: sum of measured WebKit helper footprints.
+- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process, which is
+  also Chromium's browser process in the CEF build.
+- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend processes:
+  WebKit WebContent, or Chromium renderers (`<app> Helper (Renderer)`).
+- `macro.memory.gpu.*`: the WebKit GPU process or `<app> Helper (GPU)`.
+- `macro.memory.network.*`: the WebKit networking process (WKWebView only).
+- `macro.memory.utility.*`: Chromium utility processes (network service,
+  storage, audio), from `<app> Helper` and its Plugin and Alerts variants
+  (CEF only). A role follows the helper bundle a process runs from, so a
+  utility process Chromium starts from the Renderer helper (one that needs JIT)
+  counts as `web_content`.
+- `macro.memory.frontend.footprint_bytes`: sum of measured helper footprints.
 - `macro.memory.app.footprint_bytes`: native + frontend footprint sum, present only
-  when the native host and WebContent were measured with no helper-read failures.
+  when the native host and a frontend process were measured with no helper-read
+  failures.
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
+
+Launches that are not recording report the process fields above, with
+`macro.memory.status=current` and the sample's `macro.memory.error` when it has
+one, on the perf-sampled `app.runtime.sample` (once a minute while visible): on
+macOS the frontend asks the host for one sample (`sample_desktop_memory`) each
+time. They have no `sequence` or `sample_age_ms`. A request that takes over three
+seconds reports only `macro.memory.status=timeout`; binaries without the command
+leave the fields out.
 
 These are process memory measurements, not JavaScript heap/allocation profiles.
 RSS and macOS physical footprint have different accounting; sums are explicitly
 process sums and need not equal Activity Monitor's app total.
 
 macOS sampling uses `proc_pid_rusage`. The sampler recognizes WebKit helpers in
-older WKWebView builds; Chromium desktop builds currently report only native
-process memory and mark frontend coverage unavailable. WebKit helpers are XPC
+WKWebView builds and the CEF helper apps the bundler names after the main
+executable (`process_roles.rs`). WebKit helpers are XPC
 processes, so PPID alone is insufficient. Attribution resolves the optional
 private libSystem SPI
 `responsibility_get_pid_responsible_for_pid` at runtime and includes only known
-WebKit helpers whose responsible PID is this app. If the SPI, permissions, or
-attribution are unavailable, frontend coverage is explicitly unavailable. Never
+helpers whose responsible PID is this app, or, for a Chromium helper that
+disclaims responsibility, whose parent PID is. Without the SPI only the app's
+own child processes (CEF helpers) are attributed. If permissions or attribution
+are unavailable, frontend coverage is explicitly unavailable. Never
 sum every WebKit process on the machine. Launch through `open`/LaunchServices:
-executing the binary directly from a terminal may attribute helpers to Terminal.
+executing the binary directly from a terminal may attribute WebKit helpers to
+Terminal.
 Memory recording is currently macOS-only; normal runtime identification works on
 all Tauri platforms. The private attribution API is a compatibility consideration
 for future App Store distribution.

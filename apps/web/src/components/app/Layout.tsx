@@ -3,6 +3,7 @@ import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
 import { GmailReauthenticationPrompt } from '@app/features/auth/GmailReauthenticationPrompt';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { CommandMenu } from '@app/features/command';
 import { FavoritesCommands } from '@app/features/command/FavoritesCommands';
 import {
@@ -15,7 +16,7 @@ import {
   companyCreation,
   contactCreation,
 } from '@app/features/crm/creation-adapter';
-import { companyMerge } from '@app/features/crm/crm-merge';
+import { recordMerge } from '@app/features/crm/crm-merge';
 import { DevStatusBar } from '@app/features/devtools/DevStatusBar';
 import { GlobalBulkEditEntityModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import {
@@ -46,6 +47,7 @@ import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
+  enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
@@ -126,9 +128,9 @@ const CreateContactModal = lazyNamed(
   () => import('@app/features/crm/crm-create'),
   'CreateContactModal'
 );
-const CompanyMergeModal = lazyNamed(
+const CrmMergeModal = lazyNamed(
   () => import('@app/features/crm/crm-merge-dialog'),
-  'CompanyMergeModal'
+  'CrmMergeModal'
 );
 
 /** True from the first time `opened` is, so a dialog loads on first open and can animate closed. */
@@ -265,7 +267,7 @@ export function AppChrome(props: ParentProps) {
   const contactDialogUsed = hasOpened(
     () => contactCreation.target() !== undefined
   );
-  const mergeDialogUsed = hasOpened(companyMerge.open);
+  const mergeDialogUsed = hasOpened(recordMerge.open);
 
   return (
     <SidebarVisibilityContext.Provider value={sidebarVisible}>
@@ -279,6 +281,9 @@ export function AppChrome(props: ParentProps) {
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableCalendarTimeZoneSetting}>
+            <CalendarTimeZonePrompt />
+          </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
             <Suspense>
               <WhatsAppHistoryImportPrompt />
@@ -314,7 +319,7 @@ export function AppChrome(props: ParentProps) {
           </Show>
           <Show when={mergeDialogUsed()}>
             <Suspense>
-              <CompanyMergeModal />
+              <CrmMergeModal />
             </Suspense>
           </Show>
           <Show when={isAddInboxDialogOpen()}>

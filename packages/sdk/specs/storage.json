@@ -10679,6 +10679,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -10750,6 +10760,16 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -11532,6 +11552,50 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/crm/pipelines/{id}/previews": {
+      "post": {
+        "tags": ["crm::inbound::pipelines"],
+        "summary": "Name the companies or contacts a pipeline's rows reference.",
+        "description": "For anyone who can view the pipeline: a team member without CRM access\nsees which record each row is, though the records still don't open for\nthem. A record the pipeline doesn't reference, or that the viewer's team\nmembership wouldn't show, is left out.",
+        "operationId": "preview_crm_pipeline_records",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRecordPreviewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecordPreviews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 ids"
           }
         }
       }
@@ -33505,21 +33569,6 @@
           },
           {
             "type": "object",
-            "description": "A prompt named other users who can open the session.",
-            "required": ["metadata", "event_type"],
-            "properties": {
-              "event_type": {
-                "type": "string",
-                "enum": ["agent_session.mentioned"]
-              },
-              "metadata": {
-                "$ref": "#/components/schemas/SessionMentionedMetadata",
-                "description": "A prompt named other users who can open the session."
-              }
-            }
-          },
-          {
-            "type": "object",
             "description": "The session's live actor is gone.",
             "required": ["metadata", "event_type"],
             "properties": {
@@ -40021,6 +40070,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Authorized target only; absent for inaccessible reused targets."
+          },
+          "channelUpdatesQueued": {
+            "type": ["boolean", "null"],
+            "description": "Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it."
           },
           "counters": {
             "$ref": "#/components/schemas/ImportCounters",
@@ -55801,7 +55854,7 @@
           },
           "code": {
             "type": "string",
-            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`record_unavailable`, `record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
+            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`merge_availability_unknown` (try again), `record_unavailable`,\n`record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
           },
           "currentId": {
             "type": ["string", "null"],
@@ -57833,6 +57886,34 @@
                 "type": "number",
                 "format": "double",
                 "description": "Vertical offset, measured like `x`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent or null for a\nthread on the whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
               }
             }
           }
@@ -61014,6 +61095,56 @@
           }
         }
       },
+      "PipelineRecord": {
+        "type": "object",
+        "description": "The company or contact an entry tracks.",
+        "required": ["id"],
+        "properties": {
+          "detail": {
+            "type": ["string", "null"],
+            "description": "A company's primary domain, or a contact's email address."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CRM company or contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Its display name; `None` when the viewer cannot see the record."
+          }
+        }
+      },
+      "PipelineRecordPreviews": {
+        "type": "object",
+        "description": "The requested records this pipeline's rows reference that its viewer may see.",
+        "required": ["records"],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineRecord"
+            },
+            "description": "Named records, in no particular order; any other requested id is left out."
+          }
+        }
+      },
+      "PipelineRecordPreviewsRequest": {
+        "type": "object",
+        "description": "The companies or contacts whose names a pipeline's rows need.",
+        "required": ["recordIds"],
+        "properties": {
+          "recordIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Record ids, at most 100."
+          }
+        },
+        "additionalProperties": false
+      },
       "PipelineRecordType": {
         "type": "string",
         "description": "Which CRM entity each row references. Fixed when a pipeline is created.",
@@ -63586,44 +63717,6 @@
           "source": {
             "$ref": "#/components/schemas/SessionSource",
             "description": "Who started the session. Events from before it was recorded say\nnothing and read as a person."
-          }
-        }
-      },
-      "SessionMentionedMetadata": {
-        "type": "object",
-        "description": "A prompt named other users who can open the session. Published when the\nprompt is accepted, not when it is answered: \"come look at this\" should\nnot wait for the turn.",
-        "required": ["identity", "action_id", "mentioned"],
-        "properties": {
-          "action_id": {
-            "$ref": "#/components/schemas/AgentActionId",
-            "description": "The action carrying the prompt."
-          },
-          "identity": {
-            "$ref": "#/components/schemas/SessionIdentity",
-            "description": "The session."
-          },
-          "mentioned": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MacroUserIdStr"
-            },
-            "description": "The users named, already narrowed to those who can open the session\nand never including the author."
-          },
-          "mentioned_by": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/MacroUserIdStr",
-                "description": "Who wrote the prompt, absent when a bot acted on nobody's behalf."
-              }
-            ]
-          },
-          "origin_message_id": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "The channel or document message the prompt was posted as, when it\narrived from a thread rather than the session view. That message\nalready notified the users it named when it was posted."
           }
         }
       },
@@ -69972,6 +70065,34 @@
                 "description": "Vertical offset, measured like `x`."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent for a thread on\nthe whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
+              }
+            }
           }
         ],
         "description": "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -71845,6 +71966,34 @@
             "description": "Its version."
           }
         }
+      },
+      "VideoRegion": {
+        "type": "object",
+        "description": "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size.",
+        "required": ["x", "y", "width", "height"],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double",
+            "description": "Height, as a fraction of the frame height."
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "description": "Width, as a fraction of the frame width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Left edge, as a fraction of the frame width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Top edge, as a fraction of the frame height."
+          }
+        },
+        "additionalProperties": false
       },
       "View": {
         "type": "object",

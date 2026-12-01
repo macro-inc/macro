@@ -25,7 +25,6 @@ vi.mock('@core/constant/featureFlags', () => ({
   enableAiEditor: 'ai',
   enableFigViewer: 'fig',
   enablePsdEditor: 'psd',
-  enableReminders: 'reminders',
   isFeatureEnabled: () => true,
 }));
 vi.mock('@core/directive/focusInput', () => ({}));

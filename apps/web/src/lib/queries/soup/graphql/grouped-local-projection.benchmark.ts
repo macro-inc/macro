@@ -168,7 +168,7 @@ export function runGroupedSoupBenchmark() {
               data.snapshot.keys,
               data.snapshot.records,
               data.before
-            );
+            ).records;
           });
           return measure(() => {
             setTick((value) => value + 1);

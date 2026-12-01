@@ -266,6 +266,8 @@ struct ReadQuery {
     /// CRM companies stay in only when no operator was read: none can meet
     /// one.
     include_crm: bool,
+    /// `from:me` (true) or `-from:me` (false), as either reader read it.
+    from_me: Option<bool>,
 }
 
 /// Reads the operators that choose kinds and name tasks, tags, inboxes and
@@ -299,10 +301,26 @@ fn read_query(
         clock,
     )?;
     let include_crm = include_crm && email_query.is_none();
+    // Alone, a sender or an `in:` name searches the mail it reaches, as
+    // Mail's operators do: channels and calls need a word to match.
+    if terms.is_empty() && filters.should_include_emails && typed.reaches_mail_alone() {
+        filters.should_include_channels = false;
+        filters.should_include_call_records = false;
+    }
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
     if reads_conditions && terms.is_empty() && reaches_beyond_email(filters, include_crm) {
         return Err(SearchError::OperatorsNeedAWord);
     }
+    let from_me = match (
+        conditions.from_me,
+        email_query.as_ref().and_then(|query| query.from_me),
+    ) {
+        (Some(typed), Some(mail)) if typed != mail => {
+            filters.should_include_emails = false;
+            None
+        }
+        (typed, mail) => typed.or(mail),
+    };
     Ok(ReadQuery {
         terms,
         excluded_terms,
@@ -310,6 +328,7 @@ fn read_query(
         typed,
         conditions,
         include_crm,
+        from_me,
     })
 }
 
@@ -498,16 +517,18 @@ where
 }
 
 /// The span of one unified search. It carries what a slow search is filtered
-/// by: who called, the mode, and sizes. The request itself stays off it, since
-/// the query and the filter values are whatever the user typed or picked.
+/// by: who called (by their FusionAuth id, never the email-form user id, and
+/// only when the caller has one: internal callers often don't), the mode, and
+/// sizes. The request itself stays off it, since the query and the filter
+/// values are whatever the user typed or picked.
 fn unified_search_span(
     user: &MacroUserAuthentication,
     query_params: &SearchPaginationParams,
     req: &UnifiedSearchRequest,
 ) -> tracing::Span {
-    tracing::info_span!(
+    let span = tracing::info_span!(
         "perform_unified_search",
-        user_id = %user.user_context.user_id,
+        fusionauth_user_id = tracing::field::Empty,
         search.caller = caller_label(user),
         search.caller_agent = user.agent_id.is_some(),
         search.search_on = %req.search_on,
@@ -533,7 +554,12 @@ fn unified_search_span(
         search.rate_limit = tracing::field::Empty,
         search.rate_limit_remaining = tracing::field::Empty,
         search.rate_limit_wait_ms = tracing::field::Empty,
-    )
+    );
+    let fusion_user_id = user.user_context.fusion_user_id.as_str();
+    if !fusion_user_id.is_empty() {
+        span.record("fusionauth_user_id", fusion_user_id);
+    }
+    span
 }
 
 /// The entity types a search reaches, as one sorted span value: the
@@ -597,9 +623,10 @@ pub(in crate::api::search) async fn perform_unified_search(
                 error,
                 SearchError::RateLimited { .. }
                     | SearchError::OperatorsNeedAWord
-                    | SearchError::TagConditionsDontCombine
                     | SearchError::SpeakersDontCombine
+                    | SearchError::TypesDontCombine
                     | SearchError::TooManyChannelNames(_)
+                    | SearchError::TooManyPersonNames(_)
             ) {
                 tracing::error!(error = %error);
             }
@@ -680,7 +707,7 @@ async fn search_unified_sources(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let search_on = req.search_on;
@@ -729,10 +756,10 @@ async fn search_unified_sources(
     // Tags, by contrast, are indexed on every taggable source, each of which
     // applies the tag filter itself (see the per-source gating below).
     let property_filter_args = to_property_filter_args(&req.filters.property_filters);
-    let requested_tags = TagFilter {
-        option_ids: req.filters.tag_option_ids.clone(),
-        match_all: req.filters.tag_filter_mode == item_filters::TagFilterMode::All,
-    };
+    let requested_tags = TagFilter::requested(
+        req.filters.tag_option_ids.clone(),
+        req.filters.tag_filter_mode == item_filters::TagFilterMode::All,
+    );
 
     // CRM is opt-in: it only runs when the caller resolved a team receipt
     // (set only when `include_crm` is true and the user has a qualifying
@@ -760,8 +787,10 @@ async fn search_unified_sources(
                 property_filters: typed_property_filters,
                 excluded_sub_types,
                 names_senders,
+                from_me: _,
             },
         include_crm,
+        from_me,
     } = read;
     let mut property_filter_args = property_filter_args;
     property_filter_args.extend(typed_property_filters);
@@ -797,8 +826,8 @@ async fn search_unified_sources(
     }
     let _turn = take_search_turn(&ctx.search_lanes, caller).await?;
 
-    // Tag, inbox and channel names resolve for the caller in their turn.
-    let typed_names = typed.names();
+    // Tag, inbox, channel and people's names resolve for the caller in their turn.
+    let typed_names = typed.names_reaching(&search_filters);
     let named = if typed_names.is_empty() {
         NamedIds::default()
     } else {
@@ -807,14 +836,18 @@ async fn search_unified_sources(
             .await
             .map_err(|error| SearchError::InternalError(anyhow::anyhow!("{error}")))?
     };
-    let TagFilter {
-        option_ids: tag_option_ids,
-        match_all: match_all_tags,
-    } = apply_names(&typed, &named, &mut search_filters, requested_tags)?;
+    let (TagFilter { groups: tag_groups }, named_property_filters) = apply_names(
+        &typed,
+        &named,
+        &mut search_filters,
+        requested_tags,
+        user_id.as_ref(),
+    );
+    property_filter_args.extend(named_property_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
     // rows the filter was actually applied to.
-    let tags_active = !tag_option_ids.is_empty();
+    let tags_active = !tag_groups.is_empty();
 
     // CRM is opt-in: only when the caller asks for it does this resolve a
     // team membership and mint a capability receipt. No membership → empty
@@ -905,7 +938,13 @@ async fn search_unified_sources(
                     user_organization_id,
                     should_include_chats,
                 ),
-                email_search(ctx, &user_id, &email_filters, should_include_emails),
+                email_search(
+                    ctx,
+                    &user_id,
+                    &email_filters,
+                    should_include_emails,
+                    from_me
+                ),
                 project_filters.filter_to_search_args(
                     ctx,
                     user_id.as_ref(),
@@ -960,13 +999,11 @@ async fn search_unified_sources(
     filter_document_response.terms = search_terms.clone();
     filter_document_response.property_filters = property_filter_args;
     filter_document_response.excluded_sub_types = excluded_sub_types;
-    filter_document_response.tag_option_ids = tag_option_ids.clone();
-    filter_document_response.match_all_tags = match_all_tags;
+    filter_document_response.tag_groups = tag_groups.clone();
     filter_document_response.term_matching = document_term_matching;
     filter_channel_response.terms = search_terms.clone();
     filter_chat_response.terms = search_terms.clone();
-    filter_chat_response.tag_option_ids = tag_option_ids.clone();
-    filter_chat_response.match_all_tags = match_all_tags;
+    filter_chat_response.tag_groups = tag_groups.clone();
     let email_searchable = email.is_some();
     let (mut filter_email_response, email_hit_states) = match email {
         Some(EmailSearch {
@@ -982,17 +1019,13 @@ async fn search_unified_sources(
         None => Default::default(),
     };
     filter_email_response.terms = email_terms.clone();
-    filter_email_response.tag_option_ids = tag_option_ids.clone();
-    filter_email_response.match_all_tags = match_all_tags;
+    filter_email_response.tag_groups = tag_groups.clone();
     filter_call_record_response.terms = search_terms.clone();
-    filter_call_record_response.tag_option_ids = tag_option_ids.clone();
-    filter_call_record_response.match_all_tags = match_all_tags;
+    filter_call_record_response.tag_groups = tag_groups.clone();
     filter_project_response.terms = search_terms.clone();
-    filter_project_response.tag_option_ids = tag_option_ids.clone();
-    filter_project_response.match_all_tags = match_all_tags;
+    filter_project_response.tag_groups = tag_groups.clone();
     filter_calendar_event_response.terms = search_terms.clone();
-    filter_calendar_event_response.tag_option_ids = tag_option_ids;
-    filter_calendar_event_response.match_all_tags = match_all_tags;
+    filter_calendar_event_response.tag_groups = tag_groups;
 
     // Extract individual cursors from the combined cursor (SearchCursorOption)
     // Clone for use in async blocks and for cursor regeneration
@@ -1170,8 +1203,7 @@ async fn search_unified_sources(
                             },
                             name_search_term.clone(),
                             &excluded_terms,
-                            &filter_chat_response.tag_option_ids,
-                            filter_chat_response.match_all_tags,
+                            &filter_chat_response.tag_groups,
                             page_size,
                             chat_cursor_for_search,
                         )
@@ -1419,7 +1451,6 @@ pub async fn handler(
     let user = &authorization.authorization.user;
 
     tracing::info!(
-        user_id = user.user_context.user_id,
         search_on = ?req.search_on,
         "simple_unified_search"
     );

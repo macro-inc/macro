@@ -119,7 +119,7 @@ it('keeps the server’s two lists in order, open then done, with its counts', (
   expect(feed.counts).toEqual(counts);
 });
 
-it('reads the topics, and each suggestion’s own', () => {
+it('reads the sections, without the reasons earlier generations wrote, and each suggestion’s own', () => {
   const topic = { key: 'customer:acme', name: 'Acme renewal' };
   const feed = toFeed({
     suggestions: [{ ...WIRE, topic }],
@@ -139,11 +139,35 @@ it('reads the topics, and each suggestion’s own', () => {
 
   expect(feed.suggestions[0].topic).toEqual(topic);
   expect(feed.topics).toEqual([
-    { ...topic, reason: 'Renews December 1' },
+    topic,
     { key: 'event:offsite', name: 'Offsite' },
   ]);
   // A server that has no topics yet.
   expect(toFeed({ suggestions: [], counts: COUNTS }).topics).toEqual([]);
+});
+
+it('reads the icon and colour a generation picked, and none when it picked neither', () => {
+  const picked = toFeed({
+    suggestions: [
+      {
+        ...WIRE,
+        appearance: { icon: { kind: 'macro', name: 'shield' }, color: 'red' },
+      },
+      { ...WIRE, id: 'colour', appearance: { color: 'teal' } },
+      { ...WIRE, id: 'none', appearance: {} },
+      { ...WIRE, id: 'unset' },
+    ],
+    counts: COUNTS,
+  });
+
+  expect(picked.suggestions.map((suggestion) => suggestion.appearance)).toEqual(
+    [
+      { icon: { kind: 'macro', name: 'shield' }, color: 'red' },
+      { icon: null, color: 'teal' },
+      undefined,
+      undefined,
+    ]
+  );
 });
 
 it('reads a feed asked for with a limit, which has no done list', () => {

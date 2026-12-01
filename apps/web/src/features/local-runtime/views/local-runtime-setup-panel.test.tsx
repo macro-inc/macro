@@ -34,6 +34,7 @@ function capabilities(
     startDaemon: async () => RUNNING,
     waitForRunning: async () => RUNNING,
     allowPermissionBypass: async () => {},
+    canUseRuntime: async () => true,
     listAgents: async () => [],
     loadModels: async () => ({
       status: 'available',

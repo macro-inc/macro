@@ -3,7 +3,6 @@ import {
   type SearchArgs,
 } from '@service-search/client';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
-import { storageServiceClient as realStorageClient } from '@service-storage/client';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 
@@ -39,8 +38,22 @@ export const searchClient = {
       ...previous,
       { kind: 'search', ...args.request },
     ]);
-    const query = args.request.query.toLowerCase();
-    const senders = args.request.filters?.channel_filters?.sender_ids;
+    // As the search service reads typed operators: `from:` with an address
+    // names a sender, and the other operators narrow it, so only the words
+    // are matched.
+    const terms = args.request.query.split(/\s+/).filter(Boolean);
+    const typedSenders = terms.flatMap((term) => {
+      const sender = /^from:(\S+@\S+)$/i.exec(term)?.[1];
+      return sender ? [`macro|${sender.toLowerCase()}`] : [];
+    });
+    const query = terms
+      .filter((term) => !/^-?[a-z_]+:/i.test(term))
+      .join(' ')
+      .toLowerCase();
+    const senders = [
+      ...(args.request.filters?.channel_filters?.sender_ids ?? []),
+      ...typedSenders,
+    ];
     const channelIds = args.request.filters?.channel_filters?.channel_ids;
     const documentsExcluded =
       args.request.filters?.document_filters?.document_ids?.includes(
@@ -55,6 +68,7 @@ export const searchClient = {
         type: 'channelMessage',
         id: 'sales-channel',
         channel_id: 'sales-channel',
+        channel_name: 'sales',
         channel_type: 'public',
         message_id: message.id,
         sender_id: message.sender,
@@ -80,18 +94,5 @@ export const searchClient = {
         });
       }
     return ok({ results, next_cursor: null });
-  },
-};
-
-export const storageServiceClient = {
-  ...realStorageClient,
-  async getSoupAstItems(
-    args: Parameters<typeof realStorageClient.getSoupAstItems>[0]
-  ) {
-    setGlobalSearchRequests((previous) => [
-      ...previous,
-      { kind: 'browse', ...args.body },
-    ]);
-    return ok({ items: [], next_cursor: null });
   },
 };

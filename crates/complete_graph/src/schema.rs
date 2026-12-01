@@ -30,6 +30,7 @@ use graphql_channel::{
     NoOpChannelActivityMutationService,
 };
 use graphql_common::{GraphqlSoupEntityType, parse_id, require_authorized_user};
+use graphql_crm::CrmMutationRoot;
 use graphql_email::{
     GraphqlEmailMutation, GraphqlEmailQuery, NoOpSoupEmailContentEdgeReader, SoupEmailEdgeReader,
     load_email_focus_thread_ids,
@@ -56,9 +57,9 @@ use graphql_notification_inbox::{
 use graphql_permission::{EntityPermissionEdgeReader, NoOpEntityPermissionEdgeReader};
 use graphql_properties::{
     EntityPropertyReader, EntityPropertyWriter, GraphqlPropertyDefinition,
-    GraphqlPropertyDefinitionScope, GraphqlPropertyOption, NoOpEntityPropertyReader,
-    NoOpEntityPropertyWriter, PropertiesMutationRoot, load_property_definitions,
-    load_property_options,
+    GraphqlPropertyDefinitionScope, GraphqlPropertyOption, GraphqlTagSet, NoOpEntityPropertyReader,
+    NoOpEntityPropertyWriter, PropertiesMutationRoot, PropertyCatalogMutationRoot,
+    load_property_definitions, load_property_options, load_tag_sets,
 };
 use graphql_registered_work::{
     GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot, resolve_registered_work,
@@ -94,11 +95,13 @@ use soup_realtime::domain::ports::{
 };
 
 use crate::SoupEdges;
+use crate::entity_property_effects::EntityPropertyEffectsRoot;
 
 /// Mutation root combining independent domain GraphQL adapters.
 #[derive(MergedObject)]
 pub struct CompleteMutationRoot<
     W: EntityPropertyWriter,
+    PR: EntityPropertyReader,
     M: EntityMutationService,
     F: FavoritesMutationService,
     E: SoupEntityEdges,
@@ -108,6 +111,8 @@ pub struct CompleteMutationRoot<
     ES: EmailService + EmailSendService,
 >(
     PropertiesMutationRoot<W>,
+    EntityPropertyEffectsRoot<W, E>,
+    PropertyCatalogMutationRoot<W, PR>,
     EntityMutationRoot<M, E>,
     FavoriteMutationRoot<F, E>,
     ChannelMutationRoot<C, A>,
@@ -117,6 +122,7 @@ pub struct CompleteMutationRoot<
     InitiativeMutationRoot<E>,
     TimeTrackingMutationRoot<E>,
     CalendarMutationRoot,
+    CrmMutationRoot<E>,
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
@@ -124,6 +130,7 @@ pub struct CompleteMutationRoot<
 
 impl<
     W: EntityPropertyWriter,
+    PR: EntityPropertyReader,
     M: EntityMutationService,
     F: FavoritesMutationService,
     E: SoupEntityEdges,
@@ -131,12 +138,14 @@ impl<
     N: NotificationMutationService,
     A: ChannelActivityAuthorizer,
     ES: EmailService + EmailSendService,
-> CompleteMutationRoot<W, M, F, E, C, N, A, ES>
+> CompleteMutationRoot<W, PR, M, F, E, C, N, A, ES>
 {
     /// Construct the composed mutation root.
     fn new() -> Self {
         Self(
             PropertiesMutationRoot::<W>::new(),
+            EntityPropertyEffectsRoot::<W, E>::default(),
+            PropertyCatalogMutationRoot::<W, PR>::new(),
             EntityMutationRoot::<M, E>::new(),
             FavoriteMutationRoot::<F, E>::new(),
             ChannelMutationRoot::<C, A>::new(),
@@ -146,6 +155,7 @@ impl<
             InitiativeMutationRoot::<E>::default(),
             TimeTrackingMutationRoot::<E>::default(),
             CalendarMutationRoot,
+            CrmMutationRoot::<E>::default(),
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
@@ -194,7 +204,7 @@ where
 pub type SoupSchema<S, R, NS, AS, E, EAS, Auth, St, W, M, FM, C, N, NR, PR, ER, FR, AR, AcR> =
     Schema<
         SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
-        CompleteMutationRoot<W, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>,
+        CompleteMutationRoot<W, PR, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>,
         CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
     >;
 
@@ -488,7 +498,8 @@ where
 {
     Schema::build(
         SoupQueryRoot::new(service),
-        CompleteMutationRoot::<W, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>::new(),
+        CompleteMutationRoot::<W, PR, M, FM, SoupEdges<NR, PR, ER, FR, AR, AcR>, C, N, EAS, E>::new(
+        ),
         CompleteSubscriptionRoot(
             SoupSubscriptionRoot::new(realtime_service),
             NotificationSubscriptionRoot::new(notification_subscription_service),
@@ -498,6 +509,7 @@ where
             RegisteredWorkSubscriptionRoot::default(),
         ),
     )
+    .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
 
@@ -940,6 +952,12 @@ where
         property_definition_id: ID,
     ) -> async_graphql::Result<Vec<GraphqlPropertyOption>> {
         load_property_options::<PR>(ctx, property_definition_id).await
+    }
+
+    /// The viewer's tag sets: their personal set, plus their team's set
+    /// whenever they are on a team, with each set's labels.
+    async fn tag_sets(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<GraphqlTagSet<PR>>> {
+        load_tag_sets::<PR>(ctx).await
     }
 
     /// The authenticated user's favorites in manual order, optionally

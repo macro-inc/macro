@@ -1,9 +1,9 @@
+import { useCanUseCrm } from '@app/features/crm/can-use-crm';
 import { t } from '@app/lib/i18n';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { Property } from '@property';
 import type { EntityProperty, PropertyApiValues } from '@property/types';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { createMemo, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
@@ -25,6 +25,7 @@ export function CustomerContactPill(props: {
   /** The editor the pill opens; `Property.SheetEditor` inside a touch sheet. */
   editor: typeof Property.PopoverEditor;
 }) {
+  const canUseCrm = useCanUseCrm();
   const contacts = useQuickAccess().useList('crm_contact').items;
 
   const property = createMemo(
@@ -48,7 +49,7 @@ export function CustomerContactPill(props: {
   };
 
   return (
-    <Show when={crmAccessAllowed()}>
+    <Show when={canUseCrm()}>
       <Property.Root
         property={property()}
         canEdit={!props.disabled}

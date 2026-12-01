@@ -7,9 +7,16 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailLabelsSection } from './email-labels-section';
 
+const HOME_PHOTO = 'https://static.example/inbox-photos/home.png';
+
 const LINKS = [
   { id: 'work', email_address: 'sam@acme.example', provider: 'GMAIL' },
-  { id: 'home', email_address: 'sam@home.example', provider: 'GMAIL' },
+  {
+    id: 'home',
+    email_address: 'sam@home.example',
+    provider: 'GMAIL',
+    photo_url: HOME_PHOTO,
+  },
 ];
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +26,13 @@ const mocks = vi.hoisted(() => ({
   setActive: (_ids: readonly string[]) => {},
 }));
 
-vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
+// Neither address has a Macro profile picture.
+vi.mock('@core/signal/profilePicture', () => ({
+  useProfilePictureUrl: () => [() => '', {}],
+}));
+vi.mock('@core/util/open-direct-message', () => ({
+  useOpenDirectMessage: () => async () => {},
+}));
 vi.mock('@core/context/emailLinks', () => ({
   useEmailLinksContext: () => ({ links: () => LINKS }),
 }));
@@ -126,6 +139,17 @@ describe('EmailLabelsSection', () => {
     expect(screen.queryByText('sam@home.example')).toBeNull();
     expect(screen.queryByText('Board')).toBeNull();
     expect(screen.getByText('Travel')).toBeTruthy();
+  });
+
+  it('shows each inbox with its own account photo, as the account picker does', () => {
+    mocks.labels = [made('board', 'Board'), made('travel', 'Travel', 'home')];
+    render(() => <EmailLabelsSection />);
+
+    const avatar = screen
+      .getByText('sam@home.example')
+      .closest('button')
+      ?.querySelector('img');
+    expect(avatar?.getAttribute('src')?.startsWith(HOME_PHOTO)).toBe(true);
   });
 
   it('names the inbox while all inboxes show, though only one has labels', () => {

@@ -35,7 +35,8 @@ impl From<DatabaseError> for EntityMutationErrorCode {
             | DatabaseError::InvalidOp(_)
             | DatabaseError::OptionInUse
             | DatabaseError::RowInUse
-            | DatabaseError::VersionConflict) => Self::invalid(rootcause::report!(error)),
+            | DatabaseError::VersionConflict
+            | DatabaseError::SyncLeaseLost) => Self::invalid(rootcause::report!(error)),
             error @ DatabaseError::Repo(_) => Self::internal(rootcause::report!(error)),
         }
     }

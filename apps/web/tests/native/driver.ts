@@ -188,9 +188,37 @@ export async function expectAccountInitials(
   }
 }
 
+/** Settings > Account's editable first and last name, once both are shown. */
+export async function expectAccountName(
+  browser: Browser,
+  expected: { first: string; last: string }
+) {
+  const first = browser.$('input[placeholder="Enter First Name"]');
+  const last = browser.$('input[placeholder="Enter Last Name"]');
+  await first.waitForDisplayed({ timeout: 30_000 });
+  let shown = { first: '', last: '' };
+  try {
+    await browser.waitUntil(
+      async () => {
+        shown = {
+          first: await first.getValue(),
+          last: await last.getValue(),
+        };
+        return shown.first === expected.first && shown.last === expected.last;
+      },
+      { timeout: 30_000 }
+    );
+  } catch {
+    throw new Error(
+      `Account name: expected ${JSON.stringify(expected)}, got ${JSON.stringify(shown)}`
+    );
+  }
+}
+
 /**
  * The controls that the pane cuts off in the header holding the `search`
- * button or field (its aria-label or placeholder): each must lie inside its
+ * button or field (its aria-label, placeholder or label), and the other
+ * controls in its header: each must lie inside its
  * top bar and be the element at its own center, so a control laid out past
  * the bar's edge, clipped by the scrolling actions row, or covered by an open
  * search field, is listed. Controls kept mounted but hidden (a collapsed
@@ -199,14 +227,39 @@ export async function expectAccountInitials(
  */
 export async function clippedHeaderControls(browser: Browser, search: string) {
   return browser.execute((label) => {
-    const button = document.querySelector(
-      `[aria-label="${label}"], [placeholder="${label}"]`
-    );
+    // A field named by a visually hidden label is checked as its input.
+    const button =
+      document.querySelector(
+        `[aria-label="${label}"], [placeholder="${label}"]`
+      ) ??
+      [...document.querySelectorAll('label')].find(
+        (element) => element.textContent?.trim() === label
+      )?.control;
     const bar = button?.closest('[data-view-shell-top-bar]');
-    if (!bar) return [`no header with ${label}`];
-    const edge = bar.getBoundingClientRect();
-    return [...bar.querySelectorAll('button, label')]
-      .map((control) => ({ control, box: control.getBoundingClientRect() }))
+    if (!button || !bar) return [`no header with ${label}`];
+    const bounds = bar.getBoundingClientRect();
+    // The visible span: the bar, narrowed by any row inside it that clips
+    // what overflows it (the scrolling actions row).
+    const visibleSpan = (control: Element) => {
+      let { left, right } = bounds;
+      for (
+        let parent = control.parentElement;
+        parent && parent !== bar;
+        parent = parent.parentElement
+      ) {
+        if (getComputedStyle(parent).overflowX === 'visible') continue;
+        const clip = parent.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+      }
+      return { left, right };
+    };
+    return [...new Set([...bar.querySelectorAll('button, label'), button])]
+      .map((control) => ({
+        control,
+        box: control.getBoundingClientRect(),
+        edge: visibleSpan(control),
+      }))
       .filter(
         ({ control, box }) =>
           box.width > 0 &&
@@ -214,20 +267,20 @@ export async function clippedHeaderControls(browser: Browser, search: string) {
           !control.classList.contains('sr-only') &&
           !control.closest('[aria-hidden="true"], [inert]')
       )
-      .filter(({ control, box }) => {
+      .filter(({ control, box, edge }) => {
         const hit = document.elementFromPoint(
           box.left + box.width / 2,
           box.top + box.height / 2
         );
         return (
-          box.left < edge.left ||
-          box.right > edge.right ||
+          box.left < edge.left - 0.5 ||
+          box.right > edge.right + 0.5 ||
           !hit ||
           !control.contains(hit)
         );
       })
       .map(
-        ({ control, box }) =>
+        ({ control, box, edge }) =>
           `${control.getAttribute('aria-label') ?? control.textContent?.trim()} at ${Math.round(box.left)}..${Math.round(box.right)} in a header ending at ${Math.round(edge.right)}`
       );
   }, search);

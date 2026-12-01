@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE granola_sync_connections SET backfill_handled = array_append(backfill_handled, $3)\n             WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b128ae29a98f9d3c15f72877958ee7afc85f7ac37be40e61f8c0cd05d3b286d"
+}

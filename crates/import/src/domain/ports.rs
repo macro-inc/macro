@@ -3,7 +3,7 @@
 use super::models::{
     AdoptedRun, ImportEntity, ImportKind, ImportRun, ImportSource, ImportSourceBinding,
     ImportStatus, ImportTargetKey, ImportTargetKind, ImportTargetReservation, Initiator, NotionJob,
-    ReviewedRun, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
+    ReviewedRun, RunErrorKind, RunStatus, ScanCounts, SlackConversationId, SlackConversationPage,
     SlackMemberPage, SlackUserPage, SlackWorkspaceId, TeamClaim, WrittenObject,
 };
 use agent_session::domain::model::AgentSessionId;
@@ -63,6 +63,10 @@ pub enum ImportError {
     /// The connected HubSpot portal could not be read.
     #[error(transparent)]
     Hubspot(#[from] import_hubspot::domain::HubspotError),
+    /// The source's import is still being rolled out and is not turned on
+    /// for this user (see [`ImportRollout`]).
+    #[error("the {} import is not turned on for this account yet", .0.label())]
+    NotRolledOut(crate::domain::models::ImportSource),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
@@ -112,9 +116,93 @@ pub enum ImportError {
     /// The entity-access check itself failed, so access is unknown.
     #[error("could not check access to the entity")]
     AccessCheck(#[source] anyhow::Error),
+    /// A review was presented for a plan that cannot be approved: the run
+    /// failed, finished, or never started.
+    #[error(transparent)]
+    RunNotReviewable(#[from] UnreviewableRun),
+    /// An approved write failed before anything about the plan changed (or
+    /// after it was put back as it was), so approving again is safe.
+    #[error("the import did not start: {0}")]
+    NotStarted(Box<ImportError>),
     /// Anything else.
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+/// Why a workspace import run cannot take a review. Only a run that is
+/// planning or has a ready plan can.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum UnreviewableRun {
+    /// No plan was ever started for this source.
+    #[error("there is no import plan to review; plan the import first")]
+    Missing,
+    /// Planning failed; `error_kind` says why (e.g. the grant lost access).
+    /// Never carries the raw error, which can hold provider detail.
+    #[error("the import plan failed; nothing can be reviewed until it is planned again")]
+    Failed {
+        /// Why the run failed, when it was recorded.
+        error_kind: Option<RunErrorKind>,
+    },
+    /// The plan is already being written.
+    #[error("this import is already being written; there is no plan left to review")]
+    Importing,
+    /// The plan was written; plan again to import more.
+    #[error("this import already finished; plan it again to review a new plan")]
+    Completed,
+    /// The import was cancelled; plan again to review a new plan.
+    #[error("this import was cancelled; plan it again to review a new plan")]
+    Dismissed,
+    /// The plan is still being made, so it cannot be written yet.
+    #[error("this import plan is still being made; it can be approved once it is ready")]
+    StillPlanning,
+    /// Another review presents this plan; only that review can approve it.
+    #[error("another review presents this import plan; approve that one instead")]
+    PresentedElsewhere,
+    /// The review's plan has no rows left to write.
+    #[error("this import plan has nothing left to import")]
+    NothingLeft,
+}
+
+impl UnreviewableRun {
+    /// The refusal in a sentence for the agent: a failed plan says why from
+    /// its kind, for `source`.
+    pub fn describe(&self, source: ImportSource) -> String {
+        match self {
+            Self::Failed { error_kind } => format!(
+                "the import plan failed ({}); nothing can be reviewed until it is planned again",
+                super::models::explain_failure(*error_kind, source)
+            ),
+            Self::Missing
+            | Self::Importing
+            | Self::Completed
+            | Self::Dismissed
+            | Self::StillPlanning
+            | Self::PresentedElsewhere
+            | Self::NothingLeft => self.to_string(),
+        }
+    }
+
+    /// Why a run in `status` cannot take a review, or `None` when it can.
+    pub fn of(status: RunStatus, error_kind: Option<RunErrorKind>) -> Option<Self> {
+        match status {
+            RunStatus::Running | RunStatus::Ready => None,
+            RunStatus::Failed => Some(Self::Failed { error_kind }),
+            RunStatus::Importing => Some(Self::Importing),
+            RunStatus::Completed => Some(Self::Completed),
+            RunStatus::Dismissed => Some(Self::Dismissed),
+        }
+    }
+}
+
+impl ImportError {
+    /// The same error, marked as one that left the plan as it was. A
+    /// refusal already says that.
+    pub fn not_started(self) -> Self {
+        match self {
+            refusal @ (Self::RunNotReviewable(_) | Self::NotStarted(_)) => refusal,
+            error => Self::NotStarted(Box::new(error)),
+        }
+    }
 }
 
 /// Result alias for import operations.
@@ -858,7 +946,12 @@ pub trait WorkspaceWriter: ImportedTargetReader {
     /// Idempotently create a task from ordinary markdown, applying normalized
     /// task properties and approved visibility. Explicit team grants are deferred
     /// until relationship enrichment succeeds. Persist any returned omission notice.
-    /// Never uses Notion conversion.
+    /// Created and updated with the source's `dates` where it has them, so an
+    /// import of old work stays out of Home. Never uses Notion conversion.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a task carries its id, content, properties, dates and visibility"
+    )]
     fn create_tracker_task(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -866,6 +959,7 @@ pub trait WorkspaceWriter: ImportedTargetReader {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<CreatedImportTask>> + Send;
 
@@ -1070,6 +1164,19 @@ pub struct PlanRow {
     pub metadata: serde_json::Value,
 }
 
+/// What an owner's approval of a reviewed plan decides, row by row.
+#[derive(Debug, Default)]
+pub struct ReviewedApproval {
+    /// Rows the owner chose to share with the team.
+    pub shared: Vec<Uuid>,
+    /// Rows the owner chose to keep personal.
+    pub personal: Vec<Uuid>,
+    /// Rows left out: excluded by the owner or planned as skip.
+    pub discard: Vec<Uuid>,
+    /// Rows to write.
+    pub claim: Vec<Uuid>,
+}
+
 /// Ledger operations a workspace import needs beyond single-row staging.
 pub trait NotionPlanRepo: Send + Sync + 'static {
     /// Stop a writing object whose reviewed link no longer determines its
@@ -1195,7 +1302,10 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// staged rows, and the run while it is still planning (`running`), so
     /// rows staged later are tied too. The first review presenting a plan
     /// keeps its session, which hears when the plan is ready and when its
-    /// write ends. Returns how many rows it tied.
+    /// write ends. A ready run takes the review too when it has none yet.
+    /// Returns how many rows it tied, or [`ImportError::RunNotReviewable`]
+    /// when the run is not planning or ready (failed, finished, or missing)
+    /// or another review already holds it, changing nothing.
     fn attach_review(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1203,6 +1313,50 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review_id: Uuid,
         session_id: AgentSessionId,
     ) -> impl Future<Output = Result<u64>> + Send;
+
+    /// Release `review_id`'s hold on the plan (`import_run.review_id`) and
+    /// untie the staged rows it holds, so the next review can present the
+    /// plan. Rows already being written and finished runs keep it.
+    fn release_review(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Start writing the plan `review_id` presents: move the run from
+    /// `ready` to `importing` in one statement, only while that review holds
+    /// it (`import_run.review_id`, or, for a plan presented before the run
+    /// recorded its review, staged rows tied to it). Otherwise change nothing
+    /// and refuse with [`ImportError::RunNotReviewable`]: still planning,
+    /// another review's plan, or a failed, finished, cancelled or missing run
+    /// (except below). The first start records the review it admitted
+    /// (`import_run.write_review_id`, cleared by a new plan); a write that
+    /// then failed may be started again by that review alone, once no
+    /// earlier writer's lease is live, with its adoptions reset. Returns the
+    /// status the write started from (`ready` or `failed`).
+    fn start_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
+
+    /// Approve the plan `review_id` presents in one transaction: the same
+    /// fence as [`Self::start_reviewed_write`], the owner's sharing choices,
+    /// the rows it leaves out (`discard`) and the rows it writes (`claim`,
+    /// moved to `importing`), all scoped to that review's staged rows. A
+    /// process that stops at any point leaves either the plan untouched or
+    /// the whole approval recorded, so an adopted write resumes from exactly
+    /// the claimed rows. Refuses like `start_reviewed_write`; returns the
+    /// status the write started from.
+    fn approve_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        approval: &ReviewedApproval,
+    ) -> impl Future<Output = Result<RunStatus>> + Send;
 
     /// Move `user`'s run for `source` to `to` when it is in one of `from`,
     /// dropping any lease on it. Returns whether the run moved.
@@ -1222,6 +1376,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Keep what the source's inventory warned about on `user`'s `running`
+    /// run for `source`, replacing what an earlier plan kept. Returns whether
+    /// the run was still running.
+    fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
     ) -> impl Future<Output = Result<bool>> + Send;
 }
 
@@ -1279,8 +1443,8 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<AdoptedRun>>> + Send;
 
-    /// Move the user's Notion run to `to` with `error` when it is in one of
-    /// `from`, dropping any lease on it; a run cancelled meanwhile stays
+    /// Move the user's Notion run to `to` with `error` and its `error_kind`
+    /// when it is in one of `from`, dropping any lease on it; a run cancelled meanwhile stays
     /// `dismissed` with its own error. In the same transaction, produce the
     /// system event `event` makes of the moved run, so the session presenting
     /// its review hears of the change exactly when it happens. Returns the
@@ -1291,6 +1455,7 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         from: &[RunStatus],
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
     where
@@ -1469,16 +1634,47 @@ pub trait WrittenObjects: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
 }
 
-/// A team's CRM as a HubSpot import writes it.
+/// Whether a source's import is rolled out to a user. Object-safe
+/// (`#[async_trait]`) so the import service holds it without a type
+/// parameter.
+#[async_trait::async_trait]
+pub trait ImportRollout: Send + Sync + 'static {
+    /// Whether `user` may plan an import from `source`.
+    async fn enabled_for(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool;
+}
+
+/// The rollout of a host with no feature flag client: imports waiting on a
+/// flag ([`ImportSource::rollout_flag`]) are off for everyone, every other
+/// import is on.
+///
+/// [`ImportSource::rollout_flag`]: crate::domain::models::ImportSource::rollout_flag
+pub struct ImportsOff;
+
+#[async_trait::async_trait]
+impl ImportRollout for ImportsOff {
+    async fn enabled_for(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        source: crate::domain::models::ImportSource,
+    ) -> bool {
+        source.rollout_flag().is_none()
+    }
+}
+
+/// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmTeam {
     /// The team whose CRM receives the records.
     pub team_id: Uuid,
-    /// Its members, for matching HubSpot owners.
+    /// Its members, for matching source owners.
     pub members: Vec<CrmMember>,
 }
 
-/// A team member HubSpot owners are matched against.
+/// A team member source owners are matched against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmMember {
     /// Login email, lowercased; matched against the owner's email.
@@ -1494,7 +1690,7 @@ pub struct NewCrmContact {
     pub name: String,
     /// Email addresses, primary first; may be empty.
     pub emails: Vec<String>,
-    /// The CRM company to file it under, when its HubSpot company was imported.
+    /// The CRM company to file it under, when its source company was imported.
     pub company: Option<Uuid>,
 }
 
@@ -1529,12 +1725,12 @@ pub struct NewDealEntry {
     pub close_date: Option<String>,
     /// The owning team member's Macro user id.
     pub owner: Option<String>,
-    /// The deal's HubSpot URL; unique per deal, so it is the entry's
+    /// The deal's URL in its source; unique per deal, so it is the entry's
     /// identity on resume.
     pub link: String,
 }
 
-/// Writes a HubSpot import into the team's CRM through the CRM services,
+/// Writes a CRM import into the team's CRM through the CRM services,
 /// with the importing user's permissions. Object-safe so the import service
 /// holds it without a type parameter.
 #[async_trait::async_trait]

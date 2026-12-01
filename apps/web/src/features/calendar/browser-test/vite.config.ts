@@ -33,6 +33,9 @@ const STUBS: Record<string, string> = {
   [source('features/calendar/components/CalendarViewContext.tsx')]: stub(
     'calendar-contexts.ts'
   ),
+  [source('features/calendar/context/calendar-navigation-context.tsx')]: stub(
+    'calendar-contexts.ts'
+  ),
   [source('features/calendar-view/calendar-focus-target.ts')]: stub(
     'calendar-contexts.ts'
   ),
@@ -52,9 +55,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   ],
   [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
     'CalendarSettingsDropdown',
-  ],
-  [source('features/calendar/components/SourceControls.tsx')]: [
-    'SourceControls',
   ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
@@ -111,6 +111,7 @@ export default defineConfig({
       'composer.html',
       'grid.html',
       'tool-preview.html',
+      'colors.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

@@ -1,6 +1,7 @@
 import type {
   Category,
   EntityAction,
+  EntityAppearance,
   RunMode,
   RunStateName,
   Suggestion as SuggestionRecord,
@@ -43,6 +44,8 @@ export interface SuggestionChanges {
   categories?: Category[];
   /** The key of the topic it now belongs to, named with `macro.suggestions.nameTopic` first; `null` for none. */
   topic?: string | null;
+  /** A new icon and colour: a Macro icon, `{ kind: 'macro', name }`, and a palette colour. */
+  appearance?: EntityAppearance;
   about?: SuggestionItem[];
   /** Only on prompt suggestions. */
   prompt?: string;
@@ -141,6 +144,11 @@ export class Suggestion {
   /** The topic it belongs to, as `{ key, name }`; undefined without one. */
   get topic(): TopicName | undefined {
     return this.record.topic ?? undefined;
+  }
+
+  /** Its icon and colour, as its generation session picked them (a routine suggestion's are its routine's); undefined without one. */
+  get appearance(): EntityAppearance | undefined {
+    return this.record.appearance ?? undefined;
   }
 
   /** Where it is for the user: `dismissed` ones were turned down by the user, `retired` ones by a session. */

@@ -3873,6 +3873,33 @@ impl From<CallDesktopWindows> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/code_check_analytics_proxy.yml` (analytics proxy code check), defined in `workflows/code_check_analytics_proxy.rs`.
+#[must_use]
+pub struct CallCodeCheckAnalyticsProxy(CallJob);
+
+impl CallCodeCheckAnalyticsProxy {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/code_check_analytics_proxy.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCodeCheckAnalyticsProxy> for CallJob {
+    fn from(call: CallCodeCheckAnalyticsProxy) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/code_check_infra.yml` (infra code check), defined in `workflows/code_check_infra.rs`.
 #[must_use]
 pub struct CallCodeCheckInfra(CallJob);
@@ -4571,6 +4598,33 @@ impl From<CallCheckNodeModulesNix> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/check_deploy_nix_sources.yml` (check deploy nix sources), defined in `workflows/check_deploy_nix_sources.rs`.
+#[must_use]
+pub struct CallCheckDeployNixSources(CallJob);
+
+impl CallCheckDeployNixSources {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/check_deploy_nix_sources.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCheckDeployNixSources> for CallJob {
+    fn from(call: CallCheckDeployNixSources) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/check_tauri_lockfiles.yml` (check tauri lockfiles), defined in `workflows/check_tauri_lockfiles.rs`.
 #[must_use]
 pub struct CallCheckTauriLockfiles(CallJob);
@@ -4702,6 +4756,33 @@ impl CallSdkCheck {
 
 impl From<CallSdkCheck> for CallJob {
     fn from(call: CallSdkCheck) -> Self {
+        call.0
+    }
+}
+
+/// Calls `./.github/workflows/check_teammate_runtime_version.yml` (check teammate runtime version), defined in `workflows/check_teammate_runtime_version.rs`.
+#[must_use]
+pub struct CallCheckTeammateRuntimeVersion(CallJob);
+
+impl CallCheckTeammateRuntimeVersion {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/check_teammate_runtime_version.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCheckTeammateRuntimeVersion> for CallJob {
+    fn from(call: CallCheckTeammateRuntimeVersion) -> Self {
         call.0
     }
 }
