@@ -96,8 +96,8 @@ export const fixturePage = (path: string): Response => {
       <script>window.grecaptcha = { execute: () => Promise.resolve('page-own') };</script>`);
   // A page that, once the token's callback runs, rewrites its own built-ins
   // so the widget looks gone to any script reading it from the page's own
-  // world: no sitekey elements, no attributes, no text, a new title. The
-  // widget is still there.
+  // world: no sitekey elements, no attributes, a new title. The widget is
+  // still there.
   if (path === '/recaptcha-fakes-gone')
     return html(`
       <form id="contact">
@@ -111,12 +111,23 @@ export const fixturePage = (path: string): Response => {
             return selector.includes('sitekey') ? [] : query.call(this, selector);
           };
           Element.prototype.getAttribute = function () { return null; };
-          Object.defineProperty(Node.prototype, 'textContent', { get() { return ''; } });
           Object.defineProperty(document, 'title', { get() { return 'Welcome'; } });
           Object.defineProperty(document, 'scripts', { get() { return []; } });
           document.getElementById = () => null;
           document.getElementsByClassName = () => ({ length: 0 });
         };
+      </script>`);
+  // A page whose response field drops every write, while its own scripts
+  // would still be counted as having filled it: nothing really holds the token.
+  if (path === '/recaptcha-field-drops-writes')
+    return html(`
+      <form id="contact">
+        <div class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+        <textarea name="g-recaptcha-response" style="display:none"></textarea>
+      </form>
+      <script>
+        Object.defineProperty(HTMLTextAreaElement.prototype, 'value', { get() { return ''; }, set() {} });
+        Object.defineProperty(Node.prototype, 'textContent', { get() { return ''; }, set() {} });
       </script>`);
   // A page whose widget's callback really removes it.
   if (path === '/recaptcha-removed-by-callback')

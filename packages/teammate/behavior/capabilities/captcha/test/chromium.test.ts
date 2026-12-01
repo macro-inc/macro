@@ -382,3 +382,15 @@ test.skipIf(!available)(
     expect(outcome).toEqual({ outcome: 'solved', evidence: 'challengeGone' });
   }
 );
+
+test.skipIf(!available)(
+  "a field that drops every write holds no token, whatever the page's own scripts count: still challenged",
+  async () => {
+    await open('/recaptcha-field-drops-writes');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-drops-writes',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'stillChallenged' });
+  }
+);

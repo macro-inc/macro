@@ -1,34 +1,43 @@
 /**
- * Reading a page where it can't lie: a function run in a DevTools isolated
- * world of one frame, whose built-ins (`querySelectorAll`, `getAttribute`,
- * `textContent`, `document.title`, `RegExp`) are its own, not the page's.
- * The page's DOM is shared, so what it puts in attributes and text is
- * still read, as data. Everything that decides what a check is, or whether
- * it is gone, reads through here; only the page's own callbacks run in its
- * main world.
+ * Reading a page where its scripts can't answer for it: a function run in
+ * a DevTools isolated world of the page's main frame, whose built-ins
+ * (`querySelectorAll`, `getAttribute`, `value`, `document.title`) are its
+ * own. The DOM is shared, so what the page puts there is still read, as
+ * data. Every reading that decides an outcome goes through here; only the
+ * page's own callbacks run in its world.
  */
+import type { CDPSession } from 'playwright-core';
 import type { Page } from './page.ts';
 
 /** The name of the world every reading runs in. */
 const worldName = 'captcha-solver';
 
-type Session = Awaited<
-  ReturnType<ReturnType<Page['context']>['newCDPSession']>
->;
+/** The page navigated (or closed) while it was being read: it moved on. */
+export class NavigatedAway extends Error {}
+
+/** DevTools' ways of saying the frame or its context went away mid-call. */
+const goneMidCall =
+  /Cannot find context|Execution context was destroyed|No frame for given id|Could not create isolated world|Inspected target navigated|Target closed|frame.*(detached|navigat)/i;
+
+/** What a reading answered, and the page load it read. */
+export type Read<Value> = {
+  readonly value: Value;
+  /** The main frame's loader: it changes only when a new document loads, never on `pushState`. */
+  readonly loaderId: string;
+};
 
 /**
- * Runs `functionSource` (a self-contained function's source, as
- * `Function.prototype.toString` gives it) with `values` as its arguments
- * in a fresh isolated world of the page's main frame, and answers what it
- * returns, by value. Throws when the page navigated meanwhile, as a page
- * evaluate does (the message says the context was destroyed).
+ * Runs `read` (self-contained: it is sent as its source) with `values` in
+ * a fresh isolated world of the page's main frame, and answers what it
+ * returns, by value, with the loader of the document it read. Throws
+ * {@link NavigatedAway} when the page moved on meanwhile.
  */
-export const inIsolatedWorld = async <Value>(
+export const inIsolatedWorld = async <Values extends readonly unknown[], Value>(
   page: Page,
-  functionSource: string,
-  values: readonly unknown[]
-): Promise<Value> => {
-  const session: Session = await page.context().newCDPSession(page);
+  read: (...values: Values) => Value,
+  values: Values
+): Promise<Read<Value>> => {
+  const session: CDPSession = await page.context().newCDPSession(page);
   try {
     const { frameTree } = await session.send('Page.getFrameTree');
     const { executionContextId } = await session.send(
@@ -43,7 +52,7 @@ export const inIsolatedWorld = async <Value>(
       'Runtime.callFunctionOn',
       {
         executionContextId,
-        functionDeclaration: functionSource,
+        functionDeclaration: read.toString(),
         arguments: values.map((value) => ({ value })),
         returnByValue: true,
         awaitPromise: true,
@@ -53,18 +62,13 @@ export const inIsolatedWorld = async <Value>(
       throw new Error(
         `isolated world: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`
       );
-    return result.value as Value;
+    return {
+      value: result.value as Value,
+      loaderId: frameTree.frame.loaderId,
+    };
   } catch (error) {
-    // A world whose frame navigated away is a destroyed context, as the page's own would be.
-    if (
-      error instanceof Error &&
-      /Cannot find context|Execution context was destroyed|frame.*(detached|navigat)/i.test(
-        error.message
-      )
-    )
-      throw new Error(
-        `Execution context was destroyed, most likely because of a navigation: ${error.message}`
-      );
+    if (error instanceof Error && goneMidCall.test(error.message))
+      throw new NavigatedAway(error.message);
     throw error;
   } finally {
     await session.detach().catch(() => undefined);

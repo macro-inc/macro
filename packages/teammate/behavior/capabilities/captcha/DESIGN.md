@@ -50,7 +50,9 @@ solveCaptcha ─ driver lease (browser/driver.ts) ─ one `opencode run` (Kimi K
   and CapSolver task id. Never the token, site key, path or query.
 - **Read where the page can't lie.** The facts `detect` reads (widgets, markers, scripts, title)
   and the count of fields holding the token are read in a DevTools isolated world (`isolated.ts`),
-  whose `querySelectorAll`, `getAttribute`, `textContent` and `document.title` are its own: a page
-  that rewrites its built-ins can't make its widget look gone, so it can't fake `solved`. The frame
-  list is the browser's own. Filling the fields and running the callback stay in the page's world:
-  the callback is the page's own.
+  whose `querySelectorAll`, `getAttribute`, `value` and `document.title` are its own: a page that
+  rewrites its built-ins can't make its widget look gone. The frame list is the browser's own, and a
+  check whose own frame is still listed isn't gone, whatever its DOM says. "Navigated" means a new
+  document loaded (the main frame's loader changed), never a `pushState`. The page still owns its
+  DOM: a widget with no frame of its own (bare markup) that the page removes reads as gone. Filling
+  the fields and running the callback stay in the page's world: the callback is the page's own.

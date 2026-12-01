@@ -13,10 +13,13 @@ import {
   solvePageUrl,
   type UnsupportedProvider,
 } from './detect.ts';
+import { NavigatedAway } from './isolated.ts';
 import {
   injectToken,
   type Page,
+  type PageRead,
   readFacts,
+  readPageFacts,
   settle,
   targetIdOf,
 } from './page.ts';
@@ -101,10 +104,25 @@ export const findChallenge = async (
 const isFound = (value: Found | Outcome): value is Found =>
   'challenge' in value;
 
-/** A page that navigated mid-evaluate throws; that is the page moving on, not a failure. */
+/** A page that navigated mid-read throws; that is the page moving on, not a failure. */
 const contextDestroyed = (error: unknown): boolean =>
-  error instanceof Error &&
-  /context was destroyed|navigat/i.test(error.message);
+  error instanceof NavigatedAway ||
+  (error instanceof Error &&
+    /context was destroyed|navigat/i.test(error.message));
+
+/** The frames of `urls` that are a check's own, as `detect` knows them. */
+const checkFrames = (urls: readonly string[]): readonly string[] =>
+  urls.filter(
+    (url) =>
+      detect({
+        url: '',
+        title: '',
+        widgets: [],
+        frames: [url],
+        scripts: [],
+        markers: [],
+      }).kind === 'supported'
+  );
 
 /**
  * Puts the token in, waits for the page, and says what it saw. "Navigated"
@@ -120,11 +138,13 @@ const apply = async (
   const before = page.url();
   if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
   // The page may have swapped its widget while the harness solved: the token is for the old one.
-  if (!sameChallenge(detect(await readFacts(page)), found))
+  const ahead = await readPageFacts(page);
+  if (!sameChallenge(detect(ahead.facts), found))
     return { outcome: 'pageChanged' };
   // Checked again on the tab itself: the owner may have taken over while we attached.
   if (await ownerDriving()) return { outcome: 'ownerDriving' };
-  const moved = () => solvePageUrl(page.url()) !== found.pageUrl;
+  // The check's own frames, as the browser lists them: a widget whose frame is still there isn't gone.
+  const framesBefore = checkFrames(ahead.facts.frames);
 
   let injected: Awaited<ReturnType<typeof injectToken>> | undefined;
   try {
@@ -138,21 +158,28 @@ const apply = async (
   }
   await settle(page, before);
 
-  let after: Detection;
+  let afterRead: PageRead;
   try {
-    after = detect(await readFacts(page));
+    afterRead = await readPageFacts(page);
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
     await settle(page, page.url());
-    after = detect(await readFacts(page));
+    afterRead = await readPageFacts(page);
   }
-  if (moved() && after.kind === 'none')
-    return { outcome: 'solved', evidence: 'navigated' };
-  if (after.kind === 'none')
-    return { outcome: 'solved', evidence: 'challengeGone' };
+  const after = detect(afterRead.facts);
+  // Moved on: a new document loaded (never a `pushState`).
+  const moved = afterRead.loaderId !== ahead.loaderId;
+  const framesRemain = checkFrames(afterRead.facts.frames).some((frame) =>
+    framesBefore.includes(frame)
+  );
+  if (after.kind === 'none' && !framesRemain)
+    return {
+      outcome: 'solved',
+      evidence: moved ? 'navigated' : 'challengeGone',
+    };
   if (
-    !moved() &&
-    sameChallenge(after, found) &&
+    !moved &&
+    (sameChallenge(after, found) || after.kind === 'none') &&
     injected !== undefined &&
     (injected.filled > 0 ||
       injected.executeAnswered ||
