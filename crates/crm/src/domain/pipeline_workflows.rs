@@ -1224,7 +1224,9 @@ where
                 // A refusal of this create (a record no longer visible, a
                 // stage rule added) does not stand when another write made
                 // the entry meanwhile: that is replayed instead.
-                Err(error) if !error.team_changed() => {
+                // A membership refusal was classified, from one read, by the
+                // check that made it, and stands.
+                Err(error) if !error.membership_refusal() => {
                     match self
                         .pipelines
                         .read_import_entry(&team, request)

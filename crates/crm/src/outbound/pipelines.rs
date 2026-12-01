@@ -4,7 +4,7 @@ use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind
 use crate::domain::pipeline_commercial::CommercialFields;
 use crate::domain::pipelines::requirements::StageRequirement;
 use crate::domain::pipelines::{
-    ImportRefusal, LockedImportRequest, Pipeline, PipelineBlueprint, PipelineCreated,
+    ImportRefusal, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint, PipelineCreated,
     PipelineRecordType, PipelineReference, PipelineRepo, PipelineRowMatch, PipelineSharing,
     records::PipelineRecord,
 };
@@ -603,6 +603,20 @@ where
             Ok(receipt) => Ok(LockedImportRequest::Locked(receipt)),
             // The guard's lock_timeout: another write holds the receipt.
             Err(error) if is_lock_timeout(&error) => Ok(LockedImportRequest::Contended),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn lock_member_in(
+        &self,
+        guard: &mut Self::Guard,
+        user: &str,
+    ) -> Result<LockedMember, Self::Error> {
+        // The guard's transaction already bounds lock waits at five seconds.
+        match super::import_requests::lock_member(&mut **guard, user).await {
+            Ok(teams) => Ok(LockedMember::Current(teams.first().copied())),
+            Err(error) if is_lock_timeout(&error) => Ok(LockedMember::Contended),
             Err(error) => Err(error.into()),
         }
     }

@@ -360,6 +360,18 @@ pub enum WorkflowError {
 }
 
 impl WorkflowError {
+    /// Whether a membership check refused an import: the caller's team
+    /// changed, or they lost CRM access in it.
+    pub fn membership_refusal(&self) -> bool {
+        matches!(
+            self,
+            WorkflowError::Crm(CrmError::ImportTeamChanged | CrmError::AccessDenied)
+                | WorkflowError::Pipeline(PipelineError::Crm(
+                    CrmError::ImportTeamChanged | CrmError::AccessDenied
+                ))
+        )
+    }
+
     /// Whether an import request was refused because the caller's team is
     /// not the one it was planned for.
     pub fn team_changed(&self) -> bool {

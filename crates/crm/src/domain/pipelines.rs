@@ -259,6 +259,16 @@ pub struct PipelineBlueprint {
     pub import: Option<ImportMark>,
 }
 
+/// A member's membership, read under a share lock.
+#[derive(Debug, Clone, Copy)]
+pub enum LockedMember {
+    /// Their current team and whether they may use its CRM; `None` when
+    /// they are in no team.
+    Current(Option<(Uuid, bool)>),
+    /// A membership change held the row past the lock timeout.
+    Contended,
+}
+
 /// An import request's receipt, locked for a write.
 #[derive(Debug, Clone, Copy)]
 pub enum LockedImportRequest {
@@ -464,6 +474,14 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         guard: &mut Self::Guard,
         request: &ImportRequest,
     ) -> impl Future<Output = Result<LockedImportRequest, Self::Error>> + Send;
+    /// `user`'s current team and whether they may use its CRM, read with a
+    /// share lock in `guard`'s transaction until it ends, so a membership
+    /// removal or CRM-access change waits for the write.
+    fn lock_member_in(
+        &self,
+        guard: &mut Self::Guard,
+        user: &str,
+    ) -> impl Future<Output = Result<LockedMember, Self::Error>> + Send;
     /// Stamp `mark`'s receipt in `guard`'s transaction; `false` when another
     /// write made its record first.
     fn mark_import_in(
@@ -1233,15 +1251,30 @@ where
             return Ok(ImportEntryWrite::Made(current));
         }
         let batch = self.complete_batch(&pipeline, batch).await?;
+        let member = viewer.user_id.as_ref().to_owned();
         let applied = self
             .databases
             .apply_storage_ops_in(&mut guard, pipeline.database_id, viewer, batch)
             .await?;
+        // After every wait of the write, before it commits: one locked read
+        // decides the member, as for companies, contacts and pipelines. A
+        // refusal drops the guard, rolling the rows back.
+        match self
+            .repo
+            .lock_member_in(&mut guard, &member)
+            .await
+            .map_err(storage)?
+        {
+            LockedMember::Current(current) => {
+                super::auth::import_membership(current, request.team_id)?;
+            }
+            LockedMember::Contended => return Err(super::model::CrmError::Contended.into()),
+        }
         let mark = ImportMark {
             request,
             record_id,
             completed: true,
-            member: None,
+            member: Some(member),
         };
         // The receipt is locked, so only this write can stamp it.
         if !self

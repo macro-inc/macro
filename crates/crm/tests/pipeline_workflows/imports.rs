@@ -1183,3 +1183,87 @@ async fn a_pipeline_or_deal_import_by_a_member_without_crm_access_is_denied(pool
         );
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_member_who_leaves_while_their_deal_waits_writes_nothing(pool: PgPool) {
+    let Fixture {
+        workflows,
+        access,
+        acme,
+        ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let (pipeline, _) = live(
+        workflows
+            .import_pipeline(&owner, deals(), request(&access, &owner).await)
+            .await
+            .unwrap(),
+    );
+    let id = pipeline.pipeline.pipeline.id;
+    let renewal = request(&access, &owner).await;
+    // Reserved already: the writer's reservation inserts nothing, and the
+    // first wait on its receipt row is inside the deal transaction, under the
+    // pipeline's write lock.
+    sqlx::query!(
+        "INSERT INTO crm_import_requests (team_id, request_id, kind, record_id) VALUES ($1, $2, 'deal_entry', $3)",
+        renewal.team_id,
+        renewal.id,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT request_id FROM crm_import_requests WHERE request_id = $1 FOR UPDATE",
+        renewal.id
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    let holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+
+    let joined = tokio::time::timeout_at(deadline, async {
+        tokio::join!(
+            workflows.import_entry(&owner, id, deal(acme, "https://crm.example.com/1"), renewal),
+            async {
+                waited_on(&pool, holder, deadline).await;
+                // The member leaves the team meanwhile.
+                sqlx::query!("DELETE FROM team_user WHERE user_id = $1", OWNER)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                held.commit().await.unwrap();
+            }
+        )
+    })
+    .await;
+    let Ok((left, _)) = joined else {
+        panic!("the deal never waited on its receipt before the deadline");
+    };
+
+    let left = left.unwrap_err();
+    assert!(left.team_changed(), "{left:?}");
+    let rows = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_import_requests WHERE request_id = $1 AND made_at IS NOT NULL"#,
+        renewal.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, 0);
+    let entries = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM database_rows AS r
+           JOIN crm_pipeline_entities AS p ON p.table_id = r.table_id
+           WHERE p.id = $1"#,
+        id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(entries, 0);
+}
