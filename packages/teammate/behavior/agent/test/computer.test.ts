@@ -10,8 +10,10 @@ import { agentClaude } from '../claude.ts';
 import {
   desktopAction,
   desktopActions,
+  desktopRefusal,
   desktopServer,
   desktopStatus,
+  processStops,
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
@@ -145,18 +147,21 @@ const agent = ({
   query,
   trace,
   guards = [],
-  driver = 'agent',
+  driver = async () => 'agent',
+  stopped,
 }: {
   readonly query: ReturnType<typeof session>;
   readonly trace: Trace;
   readonly guards?: readonly Guard[];
-  readonly driver?: ScreenDriver;
+  readonly driver?: () => Promise<ScreenDriver>;
+  readonly stopped?: () => number;
 }) =>
   agentClaude({
     query,
     trace,
     guards,
-    screenDriver: async () => driver,
+    screenDriver: driver,
+    ...(stopped === undefined ? {} : { processStopped: stopped }),
     claude: () => 'claude',
     mcpServers: {},
     model: 'claude-test',
@@ -202,18 +207,24 @@ test('a native-app target goes through the desktop server: each call is a deskto
       'computer.action': 'screenshot',
       'computer.driver': 'agent',
       'computer.outcome': 'ok',
+      'computer.driver_end': 'agent',
+      'computer.paused': false,
     },
     {
       'computer.family': 'desktop',
       'computer.action': 'type_text',
       'computer.driver': 'agent',
       'computer.outcome': 'ok',
+      'computer.driver_end': 'agent',
+      'computer.paused': false,
     },
     {
       'computer.family': 'desktop',
       'computer.action': 'click',
       'computer.driver': 'agent',
       'computer.outcome': 'error',
+      'computer.driver_end': 'agent',
+      'computer.paused': false,
     },
   ]);
   expect(desktopSpans(spans)[2]?.failed).toBe('desktop_action_failed');
@@ -261,7 +272,7 @@ test('a desktop server that is down: the failed call is an error span, without t
   expect(JSON.stringify(spans)).not.toContain('X11');
 });
 
-test('while the owner drives the screen, a desktop call records who drove, and a guard refusal is its own outcome', async () => {
+test('while the owner drives the screen, no desktop call runs: each is denied as blocked, and a guard refusal stays its own outcome', async () => {
   const { spans, trace } = recording();
   const denied: string[] = [];
   const noClicks: Guard = {
@@ -271,27 +282,96 @@ test('while the owner drives the screen, a desktop call records who drove, and a
   };
   await agent({
     trace,
-    driver: 'owner',
+    driver: async () => 'owner',
     guards: [noClicks],
     query: session(
       [
         { tool: desktopTool('screenshot'), input: {}, finish: 'ok' },
         { tool: desktopTool('click'), input: { x: 1, y: 1 }, finish: 'ok' },
+        { tool: 'Bash', input: { command: 'ls' }, finish: 'ok' },
       ],
       denied
     ),
   }).wake(wake);
-  expect(denied).toEqual([desktopTool('click')]);
+  expect(denied).toEqual([desktopTool('screenshot'), desktopTool('click')]);
   expect(
     desktopSpans(spans).map(({ fields }) => [
       fields['computer.action'],
       fields['computer.driver'],
       fields['computer.outcome'],
+      fields['computer.driver_end'],
     ])
   ).toEqual([
-    ['screenshot', 'owner', 'ok'],
-    ['click', 'owner', 'refused'],
+    ['screenshot', 'owner', 'blocked_owner_control', undefined],
+    ['click', 'owner', 'refused', undefined],
   ]);
+});
+
+test('while the CAPTCHA solver holds the screen, a desktop call is denied as blocked_solver; other tools still run', async () => {
+  const { spans, trace } = recording();
+  const denied: string[] = [];
+  await agent({
+    trace,
+    driver: async () => 'solver',
+    query: session(
+      [
+        { tool: desktopTool('press_key'), input: {}, finish: 'ok' },
+        { tool: 'Bash', input: { command: 'ls' }, finish: 'ok' },
+      ],
+      denied
+    ),
+  }).wake(wake);
+  expect(denied).toEqual([desktopTool('press_key')]);
+  expect(desktopSpans(spans)[0]?.fields['computer.outcome']).toBe(
+    'blocked_solver'
+  );
+});
+
+test('the refusals say who drives and to look before acting again', () => {
+  expect(desktopRefusal('agent')).toBeUndefined();
+  expect(desktopRefusal('owner')?.reason).toContain('owner is driving');
+  expect(desktopRefusal('solver')?.reason).toContain('solveCaptcha');
+  for (const driving of ['owner', 'solver'] as const)
+    expect(desktopRefusal(driving)?.reason).toContain('look before acting');
+});
+
+test('a call during which a take-over began and ended records both drivers and that it was paused', async () => {
+  const { spans, trace } = recording();
+  const drivers: ScreenDriver[] = ['agent', 'owner'];
+  let stops = 0;
+  const actions = desktopActions({
+    trace,
+    driver: async () => drivers.shift() ?? 'agent',
+    stopped: () => stops,
+    parent: undefined,
+  });
+  expect(
+    await actions.start('toolu_a', desktopTool('click'), undefined)
+  ).toBeUndefined();
+  stops += 1;
+  actions.finish('toolu_a', 'ok');
+  await actions.settle();
+  expect(spans[0]?.fields).toMatchObject({
+    'computer.driver': 'agent',
+    'computer.driver_end': 'owner',
+    'computer.paused': true,
+    'computer.outcome': 'ok',
+  });
+});
+
+test('a process stop counts once the loop ticks late, and already while it is still late', () => {
+  let now = 0;
+  const stops = processStops({ now: () => now, thresholdMs: 5_000 });
+  now = 1_000;
+  stops.tick();
+  expect(stops.stopped()).toBe(0);
+  now = 30_000;
+  expect(stops.stopped()).toBe(1);
+  stops.tick();
+  expect(stops.stopped()).toBe(1);
+  now = 31_000;
+  stops.tick();
+  expect(stops.stopped()).toBe(1);
 });
 
 test('a call that never reports back is ended as abandoned when the wake ends', async () => {
@@ -328,7 +408,7 @@ test("the desktop server's availability is its MCP status, or absent", () => {
   );
 });
 
-test('overlapping calls end independently, under the wake span, and settle waits for a span still reading who drives', async () => {
+test('overlapping calls wait for who drives, then end independently under the wake span', async () => {
   const parents: (string | undefined)[] = [];
   const { spans, trace: record } = recording();
   const trace: Trace = (name, run, parent) => {
@@ -341,18 +421,24 @@ test('overlapping calls end independently, under the wake span, and settle waits
     driver: () => driving.promise,
     parent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
   });
-  actions.start('toolu_a', desktopTool('screenshot'));
-  actions.start('toolu_b', desktopTool('click'));
+  const starting = [
+    actions.start('toolu_a', desktopTool('screenshot'), undefined),
+    actions.start('toolu_b', desktopTool('click'), undefined),
+  ];
+  // A call waits for who drives before it may run.
+  const early = await Promise.race([
+    Promise.all(starting),
+    (async () => {
+      await Bun.sleep(10);
+      return 'waiting' as const;
+    })(),
+  ]);
+  expect(early).toBe('waiting');
+  driving.resolve('agent');
+  expect(await Promise.all(starting)).toEqual([undefined, undefined]);
   actions.finish('toolu_b', 'interrupted');
   actions.finish('toolu_a', 'ok');
-  let settled = false;
-  const settling = actions.settle().then(() => {
-    settled = true;
-  });
-  await Promise.resolve();
-  expect(settled).toBe(false);
-  driving.resolve('agent');
-  await settling;
+  await actions.settle();
   expect(
     spans.map(({ fields }) => [
       fields['computer.action'],
@@ -368,7 +454,7 @@ test('overlapping calls end independently, under the wake span, and settle waits
   ]);
 });
 
-test('a screen driver that cannot be read is unknown, and the action is still recorded', async () => {
+test('a screen driver that cannot be read refuses the call, fail closed, and records it as unknown', async () => {
   const { spans, trace } = recording();
   const actions = desktopActions({
     trace,
@@ -377,9 +463,63 @@ test('a screen driver that cannot be read is unknown, and the action is still re
     },
     parent: undefined,
   });
-  actions.start('toolu_a', desktopTool('screenshot'));
-  actions.finish('toolu_a', 'ok');
+  expect(
+    await actions.start('toolu_a', desktopTool('screenshot'), undefined)
+  ).toContain("can't be read");
   await actions.settle();
   expect(spans[0]?.fields['computer.driver']).toBe('unknown');
-  expect(spans[0]?.fields['computer.outcome']).toBe('ok');
+  expect(spans[0]?.fields['computer.outcome']).toBe('refused');
+  expect(JSON.stringify(spans)).not.toContain('EACCES');
+});
+
+test('a wake that ends while a call is still reading who drives ends that span as abandoned, and the call never runs', async () => {
+  const { spans, trace } = recording();
+  const driving = Promise.withResolvers<ScreenDriver>();
+  const actions = desktopActions({
+    trace,
+    driver: () => driving.promise,
+    parent: undefined,
+  });
+  const verdict = actions.start('toolu_a', desktopTool('click'), undefined);
+  const settled = actions.settle();
+  driving.resolve('agent');
+  expect(await verdict).toContain('wake ended');
+  await settled;
+  expect(spans[0]?.fields['computer.outcome']).toBe('abandoned');
+  expect(spans[0]?.fields['computer.driver_end']).toBeUndefined();
+});
+
+test('the same call held twice gets one span and the first verdict', async () => {
+  const { spans, trace } = recording();
+  const actions = desktopActions({
+    trace,
+    driver: async () => 'owner',
+    parent: undefined,
+  });
+  const verdicts = await Promise.all([
+    actions.start('toolu_a', desktopTool('click'), undefined),
+    actions.start('toolu_a', desktopTool('click'), undefined),
+  ]);
+  await actions.settle();
+  expect(verdicts[0]).toContain('owner is driving');
+  expect(verdicts[1]).toBe(verdicts[0]);
+  expect(spans).toHaveLength(1);
+});
+
+test('any other tool passes its guard verdict through without a span or a driver read', async () => {
+  const { spans, trace } = recording();
+  let reads = 0;
+  const actions = desktopActions({
+    trace,
+    driver: async () => {
+      reads += 1;
+      return 'owner';
+    },
+    parent: undefined,
+  });
+  expect(await actions.start('toolu_a', 'Bash', undefined)).toBeUndefined();
+  expect(await actions.start('toolu_b', 'Bash', 'no')).toBe('no');
+  await actions.settle();
+  expect(reads).toBe(0);
+  expect(spans).toEqual([]);
 });

@@ -24,6 +24,7 @@ import {
   recordSpend,
 } from './behavior/agent/budget.ts';
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
+import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { wakes } from './behavior/agent/wakes.ts';
@@ -225,8 +226,11 @@ const claudeSandbox = {
     }),
 };
 
-/** Who drives the screen, for the desktop tools' spans. */
+/** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
+/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+const stops = processStops({ now: () => performance.now() });
+setInterval(stops.tick, 1_000).unref();
 
 /** Which wake ran for which event, so a handler can read back its own wake's receipts. */
 const wakeIds = wakes();
@@ -249,6 +253,7 @@ const claudeAgent = agentClaude({
   screenDriver: async () => (await screen.driver()).kind,
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],
+  processStopped: stops.stopped,
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
