@@ -75,9 +75,10 @@ describe('Passwords JWT signing key', () => {
     expect(JSON.parse(provider.inputs.allowedAccountIds)).toEqual([
       OPENBAO_ACCOUNT,
     ]);
-    expect(JSON.parse(provider.inputs.assumeRoles)).toEqual([
-      { roleArn: DEPLOY_ROLE, sessionName: 'pulumi-openbao-dev' },
-    ]);
+    // Its credentials come from the workflow's OIDC session in that account,
+    // never from a main-account role.
+    expect(provider.inputs.profile).toBe('openbao');
+    expect(provider.inputs.assumeRoles).toBeUndefined();
     expect(JSON.parse(provider.inputs.defaultTags)).toEqual({
       tags: { 'openbao:env': 'dev' },
     });
