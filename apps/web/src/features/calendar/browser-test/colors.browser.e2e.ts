@@ -78,6 +78,7 @@ async function openWorkMidWindow(
   await openColors(page, `/colors.html?surface=${surface}`);
   const trigger = page.getByRole('button', {
     name: 'Color for Work (viewer@example.com)',
+    exact: true,
   });
   const box = await trigger.boundingBox();
   if (!box) throw new Error('The Work color square is not on the page');
@@ -200,11 +201,11 @@ test.describe('the calendar color picker', () => {
 
     const picker = page.getByRole('dialog', { name: 'Calendar color' });
     await expect(picker).toBeInViewport({ ratio: 1 });
-    expect(
-      await picker.evaluate((element) =>
-        element.contains(document.activeElement)
+    await expect
+      .poll(() =>
+        picker.evaluate((element) => element.contains(document.activeElement))
       )
-    ).toBe(true);
+      .toBe(true);
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
     await expect(trigger).toBeFocused();
