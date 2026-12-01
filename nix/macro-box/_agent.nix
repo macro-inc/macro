@@ -435,6 +435,11 @@ in
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
       pkgs.socat
+      # A native app for the agent's desktop: a small GTK text editor, which
+      # the desktop tools drive through its accessibility tree. Its polkit
+      # "open as root" action can't serve the agent (NoNewPrivileges, no
+      # SUID), and its build has no switch to leave it out.
+      pkgs.mousepad
     ];
     users.groups.${agentGroup} = { };
     # macro's own desktop and browser are for macro's sessions, not the
