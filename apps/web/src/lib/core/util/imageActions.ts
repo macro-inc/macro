@@ -48,8 +48,13 @@ async function toPng(blob: Blob): Promise<Blob> {
   );
 }
 
+/** The control checks in place, but what landed is a link, not the image. */
+function noteUrlFallback() {
+  toast.alert('Copied the image link instead of the image');
+}
+
 /**
- * Copies an image (or, failing that, its URL). Every caller is a copy control
+ * Copies an image (or, failing that, its URL, which a notice explains). Every caller is a copy control
  * that confirms success in place (`CopyButton`, a copy menu row), so this
  * reports only failures. Resolves to whether something reached the clipboard;
  * a touch share sheet resolves false because it confirms itself.
@@ -88,6 +93,7 @@ export async function copyImageToClipboard(
         try {
           if (!fallbackUrl) throw new Error('No image URL');
           await navigator.clipboard.writeText(fallbackUrl);
+          noteUrlFallback();
           return true;
         } catch {
           toast.failure('Failed to copy image');
@@ -107,6 +113,7 @@ export async function copyImageToClipboard(
     } catch {
       if (!fallbackUrl) throw new Error('No image URL');
       await navigator.clipboard.writeText(fallbackUrl);
+      noteUrlFallback();
       return true;
     }
   } catch (err) {
@@ -114,6 +121,7 @@ export async function copyImageToClipboard(
     try {
       if (!fallbackUrl) throw new Error('No image URL');
       await navigator.clipboard.writeText(fallbackUrl);
+      noteUrlFallback();
       return true;
     } catch {
       toast.failure('Failed to copy image');

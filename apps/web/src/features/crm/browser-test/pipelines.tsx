@@ -215,7 +215,7 @@ function Fixture() {
                     source={source}
                     Editor={Editor}
                     Sharing={() => null}
-                    onCopyLink={() => {}}
+                    onCopyLink={async () => true}
                     onTrashed={() => setSelected(undefined)}
                     transfer={{
                       source: createTransfer(setEntries),
