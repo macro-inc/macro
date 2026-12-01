@@ -1082,6 +1082,16 @@ it('picks a category with its pills and searches the words as typed without type
   expect(mocks.fullText).not.toHaveBeenCalled();
 });
 
+it('searches Channels for #name from the All pill without typed search', () => {
+  mocks.typedSearch = false;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('#battle');
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'battle',
+    category: 'channels',
+  });
+});
+
 it('searches full text the new way when typed search turns on', () => {
   const [typed, setTyped] = createSignal(false);
   mocks.typedSearchFlag = typed;
