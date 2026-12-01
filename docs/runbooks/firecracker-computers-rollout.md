@@ -203,6 +203,54 @@ build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness does not read the catalog yet
 (`hosted_runtimes::domain::runtime_release`).
 
+#### Release channels
+
+Teammates will update by release channel. A channel is a row in each
+environment's MacroDB `release_channel` table, never code or Doppler: it
+tracks one runtime major and holds a target release, a candidate waiting
+to become the target, whether it follows the newest release of its major,
+its batch percents, whether a rollback pauses it, an optional per-computer
+downtime limit, and a pause. A computer follows its own channel
+(`hosted_runtime.runtime_channel`) or else the one default channel, and
+`hosted_runtime.runtime_version` records the release last applied to it.
+No migration seeds a channel: until an environment creates one, nothing
+rolls. Nothing acts on channels yet; the operator that promotes
+candidates to targets and rolls them out in batches comes next.
+
+Channels are written with the `release-channel` CLI against one
+environment's database, and only with explicit approval for a hosted
+environment. Build it with
+`cargo build -p hosted_runtimes --features release-channel-cli --bin release-channel`
+and pass a file holding the database URL. Every write first prints the
+database host and name and the change; it writes only with `--yes`, and
+otherwise exits non-zero having written nothing. A bare boolean flag means
+true; `--flag=false` turns it off, the same for `create` and `edit`.
+
+```sh
+db=--database-url-file=/path/to/database-url
+# A default channel that takes every new 1.x release, all computers at once.
+release-channel $db create stable --major 1 --follow-newest --default --yes
+# A batched channel that moves only on promotion: 1 %, 10 %, 50 %, then all,
+# counting a computer down for more than 90 s as failed.
+release-channel $db create careful --major 1 --batches 1,10,50,100 --max-unavailable-ms 90000 --yes
+release-channel $db promote careful 1.4.0 --yes
+release-channel $db pin <computer-id> careful --yes   # or --default
+release-channel $db pause careful --reason "rolled back on canaries" --yes
+release-channel $db unpause careful --yes
+release-channel $db edit careful --batches 10,100 --pause-on-rollback=false --yes
+release-channel $db list
+```
+
+`promote` makes a release of the channel's major its candidate; the
+operator makes the candidate the target. It is not checked against the
+release catalog: check the version is released (its record under
+`agent-runtime-bundles/releases/`) before promoting it. A channel that
+follows the newest release refuses `promote`, since the operator would
+replace the candidate; set `--follow-newest=false` first. A channel's
+major never changes: move computers to a channel of the new major
+instead. Pausing twice keeps the first reason; the operator, in a later
+change, pages once per pause.
+
 To put one dev computer on one commit's runtime, dispatch
 **Agent runtime rollout** from `main` with `environment=dev`, one
 computer ID and a full commit SHA on `main`. The workflow publishes the
