@@ -16,6 +16,7 @@ use computer_screen::domain::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
 use hosted_runtimes::domain::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
+use team_agents::domain::activity::{Activity, ActivityChange};
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -29,7 +30,7 @@ use super::telemetry::{CloseReason, RelayOutcome, RelayProgress, RelayStage};
 use super::tunnel::{
     ComputerPower, GuestPort, GuestTunnel, ScreenWaker, TunnelError, TunnelRole, Woken,
 };
-use super::{MacrodConnection, Screens};
+use super::{MacrodConnection, ScreenActivity, Screens};
 
 #[cfg(test)]
 mod test;
@@ -139,6 +140,8 @@ enum ServerMessage<'a> {
         viewers: u32,
         /// The computer was hibernated and is waking; no frames yet.
         waking: bool,
+        /// The agent's last status line; re-sent when it changes.
+        activity: Option<&'a Activity>,
     },
     Error {
         code: ErrorCode,
@@ -217,6 +220,7 @@ const MAX_FAILED_ACCESS_CHECKS: u8 = 3;
 /// What a socket runs with.
 pub struct SocketDeps {
     pub screens: Arc<Screens>,
+    pub activity: Arc<ScreenActivity>,
     pub tunnel: Arc<dyn GuestTunnel>,
     pub waker: Arc<dyn ScreenWaker>,
     pub media: Arc<dyn ScreenMedia>,
@@ -379,6 +383,7 @@ async fn serve_in_span(
         bytes_to_viewer: 0,
         bytes_from_viewer: 0,
         waking: false,
+        shown_activity: None,
         progress: Arc::clone(&progress),
     };
     let (sink, receiver) = socket.split();
@@ -591,6 +596,8 @@ struct Connection {
     bytes_from_viewer: u64,
     /// Whether the computer is being woken; said in every `state`.
     waking: bool,
+    /// The agent's last status line; said in every `state`.
+    shown_activity: Option<Activity>,
     progress: Arc<RelayProgress>,
 }
 
@@ -638,6 +645,7 @@ impl Connection {
                 transport: self.grant.transport,
                 viewers: self.deps.viewers.count(self.grant.computer_id),
                 waking: self.waking,
+                activity: self.shown_activity.as_ref(),
             },
         )
         .await
@@ -715,6 +723,19 @@ impl Connection {
         }
     }
 
+    /// The agent's last status line; none on a computer that runs no agent,
+    /// and a failed read shows none rather than ending the socket.
+    async fn read_activity(&self) -> Option<Activity> {
+        let agent = self.grant.agent_user_id.as_ref()?;
+        match self.deps.activity.current(agent).await {
+            Ok(activity) => activity,
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read the agent's status line");
+                None
+            }
+        }
+    }
+
     async fn error(sender: &Outbox, code: ErrorCode, message: &str) -> Result<(), Stalled> {
         send(sender, &ServerMessage::Error { code, message }).await
     }
@@ -724,6 +745,9 @@ impl Connection {
         let _viewer = self.deps.viewers.join(computer);
         let mut lease_changes = self.deps.screens.changes();
         let mut viewer_changes = self.deps.viewers.changed.subscribe();
+        // Subscribed before the first read, so no change falls in between.
+        let mut activity_changes = self.deps.activity.changes();
+        self.shown_activity = self.read_activity().await;
 
         let mut lease = match self.deps.screens.lease(computer).await {
             Ok(lease) => lease,
@@ -1054,6 +1078,24 @@ impl Connection {
                         if self.state(sender, lease.as_ref(), surface).await.is_err()
                             || self.report_drive_end(sender, was, lease.as_ref()).await.is_err()
                         {
+                            return Ending::plain(EndReason::Stopped);
+                        }
+                    }
+                }
+
+                changed = activity_changes.recv() => {
+                    let Some(agent) = &self.grant.agent_user_id else {
+                        continue;
+                    };
+                    let shown = match changed {
+                        Ok(ActivityChange { user_id, activity }) if user_id == *agent => Some(activity),
+                        Ok(_) | Err(broadcast::error::RecvError::Closed) => continue,
+                        // Changes were missed: read the line again.
+                        Err(broadcast::error::RecvError::Lagged(_)) => self.read_activity().await,
+                    };
+                    if shown != self.shown_activity {
+                        self.shown_activity = shown;
+                        if self.state(sender, lease.as_ref(), surface).await.is_err() {
                             return Ending::plain(EndReason::Stopped);
                         }
                     }
