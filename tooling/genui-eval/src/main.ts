@@ -3,7 +3,8 @@
  * results/<round>/{<model>/<case>.<surface>.json, summary.md, views.json}.
  *
  *   bun tooling/genui-eval/src/main.ts --round 0 [--models a,b] [--cases a,b]
- *     [--surfaces session,chat] [--concurrency 6] [--no-judge] [--report-only]
+ *     [--surfaces session,chat] [--offer generative-ui|views] [--concurrency 6]
+ *     [--no-judge] [--report-only]
  *
  * Run inside `nix develop`: it builds the interface crate with cargo.
  */
@@ -23,6 +24,7 @@ const { values } = parseArgs({
     models: { type: 'string' },
     cases: { type: 'string' },
     surfaces: { type: 'string', default: 'session,chat' },
+    offer: { type: 'string', default: 'generative-ui' },
     concurrency: { type: 'string', default: '6' },
     'no-judge': { type: 'boolean', default: false },
     'report-only': { type: 'boolean', default: false },
@@ -64,7 +66,8 @@ const binary = buildInterface();
 mkdirSync(resultsDir, { recursive: true });
 
 if (!values['report-only']) {
-  const iface = dumpInterface(binary);
+  if (values.offer !== 'views' && values.offer !== 'generative-ui') throw new Error('--offer is views or generative-ui');
+  const iface = dumpInterface(binary, values.offer);
   writeFileSync(join(resultsDir, 'interface.json'), `${JSON.stringify(iface, null, 1)}\n`);
   const jobs = cases.flatMap((scenario) =>
     models.flatMap((model) =>
@@ -126,6 +129,7 @@ const iface = existsSync(ifacePath) ? JSON.parse(readFileSync(ifacePath, 'utf8')
 records.sort((a, b) => a.caseId.localeCompare(b.caseId) || a.model.localeCompare(b.model) || a.surface.localeCompare(b.surface));
 const meta = {
   commit: headCommit(),
+  offer: iface?.offer ?? 'views',
   date: new Date().toISOString().slice(0, 10),
   models: [...new Set(records.map((record) => record.modelId))].join(', '),
   judge: JUDGE_MODEL,

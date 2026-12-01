@@ -35,6 +35,7 @@ export interface ToolDefinition {
 
 /** What `genui_eval_interface dump` prints. */
 export interface Interface {
+  offer: 'views' | 'generative-ui';
   session: { systemPrompt: string; tools: ToolDefinition[]; deferredTools: string[]; codeModeServerPrefix: string };
   chat: { systemPrompt: string; tools: ToolDefinition[]; deferredTools: string[] };
   presentViewSchema: unknown;

@@ -22,8 +22,11 @@ export function buildInterface(): string {
   return join(metadata.target_directory, 'debug', 'genui_eval_interface');
 }
 
-export function dumpInterface(binary: string): Interface {
-  return JSON.parse(run([binary, 'dump']));
+/** What a person is offered: today's widgets, or generative UI's too (the `enable-generative-ui` flag). */
+export type Offer = 'views' | 'generative-ui';
+
+export function dumpInterface(binary: string, offer: Offer): Interface {
+  return JSON.parse(run([binary, 'dump', offer]));
 }
 
 /** The checkout's commit, for the round's record. */

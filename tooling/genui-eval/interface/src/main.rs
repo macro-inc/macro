@@ -1,12 +1,16 @@
 //! Prints Macro's model-facing interface for generative UI, as production
 //! builds it at this commit, and decodes views with the real decoder.
 //!
-//! `dump`: one JSON object with the agent session's and legacy chat's system
-//! prompts and the tool definitions each sends to providers.
+//! `dump [views|generative-ui]`: one JSON object with the agent session's and
+//! legacy chat's system prompts and the tool definitions each sends to
+//! providers, for a person without (`views`, the default) or with the
+//! generative-UI flag.
 //! `decode`: one view per stdin line, one `{"ok": view}` or `{"error":
 //! problem}` per stdout line.
 
 use ai_toolset::{RequestSchema, ToolSet};
+use dynamic_ui::Offer;
+use schemars::JsonSchema;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::io::{BufRead, Write};
@@ -16,10 +20,17 @@ const CODE_MODE_SERVER: &str = "mcp__macro_internal__";
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("dump") => dump(),
+        Some("dump") => match std::env::args().nth(2).as_deref() {
+            None | Some("views") => dump(Offer::Views),
+            Some("generative-ui") => dump(Offer::GenerativeUi),
+            Some(other) => {
+                eprintln!("unknown offer {other}: views or generative-ui");
+                std::process::exit(2);
+            }
+        },
         Some("decode") => decode(),
         _ => {
-            eprintln!("usage: genui_eval_interface dump|decode");
+            eprintln!("usage: genui_eval_interface dump [views|generative-ui] | decode");
             std::process::exit(2);
         }
     }
@@ -59,7 +70,58 @@ fn eager(tools: &ai_tools::ToolSetWithPrompt) -> Vec<Value> {
         .collect()
 }
 
-fn dump() {
+/// `DisplayResults`' arguments with every widget in the schema, as its input
+/// schema would be generated without `ViewWithoutGenerativeUi`.
+#[derive(JsonSchema)]
+#[schemars(
+    title = "DisplayResults",
+    description = include_str!("../../../../crates/ai_tools/src/display_results/description.md")
+)]
+#[expect(dead_code, reason = "only describes the arguments to the model")]
+struct GenerativeDisplayResults {
+    view: dynamic_ui::View,
+}
+
+/// Swaps in what a person with the generative-UI flag is offered: the
+/// generative PresentView schema in ExecuteCode's description, and
+/// DisplayResults with every widget. Production wires the offer per person;
+/// these are the same Rust schemas it chooses between.
+fn offer_generative_ui(session_tools: &mut [Value], chat_tools: &mut [Value]) {
+    let classic = dynamic_ui::present_view_schema(Offer::Views);
+    let generative = dynamic_ui::present_view_schema(Offer::GenerativeUi);
+    let execute = session_tools
+        .iter_mut()
+        .find(|tool| tool["name"] == format!("{CODE_MODE_SERVER}ExecuteCode"))
+        .expect("the session offers ExecuteCode");
+    let description = execute["description"]
+        .as_str()
+        .expect("a description")
+        .to_owned();
+    assert!(
+        description.contains(&classic),
+        "ExecuteCode's description no longer embeds the classic PresentView schema"
+    );
+    execute["description"] = Value::String(description.replacen(&classic, &generative, 1));
+
+    let validated =
+        ai_toolset::schema::generate_validated_input_schema::<GenerativeDisplayResults>()
+            .expect("the generative DisplayResults schema validates");
+    let display = definition(
+        validated.name.clone(),
+        &RequestSchema {
+            name: validated.name,
+            description: validated.description,
+            schema: validated.schema,
+        },
+    );
+    let slot = chat_tools
+        .iter_mut()
+        .find(|tool| tool["name"] == "DisplayResults")
+        .expect("chat offers DisplayResults");
+    *slot = display;
+}
+
+fn dump(offer: Offer) {
     // Agent session, code mode: the preamble and the code-mode tools prompt
     // (`rig_engine::system_prompt`, a routed turn), the native tools, and
     // the code-mode MCP tools.
@@ -78,7 +140,15 @@ fn dump() {
     // Legacy chat: the chat host's prompt and eager tools, DisplayResults
     // among them.
     let chat = ai_tools::tools_for(ai_tools::AiHost::Chat);
+    let mut chat_tools = eager(&chat);
+    if offer == Offer::GenerativeUi {
+        offer_generative_ui(&mut session_tools, &mut chat_tools);
+    }
     let output = json!({
+        "offer": match offer {
+            Offer::Views => "views",
+            Offer::GenerativeUi => "generative-ui",
+        },
         "session": {
             "systemPrompt": session_prompt,
             "tools": session_tools,
@@ -87,10 +157,10 @@ fn dump() {
         },
         "chat": {
             "systemPrompt": chat.prompt.to_string(),
-            "tools": eager(&chat),
+            "tools": chat_tools,
             "deferredTools": chat.deferred.iter().map(|tool| &tool.name).collect::<Vec<_>>(),
         },
-        "presentViewSchema": serde_json::from_str::<Value>(&dynamic_ui::present_view_schema())
+        "presentViewSchema": serde_json::from_str::<Value>(&dynamic_ui::present_view_schema(offer))
             .expect("the schema is JSON"),
     });
     println!("{output:#}");

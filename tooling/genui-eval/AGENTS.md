@@ -12,7 +12,8 @@ over rounds. Not shipped; run by hand.
 
 `interface/` (Rust, workspace member `genui_eval_interface`) prints the session
 and chat system prompts and tool definitions as production builds them at this
-commit, and decodes views with `dynamic_ui::decode_view`. Each case's history
+commit, for a person without or with the `enable-generative-ui` flag
+(`dynamic_ui::Offer`), and decodes views with `dynamic_ui::decode_view`. Each case's history
 is: the ask, an earlier ExecuteCode (or chat tool) call that read the data, and
 its result. The model's next programs run in bun (`src/sandbox/runner.ts`) with
 a stubbed `macro` that answers only the case's reads and a `present` that
@@ -29,7 +30,8 @@ Opus judges each final view.
 
 - Run a round (inside `nix develop`, from the repository root; keys come from
   Doppler `local/lcl_personal`): `bun tooling/genui-eval/src/main.ts --round <n>`.
-  Narrow with `--models`, `--cases`, `--surfaces session,chat`; `--report-only`
+  `--offer views` runs today's widgets (round 0's baseline; the default is
+  `generative-ui`). Narrow with `--models`, `--cases`, `--surfaces session,chat`; `--report-only`
   rebuilds `summary.md` and `views.json` and judges unjudged records.
 - Add a case: a `scenarios.ts` entry whose `fetch` body makes exactly its
   `reads`; `bun test tooling/genui-eval/src` checks the stub answers them.
