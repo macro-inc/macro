@@ -704,6 +704,101 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(5);
   });
 
+  it('goes idle and settles a read when the caller’s refetch it stopped for ends unsent and the next page has nothing left', async () => {
+    const { fake, query } = await twoPagesRepairedWhile(() => true, 'after-c');
+
+    pushMemberAcross(fake);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    const thirdPage = query.fetchNextPage();
+    let answer: 'read' | 'unread' | undefined;
+    const read = (async () => {
+      answer = await query.readSince(0);
+    })();
+    // A live update heals the chain, and the last page now ends the list.
+    fake.executions[0]?.next({
+      values: ['b', 'member'],
+      nextCursor: 'after-member',
+    });
+    fake.executions[1]?.next({ values: ['c'], nextCursor: null });
+    const caller = new AbortController();
+    const refetch = query.refetch({ signal: caller.signal });
+    caller.abort();
+    await thirdPage;
+    await refetch;
+
+    await vi.waitFor(() => expect(answer).toBe('read'));
+    await read;
+    expect(query.isFetching).toBe(false);
+    expect(fake.executions).toHaveLength(3);
+  });
+
+  it('repairs a page that moves after a pass last looked and before it ends', async () => {
+    const observer = InfiniteQueryObserver.prototype as unknown as {
+      checkContinuations(): { kind: string };
+    };
+    const check = observer.checkContinuations;
+    let moveAfterLook: (() => void) | undefined;
+    // Only a pass looks at the chain while it repairs; the move lands after
+    // the pass's last look, before the pass ends.
+    vi.spyOn(observer, 'checkContinuations').mockImplementation(function (
+      this: unknown
+    ) {
+      const chain = check.call(this);
+      if (chain.kind === 'holds' && moveAfterLook) {
+        queueMicrotask(moveAfterLook);
+        moveAfterLook = undefined;
+      }
+      return chain;
+    });
+    const { fake, query } = await twoPagesRepairedWhile(() => true);
+
+    pushMemberAcross(fake);
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    moveAfterLook = () =>
+      fake.executions[0]?.next({
+        values: ['newer', 'new'],
+        nextCursor: 'after-new',
+      });
+    fake.executions[2]?.next({ values: ['member', 'c'], nextCursor: null });
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-new' });
+    fake.executions[3]?.next({
+      values: ['b', 'member', 'c'],
+      nextCursor: null,
+    });
+    await vi.waitFor(() =>
+      expect(query.data).toEqual(['newer', 'new', 'b', 'member', 'c'])
+    );
+  });
+
+  it('repairs again once a pagination reset ends the wait of a fresh refetch behind one whose read never answers', async () => {
+    const { fake, query } = await twoPagesRepairedWhile(() => true);
+
+    // The first refetch's read of the first page is never answered.
+    const first = query.refetch();
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    expect(fake.executions[2]?.variables).toEqual({ cursor: null });
+    const fresh = query.refetch({ fresh: true });
+    query.resetToInitialPage();
+
+    const secondPage = query.fetchNextPage();
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'after-member' });
+    fake.executions[3]?.next({ values: ['c'], nextCursor: null });
+    await secondPage;
+    // The cache moves the first page while its network read is still out.
+    fake.executions[2]?.reply(
+      { values: ['new', 'b'], nextCursor: 'after-b' },
+      { stale: true }
+    );
+
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(5));
+    expect(fake.executions[4]?.variables).toEqual({ cursor: 'after-b' });
+    await fresh;
+    expect(first).toBeInstanceOf(Promise);
+  });
+
   /**
    * A refetch of both pages, during which a new row pushes `member` from
    * the first page onto the second after the refetch asked for the second

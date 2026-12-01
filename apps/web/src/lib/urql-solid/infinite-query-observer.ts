@@ -1,3 +1,4 @@
+import { anyAbortSignal, untilAborted } from '@core/util/abort-signal';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type AnyVariables,
@@ -118,6 +119,23 @@ type ReplaceOutcome =
 /** Waits for a promise to settle, whatever its outcome. */
 async function settled(promise: Promise<unknown>): Promise<void> {
   await ResultAsync.fromPromise(promise, () => undefined);
+}
+
+/** Waits for `pending` to settle, or for any of `signals` to abort first. */
+async function settledUnlessAborted(
+  pending: Promise<unknown>,
+  signals: readonly (AbortSignal | undefined)[]
+): Promise<void> {
+  const done = new AbortController();
+  const live = signals.filter((signal) => signal !== undefined);
+  try {
+    await settled(
+      untilAborted(settled(pending), anyAbortSignal([...live, done.signal]))
+    );
+  } finally {
+    // Releases the listeners on signals that outlive the wait.
+    done.abort();
+  }
 }
 
 /** Runs `next` once `pending` settles; `pending`'s failure stays its own. */
@@ -506,10 +524,11 @@ export class InfiniteQueryObserver<
   /**
    * A refetch that starts after `pending` (a refetch, which may have read too
    * early, or a Load More). Whatever cancels `pending` while it waits (a
-   * stop, a pagination reset) cancels it too: it then sends nothing, leaving
-   * the floor to the read a reader that resumes at once sends. So does
-   * `caller` aborting. No repair starts while it waits: it rebuilds the
-   * chain, unless it ends without a read.
+   * stop, a pagination reset) cancels it too, at once, though `pending` may
+   * never settle: it then sends nothing, leaving the floor to the read a
+   * reader that resumes at once sends. So does `caller` aborting. No repair
+   * starts while it waits: it rebuilds the chain, unless it ends without a
+   * read.
    */
   private async refetchAfter(
     pending: Promise<unknown>,
@@ -520,13 +539,16 @@ export class InfiniteQueryObserver<
     this.waitingRefetches += 1;
     try {
       // Its outcome belongs to whoever started it.
-      await settled(pending);
+      await settledUnlessAborted(pending, [signal, caller]);
     } finally {
       this.waitingRefetches -= 1;
     }
     if (signal.aborted || caller?.aborted) {
-      // No refetch rebuilds the chain after all; a repair still can.
+      // No refetch rebuilds the chain after all; a repair still can. The
+      // repair this refetch stopped ended without a word, and a next page
+      // with nothing left to read says nothing either, so the list says so.
       this.repairContinuations();
+      this.emit();
       return this.actionResult();
     }
     // One started after `pending` settled is late enough to join.
@@ -842,8 +864,11 @@ export class InfiniteQueryObserver<
         this.repairPromise = undefined;
         this.setState({ repairing: false });
         // Decided before anyone hears the query went idle, so a listener
-        // that applies options again meanwhile starts no pass.
+        // that applies options again meanwhile starts no pass. A page that
+        // moved after the pass last looked found it repairing and left the
+        // chain to it, so a broken chain gets another pass now.
         this.holdRepair(end);
+        this.repairContinuations();
         this.emit();
       }
     }
