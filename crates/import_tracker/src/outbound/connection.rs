@@ -12,22 +12,27 @@ use tokio::time::Instant;
 
 use crate::domain::model::{ForbiddenReason, TrackerError};
 
-/// The longest a provider's rate-limit answer may hold an account.
-pub const MAX_HOLD: Duration = Duration::from_secs(15 * 60);
+/// The longest a provider's rate-limit answer may hold an account unless
+/// the provider says otherwise: Linear's request and complexity windows
+/// last an hour.
+pub const DEFAULT_MAX_HOLD: Duration = Duration::from_secs(60 * 60);
 
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]
 pub struct RequestPacer {
     next: tokio::sync::Mutex<Instant>,
     interval: Duration,
+    max_hold: Duration,
 }
 
 impl RequestPacer {
-    /// Space requests by `interval`.
-    pub fn new(interval: Duration) -> Self {
+    /// Space requests by `interval`, and let a rate-limit answer hold the
+    /// account for at most `max_hold`.
+    pub fn new(interval: Duration, max_hold: Duration) -> Self {
         Self {
             next: tokio::sync::Mutex::new(Instant::now()),
             interval,
+            max_hold,
         }
     }
 
@@ -49,11 +54,11 @@ impl RequestPacer {
         }
     }
 
-    /// Delay every request on this account, for at most [`MAX_HOLD`]: the
-    /// delay comes from a provider's headers and is not trusted.
+    /// Delay every request on this account, for at most its `max_hold`:
+    /// the delay comes from a provider's headers and is not trusted.
     pub async fn hold(&self, delay: Duration) {
         let mut next = self.next.lock().await;
-        *next = (*next).max(Instant::now() + delay.min(MAX_HOLD));
+        *next = (*next).max(Instant::now() + delay.min(self.max_hold));
     }
 }
 
@@ -134,6 +139,7 @@ pub struct Connections<S> {
     pacers: Mutex<HashMap<MacroUserIdStr<'static>, Arc<RequestPacer>>>,
     app: &'static str,
     interval: Duration,
+    max_hold: Duration,
     limits: RateLimitHeaders,
     forbidden: ForbiddenClassifier,
 }
@@ -147,6 +153,7 @@ impl<S: ApiConnectionsService> Connections<S> {
             pacers: Mutex::new(HashMap::new()),
             app,
             interval,
+            max_hold: DEFAULT_MAX_HOLD,
             limits: RateLimitHeaders::LinearMillis,
             forbidden: missing_scopes,
         }
@@ -156,6 +163,13 @@ impl<S: ApiConnectionsService> Connections<S> {
     /// Linear's headers.
     pub fn with_rate_limit_headers(mut self, limits: RateLimitHeaders) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Let a rate-limit answer hold an account for at most `max_hold`, the
+    /// provider's longest documented window.
+    pub fn with_max_hold(mut self, max_hold: Duration) -> Self {
+        self.max_hold = max_hold;
         self
     }
 
@@ -182,7 +196,7 @@ impl<S: ApiConnectionsService> Connections<S> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(user.clone())
-            .or_insert_with(|| Arc::new(RequestPacer::new(self.interval)))
+            .or_insert_with(|| Arc::new(RequestPacer::new(self.interval, self.max_hold)))
             .clone();
         Ok(Session {
             service: self.service.clone(),

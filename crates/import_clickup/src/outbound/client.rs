@@ -141,6 +141,10 @@ const CLICKUP_APP: &str = "clickup";
 /// 100 requests a minute per token.
 const REQUEST_INTERVAL: Duration = Duration::from_millis(600);
 
+/// ClickUp's limits are per minute; a reset further out than this is not
+/// believed.
+const MAX_HOLD: Duration = Duration::from_secs(15 * 60);
+
 /// An untimed due date is 4 a.m. in the local time of the user who set it
 /// (`/docs/general-time`), and the response carries no time zone or
 /// has-a-time flag. Ten hours past that instant lands on the same calendar
@@ -201,6 +205,7 @@ impl<Service: ApiConnectionsService> ClickupConnections<Service> {
         Self(
             Connections::new(service, CLICKUP_APP, REQUEST_INTERVAL)
                 .with_rate_limit_headers(RateLimitHeaders::UnixSeconds)
+                .with_max_hold(MAX_HOLD)
                 .with_forbidden_classifier(forbidden_reason),
         )
     }

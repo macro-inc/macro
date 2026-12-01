@@ -242,7 +242,7 @@ async fn linear_pacing_ignores_a_unix_seconds_reset() {
 /// installs a rate-limit hold waits out that hold too.
 #[tokio::test(start_paused = true)]
 async fn a_queued_waiter_honours_a_hold_installed_while_it_slept() {
-    let pacer = Arc::new(RequestPacer::new(Duration::from_secs(1)));
+    let pacer = Arc::new(RequestPacer::new(Duration::from_secs(1), DEFAULT_MAX_HOLD));
     let started = Instant::now();
     pacer.wait().await;
     let mut queued = std::pin::pin!(pacer.wait());
@@ -262,11 +262,40 @@ async fn a_queued_waiter_honours_a_hold_installed_while_it_slept() {
 /// overflows the clock nor parks the account for good.
 #[tokio::test(start_paused = true)]
 async fn a_hold_is_capped() {
-    let pacer = RequestPacer::new(Duration::ZERO);
+    let pacer = RequestPacer::new(Duration::ZERO, Duration::from_secs(15 * 60));
     let started = Instant::now();
     pacer.hold(Duration::MAX).await;
     pacer.wait().await;
-    assert_eq!(Instant::now() - started, MAX_HOLD);
+    assert_eq!(Instant::now() - started, Duration::from_secs(15 * 60));
+}
+
+/// Linear's windows last an hour; a reset that far out is honoured, not
+/// cut short and retried early.
+#[tokio::test(start_paused = true)]
+async fn a_linear_reset_an_hour_out_is_honoured() {
+    let reset = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        + 3_600_000;
+    let mut limited = support::answer(StatusCode::TOO_MANY_REQUESTS, json!({}));
+    limited.headers.insert(
+        "x-ratelimit-requests-reset",
+        reset.to_string().parse().unwrap(),
+    );
+    let (_, service) = support::connected("linear", vec![limited, support::ok(json!({"ok":true}))]);
+    let connections = Connections::new(service, linear(), Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+    session
+        .read(Method::POST, "https://api.linear.app/graphql", None)
+        .await
+        .unwrap();
+    assert!(
+        Instant::now() - started >= Duration::from_secs(3_590),
+        "{:?}",
+        Instant::now() - started
+    );
 }
 
 /// The last 429 of a read that gave up still holds the account, so the next
