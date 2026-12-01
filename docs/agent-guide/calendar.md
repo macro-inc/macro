@@ -146,6 +146,9 @@ Desktop creation/editing uses one floating composer. Pinning moves the same draf
 into the left sidebar. The agent tool shares desktop fields and footer, while its
 review/apply actions and phone composition remain separate.
 The legacy split route opens the active composer; old forms remain unwired references.
+The floating composer flips and shifts within the visible calendar pane with
+16px collision padding. Narrow splits cap its width and height to that pane;
+content scrolls inside the editor rather than clipping beyond either edge.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,

@@ -35,7 +35,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Reuse `../../lib/queries/calendar/`; never add a parallel event cache.
 - Keep Agenda on the navigation contract, never a FullCalendar view.
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
-- Reuse the drawer's shared PhoneInline parts for phone settings choices and the shared clock controls for every availability time field.
+- Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
@@ -46,6 +46,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 
 - Keep the same editor mounted while pinning or floating; guard dirty replacement and all dismissal paths.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
+- Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.
 - Compose phone menus as inline choices or pages inside the same sheet, never stacked drawers.

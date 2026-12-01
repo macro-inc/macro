@@ -9,7 +9,13 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
-import { createEffect, createSignal, type JSX, onCleanup } from 'solid-js';
+import {
+  createEffect,
+  createRoot,
+  createSignal,
+  type JSX,
+  onCleanup,
+} from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CalendarGrid,
@@ -27,6 +33,7 @@ import {
   calendarPageDateInfo,
   calendarPageRange,
 } from '../calendar/core/page-range';
+import { createCalendarPanelPlacement } from '../calendar/primitives/create-calendar-panel-placement';
 import { type CalendarEvent, DEFAULT_CALENDAR_SOURCE } from '../calendar/types';
 import { MonthDaySheet } from './components/month/MonthDaySheet';
 import { MonthGrid } from './components/month/MonthGrid';
@@ -148,6 +155,42 @@ import { CalendarView } from './calendar-view';
 function openCalendar() {
   render(() => <CalendarView route={{ id: 'view-calendar' }} />);
 }
+
+describe('floating composer pane placement', () => {
+  it('fits a narrow pane and keeps a bottom-edge anchor inside its visible bounds', () => {
+    const boundary = document.createElement('div');
+    boundary.getBoundingClientRect = () => new DOMRect(120, 80, 320, 300);
+    const surface = document.createElement('div');
+    surface.getBoundingClientRect = () => new DOMRect(0, 0, 476, 400);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+
+    createRoot((dispose) => {
+      const placement = createCalendarPanelPlacement({
+        kind: 'composer',
+        boundary: () => boundary,
+        dock: () => undefined,
+        surface: () => surface,
+        anchor: () => new DOMRect(425, 360, 10, 10),
+        pinned: () => false,
+        disabled: () => false,
+        onPin: () => {},
+        onUnpin: () => {},
+      });
+
+      expect(placement.maxWidth()).toBe(288);
+      expect(placement.maxHeight()).toBe(268);
+      expect(placement.anchorRect().y).toBe(96);
+      dispose();
+    });
+  });
+});
 
 beforeEach(() => {
   mocks.markRead.mockClear();
