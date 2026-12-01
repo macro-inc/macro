@@ -12,7 +12,9 @@ describe('the script checker thread', () => {
     const deaths: Error[] = [];
     const thread = scriptChecker({
       config,
-      died: (error) => void deaths.push(error),
+      died: (error) => {
+        deaths.push(error);
+      },
     });
     // The first check reads TypeScript's libraries, on the thread: this
     // one keeps going meanwhile.
@@ -20,21 +22,25 @@ describe('the script checker thread', () => {
     const ticking = setInterval(() => {
       ticks += 1;
     }, 5);
-    await thread.ready;
     const file = join(directory, 'a.ts');
-    const first = performance.now();
-    expect(
-      await thread.check({ [file]: 'export const x: number = "one";' })
-    ).toContain('TS2322');
-    const cold = performance.now() - first;
-    clearInterval(ticking);
-    expect(ticks).toBeGreaterThan(cold / 5 / 4);
-    const started = performance.now();
-    expect(
-      await thread.check({ [file]: 'export const x: number = 1;' })
-    ).toBeUndefined();
-    expect(performance.now() - started).toBeLessThan(1_000);
-    await thread.stop();
+    try {
+      await thread.ready;
+      const first = performance.now();
+      expect(
+        await thread.check({ [file]: 'export const x: number = "one";' })
+      ).toContain('TS2322');
+      const cold = performance.now() - first;
+      clearInterval(ticking);
+      expect(ticks).toBeGreaterThan(cold / 5 / 4);
+      const started = performance.now();
+      expect(
+        await thread.check({ [file]: 'export const x: number = 1;' })
+      ).toBeUndefined();
+      expect(performance.now() - started).toBeLessThan(1_000);
+    } finally {
+      clearInterval(ticking);
+      await thread.stop();
+    }
     expect(deaths.length).toBe(1);
     await expect(thread.check({ [file]: '' })).rejects.toThrow('exited');
   });
@@ -44,7 +50,23 @@ describe('the script checker thread', () => {
       config: join(directory, 'missing', 'tsconfig.json'),
       died: () => {},
     });
-    await expect(thread.ready).rejects.toThrow();
+    try {
+      await expect(thread.ready).rejects.toThrow();
+    } finally {
+      await thread.stop();
+    }
+  });
+
+  test('stops at once, even before it is ready', async () => {
+    const deaths: Error[] = [];
+    const thread = scriptChecker({
+      config,
+      died: (error) => {
+        deaths.push(error);
+      },
+    });
     await thread.stop();
+    await expect(thread.ready).rejects.toThrow('exited');
+    expect(deaths.length).toBe(1);
   });
 });

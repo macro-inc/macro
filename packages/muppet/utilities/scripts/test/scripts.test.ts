@@ -256,19 +256,27 @@ describe('a checker on another thread', () => {
         queueMicrotask(() => {
           for (const handle of toServer) handle(structuredClone(request));
         }),
-      receive: (handle) => void toClient.push(handle),
-      died: (handle) => void deaths.push(handle),
+      receive: (handle) => {
+        toClient.push(handle);
+      },
+      died: (handle) => {
+        deaths.push(handle);
+      },
     });
-    void serveChecker({
+    const serving = serveChecker({
       make,
       send: (message: CheckerMessage) =>
         queueMicrotask(() => {
           for (const handle of toClient) handle(structuredClone(message));
         }),
-      receive: (handle) => void toServer.push(handle),
+      receive: (handle) => {
+        toServer.push(handle);
+      },
     });
     return {
       client,
+      /** Settles once the checker's side is made and listening, or said why not. */
+      serving,
       die: (error: Error) => {
         for (const handle of deaths) handle(error);
       },
@@ -276,7 +284,8 @@ describe('a checker on another thread', () => {
   };
 
   test('checks and reads signatures as the checker does', async () => {
-    const { client } = joined(() => check);
+    const { client, serving } = joined(() => check);
+    await serving;
     await client.ready;
     expect(
       await client.check({
@@ -294,15 +303,17 @@ describe('a checker on another thread', () => {
   });
 
   test("says why it couldn't start", async () => {
-    const { client } = joined(() => {
+    const { client, serving } = joined(() => {
       throw new Error('no tsconfig');
     });
+    await serving;
     await expect(client.ready).rejects.toThrow('no tsconfig');
     await expect(client.check({})).rejects.toThrow('no tsconfig');
   });
 
   test('fails what is waiting, and what comes after, when the thread dies', async () => {
-    const { client, die } = joined(() => check);
+    const { client, serving, die } = joined(() => check);
+    await serving;
     await client.ready;
     const waiting = client.check({
       [join(directory, 'remote.ts')]: 'export const x = 1;',

@@ -11,12 +11,15 @@ const port = parentPort;
 if (port === null)
   throw new Error('script-checker-worker runs only as a worker');
 
-void serveChecker({
+// Runs for the thread's life; its failures are answers it sends.
+await serveChecker({
   make: async () => {
     const { config } = z.object({ config: z.string() }).parse(workerData);
     const { default: typescript } = await import('typescript');
     return checker({ typescript, config });
   },
   send: (message: CheckerMessage) => port.postMessage(message),
-  receive: (handle) => void port.on('message', handle),
+  receive: (handle) => {
+    port.on('message', handle);
+  },
 });

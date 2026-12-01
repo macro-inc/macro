@@ -137,7 +137,8 @@ script. A script with type errors never starts a process. One that passes
 runs in the script's process unchecked, if its text hashes to what was
 checked (`MUPPET_SCRIPT_CHECKED`); otherwise that process checks it, cold,
 as it does when the agent's check fails or takes over a minute (that
-checker is then stopped, and the next check makes another).
+checker is then stopped, and the next check makes another). The check and
+the run share the script's timeout.
 There, `agent.capability_script.exec` (outcome, whether it was checked
 before, and on failure why: `type_errors`, `no_main`, `load_failed` or
 `threw`) has a child for building the context

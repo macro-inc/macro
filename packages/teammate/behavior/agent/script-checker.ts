@@ -54,8 +54,12 @@ export const scriptChecker = ({
   );
   const client = checkerClient({
     send: (request: CheckerRequest) => worker.postMessage(request),
-    receive: (handle) => void worker.on('message', handle),
-    died: (handle) => void deaths.push(handle),
+    receive: (handle) => {
+      worker.on('message', handle);
+    },
+    died: (handle) => {
+      deaths.push(handle);
+    },
   });
   return {
     ...client,
