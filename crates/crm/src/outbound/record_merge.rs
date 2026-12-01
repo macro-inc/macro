@@ -175,7 +175,7 @@ struct GroupReview {
     blocked: Option<PeopleGroupBlock>,
     /// For a group that can merge: the people merge and its review, read
     /// as its commit reads them.
-    merge: Option<(MergeTargets, Review)>,
+    merge: Option<(MergeTargets, ContactFacts, Review)>,
 }
 
 /// The people merges of a company merge's review.
@@ -196,7 +196,7 @@ impl PeopleReviews {
         self.groups
             .iter()
             .filter_map(|group| group.merge.as_ref())
-            .flat_map(|(targets, _)| targets.sources().iter().copied())
+            .flat_map(|(targets, _, _)| targets.sources().iter().copied())
             .collect()
     }
 
@@ -223,7 +223,7 @@ impl PeopleReviews {
                     review: group
                         .merge
                         .as_ref()
-                        .map(|(_, review)| review.preview.clone().into()),
+                        .map(|(_, _, review)| review.preview.clone().into()),
                     blocked: group.blocked.clone(),
                 })
                 .collect(),
@@ -282,7 +282,7 @@ async fn people_reviews(
                 // Every company of the merge becomes the one that stays, so
                 // nobody in the group changes company.
                 review.preview.blocked = None;
-                Some((targets, review))
+                Some((targets, facts, review))
             }
         };
         reviews.push(GroupReview {
@@ -605,7 +605,7 @@ fn company_review(
                 .into_iter()
                 .flat_map(|people| people.groups.iter())
                 .filter_map(|group| group.merge.as_ref())
-                .map(|(_, review)| format!("people:{}", review.preview.revision)),
+                .map(|(_, _, review)| format!("people:{}", review.preview.revision)),
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
@@ -1521,14 +1521,14 @@ where
         let mut people_merges = Vec::with_capacity(people.len());
         let mut written = Vec::new();
         let mut sharing_owners = Vec::new();
-        let mut merged_contacts = Vec::new();
-        for (group_targets, reviewed, choice) in &people {
+        for (group_targets, group_facts, reviewed, choice) in &people {
             let people_merge_id = Uuid::now_v7();
             let span = tracing::info_span!(
                 "crm.merge.people",
                 merge_id = %people_merge_id,
                 company_merge_id = %merge_id,
                 people = group_targets.all_sorted().len(),
+                values = tracing::field::Empty,
             );
             // Boxed: inline, this future nests the whole people merge inside
             // the company merge's, deeper than the compiler lays out.
@@ -1550,23 +1550,25 @@ where
                         &fingerprint,
                     )
                     .await?;
-                    // Read again under the same locks: an earlier group's merge
-                    // may have rewritten a row this one moves, such as a cell
-                    // naming people of both.
-                    let contacts =
-                        CompaniesRepositoryImpl::lock_contact_merge(&mut *tx, team, group_targets)
-                            .await?;
-                    let group_facts =
-                        contact_facts(&mut *tx, team, group_targets, contacts, true).await?;
-                    let group_review = contact_review(group_targets, &group_facts);
-                    // Read now: an earlier group may have rewritten the same rules.
-                    let sharing = CompaniesRepositoryImpl::rules_naming_contacts(
-                        &mut *tx,
-                        team,
-                        group_targets.sources(),
-                        true,
-                    )
-                    .await?;
+                    // The group's contacts are its own and locked since the
+                    // review, but an earlier group's merge may have rewritten
+                    // a row this one moves (a cell naming people of both) or a
+                    // teammate's rules: read those again.
+                    let facts = ContactFacts {
+                        state: group_facts.state.clone(),
+                        owned: owned_facts(&mut *tx, MergeRecordType::Contact, group_targets, true)
+                            .await?,
+                        sharing: CompaniesRepositoryImpl::rules_naming_contacts(
+                            &mut *tx,
+                            team,
+                            group_targets.sources(),
+                            true,
+                        )
+                        .await?,
+                    };
+                    // Each value takes property locks held to the commit.
+                    tracing::Span::current().record("values", facts.owned.values.len());
+                    let review = contact_review(group_targets, &facts);
                     let folded = self
                         .fold_people(
                             tx,
@@ -1574,9 +1576,9 @@ where
                             group_targets,
                             *choice,
                             people_merge_id,
-                            &group_facts,
-                            &group_review,
-                            &sharing,
+                            &facts,
+                            &review,
+                            &facts.sharing,
                         )
                         .await?;
                     save_result(&mut *tx, people_merge_id, &folded.outcome).await?;
@@ -1592,7 +1594,6 @@ where
             });
             written.extend(folded.written);
             sharing_owners.extend(folded.sharing_owners);
-            merged_contacts.extend(group_targets.sources().iter().copied());
         }
 
         // The people merges may have rewritten the rules that name a company,
@@ -1687,7 +1688,6 @@ where
             outcome,
             written,
             sharing_owners,
-            merged_contacts,
         })
     }
 
@@ -1797,7 +1797,6 @@ where
                     record_type: MergeRecordType::Contact,
                 })
                 .collect(),
-            merged_contacts: targets.sources().to_vec(),
         })
     }
 }
@@ -1909,12 +1908,10 @@ where
         // Last, so a value, reference or cell attached while the merge ran
         // is refused rather than left on an id that no longer names a record.
         refuse_leftovers(&mut tx, record_type, command.targets.sources()).await?;
-        refuse_leftovers(
-            &mut tx,
-            MergeRecordType::Contact,
-            &folded.merged_contacts_after(record_type),
-        )
-        .await?;
+        // Each people merge as a people merge on its own checks.
+        for people in &folded.outcome.people_merges {
+            refuse_leftovers(&mut tx, MergeRecordType::Contact, &people.merged_ids).await?;
+        }
         tx.commit().await.map_err(db)?;
         Ok(MergeCommitted {
             outcome: folded.outcome,
@@ -1930,19 +1927,6 @@ struct Folded {
     outcome: MergeOutcome,
     written: Vec<ChangedEntityProperty>,
     sharing_owners: Vec<SharingOwner>,
-    /// Every contact merged away: by a people merge, or with its group.
-    merged_contacts: Vec<Uuid>,
-}
-
-impl Folded {
-    /// The contacts merged away besides a contact merge's own sources, which
-    /// the commit checks with its record type.
-    fn merged_contacts_after(&self, record_type: MergeRecordType) -> Vec<Uuid> {
-        match record_type {
-            MergeRecordType::Company => self.merged_contacts.clone(),
-            MergeRecordType::Contact => Vec::new(),
-        }
-    }
 }
 
 /// The people merges a company commit runs, as the review it confirmed
@@ -1954,7 +1938,7 @@ fn confirmed_people(
     blocked: Option<&MergeBlock>,
     people: Option<PeopleReviews>,
     named: &[PeopleMergeChoice],
-) -> Result<Vec<(MergeTargets, String, SharingRulesChoice)>, MergeError> {
+) -> Result<Vec<(MergeTargets, ContactFacts, String, SharingRulesChoice)>, MergeError> {
     let Some(block) = blocked else {
         return if named.is_empty() {
             Ok(Vec::new())
@@ -1978,12 +1962,12 @@ fn confirmed_people(
         .groups
         .into_iter()
         .filter_map(|group| group.merge)
-        .map(|(targets, review)| {
+        .map(|(targets, facts, review)| {
             let choice = named
                 .iter()
                 .find(|merge| merge.targets.survivor() == targets.survivor())
                 .map_or(SharingRulesChoice::Keep, |merge| merge.sharing_rules);
-            (targets, review.preview.revision, choice)
+            (targets, facts, review.preview.revision, choice)
         })
         .collect())
 }

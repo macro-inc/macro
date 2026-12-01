@@ -330,6 +330,7 @@ pub enum PeopleGroupBlock {
     /// A people merge refuses archived people: restore them first.
     ArchivedPeople {
         /// The archived people in the group.
+        #[serde(rename = "contactIds")]
         contact_ids: Vec<Uuid>,
     },
     /// More people than one people merge takes.
