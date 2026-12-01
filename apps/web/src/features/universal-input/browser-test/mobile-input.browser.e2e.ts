@@ -214,10 +214,7 @@ test('writes the search filters into Search for on mobile and opens a filtered h
   await expect(
     page.getByRole('button', { name: 'Search', exact: true })
   ).not.toBeVisible();
-  await results
-    .getByRole('option')
-    .getByText('sales', { exact: true })
-    .tap();
+  await results.getByRole('option').getByText('sales', { exact: true }).tap();
   await expect(page.getByTestId('opened-search-result')).toContainText(
     'sales-channel'
   );
