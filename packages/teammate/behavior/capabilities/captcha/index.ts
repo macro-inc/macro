@@ -10,7 +10,7 @@ import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import { fallbackTrigger, runFallback } from './fallback.ts';
-import { targetIdOf, withTargetPage } from './page.ts';
+import type { Page } from './page.ts';
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
 
 type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
@@ -178,22 +178,38 @@ export const bestOutcome = (
  */
 export type Solver = (runId: string) => Promise<RunOutcome>;
 
+/** Runs `use` on the one tab a solve is pinned to. */
+type OnTab = <Value>(use: (page: Page) => Promise<Value>) => Promise<Value>;
+
+/** Pins a solve to `targetId`: a tab closed since is an error, never another tab. */
+const pinnedTo =
+  (needs: Needs, targetId: string): OnTab =>
+  async (use) => {
+    const answer = await needs.captcha.withTab(targetId, use);
+    if (answer === undefined) throw new Error('the tab closed');
+    return answer;
+  };
+
 /**
  * Solves on the current tab, up to {@link mostAttempts} times: find the
  * widget, have the harness solve it, put the token in and run the widget's
  * callback, look again. Every harness call carries `deadline`.
  */
 export const plainSolver =
-  (needs: Needs, span: TraceSpan, deadline: AbortSignal): Solver =>
+  (
+    needs: Needs,
+    span: TraceSpan,
+    deadline: AbortSignal,
+    withPage: OnTab
+  ): Solver =>
   async (runId) => {
     const relay = await needs.relay();
     const { captcha } = needs;
     const attempt = () =>
       solveOnPage(
         {
-          withPage: captcha.withPage,
-          withTarget: (targetId, use) =>
-            withTargetPage(captcha.browserEndpoint, targetId, use),
+          withPage,
+          withTarget: captcha.withTab,
           relay,
           fetch: (request) =>
             captcha.fetch(new Request(request, { signal: deadline })),
@@ -267,8 +283,8 @@ export const withFallback =
         {
           ...fallback,
           config: captcha.config.fallback,
-          withTarget: (target, use) =>
-            withTargetPage(captcha.browserEndpoint, target, use),
+          // The same pinned tab the plain solve worked on.
+          withTarget: captcha.withTab,
           relay: harness.relay,
           fetch: captcha.fetch,
           trace: needs.trace,
@@ -340,11 +356,14 @@ export const solveCaptcha = (
     if (driver.kind === 'solver') return answer({ outcome: 'busy' });
 
     // Nothing to solve, or nothing the solver takes: say so without starting it.
+    // The tab the agent is working in, pinned for the whole solve.
     let found: Awaited<ReturnType<typeof findChallenge>>;
+    let onTab: OnTab;
+    let targetId: string;
     try {
-      found = await needs.trace('captcha.find', () =>
-        needs.captcha.withPage(findChallenge)
-      );
+      targetId = await needs.captcha.currentTab();
+      onTab = pinnedTo(needs, targetId);
+      found = await needs.trace('captcha.find', () => onTab(findChallenge));
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
@@ -360,15 +379,12 @@ export const solveCaptcha = (
       return answer(found);
     if ('challenge' in found) span.set('captcha.kind', found.challenge.kind);
     if (puzzle !== undefined) span.set('captcha.puzzle', puzzle);
-    let tab: { readonly url: string; readonly targetId: string };
+    let url: string;
     try {
-      tab =
+      url =
         'challenge' in found
-          ? found
-          : await needs.captcha.withPage(async (page) => ({
-              url: page.url(),
-              targetId: await targetIdOf(page),
-            }));
+          ? found.url
+          : await onTab(async (page) => page.url());
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
@@ -377,7 +393,7 @@ export const solveCaptcha = (
     if (!(await needs.captcha.driving.acquire(leaseId)))
       return answer({ outcome: 'busy' });
     try {
-      const place = placeOf(tab.url);
+      const place = placeOf(url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
@@ -401,9 +417,9 @@ export const solveCaptcha = (
               needs,
               span,
               deadline,
-              tab.targetId,
+              targetId,
               ended,
-              plainSolver(needs, span, deadline)
+              plainSolver(needs, span, deadline, onTab)
             ),
             deadline
           )(run.runId);

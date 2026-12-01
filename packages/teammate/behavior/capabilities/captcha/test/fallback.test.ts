@@ -32,7 +32,7 @@ import { fallbackModel } from '../config.ts';
 import type { Acted, Snapshot } from '../controls.ts';
 import type { Clicker } from '../fallback.ts';
 import { solveCaptcha } from '../index.ts';
-import { withCurrentPage } from '../page.ts';
+import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import {
   plainThenFallbackRuns,
   recaptchaTestKey,
@@ -228,8 +228,9 @@ const solveWithFallback = async (
             inputCeilingTokens: 60_000,
           },
         },
-        browserEndpoint: endpoint,
-        withPage: (use) => withCurrentPage(endpoint, use),
+        // The browser's newest tab is the agent's current one here.
+        currentTab: () => withCurrentPage(endpoint, targetIdOf),
+        withTab: (targetId, use) => withTargetPage(endpoint, targetId, use),
         driving: {
           ...driving,
           driver: async () =>
