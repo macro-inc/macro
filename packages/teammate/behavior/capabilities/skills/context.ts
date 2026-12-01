@@ -18,11 +18,17 @@ import {
   type Needs as SecretsNeeds,
   searchSecrets,
 } from '../secrets/index.ts';
-import { logStream, stepModel } from './config.ts';
+import {
+  configDirectory,
+  logStream,
+  stepModel,
+  switchesFile,
+} from './config.ts';
 import type { Skills } from './index.ts';
 import { type Listed, run } from './library.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
+import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
 /** Characters a generated password is drawn from. */
@@ -91,13 +97,28 @@ export const skillsContext = (
     mailbox: areas.mailbox,
     clock: base.clock,
   });
+  const switchesPath = base.join(
+    base.config.root,
+    configDirectory,
+    switchesFile
+  );
   const skills: Skills = {
-    list: () => listed,
+    all: () => listed,
+    // Read on every use, so the owner's switch takes effect without a restart.
+    list: async () =>
+      switched(
+        listed,
+        parseSkillsConfig(await base.disk.read(switchesPath), switchesPath)
+      ),
     // One span per run, each step a child; one work-log line with what it touched.
     run: (request) =>
       base.trace('skill.run', async (span) => {
         const counts = tally();
-        const ran = await run(listed, traced(kit, base.trace, counts), request);
+        const ran = await run(
+          await skills.list(),
+          traced(kit, base.trace, counts),
+          request
+        );
         for (const [key, value] of Object.entries(
           runAttributes(ran, counts, packageJson.version)
         ))

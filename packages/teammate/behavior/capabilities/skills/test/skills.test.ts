@@ -14,6 +14,12 @@ import { blocked, stop } from '../outcome.ts';
 import { unproven } from '../proof.ts';
 import { type Recording, replay, same } from '../replay.ts';
 import { skill } from '../skill.ts';
+import {
+  ownerOff,
+  parseSkillsConfig,
+  type SkillsConfig,
+  switched,
+} from '../switches.ts';
 
 const page = (url: string, snapshot = ''): Stepped => ({
   url,
@@ -266,24 +272,61 @@ describe('the library', () => {
 });
 
 describe('the functions', () => {
-  const skills: Skills = {
-    list: () => listed,
+  const withSwitches = (config: SkillsConfig): Skills => ({
+    all: () => listed,
+    list: async () => switched(listed, config),
     run: async () => {
       throw new Error('not run here');
     },
-  };
+  });
+  const skills = withSwitches({ disabled: [] });
 
-  test('findSkills and describeSkill read the list', () => {
-    expect(findSkills({ skills }, { task: 'open a website' })[0]?.name).toBe(
+  test('findSkills and describeSkill read the list', async () => {
+    expect(
+      (await findSkills({ skills }, { task: 'open a website' }))[0]?.name
+    ).toBe('macro/open-site');
+    await expect(findSkills({ skills }, { task: ' ' })).rejects.toThrow(
+      'task: empty'
+    );
+    expect(await describeSkill({ skills }, { name: 'open-site' })).toContain(
       'macro/open-site'
     );
-    expect(() => findSkills({ skills }, { task: ' ' })).toThrow('task: empty');
-    expect(describeSkill({ skills }, { name: 'open-site' })).toContain(
-      'macro/open-site'
-    );
-    expect(() => describeSkill({ skills }, { name: 'nope' })).toThrow(
+    await expect(describeSkill({ skills }, { name: 'nope' })).rejects.toThrow(
       'no skill "nope". Skills: macro/open-site, macro/sneaky'
     );
+  });
+
+  test("a skill the owner turned off isn't found, says so, and is blocked without running", async () => {
+    const off = withSwitches({ disabled: ['macro/open-site'] });
+    expect(
+      await findSkills({ skills: off }, { task: 'open a website' })
+    ).toEqual([]);
+    expect(
+      await describeSkill({ skills: off }, { name: 'open-site' })
+    ).toContain(`Off: ${ownerOff}.`);
+    const replayed = await replay(
+      switched(listed, { disabled: ['open-site'] }),
+      recording([])
+    );
+    expect(replayed.decisions).toEqual([]);
+    expect(replayed.ran.outcome).toEqual({ kind: 'blocked', reason: ownerOff });
+  });
+});
+
+describe("the owner's switches", () => {
+  test('a missing file turns nothing off, and a wrong one says what is wrong', () => {
+    expect(parseSkillsConfig(undefined, 'config/skills.json')).toEqual({
+      disabled: [],
+    });
+    expect(
+      parseSkillsConfig('{"disabled":["log-in"]}', 'config/skills.json')
+    ).toEqual({ disabled: ['log-in'] });
+    expect(() => parseSkillsConfig('{', 'config/skills.json')).toThrow(
+      "config/skills.json isn't a skills config"
+    );
+    expect(() =>
+      parseSkillsConfig('{"disable":["log-in"]}', 'config/skills.json')
+    ).toThrow("config/skills.json isn't a skills config");
   });
 });
 

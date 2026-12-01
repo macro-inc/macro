@@ -1,0 +1,14 @@
+{
+  "read-code": {
+    "version": 1,
+    "hash": "81cec9991f5f495d95d5a5bc40edafbc676e7bb53051d4109729205c6da7aee5"
+  },
+  "sign-up": {
+    "version": 1,
+    "hash": "c0400e905f08411eb3110ffb6cdd089a0f84f34c4dd2ce20f200ffae62d3a94d"
+  },
+  "log-in": {
+    "version": 1,
+    "hash": "9f44c1c167749c4ce22b5f47108103f28e8f2eac0bff68e085cd45a09f37c576"
+  }
+}

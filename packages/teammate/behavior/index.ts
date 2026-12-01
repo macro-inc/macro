@@ -232,7 +232,7 @@ export const assistant = (
     );
   // Each skill is in the catalog by its full name, for describe; the
   // always-shown list carries only the skills module's line.
-  const withSkills = catalogEntries(skills.decorations.skills.list()).reduce(
+  const withSkills = catalogEntries(skills.decorations.skills.all()).reduce(
     (behavior, entry) => behavior.capability(entry),
     built
   );

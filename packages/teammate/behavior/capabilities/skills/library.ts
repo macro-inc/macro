@@ -8,11 +8,16 @@ import {
   skill as catalogSkill,
 } from '@macro-inc/muppet/core/capability';
 import type { Kit } from './kit.ts';
-import { describeOutcome, type Outcome } from './outcome.ts';
+import { blocked, describeOutcome, type Outcome } from './outcome.ts';
 import { fullName, granted, type Skill, type Source } from './skill.ts';
 
 /** A skill with where it comes from. */
-export type Listed = { readonly source: Source; readonly skill: Skill };
+export type Listed = {
+  readonly source: Source;
+  readonly skill: Skill;
+  /** Why the skill is off right now (the owner turned it off, an operator hold), if it is. */
+  readonly off?: string;
+};
 
 /** A bare name means the agent's own skill first, then its team's, then the package's. */
 const precedence: readonly Source[] = ['own', 'team', 'macro'];
@@ -100,6 +105,7 @@ export const findByText = (
 ): readonly Found[] => {
   const wanted = words(task);
   return skills
+    .filter((listed) => listed.off === undefined)
     .map((listed) => {
       const offered = words(`${listed.skill.name} ${listed.skill.useWhen}`);
       const score = [...wanted].filter((word) => offered.has(word)).length;
@@ -133,6 +139,9 @@ export const contract = (listed: Listed): string => {
   const { skill } = listed;
   return [
     `## ${fullOf(listed)} (skill, version ${skill.version})`,
+    ...(listed.off === undefined
+      ? []
+      : [`Off: ${listed.off}. runSkill returns blocked; do the job by hand.`]),
     skill.useWhen,
     `Input (JSON Schema): ${JSON.stringify(skill.inputSchema)}`,
     `Output (JSON Schema): ${JSON.stringify(skill.outputSchema)}`,
@@ -186,7 +195,10 @@ export const run = async (
   const started = listed.skill.start(input);
   if (started.kind === 'invalid')
     throw new Error(`${fullOf(listed)}: ${started.issues}`);
-  const outcome = await started.run(granted(kit, listed.skill.needs));
+  const outcome =
+    listed.off === undefined
+      ? await started.run(granted(kit, listed.skill.needs))
+      : blocked(listed.off);
   return {
     skill: fullOf(listed),
     version: listed.skill.version,
