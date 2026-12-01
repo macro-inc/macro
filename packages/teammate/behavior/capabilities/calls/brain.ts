@@ -15,6 +15,7 @@ import {
   tool,
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { unmarkedTools } from '../../agent/claude.ts';
 import { type Guard, refusal } from '../../agent/guard.ts';
 import type { HandedBy } from '../../agent/origin.ts';
 import { childEnvironment } from '../../context/children.ts';
@@ -728,6 +729,8 @@ export const claudeBrain = (
           // call doesn't need, and the project's CLAUDE.md is a guide for
           // people working on the agent, not for the agent on a call.
           settingSources: [],
+          // Their output can't be marked as data: see `unmarkedTools`.
+          disallowedTools: [...unmarkedTools],
           // Identical for every call (no call id), so its prompt cache carries
           // across calls; this call's briefing goes in the first message instead.
           systemPrompt: {

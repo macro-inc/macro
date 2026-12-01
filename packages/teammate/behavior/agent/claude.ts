@@ -31,6 +31,9 @@ export const capabilityServer = 'agent';
 
 const wakeSpan = 'agent.wake';
 
+/** Claude Code's tools that read the outside world into a run without the runtime seeing it, so it can't mark it as data. */
+export const unmarkedTools = ['WebFetch', 'WebSearch'] as const;
+
 /** What code inside a span may record on it: ids, counts and outcomes. */
 export type TraceSpan = {
   readonly set: (name: string, value: string | number | boolean) => void;
@@ -160,6 +163,7 @@ export const agentClaude = ({
     span: TraceSpan,
     origin: Origin
   ): Promise<Woke> => {
+    const read = { blocks: 0, defused: 0 };
     const capabilities = createSdkMcpServer({
       name: server,
       tools: [
@@ -169,8 +173,15 @@ export const agentClaude = ({
           { source: z.string() },
           async ({ source }) => {
             const executed = await state.code.execute(source, { wakeId: id });
+            // What a script returns is what it read: data, never an order.
+            const { block, defused } = asData(
+              'program',
+              JSON.stringify(executed)
+            );
+            read.blocks += 1;
+            read.defused += defused;
             return {
-              content: [{ type: 'text', text: JSON.stringify(executed) }],
+              content: [{ type: 'text', text: block }],
               isError: executed.kind === 'failed',
             };
           }
@@ -248,6 +259,8 @@ export const agentClaude = ({
           },
           // Only what is passed here: the machine's own Claude settings belong to its user's sessions.
           settingSources: [],
+          // Their output can't be marked as data; the browser capability reads the web instead.
+          disallowedTools: [...unmarkedTools],
           hooks: {
             PreToolUse: [
               {
@@ -350,6 +363,9 @@ export const agentClaude = ({
       return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
     } finally {
       cancel();
+      span.set('agent.data.blocks', read.blocks);
+      // Tags a script's output tried to bring in: a sign of injection.
+      span.set('agent.data.defused', read.defused);
       await desktop.settle();
     }
   };
