@@ -287,8 +287,10 @@ the existing gateway prefixes.
   `@destructive`, plus `@openworld`/`@idempotent` when true) or
   `@mcp-exclude <reason>`; `../sdk-mcp` turns methods into ChatGPT MCP tools
   by them and fails on an untagged method. A new or changed public method
-  signature or hint tag updates that package's tool snapshots (`bunx vitest
-  run -u` there); doc text alone does not.
+  signature or hint tag updates that package's tool snapshots (`bun run
+  generate && bunx vitest run -u` there: the tests read the gitignored
+  `src/generated/catalog.ts`, which only `bun run generate`/`bun run test`
+  rebuild); doc text alone does not.
 - Give each code-mode documentation topic exactly one `@routing` sentence
   ("Use when …; not …") on a participating namespace class; tasks, task
   templates and time tracking share that sentence. An `@agent` block
