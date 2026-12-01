@@ -32,6 +32,12 @@ fn started_by_hand_with_oidc_and_no_aws_key() {
         !text.contains("AWS_ACCESS_KEY"),
         "OpenBao deploys use OIDC roles, never the long-lived key"
     );
+    for job in ["preview", "up"] {
+        assert!(
+            root["jobs"][job]["env"]["PULUMI_ACCESS_TOKEN"].is_null(),
+            "only the Pulumi step sees the state token"
+        );
+    }
 }
 
 #[test]

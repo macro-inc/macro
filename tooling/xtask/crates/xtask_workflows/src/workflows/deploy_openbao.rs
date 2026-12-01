@@ -143,8 +143,7 @@ fn up_job() -> Job {
 /// Checkout, the infra dependencies, Docker (the stack builds the OpenBao
 /// image) and Pulumi, then OIDC credentials for `role`.
 fn pulumi_setup(job: Job, role: String) -> Job {
-    job.add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN))
-        .add_step(steps::checkout(false, false))
+    job.add_step(steps::checkout(false, false))
         .add_step(steps::setup_bun_pinned())
         .add_step(
             Step::new("Install infra dependencies")
@@ -177,4 +176,6 @@ fn pulumi(name: &str, script: &str) -> Step<Run> {
         .shell("bash")
         .working_directory(STACK_DIR)
         .add_env(("OPENBAO_ENV", environment()))
+        // Only the Pulumi step sees the state token, not the actions before it.
+        .add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN))
 }

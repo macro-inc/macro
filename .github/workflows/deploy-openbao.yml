@@ -27,8 +27,6 @@ jobs:
   preview:
     name: Preview openbao/${{ inputs.env }}
     runs-on: namespace-profile-linux-mid
-    env:
-      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -68,6 +66,7 @@ jobs:
         shell: bash
         env:
           OPENBAO_ENV: ${{ inputs.env }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
           OPENBAO_PREVIEW_ROLE_ARN: arn:aws:iam::169344408001:role/openbao-deploy/openbao-preview
         working-directory: infra/stacks/openbao
   up:
@@ -81,8 +80,6 @@ jobs:
     concurrency:
       group: deploy-openbao-${{ inputs.env }}
       cancel-in-progress: false
-    env:
-      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
     timeout-minutes: 50
     steps:
       - name: Refuse branches other than main
@@ -126,4 +123,5 @@ jobs:
         shell: bash
         env:
           OPENBAO_ENV: ${{ inputs.env }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
         working-directory: infra/stacks/openbao

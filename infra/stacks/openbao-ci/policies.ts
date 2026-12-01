@@ -55,7 +55,8 @@ export const DEPLOY_WORKFLOW_REF = `${REPOSITORY}/.github/workflows/deploy-openb
  */
 export function githubTrustPolicy(
   subject: { operator: 'StringEquals' | 'StringLike'; value: string },
-  claims: Record<string, string> = {}
+  claims: Record<string, string> = {},
+  likeClaims: Record<string, string> = {}
 ): PolicyDocument {
   const exact: Record<string, string> = { aud: 'sts.amazonaws.com', ...claims };
   if (subject.operator === 'StringEquals') {
@@ -71,8 +72,12 @@ export function githubTrustPolicy(
   const Condition: Record<string, Record<string, string>> = {
     StringEquals: prefixed(exact),
   };
-  if (subject.operator === 'StringLike') {
-    Condition.StringLike = prefixed({ sub: subject.value });
+  const like = {
+    ...(subject.operator === 'StringLike' ? { sub: subject.value } : {}),
+    ...likeClaims,
+  };
+  if (Object.keys(like).length > 0) {
+    Condition.StringLike = prefixed(like);
   }
   return {
     Version: '2012-10-17',
@@ -103,11 +108,17 @@ export function deployTrustPolicy(environment: OpenBaoEnvironment) {
   );
 }
 
-/** Any branch of this repository may preview; previews only read. */
-export const PREVIEW_TRUST_POLICY = githubTrustPolicy({
-  operator: 'StringLike',
-  value: `repo:${REPOSITORY}:ref:refs/heads/*`,
-});
+/**
+ * Any branch of this repository may preview, but only from
+ * `deploy-openbao.yml`; previews only read.
+ */
+export const PREVIEW_TRUST_POLICY = githubTrustPolicy(
+  { operator: 'StringLike', value: `repo:${REPOSITORY}:ref:refs/heads/*` },
+  {},
+  {
+    job_workflow_ref: `${REPOSITORY}/.github/workflows/deploy-openbao.yml@refs/heads/*`,
+  }
+);
 
 const ec2 = (resource: string) =>
   `arn:aws:ec2:${REGION}:${MAIN_ACCOUNT_ID}:${resource}`;
@@ -128,7 +139,18 @@ function readStatements(environments: OpenBaoEnvironment[]): Statement[] {
       Sid: 'ReadMetadata',
       Effect: 'Allow',
       Action: [
-        'ec2:Describe*',
+        // Not `ec2:Describe*`: that includes instance and launch-template
+        // user data across the whole main account.
+        'ec2:DescribeVpcs',
+        'ec2:DescribeSubnets',
+        'ec2:DescribeSecurityGroups',
+        'ec2:DescribeSecurityGroupRules',
+        'ec2:DescribeVpcEndpoints',
+        'ec2:DescribeVpcEndpointServices',
+        'ec2:DescribePrefixLists',
+        'ec2:DescribeNetworkInterfaces',
+        'ec2:DescribeTags',
+        'ec2:DescribeAvailabilityZones',
         'route53:GetHostedZone',
         'route53:ListHostedZones',
         'route53:ListHostedZonesByName',

@@ -63,7 +63,7 @@ describe('deploy roles', () => {
 });
 
 describe('preview role', () => {
-  test('trusts branches of this repository only', () => {
+  test('trusts this workflow on branches of this repository only', () => {
     expect(PREVIEW_TRUST_POLICY.Statement[0].Condition).toEqual({
       StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
@@ -71,6 +71,8 @@ describe('preview role', () => {
       StringLike: {
         'token.actions.githubusercontent.com:sub':
           'repo:macro-inc/macro:ref:refs/heads/*',
+        'token.actions.githubusercontent.com:job_workflow_ref':
+          'macro-inc/macro/.github/workflows/deploy-openbao.yml@refs/heads/*',
       },
     });
   });
@@ -78,7 +80,7 @@ describe('preview role', () => {
   test('only reads, besides the hop into the read-only OpenBao role', () => {
     const writes = actions(previewPolicy()).filter(
       (action) =>
-        !/^(ec2:Describe\*|route53:(Get|List)\w+|logs:Describe\w+|iam:(Get|List)\w+|ecr:GetAuthorizationToken)$/.test(
+        !/^(ec2:Describe\w+|route53:(Get|List)\w+|logs:Describe\w+|iam:(Get|List)\w+|ecr:GetAuthorizationToken)$/.test(
           action
         )
     );
