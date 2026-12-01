@@ -218,14 +218,14 @@ fn a_new_stack_gets_a_default_channel_following_the_newest_release() {
 #[test]
 fn the_default_channel_is_described_for_the_release_major() {
     assert_eq!(
-        describe_channel("local|0|t|f", 0),
+        describe_channel("local|0|true|false", 0),
         "default channel `local` rolls it to running teammates"
     );
     assert!(
-        describe_channel("local|0|t|f", 1)
+        describe_channel("local|0|true|false", 1)
             .starts_with("WARNING: default channel `local` tracks major 0")
     );
-    assert!(describe_channel("local|0|t|t", 0).contains("is paused"));
-    assert!(describe_channel("local|0|f|f", 0).contains("does not follow"));
+    assert!(describe_channel("local|0|true|true", 0).contains("is paused"));
+    assert!(describe_channel("local|0|false|false", 0).contains("does not follow"));
     assert!(describe_channel("", 0).starts_with("WARNING: no default release channel"));
 }

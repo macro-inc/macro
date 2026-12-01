@@ -594,7 +594,8 @@ fn ensure_channel(instance: &Instance, major: u64) -> Result<String> {
 }
 
 /// Insert the local default channel unless there is a default, then read the
-/// default as `name|major|follow_newest|paused`.
+/// default as `name|major|follow_newest|paused`. Postgres renders a boolean
+/// concatenated into text as `true` or `false`.
 fn channel_sql(major: u64) -> String {
     format!(
         "INSERT INTO release_channel (channel, major, follow_newest, is_default) \
@@ -620,12 +621,12 @@ fn describe_channel(row: &str, major: u64) -> String {
              running teammates keep their runtime"
         );
     }
-    if paused == "t" {
+    if paused == "true" {
         return format!(
             "WARNING: default channel `{name}` is paused; unpause it to roll this release"
         );
     }
-    if follow != "t" {
+    if follow != "true" {
         return format!("default channel `{name}` does not follow the newest release; promote it");
     }
     format!("default channel `{name}` rolls it to running teammates")
