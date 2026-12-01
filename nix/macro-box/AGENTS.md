@@ -109,8 +109,13 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `nix build .#macro-box-harnessd` → the harnessd binary (and
   `.#macro-box-macrod` → macrod) the images bake in.
 - `nix build .#macro-box-claude-agent-acp` → the ACP adapter npm prefix.
-- `nix build .#macro-agent-runtime` → the agent's `node_modules` and the
-  `bun.lock` it was installed from.
+- `nix build .#macro-agent-runtime` → the agent's `node_modules`, the
+  `bun.lock` it was installed from, and `transpiler-cache`: Bun's output for
+  the large files the runtime's start (and its script checker's TypeScript)
+  loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
+  which must stop at exit 78 without a workspace. `start-agent` points
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, when it has
+  one, so a first start doesn't transpile them.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
   the system closure, without packing the image.
