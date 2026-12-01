@@ -151,7 +151,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getChatPermissions getUserActivity readExplicitMemory readMyActivity readSkill
     `,
     searched: 'searchWeb',
-    queried: 'decisions structuredCompletion',
+    queried: 'decisions decisionsBatch structuredCompletion',
     created: 'createConfirmedCalendarEvent createChat',
     deleted: 'deleteChat permanentlyDeleteChat',
     edited: `
