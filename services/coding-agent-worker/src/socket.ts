@@ -27,12 +27,22 @@ export function connect(url: string): Socket {
   ws.addEventListener('open', () => socket.onOpen());
   ws.addEventListener('message', (event) => {
     let message: ToRuntimeMessage;
+    let type: unknown;
     try {
       const parsed: unknown = JSON.parse(String(event.data));
+      type =
+        typeof parsed === 'object' && parsed !== null
+          ? (parsed as { type?: unknown }).type
+          : undefined;
       if (!isRuntimeMessage(parsed)) throw new Error('invalid message');
       message = parsed;
     } catch {
-      console.error('[socket] ignoring invalid upstream message', event.data);
+      // Only the message's type: a frame can carry credentials (an agent's
+      // environment, presigned download URLs).
+      console.error(
+        '[socket] ignoring an upstream message this worker does not handle',
+        { type }
+      );
       return;
     }
     socket.onMessage(message);

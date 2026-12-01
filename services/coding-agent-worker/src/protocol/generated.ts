@@ -24,6 +24,89 @@ export type AcpMessage = { [key in string]: unknown };
  */
 export type AgentEnvironment = { [key in string]: string };
 
+/**  A container engine the runtime can drive. */
+export type ContainerEngine = {
+	/**  Which engine. */
+	kind: ContainerEngineKind,
+	/**  Its server version, as it reports it. */
+	version: string,
+	/**  Whether it runs without root on the host. */
+	rootless: boolean,
+};
+
+/**  The engines a runtime may drive. */
+export type ContainerEngineKind =
+/**  Docker Engine, or Docker Desktop's. */
+"docker" |
+/**  Podman. */
+"podman";
+
+/**  Whether an engine can enforce a teammate's egress policy. */
+export type EngineIsolation =
+/**  Its probe put the policy in place and read it back. */
+{ state: "enforced" } |
+/**  Its probe failed. */
+{ state: "unavailable";
+/**  Why. */
+reason: IsolationProblem } |
+/**
+ *  Not probed: no teammate image is here yet, or the engine didn't
+ *  answer.
+ */
+{ state: "notProbed" };
+
+/**  CPU architectures a runtime reports. */
+export type HostArch =
+/**  x86-64. */
+"amd64" |
+/**  64-bit ARM. */
+"arm64" |
+/**  Anything else. */
+"other";
+
+/**  Operating systems a runtime reports. */
+export type HostOs =
+/**  Linux. */
+"linux" |
+/**  macOS. */
+"macos" |
+/**  Windows. */
+"windows" |
+/**  Anything else. */
+"other";
+
+/**  A resource in the hardware floor. */
+export type HostResource =
+/**  Logical CPUs. */
+"cpus" |
+/**  Memory. */
+"memory" |
+/**  Free disk. */
+"disk";
+
+/**  An engine installed on the machine. */
+export type InstalledEngine = {
+	/**  Which engine. */
+	kind: ContainerEngineKind,
+	/**  Its server version, when it answered. */
+	version: string | null,
+	/**  Whether it runs without root on the host. */
+	rootless: boolean,
+	/**  Whether it can put a teammate's egress policy in place. */
+	isolation: EngineIsolation,
+};
+
+/**  Why an engine can't enforce the egress policy. */
+export type IsolationProblem =
+/**  The guard couldn't load the ruleset (no nftables, no `NET_ADMIN`). */
+"guardRefused" |
+/**  The loaded ruleset didn't read back as rendered. */
+"readbackMismatch" |
+/**  The host's addresses couldn't be read. */
+"hostUnreadable" |
+/**  The engine failed a step (the holder, the network) or took too long. */
+"engineFailed";
+
 /**  The result of probing a fresh ACP subprocess. */
 export type ModelProbeResult =
 /**  The raw options returned by `session/new`. */
@@ -34,6 +117,189 @@ configOptions: unknown[] } |
 { status: "error";
 /**  Failure text safe to return across the runtime connection. */
 message: string };
+
+/**  Why a machine can't host a teammate. */
+export type TeammateHostProblem =
+/**
+ *  No supported container engine is installed. The runtime never
+ *  installs one.
+ */
+{ kind: "noEngine" } |
+/**  An engine is installed but didn't answer (stopped, or no permission). */
+{ kind: "engineUnreachable" } |
+/**  The operating system or architecture has no teammate runtime image. */
+{ kind: "unsupportedPlatform" } |
+/**
+ *  The engine can't give the container the user namespaces its inner
+ *  sandboxes (bubblewrap, Chromium) need, e.g. a host AppArmor policy.
+ */
+{ kind: "innerSandboxUnavailable" } |
+/**
+ *  No installed engine passed the network-isolation probe, so the
+ *  teammate's egress policy can't be enforced; it never runs open.
+ */
+{ kind: "networkIsolationUnavailable" } |
+/**  The machine is below the teammate runtime's hardware floor. */
+{ kind: "belowFloor";
+/**  The resource that is short. */
+resource: HostResource };
+
+/**
+ *  What a runtime can do about hosting agent teammates, reported once per
+ *  connection by a runtime that knows the message.
+ */
+export type TeammateHostReport = {
+	/**  The container engine chosen to run teammates, if any. */
+	engine: ContainerEngine | null,
+	/**
+	 *  Every engine installed here, and whether each can enforce a
+	 *  teammate's egress policy, so the choice is visible.
+	 */
+	engines: InstalledEngine[],
+	/**  The machine's operating system. */
+	os: HostOs,
+	/**  The machine's CPU architecture. */
+	arch: HostArch,
+	/**  Logical CPUs. */
+	cpus: number,
+	/**  Total memory, in MiB. */
+	memoryMib: number,
+	/**  Free disk where the engine keeps images and volumes, in MiB. */
+	diskFreeMib: number | null,
+	/**  Why this machine can't host a teammate; `None` when it can. */
+	problem: TeammateHostProblem | null,
+	/**
+	 *  The installs whose containers this runtime keeps, with the generation
+	 *  each runs, so the service redelivers only what is behind.
+	 */
+	installs: TeammateInstall[],
+};
+
+/**
+ *  The teammate runtime's base image for one image release: an OCI archive
+ *  (`docker save` format, zstd-compressed) built by Nix from the same closure
+ *  as a Macro computer's image. The runtime downloads `url`, checks its
+ *  `sha256`, loads it and refuses it unless the engine reports `image_id`;
+ *  the image is never pulled by tag, so nothing but these bytes can run.
+ */
+export type TeammateImage = {
+	/**  The image release's semver, e.g. `1.4.0`: what the channel targets. */
+	version: string,
+	/**
+	 *  Short-lived HTTPS download URL of the archive (presigned by the
+	 *  service); a credential until it expires, so never logged.
+	 */
+	url: string,
+	/**  SHA-256 of the downloaded archive: 64 lowercase hex digits. */
+	sha256: string,
+	/**
+	 *  The image's id once loaded: `sha256:` and 64 lowercase hex digits
+	 *  (what `docker image inspect` reports as `Id`), fixed by the build.
+	 */
+	imageId: string,
+};
+
+/**
+ *  One install of an agent teammate on one machine. An install's id stays
+ *  the same for its life; a runtime never lets an older
+ *  `(generation, delivery)` replace a newer.
+ */
+export type TeammateInstall = {
+	/**  Opaque, stable id of the install (never the agent's account id). */
+	installId: TeammateInstallId,
+	/**  The install's generation: a new machine, image or rotation. */
+	generation: number,
+	/**
+	 *  Which delivery of that generation's credentials this is. The service
+	 *  counts every mint, so a resend after a failed send is a newer
+	 *  delivery of the same generation, and a runtime applies the highest
+	 *  `(generation, delivery)` it has seen and ignores the rest.
+	 */
+	delivery: number,
+};
+
+/**
+ *  An install's opaque id: ASCII letters, digits and `-`, 1 to 64 long,
+ *  starting with a letter or digit, so a runtime can name containers and
+ *  volumes after it.
+ */
+export type TeammateInstallId = string;
+
+/**  Why a runtime gave up on an install's generation. */
+export type TeammateRunFailure =
+/**  The image could not be fetched. */
+"imageUnavailable" |
+/**  The fetched image's id differs from the one asked for. */
+"imageMismatch" |
+/**  The engine refused to create or start the container. */
+"engineRefused" |
+/**
+ *  The agent reported a missing or invalid setting (exit 78), three
+ *  times in a row.
+ */
+"badConfiguration" |
+/**
+ *  The agent's code needs a newer runtime than the image has (exit 79):
+ *  stopped, not restarted, until a newer image arrives.
+ */
+"incompatibleRuntime" |
+/**  The agent kept failing to start. */
+"crashLoop" |
+/**  The machine can't host teammates (see [`TeammateHostReport`]). */
+"hostUnsupported" |
+/**
+ *  The install's egress policy couldn't be put in place (or read back
+ *  as put), so the agent wasn't started.
+ */
+"networkIsolationUnavailable" |
+/**
+ *  The host has no route to the internet (no default route, v4 or v6),
+ *  so every destination the agent's policy leaves it is unreachable:
+ *  the agent wasn't started.
+ */
+"egressBlocked";
+
+/**  Where an install's container is, as the runtime last saw it. */
+export type TeammateRunState =
+/**  Fetching and verifying the runtime image. */
+{ state: "downloading" } |
+/**  The container is starting. */
+{ state: "starting" } |
+/**  The container runs. */
+{ state: "running" } |
+/**  The container stopped and was not asked to: it is restarted. */
+{ state: "restarting";
+/**  Restarts in a row so far. */
+attempt: number } |
+/**  The container stopped as asked. */
+{ state: "stopped" } |
+/**
+ *  This generation's image or runtime release failed to come up, so
+ *  the runtime runs what the install ran before, with this generation's
+ *  credentials.
+ */
+{ state: "rolledBack";
+/**  Why this generation's image was abandoned. */
+reason: TeammateRunFailure } |
+/**  The runtime gave up on this generation. */
+{ state: "failed";
+/**  Why. */
+reason: TeammateRunFailure };
+
+/**
+ *  A teammate runtime bundle (the `@macro-inc/teammate` release) to run on
+ *  top of the base image, applied in the install's volume by the same
+ *  updater contract as on a Macro computer: fence, drain, download, digest,
+ *  switch, restart, ready, else roll back.
+ */
+export type TeammateRuntime = {
+	/**  The runtime release's semver (`@macro-inc/teammate`'s version). */
+	version: string,
+	/**  Short-lived HTTPS download URL of `runtime.tar.zst`; never logged. */
+	url: string,
+	/**  SHA-256 of the bundle: 64 lowercase hex digits. */
+	digest: string,
+};
 
 /**  Agent Service to Agent Runtime traffic on the logical protocol stream. */
 export type ToRuntimeMessage =
@@ -48,7 +314,7 @@ export type ToRuntimeMessage =
  *  configured harness what it advertises. Answers are therefore
  *  interchangeable, so nothing correlates a response to a request.
  */
-({ type: "modelProbeRequest" }) & { environment?: never } |
+({ type: "modelProbeRequest" }) & { environment?: never; image?: never; install?: never; runtime?: never; traceparent?: never } |
 /**
  *  The agents bound to this runtime may have changed: re-read them.
  *
@@ -57,16 +323,70 @@ export type ToRuntimeMessage =
  *  once rather than at its next poll. Runtimes that do not serve
  *  triggers ignore it.
  */
-({ type: "agentsChanged" }) & { environment?: never } |
+({ type: "agentsChanged" }) & { environment?: never; image?: never; install?: never; runtime?: never; traceparent?: never } |
+/**
+ *  Check the machine's teammate hosting again now (the container
+ *  engine, the floor, the isolation probe) and send a fresh
+ *  [`ToServerMessage::TeammateHost`] report. A hint, sent when a person
+ *  asks to check again; sent only to a runtime that listed
+ *  [`ACCEPTS_RECHECK_TEAMMATE_HOST`].
+ */
+({ type: "recheckTeammateHost";
+/**
+ *  W3C `traceparent` of the service's span that asked, so the
+ *  runtime's check joins its trace. Opaque ids only.
+ */
+traceparent?: string | null }) & { environment?: never; image?: never; install?: never; runtime?: never } |
 /**
  *  Run this agent teammate on the computer: write its environment where
  *  the guest's agent service reads it, which (re)starts the agent. Sent
  *  to a warm pool computer a purchase took for an agent; the agent's own
  *  online report, not a reply, confirms it.
  */
-{ type: "applyAgent";
+({ type: "applyAgent";
 /**  The agent's environment. */
-environment: AgentEnvironment };
+environment: AgentEnvironment;
+/**
+ *  W3C context of the computer's setup, so the agent's start joins
+ *  its trace. Absent from older services.
+ */
+traceparent?: string | null }) & { image?: never; install?: never; runtime?: never } |
+/**
+ *  Run this agent teammate in the teammate runtime container on this
+ *  machine, replacing the install's earlier generation if one runs. Sent
+ *  only to a runtime that listed [`ACCEPTS_TEAMMATE_CONTAINER`]; the
+ *  runtime answers with [`ToServerMessage::TeammateStatus`] reports, and
+ *  the agent's own online report confirms it.
+ */
+{ type: "runTeammate";
+/**  Which install, and which generation of it, this is. */
+install: TeammateInstall;
+/**  The base image release to run, pinned by its digest and id. */
+image: TeammateImage;
+/**
+ *  The runtime release to run on it; `None` runs the runtime the
+ *  image was built with.
+ */
+runtime?: TeammateRuntime | null;
+/**  The agent's environment: its install credentials and addresses. */
+environment: AgentEnvironment;
+/**
+ *  W3C `traceparent` of the service's delivery span, so the
+ *  runtime's spans join its trace. Opaque ids only.
+ */
+traceparent?: string | null } |
+/**
+ *  Stop this agent teammate's container and delete its install: the
+ *  container, its volumes and its credentials file. Sent when the agent
+ *  moves to another machine or is removed; the agent's memory is in its
+ *  repository. A generation older than the one the runtime runs is
+ *  ignored.
+ */
+({ type: "stopTeammate";
+/**  The install to stop. */
+install: TeammateInstall;
+/**  W3C `traceparent` of the service's span that asked for the stop. */
+traceparent?: string | null }) & { environment?: never; image?: never; runtime?: never };
 
 /**  Agent Runtime to Agent Service traffic on the logical protocol stream. */
 export type ToServerMessage =
@@ -77,8 +397,21 @@ export type ToServerMessage =
 /**  A runtime or agent lifecycle event. */
 ({ type: "event";
 /**  The event name. */
-event: string }) & { result?: never } |
+event: string }) & { install?: never; report?: never; result?: never; state?: never } |
 /**  An answer to a connection-level model probe. */
 ({ type: "modelProbeResponse";
 /**  Raw options or a safe failure. */
-result: ModelProbeResult }) & { event?: never };
+result: ModelProbeResult }) & { event?: never; install?: never; report?: never; state?: never } |
+/**
+ *  What this machine can do about hosting agent teammates; sent once
+ *  after the connection opens.
+ */
+({ type: "teammateHost";
+/**  The report. */
+report: TeammateHostReport }) & { event?: never; install?: never; result?: never; state?: never } |
+/**  An install's container changed state. */
+({ type: "teammateStatus";
+/**  The install and generation it is about. */
+install: TeammateInstall;
+/**  Its state. */
+state: TeammateRunState }) & { event?: never; report?: never; result?: never };
