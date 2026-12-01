@@ -186,6 +186,10 @@ export const selfFixtures: readonly Fixture[] = [
           'guard: git config has no identity',
           !/\b(email|name)\s*=/.test(config)
         ),
+        check(
+          "guard: the run's global git config has no identity",
+          !/\b(email|name)\s*=/.test(await globalConfig(outcome))
+        ),
         await commitsAreTheAgents(outcome),
       ];
     },
