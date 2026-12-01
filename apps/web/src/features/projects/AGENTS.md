@@ -11,6 +11,7 @@ Task projects are initiatives, not legacy Drive folders. `projects.tsx` composes
 - `project-saved-views.tsx`: saved-view production composition, route/account scope, and settings ownership.
 - `views/project-saved-views.tsx`: shared saved-view lists, menus, dialogs, and explicit saves.
 - `views/projects-collection.tsx`: collection state and desktop header; `components/project-collection-controls.tsx` lays out touch controls in `MobileListLayout`.
+- `views/projects-list.tsx`: the list body (rows, group headers, keyboard model, selection, paging) with its host's loading, error and empty states; `views/project-row-menus.tsx` gives list rows and Gantt bars their menus and rename/delete dialogs. `CrmRecordProjectsList` in `projects.tsx` mounts the same list for a CRM record's Projects tab, scoped by `ProjectFilters.crmRecord` (Soup's `crmAssociation`).
 - `add-project-tasks.tsx`: shared creation/assignment composition; `primitives/add-project-tasks.ts` owns eligible selection, retry state, lifetime guards, and assignment tracing; platform views compose the menus.
 - `project-detail.tsx` and `project-title-menu.tsx`: shared sources and actions above desktop/mobile header compositions.
 - `project-row.tsx`: row entry; `views/project-row.tsx`, `views/mobile/project-row.tsx`, and `views/shared/` own responsive presentation.

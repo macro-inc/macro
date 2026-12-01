@@ -54,6 +54,7 @@ const context: CrmContext = {
   createRecordCalls: unused,
   createRecordReferences: unused,
   RecordTasks: unused,
+  RecordProjects: unused,
   RecordActivity: () => null,
   createMergeCommands: unused,
   createContactSearch: unused,
